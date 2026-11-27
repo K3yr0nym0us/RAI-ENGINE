@@ -138,6 +138,14 @@ pub(crate) struct App {
     target_fps: u64,
 }
 
+fn monitor_refresh_hz(window: &winit::window::Window) -> u32 {
+    window
+        .current_monitor()
+        .and_then(|monitor| monitor.refresh_rate_millihertz())
+        .map(|millihertz| ((millihertz as f64 / 1000.0).round() as u32).max(1))
+        .unwrap_or(60)
+}
+
 impl ApplicationHandler<EngineCommand> for App {
     /// Llamado al iniciar (y al volver de suspensión en móvil).
     /// Aquí creamos la ventana y el estado Vulkan.
@@ -219,12 +227,6 @@ impl ApplicationHandler<EngineCommand> for App {
             .as_ref()
             .map(|s| s.target_fps)
             .unwrap_or(self.target_fps);
-        let uncapped = fps_limit == 0;
-        let frame_duration = if uncapped {
-            std::time::Duration::ZERO
-        } else {
-            std::time::Duration::from_nanos(1_000_000_000 / fps_limit.max(1))
-        };
 
         let now = std::time::Instant::now();
         if let Some(state) = self.state.as_mut() {
@@ -256,13 +258,19 @@ impl ApplicationHandler<EngineCommand> for App {
             }
         }
 
-        if uncapped {
-            if let Some(state) = &self.state {
-                state.window().request_redraw();
-            }
-            event_loop.set_control_flow(ControlFlow::Poll);
-            return;
-        }
+        // «Sin límite» (0) se acota al refresco del monitor actual para evitar
+        // renderizar frames que no se pueden mostrar.
+        let effective_fps = if fps_limit == 0 {
+            let hz = self
+                .state
+                .as_ref()
+                .map(|state| monitor_refresh_hz(state.window()))
+                .unwrap_or(60);
+            u64::from(hz.max(1))
+        } else {
+            fps_limit.max(1)
+        };
+        let frame_duration = std::time::Duration::from_nanos(1_000_000_000 / effective_fps);
 
         if now >= self.next_frame_at {
             if let Some(state) = &self.state {

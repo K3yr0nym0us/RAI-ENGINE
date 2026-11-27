@@ -115,6 +115,9 @@ pub struct EditorApp {
     /// Texto flotante sobre el viewport mientras una herramienta de colocación
     /// está activa (Crear entidad / Construcción rápida).
     pub placement_hint: Option<String>,
+    /// FPS máximo detectado entre los monitores disponibles. Se usa para filtrar
+    /// el selector de FPS y para acotar «Sin límite» al refresco real.
+    pub monitor_max_fps: u32,
 }
 
 mod events;
@@ -198,6 +201,7 @@ impl EditorApp {
             engine_loading: false,
             engine_error: None,
             placement_hint: None,
+            monitor_max_fps: 60,
         }
     }
 

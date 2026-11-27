@@ -11,11 +11,13 @@ pub(super) fn validation_requested() -> bool {
     }
 }
 
-/// Modo serializado para diagnosticar contenido de targets compartidos (`RER_VK_SYNC_FRAMES=1`).
+/// Modo serializado para diagnosticar contenido de targets compartidos.
+/// Desactivado por defecto; actívalo con `RER_VK_SYNC_FRAMES=1` cuando un agente
+/// o depuración necesite eliminar el solapamiento CPU-GPU.
 pub(super) fn serialise_frames() -> bool {
     std::env::var("RER_VK_SYNC_FRAMES")
         .map(|value| !value.is_empty() && value != "0")
-        .unwrap_or(true)
+        .unwrap_or(false)
 }
 
 /// FFI: callback de `VK_EXT_debug_utils`. Solo lee `p_message` (C string del validation layer).

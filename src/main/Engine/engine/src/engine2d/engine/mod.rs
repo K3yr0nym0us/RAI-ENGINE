@@ -257,7 +257,8 @@ pub struct State {
     live_fps: f32,
     autosave_enabled: bool,
     autosave_last_tick: Instant,
-    /// Límite de FPS del bucle (sincronizado con `set_target_fps`). `0` = sin límite.
+    /// Límite de FPS del bucle (sincronizado con `set_target_fps`). `0` = «Sin límite»
+    /// visual, acotado internamente al refresco del monitor.
     pub(crate) target_fps: u64,
     /// Bloqueo persistente de input horizontal para `on_keep`.
     /// Mientras exista, la misma dirección no vuelve a ejecutar el callback de control.

@@ -242,7 +242,8 @@ pub struct WorldSettings {
     pub grid_visible: bool,
     pub grid_cell_size: f32,
     pub gravity: f32,
-    /// `0` = sin límite (default 2D y 3D).
+    /// `0` = «Sin límite»: la UI lo muestra como ilimitado, pero el bucle se acota
+    /// al refresco del monitor actual para no renderizar frames que no se muestran.
     pub target_fps: u32,
     pub light_ambient: f32,
     pub light_intensity: f32,

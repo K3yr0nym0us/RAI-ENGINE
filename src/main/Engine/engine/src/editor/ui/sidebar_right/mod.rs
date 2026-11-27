@@ -395,7 +395,17 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         icons::SPEEDOMETER,
                         crate::editor::i18n::tr(locale, "Límite de FPS", "FPS limit"),
                         enabled,
-                        |ui| fps_body(ui, fps_selection, fps_dirty, world, locale, &mut actions),
+                        |ui| {
+                            fps_body(
+                                ui,
+                                fps_selection,
+                                fps_dirty,
+                                world,
+                                app.monitor_max_fps,
+                                locale,
+                                &mut actions,
+                            )
+                        },
                     );
                 });
         });

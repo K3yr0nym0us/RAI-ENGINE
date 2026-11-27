@@ -241,10 +241,6 @@ impl EditorWindow {
             unsafe { std::env::set_var("RER_PROJECT_EXTRACT_DIR", extract_dir) };
         }
 
-        // El hilo de carga y el frame de espera comparten device: se desactiva el wait
-        // serializado para que no se pisen queue/device mientras se construye el motor.
-        unsafe { std::env::set_var("RER_VK_SYNC_FRAMES", "0") };
-
         // El sink debe existir antes de construir el estado: la carga inicial ya emite eventos.
         let (sink_tx, sink_rx) = mpsc::channel::<String>();
         crate::engine3d::ipc::install_event_sink(sink_tx);
@@ -311,7 +307,6 @@ impl EditorWindow {
         if let Some(extract_dir) = &cli.extract_dir {
             unsafe { std::env::set_var("RER_PROJECT_EXTRACT_DIR", extract_dir) };
         }
-        unsafe { std::env::set_var("RER_VK_SYNC_FRAMES", "0") };
 
         let (sink_tx, sink_rx) = mpsc::channel::<String>();
         crate::engine2d::ipc::install_event_sink(sink_tx);
@@ -384,7 +379,6 @@ impl EditorWindow {
 
     /// El hilo de carga terminó: el motor pasa a ser propiedad del editor.
     fn attach_engine(&mut self, state: crate::engine3d::engine::State) {
-        unsafe { std::env::remove_var("RER_VK_SYNC_FRAMES") };
         self.engine = Some(InProcessEngine::Three(Box::new(
             crate::engine3d::host::App::new_in_editor(state),
         )));
@@ -400,7 +394,6 @@ impl EditorWindow {
 
     /// El hilo de carga 2D terminó: el motor pasa a ser propiedad del editor.
     fn attach_engine2d(&mut self, state: crate::engine2d::engine::State) {
-        unsafe { std::env::remove_var("RER_VK_SYNC_FRAMES") };
         self.engine = Some(InProcessEngine::Two(Box::new(
             crate::engine2d::host::App::new_in_editor(state),
         )));
@@ -415,7 +408,6 @@ impl EditorWindow {
     }
 
     fn fail_engine(&mut self, message: String) {
-        unsafe { std::env::remove_var("RER_VK_SYNC_FRAMES") };
         log::error!("[editor] {message}");
         self.app.engine_loading = false;
         self.app.engine_error = Some(message.clone());
@@ -993,6 +985,27 @@ impl Drop for EditorApplication {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
+}
+
+fn monitor_refresh_hz(window: &Window) -> u32 {
+    window
+        .current_monitor()
+        .and_then(|monitor| monitor.refresh_rate_millihertz())
+        .map(|millihertz| ((millihertz as f64 / 1000.0).round() as u32).max(1))
+        .unwrap_or(60)
+}
+
+fn max_monitor_refresh_hz(window: &Window) -> u32 {
+    let mut max_hz = monitor_refresh_hz(window);
+    for monitor in window.available_monitors() {
+        if let Some(millihertz) = monitor.refresh_rate_millihertz() {
+            let hz = ((millihertz as f64 / 1000.0).round() as u32).max(1);
+            if hz > max_hz {
+                max_hz = hz;
+            }
+        }
+    }
+    max_hz
 }
 
 impl EditorApplication {
@@ -1798,6 +1811,19 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             return;
         }
         let now = Instant::now();
+        let (monitor_hz, monitor_max_hz) = self
+            .editor
+            .as_ref()
+            .map(|editor| {
+                (
+                    monitor_refresh_hz(editor.window.as_ref()),
+                    max_monitor_refresh_hz(editor.window.as_ref()),
+                )
+            })
+            .unwrap_or((60, 60));
+        if let Some(editor) = self.editor.as_mut() {
+            editor.app.monitor_max_fps = monitor_max_hz;
+        }
         // El limitador de la UI (`set_target_fps`) se aplica aquí: antes el editor
         // seguía siempre a 60 y el motor recibía `update()` a la frecuencia del monitor.
         let requested = {
@@ -1811,13 +1837,15 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.next_frame_at = now;
         }
 
-        if self.target_fps == 0 {
-            self.request_editor_redraw(event_loop);
-            event_loop.set_control_flow(ControlFlow::Poll);
-            return;
-        }
+        // «Sin límite» (0) se presenta como ilimitado, pero se acota al refresco
+        // real del monitor actual para no renderizar frames que no se pueden mostrar.
+        let effective_fps = if self.target_fps == 0 {
+            u64::from(monitor_hz.max(1))
+        } else {
+            self.target_fps.max(1)
+        };
 
-        let frame_duration = Duration::from_nanos(1_000_000_000 / self.target_fps.max(1));
+        let frame_duration = Duration::from_nanos(1_000_000_000 / effective_fps);
         if now >= self.next_frame_at {
             self.request_editor_redraw(event_loop);
             self.next_frame_at += frame_duration;

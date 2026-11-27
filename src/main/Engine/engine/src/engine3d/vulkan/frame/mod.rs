@@ -1272,9 +1272,9 @@ impl FrameRenderer {
             self.targets.resize_ssr(&self.gpu, extent)?;
         }
         // El tier de sombras exige otra resolución: se reasigna SOLO el shadow map.
-        // `begin_frame` espera el fence de ESTE slot; el editor además pone
-        // `RER_VK_SYNC_FRAMES=0`, así que el otro frame en vuelo puede seguir muestreando
-        // la vista vieja. Hay que esperar a la GPU, reescribir los sets y soltar el
+        // `begin_frame` espera el fence de ESTE slot; con el solapamiento normal
+        // (serialise_frames desactivado por defecto) el otro frame en vuelo puede seguir
+        // muestreando la vista vieja. Hay que esperar a la GPU, reescribir los sets y soltar el
         // `GpuImage` antiguo después: si el Drop corre antes, el validador invalida el
         // command buffer que ya está en recording.
         let wanted_shadow = input
