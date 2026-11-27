@@ -174,6 +174,13 @@ const suites = {
     'testEditor',
     'buildEditor',
   ],
+  editor: [
+    'fmt',
+    // El editor compila ambos motores con feature "editor".
+    'clippyEditor',
+    'testEditor',
+    'buildEditor',
+  ],
   worldgen: ['fmt', 'clippyWorldgen', 'testWorldgen', 'buildWorldgen'],
 }
 
@@ -211,11 +218,84 @@ function run(step) {
   }
 }
 
+function gitOutput(args) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', env: process.env })
+  if (result.error || result.status !== 0) return ''
+  return String(result.stdout ?? '')
+}
+
+function changedFiles() {
+  const tracked = gitOutput(['diff', '--name-only', '--diff-filter=ACMRD', 'HEAD'])
+  const untracked = gitOutput(['ls-files', '--others', '--exclude-standard'])
+  return [...tracked.split(/\r?\n/), ...untracked.split(/\r?\n/)]
+    .map((f) => f.trim().replace(/\\/g, '/'))
+    .filter(Boolean)
+}
+
+function suitesForFiles(files) {
+  const selected = new Set()
+  let sawRust = false
+  for (const file of files) {
+    if (!file.startsWith('src/main/Engine/')) continue
+    sawRust = true
+    const rel = file.slice('src/main/Engine/'.length)
+    if (rel.startsWith('worldgen/')) {
+      selected.add('worldgen')
+      continue
+    }
+    if (rel.startsWith('engine/src/engine3d/')) {
+      selected.add('engine3d')
+      continue
+    }
+    if (rel.startsWith('engine/src/engine2d/')) {
+      selected.add('engine2d')
+      continue
+    }
+    if (rel.startsWith('engine/src/editor/')) {
+      selected.add('editor')
+      continue
+    }
+    // Código compartido del crate engine, Cargo/config/scripts Rust: validar todo.
+    return { suites: ['all'], sawRust: true, reason: `cambio compartido: ${file}` }
+  }
+  return { suites: [...selected], sawRust, reason: null }
+}
+
+function dedupeSteps(ids) {
+  const seen = new Set()
+  const out = []
+  for (const id of ids) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+  }
+  return out
+}
+
 const name = (process.argv[2] ?? '').trim()
+
+if (name === 'changed') {
+  const files = changedFiles()
+  const { suites: picked, sawRust, reason } = suitesForFiles(files)
+  if (!sawRust) {
+    console.log('[rust-suite] no hay cambios en src/main/Engine; nada que ejecutar.')
+    process.exit(0)
+  }
+  const targetSuites = picked.length > 0 ? picked : ['all']
+  if (reason) console.log(`[rust-suite] ${reason}`)
+  console.log(`[rust-suite] suites seleccionadas: ${targetSuites.join(', ')}`)
+  const stepIds = dedupeSteps(targetSuites.flatMap((s) => suites[s] ?? []))
+  for (const id of stepIds) {
+    run(steps[id])
+  }
+  console.log(`\n[rust-suite] changed (${targetSuites.join(', ')}) OK`)
+  process.exit(0)
+}
+
 const selected = suites[name]
 if (!selected) {
   console.error(
-    `[rust-suite] suite desconocida: ${name || '(vacío)'}. Usa: ${Object.keys(suites).join(' | ')}`,
+    `[rust-suite] suite desconocida: ${name || '(vacío)'}. Usa: ${Object.keys(suites).join(' | ')} | changed`,
   )
   process.exit(1)
 }
