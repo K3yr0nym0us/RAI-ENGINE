@@ -1,0 +1,3 @@
+﻿[build]
+# Paralelismo de compilación. Bajar a 1-2 si aparecen crashes intermitentes de rustc en Windows.
+jobs = 4

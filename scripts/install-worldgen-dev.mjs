@@ -27,6 +27,12 @@ const LIBRARY_NAME =
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const engineDir = path.join(root, 'src', 'main', 'Engine')
 const manifest = path.join(engineDir, 'Cargo.toml')
+
+// Paralelismo por defecto; sobrescribible con CARGO_BUILD_JOBS. Bajar a 1-2 si hay crashes intermitentes de rustc.
+if (!process.env.CARGO_BUILD_JOBS) {
+  process.env.CARGO_BUILD_JOBS = '4'
+}
+
 const profile = (process.argv[2] ?? 'debug').trim()
 
 if (profile !== 'debug' && profile !== 'release') {
