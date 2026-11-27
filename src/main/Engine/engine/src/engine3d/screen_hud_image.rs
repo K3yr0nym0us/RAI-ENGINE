@@ -65,11 +65,12 @@ impl HudAtlas {
         w: u32,
         h: u32,
     ) -> ScreenHudPackedImage {
-        self.try_pack_rgba(gpu, rgba, w, h).unwrap_or(ScreenHudPackedImage {
-            uv_rect: [0.0, 0.0, 1.0 / Self::SIZE as f32, 1.0 / Self::SIZE as f32],
-            pixel_width: w as f32,
-            pixel_height: h as f32,
-        })
+        self.try_pack_rgba(gpu, rgba, w, h)
+            .unwrap_or(ScreenHudPackedImage {
+                uv_rect: [0.0, 0.0, 1.0 / Self::SIZE as f32, 1.0 / Self::SIZE as f32],
+                pixel_width: w as f32,
+                pixel_height: h as f32,
+            })
     }
 
     /// Igual que `pack_rgba`, pero devuelve `None` si el atlas no tiene espacio.

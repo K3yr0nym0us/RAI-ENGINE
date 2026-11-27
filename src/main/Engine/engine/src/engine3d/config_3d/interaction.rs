@@ -539,7 +539,6 @@ impl State {
             self.player_ui_glyph_instances.clear();
             self.player_ui_text_cache.clear();
             self.rebuild_player_ui_overlay_live();
-            return;
         }
     }
 

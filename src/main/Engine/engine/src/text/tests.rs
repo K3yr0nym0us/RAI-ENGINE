@@ -514,4 +514,3 @@ fn locale_change_preserves_embedded_font_ids() {
     let after: Vec<_> = text.loaded_fonts().iter().map(|font| font.id).collect();
     assert_eq!(after, before);
 }
-

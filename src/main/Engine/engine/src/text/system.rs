@@ -424,10 +424,9 @@ fn measure_ink(
 ) -> Option<InkRect> {
     let mut rect: Option<InkRect> = None;
     for glyph in glyphs {
-        let physical = glyph.layout.physical(
-            (0.0, glyph.line_y * supersample as f32),
-            supersample as f32,
-        );
+        let physical = glyph
+            .layout
+            .physical((0.0, glyph.line_y * supersample as f32), supersample as f32);
         let Some(image) = cache.get_image(font_system, physical.cache_key) else {
             continue;
         };

@@ -210,6 +210,7 @@ pub(crate) fn hud_style(
 }
 
 /// Estilo del prompt de interacción: negrita real y 4× SSAA.
+#[cfg(any(feature = "engine3d", test))]
 pub(crate) fn prompt_style(
     family: FontFamily,
     width_px: u32,

@@ -7,8 +7,10 @@ mod style;
 mod system;
 
 pub use fonts::{FontSource, LoadedFont};
+pub(crate) use style::hud_style;
+#[cfg(any(feature = "engine3d", test))]
+pub(crate) use style::prompt_style;
 pub use style::{FontFamily, FontWeight, TextAlign, TextStyle, TextWrap};
-pub(crate) use style::{hud_style, prompt_style};
 pub use system::{RasterizedText, ShapedGlyph, TextSystem};
 
 /// Validación compartida por los comandos de fuentes de ambos motores.
