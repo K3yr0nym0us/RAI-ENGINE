@@ -84,7 +84,7 @@ impl EditorGpu {
     /// Dibuja un frame completo: escena opcional del motor + egui, y lo presenta.
     ///
     /// `viewport` llega en puntos egui (coordenadas de ventana); la escena se graba en su
-    /// equivalente físico. Devuelve `true` si egui pide repintar inmediatamente.
+    /// equivalente físico. Devuelve el retraso de repintado que egui solicita.
     pub fn render(
         &mut self,
         window: &Window,
@@ -93,7 +93,7 @@ impl EditorGpu {
         build: impl FnMut(&mut egui::Ui),
         engine: Option<&mut crate::editor::host::InProcessEngine>,
         viewport: Option<egui::Rect>,
-    ) -> Result<bool, String> {
+    ) -> Result<std::time::Duration, String> {
         let raw_input = egui_state.take_egui_input(window);
         let cursor_captured = engine.as_ref().is_some_and(|app| app.is_cursor_captured());
         let mut full_output = egui_ctx.run_ui(raw_input, build);
@@ -109,11 +109,11 @@ impl EditorGpu {
         }
 
         let mut primitives = egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
-        let repaint_now = full_output
+        let repaint_delay = full_output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
-            .map(|output| output.repaint_delay.is_zero())
-            .unwrap_or(true);
+            .map(|output| output.repaint_delay)
+            .unwrap_or(std::time::Duration::ZERO);
 
         let frame = match self.gpu.begin_frame() {
             Ok(frame) => frame,
@@ -124,7 +124,7 @@ impl EditorGpu {
                     texture_frees,
                 );
                 self.reconfigure(window)?;
-                return Ok(true);
+                return Ok(std::time::Duration::ZERO);
             }
             Err(FrameAcquire::Fail(error)) => {
                 EguiTextureSync::stash_skipped(
@@ -257,7 +257,7 @@ impl EditorGpu {
         let frees: Vec<_> = texture_frees.into_iter().collect();
         self.textures.queue_frees(frame.slot, &frees);
 
-        Ok(repaint_now)
+        Ok(repaint_delay)
     }
 
     fn reconfigure(&mut self, window: &Window) -> Result<(), String> {
