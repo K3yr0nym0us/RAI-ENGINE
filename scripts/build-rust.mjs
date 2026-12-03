@@ -10,10 +10,6 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = path.join(root, 'src', 'main', 'Cargo.toml')
 
-if (!process.env.CARGO_BUILD_JOBS) {
-  process.env.CARGO_BUILD_JOBS = '8'
-}
-
 const profile = (process.argv[2] ?? 'debug').trim()
 const scope = (process.argv[3] ?? 'editor').trim()
 
