@@ -1,206 +1,97 @@
+<div align="center">
+
 # RER-ENGINE
 
-> **R**eact + **E**lectron + **R**ust ENGINE
+**Motor de videojuegos 2D y 3D con editor nativo integrado**
 
-Motor de videojuegos 2D/3D con editor integrado. La idea central: **crear comportamiento de forma directa**, sin repartir la lógica de cada entidad entre muchos sistemas abstractos.
+[![Rust](https://shields.io)](https://rust-lang.org)
+[![Vulkan](https://shields.io)](https://vulkan.org)
+[![Electron](https://shields.io)](https://electronjs.org)
+[![License: MIT](https://shields.io)](LICENSE)
 
----
+[![Windows](https://shields.io)](https://github.com)
+[![Linux](https://shields.io)](https://github.com)
 
-## Idea del motor
-
-RER-ENGINE separa el producto en un **launcher Electron** y un **editor nativo Rust** que abre la ventana winit y hospeda el motor 2D/3D in-process. Electron y el editor hablan por JSON (stdin/stdout).
-
-| Capa | Rol |
-|------|-----|
-| **Launcher** (Electron + React + TypeScript) | Selector de proyecto 2D/3D, apertura de `.save`, idioma de la UI y arranque del editor. **No es el editor.** |
-| **Editor** (Rust + egui) | Ventana winit que hospeda el motor 2D/3D in-process sobre Ash/Vulkan. Posee escenas, entidades, propiedades, HUD, scripting y guardado. |
-
-Hay **dos motores independientes**, no uno híbrido:
-
-- `rer_engine_2d` — sprites, plano XY, colliders y execution areas.
-- `rer_engine_3d` — mallas glTF/GLB, cámara orbital en editor, cámara play character en play (modo `first-person` en manifest), editor **Player UI HUD** (pantallas, texto, botones, imágenes, objetos 2D en NDC).
-
-Electron lanza el editor (`rer_engine_editor`); el editor hospeda el motor 2D o 3D in-process según el tipo de proyecto. Comparten el protocolo de arranque y utilidades (`rer-engine-core`), pero **no comparten runtime de juego**. Los tipos del motor viven en Rust; `src/shared-types/` solo contiene tipos del shell Electron.
-
-### Viewport: ventana única del editor
-
-El editor egui (`rer_engine_editor`) abre su propia ventana winit y hospeda el motor 2D/3D **in-process** sobre el mismo `SharedGpu` y swapchain. Electron queda como host del selector de proyecto y de las modales; ya no hay ventana overlay ni tracker Win32.
-
-Los binarios `rer_engine_2d` / `rer_engine_3d` siguen existiendo como standalone de debug, con ventana propia y sin overlay.
-
-Principio **engine-first**: posiciones, cámaras, física y convenciones espaciales las resuelve el motor dentro del editor egui. El launcher solo elige proyecto y arranca el editor. Detalle en [`src/renderer/ARCHITECTURE.md`](src/renderer/ARCHITECTURE.md) y en los `ARCHITECTURE.md` de cada crate.
-
-
+</div>
 
 ---
 
-## Política gráfica (GPU)
+## Bienvenida
 
-Vulkan/Ash obligatorio (2D y 3D), sin backends alternativos ni fallback. Shaders GLSL en `engine/shaders/` compilados a SPIR-V con `glslc`. Requiere loader/ICD Vulkan en Windows y Linux. Detalles y reglas completas: `AGENTS.md`, `src/main/AGENTS.md`, `src/main/engine/AGENTS.md`, y las secciones “Política GPU” en `src/main/engine/ARCHITECTURE.md` y `src/main/engine/src/engine2d/ARCHITECTURE.md`.
-
----
-
-## Lenguajes y stack
-
-| Área | Tecnologías |
-|------|-------------|
-| Motor | Rust, **Ash/Vulkan**, winit, glam, Rapier, **rhai**, gltf/image |
-| Editor | Rust, egui, winit |
-| Launcher | Electron, React, TypeScript, Vite (electron-vite) |
-| Scripts de juego | Rhai (sandbox: API `engine.*` registrada por el motor) |
-| Comandos/eventos | JSON definido en Rust (`engine/src/**/ipc/`); `src/shared-types/` es solo del shell |
+**RER-ENGINE** es un motor de desarrollo de videojuegos pensado para crear mecánicas de forma directa y rápida, sin perder tiempo en arquitecturas fragmentadas. Combina un lanzador ligero en escritorio con un editor nativo de alto rendimiento construido desde cero sobre **Rust** y **Vulkan**.
 
 ---
 
-## Plataformas soportadas
+## Características Principales
 
-- **Windows 10/11** y **Linux (X11 y Wayland)**: mismo código y mismos comandos
-  (`yarn dev`, `yarn start`, `yarn build`, `yarn dist`, `yarn quality`).
-- **Fuera de alcance:** macOS y WSL.
-
-`yarn dist` genera un instalador NSIS (`.exe`) en Windows y `AppImage` + `.deb`
-en Linux, con el mismo icono PNG y los binarios del editor en `extraResources`.
-
-## Requisitos
-
-- **Node.js 22** e **Yarn** (ambas plataformas).
-- **Rust 1.100** y **Cargo** (versión fijada en `rust-toolchain.toml`).
-- **GPU con Vulkan**: loader e ICD instalados; comprobar con `vulkaninfo`.
-- **Windows 10/11**: drivers/Vulkan SDK (proporciona `glslc` para los shaders).
-- **Linux (X11/Wayland)**, además de lo anterior:
-  - `libasound2` (ALSA) para audio en runtime; `libasound2-dev` si compilas.
-  - `libudev-dev` para compilar el backend de gamepads (`gilrs`).
-  - `glslc` de `glslang-tools` para compilar los shaders a SPIR-V (o
-    `$VULKAN_SDK/bin/glslc` si usas el SDK).
-  - `vulkan-tools` y una ICD como `mesa-vulkan-drivers` (loader/ICD; también
-    se usa en CI headless con `xvfb`).
-  - `xdg-desktop-portal` más un backend (GTK/KDE) para los diálogos nativos
-    de abrir/guardar (`rfd`), especialmente bajo Wayland.
-  - En Debian/Ubuntu: `sudo apt-get install -y pkg-config libasound2-dev libudev-dev glslang-tools vulkan-tools mesa-vulkan-drivers xvfb`.
-
-
+* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rer_engine_2d` para trabajo en plano y física 2D; `rer_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB`, iluminación y HUD en pantalla).
+* **Editor Nativo Integrado:** Interfaz fluida basada en `egui` y `winit` que ejecuta el motor directamente en la misma ventana y contexto gráfico.
+* **Gráficos Modernos con Vulkan:** Renderizado acelerado por hardware mediante `Ash` y shaders compilados a SPIR-V.
+* **Scripting Integrado:** Lógica de juego rápida y segura con **Rhai** y soporte para flujo visual por nodos.
+* **Proyectos Portables:** Empaquetado en archivos `.save` autocontenidos con escenas, recursos, audio y scripts listos para mover entre equipos.
 
 ---
 
-## Cómo ejecutar
+## Arquitectura en Resumen
 
-Desde la raíz del repositorio:
+* **Selector de Proyectos (Electron + React + TypeScript):** Interfaz de bienvenida para crear o abrir proyectos `.save`, elegir idioma y lanzar el entorno adecuado.
+* **Editor y Núcleo (Rust + Ash/Vulkan + egui):** Gestiona el viewport, la escena, las propiedades de entidades, la física con Rapier y la ejecución en tiempo real.
+
+---
+
+## Requisitos Previos
+
+* **Node.js 22** y **Yarn**
+* **Rust y Cargo** (gestionados automáticamente mediante `rust-toolchain.toml`)
+* **Drivers gráficos con soporte Vulkan** y el compilador `glslc` (incluido en el Vulkan SDK en Windows o `glslang-tools` en Linux)
+
+En sistemas **Debian / Ubuntu**, instala las dependencias del sistema antes de compilar:
 
 ```bash
-# Instalar dependencias (primera vez)
+sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev glslang-tools vulkan-tools mesa-vulkan-drivers
+```
+
+---
+
+## Instalación y Uso
+
+Clona el repositorio e instala las dependencias iniciales:
+
+```bash
+git clone https://github.com.git
+cd RER-ENGINE
 yarn
-
-# Desarrollo: compila el editor (debug) de forma incremental y abre la app
-yarn dev
-
-# Desarrollo con el editor en release (más rápido al renderizar)
-yarn start
-
-# Si solo cambiaste TS/React (Rust intacto), salta la compilación del motor:
-yarn dev:local
-yarn start:local
-
-# Build del editor (sin empaquetar instalador)
-yarn build
-
-# Vista previa del build
-yarn preview
-
-# Instalador (compila los 3 binarios release + electron-builder):
-# Windows → NSIS .exe; Linux → AppImage + .deb
-yarn dist
 ```
 
-### Builds de Rust
+### Comandos Principales
 
-La app Electron lanza **solo** `rer_engine_editor` (`startEditorFrame` en
-`src/main/index.ts`). Por eso `yarn dev` y `yarn start` compilan únicamente ese
-binario; compilar también los standalone 2D/3D era reutilizar la cadena de
-empaquetado para otra cosa. Todos los builds pasan por
-`scripts/build-rust.mjs` (fuente única, con feature sets aislados):
-
-```bash
-# Editor debug / release: lo que usan dev / start
-yarn rust:build:editor
-yarn rust:build:editor:release
-
-# Los 3 binarios (rer_engine_2d, rer_engine_3d, rer_engine_editor):
-# para dist y depuración standalone
-yarn rust:build
-yarn rust:build:release
-```
-
-`rer-engine-core` no se compila aparte: es dependencia de `rer-engine` y cargo
-ya lo construye con el conjunto de features correcto en cada invocación.
-
-Los ejecutables quedan en `src/main/target/debug/` o `target/release/`.
-
-`yarn dev` y `yarn start` tienen flujos separados:
-
-- **`yarn dev`** (debug): pasa por `scripts/prune-rust-target.mjs` antes del
-  build. Mide `target/` y **no toca nada** mientras esté por debajo del tope
-  (18 GB). Cargo recompila solo los crates que cambiaron: sin cambios en Rust el
-  build tarda ~0,6 s; con un `.rs` modificado, ~5 s en debug. Cuando `target/`
-  supera el tope, el guardia poda primero cachés puras (`doc/` e `incremental/`)
-  y solo si aún excede el límite ejecuta un `cargo clean` del perfil `dev`. El
-  tope se ajusta con `RER_TARGET_MAX_GB` (default 18).
-- **`yarn start`** (release): ejecuta siempre `cargo clean` completo sobre
-  `src/main/Cargo.toml` antes de compilar el editor en release, para
-  evitar artefactos mezclados entre ejecuciones. Luego compila con
-  `scripts/build-rust.mjs`; si el build release falla en `opt-level=3`, limpia
-  los artefactos release y reintenta una sola vez con `opt-level=2`. Si ese
-  reintento falla, el build termina con error.
-
-Las variantes `dev:local` / `start:local` omiten directamente el build de Rust
-(útiles cuando solo tocaste el frontend).
-
-Los comandos de tests/quality (`rust:test*`, `rust:check`, `rust:clippy`,
-`quality:rust`) compilan en `src/main/target-ci/`, separado de los
-binarios de dev/dist. Así las tres variantes de features y los binarios de test
-no dejan residuos en `target/`. Ese directorio se limpia con `yarn rust:clean:ci`.
-
-Si tras cambiar de toolchain aparece el error del enlazador de MSVC
-`LNK1318: Unexpected PDB error`, la caché incremental quedó incompatible: haz
-**una** limpieza del perfil afectado y vuelve a compilar. Para una
-reconstrucción total (toolchain nuevo, binario obsoleto, etc.):
-
-```bash
-yarn rust:prune         # poda cachés / limpia solo si se supera el tope
-yarn rust:clean         # todo target/
-yarn rust:clean:dev     # solo perfil debug
-yarn rust:clean:release # solo perfil release
-yarn rust:clean:ci      # artefactos de tests/quality
-```
-
-Logs del motor (opcional): `RUST_LOG=info` o `RUST_LOG=rer_engine::engine2d=debug`.
+* **Iniciar en modo desarrollo (compilación rápida):**
+  ```bash
+  yarn dev
+  ```
+* **Iniciar con el motor optimizado (mayor rendimiento gráfico):**
+  ```bash
+  yarn start
+  ```
+* **Iniciar solo la interfaz del lanzador (sin recompilar Rust):**
+  ```bash
+  yarn dev:local
+  ```
+* **Generar el paquete distribuible (instalador para Windows o Linux):**
+  ```bash
+  yarn dist
+  ```
 
 ---
 
-## Documentación
+## Documentación Adicional
 
-| Archivo | Contenido |
-|---------|-----------|
-| [docs/yaml/scripting/RHAI_API.yaml](./docs/yaml/scripting/RHAI_API.yaml) | API de scripting Rhai (2D y 3D), resumida |
-| [docs/yaml/scripting/Programing_Model.yaml](./docs/yaml/scripting/Programing_Model.yaml) | Modelo de programación visual (nodos → Rhai, UI, persistencia, IPC modal) |
-| [docs/yaml/plugins/Plugins_Model.yaml](./docs/yaml/plugins/Plugins_Model.yaml) | Plugins opcionales (catálogo, IPC, persistencia) |
-| [docs/ai/AI_Assistant_Plugin.yaml](./docs/ai/AI_Assistant_Plugin.yaml) | Plugin asistente RER-AI (OpenCode free, sandbox docs/ai, tools de UI) |
-| [docs/README.md](./docs/README.md) | Índice de documentación (funcionalidad implementada) |
-| [`src/main/branding/README.md`](src/main/branding/README.md) | Intro 4K del motor para el build final del juego (`status: pendiente`) |
-| [`src/main/engine/src/engine2d/ARCHITECTURE.md`](src/main/engine/src/engine2d/ARCHITECTURE.md) | Contrato del motor 2D |
-| [`src/main/engine/ARCHITECTURE.md`](src/main/engine/ARCHITECTURE.md) | Contrato del motor 3D |
-| [`src/renderer/ARCHITECTURE.md`](src/renderer/ARCHITECTURE.md) | Rol del launcher (ya no es el editor) y regla de `shared-types` |
-| [`AGENTS.md`](AGENTS.md) | Reglas del repo y mapa de AGENTS locales |
-
----
-
-## Proyectos `.save`
-
-Los proyectos se guardan como ZIP portable (`manifest.json`, `assets/`, `sounds/`, `scripting/`) para moverlos entre máquinas sin romper rutas.
-
-El launcher Electron **no abre** el `.save`: solo entrega la ruta al editor Rust. `rer_engine_editor` descomprime el archivo (`editor/save_open.rs`), lee `type` / `gameStyle` del manifest y arranca el motor 2D o 3D correspondiente.
+* [Índice General de Documentación](docs/README.md) — Guías detalladas de uso y sistemas internos.
+* [API de Scripting Rhai](docs/yaml/scripting/RHAI_API.yaml) — Referencia de funciones disponibles para programar comportamientos.
+* [Guía para Agentes y Contribuidores](AGENTS.md) — Convenciones de arquitectura y reglas del repositorio.
 
 ---
 
 ## Licencia
 
-MIT — ver autor en `package.json`.
+Distribuido bajo la licencia **MIT**. Consulta `package.json` para más información.
