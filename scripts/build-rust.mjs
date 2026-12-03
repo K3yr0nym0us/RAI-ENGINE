@@ -1,26 +1,6 @@
 /**
  * Build de los binarios Rust del editor con conjuntos de features aislados.
- *
- * La app Electron lanza SOLO `rer_engine_editor` (ver `startEditorFrame` en
- * src/main/index.ts). Los binarios standalone `rer_engine_2d` / `rer_engine_3d`
- * se usan para depuración y para el instalador, no para `yarn dev` / `yarn start`.
- *
- * `rer-engine-core` NO se compila aquí: es dependencia de `rer-engine` y cargo
- * lo construye ya con el conjunto de features correcto en cada invocación.
- * Compilarlo aparte (sin `vulkan`) era un build redundante que además se
- * recompilaba de nuevo al cambiar de features.
- *
- * En release, si el build falla con `opt-level=3`, se limpian los artefactos
- * release y se reintenta una sola vez con `opt-level=2` (tipo 2). Si ese
- * reintento falla, el script termina con error para evitar artefactos mezclados.
- *
- * Tras el editor, instala el plugin `rer-worldgen` (biblioteca nativa + terrain)
- * en el directorio de datos de la app (Windows: APPDATA; Linux: XDG_CONFIG_HOME
- * o ~/.config), bajo `plugins/world-gen`, para que `yarn dev` / `yarn start`
- * usen la versión local. Ver `scripts/install-worldgen-dev.mjs`.
- *
- * Uso:
- *   node ./scripts/build-rust.mjs <debug|release> <editor|all>
+ * Uso: node ./scripts/build-rust.mjs <debug|release> <editor|all>
  */
 import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -30,7 +10,6 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = path.join(root, 'src', 'main', 'Cargo.toml')
 
-// Paralelismo por defecto; sobrescribible con CARGO_BUILD_JOBS.
 if (!process.env.CARGO_BUILD_JOBS) {
   process.env.CARGO_BUILD_JOBS = '8'
 }
@@ -47,8 +26,10 @@ if (scope !== 'editor' && scope !== 'all') {
   process.exit(1)
 }
 
-// Cada binario necesita su propio feature set: cargo unifica features entre
-// `-p` de una misma invocación, así que hay que compilarlos por separado.
+const cargoTargetDir = path.join(root, 'src', 'main', profile === 'release' ? 'target-release' : 'target-debug')
+process.env.CARGO_TARGET_DIR = cargoTargetDir
+console.log(`[build-rust] CARGO_TARGET_DIR=${cargoTargetDir}`)
+
 const targets =
   scope === 'editor'
     ? [['rer_engine_editor', 'editor']]
@@ -130,14 +111,14 @@ async function buildTarget(binary, feature) {
   if (status === 0) return
 
   if (profile !== 'release') {
-    console.error(`[build-rust] ${binary} falló con exit ${status}`)
+    console.error(`[build-rust] ${binary} fallo con exit ${status}`)
     process.exit(status)
   }
 
   const failedPkg = parseFailedPackage(output)
   const pkgLabel = failedPkg ? ` (${failedPkg})` : ''
   console.warn(
-    `\n[build-rust] ${binary} falló en release opt-level=3${pkgLabel}, exit ${status}. Limpiando release y reintentando una sola vez con opt-level=2...`,
+    `\n[build-rust] ${binary} fallo en release opt-level=3${pkgLabel}, exit ${status}. Limpiando release y reintentando una vez con opt-level=2...`,
   )
 
   cleanReleaseArtifacts()
@@ -152,7 +133,7 @@ async function buildTarget(binary, feature) {
 
   const failedPkg2 = parseFailedPackage(output) || failedPkg
   console.error(
-    `[build-rust] ${binary} falló tras el reintento opt-level=2${failedPkg2 ? ` (${failedPkg2})` : ''}. Exit ${status}.`,
+    `[build-rust] ${binary} fallo tras reintento opt-level=2${failedPkg2 ? ` (${failedPkg2})` : ''}. Exit ${status}.`,
   )
   process.exit(status)
 }
@@ -172,7 +153,7 @@ function installWorldgenDev(buildProfile) {
     process.exit(1)
   }
   if (result.status !== 0) {
-    console.error(`[build-rust] worldgen-dev falló con exit ${result.status ?? 1}`)
+    console.error(`[build-rust] worldgen-dev fallo con exit ${result.status ?? 1}`)
     process.exit(result.status ?? 1)
   }
 }
