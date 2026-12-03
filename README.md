@@ -1,18 +1,15 @@
-<div align="center">
+<p align="center">
+  <h1>RER-ENGINE</h1>
+  <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
 
-# RER-ENGINE
-
-**Motor de videojuegos 2D y 3D con editor nativo integrado**
-
-[![Rust](https://shields.io)](https://rust-lang.org)
-[![Vulkan](https://shields.io)](https://vulkan.org)
-[![Electron](https://shields.io)](https://electronjs.org)
-[![License: MIT](https://shields.io)](LICENSE)
-
-[![Windows](https://shields.io)](https://github.com)
-[![Linux](https://shields.io)](https://github.com)
-
-</div>
+  <a href="https://rust-lang.org"><img src="https://shields.io" alt="Rust"></a>
+  <a href="https://vulkan.org"><img src="https://shields.io" alt="Vulkan"></a>
+  <a href="https://electronjs.org"><img src="https://shields.io" alt="Electron"></a>
+  <a href="package.json"><img src="https://shields.io" alt="License MIT"></a>
+  <br>
+  <img src="https://shields.io" alt="Windows">
+  <img src="https://shields.io" alt="Linux">
+</p>
 
 ---
 
