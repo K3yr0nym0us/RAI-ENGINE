@@ -10,6 +10,10 @@
  * Compilarlo aparte (sin `vulkan`) era un build redundante que además se
  * recompilaba de nuevo al cambiar de features.
  *
+ * En release, si el build falla con `opt-level=3`, se limpian los artefactos
+ * release y se reintenta una sola vez con `opt-level=2` (tipo 2). Si ese
+ * reintento falla, el script termina con error para evitar artefactos mezclados.
+ *
  * Tras el editor, instala el plugin `rer-worldgen` (biblioteca nativa + terrain)
  * en el directorio de datos de la app (Windows: APPDATA; Linux: XDG_CONFIG_HOME
  * o ~/.config), bajo `plugins/world-gen`, para que `yarn dev` / `yarn start`
@@ -26,9 +30,9 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = path.join(root, 'src', 'main', 'Engine', 'Cargo.toml')
 
-// Paralelismo por defecto; sobrescribible con CARGO_BUILD_JOBS. Bajar a 1-2 si hay crashes intermitentes de rustc.
+// Paralelismo por defecto; sobrescribible con CARGO_BUILD_JOBS.
 if (!process.env.CARGO_BUILD_JOBS) {
-  process.env.CARGO_BUILD_JOBS = '4'
+  process.env.CARGO_BUILD_JOBS = '8'
 }
 
 const profile = (process.argv[2] ?? 'debug').trim()
@@ -55,6 +59,10 @@ const targets =
       ]
 
 for (const [binary, feature] of targets) {
+  buildTarget(binary, feature)
+}
+
+function cargoArgs(binary, feature) {
   const args = [
     'build',
     '--manifest-path',
@@ -68,21 +76,75 @@ for (const [binary, feature] of targets) {
     feature,
   ]
   if (profile === 'release') args.splice(1, 0, '--release')
+  return args
+}
 
+function runCargo(args, env = process.env) {
   console.log(`\n==> cargo ${args.join(' ')}`)
   const result = spawnSync('cargo', args, {
     cwd: root,
-    stdio: 'inherit',
-    env: process.env,
+    env,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['inherit', 'pipe', 'pipe'],
   })
+  if (result.stdout) process.stdout.write(result.stdout)
+  if (result.stderr) process.stderr.write(result.stderr)
   if (result.error) {
     console.error(`[build-rust] fallo al iniciar cargo: ${result.error.message}`)
     process.exit(1)
   }
-  if (result.status !== 0) {
-    console.error(`[build-rust] ${binary} falló con exit ${result.status ?? 1}`)
-    process.exit(result.status ?? 1)
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+  return { status: result.status ?? 1, output }
+}
+
+function parseFailedPackage(output) {
+  const match = output.match(/error: could not compile `([^`]+)`/i)
+  return match?.[1] ?? null
+}
+
+function cleanReleaseArtifacts(env = process.env) {
+  const args = ['clean', '--manifest-path', manifest, '--release']
+  console.warn('\n[build-rust] Limpiando artefactos release para evitar mezcla de perfiles...')
+  const result = spawnSync('cargo', args, { cwd: root, env, stdio: 'inherit' })
+  if (result.error || (result.status ?? 1) !== 0) {
+    console.error('[build-rust] No se pudo limpiar los artefactos release antes del reintento.')
+    process.exit(result?.status ?? 1)
   }
+}
+
+function buildTarget(binary, feature) {
+  const args = cargoArgs(binary, feature)
+
+  let { status, output } = runCargo(args)
+  if (status === 0) return
+
+  if (profile !== 'release') {
+    console.error(`[build-rust] ${binary} falló con exit ${status}`)
+    process.exit(status)
+  }
+
+  const failedPkg = parseFailedPackage(output)
+  const pkgLabel = failedPkg ? ` (${failedPkg})` : ''
+  console.warn(
+    `\n[build-rust] ${binary} falló en release opt-level=3${pkgLabel}, exit ${status}. Limpiando release y reintentando una sola vez con opt-level=2...`,
+  )
+
+  cleanReleaseArtifacts()
+
+  const opt2Env = {
+    ...process.env,
+    CARGO_PROFILE_RELEASE_OPT_LEVEL: '2',
+  }
+
+  ;({ status, output } = runCargo(args, opt2Env))
+  if (status === 0) return
+
+  const failedPkg2 = parseFailedPackage(output) || failedPkg
+  console.error(
+    `[build-rust] ${binary} falló tras el reintento opt-level=2${failedPkg2 ? ` (${failedPkg2})` : ''}. Exit ${status}.`,
+  )
+  process.exit(status)
 }
 
 installWorldgenDev(profile)

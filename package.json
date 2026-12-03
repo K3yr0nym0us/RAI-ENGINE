@@ -17,7 +17,7 @@
     "predev": "node ./scripts/prune-rust-target.mjs debug && yarn rust:build:editor",
     "dev": "cross-env ELECTRON_DISABLE_SECURITY_WARNINGS=true RER_ENGINE_PROFILE=debug electron-vite dev",
     "dev:local": "cross-env ELECTRON_DISABLE_SECURITY_WARNINGS=true RER_ENGINE_PROFILE=debug electron-vite dev",
-    "start": "node ./scripts/prune-rust-target.mjs release && yarn rust:build:editor:release && cross-env ELECTRON_DISABLE_SECURITY_WARNINGS=true RER_ENGINE_PROFILE=release electron-vite dev",
+    "start": "yarn rust:clean && yarn rust:build:editor:release && cross-env ELECTRON_DISABLE_SECURITY_WARNINGS=true RER_ENGINE_PROFILE=release electron-vite dev",
     "start:local": "cross-env ELECTRON_DISABLE_SECURITY_WARNINGS=true RER_ENGINE_PROFILE=release electron-vite dev",
     "prebuild": "yarn rust:build",
     "build": "electron-vite build",

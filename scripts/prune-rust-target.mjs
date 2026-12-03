@@ -1,15 +1,17 @@
 /**
- * Mantiene `target/` acotado SIN limpiarlo en cada arranque.
+ * Mantiene `target/` acotado para el flujo de desarrollo (yarn dev/predev).
  *
- * Antes `yarn dev` / `yarn start` ejecutaban `cargo clean` siempre, lo que
- * obligaba a recompilar el motor entero (~69 s en debug) en cada prueba. Este
- * guardia no hace nada mientras el directorio esté por debajo del umbral
- * (~0,1 s de medición) y solo interviene cuando crece demasiado:
+ * `yarn dev` usa este guardia para evitar `cargo clean` en cada arranque: no
+ * hace nada mientras el directorio esté por debajo del umbral (~0,1 s de
+ * medición) y solo interviene cuando crece demasiado:
  *
  *   1. Poda cachés puras: `doc/` y los `incremental/` de debug y release.
  *      No fuerzan recompilar dependencias: los `.rlib` de `deps/` se conservan.
- *   2. Si aún se supera el umbral, `cargo clean` completo (un único rebuild
- *      lento, en vez de uno en cada arranque).
+ *   2. Si aún se supera el umbral, ejecuta `cargo clean` del perfil indicado
+ *      (un único rebuild lento, en vez de uno en cada arranque).
+ *
+ * `yarn start` no usa este script: limpia siempre toda la caché de Cargo antes
+ * del build release.
  *
  * Uso:  node ./scripts/prune-rust-target.mjs <debug|release>
  * Env:  RER_TARGET_MAX_GB      tope total de target/          (default 18)

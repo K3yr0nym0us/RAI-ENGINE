@@ -174,17 +174,24 @@ ya lo construye con el conjunto de features correcto en cada invocación.
 
 Los ejecutables quedan en `src/main/Engine/target/debug/` o `target/release/`.
 
-`yarn dev` y `yarn start` pasan antes por `scripts/prune-rust-target.mjs`: mide
-`target/` (~1 s) y **no toca nada** mientras esté por debajo del tope (18 GB).
-Cargo recompila solo los crates que cambiaron: sin cambios en Rust el build
-tarda ~0,6 s; con un `.rs` modificado, ~5 s en debug. Las variantes
-`dev:local` / `start:local` omiten directamente el build de Rust (útiles cuando
-solo tocaste el frontend).
+`yarn dev` y `yarn start` tienen flujos separados:
 
-Cuando `target/` supera el tope, el guardia poda primero las cachés puras
-(`doc/` e `incremental/` de cada perfil) y solo si aún excede el límite ejecuta
-un `cargo clean` completo: un rebuild lento de vez en cuando, no uno en cada
-arranque. El tope se ajusta con `RER_TARGET_MAX_GB` (default 18).
+- **`yarn dev`** (debug): pasa por `scripts/prune-rust-target.mjs` antes del
+  build. Mide `target/` y **no toca nada** mientras esté por debajo del tope
+  (18 GB). Cargo recompila solo los crates que cambiaron: sin cambios en Rust el
+  build tarda ~0,6 s; con un `.rs` modificado, ~5 s en debug. Cuando `target/`
+  supera el tope, el guardia poda primero cachés puras (`doc/` e `incremental/`)
+  y solo si aún excede el límite ejecuta un `cargo clean` del perfil `dev`. El
+  tope se ajusta con `RER_TARGET_MAX_GB` (default 18).
+- **`yarn start`** (release): ejecuta siempre `cargo clean` completo sobre
+  `src/main/Engine/Cargo.toml` antes de compilar el editor en release, para
+  evitar artefactos mezclados entre ejecuciones. Luego compila con
+  `scripts/build-rust.mjs`; si el build release falla en `opt-level=3`, limpia
+  los artefactos release y reintenta una sola vez con `opt-level=2`. Si ese
+  reintento falla, el build termina con error.
+
+Las variantes `dev:local` / `start:local` omiten directamente el build de Rust
+(útiles cuando solo tocaste el frontend).
 
 Los comandos de tests/quality (`rust:test*`, `rust:check`, `rust:clippy`,
 `quality:rust`) compilan en `src/main/Engine/target-ci/`, separado de los
