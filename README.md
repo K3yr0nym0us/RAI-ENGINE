@@ -2,14 +2,14 @@
   <h1>RER-ENGINE</h1>
   <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
   <p>
-    <a href="https://rust-lang.org"><img src="https://shields.io" alt="Rust"></a>
-    <a href="https://vulkan.org"><img src="https://shields.io" alt="Vulkan"></a>
-    <a href="https://electronjs.org"><img src="https://shields.io" alt="Electron"></a>
-    <a href="LICENSE"><img src="https://shields.io" alt="License MIT"></a>
+    <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
+    <a href="https://vulkan.org"><img src="https://img.shields.io/badge/Vulkan-A41E22?logo=vulkan&logoColor=white" alt="Vulkan"></a>
+    <a href="https://electronjs.org"><img src="https://img.shields.io/badge/Electron-47848F?logo=electron&logoColor=white" alt="Electron"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License MIT"></a>
   </p>
   <p>
-    <img src="https://shields.io" alt="Windows">
-    <img src="https://shields.io" alt="Linux">
+    <img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows">
+    <img src="https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black" alt="Linux">
   </p>
 </div>
 
