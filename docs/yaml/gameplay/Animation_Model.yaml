@@ -231,12 +231,12 @@ rhai:
     Scripts en anim.scripts se adjuntan al reproducir y se desadjuntan al parar.
 
 key_files:
-  motor_2d_anim: src/main/Engine/engine/src/engine2d/engine/animations.rs
-  motor_2d_types: src/main/Engine/engine/src/engine2d/engine/types.rs
-  motor_3d_anim: src/main/Engine/engine/src/engine3d/config_3d/model_animation.rs
-  motor_3d_asset: src/main/Engine/engine/src/engine3d/config_3d/model_asset.rs
+  motor_2d_anim: src/main/engine/src/engine2d/engine/animations.rs
+  motor_2d_types: src/main/engine/src/engine2d/engine/types.rs
+  motor_3d_anim: src/main/engine/src/engine3d/config_3d/model_animation.rs
+  motor_3d_asset: src/main/engine/src/engine3d/config_3d/model_asset.rs
   ipc: engine/src/{engine2d,engine3d}/ipc.rs (SetAnimation, PlayAnimation, …)
-  ui: src/main/Engine/engine/src/editor/ui/entity_properties_modal.rs (animations_tab, inspector nativo)
+  ui: src/main/engine/src/editor/ui/entity_properties_modal.rs (animations_tab, inspector nativo)
   sync: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts
   event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
   restore_cmd: src/renderer/src/context/useContextEngine/hooks/applyPendingRestoreToEngine.ts

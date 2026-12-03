@@ -1,12 +1,12 @@
 ---
 description: UI del editor egui — usar el catálogo de componentes, no widgets crudos
-globs: src/main/Engine/engine/src/editor/**/*.rs
+globs: src/main/engine/src/editor/**/*.rs
 alwaysApply: false
 ---
 
 # Editor egui — componentes del proyecto
 
-Antes de pintar una vista nueva, lee `src/main/Engine/engine/src/editor/ui/components/mod.rs`.
+Antes de pintar una vista nueva, lee `src/main/engine/src/editor/ui/components/mod.rs`.
 
 ```rust
 use crate::editor::ui::components::{self as ui_kit, ModalButtonStyle};

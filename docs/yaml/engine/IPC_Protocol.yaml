@@ -6,7 +6,7 @@
 #
 # Relacionado con:
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
-#   - src/main/Engine/engine/ARCHITECTURE.md
+#   - src/main/engine/ARCHITECTURE.md
 #   - .cursor/rules/shared-types.mdc
 
 version: 5
@@ -58,7 +58,7 @@ core_crate:
     Es solo biblioteca: no produce ni empaqueta un binario propio.
   relation_to_shared_commands: |
     Los comandos "compartidos" del catálogo IPC son los de `EngineCommandCommon`
-    en `src/main/Engine/core/src/ipc` (serde tag `cmd`). Cada motor despacha
+    en `src/main/core/src/ipc` (serde tag `cmd`). Cada motor despacha
     `EngineCommand::Common(...)` en commands.rs; la lógica de ejecución sigue en
     el binario correspondiente.
 
@@ -302,16 +302,16 @@ event_categories:
     - autosave_tick
 
 key_files:
-  contract_3d: src/main/Engine/engine/src/engine3d/ipc/types.rs + events.rs
-  contract_2d: src/main/Engine/engine/src/engine2d/ipc.rs
-  dispatch_3d: src/main/Engine/engine/src/engine3d/engine/commands.rs
-  dispatch_2d: src/main/Engine/engine/src/engine2d/engine/commands.rs
-  editor_cli: src/main/Engine/engine/src/editor/cli.rs
-  editor_save_open: src/main/Engine/engine/src/editor/save_open.rs
+  contract_3d: src/main/engine/src/engine3d/ipc/types.rs + events.rs
+  contract_2d: src/main/engine/src/engine2d/ipc.rs
+  dispatch_3d: src/main/engine/src/engine3d/engine/commands.rs
+  dispatch_2d: src/main/engine/src/engine2d/engine/commands.rs
+  editor_cli: src/main/engine/src/editor/cli.rs
+  editor_save_open: src/main/engine/src/editor/save_open.rs
   main_bridge: src/main/index.ts
   console_capture: stdout/stderr del editor reenviados desde main/index.ts
   preload: src/preload/index.ts
-  shared_library: src/main/Engine/core/   # sin IPC stdin
+  shared_library: src/main/core/   # sin IPC stdin
   ts_types: src/shared-types/types.ts     # solo launcher; sin comandos
 
 adding_a_command:

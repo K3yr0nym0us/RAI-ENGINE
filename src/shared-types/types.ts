@@ -3,7 +3,7 @@
  *
  * El editor real es Rust (`rer_engine_editor` + egui). Los tipos del motor —
  * entidades, escenas, comandos, eventos, HUD, blueprints, cámara, física— viven
- * en Rust (carpetas `ipc/` de `src/main/Engine/engine/src/`).
+ * en Rust (carpetas `ipc/` de `src/main/engine/src/`).
  *
  * NO agregar ni modificar tipos aquí como consecuencia de un cambio en Rust.
  * Este archivo solo debe crecer si cambia el launcher (selector de proyecto,

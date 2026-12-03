@@ -28,7 +28,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const manifest = path.join(root, 'src', 'main', 'Engine', 'Cargo.toml')
+const manifest = path.join(root, 'src', 'main', 'Cargo.toml')
 
 // Paralelismo por defecto; sobrescribible con CARGO_BUILD_JOBS.
 if (!process.env.CARGO_BUILD_JOBS) {

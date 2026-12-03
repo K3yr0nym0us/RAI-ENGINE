@@ -102,10 +102,10 @@ ui:
     4. Cambios de tier/imagen → set_entity_texture_* vía onAction delegate
 
 key_files:
-  motor_catalog: src/main/Engine/engine/src/engine3d/config_3d/entity_textures.rs
-  motor_load: src/main/Engine/engine/src/engine3d/config_3d/gltf_texture_load.rs
-  motor_save: src/main/Engine/engine/src/engine3d/save_entity_3d.rs
-  ipc: src/main/Engine/engine/src/engine3d/ipc.rs
+  motor_catalog: src/main/engine/src/engine3d/config_3d/entity_textures.rs
+  motor_load: src/main/engine/src/engine3d/config_3d/gltf_texture_load.rs
+  motor_save: src/main/engine/src/engine3d/save_entity_3d.rs
+  ipc: src/main/engine/src/engine3d/ipc.rs
   ui_panel: inexistente (EntityTexturesPanel.tsx ya no está en el repo)
   event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
 

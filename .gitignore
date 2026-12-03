@@ -4,13 +4,13 @@ seeds.txt
 .codegraph/
 
 # Rust
-src/main/Engine/target/
-src/main/Engine/target-ci/
-src/main/Engine/_sz.exe
-src/main/Engine/_sz.pdb
-src/main/Engine/_size_check.pdb
-src/main/Engine/*.pdb
-src/main/Engine/*.exe
+src/main/target/
+src/main/target-ci/
+src/main/_sz.exe
+src/main/_sz.pdb
+src/main/_size_check.pdb
+src/main/*.pdb
+src/main/*.exe
 
 # Node / Electron
 node_modules/

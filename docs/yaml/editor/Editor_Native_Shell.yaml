@@ -13,14 +13,14 @@ updated: 2026-11-23
 
 window:
   single_window: true
-  owner: src/main/Engine/engine/src/editor/host.rs
+  owner: src/main/engine/src/editor/host.rs
   focus_on_ready: |
     Al crear la ventana nativa se llama a focus_window(); el launcher Electron
     oculta su ventana cuando el editor nativo está listo.
   tooltips:
     delay: 0 s
     when_still: false
-    file: src/main/Engine/engine/src/editor/theme.rs
+    file: src/main/engine/src/editor/theme.rs
     note: |
       `theme::apply` fija `style.interaction.tooltip_delay = 0`,
       `tooltip_grace_time = 0` y `show_tooltips_only_when_still = false`:
@@ -75,7 +75,7 @@ devtools:
   file: src/main/devToolsShortcut.ts
 
 log_console:
-  file: src/main/Engine/engine/src/editor/ui/bottom_bar.rs
+  file: src/main/engine/src/editor/ui/bottom_bar.rs
   layers:
     default: [engine, editor, 3d, 2d]
     off_by_default: [loading, physics, worldgen, assets, runtime, vulkan]
@@ -86,7 +86,7 @@ log_console:
       Franja de checks encima de las líneas. Cambia a la vez la consola y el
       filtro del logger del motor in-process (capas `RER_LOG_LAYERS`).
   engine_logger:
-    file: src/main/Engine/core/src/logging.rs
+    file: src/main/core/src/logging.rs
     env: RER_LOG_LAYERS
     values: "all | none | lista (3d, 2d, physics, worldgen, assets, runtime, vulkan...)"
     note: |
@@ -109,7 +109,7 @@ sidebar_native:
   direct_commands:
     world_background: load_background / clear_background (dropdown 2D)
   asset_lists:
-    file: src/main/Engine/engine/src/editor/ui/sidebar_left/resources.rs
+    file: src/main/engine/src/editor/ui/sidebar_left/resources.rs
     rows: |
       Cada recurso (modelos, sprites, sonidos, fuentes, imágenes HUD, fondos) se
       pinta en un `egui::Frame` con borde `theme::BORDER`, radio 4 y margen 8×6,
@@ -239,7 +239,7 @@ sidebar_native:
       el input (clic, tecla, rueda, resize) pide redraw al instante. Sin este tope,
       plugins/worldgen presentaban Vulkan al mismo ritmo que un viewport sin límite.
       ui_set_active_screen no es ventana: accion 100% Rust en sidebar_left (sync + set_active).
-    host: src/main/Engine/engine/src/editor/modal_window.rs
+    host: src/main/engine/src/editor/modal_window.rs
     modals:
       - editor/ui/exit_confirm_modal.rs      # salida: Guardar y salir / Salir sin guardar (X cancela)
       - editor/ui/remove_asset_modal.rs      # confirmar borrado de recurso
@@ -260,7 +260,7 @@ sidebar_native:
       - editor/ui/entity_properties_modal.rs # propiedades de entidad; submodales nativos
   native_modals:
     model_import:
-      file: src/main/Engine/engine/src/editor/ui/model_import_modal.rs
+      file: src/main/engine/src/editor/ui/model_import_modal.rs
       engine: egui::Modal (nativo, no Electron)
       trigger: |
         Recursos → Modelos → importar: el diálogo de archivos guarda un
@@ -279,7 +279,7 @@ sidebar_native:
         para que también aparezca con spinner en el selector «Reemplazar modelo»
         del modal de propiedades; se habilita al llegar `model_asset_loaded`.
     globalize_model:
-      file: src/main/Engine/engine/src/editor/ui/globalize_model_modal.rs
+      file: src/main/engine/src/editor/ui/globalize_model_modal.rs
       engine: egui::Modal (nativo, no Electron)
       trigger: |
         Recursos → Modelos → icono globo (solo modelos de la escena activa): el
@@ -291,7 +291,7 @@ sidebar_native:
         las escenas). Confirmar envía `globalize_model { path }`; cancelar o Esc
         descartan el borrador sin tocar la biblioteca.
     load_from_scene:
-      file: src/main/Engine/engine/src/editor/ui/load_from_scene_modal.rs
+      file: src/main/engine/src/editor/ui/load_from_scene_modal.rs
       engine: egui::Modal (nativo, no Electron)
       trigger: |
         Recursos → Modelos → «Cargar desde otra escena» (3D): abre
@@ -302,7 +302,7 @@ sidebar_native:
         borrador del modelo: misma confirmación y mismo comando que el botón
         globo. No se duplica el recurso por escena ni se reimporta.
     switch_scene:
-      file: src/main/Engine/engine/src/editor/ui/switch_scene_modal.rs
+      file: src/main/engine/src/editor/ui/switch_scene_modal.rs
       engine: egui::Modal (nativo, no Electron)
       trigger: |
         Escenas → icono de cargar en una escena no activa: el sidebar guarda
@@ -313,7 +313,7 @@ sidebar_native:
         Confirmar llama a `begin_switch` + `switch_editor_scene { scene_id }`;
         cancelar o Esc no cambian de escena.
     clear_scene:
-      file: src/main/Engine/engine/src/editor/ui/clear_scene_modal.rs
+      file: src/main/engine/src/editor/ui/clear_scene_modal.rs
       engine: egui::Modal (nativo, no Electron)
       trigger: |
         Escenas (arriba de la lista) → botón «Limpiar escena»
@@ -330,7 +330,7 @@ sidebar_native:
         undo (Ctrl+Z). Al terminar el motor reemite `editor_scenes_updated` con
         `demo_entities = 0` y el botón desaparece.
   right_sidebar_workspace:
-    file: src/main/Engine/engine/src/editor/ui/sidebar_right/workspace.rs
+    file: src/main/engine/src/editor/ui/sidebar_right/workspace.rs
     layout: |
       Mundo 3D rectangular (cuadrado por defecto) con la disposición de una rosa
       de los vientos: input Norte arriba y centrado, Oeste a la izquierda, Este a
@@ -348,7 +348,7 @@ sidebar_native:
       colliders al cambiar cualquier cara (`set_world_bounds`).
 
 key_files:
-  editor_host: src/main/Engine/engine/src/editor/host.rs
-  cursor_play: src/main/Engine/engine/src/engine3d/host.rs
-  camera_restore: src/main/Engine/engine/src/engine3d/config_3d/preview_editor.rs
+  editor_host: src/main/engine/src/editor/host.rs
+  cursor_play: src/main/engine/src/engine3d/host.rs
+  camera_restore: src/main/engine/src/engine3d/config_3d/preview_editor.rs
   devtools: src/main/devToolsShortcut.ts

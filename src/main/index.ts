@@ -152,7 +152,7 @@ function startEditorFrame(): void {
   const binaryName = editorFrameBinaryName()
   const editorPath = app.isPackaged
     ? path.join(process.resourcesPath, 'engine', binaryName)
-    : path.join(app.getAppPath(), 'src', 'main', 'Engine', 'target', profile, binaryName)
+    : path.join(app.getAppPath(), 'src', 'main', 'target', profile, binaryName)
 
   // Proyecto nuevo: el launcher elige el motor. Con `.save` solo va la ruta:
   // Rust extrae el ZIP, lee el manifest y decide 2D/3D.

@@ -132,7 +132,7 @@ fn load_assistant_icon(ui: &mut egui::Ui, app: &mut EditorApp) {
     if app.plugins_modal.icon.is_some() {
         return;
     }
-    let bytes = include_bytes!("../../../../../../resources/RER-AI.png");
+    let bytes = include_bytes!("../../../../../resources/RER-AI.png");
     if let Ok(image) = image::load_from_memory(bytes) {
         let rgba = image.to_rgba8();
         let (width, height) = rgba.dimensions();

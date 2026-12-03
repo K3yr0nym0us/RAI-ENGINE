@@ -4,7 +4,7 @@
 ///
 /// Incrustarlo evita depender de rutas relativas distintas en desarrollo y en
 /// el paquete de Electron.
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../../../src/resources/RER-ENGINE-LOGO.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../../src/resources/RER-ENGINE-LOGO.png");
 
 /// Icono listo para `WindowAttributes::with_window_icon`.
 pub fn app_window_icon() -> Option<winit::window::Icon> {

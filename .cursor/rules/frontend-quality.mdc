@@ -46,7 +46,7 @@ Prefer fixing types, simplifying logic, or extracting helpers.
 
 - Frontend quality tools: ESLint (+ SonarJS), `tsc`, Vitest, SonarLint in the IDE.
 - Rust engine: Cargo / clippy / Rust tests — separate from this gate.
-- Never point SonarLint or ESLint at `src/main/Engine/engine_*` or `target/`.
+- Never point SonarLint or ESLint at `src/main/engine_*` or `target/`.
 
 ## Commands
 

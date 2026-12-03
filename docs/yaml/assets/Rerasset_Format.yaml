@@ -141,6 +141,6 @@ manifest_reference:
         importer_version: 2
 
 implementation:
-  rtex: src/main/Engine/core/src/assets/rtex.rs
-  rerasset: src/main/Engine/core/src/assets/rerasset.rs
+  rtex: src/main/core/src/assets/rtex.rs
+  rerasset: src/main/core/src/assets/rerasset.rs
   tests: rtex_roundtrip en rtex.rs

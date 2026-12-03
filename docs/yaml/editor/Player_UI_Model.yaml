@@ -128,8 +128,8 @@ element_types:
     text_type: TextValue
     refs: fonts + hudImages
     config_model:
-      - src/main/Engine/engine/src/engine2d/config_2d/player_ui/button.rs
-      - src/main/Engine/engine/src/engine3d/config_3d/player_ui/button.rs
+      - src/main/engine/src/engine2d/config_2d/player_ui/button.rs
+      - src/main/engine/src/engine3d/config_3d/player_ui/button.rs
   image:
     fields: [id, image_path, center, size, z_index, locked]
     ref: hudImages library
@@ -170,13 +170,13 @@ events:
   - player_ui_active_screen_changed
 
 key_files:
-  motor_3d: src/main/Engine/engine/src/engine3d/config_3d/player_ui/
-  motor_2d: src/main/Engine/engine/src/engine2d/config_2d/player_ui/
-  native_sync: src/main/Engine/engine/src/editor/ui_screens.rs
-  native_sidebar: src/main/Engine/engine/src/editor/ui/sidebar_left/interface.rs
-  modal: src/main/Engine/engine/src/editor/ui/hud_editor_modal.rs (ventana nativa)
-  font_details: src/main/Engine/engine/src/editor/ui/font_details_modal.rs
-  text_system: src/main/Engine/engine/src/text/
+  motor_3d: src/main/engine/src/engine3d/config_3d/player_ui/
+  motor_2d: src/main/engine/src/engine2d/config_2d/player_ui/
+  native_sync: src/main/engine/src/editor/ui_screens.rs
+  native_sidebar: src/main/engine/src/editor/ui/sidebar_left/interface.rs
+  modal: src/main/engine/src/editor/ui/hud_editor_modal.rs (ventana nativa)
+  font_details: src/main/engine/src/editor/ui/font_details_modal.rs
+  text_system: src/main/engine/src/text/
   note: Sin bridge React; el editor nativo posee el catálogo y el guardado.
 
 rhai:

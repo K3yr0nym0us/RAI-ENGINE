@@ -27,7 +27,7 @@ runtime:
     El modo --service escribe {xdg-state}/opencode/service.json con url + password.
     La API usa Basic auth: usuario fijo `opencode`, password del service.json.
     Sin header → 401. spawn + lectura del service.json en
-    src/main/Engine/engine/src/editor/plugin_runtime.rs
+    src/main/engine/src/editor/plugin_runtime.rs
   spawn_from: Editor nativo (editor/plugin_runtime.rs), no Electron
   system_requirements:
     os: "Windows x64 (v1, validado); Linux x64 (planificado, con soporte en el editor)"
@@ -60,7 +60,7 @@ sandbox:
     Empaquetadas con electron-builder extraResources docs/ai → resources/docs/ai.
     Dev fallback: repo docs/ai. Copia al sandbox en install/arranque
     (stamp de versión por re-preparar).
-  module: src/main/Engine/engine/src/editor/plugin_runtime.rs
+  module: src/main/engine/src/editor/plugin_runtime.rs
 
 models:
   default: primer modelo free disponible (GET /api/model, coste 0, provider opencode)
@@ -114,9 +114,9 @@ ui:
     modelos (Free/OpenCode Go) y token de OpenCode Go (conectar/desconectar).
   files:
     native:
-      - src/main/Engine/engine/src/editor/plugin_runtime.rs
-      - src/main/Engine/engine/src/editor/ui/plugins_modal.rs
-      - src/main/Engine/engine/src/editor/plugins.rs
+      - src/main/engine/src/editor/plugin_runtime.rs
+      - src/main/engine/src/editor/ui/plugins_modal.rs
+      - src/main/engine/src/editor/plugins.rs
     note: Toda la gestión del plugin es Rust; no hay módulos en Electron main ni overlay React.
 
 ipc:

@@ -79,8 +79,8 @@ player_glb_orientation:
     - corrección yaw cadera en rigs de terceros
     - forward skinned coherente con cápsula de movimiento
   files:
-    - src/main/Engine/engine/src/engine3d/config_3d/model_asset.rs
-    - src/main/Engine/engine/src/engine3d/config_3d/mesh_3d.rs
+    - src/main/engine/src/engine3d/config_3d/model_asset.rs
+    - src/main/engine/src/engine3d/config_3d/mesh_3d.rs
   ipc: replace_entity_model → entity_model_replaced (quita overlay de carga)
   qa_manual: |
     Validar con varios GLB de rigs de terceros reales en cámara play character (~1.7 m, de pie,
@@ -101,8 +101,8 @@ player_model_normalize:
     Los `.rerasset` ya horneados conservan la variante antigua; reimportar el
     modelo regenera `::play_character`.
   files:
-    - src/main/Engine/engine/src/engine3d/config_3d/play_character.rs
-    - src/main/Engine/engine/src/engine3d/config_3d/mesh_3d.rs
+    - src/main/engine/src/engine3d/config_3d/play_character.rs
+    - src/main/engine/src/engine3d/config_3d/mesh_3d.rs
 
 player_pick_aabb:
   applies_to: Jugador con modelo asignado (replace_entity_model o carga de .save)
@@ -119,8 +119,8 @@ player_pick_aabb:
     recalcula el AABB skinned recorriendo todos los vértices y el picking/culling
     lo llama varias veces por frame (CPU alta, FPS bajos).
   files:
-    - src/main/Engine/engine/src/engine3d/config_3d/model_ops.rs
-    - src/main/Engine/engine/src/engine3d/config_3d/play_character.rs
+    - src/main/engine/src/engine3d/config_3d/model_ops.rs
+    - src/main/engine/src/engine3d/config_3d/play_character.rs
   qa_manual: |
     Reemplazar el modelo del jugador y comprobar que el click derecho lo selecciona
     en todo el cuerpo (cabeza, torso, piernas), que el foco de cámara queda en el

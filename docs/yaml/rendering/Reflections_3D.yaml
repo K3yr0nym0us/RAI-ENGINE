@@ -155,4 +155,4 @@ ui:
 
 diagnostics:
   audit_report: docs/yaml/rendering/Reflections_Diagnostics.yaml
-  architecture: src/main/Engine/engine/ARCHITECTURE.md
+  architecture: src/main/engine/ARCHITECTURE.md

@@ -126,7 +126,7 @@ impl InProcessEngine {
 }
 
 /// Icono de ventana, el mismo PNG que usa Electron (`src/resources/RER-ENGINE-LOGO.png`).
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../../../../src/resources/RER-ENGINE-LOGO.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../../../src/resources/RER-ENGINE-LOGO.png");
 
 /// Tamaño inicial del viewport central antes del primer layout de egui.
 fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {

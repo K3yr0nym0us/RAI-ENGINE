@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const engineDir = path.join(root, 'src', 'main', 'Engine')
+const engineDir = path.join(root, 'src', 'main')
 const manifest = path.join(engineDir, 'Cargo.toml')
 const version = (process.argv[2] ?? '1.0.0').trim()
 

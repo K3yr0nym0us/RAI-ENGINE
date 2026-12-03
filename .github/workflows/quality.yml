@@ -84,25 +84,25 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src/main/Engine -> target
+          workspaces: src/main -> target
 
       - name: rustfmt
-        run: cargo fmt --manifest-path src/main/Engine/Cargo.toml --all -- --check
+        run: cargo fmt --manifest-path src/main/Cargo.toml --all -- --check
 
       - name: cargo check
-        run: cargo check --manifest-path src/main/Engine/Cargo.toml --workspace --all-targets
+        run: cargo check --manifest-path src/main/Cargo.toml --workspace --all-targets
 
       - name: clippy (-D warnings)
-        run: cargo clippy --manifest-path src/main/Engine/Cargo.toml --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --manifest-path src/main/Cargo.toml --workspace --all-targets --all-features -- -D warnings
 
       - name: cargo test
         if: runner.os == 'Windows'
-        run: cargo test --manifest-path src/main/Engine/Cargo.toml --workspace --all-features
+        run: cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
 
       # En Linux los tests que crean ventana necesitan un display virtual.
       - name: cargo test (Linux / Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --manifest-path src/main/Engine/Cargo.toml --workspace --all-features
+        run: xvfb-run -a cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
 
       # Los binarios se compilan con features restrictivas (engine3d, engine2d,
       # editor). `--all-features` no detecta errores de cfg(feature) en los
@@ -119,4 +119,4 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: cargo audit
-        run: cargo audit --file src/main/Engine/Cargo.lock
+        run: cargo audit --file src/main/Cargo.lock

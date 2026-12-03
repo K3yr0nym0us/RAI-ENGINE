@@ -30,9 +30,9 @@ editor_window:
     exit_cancelled: "Electron → editor: reanuda tras Cancelar (camino legacy)"
     exit: "Electron → editor: cierra sin guardar (camino legacy)"
   files:
-    - src/main/Engine/engine/src/editor/host.rs
-    - src/main/Engine/engine/src/editor/render.rs
-    - src/main/Engine/engine/src/editor/user_event.rs
+    - src/main/engine/src/editor/host.rs
+    - src/main/engine/src/editor/render.rs
+    - src/main/engine/src/editor/user_event.rs
     - src/main/index.ts (lanza el editor)
     - src/renderer/src/pages/EngineView/EngineView.tsx
 
@@ -56,9 +56,9 @@ gpu_policy:
     GpuInitError en core/src/vulkan/gpu/ con mensajes orientados al usuario
     (drivers, Vulkan runtime). El editor muestra el error si falla el arranque.
   files:
-    - src/main/Engine/core/src/vulkan/gpu/
-    - src/main/Engine/engine/src/engine2d/engine/init.rs
-    - src/main/Engine/engine/src/engine3d/engine/init.rs
+    - src/main/core/src/vulkan/gpu/
+    - src/main/engine/src/engine2d/engine/init.rs
+    - src/main/engine/src/engine3d/engine/init.rs
 
 input_routing:
   note: |
@@ -74,12 +74,12 @@ metrics:
   motor: debug_metrics ~1 Hz (fps, frame_time, draw_calls, cpu_percent, gpu_percent?)
   sampler: core/src/process_metrics.rs
   windows_gpu: "PDH GPU Engine por PID; Linux: N/A"
-  ui: src/main/Engine/engine/src/editor/ui/metrics_overlay.rs
+  ui: src/main/engine/src/editor/ui/metrics_overlay.rs
 
 game_build_intro:
   status: pendiente
-  asset: src/main/Engine/branding/RER_ENGINE_Intro_4K.mp4
-  notes: src/main/Engine/branding/README.md
+  asset: src/main/branding/RER_ENGINE_Intro_4K.mp4
+  notes: src/main/branding/README.md
   when: pipeline de build final del juego (ejecutable standalone 2D/3D)
   purpose: |
     Al arrancar un juego compilado, reproducir este vídeo para indicar que se

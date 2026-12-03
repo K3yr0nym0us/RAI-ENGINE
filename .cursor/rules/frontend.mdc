@@ -39,7 +39,7 @@ por el selector de idioma. No lo extiendas para soportar cambios del editor.
 
 - `src/shared-types/` contiene tipos del **shell**: launcher, plugins, manifest de `.save`
   y catálogo de validación para main. **No es un contrato a ampliar desde Rust.**
-- **NUNCA** agregues tipos ahí por un cambio en `src/main/Engine/**/*.rs`. Ver `shared-types.mdc`.
+- **NUNCA** agregues tipos ahí por un cambio en `src/main/**/*.rs`. Ver `shared-types.mdc`.
 - Si un cambio del shell Electron necesita un tipo nuevo, documenta por qué no vive en Rust.
 
 Use English for variables, functions, components, hooks, interfaces, types, enums, services, utilities.

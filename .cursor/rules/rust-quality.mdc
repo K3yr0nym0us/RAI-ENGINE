@@ -2,18 +2,18 @@
 description: Rust engine quality gate — fmt, check, clippy, test, audit
 alwaysApply: true
 globs:
-  - "src/main/Engine/**/*.rs"
-  - "src/main/Engine/**/Cargo.toml"
-  - "src/main/Engine/rustfmt.toml"
-  - "src/main/Engine/clippy.toml"
-  - "src/main/Engine/Cargo.lock"
+  - "src/main/**/*.rs"
+  - "src/main/**/Cargo.toml"
+  - "src/main/rustfmt.toml"
+  - "src/main/clippy.toml"
+  - "src/main/Cargo.lock"
   - "scripts/run-rust-quality.mjs"
   - ".github/workflows/*.yml"
 ---
 
 # RER-ENGINE — Rust Quality Gate
 
-Applies to the Cargo workspace under `src/main/Engine/`
+Applies to the Cargo workspace under `src/main/`
 (`rer-engine-core`, `rer-engine` with features `engine2d` / `engine3d` / `editor`).
 
 Does **not** replace frontend ESLint/TypeScript rules.
@@ -23,11 +23,11 @@ Does **not** replace frontend ESLint/TypeScript rules.
 Run (from repo root, or via yarn):
 
 ```bash
-cargo fmt --manifest-path src/main/Engine/Cargo.toml --all -- --check
-cargo check --manifest-path src/main/Engine/Cargo.toml --workspace --all-targets
-cargo clippy --manifest-path src/main/Engine/Cargo.toml --workspace --all-targets --all-features -- -D warnings
-cargo test --manifest-path src/main/Engine/Cargo.toml --workspace --all-features
-cargo audit --file src/main/Engine/Cargo.lock
+cargo fmt --manifest-path src/main/Cargo.toml --all -- --check
+cargo check --manifest-path src/main/Cargo.toml --workspace --all-targets
+cargo clippy --manifest-path src/main/Cargo.toml --workspace --all-targets --all-features -- -D warnings
+cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
+cargo audit --file src/main/Cargo.lock
 ```
 
 Or:

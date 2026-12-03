@@ -19,7 +19,7 @@ pub(crate) const INTERACTION_DEMO_Z0: f32 = -4.8;
 pub(crate) const INTERACTION_DEMO_Z_STEP: f32 = 2.4;
 
 /// Modelo animado de la demo (ruta relativa a la carpeta `Models` del motor,
-/// versionada en `src/main/Engine/Models` y empaquetada en `resources/engine/Models`).
+/// versionada en `src/main/Models` y empaquetada en `resources/engine/Models`).
 pub(crate) const DEMO_RAPTOR_MODEL_REL: &str = "pbr_velociraptor_animated.glb";
 pub(crate) fn demo_raptor_model_path() -> String {
     // Misma resolución que los modelos empaquetados: junto al binario en

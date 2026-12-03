@@ -14,7 +14,7 @@ The editor is `rer_engine_editor` (egui). Visuals come from **project widgets**,
 
 ## Before writing UI
 
-1. Read `src/main/Engine/engine/src/editor/ui/components/mod.rs` (lookup table).
+1. Read `src/main/engine/src/editor/ui/components/mod.rs` (lookup table).
 2. Copy a nearby view of the same kind: sidebar → `ui/sidebar_left/`, confirm modal → `ui/delete_scene_modal.rs`, form modal → `ui/create_scene_modal.rs`.
 3. Import:
 

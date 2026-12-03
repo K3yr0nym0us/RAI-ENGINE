@@ -20,7 +20,7 @@ catalog:
   - id: local-ai-assistant
     name: RER-AI (OpenCode)
     version: "2.0.0"
-    manifest_code: src/main/Engine/engine/src/editor/plugins.rs (catálogo Rust)
+    manifest_code: src/main/engine/src/editor/plugins.rs (catálogo Rust)
     system_requirements:
       - Windows x64 (artefacto validado)
       - Linux x64 (soporte del editor; publicación del artefacto/hash pendiente)
@@ -28,10 +28,10 @@ catalog:
   - id: world-gen
     name: World Generator
     version: "1.0.0"
-    crate: src/main/Engine/worldgen
-    docs: src/main/Engine/worldgen/README.md
-    modal: src/main/Engine/engine/src/editor/ui/worldgen_modal.rs (MIGRADA a ventana nativa)
-    engine: src/main/Engine/engine/src/engine3d/config_3d/worldgen
+    crate: src/main/worldgen
+    docs: src/main/worldgen/README.md
+    modal: src/main/engine/src/editor/ui/worldgen_modal.rs (MIGRADA a ventana nativa)
+    engine: src/main/engine/src/engine3d/config_3d/worldgen
     install_dir:
       windows: "{userData}/plugins/world-gen/rer_worldgen.dll"
       linux: "{userData}/plugins/world-gen/librer_worldgen.so"
@@ -69,6 +69,6 @@ ipc:
 
 ui:
   native_footer: El pie del editor nativo abre directamente la ventana nativa de plugins.
-  modal: src/main/Engine/engine/src/editor/ui/plugins_modal.rs
-  runtime: src/main/Engine/engine/src/editor/plugin_runtime.rs
+  modal: src/main/engine/src/editor/ui/plugins_modal.rs
+  runtime: src/main/engine/src/editor/plugin_runtime.rs
   note: Sin ventana modal Electron ni overlay React. En Linux, si falta hash publicado, el botón de instalación aparece como "Pendiente de publicación" y no inicia descargas.

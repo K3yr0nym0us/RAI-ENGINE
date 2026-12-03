@@ -49,8 +49,8 @@ modal_electron:
     - El editor nativo lee el visualGraph del project_state cargado del manifest.json
     - No hay serialización IPC ni ventana Electron: todo ocurre en Rust
   files:
-    state: src/main/Engine/engine/src/editor/visual_script.rs
-    modal: src/main/Engine/engine/src/editor/ui/visual_script_modal.rs
+    state: src/main/engine/src/editor/visual_script.rs
+    modal: src/main/engine/src/editor/ui/visual_script_modal.rs
   merge_sources:
     - entityMeta del motor (fuente principal en runtime)
     - savedEntities del manifest / sceneStateStore
@@ -248,7 +248,7 @@ files:
 # ── Motor Rhai (invoke pattern) ───────────────────────────────────────────────
 
 rhai_runtime:
-  shared_crate: src/main/Engine/core/src/scripting/
+  shared_crate: src/main/core/src/scripting/
   invoke_pattern: |
     User-defined callbacks (on_start, update, on_press, on_keep, on_trigger_enter,
     on_scene_start, etc.) are invoked via run_ast_with_scope + explicit call suffix
@@ -264,4 +264,4 @@ rhai_runtime:
 # ── Relación con docs/yaml/scripting/RHAI_API.yaml ────────────────────────────────────────────────
 
 rhai_reference: docs/yaml/scripting/RHAI_API.yaml
-motor_impl: src/main/Engine/core/src/scripting/
+motor_impl: src/main/core/src/scripting/

@@ -27,7 +27,7 @@ Config: `vitest.config.ts`. Setup compartido: `src/test/setup.ts` (limpia mocks 
 
 Aliases iguales que `electron.vite.config.ts` (`@renderer`, `@shared-types`, `@hooks`, …).
 
-**Fuera de alcance:** crates Rust bajo `src/main/Engine/engine_*` y `target/` (calidad aparte con Cargo).
+**Fuera de alcance:** crates Rust bajo `src/main/engine_*` y `target/` (calidad aparte con Cargo).
 
 Los tests del shell se ubican junto a su módulo (`*.test.ts` bajo `src/main/`). `src/shared-types/` ya no contiene tests: es solo el contrato mínimo del launcher.
 
@@ -94,7 +94,7 @@ features que no compilan en el binario de producción.
 
 **Sí:** `src/main` (TS Electron, excl. crates Rust), `src/preload`, `src/renderer`, `src/shared-types`.
 
-**No:** `src/main/Engine/engine_*`, `target/`, `Models/`, `assets/` del motor.
+**No:** `src/main/engine_*`, `target/`, `Models/`, `assets/` del motor.
 
 ## Agentes de IA
 

@@ -11,7 +11,7 @@ repetirlos en cada archivo fuente.
 ## Ruido procedimental — tablas de gradientes
 
 - **Uso en RER-ENGINE:** puerto a Rust del algoritmo de ruido y de las tablas de
-  gradientes (`src/main/Engine/worldgen/src/noise/`). Los literales de las tablas
+  gradientes (`src/main/worldgen/src/noise/`). Los literales de las tablas
   se generaron a partir de la implementación de referencia para que los valores
   coincidan bit a bit.
 - **Licencia:** MIT — Copyright (c) 2020 Jordan Peck (jordan.me2@gmail.com);
@@ -46,7 +46,7 @@ repetirlos en cada archivo fuente.
 
 - **Uso en RER-ENGINE:** puerto a Rust del núcleo físico del sistema de fluidos,
   analizado shader a shader
-  (`src/main/Engine/engine/src/engine3d/particles/fluid.rs`).
+  (`src/main/engine/src/engine3d/particles/fluid.rs`).
 - **Licencia:** MIT — Copyright (c) 2026 Team_Bruteforce.
 
 > MIT License
@@ -78,7 +78,7 @@ repetirlos en cada archivo fuente.
 - **Referencias:** Paul Bourke (1994), *Polygonising a scalar field*; tabla de
   aristas/corners de Cory Gene Bloyd.
 - **Uso en RER-ENGINE:** tablas canónicas de Marching Cubes en
-  `src/main/Engine/worldgen/src/mesher/tables.rs`. Los literales se transcriben
+  `src/main/worldgen/src/mesher/tables.rs`. Los literales se transcriben
   de las tablas de referencia y conservan dígitos que exceden la mantisa de f32
   (warning cosmético).
 
@@ -116,7 +116,7 @@ Patrones de interacción y de API que sirvieron de guía, sin código copiado:
 ## Referencias académicas (solver de fluidos)
 
 Las ecuaciones del solver de fluidos
-(`src/main/Engine/engine/src/engine3d/particles/fluid.rs`) se basan en:
+(`src/main/engine/src/engine3d/particles/fluid.rs`) se basan en:
 
 - M. Macklin y M. Müller, "Position Based Fluids", *ACM Transactions on
   Graphics* 32(4), 2013 — λ, Δp y término de corrección de superficie s_corr
@@ -137,12 +137,12 @@ Las ecuaciones del solver de fluidos
 
 ## rstar (vendor local)
 
-- **Uso en RER-ENGINE:** `src/main/Engine/vendor/rstar/` contiene una copia de
+- **Uso en RER-ENGINE:** `src/main/vendor/rstar/` contiene una copia de
   `rstar 0.13.1` (crate usado por `parry3d`/`rapier3d`) con una unica
   modificacion: la dependencia `heapless` pasa de `0.8` a `0.9` para eliminar
   los avisos RUSTSEC-2026-0574..0582 (unsound). La API que rstar utiliza
   (`binary_heap::BinaryHeap::new/push/pop`) es compatible entre ambas versiones.
-  Se aplica mediante `[patch.crates-io]` en `src/main/Engine/Cargo.toml`.
+  Se aplica mediante `[patch.crates-io]` en `src/main/Cargo.toml`.
 - **Licencia original:** MIT OR Apache-2.0 - Copyright (c) Stefan Altmayer y
   los contribuidores de geo-rust. Se conservan `Cargo.toml`, `Cargo.toml.orig`,
   `README.md` y `CHANGELOG.md` del crate original. Textos completos de la
@@ -154,23 +154,23 @@ Las ecuaciones del solver de fluidos
 
 ## Inter (fuentes del editor y del HUD)
 
-- **Uso en RER-ENGINE:** `src/main/Engine/assets/fonts/` contiene
+- **Uso en RER-ENGINE:** `src/main/assets/fonts/` contiene
   `Inter_18pt-Regular.ttf` e `Inter_18pt-Bold.ttf`, enlazadas dentro del binario
-  del motor con `include_bytes!` (`src/main/Engine/engine/src/embedded_fonts.rs`).
+  del motor con `include_bytes!` (`src/main/engine/src/embedded_fonts.rs`).
   Son las fuentes fijas de la UI egui y del HUD del jugador; no se leen fuentes
   del sistema operativo. A los TTF embebidos se les han retirado los mapeos del
   Área de Uso Privado (U+E000..U+F8FF) para que no sustituyan a los iconos
   Phosphor; el resto de la fuente es la Inter original.
 - **Licencia:** SIL Open Font License 1.1 — Copyright 2020 The Inter Project
   Authors (https://github.com/rsms/inter). El texto completo se conserva en
-  `src/main/Engine/assets/fonts/OFL.txt`.
+  `src/main/assets/fonts/OFL.txt`.
 
 ---
 
 ## Fuentes de fallback deterministas
 
 - **Uso en RER-ENGINE:** fuentes empaquetadas sin modificar en
-  `src/main/Engine/assets/fonts/` para el fallback determinista de texto árabe,
+  `src/main/assets/fonts/` para el fallback determinista de texto árabe,
   hebreo, chino simplificado y monoespaciado, sin depender de fuentes del
   sistema operativo.
 - **Origen de Noto Sans Arabic, Noto Sans Hebrew y Fira Mono:** copias de los
@@ -181,11 +181,11 @@ Las ecuaciones del solver de fluidos
 - **Noto Sans Arabic y Noto Sans Hebrew:** `NotoSansArabic.ttf` y
   `NotoSansHebrew.ttf`. **Licencia:** SIL Open Font License 1.1 — Copyright 2012
   Google Inc. All Rights Reserved. El texto completo se conserva en
-  `src/main/Engine/assets/fonts/NotoSansArabic-Hebrew-LICENSE.txt`.
+  `src/main/assets/fonts/NotoSansArabic-Hebrew-LICENSE.txt`.
 - **Fira Mono:** `FiraMono-Medium.ttf`. **Licencia:** SIL Open Font License 1.1 —
   Digitized data copyright (c) 2012-2015, The Mozilla Foundation and Telefonica
   S.A. El texto completo se conserva en
-  `src/main/Engine/assets/fonts/FiraMono-LICENSE.txt`.
+  `src/main/assets/fonts/FiraMono-LICENSE.txt`.
 - **Origen de Noto Sans SC:** descargado del repositorio Google Fonts:
   `https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf`.
   Se distribuye localmente como `NotoSansSC-Variable.ttf`, junto con su licencia

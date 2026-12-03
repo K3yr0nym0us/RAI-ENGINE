@@ -13,7 +13,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$engineRoot = Join-Path $PSScriptRoot "..\src\main\Engine"
+$engineRoot = Join-Path $PSScriptRoot "..\src\main"
 $target = Join-Path $engineRoot "target\release\rer_engine_3d.exe"
 if (-not (Test-Path $target)) {
     Write-Host "[perf] compilando binario release…"

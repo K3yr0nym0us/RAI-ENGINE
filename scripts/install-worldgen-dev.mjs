@@ -25,7 +25,7 @@ const LIBRARY_NAME =
   process.platform === 'win32' ? 'rer_worldgen.dll' : 'librer_worldgen.so'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const engineDir = path.join(root, 'src', 'main', 'Engine')
+const engineDir = path.join(root, 'src', 'main')
 const manifest = path.join(engineDir, 'Cargo.toml')
 
 // Paralelismo por defecto; sobrescribible con CARGO_BUILD_JOBS. Bajar a 1-2 si hay crashes intermitentes de rustc.

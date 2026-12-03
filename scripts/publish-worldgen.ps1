@@ -16,7 +16,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$engineDir = Join-Path $PSScriptRoot "..\src\main\Engine"
+$engineDir = Join-Path $PSScriptRoot "..\src\main"
 $dllPath = Join-Path $engineDir "target\release\rer_worldgen.dll"
 $outDir = Join-Path $engineDir "dist\worldgen"
 $zipName = "rer-worldgen-$Version-win-x64.zip"

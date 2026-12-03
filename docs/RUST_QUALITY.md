@@ -1,6 +1,6 @@
 # Calidad Rust (engine)
 
-Gate estricto para el workspace Cargo en `src/main/Engine/`.
+Gate estricto para el workspace Cargo en `src/main/`.
 
 Crates: `rer-engine-core`, `rer-engine` (editor + motores `engine2d`/`engine3d`).
 
@@ -18,7 +18,7 @@ Crates: `rer-engine-core`, `rer-engine` (editor + motores `engine2d`/`engine3d`)
 | `yarn quality:frontend` | ESLint + tsc + Vitest coverage |
 | `yarn quality` | frontend + rust |
 
-Config: `src/main/Engine/rustfmt.toml`, `src/main/Engine/clippy.toml`, lints en `Cargo.toml` del workspace.
+Config: `src/main/rustfmt.toml`, `src/main/clippy.toml`, lints en `Cargo.toml` del workspace.
 
 ## Clippy
 

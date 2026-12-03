@@ -29,12 +29,12 @@ principle:
 
 source_of_truth:
   rust:
-    - src/main/Engine/engine/src/engine3d/probe_registry.rs       # detección, ranuras, selección, next_probe_capture
-    - src/main/Engine/engine/src/engine3d/engine/render/mod.rs        # catch-up de una sonda por frame
-    - src/main/Engine/engine/src/engine3d/vulkan/frame/mod.rs         # capture_probe + cubemap array
-    - src/main/Engine/engine/src/engine3d/config_3d/reflection_settings.rs
+    - src/main/engine/src/engine3d/probe_registry.rs       # detección, ranuras, selección, next_probe_capture
+    - src/main/engine/src/engine3d/engine/render/mod.rs        # catch-up de una sonda por frame
+    - src/main/engine/src/engine3d/vulkan/frame/mod.rs         # capture_probe + cubemap array
+    - src/main/engine/src/engine3d/config_3d/reflection_settings.rs
   shaders:
-    - src/main/Engine/engine/shaders/raster/forward.frag  # samplerCubeArray por instancia
+    - src/main/engine/shaders/raster/forward.frag  # samplerCubeArray por instancia
 
 limits:
   max_probes: 8

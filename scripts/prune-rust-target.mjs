@@ -24,8 +24,8 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const manifest = path.join(root, 'src', 'main', 'Engine', 'Cargo.toml')
-const target = path.join(root, 'src', 'main', 'Engine', 'target')
+const manifest = path.join(root, 'src', 'main', 'Cargo.toml')
+const target = path.join(root, 'src', 'main', 'target')
 
 const gb = (name, fallback) => {
   const value = Number(process.env[name] ?? fallback)

@@ -14,10 +14,10 @@ Electron + React es solo el **launcher**: elegir 2D/3D, abrir `.save` (solo entr
 consecuencia de un cambio en Rust (motor, editor egui, comandos, eventos,
 entidades, escenas, HUD, blueprints, scripting, cámara, física...).
 
-- Los tipos del motor viven en Rust (`src/main/Engine/engine/src/**/ipc/`).
+- Los tipos del motor viven en Rust (`src/main/engine/src/**/ipc/`).
 - El editor egui consume el motor directamente **en proceso**; no necesita un espejo TypeScript.
 - Si una sugerencia dice "actualiza el contrato TS" tras un cambio en Rust, **ignórala**.
-- Un cambio que solo toca `src/main/Engine/**/*.rs` no debe producir diffs en `src/shared-types/`.
+- Un cambio que solo toca `src/main/**/*.rs` no debe producir diffs en `src/shared-types/`.
 
 ## Cuándo SÍ tocar `src/shared-types/`
 

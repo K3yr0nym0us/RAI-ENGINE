@@ -2,11 +2,16 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 const engineRustGlobs = [
-  'src/main/Engine/target/**',
-  'src/main/Engine/engine/**',
-  'src/main/Engine/core/**',
-  'src/main/Engine/Models/**',
-  'src/main/Engine/assets/**',
+  'src/main/target/**',
+  'src/main/target-ci/**',
+  'src/main/engine/**',
+  'src/main/core/**',
+  'src/main/worldgen/**',
+  'src/main/vendor/**',
+  'src/main/Models/**',
+  'src/main/assets/**',
+  'src/main/branding/**',
+  'src/main/dist/**',
 ] as const
 
 export default defineConfig({

@@ -2,7 +2,7 @@
 
 > **Estado actual:** el editor fue migrado a Rust/egui (`rer_engine_editor`).
 > Este renderer **ya no es el editor**. Para la arquitectura del editor consulta
-> `src/main/Engine/engine/ARCHITECTURE.md` y `docs/yaml/editor/`.
+> `src/main/engine/ARCHITECTURE.md` y `docs/yaml/editor/`.
 
 ## Rol real
 

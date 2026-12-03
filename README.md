@@ -172,7 +172,7 @@ yarn rust:build:release
 `rer-engine-core` no se compila aparte: es dependencia de `rer-engine` y cargo
 ya lo construye con el conjunto de features correcto en cada invocación.
 
-Los ejecutables quedan en `src/main/Engine/target/debug/` o `target/release/`.
+Los ejecutables quedan en `src/main/target/debug/` o `target/release/`.
 
 `yarn dev` y `yarn start` tienen flujos separados:
 
@@ -184,7 +184,7 @@ Los ejecutables quedan en `src/main/Engine/target/debug/` o `target/release/`.
   y solo si aún excede el límite ejecuta un `cargo clean` del perfil `dev`. El
   tope se ajusta con `RER_TARGET_MAX_GB` (default 18).
 - **`yarn start`** (release): ejecuta siempre `cargo clean` completo sobre
-  `src/main/Engine/Cargo.toml` antes de compilar el editor en release, para
+  `src/main/Cargo.toml` antes de compilar el editor en release, para
   evitar artefactos mezclados entre ejecuciones. Luego compila con
   `scripts/build-rust.mjs`; si el build release falla en `opt-level=3`, limpia
   los artefactos release y reintenta una sola vez con `opt-level=2`. Si ese
@@ -194,7 +194,7 @@ Las variantes `dev:local` / `start:local` omiten directamente el build de Rust
 (útiles cuando solo tocaste el frontend).
 
 Los comandos de tests/quality (`rust:test*`, `rust:check`, `rust:clippy`,
-`quality:rust`) compilan en `src/main/Engine/target-ci/`, separado de los
+`quality:rust`) compilan en `src/main/target-ci/`, separado de los
 binarios de dev/dist. Así las tres variantes de features y los binarios de test
 no dejan residuos en `target/`. Ese directorio se limpia con `yarn rust:clean:ci`.
 
@@ -224,9 +224,9 @@ Logs del motor (opcional): `RUST_LOG=info` o `RUST_LOG=rer_engine::engine2d=debu
 | [docs/yaml/plugins/Plugins_Model.yaml](./docs/yaml/plugins/Plugins_Model.yaml) | Plugins opcionales (catálogo, IPC, persistencia) |
 | [docs/ai/AI_Assistant_Plugin.yaml](./docs/ai/AI_Assistant_Plugin.yaml) | Plugin asistente RER-AI (OpenCode free, sandbox docs/ai, tools de UI) |
 | [docs/README.md](./docs/README.md) | Índice de documentación (funcionalidad implementada) |
-| [`src/main/Engine/branding/README.md`](src/main/Engine/branding/README.md) | Intro 4K del motor para el build final del juego (`status: pendiente`) |
-| [`src/main/Engine/engine/src/engine2d/ARCHITECTURE.md`](src/main/Engine/engine/src/engine2d/ARCHITECTURE.md) | Contrato del motor 2D |
-| [`src/main/Engine/engine/ARCHITECTURE.md`](src/main/Engine/engine/ARCHITECTURE.md) | Contrato del motor 3D |
+| [`src/main/branding/README.md`](src/main/branding/README.md) | Intro 4K del motor para el build final del juego (`status: pendiente`) |
+| [`src/main/engine/src/engine2d/ARCHITECTURE.md`](src/main/engine/src/engine2d/ARCHITECTURE.md) | Contrato del motor 2D |
+| [`src/main/engine/ARCHITECTURE.md`](src/main/engine/ARCHITECTURE.md) | Contrato del motor 3D |
 | [`src/renderer/ARCHITECTURE.md`](src/renderer/ARCHITECTURE.md) | Rol del launcher (ya no es el editor) y regla de `shared-types` |
 | [`.cursor/rules/project.mdc`](.cursor/rules/project.mdc) | Reglas del proyecto (índice: `engine`, `frontend`, `shared-types`, `rust-quality`, `frontend-quality`) |
 

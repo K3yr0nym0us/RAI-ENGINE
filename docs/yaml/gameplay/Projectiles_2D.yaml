@@ -3,9 +3,9 @@
 # Referencias:
 #   - docs/yaml/gameplay/Entities_Model_2D.yaml
 #   - docs/yaml/scripting/RHAI_API.yaml
-#   - src/main/Engine/engine/src/engine2d/config_2d/projectiles.rs
-#   - src/main/Engine/engine/src/engine2d/physics_2d.rs (raycast_projectile_hit_xy)
-#   - src/main/Engine/core/src/projectile_hardness.rs
+#   - src/main/engine/src/engine2d/config_2d/projectiles.rs
+#   - src/main/engine/src/engine2d/physics_2d.rs (raycast_projectile_hit_xy)
+#   - src/main/core/src/projectile_hardness.rs
 
 summary: |
   Sistema de proyectiles 2D (`kind: projectile`): plantilla sprite en escena +

@@ -191,10 +191,10 @@ live_tier_recreate:
     5. `VolumetricState::ensure` devuelve el estado viejo; se reescriben las vistas de
        partículas/escena y se suelta después; todo esto ANTES de `particle_pool.sim`.
   files:
-    - src/main/Engine/engine/src/engine3d/vulkan/frame/mod.rs
-    - src/main/Engine/engine/src/engine3d/vulkan/frame/targets.rs
-    - src/main/Engine/engine/src/engine3d/vulkan/frame/volumetric.rs
-    - src/main/Engine/engine/src/editor/host.rs
+    - src/main/engine/src/engine3d/vulkan/frame/mod.rs
+    - src/main/engine/src/engine3d/vulkan/frame/targets.rs
+    - src/main/engine/src/engine3d/vulkan/frame/volumetric.rs
+    - src/main/engine/src/editor/host.rs
 
 camera_dependent_caster_culling:
   status: implementado

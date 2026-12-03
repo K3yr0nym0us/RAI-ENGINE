@@ -15,7 +15,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const manifest = path.join(root, 'src', 'main', 'Engine', 'Cargo.toml')
+const manifest = path.join(root, 'src', 'main', 'Cargo.toml')
 
 const cargo = ([subcommand, ...rest]) => ({
   cmd: 'cargo',
@@ -233,12 +233,16 @@ function changedFiles() {
 }
 
 function suitesForFiles(files) {
+  const rustRoots = ['core/', 'engine/', 'worldgen/', 'vendor/']
+  const rustFiles = new Set(['Cargo.toml', 'Cargo.lock', 'clippy.toml', 'rustfmt.toml'])
   const selected = new Set()
   let sawRust = false
   for (const file of files) {
-    if (!file.startsWith('src/main/Engine/')) continue
+    if (!file.startsWith('src/main/')) continue
+    const rel = file.slice('src/main/'.length)
+    const isRust = rustRoots.some((r) => rel.startsWith(r)) || rustFiles.has(rel)
+    if (!isRust) continue
     sawRust = true
-    const rel = file.slice('src/main/Engine/'.length)
     if (rel.startsWith('worldgen/')) {
       selected.add('worldgen')
       continue
@@ -278,7 +282,7 @@ if (name === 'changed') {
   const files = changedFiles()
   const { suites: picked, sawRust, reason } = suitesForFiles(files)
   if (!sawRust) {
-    console.log('[rust-suite] no hay cambios en src/main/Engine; nada que ejecutar.')
+    console.log('[rust-suite] no hay cambios en src/main; nada que ejecutar.')
     process.exit(0)
   }
   const targetSuites = picked.length > 0 ? picked : ['all']

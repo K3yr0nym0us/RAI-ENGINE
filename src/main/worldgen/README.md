@@ -30,7 +30,7 @@ defecto); `fit_config_to_world` escala features al área generada.
 
 ## Configuración (modal del editor)
 
-`src/main/Engine/engine/src/editor/worldgen.rs` arma el JSON (`PanelState::config_json`).
+`src/main/engine/src/editor/worldgen.rs` arma el JSON (`PanelState::config_json`).
 
 - **Tamaño** del mundo visible (m) y **voxel size** (m): el voxel es la celda de
   Marching Cubes. Más pequeño = más detalle y **muchas más columnas** (el chunk
