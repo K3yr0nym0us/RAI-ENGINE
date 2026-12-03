@@ -127,7 +127,7 @@ if (built.status !== 0) fail(`cargo build rer-worldgen falló con exit ${built.s
 
 const targetRoot = process.env.CARGO_TARGET_DIR
   ? path.resolve(root, process.env.CARGO_TARGET_DIR)
-  : path.join(engineDir, 'target')
+  : path.join(engineDir, profile === 'release' ? 'target-release' : 'target-debug')
 const librarySrc = path.join(targetRoot, profile, LIBRARY_NAME)
 if (!fs.existsSync(librarySrc)) {
   fail(`no se encontró la biblioteca nativa: ${librarySrc}`)

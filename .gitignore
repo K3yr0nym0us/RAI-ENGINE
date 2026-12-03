@@ -4,7 +4,8 @@ seeds.txt
 .codegraph/
 
 # Rust
-src/main/target/
+src/main/target-debug/
+src/main/target-release/
 src/main/target-ci/
 src/main/_sz.exe
 src/main/_sz.pdb

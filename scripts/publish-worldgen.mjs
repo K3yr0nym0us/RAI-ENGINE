@@ -48,6 +48,9 @@ const CRC32_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
 })
 
 console.log('\n==> Build release del crate worldgen')
+const targetRoot = process.env.CARGO_TARGET_DIR
+  ? path.resolve(root, process.env.CARGO_TARGET_DIR)
+  : path.join(engineDir, 'target-release')
 const cargoArgs = [
   'build',
   '--manifest-path',
@@ -60,16 +63,13 @@ console.log(`==> cargo ${cargoArgs.join(' ')}`)
 const built = spawnSync('cargo', cargoArgs, {
   cwd: root,
   stdio: 'inherit',
-  env: process.env,
+  env: { ...process.env, CARGO_TARGET_DIR: targetRoot },
 })
 if (built.error) fail(`fallo al iniciar cargo: ${built.error.message}`)
 if (built.status !== 0) {
   fail(`cargo build rer-worldgen falló con exit ${built.status ?? 1}`)
 }
 
-const targetRoot = process.env.CARGO_TARGET_DIR
-  ? path.resolve(root, process.env.CARGO_TARGET_DIR)
-  : path.join(engineDir, 'target')
 const libraryPath = path.join(targetRoot, 'release', libraryName)
 if (!fs.existsSync(libraryPath)) {
   fail(`no se encontró la biblioteca nativa: ${libraryPath}`)

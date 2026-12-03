@@ -2,7 +2,8 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 const engineRustGlobs = [
-  'src/main/target/**',
+  'src/main/target-debug/**',
+  'src/main/target-release/**',
   'src/main/target-ci/**',
   'src/main/engine/**',
   'src/main/core/**',

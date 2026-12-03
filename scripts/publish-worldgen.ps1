@@ -17,13 +17,15 @@ param(
 $ErrorActionPreference = "Stop"
 
 $engineDir = Join-Path $PSScriptRoot "..\src\main"
-$dllPath = Join-Path $engineDir "target\release\rer_worldgen.dll"
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $engineDir "target-release" }
+$dllPath = Join-Path $targetDir "release\rer_worldgen.dll"
 $outDir = Join-Path $engineDir "dist\worldgen"
 $zipName = "rer-worldgen-$Version-win-x64.zip"
 $zipPath = Join-Path $outDir $zipName
 
 Write-Host "== Build release del crate worldgen =="
 Push-Location $engineDir
+$env:CARGO_TARGET_DIR = $targetDir
 cargo build -p rer-worldgen --release
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "cargo build falló" }
 Pop-Location

@@ -11,7 +11,7 @@ files:
   - src/resources/RER-ENGINE-LOGO.png
 
 extraResources:
-  - from: src/main/target/release
+  - from: src/main/target-release/release
     to: engine
     filter:
       # Los binarios Linux no llevan extensión; estos patrones los cubren igual
@@ -20,7 +20,7 @@ extraResources:
       - rer_engine_3d*
       - rer_engine_editor*
       # Librería del plugin worldgen en Linux (crate-type = ["cdylib"]).
-      # Se incluye solo si está presente en target/release.
+      # Se incluye solo si está presente en target-release/release.
       - librer_worldgen*.so
   - from: src/main/Models
     to: engine/Models
