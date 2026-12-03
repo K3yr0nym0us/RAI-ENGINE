@@ -8,7 +8,7 @@
  * NO agregar ni modificar tipos aquí como consecuencia de un cambio en Rust.
  * Este archivo solo debe crecer si cambia el launcher (selector de proyecto,
  * diálogo de `.save`, idioma) y el dato no puede vivir en Rust.
- * Ver `.cursor/rules/shared-types.mdc`.
+ * Ver `src/shared-types/AGENTS.md`.
  */
 
 export type ProjectType = '2D' | '3D'

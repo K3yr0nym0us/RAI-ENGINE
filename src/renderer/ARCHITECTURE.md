@@ -31,7 +31,7 @@ diálogo de `.save` e idioma. **No es el contrato del editor, ni de plugins, ni 
 
 - Un cambio en Rust **nunca** debe agregar ni modificar tipos ahí.
 - Los comandos/eventos del motor se definen en Rust (`engine/src/**/ipc/`).
-- Ver `.cursor/rules/shared-types.mdc`.
+- Ver `src/shared-types/AGENTS.md`.
 
 ## No hacer
 
@@ -42,4 +42,4 @@ diálogo de `.save` e idioma. **No es el contrato del editor, ni de plugins, ni 
 ## Calidad
 
 `yarn lint`, `yarn typecheck`, `yarn test`, `yarn quality`.
-Ver `.cursor/rules/frontend-quality.mdc` y `docs/FRONTEND_QUALITY.md`.
+Ver `src/AGENTS.md` y `docs/FRONTEND_QUALITY.md`.

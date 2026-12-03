@@ -7,7 +7,7 @@
 # Relacionado con:
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
 #   - src/main/engine/ARCHITECTURE.md
-#   - .cursor/rules/shared-types.mdc
+#   - src/shared-types/AGENTS.md
 
 version: 5
 updated: 2026-11-26
@@ -28,7 +28,7 @@ summary: |
   del manifiesto. Electron no envía comandos al motor ni interpreta sus eventos.
 
   **Regla:** un cambio en Rust nunca debe agregar tipos a `src/shared-types/`.
-  Los contratos del motor viven en `engine/src/**/ipc/`. Ver `.cursor/rules/shared-types.mdc`.
+  Los contratos del motor viven en `engine/src/**/ipc/`. Ver `src/shared-types/AGENTS.md`.
 
 principle:
   engine_first: |
@@ -322,7 +322,7 @@ adding_a_command:
   do_not: |
     Añadir la variante solo en un ipc.rs y confiar en stubs/no-op en el otro binario.
     Tampoco agregar tipos/catálogos en src/shared-types/ por un cambio en Rust
-    (ver .cursor/rules/shared-types.mdc). Ambos patrones están eliminados.
+    (ver src/shared-types/AGENTS.md). Ambos patrones están eliminados.
 
 patterns:
   track_undo:

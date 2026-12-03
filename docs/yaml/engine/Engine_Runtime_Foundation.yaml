@@ -7,7 +7,7 @@
 #   - docs/yaml/engine/IPC_Protocol.yaml (resize, comandos de escena)
 #   - docs/I18N_AND_TEXT.md (locale del editor vs i18n del proyecto)
 #   - docs/yaml/engine/Engine_Context.yaml (reportBounds)
-#   - .cursor/rules/project.mdc
+#   - AGENTS.md
 
 version: 2
 updated: 2026-11-26

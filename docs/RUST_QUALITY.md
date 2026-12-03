@@ -36,4 +36,4 @@ cargo install cargo-audit --locked
 
 ## Agentes de IA
 
-Ver `.cursor/rules/rust-quality.mdc`.
+Ver `src/main/AGENTS.md` y `AGENTS.md`.

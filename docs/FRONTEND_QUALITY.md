@@ -98,4 +98,4 @@ features que no compilan en el binario de producción.
 
 ## Agentes de IA
 
-Ver `.cursor/rules/frontend-quality.mdc`: no dar por terminada una tarea frontend sin `yarn quality` en verde; no debilitar reglas ni ocultar errores con `any` / `@ts-ignore` / `eslint-disable`.
+Ver `src/AGENTS.md` y `AGENTS.md`: no dar por terminada una tarea frontend sin `yarn quality` en verde; no debilitar reglas ni ocultar errores con `any` / `@ts-ignore` / `eslint-disable`.

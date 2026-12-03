@@ -30,7 +30,7 @@ Los binarios `rer_engine_2d` / `rer_engine_3d` siguen existiendo como standalone
 
 Principio **engine-first**: posiciones, cámaras, física y convenciones espaciales las resuelve el motor dentro del editor egui. El launcher solo elige proyecto y arranca el editor. Detalle en [`src/renderer/ARCHITECTURE.md`](src/renderer/ARCHITECTURE.md) y en los `ARCHITECTURE.md` de cada crate.
 
-> **Importante:** un cambio en Rust **no** debe agregar tipos a `src/shared-types/`. Ver [`.cursor/rules/shared-types.mdc`](.cursor/rules/shared-types.mdc).
+> **Importante:** un cambio en Rust **no** debe agregar tipos a `src/shared-types/`. Ver [`src/shared-types/AGENTS.md`](src/shared-types/AGENTS.md).
 
 ---
 
@@ -228,7 +228,7 @@ Logs del motor (opcional): `RUST_LOG=info` o `RUST_LOG=rer_engine::engine2d=debu
 | [`src/main/engine/src/engine2d/ARCHITECTURE.md`](src/main/engine/src/engine2d/ARCHITECTURE.md) | Contrato del motor 2D |
 | [`src/main/engine/ARCHITECTURE.md`](src/main/engine/ARCHITECTURE.md) | Contrato del motor 3D |
 | [`src/renderer/ARCHITECTURE.md`](src/renderer/ARCHITECTURE.md) | Rol del launcher (ya no es el editor) y regla de `shared-types` |
-| [`.cursor/rules/project.mdc`](.cursor/rules/project.mdc) | Reglas del proyecto (índice: `engine`, `frontend`, `shared-types`, `rust-quality`, `frontend-quality`) |
+| [`AGENTS.md`](AGENTS.md) | Reglas del repo y mapa de AGENTS locales |
 
 ---
 
