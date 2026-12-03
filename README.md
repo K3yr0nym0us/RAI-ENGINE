@@ -30,33 +30,13 @@ Los binarios `rer_engine_2d` / `rer_engine_3d` siguen existiendo como standalone
 
 Principio **engine-first**: posiciones, cámaras, física y convenciones espaciales las resuelve el motor dentro del editor egui. El launcher solo elige proyecto y arranca el editor. Detalle en [`src/renderer/ARCHITECTURE.md`](src/renderer/ARCHITECTURE.md) y en los `ARCHITECTURE.md` de cada crate.
 
-> **Importante:** un cambio en Rust **no** debe agregar tipos a `src/shared-types/`. Ver [`src/shared-types/AGENTS.md`](src/shared-types/AGENTS.md).
+
 
 ---
 
 ## Política gráfica (GPU)
 
-| Regla | Detalle |
-|-------|---------|
-| **Motor 2D y 3D** | Siempre **Vulkan** (Windows y Linux) con **Ash**. |
-| **Prohibido** | OpenGL, EGL, DX12, `wgpu`/`Backends::all()` y cualquier selección de backend por entorno. |
-| **Shaders** | GLSL en `engine/shaders/` (`2d/`, `raster/`, `rt/`, `bvh/`), compilado a SPIR-V con `glslc`. |
-| **Si la GPU falla** | El editor abre y muestra el error; el motor emite `{"event":"error"}` y no envía `ready`. |
-
-Requisitos: **Vulkan** (loader + ICD) en Windows y Linux (`vulkaninfo` o drivers actualizados).
-
-### Implementación (`core/src/vulkan/gpu/`)
-
-| Pieza | Rol |
-|-------|-----|
-| `EngineGpuProfile::TwoD` / `ThreeD` | Perfil del motor standalone (2D sin RT; 3D con opciones RT). |
-| `SharedGpu::new(window, options)` | Un `VkInstance`/`VkDevice`/swapchain por ventana; 2D y 3D comparten el núcleo. |
-| `VulkanOptions` | `default()` para 2D; `three_d()` para el 3D. |
-| `GpuInitError` | Fallo de arranque → IPC `{"event":"error"}`. |
-| Editor `EditorGpu` | Crea el `SharedGpu` de la ventana y lo comparte con el motor in-process. |
-| `EngineGpuErrorOverlay` | Ayuda en el viewport si el motor no envía `ready`. |
-
-`yarn dev` / `yarn start` **no** definen backend GPU; solo compilan el binario del editor y arrancan electron-vite (`RER_ENGINE_PROFILE` fija el perfil release).
+Vulkan/Ash obligatorio (2D y 3D), sin backends alternativos ni fallback. Shaders GLSL en `engine/shaders/` compilados a SPIR-V con `glslc`. Requiere loader/ICD Vulkan en Windows y Linux. Detalles y reglas completas: `AGENTS.md`, `src/main/AGENTS.md`, `src/main/engine/AGENTS.md`, y las secciones “Política GPU” en `src/main/engine/ARCHITECTURE.md` y `src/main/engine/src/engine2d/ARCHITECTURE.md`.
 
 ---
 
@@ -98,26 +78,7 @@ en Linux, con el mismo icono PNG y los binarios del editor en `extraResources`.
     de abrir/guardar (`rfd`), especialmente bajo Wayland.
   - En Debian/Ubuntu: `sudo apt-get install -y pkg-config libasound2-dev libudev-dev glslang-tools vulkan-tools mesa-vulkan-drivers xvfb`.
 
-### Limitaciones conocidas en Linux
 
-- **WSL2/WSLg:** está fuera del alcance de rendimiento del motor. Si
-  `vulkaninfo --summary` solo lista `llvmpipe` / `PHYSICAL_DEVICE_TYPE_CPU`,
-  Vulkan renderiza en la CPU: es normal usar varios núcleos (CPU >100% en
-  herramientas por proceso) y tener FPS bajos. Que `nvidia-smi` detecte la GPU
-  para CUDA **no** significa que exista un ICD Vulkan acelerado. Para medir el
-  rendimiento real del motor, usa el build de Windows o Linux nativo con un ICD
-  de GPU Vulkan 1.3; no instales el driver NVIDIA de Linux dentro de WSL. El ICD
-  experimental Dozen puede seguir exponiendo Vulkan 1.2 y no ser compatible.
-  Para ver el adaptador y el aviso de software en la consola, ejecuta con
-  `RER_LOG_LAYERS=vulkan` (por ejemplo, `RER_LOG_LAYERS=vulkan yarn start`).
-- **Métrica GPU % por PID:** solo Windows (contadores PDH). En Linux el panel
-  muestra **N/A** y el editor arranca con normalidad.
-- **Ctrl/Shift globales vía OS** (`GetAsyncKeyState`): solo Windows. En Linux
-  se usa el estado de teclado que rastrea la ventana winit; se pierde la
-  consulta global cuando la ventana no tiene el foco.
-- **Publicación de plugins Linux:** el artefacto/hash Linux del plugin
-  worldgen/OpenCode aún no está publicado; no se da por terminada esa
-  publicación. En desarrollo el plugin se instala desde el build local.
 
 ---
 

@@ -2,7 +2,14 @@
 
 Índice de contratos y modelos del editor. Este directorio describe **lo ya implementado**; el trabajo pendiente se anota dentro de cada documento (`status: pendiente`) y en los comentarios del código, porque los antiguos `CHECKLIST*.md` se retiraron del repo.
 
-**Plataformas:** Windows 10/11 y Linux (X11/Wayland). macOS y WSL están fuera de alcance. La métrica GPU % por PID y los atajos globales Ctrl/Shift vía OS siguen siendo exclusivos de Windows; en Linux el panel muestra `N/A`.
+**Plataformas:** Windows 10/11 y Linux (X11/Wayland). macOS y WSL están fuera de alcance. La métrica GPU % por PID y los atajos globales Ctrl/Shift vía OS siguen siendo exclusivos de Windows; en Linux el panel de métricas muestra `N/A`.
+
+### Limitaciones conocidas (Linux)
+
+- **WSL2/WSLg:** fuera del alcance de rendimiento del motor. Si `vulkaninfo --summary` solo lista `llvmpipe` / `PHYSICAL_DEVICE_TYPE_CPU`, Vulkan renderiza en CPU (varios núcleos/alto uso de CPU y FPS bajos). `nvidia-smi` para CUDA no implica un ICD Vulkan acelerado. Para medir rendimiento real usa Windows o Linux nativo con ICD Vulkan 1.3; no instales el driver NVIDIA de Linux dentro de WSL. El ICD experimental Dozen puede exponer solo Vulkan 1.2. Para ver adaptador y aviso de software en consola: `RER_LOG_LAYERS=vulkan`.
+- **Métrica GPU % por PID:** solo Windows (PDH). En Linux el editor muestra `N/A`.
+- **Ctrl/Shift globales vía OS (`GetAsyncKeyState`):** solo Windows. En Linux se usa el estado de teclado de la ventana winit (se pierde al perder foco).
+- **Publicación de plugin Linux (worldgen/OpenCode):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
 
 **Última revisión:** 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale). Revisión anterior: 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT). Antes: 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
 
