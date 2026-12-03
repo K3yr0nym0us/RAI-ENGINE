@@ -22,7 +22,7 @@
  * Uso:
  *   node ./scripts/build-rust.mjs <debug|release> <editor|all>
  */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -59,7 +59,7 @@ const targets =
       ]
 
 for (const [binary, feature] of targets) {
-  buildTarget(binary, feature)
+  await buildTarget(binary, feature)
 }
 
 function cargoArgs(binary, feature) {
@@ -81,21 +81,31 @@ function cargoArgs(binary, feature) {
 
 function runCargo(args, env = process.env) {
   console.log(`\n==> cargo ${args.join(' ')}`)
-  const result = spawnSync('cargo', args, {
-    cwd: root,
-    env,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['inherit', 'pipe', 'pipe'],
+  return new Promise((resolve) => {
+    const child = spawn('cargo', args, {
+      cwd: root,
+      env,
+      stdio: ['inherit', 'pipe', 'pipe'],
+    })
+    let output = ''
+    child.stdout.on('data', (d) => {
+      const t = d.toString('utf8')
+      output += t
+      process.stdout.write(t)
+    })
+    child.stderr.on('data', (d) => {
+      const t = d.toString('utf8')
+      output += t
+      process.stderr.write(t)
+    })
+    child.on('error', (error) => {
+      console.error(`[build-rust] fallo al iniciar cargo: ${error.message}`)
+      process.exit(1)
+    })
+    child.on('close', (status) => {
+      resolve({ status: status ?? 1, output })
+    })
   })
-  if (result.stdout) process.stdout.write(result.stdout)
-  if (result.stderr) process.stderr.write(result.stderr)
-  if (result.error) {
-    console.error(`[build-rust] fallo al iniciar cargo: ${result.error.message}`)
-    process.exit(1)
-  }
-  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
-  return { status: result.status ?? 1, output }
 }
 
 function parseFailedPackage(output) {
@@ -113,10 +123,10 @@ function cleanReleaseArtifacts(env = process.env) {
   }
 }
 
-function buildTarget(binary, feature) {
+async function buildTarget(binary, feature) {
   const args = cargoArgs(binary, feature)
 
-  let { status, output } = runCargo(args)
+  let { status, output } = await runCargo(args)
   if (status === 0) return
 
   if (profile !== 'release') {
@@ -137,7 +147,7 @@ function buildTarget(binary, feature) {
     CARGO_PROFILE_RELEASE_OPT_LEVEL: '2',
   }
 
-  ;({ status, output } = runCargo(args, opt2Env))
+  ;({ status, output } = await runCargo(args, opt2Env))
   if (status === 0) return
 
   const failedPkg2 = parseFailedPackage(output) || failedPkg
