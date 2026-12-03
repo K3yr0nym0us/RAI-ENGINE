@@ -57,7 +57,7 @@ sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev
 Clona el repositorio e instala las dependencias iniciales:
 
 ```bash
-git clone https://github.com.git
+git clone https://github.com/K3yr0nym0us/RER-ENGINE.git
 cd RER-ENGINE
 yarn
 ```
