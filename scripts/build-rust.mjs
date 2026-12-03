@@ -65,7 +65,10 @@ function runCargo(args, env = process.env) {
   return new Promise((resolve) => {
     const child = spawn('cargo', args, {
       cwd: root,
-      env,
+      env: {
+        ...env,
+        CARGO_TERM_COLOR: env.CARGO_TERM_COLOR ?? (process.stdout.isTTY ? 'always' : 'auto'),
+      },
       stdio: ['inherit', 'pipe', 'pipe'],
     })
     let output = ''
