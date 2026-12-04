@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="src/resources/RER-ENGINE-LOGO.png" alt="RER-ENGINE-LOGO">
-  <h1>RER-ENGINE</h1>
+  <img src="src/resources/RER-ENGINE-LOGO.png" alt="RER-ENGINE-LOGO" width="300">
   <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
   <p>
     <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
