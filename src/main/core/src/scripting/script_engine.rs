@@ -187,6 +187,13 @@ impl ScriptEngine {
         }
     }
 
+    /// Publica los ids vivos de emisores para `engine.has_particle_emitter(id)`.
+    pub fn set_particle_emitter_ids(&self, ids: Vec<u64>) {
+        if let Ok(mut guard) = self.api_ctx.particle_emitters.lock() {
+            *guard = ids;
+        }
+    }
+
     /// Ejecuta `on_interact(target, actor)` en los scripts de la entidad interactuada.
     pub fn run_interact_hook(
         &mut self,
@@ -742,6 +749,7 @@ fn entity_to_dynamic(entity_id: u32, snap: Option<&EntitySnapshot>) -> Dynamic {
     if let Some(s) = snap {
         map.insert("x".into(), Dynamic::from(s.x as f64));
         map.insert("y".into(), Dynamic::from(s.y as f64));
+        map.insert("z".into(), Dynamic::from(s.z as f64));
         map.insert("scale_x".into(), Dynamic::from(s.scale_x as f64));
         map.insert("scale_y".into(), Dynamic::from(s.scale_y as f64));
         map.insert("facing_right".into(), Dynamic::from(s.facing_right));
@@ -1325,6 +1333,65 @@ engine.set_locale("es-MX");
 }"#;
         compile_control(ScriptEngineProfile::Engine3d, source)
             .expect("mouse left 3d projectile control");
+    }
+
+    #[test]
+    fn interact_script_toggles_particle_emitter_through_rhai_api() {
+        let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        let source = r#"const FIRE_EMITTER_ID = 58828270132527105; // 0x00D1_0000_0000_0001
+
+fn on_interact(target, actor) {
+    // Todo el control vive aquí: si el emisor existe se apaga y, si no, se
+    // crea sobre el cubo con el preset de fuego del motor.
+    if engine.has_particle_emitter(FIRE_EMITTER_ID) {
+        engine.remove_particle_emitter(FIRE_EMITTER_ID);
+        engine.log("Demo · fuego apagado");
+    } else {
+        engine.add_particle_emitter(
+            FIRE_EMITTER_ID,
+            "fire",
+            target.x,
+            target.y + 0.85,
+            target.z,
+        );
+        engine.log("Demo · fuego encendido");
+    }
+}"#;
+        let snapshot = EntitySnapshot {
+            id: 7,
+            x: -14.5,
+            y: 0.6,
+            z: 2.4,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            facing_right: true,
+            facing_sign: 1.0,
+            animations: std::sync::Arc::from([]),
+        };
+
+        let created = engine.run_interact_source("test", source, 7, 0, Some(&snapshot), None);
+        let Some(ScriptCmd::AddParticleEmitter {
+            id,
+            material,
+            position,
+        }) = created.first()
+        else {
+            panic!("expected AddParticleEmitter, got {created:?}");
+        };
+        assert_eq!(*id, 58828270132527105);
+        assert_eq!(material, "fire");
+        assert!((position[0] - -14.5).abs() < 1.0e-5);
+        assert!((position[1] - 1.45).abs() < 1.0e-5);
+        assert!((position[2] - 2.4).abs() < 1.0e-5);
+
+        engine.set_particle_emitter_ids(vec![58828270132527105]);
+        let removed = engine.run_interact_source("test", source, 7, 0, Some(&snapshot), None);
+        assert!(matches!(
+            removed.first(),
+            Some(ScriptCmd::RemoveParticleEmitter {
+                id: 58828270132527105
+            })
+        ));
     }
 
     /// Compiles Rhai control scripts from the embedded 2D demo (and optional 3D DEMO save).

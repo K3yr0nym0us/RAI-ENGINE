@@ -765,6 +765,11 @@ impl ParticleSystem {
         self.emitters.iter().any(|emitter| emitter.id == id)
     }
 
+    /// Ids vivos, para que Rhai pueda consultar `has_particle_emitter`.
+    pub(crate) fn ids(&self) -> Vec<u64> {
+        self.emitters.iter().map(|emitter| emitter.id).collect()
+    }
+
     pub(crate) fn remove(&mut self, id: u64) -> bool {
         let before = self.emitters.len();
         self.emitters.retain(|emitter| emitter.id != id);

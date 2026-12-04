@@ -261,6 +261,7 @@ impl State {
             id,
             x,
             y,
+            z: 0.0,
             scale_x,
             scale_y,
             facing_right,
@@ -627,7 +628,8 @@ impl State {
                 | ScriptCmd::SetReflectionMode { .. } => {}
                 ScriptCmd::SetInteractable { .. }
                 | ScriptCmd::DespawnEntity { .. }
-                | ScriptCmd::ToggleDemoFire => {}
+                | ScriptCmd::AddParticleEmitter { .. }
+                | ScriptCmd::RemoveParticleEmitter { .. } => {}
                 ScriptCmd::FireProjectile {
                     template_id,
                     from_id,

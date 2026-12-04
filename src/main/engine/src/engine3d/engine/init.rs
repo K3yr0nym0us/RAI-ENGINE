@@ -269,7 +269,6 @@ impl State {
             interaction_ring_center: None,
             interaction_ring_radius_px: 34.0,
             interaction_ring_buffer: crate::engine3d::gizmo::build_from_vertices(&vulkan, &[]),
-            demo_fire_emitter_active: false,
             interaction_highlight_target: None,
             interaction_highlight_color: [31, 153, 224],
             interaction_held: false,

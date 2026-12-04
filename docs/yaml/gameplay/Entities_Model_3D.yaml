@@ -78,8 +78,9 @@ INTERACCION:
     Scripts demo (demo_move_script / demo_vanish_script / demo_drop_script /
     demo_hold_script): viven en `action_ref_source` de cada tooltip, así que se
     pueden editar o quitar desde el formulario igual que cualquier otro tooltip.
-    No hay lógica de interacción en código duro. El fuego del HOLD se dispara con
-    `engine.toggle_demo_fire()` dentro del script, no comparando ids en el motor.
+    No hay lógica de interacción en código duro. El fuego del HOLD se crea o
+    elimina desde el propio script con `engine.add_particle_emitter` /
+    `engine.remove_particle_emitter`, sin lógica del demo en el motor.
     Fuente: editor/ui/sidebar_left/interaction_tooltips.rs, engine3d/config_3d/interaction.rs
   relacionado: docs/yaml/editor/Player_UI_Model.yaml, docs/yaml/scripting/RHAI_API.yaml
 
@@ -133,8 +134,9 @@ Blueprints:
     Scripts demo (demo_move_script / demo_vanish_script / demo_drop_script /
     demo_hold_script): viven en `action_ref_source` de cada tooltip, así que se
     pueden editar o quitar desde el formulario igual que cualquier otro tooltip.
-    No hay lógica de interacción en código duro. El fuego del HOLD se dispara con
-    `engine.toggle_demo_fire()` dentro del script, no comparando ids en el motor.
+    No hay lógica de interacción en código duro. El fuego del HOLD se crea o
+    elimina desde el propio script con `engine.add_particle_emitter` /
+    `engine.remove_particle_emitter`, sin lógica del demo en el motor.
     Fuente: editor/ui/sidebar_left/interaction_tooltips.rs, engine3d/config_3d/interaction.rs
   relacionado: docs/yaml/editor/Player_UI_Model.yaml, docs/yaml/scripting/RHAI_API.yaml
 

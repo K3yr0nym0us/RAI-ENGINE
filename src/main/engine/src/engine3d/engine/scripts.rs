@@ -127,6 +127,12 @@ impl State {
             }
         }
 
+        // Estado de emisores para `engine.has_particle_emitter(id)`: corre antes
+        // del tick, así los hooks de interacción (que van después) leen la lista
+        // de este frame.
+        self.script_engine
+            .set_particle_emitter_ids(self.particles.ids());
+
         let active_ui = self.player_ui_active_player_screen_id.clone();
         let commands = self.script_engine.tick(
             self.delta_time,
@@ -273,10 +279,16 @@ impl State {
     }
 
     pub(crate) fn build_script_snapshot(&mut self, id: u32) -> Option<EntitySnapshot> {
-        let (x, y, scale_x, scale_y) = if let Some(t) = self.world.get::<Transform>(id) {
-            (t.position.x, t.position.y, t.scale.x, t.scale.y)
+        let (x, y, z, scale_x, scale_y) = if let Some(t) = self.world.get::<Transform>(id) {
+            (
+                t.position.x,
+                t.position.y,
+                t.position.z,
+                t.scale.x,
+                t.scale.y,
+            )
         } else {
-            (0.0, 0.0, 1.0, 1.0)
+            (0.0, 0.0, 0.0, 1.0, 1.0)
         };
         let facing_right = self.entity_facing_right.get(&id).copied().unwrap_or(true);
         let facing_sign = if facing_right { 1.0 } else { -1.0 };
@@ -287,6 +299,7 @@ impl State {
             id,
             x,
             y,
+            z,
             scale_x,
             scale_y,
             facing_right,
@@ -531,8 +544,49 @@ impl State {
                         id,
                     }));
                 }
-                ScriptCmd::ToggleDemoFire => {
-                    self.toggle_demo_fire_emitter();
+                ScriptCmd::AddParticleEmitter {
+                    id,
+                    material,
+                    position,
+                } => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
+                    Some(material) => {
+                        self.add_particle_emitter(
+                            material,
+                            position,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            Some(id),
+                        );
+                        log::info!(
+                            "[partículas] emisor {material:?} creado desde script (id {id})"
+                        );
+                    }
+                    None => {
+                        log::warn!("[script] material de partículas no reconocido: {material}");
+                    }
+                },
+                ScriptCmd::RemoveParticleEmitter { id } => {
+                    if self.particles.remove(id) {
+                        if self.hovered_emitter == Some(id) {
+                            self.hovered_emitter = None;
+                        }
+                        log::info!("[partículas] emisor {id} eliminado desde script");
+                    }
                 }
                 ScriptCmd::ApplyKinematicGravity { .. }
                 | ScriptCmd::ApplyKinematicImpulse { .. }

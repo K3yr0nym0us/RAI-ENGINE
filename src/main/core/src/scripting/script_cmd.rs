@@ -117,6 +117,14 @@ pub enum ScriptCmd {
     DespawnEntity {
         id: u32,
     },
-    /// Crea/destruye el emisor de fuego del cuarto demo (solo 3D).
-    ToggleDemoFire,
+    /// Crea o reemplaza un emisor de partículas con un preset del material (solo 3D).
+    AddParticleEmitter {
+        id: u64,
+        material: String,
+        position: [f32; 3],
+    },
+    /// Elimina un emisor de partículas por id (solo 3D).
+    RemoveParticleEmitter {
+        id: u64,
+    },
 }

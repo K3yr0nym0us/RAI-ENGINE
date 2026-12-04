@@ -299,8 +299,15 @@ engine_3d_only:
       description: Habilita/deshabilita una entidad interactuable en runtime.
     - function: engine.despawn_entity(id)
       description: Elimina la entidad del mundo (con limpieza física y de scripts).
-    - function: engine.toggle_demo_fire()
-      description: Crea/destruye el emisor de fuego del cuarto demo (usa el tooltip demo_hold).
+    - function: engine.add_particle_emitter(id, material, x, y, z)
+      description: |
+        Crea o reemplaza un emisor de partículas con el preset del material.
+        `material`: fire | smoke | fog | rain | snow | sand | water.
+        `id`: identificador propio (u64) para consultarlo o eliminarlo después.
+    - function: engine.remove_particle_emitter(id)
+      description: Elimina el emisor de partículas con ese id (no hace nada si no existe).
+    - function: engine.has_particle_emitter(id)
+      description: true si existe un emisor de partículas vivo con ese id.
 
   interaction_example: |
     // En el script de la entidad interactuable (ej. una puerta):

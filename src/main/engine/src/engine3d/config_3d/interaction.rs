@@ -646,25 +646,6 @@ impl State {
         }
     }
 
-    /// Crea/destruye el emisor de fuego sobre el cubo del cuarto demo.
-    pub(crate) fn toggle_demo_fire_emitter(&mut self) {
-        const FIRE_ID: u64 = 0x00D1_0000_0000_0000;
-        if self.demo_fire_emitter_active {
-            self.particles.remove(FIRE_ID);
-            self.demo_fire_emitter_active = false;
-        } else {
-            let mut config = crate::engine3d::particles::EmitterConfig::fire_demo();
-            config.origin = [
-                super::interaction_demo::INTERACTION_DEMO_X,
-                1.45,
-                super::interaction_demo::INTERACTION_DEMO_Z0
-                    + 3.0 * super::interaction_demo::INTERACTION_DEMO_Z_STEP,
-            ];
-            self.particles.add_or_with_id(Some(FIRE_ID), config);
-            self.demo_fire_emitter_active = true;
-        }
-    }
-
     /// Pastilla redondeada opaca del botón de tecla (misma técnica que el panel).
     fn interaction_key_texture(
         &mut self,

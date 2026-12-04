@@ -196,9 +196,24 @@ pub(crate) fn demo_tooltips() -> Vec<Value> {
     engine.log("Demo · orbe liberado");
 }
 "#;
-    const HOLD: &str = r#"fn on_interact(target, actor) {
-    engine.toggle_demo_fire();
-    engine.log("Demo · mantener completado");
+    const HOLD: &str = r#"const FIRE_EMITTER_ID = 58828270132527105; // 0x00D1_0000_0000_0001
+
+fn on_interact(target, actor) {
+    // Todo el control vive aquí: si el emisor existe se apaga y, si no, se
+    // crea sobre el cubo con el preset de fuego del motor.
+    if engine.has_particle_emitter(FIRE_EMITTER_ID) {
+        engine.remove_particle_emitter(FIRE_EMITTER_ID);
+        engine.log("Demo · fuego apagado");
+    } else {
+        engine.add_particle_emitter(
+            FIRE_EMITTER_ID,
+            "fire",
+            target.x,
+            target.y + 0.85,
+            target.z,
+        );
+        engine.log("Demo · fuego encendido");
+    }
 }
 "#;
     const ANIM: &str = r#"fn on_interact(target, actor) {
@@ -378,5 +393,21 @@ mod tests {
             .and_then(Value::as_str)
             .unwrap_or_default();
         assert!(source.contains("play_next_animation(target.id)"));
+    }
+
+    #[test]
+    fn hold_tooltip_toggles_the_fire_emitter_from_rhai() {
+        let hold = demo_tooltips()
+            .into_iter()
+            .find(|t| t.get("id").and_then(Value::as_str) == Some("demo_hold"))
+            .expect("tooltip demo_hold");
+        let source = hold
+            .get("action_ref_source")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        assert!(source.contains("engine.has_particle_emitter"));
+        assert!(source.contains("engine.add_particle_emitter"));
+        assert!(source.contains("engine.remove_particle_emitter"));
+        assert!(!source.contains("toggle_demo_fire"));
     }
 }

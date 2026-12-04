@@ -6,6 +6,8 @@ pub struct EntitySnapshot {
     pub id: u32,
     pub x: f32,
     pub y: f32,
+    /// Profundidad en 3D (0 en 2D).
+    pub z: f32,
     pub scale_x: f32,
     pub scale_y: f32,
     pub facing_right: bool,

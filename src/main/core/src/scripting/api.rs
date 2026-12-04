@@ -87,6 +87,34 @@ macro_rules! register_id_num3 {
     }};
 }
 
+macro_rules! register_particle_emitter_fn {
+    ($engine:expr, $ctx:expr, $name:expr) => {{
+        macro_rules! reg_emit {
+            ($t1:ty, $t2:ty, $t3:ty) => {{
+                let c = $ctx.clone();
+                $engine.register_fn(
+                    $name,
+                    move |id: i64, material: String, x: $t1, y: $t2, z: $t3| {
+                        c.clone().push(ScriptCmd::AddParticleEmitter {
+                            id: id as u64,
+                            material,
+                            position: [x as f32, y as f32, z as f32],
+                        });
+                    },
+                );
+            }};
+        }
+        reg_emit!(f64, f64, f64);
+        reg_emit!(INT, INT, INT);
+        reg_emit!(INT, INT, f64);
+        reg_emit!(INT, f64, INT);
+        reg_emit!(INT, f64, f64);
+        reg_emit!(f64, INT, INT);
+        reg_emit!(f64, INT, f64);
+        reg_emit!(f64, f64, INT);
+    }};
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptEngineProfile {
     Engine2d,
@@ -105,6 +133,8 @@ pub struct ScriptApiContext {
     pub play_input: Arc<Mutex<PlayScriptInput>>,
     /// Estado de interacción (objetivo bajo la mira y pulsación), writable por el motor.
     pub interaction: Arc<Mutex<InteractionState>>,
+    /// Ids vivos de emisores de partículas, writable por el motor (solo 3D).
+    pub particle_emitters: Arc<Mutex<Vec<u64>>>,
     /// Catálogos y selección de idioma compartidos por todas las funciones Rhai.
     pub i18n: Arc<Mutex<ScriptI18nState>>,
     pub profile: ScriptEngineProfile,
@@ -120,6 +150,7 @@ impl ScriptApiContext {
             control_binding_key: Arc::new(Mutex::new(String::new())),
             play_input: Arc::new(Mutex::new(PlayScriptInput::default())),
             interaction: Arc::new(Mutex::new(InteractionState::default())),
+            particle_emitters: Arc::new(Mutex::new(Vec::new())),
             i18n: Arc::new(Mutex::new(ScriptI18nState::default())),
             profile,
         }
@@ -526,11 +557,6 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         });
 
         let c = ctx.clone();
-        engine.register_fn("__engine_toggle_demo_fire", move || {
-            c.push(ScriptCmd::ToggleDemoFire);
-        });
-
-        let c = ctx.clone();
         engine.register_fn(
             "__engine_fire_projectile",
             move |template_id: i64, from_id: i64, dir_x: f64, dir_y: f64, dir_z: f64| {
@@ -717,6 +743,19 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         });
 
         let c = ctx.clone();
+        engine.register_fn("__engine_remove_particle_emitter", move |id: i64| {
+            c.push(ScriptCmd::RemoveParticleEmitter { id: id as u64 });
+        });
+        let emitter_ctx = ctx.particle_emitters.clone();
+        engine.register_fn("__engine_has_particle_emitter", move |id: i64| {
+            emitter_ctx
+                .lock()
+                .map(|ids| ids.contains(&(id as u64)))
+                .unwrap_or(false)
+        });
+        register_particle_emitter_fn!(engine, ctx, "__engine_add_particle_emitter");
+
+        let c = ctx.clone();
         engine.register_fn(
             "__engine_fire_projectile",
             move |template_id: i64, from_id: i64, dir_x: f64, dir_y: f64, dir_z: f64| {
@@ -823,7 +862,9 @@ let engine = #{
     interact_distance: || { __engine_interact_distance() },
     set_interactable: |id, enabled| { __engine_set_interactable(id, enabled); },
     despawn_entity: |id| { __engine_despawn_entity(id); },
-    toggle_demo_fire: || { __engine_toggle_demo_fire(); },
+    add_particle_emitter: |id, material, x, y, z| { __engine_add_particle_emitter(id, material, x, y, z); },
+    remove_particle_emitter: |id| { __engine_remove_particle_emitter(id); },
+    has_particle_emitter: |id| { __engine_has_particle_emitter(id) },
     fire_projectile: |template_id, from_id, dir_x, dir_y, dir_z| { __engine_fire_projectile(template_id, from_id, dir_x, dir_y, dir_z); },
 };
 "#;

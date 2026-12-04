@@ -281,8 +281,6 @@ pub struct State {
     pub(crate) interaction_ring_radius_px: f32,
     /// Geometría del anillo de progreso (NDC).
     pub(crate) interaction_ring_buffer: GizmoBuffer,
-    /// Estado del emisor de fuego del demo «mantener».
-    pub(crate) demo_fire_emitter_active: bool,
     /// Entidad interactuable mirada: recibe el mismo resaltado que el hover del editor.
     pub(crate) interaction_highlight_target: Option<EntityId>,
     /// Índice de color del aura configurado en la entidad.
