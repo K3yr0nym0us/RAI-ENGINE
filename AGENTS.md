@@ -18,7 +18,7 @@
 - **Surgical:** do only what was requested. No unrelated refactors, cleanup, formatting, or comments.
 - **GPU:** Vulkan + Ash only. No `wgpu`, OpenGL, DX12, WebGL, fallback, or automatic backend selection.
 - **TS/Rust boundary:** Rust changes **never** add/modify types in `src/shared-types/`.
-- **Build:** no direct `cargo build`. Frontend: `yarn quality:frontend` / `yarn dev:local`. Rust: `yarn rust:check`, `yarn rust:clippy`, `yarn rust:build:editor`.
+- **Build:** no direct `cargo build`. Frontend: `yarn quality:frontend` / `yarn dev:local`. Rust: after Rust changes, run `cargo fmt --manifest-path src/main/Cargo.toml --all` (or `yarn rust:fmt:fix`), then `yarn rust:check`, `yarn rust:clippy`, `yarn rust:build:editor` and relevant tests.
 - **Language:** work in English (code, identifiers, comments, docs, commits, rules); respond to the user in Spanish. Engine logs in Spanish. Concise responses.
 
 ## 4. Local AGENTS

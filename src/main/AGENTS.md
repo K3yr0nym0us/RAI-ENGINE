@@ -13,11 +13,14 @@
 - Rust changes never add types to `src/shared-types/`.
 
 ## Rust Quality (required before finishing)
+After any Rust change in the affected area, always run `cargo fmt` first, then the relevant checks/tests. Do not skip fmt.
+
 ```bash
+cargo fmt --manifest-path src/main/Cargo.toml --all
 cargo fmt --manifest-path src/main/Cargo.toml --all -- --check
 cargo check --manifest-path src/main/Cargo.toml --workspace --all-targets
 cargo clippy --manifest-path src/main/Cargo.toml --workspace --all-targets --all-features -- -D warnings
 cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
 cargo audit --file src/main/Cargo.lock
 ```
-Or from repo root: `yarn quality:rust` / `yarn quality`. No unjustified `#[allow(...)]`; no ignored warnings; no weakened config.
+Or from repo root: `yarn rust:fmt:fix && yarn rust:fmt` then `yarn quality:rust` / `yarn quality`. No unjustified `#[allow(...)]`; no ignored warnings; no weakened config.
