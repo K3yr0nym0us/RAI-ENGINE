@@ -11,7 +11,8 @@
 # copiar el SHA-256 al campo `artifact.sha256` del catálogo.
 
 param(
-    [string]$Version = "2.0.0"
+    [string]$Version = "2.0.0",
+    [switch]$IncludeTerrain
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,9 +42,11 @@ $stage = Join-Path $outDir "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item $dllPath (Join-Path $stage "rer_worldgen.dll")
-$terrainDst = Join-Path $stage "terrain"
-New-Item -ItemType Directory -Force -Path $terrainDst | Out-Null
-Copy-Item (Join-Path $terrainSrc "*.jpg") $terrainDst
+if ($IncludeTerrain) {
+    $terrainDst = Join-Path $stage "terrain"
+    New-Item -ItemType Directory -Force -Path $terrainDst | Out-Null
+    Copy-Item (Join-Path $terrainSrc "*.jpg") $terrainDst
+}
 
 $manifest = [ordered]@{
     id           = "world-gen"

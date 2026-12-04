@@ -18,9 +18,10 @@ const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RER-ENGINE/releases/d
 #[cfg(not(windows))]
 const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RER-ENGINE/releases/download/worldgen-v2.0.0/rer-worldgen-2.0.0-linux-x64.zip";
 
-/// Set this after publishing the final artifact. `None` disables installation.
-const WORLDGEN_SHA256: Option<&str> = None;
-const WORLDGEN_SIZE: u64 = 0;
+/// Must match the published `rer-worldgen-2.0.0-win-x64.zip` artifact.
+const WORLDGEN_SHA256: Option<&str> =
+    Some("495c81418559552b5fd1e78c75d2ab9a3a0bc0fc26f8f12fad61033b3e58b9b9");
+const WORLDGEN_SIZE: u64 = 254_953;
 
 /// Release metadata for the official World Generator plugin.
 #[must_use]
