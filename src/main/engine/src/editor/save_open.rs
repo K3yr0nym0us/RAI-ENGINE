@@ -1,6 +1,6 @@
 //! Apertura de `.save` en Rust: extrae el ZIP y decide el tipo de proyecto.
 //!
-//! Electron solo entrega la ruta del archivo. Todo lo demás (descomprimir,
+//! El launcher solo entrega la ruta del archivo. Todo lo demás (descomprimir,
 //! leer `manifest.json` y elegir 2D/3D) ocurre aquí, en el editor.
 
 use std::path::{Path, PathBuf};

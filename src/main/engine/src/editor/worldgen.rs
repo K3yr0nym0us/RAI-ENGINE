@@ -1,8 +1,8 @@
 //! Estado de la ventana nativa del generador de mundo.
 //!
-//! Sustituye al `WorldGenModalBody` del renderer. Toda la configuración vive en
-//! Rust: límites de la UI, reparto de biomas, JSON camelCase de `WorldGenConfig`
-//! y seguimiento de los eventos del motor (`world_gen_*`).
+//! Toda la configuración vive en Rust: límites de la UI, reparto de biomas,
+//! JSON camelCase de `WorldGenConfig` y seguimiento de los eventos del motor
+//! (`world_gen_*`).
 
 use serde_json::{Value, json};
 

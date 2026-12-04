@@ -1,4 +1,4 @@
-//! Ventana nativa winit independiente para las modales migradas del renderer.
+//! Ventana nativa winit independiente para las modales del editor.
 //!
 //! Comparte el `SharedGpu` del editor (mismo device) y crea su propia superficie.
 //! Cada modal se dibuja en su propia ventana, fuera del viewport del motor; el
@@ -28,10 +28,10 @@ use rer_engine_core::egui_textures::{EguiTextureSync, PendingTextureOp};
 /// Modal mostrada en la ventana externa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NativeModal {
-    /// Inspector de la entidad seleccionada (antes modal Electron `sm`).
+    /// Inspector de la entidad seleccionada.
     EntityProperties,
     /// Selector de modelos para «Reemplazar modelo», abierto desde propiedades
-    /// como ventana nativa aparte (antes submodal de Electron).
+    /// como ventana nativa aparte.
     ModelPicker,
     RemoveAsset,
     ExitConfirm,
@@ -67,16 +67,16 @@ const MIN_INNER_HEIGHT: f64 = 120.0;
 const ENTITY_PROPS_WIDTH: f64 = 360.0;
 const ENTITY_PROPS_HEIGHT: f64 = 560.0;
 /// El selector de modelos es solo un combo + un botón: ventana compacta que se
-/// ajusta a su contenido (antes submodal `sm` del inspector en Electron).
+/// ajusta a su contenido.
 const MODEL_PICKER_WIDTH: f64 = 300.0;
 /// Alto suficiente para el rótulo del modelo actual, el combo y el botón: la
 /// ventana es de tamaño fijo (no redimensionable), así que debe caber todo.
 const MODEL_PICKER_HEIGHT: f64 = 175.0;
 const MODEL_PICKER_MIN_WIDTH: f64 = 260.0;
-/// La guía es contenido estático largo: ventana ancha con scroll (antes `lg`).
+/// La guía es contenido estático largo: ventana ancha con scroll.
 const GUIDE_WIDTH: f64 = 760.0;
 const GUIDE_HEIGHT: f64 = 560.0;
-/// El selector de blueprints también usa tamaño fijo (antes modal `lg`).
+/// El selector de blueprints también usa tamaño fijo.
 const QUICKBUILD_WIDTH: f64 = 720.0;
 const QUICKBUILD_HEIGHT: f64 = 520.0;
 /// El editor de sockets crece con su contenido (ancho base, sin alto fijo).
@@ -295,8 +295,7 @@ impl ModalWindow {
             fitted: false,
             fit_to_content: matches!(
                 kind,
-                // Estas dos eran modales Electron `lg` que se medían al DOM:
-                // la ventana se ajustaba al alto de las tarjetas / del panel.
+                // Plugins y WorldGen se ajustan al alto de su contenido.
                 NativeModal::Plugins
                     | NativeModal::WorldGen
                     | NativeModal::RemoveAsset

@@ -1,8 +1,8 @@
 //! Contenido de la ventana nativa de creación de escena.
 //!
-//! Sustituye a `CreateSceneModalBody` del renderer. El sidebar prepara el nombre
-//! por defecto (`Scene-NN`); esta ventana deja editarlo y envía
-//! `create_editor_scene` con el nombre recortado (o el default si se vacía).
+//! El sidebar prepara el nombre por defecto (`Scene-NN`); esta ventana deja
+//! editarlo y envía `create_editor_scene` con el nombre recortado (o el default
+//! si se vacía).
 
 use egui_phosphor::regular as icons;
 use serde_json::json;

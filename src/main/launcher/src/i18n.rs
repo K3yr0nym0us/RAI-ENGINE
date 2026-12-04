@@ -1,5 +1,4 @@
-//! Launcher strings (English source, Spanish translation), taken from the React
-//! launcher catalog.
+//! Launcher strings (English source, Spanish translation).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Locale {
@@ -31,8 +30,8 @@ impl Locale {
     }
 }
 
-/// Footer caption. Single edit point for the future Electron-free launcher.
-pub const FOOTER_TEXT: &str = "Rust · Electron · Vulkan";
+/// Footer caption.
+pub const FOOTER_TEXT: &str = "Rust · Vulkan";
 
 pub const fn select_project_title(locale: Locale) -> &'static str {
     match locale {
@@ -120,6 +119,48 @@ pub const fn open_dialog_title(locale: Locale) -> &'static str {
     }
 }
 
+pub const fn update_checking(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "Checking for updates…",
+        Locale::Es => "Buscando actualizaciones…",
+    }
+}
+
+pub fn update_downloading(locale: Locale, percent: u8) -> String {
+    match locale {
+        Locale::En => format!("Downloading update… {percent}%"),
+        Locale::Es => format!("Descargando actualización… {percent}%"),
+    }
+}
+
+pub fn update_ready(locale: Locale, version: &str) -> String {
+    match locale {
+        Locale::En => format!("Restart to update to v{version}"),
+        Locale::Es => format!("Reiniciar para actualizar a v{version}"),
+    }
+}
+
+pub const fn update_failed(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "Could not download the update",
+        Locale::Es => "No se pudo descargar la actualización",
+    }
+}
+
+pub const fn update_restart_tooltip(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "Applies the downloaded update and restarts RER-ENGINE.",
+        Locale::Es => "Aplica la actualización descargada y reinicia RER-ENGINE.",
+    }
+}
+
+pub const fn update_failed_tooltip(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "The launcher will retry automatically in a few minutes.",
+        Locale::Es => "El launcher volverá a intentarlo automáticamente en unos minutos.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Locale;
@@ -137,5 +178,10 @@ mod tests {
     fn toggle_switches_between_both_locales() {
         assert_eq!(Locale::En.toggle(), Locale::Es);
         assert_eq!(Locale::Es.toggle(), Locale::En);
+    }
+
+    #[test]
+    fn footer_mentions_only_rust_and_vulkan() {
+        assert_eq!(super::FOOTER_TEXT, "Rust · Vulkan");
     }
 }

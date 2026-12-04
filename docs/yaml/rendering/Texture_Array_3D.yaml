@@ -60,7 +60,8 @@ growth:
 validation:
   automated: |
     `next_capacity` (32->64->128->256->256) cubierto por tests unitarios.
-    `yarn rust:check`, `cargo fmt --all -- --check` y `yarn rust:test`: verde.
+    `cargo check --workspace --all-targets`, `cargo fmt --all -- --check` y
+    `cargo test --workspace --all-features`: verde.
   pending: |
     La ruta de crecimiento real (vkCmdCopyImage + rebind de descriptores) requiere GPU: ejecutar el
     editor con RER_VK_VALIDATION=1 y cargar suficientes texturas para forzar 32->64.

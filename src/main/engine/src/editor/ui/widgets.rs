@@ -656,8 +656,7 @@ fn modal_button_font(
             };
             (fill, fill, Color32::WHITE)
         }
-        // Igual que `.btn-secondary` en la modal Electron: fondo gris, sin
-        // borde y texto blanco (también en hover).
+        // Botón secundario: fondo gris, sin borde y texto blanco (también en hover).
         ModalButtonStyle::Secondary => {
             let fill = if hovered {
                 crate::editor::theme::SECONDARY_HOVER

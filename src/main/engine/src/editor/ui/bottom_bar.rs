@@ -1,8 +1,8 @@
 //! Consola inferior del editor.
 //!
-//! Espejo de `LogConsole` en React: fondo `#03050d`, borde superior `#202545`,
-//! monospace pequeño, verde para eventos y rojo para errores, con auto-scroll.
-//! Arriba lleva una franja de capas para ajustar la verbosidad en caliente.
+//! Fondo `#03050d`, borde superior `#202545`, monospace pequeño, verde para
+//! eventos y rojo para errores, con auto-scroll. Arriba lleva una franja de capas
+//! para ajustar la verbosidad en caliente.
 
 use egui::{Align, Layout, Rect, RichText, TextStyle, WidgetText};
 use rer_engine_core::logging::LogLayer;

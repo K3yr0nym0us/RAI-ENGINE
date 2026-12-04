@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to package (for example 0.1.0). Defaults to the workspace version."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Velopack (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Install Vulkan SDK (glslc)
+        if: runner.os == 'Windows'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.363.1
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev glslang-tools vulkan-tools mesa-vulkan-drivers
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/main -> target-release
+
+      - name: Setup .NET (vpk)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: Add vpk to PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: echo "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+
+      - name: Add vpk to PATH (Linux)
+        if: runner.os == 'Linux'
+        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            version="${{ inputs.version }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' src/main/Cargo.toml | head -n1)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and pack (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/build-dist.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Build and pack (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/build-dist.sh "${{ steps.version.outputs.version }}"
+
+      - name: Upload Velopack artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velopack-${{ matrix.os }}-${{ steps.version.outputs.version }}
+          path: Releases/
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          vpk upload github \
+            --repoUrl "${{ github.server_url }}/${{ github.repository }}" \
+            --token "$VPK_TOKEN" \
+            --outputDir Releases \
+            --publish \
+            --merge \
+            --tag "v${{ steps.version.outputs.version }}" \
+            --releaseName "RER-ENGINE v${{ steps.version.outputs.version }}" \
+            --targetCommitish "${{ github.sha }}"

@@ -1,8 +1,7 @@
 //! Contenido de la ventana nativa de configuración de sockets.
 //!
-//! Sustituye al `SocketConfigModalElectronHost`. Los sockets, huesos y el hueso
-//! elegido en el viewport llegan como eventos del motor a `SocketConfigState`.
-//! Las acciones envían los mismos comandos que enviaba React.
+//! Los sockets, huesos y el hueso elegido en el viewport llegan como eventos del
+//! motor a `SocketConfigState`. Las acciones envían comandos al motor.
 
 use egui::RichText;
 use egui_phosphor::regular as icons;

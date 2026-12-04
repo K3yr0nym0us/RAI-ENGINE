@@ -1,8 +1,7 @@
 //! Empaquetado del `.save` (ZIP con `manifest.json` + assets) en Rust.
 //!
-//! Port de `saveProjectToFile` de Electron: copia los assets referenciados por
-//! el manifiesto a un directorio temporal, reescribe las rutas absolutas a
-//! relativas y comprime todo.
+//! Copia los assets referenciados por el manifiesto a un directorio temporal,
+//! reescribe las rutas absolutas a relativas y comprime todo.
 
 use std::collections::HashMap;
 use std::fs;

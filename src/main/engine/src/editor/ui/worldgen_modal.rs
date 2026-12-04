@@ -1,8 +1,8 @@
 //! Contenido de la ventana nativa del generador de mundo.
 //!
-//! Réplica del `WorldGenModalBody` de React: configuración de terreno (tamaño,
-//! elementos y biomas), distribución de blueprints por modelo y acciones de
-//! generación. Los comandos `world_gen_*` los envía el propio editor.
+//! Configuración de terreno (tamaño, elementos y biomas), distribución de
+//! blueprints por modelo y acciones de generación. Los comandos `world_gen_*`
+//! los envía el propio editor.
 
 use egui::{Color32, RichText};
 use egui_phosphor::regular as icons;

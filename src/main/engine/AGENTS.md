@@ -12,6 +12,6 @@
 - **Engine-first:** transforms, physics, cameras, entities, scenes, HUD, scripting, render resolved in Rust.
 - **Vulkan/Ash only**. No `wgpu`, OpenGL, DX12, WebGL, fallback, or automatic backend selection.
 - **No external world renderer/overlay:** no Win32/X11/Wayland overlay windows, Three.js, Babylon, React Three Fiber.
-- **No TS mirror:** changes here never add types in `src/shared-types/`.
+- **No TS mirror:** there is no TypeScript shell; all state and types live in Rust.
 - GLSL shaders in `engine/shaders/` (`2d/`, `raster/`, `rt/`, `bvh/`), compiled to SPIR-V via `glslc`.
-- Use `codegraph` before reading; edit by ranges. Quality: `yarn rust:check` / `yarn rust:clippy`.
+- Use `codegraph` before reading; edit by ranges. Quality: `cargo check --manifest-path src/main/Cargo.toml -p rer-engine` / `cargo clippy --manifest-path src/main/Cargo.toml -p rer-engine --all-targets -- -D warnings`.

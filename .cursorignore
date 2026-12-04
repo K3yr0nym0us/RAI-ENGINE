@@ -1,12 +1,11 @@
 node_modules/
 dist/
+Releases/
 build/
 out/
 release/
 coverage/
 .cache/
-.vite/
-.eslintcache/
 logs/
 *.log
 .git/

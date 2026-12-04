@@ -1,20 +1,22 @@
 //! Native RER-ENGINE launcher.
 //!
-//! The Electron main process spawns `rer_engine_launcher`, reads the single
-//! `RER_LAUNCHER_RESULT` line from stdout and then starts the editor. The
-//! launcher only needs Vulkan, winit and egui; it does not link the engines.
+//! Entry point of the application: shows the project selector, launches
+//! `rer_engine_editor` and keeps the Velopack updater running in the background.
+//! It only needs Vulkan, winit and egui; it does not link the engines.
 
 mod app;
 mod cli;
+mod editor;
 mod gpu;
 mod i18n;
-mod result;
+mod project;
 mod theme;
 mod ui;
+mod updater;
 
 pub use cli::Cli;
 pub use i18n::Locale;
-pub use result::{LauncherSelection, ProjectType};
+pub use project::{LaunchRequest, ProjectType};
 
 use winit::event_loop::EventLoop;
 
@@ -22,6 +24,7 @@ use app::LauncherApplication;
 
 pub(crate) enum UserEvent {
     SavePicked(Option<std::path::PathBuf>),
+    UpdateChanged,
 }
 
 /// Runs the launcher and returns the process exit code.
@@ -35,22 +38,31 @@ pub fn run() -> i32 {
         Ok(event_loop) => event_loop,
         Err(error) => {
             eprintln!("[launcher] no se pudo crear el event loop: {error}");
-            let _ = LauncherSelection::error(format!(
-                "No se pudo crear el event loop del launcher: {error}"
-            ))
-            .emit();
             return 1;
         }
     };
 
     let proxy = event_loop.create_proxy();
     let mut application = LauncherApplication::new(cli, proxy);
+    let updater = application.updater();
 
-    if let Err(error) = event_loop.run_app(&mut application) {
-        eprintln!("[launcher] event loop: {error}");
-        let _ = LauncherSelection::error(format!("Error en el event loop: {error}")).emit();
+    let exit_code = match event_loop.run_app(&mut application) {
+        Ok(()) => application.exit_code(),
+        Err(error) => {
+            eprintln!("[launcher] event loop: {error}");
+            1
+        }
+    };
+
+    let apply_update = application.take_apply_on_exit();
+    drop(application);
+
+    // Velopack replaces the launcher executable, so every window, swapchain and
+    // Vulkan object must be gone before the updater takes over.
+    if apply_update && let Err(error) = updater.apply_and_restart() {
+        eprintln!("[launcher] {error}");
         return 1;
     }
 
-    application.exit_code()
+    exit_code
 }

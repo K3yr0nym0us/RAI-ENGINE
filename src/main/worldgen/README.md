@@ -105,11 +105,19 @@ Instalación local:
 - Linux: `$XDG_CONFIG_HOME/RER-ENGINE/plugins/world-gen\` (o
   `~/.config/RER-ENGINE/plugins/world-gen\`) con `librer_worldgen.so`.
 
-Ambas incluyen la carpeta `terrain/`. `yarn dev` y `yarn start` reconstruyen
-el crate y copian la biblioteca + texturas (debug / release según el perfil).
-A mano: `yarn rust:build:worldgen` o `yarn rust:build:worldgen:release`.
+Ambas incluyen la carpeta `terrain/`. Para uso local, compila y copia manualmente:
+
+```bash
+cargo build --manifest-path src/main/Cargo.toml --release -p rer-worldgen
+# Windows
+copy src\main\target-release\release\rer_worldgen.dll %APPDATA%\RER-ENGINE\plugins\world-gen\
+# Linux
+cp src/main/target-release/release/librer_worldgen.so ~/.config/RER-ENGINE/plugins/world-gen/
+```
+
+Copia también `src/main/worldgen/assets/terrain/*.jpg` en la carpeta `terrain/`.
 El editor no debe tener la biblioteca cargada durante la copia. Un cambio de
-shader/host GPU pide reiniciar `yarn dev`. No reinstalar el plugin desde el
+shader/host GPU pide reiniciar el editor. No reinstalar el plugin desde el
 catálogo para una biblioteca local.
 
 Generar el mundo es **CPU** (densidad, mesh, splat) en el hilo `rer-worldgen`.

@@ -13,6 +13,6 @@ When the **final game build** is configured, copy or embed this file with the ex
 | Status | Asset only — playback is **not** implemented |
 | When | Game export / final build pipeline (not the editor installer) |
 | Scope | 2D and 3D shipped runtimes |
-| Not for | `rer_engine_editor`, `yarn dev`, `yarn start`, Electron `yarn dist` |
+| Not for | `rer_engine_editor`, `rer_engine_launcher`, `scripts/build-dist.*` |
 
 Do not replace this with a per-project splash from the `.save`. Project intros, if any, come later and stay separate from this engine credit.

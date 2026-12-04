@@ -2,12 +2,12 @@
 
 use serde_json::Value;
 
-/// Eventos internos del editor (motor, Electron y guardado).
+/// Eventos internos del editor (motor y guardado).
 pub enum UserEvent {
     /// Línea JSON emitida por el motor.
     EngineEvent(Value),
-    /// Mensaje JSON enviado por Electron (solo puente de la UI antigua).
-    FromElectron(Value),
+    /// Mensaje JSON recibido por stdin.
+    StdinMessage(Value),
     /// El hilo de escritura del `.save` terminó.
     SaveFinished(Result<crate::editor::save::SaveSuccess, String>),
     /// Un guardado excedió el tiempo máximo esperando el estado/snapshot.

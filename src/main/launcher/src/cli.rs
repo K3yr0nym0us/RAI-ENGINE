@@ -23,7 +23,7 @@ impl Cli {
     }
 
     /// `--locale` overrides `default_locale`; the latter comes from persisted
-    /// preferences when Electron does not pass a locale.
+    /// preferences when no locale is passed on the command line.
     pub fn parse_from_with_default<I, S>(args: I, default_locale: Locale) -> Self
     where
         I: IntoIterator<Item = S>,

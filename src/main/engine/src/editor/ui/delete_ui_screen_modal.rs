@@ -1,8 +1,7 @@
 //! Contenido de la ventana nativa de confirmación de borrado de pantalla UI.
 //!
-//! Sustituye al `ModalConfirmBody` que se abría desde `ui_delete_screen`. El
-//! editor nativo es la fuente de verdad del catálogo de pantallas: al confirmar
-//! borra la entrada y sincroniza el motor sin pasar por React.
+//! El editor nativo es la fuente de verdad del catálogo de pantallas: al
+//! confirmar borra la entrada y sincroniza el motor.
 
 use egui::RichText;
 use egui_phosphor::regular as icons;

@@ -1,7 +1,4 @@
 //! Launcher view: centered logo, project cards, language toggle and footer.
-//!
-//! Metrics and colors mirror `src/renderer/src/App.tsx` and
-//! `src/renderer/src/styles/index.css`.
 
 use std::sync::Arc;
 
@@ -13,12 +10,14 @@ use egui::{
 };
 
 use crate::i18n::{self, Locale};
-use crate::result::ProjectType;
+use crate::project::ProjectType;
 use crate::theme;
+use crate::updater::{UpdatePhase, UpdateStatus};
 
 pub enum UiAction {
     NewProject(ProjectType),
     OpenSave,
+    ApplyUpdate,
 }
 
 #[derive(Clone, Copy)]
@@ -46,6 +45,8 @@ pub fn show(
     ui: &mut egui::Ui,
     logo: &egui::TextureHandle,
     locale: &mut Locale,
+    update: &UpdateStatus,
+    error: Option<&str>,
 ) -> Option<UiAction> {
     let screen = ui.max_rect();
     ui.painter()
@@ -57,6 +58,23 @@ pub fn show(
         if let Err(error) = rer_engine_core::preferences::save_locale(locale.as_str()) {
             eprintln!("[launcher] no se pudo guardar el idioma: {error}");
         }
+    }
+
+    if let Some(message) = error {
+        let banner = wrapped(
+            ui,
+            message,
+            FontId::new(theme::UPDATE_FONT_SIZE, FontFamily::Proportional),
+            theme::ERROR,
+            (screen.width() - 80.0).max(240.0),
+            18.0,
+        );
+        paint_centered_block(
+            ui.painter(),
+            screen.center().x,
+            screen.top() + 20.0,
+            &banner,
+        );
     }
 
     let subtitle = single_line(
@@ -75,6 +93,10 @@ pub fn show(
         theme::FOOTER_LETTER_SPACING,
         theme::FOOTER_FONT_SIZE * 1.5,
     );
+    let update_line = update_text(*locale, update);
+    let update_height = update_line
+        .as_ref()
+        .map_or(0.0, |_| theme::UPDATE_FONT_SIZE * 1.5);
 
     let subtitle_height = subtitle.size().y;
     let footer_height = footer.size().y;
@@ -85,7 +107,12 @@ pub fn show(
         + theme::SUBTITLE_MARGIN_BOTTOM
         + theme::CARD_HEIGHT
         + theme::FOOTER_MARGIN_TOP
-        + footer_height;
+        + footer_height
+        + if update_line.is_some() {
+            theme::UPDATE_MARGIN_TOP + update_height
+        } else {
+            0.0
+        };
 
     let content_top = screen.top() + ((screen.height() - total_height) * 0.5).max(0.0);
     let center_x = screen.center().x;
@@ -179,7 +206,99 @@ pub fn show(
     let footer_top = cards_top + theme::CARD_HEIGHT + theme::FOOTER_MARGIN_TOP;
     paint_centered(ui.painter(), center_x, footer_top, &footer);
 
+    if action.is_none()
+        && let Some(text) = &update_line
+        && let Some(update_action) = update_line_action(
+            ui,
+            center_x,
+            footer_top + footer_height + theme::UPDATE_MARGIN_TOP,
+            text,
+            update,
+            *locale,
+        )
+    {
+        action = Some(update_action);
+    }
+
     action
+}
+
+/// Paints the update status under the footer. Only "ready" is clickable.
+fn update_line_action(
+    ui: &mut egui::Ui,
+    center_x: f32,
+    top: f32,
+    text: &str,
+    update: &UpdateStatus,
+    locale: Locale,
+) -> Option<UiAction> {
+    let ready = matches!(update.phase, UpdatePhase::Ready);
+    let failed = matches!(update.phase, UpdatePhase::Failed);
+    let color = if ready {
+        theme::TOGGLE_TEXT
+    } else if failed {
+        theme::ERROR
+    } else {
+        theme::FOOTER
+    };
+    let galley = single_line(
+        ui,
+        text,
+        FontId::new(theme::UPDATE_FONT_SIZE, FontFamily::Proportional),
+        color,
+        0.03 * theme::UPDATE_FONT_SIZE,
+        theme::UPDATE_FONT_SIZE * 1.5,
+    );
+    let rect = Rect::from_min_size(pos2(center_x - galley.size().x * 0.5, top), galley.size());
+
+    let mut clicked = false;
+    if ready {
+        let response = ui
+            .interact(
+                rect.expand2(vec2(8.0, 3.0)),
+                Id::new("launcher-update-status"),
+                Sense::click(),
+            )
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text(i18n::update_restart_tooltip(locale));
+        clicked = response.clicked();
+        if response.hovered() {
+            ui.painter().line_segment(
+                [
+                    pos2(rect.left(), rect.bottom() + 1.0),
+                    pos2(rect.right(), rect.bottom() + 1.0),
+                ],
+                Stroke::new(1.0, theme::TOGGLE_TEXT_HOVER),
+            );
+        }
+    } else if failed {
+        let response = ui
+            .interact(
+                rect.expand2(vec2(8.0, 3.0)),
+                Id::new("launcher-update-status"),
+                Sense::hover(),
+            )
+            .on_hover_text(i18n::update_failed_tooltip(locale));
+        if let Some(detail) = &update.error {
+            response.on_hover_text(detail);
+        }
+    }
+
+    paint_centered(ui.painter(), center_x, top, &galley);
+    clicked.then_some(UiAction::ApplyUpdate)
+}
+
+fn update_text(locale: Locale, update: &UpdateStatus) -> Option<String> {
+    match &update.phase {
+        UpdatePhase::Disabled | UpdatePhase::Idle => None,
+        UpdatePhase::Checking => Some(i18n::update_checking(locale).to_owned()),
+        UpdatePhase::Downloading(percent) => Some(i18n::update_downloading(locale, *percent)),
+        UpdatePhase::Ready => Some(i18n::update_ready(
+            locale,
+            update.version.as_deref().unwrap_or_default(),
+        )),
+        UpdatePhase::Failed => Some(i18n::update_failed(locale).to_owned()),
+    }
 }
 
 fn draw_card(ui: &mut egui::Ui, rect: Rect, id: Id, content: &CardContent) -> bool {

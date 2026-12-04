@@ -1,9 +1,8 @@
 //! Cuerpo de la ventana nativa del editor visual de lógica (nodos).
 //!
-//! Es el reemplazo de `VisualScriptingModalBody` + `VisualScriptCanvas` de
-//! React. La distribución es la misma: barra de botones de nodos, panel de
-//! referencias a la izquierda (240 px), lienzo en el centro y inspector del
-//! nodo seleccionado a la derecha (220/240 px), con "Guardar y aplicar" abajo.
+//! Barra de botones de nodos, panel de referencias a la izquierda (240 px),
+//! lienzo en el centro y inspector del nodo seleccionado a la derecha
+//! (220/240 px), con "Guardar y aplicar" abajo.
 
 use egui::{
     Align, Color32, CornerRadius, FontId, Layout, Margin, RichText, Sense, Stroke, StrokeKind, Ui,

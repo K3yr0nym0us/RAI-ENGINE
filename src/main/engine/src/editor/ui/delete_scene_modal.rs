@@ -1,9 +1,8 @@
 //! Contenido de la ventana nativa de confirmación de borrado de escena.
 //!
-//! Sustituye a `DeleteConfirmBody` / `DeleteBlockedBody` del renderer. El sidebar
-//! guarda un `DeleteSceneDraft`; si es la única escena del proyecto se muestra
-//! solo el aviso, y en caso contrario se pide confirmación antes de enviar
-//! `delete_editor_scene` al motor.
+//! El sidebar guarda un `DeleteSceneDraft`; si es la única escena del proyecto
+//! se muestra solo el aviso, y en caso contrario se pide confirmación antes de
+//! enviar `delete_editor_scene` al motor.
 
 use egui_phosphor::regular as icons;
 use serde_json::json;

@@ -6,6 +6,7 @@
 *.toml text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
+*.sh text eol=lf
 *.frag text eol=lf
 *.vert text eol=lf
 *.comp text eol=lf

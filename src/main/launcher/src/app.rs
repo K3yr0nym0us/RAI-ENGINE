@@ -1,5 +1,6 @@
 //! winit application for the native launcher.
 
+use std::process::Child;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -9,38 +10,63 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
+use crate::editor;
 use crate::gpu::LauncherGpu;
 use crate::i18n;
-use crate::result::LauncherSelection;
+use crate::project::LaunchRequest;
 use crate::theme;
 use crate::ui::{self, UiAction};
+use crate::updater::{UpdateStatus, Updater};
 use crate::{Cli, Locale, UserEvent};
+
+/// How often the launcher checks whether the editor child exited.
+const EDITOR_POLL_INTERVAL: Duration = Duration::from_millis(300);
 
 pub struct LauncherApplication {
     cli: Cli,
     proxy: EventLoopProxy<UserEvent>,
+    updater: Updater,
     window: Option<LauncherWindow>,
     exit_code: i32,
     occluded: bool,
     /// Last OS input event. The launcher only repaints while the user interacts,
     /// instead of following egui's pointer-inertia repaint requests forever.
     last_activity: Instant,
+    /// Running editor child. The launcher stays hidden until it exits.
+    editor: Option<Child>,
+    /// Spawn/UI error shown as a banner on the selector.
+    error: Option<String>,
+    /// Set when the user asked to apply a downloaded update.
+    apply_on_exit: bool,
 }
 
 impl LauncherApplication {
     pub fn new(cli: Cli, proxy: EventLoopProxy<UserEvent>) -> Self {
+        let updater = Updater::start(proxy.clone());
         Self {
             cli,
             proxy,
+            updater,
             window: None,
             exit_code: 0,
             occluded: false,
             last_activity: Instant::now(),
+            editor: None,
+            error: None,
+            apply_on_exit: false,
         }
     }
 
     pub fn exit_code(&self) -> i32 {
         self.exit_code
+    }
+
+    pub fn updater(&self) -> Updater {
+        self.updater.clone()
+    }
+
+    pub fn take_apply_on_exit(&mut self) -> bool {
+        std::mem::take(&mut self.apply_on_exit)
     }
 
     fn locale(&self) -> Locale {
@@ -49,26 +75,86 @@ impl LauncherApplication {
             .map_or(self.cli.locale, |window| window.locale)
     }
 
-    fn finish(&mut self, event_loop: &ActiveEventLoop, selection: LauncherSelection) {
-        if let Err(error) = selection.emit() {
-            eprintln!("[launcher] no se pudo emitir el resultado: {error}");
-            self.exit_code = 1;
-        }
-        event_loop.exit();
-    }
-
     fn fail(&mut self, event_loop: &ActiveEventLoop, message: String) {
         eprintln!("[launcher] {message}");
-        self.finish(event_loop, LauncherSelection::error(message));
+        self.error = Some(message);
         self.exit_code = 1;
+        event_loop.exit();
     }
 
     fn handle_action(&mut self, event_loop: &ActiveEventLoop, action: UiAction) {
         match action {
             UiAction::NewProject(project_type) => {
-                self.finish(event_loop, LauncherSelection::new_project(project_type));
+                self.launch(LaunchRequest::new_project(project_type));
             }
             UiAction::OpenSave => self.spawn_save_dialog(),
+            UiAction::ApplyUpdate => {
+                self.apply_on_exit = true;
+                event_loop.exit();
+            }
+        }
+    }
+
+    /// Spawns the editor and hides the selector until it exits.
+    fn launch(&mut self, request: LaunchRequest) {
+        if self.editor.is_some() {
+            return;
+        }
+        match editor::spawn(&request) {
+            Ok(child) => {
+                self.error = None;
+                self.editor = Some(child);
+                if let Some(window) = self.window.as_ref() {
+                    window.window.set_visible(false);
+                }
+            }
+            Err(message) => {
+                self.error = Some(message);
+                if let Some(window) = self.window.as_ref() {
+                    window.window.request_redraw();
+                }
+            }
+        }
+    }
+
+    fn show_window(&mut self) {
+        self.occluded = false;
+        if let Some(window) = self.window.as_ref() {
+            window.window.set_visible(true);
+            window.window.focus_window();
+            window.window.request_redraw();
+        }
+        self.last_activity = Instant::now();
+    }
+
+    /// Polls the editor child without blocking the render loop.
+    fn poll_editor(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(child) = self.editor.as_mut() else {
+            return;
+        };
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                self.editor = None;
+                self.show_window();
+                if !status.success() {
+                    self.error = Some(format!(
+                        "El editor terminó inesperadamente (código {}).",
+                        status.code().unwrap_or(-1)
+                    ));
+                }
+            }
+            Ok(None) => {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(
+                    Instant::now() + EDITOR_POLL_INTERVAL,
+                ));
+            }
+            Err(error) => {
+                self.editor = None;
+                self.show_window();
+                self.error = Some(format!(
+                    "No se pudo consultar el proceso del editor: {error}"
+                ));
+            }
         }
     }
 
@@ -104,15 +190,19 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
         }
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::SavePicked(Some(path)) => {
-                self.finish(
-                    event_loop,
-                    LauncherSelection::saved_project(path.to_string_lossy().into_owned()),
-                );
+                self.launch(LaunchRequest::saved_project(
+                    path.to_string_lossy().into_owned(),
+                ));
             }
             UserEvent::SavePicked(None) => {}
+            UserEvent::UpdateChanged => {
+                if let Some(window) = self.window.as_ref() {
+                    window.window.request_redraw();
+                }
+            }
         }
     }
 
@@ -150,7 +240,7 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
 
         match event {
             WindowEvent::CloseRequested => {
-                self.finish(event_loop, LauncherSelection::Cancel);
+                event_loop.exit();
             }
             WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
@@ -182,7 +272,12 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
                 if self.occluded {
                     return;
                 }
-                let render = self.window.as_mut().map(LauncherWindow::render);
+                let status = self.updater.status();
+                let error = self.error.clone();
+                let render = self
+                    .window
+                    .as_mut()
+                    .map(|window| window.render(&status, error.as_deref()));
                 match render {
                     Some(Ok(Some(action))) => self.handle_action(event_loop, action),
                     Some(Ok(None)) => {}
@@ -195,6 +290,13 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.editor.is_some() {
+            self.poll_editor(event_loop);
+            if self.editor.is_some() {
+                return;
+            }
+        }
+
         let Some(window) = self.window.as_ref() else {
             event_loop.set_control_flow(ControlFlow::Wait);
             return;
@@ -275,7 +377,11 @@ impl LauncherWindow {
         })
     }
 
-    fn render(&mut self) -> Result<Option<UiAction>, String> {
+    fn render(
+        &mut self,
+        update: &UpdateStatus,
+        error: Option<&str>,
+    ) -> Result<Option<UiAction>, String> {
         let Self {
             window,
             gpu,
@@ -286,7 +392,7 @@ impl LauncherWindow {
         } = self;
         let mut action = None;
         gpu.render(window.as_ref(), egui_ctx, egui_state, |ui| {
-            action = ui::show(ui, logo, locale);
+            action = ui::show(ui, logo, locale, update, error);
         })?;
         Ok(action)
     }

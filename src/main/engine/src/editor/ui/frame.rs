@@ -1,6 +1,6 @@
 //! Marco dividido del editor (Fase 1).
 //!
-//! Reproduce la estructura de `EngineView` en React:
+//! Estructura:
 //! - Sidebars de 268 px a toda la altura.
 //! - Columna central con barra superior, viewport del motor y consola.
 //!
@@ -122,7 +122,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
             }
 
-            // Modo play: sustituye al tooltip PNG «Esc para salir / Esc to exit».
+            // Modo play: muestra el aviso «Esc para salir / Esc to exit».
             if !app.engine_loading && app.engine_error.is_none() && app.preview_playing {
                 let esc_hint = crate::editor::i18n::tr(
                     app.cli.locale,

@@ -1,7 +1,6 @@
 //! Contenido de la ventana nativa de guía de usuario.
 //!
-//! Sustituye al componente React `UserGuide` (contenido estático). Se muestra en
-//! una ventana ancha con scroll; se cierra con la X, igual que la modal Electron.
+//! Contenido estático en una ventana ancha con scroll; se cierra con la X.
 
 use egui::RichText;
 

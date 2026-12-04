@@ -1,8 +1,7 @@
 //! Contenido de la ventana nativa de renombrado de menú UI.
 //!
-//! Sustituye al `ModalSetNameUi` que se abría desde `ui_edit_screen` con
-//! `scope: menu`. El editor nativo posee el catálogo: actualiza el nombre y lo
-//! incluye en el `.save`; no intervienen React ni Electron.
+//! Se abre desde `ui_edit_screen` con `scope: menu`. El editor nativo posee el
+//! catálogo: actualiza el nombre y lo incluye en el `.save`.
 
 use egui::RichText;
 use egui_phosphor::regular as icons;

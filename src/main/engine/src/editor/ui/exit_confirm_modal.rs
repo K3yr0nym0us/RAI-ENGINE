@@ -1,9 +1,9 @@
 //! Contenido de la ventana nativa de confirmación de salida del editor.
 //!
-//! Sustituye a la ventana Electron `ExitConfirmBody`: al cerrar la ventana winit
-//! se marca `EditorApp::exit_confirm_open`, se abre una ventana aparte con este
-//! cuerpo y la acción elegida se deja en `pending_exit_action` para que el host
-//! la aplique (guardar, salir sin guardar o cancelar).
+//! Al cerrar la ventana winit se marca `EditorApp::exit_confirm_open`, se abre
+//! una ventana aparte con este cuerpo y la acción elegida se deja en
+//! `pending_exit_action` para que el host la aplique (guardar, salir sin guardar
+//! o cancelar).
 
 use egui::RichText;
 use egui_phosphor::regular as icons;

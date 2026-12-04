@@ -47,8 +47,8 @@ impl EditorApp {
             },
             false,
         );
-        // El editor ya posee el estado del proyecto (cargado del manifest o
-        // actualizado por sus propias ventanas): no hay que pedírselo a React.
+        // El editor posee el estado del proyecto (cargado del manifest o
+        // actualizado por sus propias ventanas).
         let state = self.project_state.clone();
         self.pending_save = Some(PendingSave {
             id,
@@ -97,12 +97,10 @@ impl EditorApp {
                     false,
                 );
                 self.notify_engine_project_saved();
-                crate::editor::bridge::notify_project_saved(&success.save_path);
             }
             Err(message) => {
                 self.save_error = Some(message.clone());
                 self.push_log(format!("[Guardar] error: {message}"), true);
-                crate::editor::bridge::notify_save_failed(&message);
             }
         }
     }
@@ -123,7 +121,6 @@ impl EditorApp {
         let message = self.text().save_timeout.to_string();
         self.save_error = Some(message.clone());
         self.push_log(message.clone(), true);
-        crate::editor::bridge::notify_save_failed(&message);
     }
 
     /// Lanza un hilo que dispara el timeout si el guardado no arranca.

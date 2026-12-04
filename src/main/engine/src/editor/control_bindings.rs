@@ -1,8 +1,8 @@
 //! Estado y datos de la ventana nativa de configuración de controles.
 //!
-//! Sustituye al `useControlBindings` del renderer. El catálogo de personajes y
-//! sus bindings salen de `project_state.entity_meta` (fuente de verdad del editor)
-//! y los cambios se envían al motor con `set_control_bindings`.
+//! El catálogo de personajes y sus bindings salen de
+//! `project_state.entity_meta` (fuente de verdad del editor) y los cambios se
+//! envían al motor con `set_control_bindings`.
 
 use std::collections::BTreeMap;
 

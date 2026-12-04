@@ -19,7 +19,7 @@ pub const INPUT_BG: Color32 = Color32::from_rgb(0x2b, 0x30, 0x4f);
 pub const LOG_BG: Color32 = Color32::from_rgb(0x03, 0x05, 0x0d);
 pub const METRICS_BG: Color32 = Color32::from_rgb(0x05, 0x08, 0x17);
 pub const METRICS_BORDER: Color32 = Color32::from_rgb(0x20, 0x25, 0x45);
-// Colores del FPS en el panel de métricas (React: #4ade80 / #facc15 / #f87171).
+// Colores del FPS en el panel de métricas (#4ade80 / #facc15 / #f87171).
 pub const METRIC_FPS_GOOD: Color32 = Color32::from_rgb(0x4a, 0xde, 0x80);
 pub const METRIC_FPS_WARN: Color32 = Color32::from_rgb(0xfa, 0xcc, 0x15);
 pub const METRIC_FPS_BAD: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
@@ -62,11 +62,11 @@ pub const SECONDARY_HOVER: Color32 = Color32::from_rgb(0x5c, 0x63, 0x6a);
 /// `.btn-outline-light` del CSS: texto blanco y borde `--app-primary-outline`.
 pub const PRIMARY_OUTLINE: Color32 = Color32::from_rgb(0x3d, 0x6e, 0xb8);
 
-// Fila activa de escenas (React: border #38bdf8, fondo rgba(56,189,248,.08)).
+// Fila activa de escenas (borde #38bdf8, fondo rgba(56,189,248,.08)).
 pub const SCENE_ACTIVE_TEXT: Color32 = Color32::from_rgb(0x38, 0xbd, 0xf8);
 pub const SCENE_ACTIVE_BG: Color32 = Color32::from_rgba_unmultiplied_const(56, 189, 248, 20);
 
-// Badge de tipo de proyecto (verde del editor React).
+// Badge de tipo de proyecto (verde del editor).
 pub const BADGE_GREEN_TEXT: Color32 = Color32::from_rgb(0x34, 0xd3, 0x99);
 pub const BADGE_GREEN_BG: Color32 = Color32::from_rgba_unmultiplied_const(0x34, 0xd3, 0x99, 0x18);
 pub const BADGE_GREEN_BORDER: Color32 =
@@ -74,9 +74,9 @@ pub const BADGE_GREEN_BORDER: Color32 =
 
 /// Color de limpieza del swapchain en formato RGBA lineal.
 ///
-/// Equivale a `#1f2237` (`PANEL_BG`, el `--bs-body-bg` de las modales Electron)
-/// convertido a lineal para los swapchain sRGB que prefiere el editor. Así el
-/// fondo general del editor y el de las ventanas modales coinciden.
+/// Equivale a `#1f2237` (`PANEL_BG`) convertido a lineal para los swapchain sRGB
+/// que prefiere el editor. Así el fondo general del editor y el de las ventanas
+/// modales coinciden.
 pub fn clear_color() -> [f32; 4] {
     [0.0137, 0.0160, 0.0382, 1.0]
 }

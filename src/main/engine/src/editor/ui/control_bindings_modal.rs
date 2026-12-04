@@ -1,9 +1,8 @@
 //! Contenido de la ventana nativa de configuración de controles.
 //!
-//! Réplica del `ControlBindingsModalBody` de React: cabecera con personaje y
-//! badge, layout de teclado (8/12) + mouse (4/12) o layout de mando, aviso sin
-//! asignaciones y pie de información. El doble click sobre una tecla abre un
-//! editor Rhai anidado con el mismo aspecto que el `ScriptEditorModalBody`.
+//! Cabecera con personaje y badge, layout de teclado (8/12) + mouse (4/12) o
+//! layout de mando, aviso sin asignaciones y pie de información. El doble click
+//! sobre una tecla abre un editor Rhai anidado.
 
 use std::collections::BTreeMap;
 

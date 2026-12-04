@@ -6,7 +6,7 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 
 - `rer_engine_2d` y `rer_engine_3d` son **binarios distintos** con runtimes distintos
   (features `engine2d` / `engine3d` del paquete `rer-engine`).
-- Electron solo lanza el editor y entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate compartido es `rer-engine-core`.
+- El launcher nativo (`rer_engine_launcher`) lanza el editor y entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate compartido es `rer-engine-core`.
 - Contrato por motor: `src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: lo que el producto 3D necesitaba del stack 2D ya se extrajo; nuevas funciones 2D se implementan solo aqui (`config_2d/`, `physics_2d.rs`, `engine/`).
 - Este documento no describe ni prescribe comportamiento del motor 3D.
@@ -18,7 +18,7 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 - **No** se usa OpenGL, EGL ni selección de backend por entorno. El 2D pide `VulkanOptions::default()` (sin ray tracing).
 - Inicializacion: `engine2d::engine::State::new` → `engine2d::vulkan::Vulkan2d::new(window)`; fallo → `EngineEvent::Error` (sin `panic`, sin `ready`).
 - **Una sola convención de Y** en todo el repo: viewport con altura negativa (y = `extent.height`, height = `-extent.height`); el blit del scene target muestrea `vec2(v_uv.x, 1.0 - v_uv.y)`.
-- Electron elimina `RER_GPU_BACKEND` del entorno al hacer `spawn` del motor.
+- El motor solo usa Vulkan.
 
 ## Ventana única (editor)
 

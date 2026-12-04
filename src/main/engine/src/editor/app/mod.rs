@@ -38,7 +38,7 @@ pub(crate) enum ExitAction {
     Cancel,
 }
 
-/// Máximo de líneas retenidas (React conserva 200).
+/// Máximo de líneas retenidas en la consola.
 pub const MAX_LOG_ENTRIES: usize = 200;
 
 pub struct EditorApp {
@@ -79,13 +79,13 @@ pub struct EditorApp {
     pub hud_elements: crate::editor::hud_editor::HudElements,
     pub assets: AssetLists,
     pub ui_screens: UiScreenLists,
-    /// Último estado de proyecto recibido de React (blueprints, entidades, etc.).
+    /// Último estado de proyecto del editor (blueprints, entidades, etc.).
     pub project_state: ProjectState,
     /// Scripts Rhai de escena editados en la ventana nativa (id de escena → código).
     pub scene_scripts: std::collections::BTreeMap<u64, String>,
     /// Estado de la ventana nativa del editor visual de lógica (nodos).
     pub visual_script: crate::editor::visual_script::VisualScriptState,
-    /// Blueprint activo de construcción rápida (lo gestiona React).
+    /// Blueprint activo de construcción rápida.
     pub quick_build_active: Option<String>,
     pub player_controls: Option<ControlSummary>,
     /// Fondo 2D activo (ruta del asset), sincronizado con el motor.
@@ -94,7 +94,7 @@ pub struct EditorApp {
     pub play_view: Option<PlayView>,
     /// Id de una entidad cuyo modal de propiedades se abrirá al seleccionarse.
     pub pending_properties: Option<u64>,
-    /// Confirmación de salida nativa abierta (en vez de la ventana Electron).
+    /// Confirmación de salida nativa abierta.
     pub(crate) exit_confirm_open: bool,
     /// Acción de salida pendiente de aplicar por el host.
     pub(crate) pending_exit_action: Option<ExitAction>,
@@ -134,7 +134,7 @@ impl EditorApp {
             .unwrap_or_default();
         // Plantilla 3D nueva: los tooltips de la fila demo ya están creados y
         // se pueden editar/borrar desde el accordion del SidebarLeft.
-        // Electron siempre pasa `--extract-dir` (sesión nueva), así que el
+        // El launcher no pasa `--extract-dir` (sesión nueva), así que el
         // criterio de proyecto nuevo es que no haya `--save-path`.
         if cli.context.is_3d()
             && cli.save_path.is_none()
@@ -219,7 +219,7 @@ impl EditorApp {
     }
 
     /// Sincroniza el catálogo de pantallas del jugador con el motor. El editor
-    /// nativo es la fuente de verdad desde la migración de las modales de UI.
+    /// nativo es la fuente de verdad.
     pub fn sync_player_ui_screens(&self) {
         let screens: Vec<Value> = self
             .ui_screens
@@ -248,7 +248,6 @@ mod tests {
 
     #[test]
     fn new_3d_project_seeds_demo_tooltips_even_with_session_extract_dir() {
-        // Electron siempre pasa `--extract-dir` aunque no haya .save.
         let cli = Cli {
             extract_dir: Some("C:/does-not-exist/rer-session".to_string()),
             ..Default::default()

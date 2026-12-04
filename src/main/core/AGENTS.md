@@ -9,4 +9,4 @@
 - No new `unsafe` without justification (sync/barriers/lifetimes).
 - No 2D/3D game-specific logic here; only genuinely shared code.
 - Before changing public APIs, use `codegraph` to trace usages in `engine/`, `worldgen/`, binaries.
-- Quality: `yarn rust:check` / `yarn rust:clippy` from repo root.
+- Quality: `cargo check --manifest-path src/main/Cargo.toml -p rer-engine-core` / `cargo clippy --manifest-path src/main/Cargo.toml -p rer-engine-core --all-targets -- -D warnings` from repo root.

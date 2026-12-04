@@ -90,7 +90,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 }
 
-/// Comando de borrado según el tipo de recurso (antes lo elegía el modal React).
+/// Comando de borrado según el tipo de recurso.
 fn remove_command(kind: AssetKind) -> &'static str {
     match kind {
         AssetKind::Model => "remove_model_asset",

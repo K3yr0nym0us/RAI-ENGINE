@@ -1,5 +1,5 @@
 # Clippy defaults for the engine workspace.
-# CI / yarn quality deny warnings via:
+# CI / cargo clippy deny warnings via:
 #   cargo clippy --workspace --all-targets --all-features -- -D warnings
 #
 # Prefer fixing code over allowing lints. Document any #[allow(...)] with a real reason.

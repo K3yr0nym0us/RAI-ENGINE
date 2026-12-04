@@ -40,9 +40,9 @@ catalog:
       atlas de splats 16×16×64 px (no una capa 1024² por columna). Barrido de
       columnas con progreso phase=scan, luego mesh. Voxel size = detalle MC, no
       radio del mundo. Generación en CPU; GPU pinta. No reinstalar el catálogo
-      para una biblioteca local de desarrollo. `yarn dev` / `yarn start` copian
-      `rer_worldgen.dll` (Windows) o `librer_worldgen.so` (Linux) a install_dir
-      (scripts/install-worldgen-dev.mjs). La publicación on-demand Linux queda
+      para una biblioteca local de desarrollo. Compila `rer-worldgen` en release y
+      copia `rer_worldgen.dll` (Windows) o `librer_worldgen.so` (Linux) a install_dir
+      junto con `terrain/`. La publicación on-demand Linux queda
       pendiente hasta disponer de artefacto y SHA-256 verificados.
 
 persistence:

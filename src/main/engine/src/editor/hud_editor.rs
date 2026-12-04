@@ -1,6 +1,5 @@
 //! Estado del editor de HUD (pantallas Player UI) en ventana nativa.
 //!
-//! Sustituye al `PlayerUiEditorElectronHost`, sus sesiones IPC y su panel React.
 //! Los elementos se leen del evento `player_ui_text_boxes_list` del motor y
 //! todas las acciones se envían como comandos del motor desde Rust.
 

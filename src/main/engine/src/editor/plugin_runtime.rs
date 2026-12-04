@@ -1,5 +1,5 @@
 //! Gestión de plugins 100 % Rust: estado en disco, descargas, instalación y
-//! servidor OpenCode. Sustituye a los handlers `plugins:*` de Electron main.
+//! servidor OpenCode.
 //!
 //! Las operaciones largas se ejecutan en un hilo y publican su avance y result
 //! through `UserEvent::PluginProgress` / `UserEvent::PluginFinished`.

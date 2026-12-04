@@ -13,8 +13,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 
 - `rer_engine_3d` y `rer_engine_2d` son **binarios distintos** con runtimes distintos
   (features `engine3d` / `engine2d` del mismo paquete `rer-engine`).
-- Electron solo lanza el editor y entrega la ruta del `.save`; no hay canal de comandos
-  del motor en TypeScript. El crate de utilidades es `rer-engine-core`.
+- El launcher nativo (`rer_engine_launcher`) lanza el editor y le entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate de utilidades es `rer-engine-core`.
 - Contrato por motor: `engine/src/engine3d/ipc/` y `engine/src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: cada motor conserva su pila (`config_3d/` vs
   `config_2d/`). Nuevas funciones 3D se implementan solo aqui.
@@ -32,7 +31,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 - Una sola ventana y un solo proceso: editor egui y motor in-process comparten
   `SharedGpu`, swapchain y command buffer; el viewport sale del `CentralPanel` y se
   eliminaron overlay, tracker Win32, `set_bounds` y el proceso 2D legacy. Las modales
-  siguen siendo ventanas Electron independientes.
+  son ventanas winit independientes del editor.
 - `core` conserva el IPC y las utilidades compartidas; no conoce al editor.
 
 ## Ventana única (editor)
@@ -48,7 +47,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
   frecuencia del monitor (picos de 200 FPS).
 - `forward_input` combina `egui_is_using_pointer()` y `layer_id_at()`: el `consumed`
   global de egui también es true sobre el viewport vacío, así que no se usa solo.
-- Cierre: Electron lanza el editor con `--electron-host`; al cerrar, el editor libera
+- Cierre: el launcher lanza el editor con `--confirm-exit`; al cerrar, el editor libera
   el cursor y abre su propia ventana winit (`modal_window.rs`) con la confirmación
   nativa (Guardar y salir / Salir sin guardar / Cancelar). La acción se aplica en el
   host: guardar usa `begin_save` + `exit_after_save`, salir descarta y cancelar
@@ -251,8 +250,8 @@ El frontend **no** debe derivar centro de cuerpo, quaterniones ni forward de mal
 
 | Direccion | JSON (`snake_case`) | Responsabilidad |
 |-----------|---------------------|-----------------|
-| Electron → motor | `set_play_character_view` | Pies, `yaw`, `pitch`; opcional `fov_y`, `frustum_distance`. Aplica camara + cuerpo y emite evento. |
-| Motor → Electron | `play_character_view_changed` | Estado confirmado: pies, orientacion de camara, FOV/frustum, `body_center`, `body_rotation`, `body_scale`, `player_id`. |
+| Editor → motor | `set_play_character_view` | Pies, `yaw`, `pitch`; opcional `fov_y`, `frustum_distance`. Aplica camara + cuerpo y emite evento. |
+| Motor → Editor | `play_character_view_changed` | Estado confirmado: pies, orientacion de camara, FOV/frustum, `body_center`, `body_rotation`, `body_scale`, `player_id`. |
 
 Implementacion: `apply_play_character_view()` / `emit_play_character_view_changed()` en `config_3d/fps_camera.rs`; handler en `engine/commands/`.
 
@@ -270,8 +269,8 @@ El renderer **no** arma `playerTransform` del `.save` desde refs locales: lo inc
 
 | Direccion | JSON | Rol |
 |-----------|------|-----|
-| Electron → motor | `export_save_snapshot` | El motor serializa mundo, entidades, jugador FP, camara, almacenes de assets y scripts. |
-| Motor → Electron | `save_snapshot_ready` | Payload `scene` listo para empaquetar en ZIP (main sigue escribiendo el `.save`). |
+| Editor → motor | `export_save_snapshot` | El motor serializa mundo, entidades, jugador FP, camara, almacenes de assets y scripts. |
+| Motor → Editor | `save_snapshot_ready` | Payload `scene` listo para empaquetar en ZIP (el editor sigue escribiendo el `.save`). |
 
 Registro de rutas/tipos: `entity_save_meta` + actualizacion en spawn/load/replace. El front solo fusiona escenas inactivas, blueprints, idioma y `blueprint_id` por entidad.
 

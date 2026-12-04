@@ -16,4 +16,4 @@
 - 3D coordinates, camera, physics, spatial conventions resolved in Rust.
 - Reuse `rer-engine-core`/shared infra only when genuinely shared.
 - Use `codegraph` before editing to locate definitions and dependencies.
-- Verify with `yarn rust:check` or `yarn rust:clippy`.
+- Verify with `cargo check --manifest-path src/main/Cargo.toml -p rer-engine --no-default-features --features engine3d` or the clippy equivalent.

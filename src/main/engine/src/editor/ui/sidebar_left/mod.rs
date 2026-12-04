@@ -226,11 +226,11 @@ enum LeftAction {
     /// Abre el catálogo de plugins en su ventana nativa.
     OpenPlugins,
     OpenLegacyWindow(&'static str),
-    /// Abre la modal React de bindings para `keyboard_mouse` o `gamepad`.
+    /// Abre la ventana nativa de bindings para `keyboard_mouse` o `gamepad`.
     OpenControlBindings(&'static str),
     /// Crea una pantalla HUD/menú en la ventana nativa.
     CreateUiScreen(&'static str),
-    /// Abre el editor HUD (aún React) o renombra un menú en la ventana nativa.
+    /// Abre el editor HUD o renombra un menú en la ventana nativa.
     OpenUiEditor {
         scope: &'static str,
         screen_id: String,
@@ -663,8 +663,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 app.left_sidebar.scene_script_source = None;
                 return;
             }
-            // Todos los `kind` conocidos se abren nativamente arriba; no queda
-            // ninguna ventana legacy que delegar a Electron.
+            // Todos los `kind` conocidos se abren nativamente arriba.
             app.push_log(
                 format!("[Editor] Ventana desconocida «{kind}» (escena {scene_id})"),
                 true,

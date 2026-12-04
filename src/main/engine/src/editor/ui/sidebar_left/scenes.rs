@@ -52,8 +52,8 @@ pub(super) fn scenes_body(
             ui,
             crate::editor::i18n::tr(
                 locale,
-                "La gestión de escenas 2D sigue en la UI React.",
-                "2D scene management still lives in the React UI.",
+                "La gestión de escenas 2D aún no está disponible.",
+                "2D scene management is not available yet.",
             ),
         );
         return;

@@ -1,9 +1,8 @@
 //! Contenido de la ventana nativa del script Rhai de escena.
 //!
-//! Sustituye al `SceneScriptEditorModalBody` del renderer. Usa `egui_code_editor`
-//! con resaltado de sintaxis y números de línea. El código se lee del último
-//! `project_state` recibido; al guardar el editor lo persiste en `scene_scripts`
-//! y envía `load_scene_visual_script` al motor directamente.
+//! Usa `egui_code_editor` con resaltado de sintaxis y números de línea. El código
+//! se lee del último `project_state` recibido; al guardar el editor lo persiste
+//! en `scene_scripts` y envía `load_scene_visual_script` al motor directamente.
 
 use egui_code_editor::{CodeEditor, ColorTheme, Syntax};
 use egui_phosphor::regular as icons;

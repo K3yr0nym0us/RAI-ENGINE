@@ -1,9 +1,8 @@
 //! Contenido de la ventana nativa de construcción rápida (blueprints).
 //!
-//! Sustituye al `BluePrintModalBody` del renderer. La lista sale del `ProjectState`
-//! que el editor mantiene como fuente de verdad. Al elegir, el propio editor
-//! construye y envía el comando de ghost/colocación al motor; al borrar, elimina
-//! entidades y blueprints de su estado sin pasar por React.
+//! La lista sale del `ProjectState` que el editor mantiene como fuente de verdad.
+//! Al elegir, el propio editor construye y envía el comando de ghost/colocación
+//! al motor; al borrar, elimina entidades y blueprints de su estado.
 
 use egui::RichText;
 use egui_phosphor::regular as icons;

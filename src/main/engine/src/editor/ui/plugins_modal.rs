@@ -1,8 +1,8 @@
 //! Contenido de la ventana nativa del catálogo de plugins.
 //!
-//! Réplica del `PluginsModalBody` de React: tarjetas cuadradas de 200 px con
-//! icono 88 px, badge de versión y tamaño, acciones de instalación con barra de
-//! progreso, tarjetas «Coming soon» y panel de modelo/conexión del asistente.
+//! Tarjetas cuadradas de 200 px con icono 88 px, badge de versión y tamaño,
+//! acciones de instalación con barra de progreso, tarjetas «Coming soon» y panel
+//! de modelo/conexión del asistente.
 
 use egui::{Align, Color32, Layout, RichText};
 use egui_phosphor::regular as icons;
@@ -349,9 +349,8 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                                 )
                             {
                                 // El generador es nativo: se abre con la ruta de la DLL
-                                // que el propio editor lee del state.json. Sustituye
-                                // a la modal de plugins (como el `openWorldGenPluginModal`
-                                // original): si la dejamos abierta, al cerrar WorldGen
+                                // que el propio editor lee del state.json. Si se deja
+                                // abierta la modal de plugins, al cerrar WorldGen
                                 // vuelve a aparecer Plugins porque `sync_modal_window`
                                 // prioriza WorldGen pero no limpia el flag anterior.
                                 app.plugins_modal.open = false;

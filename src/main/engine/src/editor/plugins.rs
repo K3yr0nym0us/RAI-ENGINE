@@ -1,8 +1,7 @@
 //! Estado de la ventana nativa del catálogo de plugins.
 //!
-//! Sustituye al `PluginsModalBody` y a `usePlugins` del renderer. El catálogo y
-//! la UI viven en Rust; las operaciones de instalación/conexión se piden a
-//! Electron main, que es quien posee el estado en disco y los runtime.
+//! El catálogo y la UI viven en Rust; las operaciones de instalación y conexión
+//! se ejecutan en `plugin_runtime`.
 
 use std::collections::BTreeMap;
 

@@ -1,7 +1,7 @@
 //! Shared user preferences for the native windows (launcher and editor).
 //!
-//! Electron does not take part in this state: the launcher and the editor read
-//! and write the same `settings.json` under the user data directory.
+//! The launcher and the editor share this state: both read and write the same
+//! `settings.json` under the user data directory.
 
 use std::fs;
 use std::path::PathBuf;

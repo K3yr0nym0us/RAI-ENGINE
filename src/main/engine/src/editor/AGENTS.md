@@ -2,7 +2,7 @@
 
 ## Role
 - `rer_engine_editor`: `winit` window + `egui` UI, hosts `rer_engine_2d`/`rer_engine_3d` in-process on `SharedGpu`.
-- Editor/engine state lives in Rust; no TS mirrors or React authoring channels.
+- Editor/engine state lives in Rust; the editor owns all authoring state.
 
 ## UI: Use Component Catalog
 Before building a new view, read `src/main/engine/src/editor/ui/components/mod.rs`. Reuse nearby views (`ui/sidebar_left/`, `ui/delete_scene_modal.rs`, `ui/create_scene_modal.rs`).
@@ -29,5 +29,5 @@ use egui_phosphor::regular as icons;
 - English identifiers; UI strings via `tr(locale, "es", "en")`. Do not restyle existing views unless requested.
 
 ## Guardrails
-- No types in `src/shared-types/` for editor changes.
-- Use `codegraph` before reading; quality: `yarn rust:check` / `yarn rust:clippy`.
+- No TypeScript mirrors: all types and state live in Rust.
+- Use `codegraph` before reading; quality: `cargo check --manifest-path src/main/Cargo.toml -p rer-engine --no-default-features --features editor`.

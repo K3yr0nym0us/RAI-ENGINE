@@ -132,7 +132,7 @@ pub struct State {
     /// Reservado (obsoleto): rotación Q/E solo vía polling OS en el tick del motor.
     pub(crate) plane_tool_rotate_left: bool,
     pub(crate) plane_tool_rotate_right: bool,
-    /// Ventana nativa con foco: rotación vía OS. Sin foco: flags IPC (sidebar Electron).
+    /// Ventana nativa con foco: rotación vía OS. Sin foco: flags IPC (sidebar nativa).
     pub(crate) engine_window_focused: bool,
     /// El motor se hospeda en el editor (swapchain compartido): ignora resize/bounds.
     pub(crate) embedded: bool,

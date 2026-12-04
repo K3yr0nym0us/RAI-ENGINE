@@ -1,9 +1,8 @@
-//! Cuerpo de la ventana nativa de propiedades de entidad.
+//! Ventana nativa de propiedades de entidad.
 //!
-//! Traducción directa de `EntityPropertiesModalContent.tsx`: misma toolbar,
-//! misma sección de física, mismas pestañas (transform / animaciones / scripting /
-//! huesos / proyectil) y mismo diálogo de confirmación. Los comandos enviados al
-//! motor son idénticos a los que enviaba React a través de `entityPropertiesAction`.
+//! Toolbar, sección de física, pestañas (transform / animaciones / scripting /
+//! huesos / proyectil) y diálogo de confirmación. Los comandos enviados al motor
+//! se construyen aquí.
 
 use egui::{Align2, Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2};
 use egui_code_editor::CodeEditor;
@@ -740,7 +739,7 @@ fn model_actions(
     });
 }
 
-/// Selector de modelos en su propia ventana nativa (antes submodal de Electron).
+/// Selector de modelos en su propia ventana nativa.
 /// Se dibuja igual que el resto de modales del sistema: `CentralPanel` con el
 /// frame y el espaciado de tema, sin un `egui::Window` anidado en el inspector.
 pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
@@ -1956,7 +1955,7 @@ fn commit_projectile(
     cfg.clone()
 }
 
-/// Abre un submodal nativo desde la pestaña correspondiente. Sin Electron ni React.
+/// Abre un submodal nativo desde la pestaña correspondiente.
 fn open_nested(kind: &str, state: &mut EntityPropertiesState, _commands: &mut Vec<Value>) {
     state.nested = Some(match kind {
         "scriptEditor" => NativeNested::ScriptEditor {

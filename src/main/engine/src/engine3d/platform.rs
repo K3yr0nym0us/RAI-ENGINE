@@ -1,5 +1,5 @@
-/// Backend usado por winit en Linux. El proyecto fuerza X11 desde Electron, pero
-/// el binario también puede ejecutarse directamente bajo Wayland.
+/// Backend usado por winit en Linux. El launcher fuerza X11, pero el binario
+/// también puede ejecutarse directamente bajo Wayland.
 #[cfg(target_os = "linux")]
 static X11_BACKEND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 

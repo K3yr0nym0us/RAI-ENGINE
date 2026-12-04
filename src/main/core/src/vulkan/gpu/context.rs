@@ -35,7 +35,7 @@ unsafe extern "system" fn vk_debug_callback(
     let message = message.to_string_lossy();
     let message = message.replace('\n', " | ");
     // stderr además del sink egui: así `RER_VK_VALIDATION=1` deja VUID en la
-    // terminal del proceso (yarn/CI) y no solo en la consola inferior del editor.
+    // terminal del proceso (launcher/CI) y no solo en la consola inferior del editor.
     eprintln!("[vulkan-validación] {message}");
     if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
         log::error!("[vulkan-validación] {message}");

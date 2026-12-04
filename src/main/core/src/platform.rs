@@ -32,7 +32,7 @@ pub fn user_data_dir() -> PathBuf {
     }
 }
 
-/// Icono de la aplicación (mismo PNG que usa Electron) incrustado en el binario.
+/// Icono de la aplicación (el mismo PNG que usa el launcher) incrustado en el binario.
 ///
 /// Incrustarlo evita depender de rutas relativas distintas en desarrollo y en
 /// el paquete de Electron.

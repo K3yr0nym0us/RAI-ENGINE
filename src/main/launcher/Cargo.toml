@@ -23,5 +23,5 @@ egui-winit.workspace = true
 egui-ash-renderer.workspace = true
 ash.workspace = true
 image.workspace = true
-serde_json.workspace = true
 rfd = "0.18"
+velopack = "1.2"

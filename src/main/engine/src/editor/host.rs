@@ -125,7 +125,7 @@ impl InProcessEngine {
     }
 }
 
-/// Icono de ventana, el mismo PNG que usa Electron (`src/resources/RER-ENGINE-LOGO.png`).
+/// Icono de ventana, el mismo PNG que usa el launcher (`src/resources/RER-ENGINE-LOGO.png`).
 const APP_ICON_PNG: &[u8] = include_bytes!("../../../../../src/resources/RER-ENGINE-LOGO.png");
 
 /// Tamaño inicial del viewport central antes del primer layout de egui.
@@ -169,12 +169,12 @@ struct EditorWindow {
     egui_ctx: egui::Context,
     egui_state: egui_winit::State,
     app: EditorApp,
-    /// Congelado mientras Electron muestra la confirmación de salida.
+    /// Congelado mientras se muestra la confirmación de salida.
     paused: bool,
-    /// Ventana nativa aparte para las modales migradas (borrar recurso / salida).
+    /// Ventana nativa aparte para las modales (borrar recurso / salida).
     modal_window: Option<ModalWindow>,
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
-    /// para que pueda permanecer abierta junto al inspector (como en Electron).
+    /// para que pueda permanecer abierta junto al inspector (como en la UI nativa).
     model_picker_window: Option<ModalWindow>,
     /// `true` mientras el ghost de colocación del emisor está activo en el motor.
     particle_placement_active: bool,
@@ -251,8 +251,8 @@ impl EditorWindow {
             .spawn(move || {
                 for line in sink_rx {
                     // In-process: el editor consume el JSON por UserEvent.
-                    // Electron ya no interpreta eventos del motor (solo captura
-                    // stdout en yarn dev); reenviarlos saturaba la consola.
+                    // El launcher no interpreta eventos del motor; reenviarlos
+                    // a stdout saturaba la consola.
                     if let Ok(value) = serde_json::from_str::<Value>(&line)
                         && events_proxy
                             .send_event(UserEvent::EngineEvent(value))
@@ -369,8 +369,7 @@ impl EditorWindow {
     }
 
     /// Al abrir un `.save` el motor arranca con el mundo vacío (`setup_empty_3d`)
-    /// y espera un `set_scene` para montar la escena. Antes lo enviaba Electron
-    /// tras `ready`; ahora lo hace el editor con el directorio que él extrajo.
+    /// y espera un `set_scene` para montar la escena con el directorio extraído.
     fn mount_saved_scene(&self) {
         if let Some(command) = crate::editor::cli::saved_scene_command(&self.app.cli) {
             self.app.send_engine(command);
@@ -416,7 +415,7 @@ impl EditorWindow {
         self.window.request_redraw();
     }
 
-    /// Comando de Electron que debe llegar al motor en proceso.
+    /// Comando que debe llegar al motor en proceso.
     fn handle_engine_command(&mut self, command: &Value) {
         if let Some(engine) = self.engine.as_mut() {
             engine.handle_command(command);
@@ -632,8 +631,7 @@ impl EditorWindow {
 
     /// Mantiene abierta la ventana aparte del selector «Reemplazar modelo».
     /// Se crea después del inspector (ambas `AlwaysOnTop`), de modo que queda
-    /// por encima sin ocultar la modal de propiedades, igual que el submodal
-    /// nativo que abría Electron antes de la migración a egui.
+    /// por encima sin ocultar la ventana de propiedades.
     fn sync_model_picker_window(&mut self, event_loop: &ActiveEventLoop) {
         let wants = self.app.entity_properties.model_picker.is_some();
         if wants == self.model_picker_window.is_some() {
@@ -645,8 +643,7 @@ impl EditorWindow {
         }
         let locale = self.app.cli.locale;
         let title = tr(locale, "Reemplazar modelo", "Replace model").to_string();
-        // Centrado sobre el inspector (si está abierto), igual que el submodal
-        // nativo que abría Electron desde la ventana de propiedades.
+        // Centrado sobre el inspector (si está abierto) o sobre el editor.
         let parent = self
             .modal_window
             .as_ref()
@@ -973,7 +970,7 @@ struct EditorApplication {
     target_fps: u64,
     /// Tras guardar desde la modal de salida, cerrar el editor.
     exit_after_save: bool,
-    /// Hay una confirmación de salida abierta en Electron.
+    /// Hay una confirmación de salida abierta.
     exit_request_pending: bool,
     /// Logs recibidos antes de que exista la ventana (arranque del editor).
     pending_logs: Vec<LogEvent>,
@@ -1044,7 +1041,7 @@ impl EditorApplication {
         }
     }
 
-    /// Aplica la acción de salida, tanto de la modal nativa como del puente Electron.
+    /// Aplica la acción de salida de la modal nativa o del puente de mensajes.
     /// Devuelve `true` si el host debe terminar el proceso ahora.
     fn apply_exit_action(&mut self, action: ExitAction) -> bool {
         self.exit_request_pending = false;
@@ -1081,7 +1078,7 @@ impl EditorApplication {
         }
     }
 
-    fn handle_electron_message(&mut self, message: Value) -> bool {
+    fn handle_message(&mut self, message: Value) -> bool {
         let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
 
         match kind {
@@ -1104,7 +1101,7 @@ impl EditorApplication {
                 }
             }
             "viewport_bounds" => {
-                // La geometría del motor la manda el editor; ya no hay overlay que mover.
+                // La geometría del motor la manda el editor.
             }
             "editor_state" => {
                 if let Some(editor) = self.editor.as_mut() {
@@ -1525,7 +1522,6 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     }
                 }
 
-                crate::editor::bridge::notify_editor_ready();
                 window.request_redraw();
             }
             Err(message) => {
@@ -1545,8 +1541,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     editor.window.request_redraw();
                 }
             }
-            UserEvent::FromElectron(value) => {
-                let should_exit = self.handle_electron_message(value);
+            UserEvent::StdinMessage(value) => {
+                let should_exit = self.handle_message(value);
                 if should_exit {
                     exit_editor_now();
                 }
@@ -1685,7 +1681,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
 
         if matches!(event, WindowEvent::CloseRequested) {
-            if !self.cli.electron_host {
+            if !self.cli.confirm_exit {
                 exit_editor_now();
             }
             if self.exit_request_pending {
@@ -1792,7 +1788,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     /// necesita frames continuos y egui solo pide repintar cuando hay animaciones/cambios.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // La modal nativa de salida deja la acción aquí; el host la aplica una vez
-        // por frame (mismo camino que los mensajes `exit_*` de Electron).
+        // por frame (mismo camino que los mensajes `exit_*`).
         if let Some(action) = self
             .editor
             .as_ref()
@@ -1823,8 +1819,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         if let Some(editor) = self.editor.as_mut() {
             editor.app.monitor_max_fps = monitor_max_hz;
         }
-        // El limitador de la UI (`set_target_fps`) se aplica aquí: antes el editor
-        // seguía siempre a 60 y el motor recibía `update()` a la frecuencia del monitor.
+        // El limitador de la UI (`set_target_fps`) se aplica aquí; sin él el motor
+        // recibiría `update()` a la frecuencia del monitor.
         let requested = {
             let raw = self.editor.as_ref().map_or(self.target_fps, |editor| {
                 u64::from(editor.app.world.target_fps)
@@ -1856,9 +1852,9 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     }
 }
 
-fn spawn_electron_reader(proxy: EventLoopProxy<UserEvent>) {
+fn spawn_stdin_reader(proxy: EventLoopProxy<UserEvent>) {
     std::thread::Builder::new()
-        .name("electron-stdin".into())
+        .name("stdin-reader".into())
         .spawn(move || {
             let stdin = std::io::stdin();
             for line in stdin.lock().lines() {
@@ -1868,13 +1864,13 @@ fn spawn_electron_reader(proxy: EventLoopProxy<UserEvent>) {
                     continue;
                 }
                 if let Ok(value) = serde_json::from_str::<Value>(line)
-                    && proxy.send_event(UserEvent::FromElectron(value)).is_err()
+                    && proxy.send_event(UserEvent::StdinMessage(value)).is_err()
                 {
                     break;
                 }
             }
         })
-        .expect("No se pudo crear el hilo de lectura de Electron");
+        .expect("No se pudo crear el hilo de lectura de stdin");
 }
 
 /// Las líneas del logger llegan desde cualquier hilo: las reenviamos al event
@@ -1910,7 +1906,7 @@ pub fn run() {
 
     log::info!("[editor] {}", Cli::usage());
 
-    spawn_electron_reader(proxy.clone());
+    spawn_stdin_reader(proxy.clone());
 
     let mut application = EditorApplication {
         cli,

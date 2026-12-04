@@ -1,8 +1,8 @@
 //! Contenido de la ventana nativa de creación de pantalla UI (HUD o menú).
 //!
-//! Sustituye al `ui_create_screen` del renderer. El sidebar prepara el nombre
-//! por defecto (`HUD-N` / `UI Menu-N`); esta ventana lo deja editar. El editor
-//! nativo genera el id, registra la pantalla y sincroniza el motor sin React.
+//! El sidebar prepara el nombre por defecto (`HUD-N` / `UI Menu-N`); esta ventana
+//! lo deja editar. El editor nativo genera el id, registra la pantalla y
+//! sincroniza el motor.
 
 use egui_phosphor::regular as icons;
 

@@ -1,0 +1,9 @@
+# Separación obligatoria de artefactos Rust:
+#   debug  -> src/main/target-debug   (por defecto, IDE y cargo manual)
+#   release-> src/main/target-release (scripts/build-dist.*)
+#   checks -> src/main/target-ci      (CI y scripts/rust-feature-suite.sh)
+# CARGO_TARGET_DIR siempre tiene prioridad sobre este valor.
+[build]
+target-dir = "src/main/target-debug"
+# Paralelismo de compilación. Bajar a 1-2 si aparecen crashes intermitentes de rustc en Windows.
+jobs = 4

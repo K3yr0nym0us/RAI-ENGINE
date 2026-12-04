@@ -1,11 +1,10 @@
 //! Editor egui de RER-ENGINE.
 //!
-//! Comparte crate y `SharedGpu` con los motores (Ash/Vulkan). Electron actúa como
-//! host headless de las modales y recibe los eventos del motor por stdout.
+//! Comparte crate y `SharedGpu` con los motores (Ash/Vulkan). El launcher nativo
+//! es el proceso principal; el editor se ejecuta como proceso hijo.
 
 mod app;
 mod assets;
-mod bridge;
 mod cli;
 mod context;
 pub(crate) mod control_bindings;

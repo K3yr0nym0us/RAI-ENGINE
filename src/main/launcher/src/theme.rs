@@ -1,10 +1,10 @@
-//! Launcher palette and metrics, mirroring the React launcher CSS.
+//! Launcher palette and metrics.
 
 use std::sync::Arc;
 
 use egui::Color32;
 
-// Window (React: BrowserWindow 1280x800, minimum 900x600, root background #050508).
+// Window: 1280x800, minimum 900x600, root background #050508.
 pub const WINDOW_WIDTH: f64 = 1280.0;
 pub const WINDOW_HEIGHT: f64 = 800.0;
 pub const MIN_WINDOW_WIDTH: f64 = 900.0;
@@ -23,8 +23,9 @@ pub const TOGGLE_BG: Color32 = Color32::from_rgb(0x0f, 0x11, 0x20);
 pub const TOGGLE_TEXT: Color32 = Color32::from_rgb(0x94, 0xa3, 0xb8);
 pub const TOGGLE_TEXT_HOVER: Color32 = Color32::from_rgb(0xcb, 0xd5, 0xe1);
 pub const TOGGLE_BORDER_HOVER: Color32 = Color32::from_rgb(0x47, 0x55, 0x69);
+pub const ERROR: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
 
-// Layout (React: .selector-card / Bootstrap spacing utilities).
+// Layout: selector cards and spacing.
 pub const LOGO_SIZE: f32 = 200.0;
 pub const LOGO_MARGIN_BOTTOM: f32 = 16.0;
 pub const SUBTITLE_FONT_SIZE: f32 = 24.24;
@@ -51,6 +52,8 @@ pub const CARD_DESC_LINE_HEIGHT: f32 = 18.0;
 pub const FOOTER_FONT_SIZE: f32 = 12.0;
 pub const FOOTER_LETTER_SPACING: f32 = 0.04 * FOOTER_FONT_SIZE;
 pub const FOOTER_MARGIN_TOP: f32 = 48.0;
+pub const UPDATE_FONT_SIZE: f32 = 11.0;
+pub const UPDATE_MARGIN_TOP: f32 = 8.0;
 pub const TOGGLE_FONT_SIZE: f32 = 12.0;
 pub const TOGGLE_LETTER_SPACING: f32 = 0.06 * TOGGLE_FONT_SIZE;
 pub const TOGGLE_TOP: f32 = 16.0;

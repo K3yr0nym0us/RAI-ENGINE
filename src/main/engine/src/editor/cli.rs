@@ -1,4 +1,4 @@
-//! Parseo de los argumentos con los que Electron lanza el editor.
+//! Parseo de los argumentos con los que el launcher lanza el editor.
 
 use std::path::PathBuf;
 
@@ -41,8 +41,8 @@ pub struct Cli {
     pub save_path: Option<String>,
     pub extract_dir: Option<String>,
     pub locale: Locale,
-    /// Lanzado por Electron: el cierre pide confirmación antes de salir.
-    pub electron_host: bool,
+    /// Launched by the native launcher: closing asks for confirmation first.
+    pub confirm_exit: bool,
     /// Carpeta temporal creada por Rust al abrir un `.save`; se borra al salir.
     pub temp_extract_dir: Option<PathBuf>,
 }
@@ -54,7 +54,7 @@ impl Default for Cli {
             save_path: None,
             extract_dir: None,
             locale: Locale::En,
-            electron_host: false,
+            confirm_exit: false,
             temp_extract_dir: None,
         }
     }
@@ -91,7 +91,7 @@ impl Cli {
         let mut save_path: Option<String> = None;
         let mut extract_dir: Option<String> = None;
         let mut locale = default_locale;
-        let mut electron_host = false;
+        let mut confirm_exit = false;
 
         let mut index = 1;
         while index < args.len() {
@@ -135,7 +135,7 @@ impl Cli {
                         index += 1;
                     }
                 }
-                "--electron-host" => electron_host = true,
+                "--confirm-exit" => confirm_exit = true,
                 _ => {}
             }
 
@@ -147,12 +147,12 @@ impl Cli {
             save_path,
             extract_dir,
             locale,
-            electron_host,
+            confirm_exit,
             temp_extract_dir: None,
         }
     }
 
-    /// Si Electron entregó solo un `--save-path`, extrae el archivo en Rust y
+    /// Si el launcher entregó solo un `--save-path`, extrae el archivo en Rust y
     /// decide el tipo de proyecto leyendo su `manifest.json`.
     ///
     /// Los proyectos nuevos siguen pasando `--project-type` y no llegan aquí.
@@ -161,7 +161,7 @@ impl Cli {
             return Ok(());
         };
         if self.extract_dir.is_some() {
-            // Ruta legacy: alguien ya extrajo el save; respetar la carpeta.
+            // El llamador ya extrajo el save; respetar la carpeta.
             return Ok(());
         }
         let opened = crate::editor::save_open::open_save(std::path::Path::new(&save_path))?;
@@ -174,15 +174,14 @@ impl Cli {
 
     pub fn usage() -> &'static str {
         "rer_engine_editor [--project-type <2D|3D>] [--game-style <estilo>] \
-[--save-path <ruta>] [--extract-dir <ruta>] [--locale <en|es>] [--electron-host]\n\
+[--save-path <ruta>] [--extract-dir <ruta>] [--locale <en|es>] [--confirm-exit]\n\
 Con solo --save-path, el editor extrae el archivo y decide 2D/3D desde su manifest."
     }
 }
 
-/// Comando `set_scene` que el editor debe disparar al motor al abrir un `.save`.
+/// Comando `set_scene` que el editor dispara al motor al abrir un `.save`.
 ///
-/// `setup_empty_3d()` deja el mundo vacío esperando este comando; antes lo
-/// enviaba Electron tras `ready`, pero ahora es el editor quien lo produce.
+/// `setup_empty_3d()` deja el mundo vacío esperando este comando.
 pub fn saved_scene_command(cli: &Cli) -> Option<serde_json::Value> {
     cli.save_path.as_ref()?;
     let extract_dir = cli.extract_dir.as_deref()?;
