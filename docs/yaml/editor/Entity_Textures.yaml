@@ -16,7 +16,7 @@ status: |
   `showTexturesTab`) y los comandos `list_entity_textures` / `set_entity_texture_*` ya NO existen
   en el repo (ni en `core/src/ipc` ni en el renderer). Lo que sobrevive es el mecanismo de
   calidad gráfica por mundo (`graphics_texture_tier`, `texture_detail_distance_m` en el world del
-  .save) y el snapshot persistido por entidad (`SaveEntityTextureLodSnapshot` en engine/src/engine3d/ipc.rs),
+  .save) y el snapshot persistido por entidad (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc.rs),
   usado al restaurar modelos GLB/GLTF. El resto de este documento describe el diseño original.
 
 principle:
@@ -102,10 +102,10 @@ ui:
     4. Cambios de tier/imagen → set_entity_texture_* vía onAction delegate
 
 key_files:
-  motor_catalog: src/main/engine/src/engine3d/config_3d/entity_textures.rs
-  motor_load: src/main/engine/src/engine3d/config_3d/gltf_texture_load.rs
-  motor_save: src/main/engine/src/engine3d/save_entity_3d.rs
-  ipc: src/main/engine/src/engine3d/ipc.rs
+  motor_catalog: crates/engine-3d/src/engine3d/config_3d/entity_textures.rs
+  motor_load: crates/engine-3d/src/engine3d/config_3d/gltf_texture_load.rs
+  motor_save: crates/engine-3d/src/engine3d/save_entity_3d.rs
+  ipc: crates/engine-3d/src/engine3d/ipc.rs
   ui_panel: inexistente (EntityTexturesPanel.tsx ya no está en el repo)
   event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
 

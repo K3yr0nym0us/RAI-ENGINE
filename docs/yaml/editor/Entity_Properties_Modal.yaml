@@ -29,9 +29,9 @@ open_triggers:
       deja de contar como click.
 
 native_files:
-  state: src/main/engine/src/editor/entity_properties.rs
-  ui: src/main/engine/src/editor/ui/entity_properties_modal.rs
-  host: src/main/engine/src/editor/modal_window.rs
+  state: apps/editor/src/editor/entity_properties.rs
+  ui: apps/editor/src/editor/ui/entity_properties_modal.rs
+  host: apps/editor/src/editor/modal_window.rs
 
 state_EntityPropertiesState:
   projectType: 2D | 3D

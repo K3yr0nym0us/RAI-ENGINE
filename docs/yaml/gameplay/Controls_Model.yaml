@@ -55,10 +55,10 @@ defaults:
   file: src/renderer/src/defaults/playCharacterControlBindings.ts
 
 key_files:
-  native_ui: src/main/engine/src/editor/ui/sidebar_left/controls.rs
-  native_modal: src/main/engine/src/editor/ui/control_bindings_modal.rs
-  native_state: src/main/engine/src/editor/control_bindings.rs
-  scripting: src/main/core/src/scripting/
+  native_ui: apps/editor/src/editor/ui/sidebar_left/controls.rs
+  native_modal: apps/editor/src/editor/ui/control_bindings_modal.rs
+  native_state: apps/editor/src/editor/control_bindings.rs
+  scripting: crates/core/src/scripting/
 
 do_not:
   - Asignar controles a entidades scenario / sun / ground

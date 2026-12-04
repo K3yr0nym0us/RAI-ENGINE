@@ -19,7 +19,7 @@ updated: 2026-11-24
 principle:
   owner: motor_3d
   philosophy: |
-    Implementado sobre Ash/Vulkan en `engine/src/engine3d/vulkan/frame/mod.rs`. SSR y RTX son
+    Implementado sobre Ash/Vulkan en `crates/engine-3d/src/engine3d/vulkan/frame/mod.rs`. SSR y RTX son
     sistemas INDEPENDIENTES Y MUTUAMENTE EXCLUYENTES: `ReflectionMode` decide cuál corre (o ninguno).
     Cada sistema tiene su propia fila de tiers en el accordion World → Reflejos:
     - SSR: la fila histórica; cadena SSR → denoise → composite.
@@ -99,7 +99,7 @@ g_buffer:
   exports: nada aparte del MRT; el "depth_export R32Float" de wgpu se sustituye por la depth real
 
 frame_order:
-  source: engine/src/engine3d/vulkan/frame/mod.rs::FrameRenderer::record
+  source: crates/engine-3d/src/engine3d/vulkan/frame/mod.rs::FrameRenderer::record
   steps:
     - ensure_msaa (G-buffer multisampleado y pipelines del tier de MSAA)
     - trace_background (sky_bg.frag si RT off; si no RT/BVH) + sky copy/quad
@@ -155,4 +155,4 @@ ui:
 
 diagnostics:
   audit_report: docs/yaml/rendering/Reflections_Diagnostics.yaml
-  architecture: src/main/engine/ARCHITECTURE.md
+  architecture: crates/engine-3d/ARCHITECTURE.md

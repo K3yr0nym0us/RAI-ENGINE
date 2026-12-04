@@ -228,9 +228,9 @@ No hay eventos independientes llamados `activeLanguage` o `formattingLocale`: so
 
 ## Implementación de referencia
 
-- `src/main/core/src/i18n/`: config, catálogos, lookup, formato y `TextValue`.
-- `src/main/core/src/scripting/i18n.rs` y `scripting/api.rs`: estado y API Rhai.
-- `src/main/engine/src/i18n.rs`: runtime, fuentes de proyecto y resolución.
-- `src/main/engine/src/text/`: `cosmic-text`, `TextSystem` y fuentes embebidas.
-- `src/main/engine/src/editor/save/`: manifiesto, validación y empaquetado de catálogos.
-- `src/main/engine/src/editor/ui/font_details_modal.rs`: detalle de fuente y `Usar en HUD`.
+- `crates/core/src/i18n/`: config, catálogos, lookup, formato y `TextValue`.
+- `crates/core/src/scripting/i18n.rs` y `scripting/api.rs`: estado y API Rhai.
+- `crates/core/src/i18n_runtime.rs`: runtime, fuentes de proyecto y resolución.
+- `crates/core/src/text/`: `cosmic-text`, `TextSystem` y fuentes embebidas.
+- `apps/editor/src/editor/save/`: manifiesto, validación y empaquetado de catálogos.
+- `apps/editor/src/editor/ui/font_details_modal.rs`: detalle de fuente y `Usar en HUD`.

@@ -6,8 +6,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $root "src\main\Cargo.toml"
-$target = Join-Path $root "src\main\target-release"
+$manifest = Join-Path $root "Cargo.toml"
+$target = Join-Path $root "target-release"
 $dist = Join-Path $root "dist"
 $releases = Join-Path $root "Releases"
 
@@ -40,8 +40,8 @@ function Invoke-ReleaseBuild([string[]]$CargoArgs) {
 
 Write-Host "==> cargo build rer_engine_editor (release)"
 Invoke-ReleaseBuild @(
-    "build", "--manifest-path", $manifest, "--release", "-p", "rer-engine",
-    "--bin", "rer_engine_editor", "--no-default-features", "--features", "editor"
+    "build", "--manifest-path", $manifest, "--release", "-p", "rer-editor",
+    "--bin", "rer_engine_editor"
 )
 
 Write-Host "==> cargo build rer_engine_launcher (release)"
@@ -56,9 +56,9 @@ New-Item -ItemType Directory -Path (Join-Path $dist "assets") -Force | Out-Null
 $releaseDir = Join-Path $target "release"
 Copy-Item (Join-Path $releaseDir "rer_engine_launcher.exe") $dist
 Copy-Item (Join-Path $releaseDir "rer_engine_editor.exe") $dist
-Copy-Item (Join-Path $root "src\main\Models") (Join-Path $dist "Models") -Recurse
-Copy-Item (Join-Path $root "src\main\assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
-Copy-Item (Join-Path $root "src\main\assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
+Copy-Item (Join-Path $root "assets\Models") (Join-Path $dist "Models") -Recurse
+Copy-Item (Join-Path $root "assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
+Copy-Item (Join-Path $root "assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
 
 Write-Host "==> dist listo en $dist (version $Version)"
 

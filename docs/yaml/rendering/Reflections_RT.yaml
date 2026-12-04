@@ -33,18 +33,18 @@ principle:
 
 source_of_truth:
   rust:
-    - src/main/engine/src/engine3d/vulkan/accel.rs     # BLAS/TLAS, scratch, device addresses
-    - src/main/engine/src/engine3d/vulkan/frame/mod.rs     # dispatch, SBT, cache de BLAS, BVH por slot
-    - src/main/engine/src/engine3d/bvh.rs              # BVH binario y layouts GPU del fallback
-    - src/main/engine/src/engine3d/vulkan/select.rs    # gate de extensiones
-    - src/main/engine/src/engine3d/engine/render.rs    # instancias trazables, materiales, hash
+    - crates/engine-3d/src/engine3d/vulkan/accel.rs     # BLAS/TLAS, scratch, device addresses
+    - crates/engine-3d/src/engine3d/vulkan/frame/mod.rs     # dispatch, SBT, cache de BLAS, BVH por slot
+    - crates/engine-3d/src/engine3d/bvh.rs              # BVH binario y layouts GPU del fallback
+    - crates/engine-3d/src/engine3d/vulkan/select.rs    # gate de extensiones
+    - crates/engine-3d/src/engine3d/engine/render.rs    # instancias trazables, materiales, hash
   shaders:
-    - src/main/engine/shaders/rt/primary.rgen
-    - src/main/engine/shaders/rt/primary.rchit
-    - src/main/engine/shaders/rt/primary.rmiss
-    - src/main/engine/shaders/rt/reflect.rgen
-    - src/main/engine/shaders/bvh/trace.comp
-    - src/main/engine/shaders/raster/sky_bg.frag  # fondo cuando RT está apagado
+    - shaders/rt/primary.rgen
+    - shaders/rt/primary.rchit
+    - shaders/rt/primary.rmiss
+    - shaders/rt/reflect.rgen
+    - shaders/bvh/trace.comp
+    - shaders/raster/sky_bg.frag  # fondo cuando RT está apagado
 
 not_ported_from_wgpu:
   quality_preset: |
@@ -100,7 +100,7 @@ pipeline:
     El BLAS de geometría estática sigue en `blas_cache` (one_shot solo al crear/invalidar).
 
 denoise:
-  shader: src/main/engine/shaders/raster/denoise.frag
+  shader: shaders/raster/denoise.frag
   profile: |
     El push constant es `vec4 params`: `x=step_px`, `y=near`, `z=far`, `w=modo`. En RT (`w=2`)
     se conserva el kernel histórico `exp(-|Δdepth| · 80) · pow(max(dot(n, n0), 0), 16) · alpha`

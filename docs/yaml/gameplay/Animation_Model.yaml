@@ -172,14 +172,14 @@ sync_to_motor:
   blueprint: Propaga a instancias del blueprint
 
 runtime_2d:
-  module: engine/src/engine2d/engine/animations.rs
+  module: crates/engine-2d/src/engine2d/engine/animations.rs
   tick: update_animations — avance por fps con corrección de drift
   on_finish_non_loop: start_animation_deferred (default) o restore sprite
   flip: resolve_animation_flip (facing_right vs flip_horizontal de autoría)
   scripts: script_engine.attach_script con path $anim$::{name}::{script}
 
 runtime_3d:
-  module: engine/src/engine3d/config_3d/model_animation.rs
+  module: crates/engine-3d/src/engine3d/config_3d/model_animation.rs
   tick: update_skinned_animations (dt, loop, joint matrices)
   gpu: skinned_gpu_meshes + joint_buffer por pieza del asset
   stop: AnimationFinished event
@@ -231,12 +231,12 @@ rhai:
     Scripts en anim.scripts se adjuntan al reproducir y se desadjuntan al parar.
 
 key_files:
-  motor_2d_anim: src/main/engine/src/engine2d/engine/animations.rs
-  motor_2d_types: src/main/engine/src/engine2d/engine/types.rs
-  motor_3d_anim: src/main/engine/src/engine3d/config_3d/model_animation.rs
-  motor_3d_asset: src/main/engine/src/engine3d/config_3d/model_asset.rs
-  ipc: engine/src/{engine2d,engine3d}/ipc.rs (SetAnimation, PlayAnimation, …)
-  ui: src/main/engine/src/editor/ui/entity_properties_modal.rs (animations_tab, inspector nativo)
+  motor_2d_anim: crates/engine-2d/src/engine2d/engine/animations.rs
+  motor_2d_types: crates/engine-2d/src/engine2d/engine/types.rs
+  motor_3d_anim: crates/engine-3d/src/engine3d/config_3d/model_animation.rs
+  motor_3d_asset: crates/engine-3d/src/engine3d/config_3d/model_asset.rs
+  ipc: crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/ (SetAnimation, PlayAnimation, …)
+  ui: apps/editor/src/editor/ui/entity_properties_modal.rs (animations_tab, inspector nativo)
   sync: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts
   event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
   restore_cmd: src/renderer/src/context/useContextEngine/hooks/applyPendingRestoreToEngine.ts

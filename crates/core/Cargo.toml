@@ -1,0 +1,35 @@
+[package]
+name = "rer-engine-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+icu_locale.workspace = true
+icu_plurals.workspace = true
+fixed_decimal.workspace = true
+winit.workspace = true
+log.workspace = true
+sysinfo.workspace = true
+rhai.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+bitflags = "2"
+image.workspace = true
+cosmic-text.workspace = true
+fontdb.workspace = true
+unicode-script.workspace = true
+
+[dev-dependencies]
+zip.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows.workspace = true

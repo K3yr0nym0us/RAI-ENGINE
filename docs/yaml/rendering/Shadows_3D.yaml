@@ -1,7 +1,7 @@
 # Sombras 3D por nivel (cascadas CSM y resolución por capa)
 #
 # El motor usa un array de profundidad D32_SFLOAT de 4 capas (una por cascada posible), vive en
-# `engine/src/engine3d/vulkan/frame/mod.rs` (Ash) y el nivel de calidad controla cuántas capas se
+# `crates/engine-3d/src/engine3d/vulkan/frame/mod.rs` (Ash) y el nivel de calidad controla cuántas capas se
 # dibujan/muestrean y el lado REAL de cada mapa. Ultra extiende además el alcance (x1.45).
 # El intento anterior se retiró; la bitácora histórica se conserva en `csm_attempt` más abajo.
 #
@@ -191,10 +191,10 @@ live_tier_recreate:
     5. `VolumetricState::ensure` devuelve el estado viejo; se reescriben las vistas de
        partículas/escena y se suelta después; todo esto ANTES de `particle_pool.sim`.
   files:
-    - src/main/engine/src/engine3d/vulkan/frame/mod.rs
-    - src/main/engine/src/engine3d/vulkan/frame/targets.rs
-    - src/main/engine/src/engine3d/vulkan/frame/volumetric.rs
-    - src/main/engine/src/editor/host.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/mod.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/targets.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/volumetric.rs
+    - apps/editor/src/editor/host.rs
 
 camera_dependent_caster_culling:
   status: implementado

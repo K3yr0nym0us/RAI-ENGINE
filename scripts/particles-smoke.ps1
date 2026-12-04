@@ -13,8 +13,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$engineRoot = Join-Path $PSScriptRoot "..\src\main"
-$target = Join-Path $engineRoot "target\debug\rer_engine_3d.exe"
+$engineRoot = Join-Path $PSScriptRoot ".."
+$target = Join-Path $engineRoot "target-debug\debug\rer_engine_3d.exe"
 if ($Binary -ne "") {
     $target = $Binary
 }

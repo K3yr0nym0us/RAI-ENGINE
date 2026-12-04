@@ -147,9 +147,9 @@ electron:
 
 archivos_clave:
   motor:
-    - "engine/src/engine3d/engine/editor_scenes.rs"
-    - "engine/src/engine3d/engine/load_proyect.rs"
-    - "engine/src/engine3d/engine/commands.rs (undo + clear_editor_undo_redo)"
+    - "crates/engine-3d/src/engine3d/engine/editor_scenes.rs"
+    - "crates/engine-3d/src/engine3d/engine/load_proyect.rs"
+    - "crates/engine-3d/src/engine3d/engine/commands.rs (undo + clear_editor_undo_redo)"
   native:
     - "editor/scenes.rs"
     - "editor/ui/sidebar_left/scenes.rs"

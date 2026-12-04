@@ -1,0 +1,40 @@
+[package]
+name = "rer-engine-3d"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rer_engine_3d"
+path = "src/bin/rer_engine_3d.rs"
+
+[dependencies]
+winit.workspace = true
+pollster.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+gltf.workspace = true
+ufbx.workspace = true
+image.workspace = true
+rayon.workspace = true
+rapier3d.workspace = true
+libloading = "0.8"
+rodio.workspace = true
+getrandom.workspace = true
+gilrs.workspace = true
+ash.workspace = true
+gpu-allocator.workspace = true
+rer-engine-core = { path = "../core" }
+rer-engine-vulkan = { path = "../vulkan" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows.workspace = true

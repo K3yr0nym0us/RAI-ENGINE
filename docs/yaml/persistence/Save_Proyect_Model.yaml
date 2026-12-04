@@ -8,9 +8,9 @@
 #
 # Relacionado con:
 #   - docs/I18N_AND_TEXT.md
-#   - src/main/engine/src/editor/save/     (build_manifest + pack_and_write)
-#   - src/main/engine/src/editor/save_open.rs (extrae el .save y decide 2D/3D)
-#   - src/main/engine/src/{engine2d,engine3d}/.../load_proyect.rs (carga en stores del motor)
+#   - apps/editor/src/editor/save/     (build_manifest + pack_and_write)
+#   - apps/editor/src/editor/save_open.rs (extrae el .save y decide 2D/3D)
+#   - crates/engine-2d/src/engine2d/.../load_proyect.rs y crates/engine-3d/src/engine3d/.../load_proyect.rs (carga en stores del motor)
 
 principle:
   owner_ui: Resources_accordion
@@ -178,14 +178,14 @@ runtime_caches:
     para variantes editor vs play_character (geometría distinta, texturas compartidas).
 
 # ---------------------------------------------------------------------------
-# Guardar .save (editor Rust: src/main/engine/src/editor/save/)
+# Guardar .save (editor Rust: apps/editor/src/editor/save/)
 # ---------------------------------------------------------------------------
 
 save_flow:
-  owner: editor Rust (src/main/engine/src/editor/save/)
+  owner: editor Rust (apps/editor/src/editor/save/)
   steps:
     1_build_manifest:
-      file: src/main/engine/src/editor/save/manifest.rs
+      file: apps/editor/src/editor/save/manifest.rs
       action: |
         write_save combina el snapshot del motor con ProjectState del editor y llama a
         build_manifest. La raíz incluye type/gameStyle, scenes[], activeSceneId,
@@ -194,14 +194,14 @@ save_flow:
         La raíz no contiene version ni language; debe contener i18n con
         defaultLanguage, fallbackLanguage y catalogPaths.
     2_validate_and_stage:
-      file: src/main/engine/src/editor/save/pack.rs
+      file: apps/editor/src/editor/save/pack.rs
       action: |
         validate_pack_manifest rechaza manifiestos legacy con version/language y valida
         I18nConfig. pack_into_staging copia y remapea assets; copy_catalogs copia los JSON
         a i18n/ con nombres seguros/únicos y rewrite_catalog_paths deja rutas relativas.
         copy_rerasset_models copia los assets importados referenciados por resources.models[].
     3_write_zip:
-      file: src/main/engine/src/editor/save/pack.rs
+      file: apps/editor/src/editor/save/pack.rs
       output: "*.save (ZIP con manifest.json + carpetas empaquetadas)"
   pack_layout:
     "assets/": "sprites, fondos genéricos y frames de animación"
@@ -344,18 +344,18 @@ load_flow:
       playerUi*.font_path / texture_path / image_path deben coincidir exactamente con
       el path relativo del ítem en fonts[] / hudImages[] (misma cadena tras remap).
   launcher:
-    file: src/main/index.ts
+    file: apps/editor/src/bin/rer_engine_editor.rs
     steps:
       - showOpenDialog → filePath (no abre ni parsea el .save)
       - 'set-game-style con projectType save y save_path'
   editor_rust:
-    file: src/main/engine/src/editor/save_open.rs
+    file: apps/editor/src/editor/save_open.rs
     steps:
       - open_save: extrae el ZIP a un directorio temporal
       - lee type / gameStyle / i18n del manifest.json y decide el motor
       - RER_PROJECT_EXTRACT_DIR / RER_PROJECT_SAVE_PATH al arrancar el motor in-process
   motor_3d:
-    file: src/main/engine/src/engine3d/.../load_proyect.rs
+    file: crates/engine-3d/src/engine3d/.../load_proyect.rs
     detail: docs/yaml/persistence/Project_Load_3D.yaml
     steps:
       - resolve_loaded_paths (misma semántica de rutas relativas)
@@ -368,7 +368,7 @@ load_flow:
       - import_player_ui_* con paths ya resueltos
       - load_progress: mensajes [Carga] / pasos con tiempos
   motor_2d:
-    file: src/main/engine/src/engine2d/.../load_proyect.rs
+    file: crates/engine-2d/src/engine2d/.../load_proyect.rs
     steps:
       - resolve_loaded_paths (relativas; limpia raíz si scenes[])
       - load_i18n_config: catálogos, defaultLanguage y formattingLocale inicial

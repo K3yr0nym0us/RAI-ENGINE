@@ -379,7 +379,7 @@ sandbox: |
 # ── Implementación ────────────────────────────────────────────────────────────
 
 implementation:
-  shared: src/main/core/src/scripting/
+  shared: crates/core/src/scripting/
   modules:
     - ScriptEngine
     - api.rs

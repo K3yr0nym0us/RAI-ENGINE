@@ -142,7 +142,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 ## Motores (ARCHITECTURE en código)
 
-- [`engine/src/engine2d/ARCHITECTURE.md`](../src/main/engine/src/engine2d/ARCHITECTURE.md)
-- [`engine/ARCHITECTURE.md`](../src/main/engine/ARCHITECTURE.md)
-- [`renderer/ARCHITECTURE.md`](../src/renderer/ARCHITECTURE.md)
-- [`worldgen/README.md`](../src/main/worldgen/README.md) — plugin World Generator (`rer_worldgen.dll` en Windows / `librer_worldgen.so` en Linux; biomas, engine). La publicación del artefacto Linux con su hash está pendiente.
+- [`engine-2d/ARCHITECTURE.md`](../crates/engine-2d/src/engine2d/ARCHITECTURE.md)
+- [`engine-3d/ARCHITECTURE.md`](../crates/engine-3d/ARCHITECTURE.md)
+- [`editor/AGENTS.md`](../apps/editor/src/editor/AGENTS.md)
+- [`worldgen/README.md`](../plugins/worldgen/README.md) — plugin World Generator (`rer_worldgen.dll` en Windows / `librer_worldgen.so` en Linux; biomas, engine). La publicación del artefacto Linux con su hash está pendiente.

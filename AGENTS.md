@@ -1,8 +1,8 @@
 # AGENTS.md — RER-ENGINE (Root)
 
 ## 1. Architecture
-- **Main process (`rer_engine_launcher`):** `src/main/launcher/` builds the native app with winit + egui + Vulkan/Ash. It shows the project selector, launches `rer_engine_editor` as a child and hides until the editor exits. It also hosts Velopack (`VelopackApp::run` first line of `main`, background update checks). **Not the editor.**
-- **Rust workspace (`src/main/`):** `Cargo.toml`, `core/` (`rer-engine-core`), `engine/` (2D/3D/editor), `launcher/` (main app), `worldgen/`. Vulkan + Ash + winit + egui + rhai + rapier.
+- **Main process (`rer_engine_launcher`):** `apps/launcher/` builds the native app with winit + egui + Vulkan/Ash. It shows the project selector, launches `rer_engine_editor` as a child and hides until the editor exits. It also hosts Velopack (`VelopackApp::run` first line of `main`, background update checks). **Not the editor.**
+- **Rust workspace (`./`):** `crates/core` (`rer-engine-core`), `crates/vulkan` (`rer-engine-vulkan`), `crates/ui` (`rer-engine-ui`), `crates/plugin-api` (`rer-plugin-api`), `crates/engine-2d`, `crates/engine-3d`, `apps/editor`, `apps/launcher` and `plugins/worldgen`. Shared assets in `assets/` and GLSL in `shaders/`.
 - **Independent engines:** `rer_engine_2d` and `rer_engine_3d` share no game runtime; only `rer-engine-core`.
 - **Engine-first:** transforms, cameras, physics, entities, scenes, HUD, scripting, render resolved in Rust.
 - **Rust desktop:** launcher, editor and engines are native Rust; Node/Yarn only run local `yarn dev` / `yarn start`. Distribution and auto-updates use Velopack + GitHub Releases.
@@ -20,18 +20,19 @@
 - **GPU:** Vulkan + Ash only. No `wgpu`, OpenGL, DX12, WebGL, fallback, or automatic backend selection.
 - **Rust-only app logic:** all app state, types and logic live in Rust. Node/Yarn only run `yarn dev` / `yarn start` (`scripts/run.mjs`); do not add web UI frameworks, TS types or frontend tooling.
 - **Build:** no direct `cargo build` for shipping artifacts. Local dev/start: `yarn dev` / `yarn start`; release packaging: `scripts/build-dist.ps1` / `scripts/build-dist.sh`.
-- **Target separation (required):** debug → `src/main/target-debug` (default in `.cargo/config.toml`), release → `src/main/target-release`, check/test/CI → `src/main/target-ci`. Never build into `src/main/target`. Packaging scripts set `target-release`; `scripts/rust-feature-suite.sh` defaults to `target-ci`.
-- **Rust quality:** after Rust changes, run `cargo fmt --manifest-path src/main/Cargo.toml --all`, then the required checks:
-  `cargo check --manifest-path src/main/Cargo.toml --workspace --all-targets`,
-  `cargo clippy --manifest-path src/main/Cargo.toml --workspace --all-targets --all-features -- -D warnings`,
-  `cargo test --manifest-path src/main/Cargo.toml --workspace --all-features` and `bash scripts/rust-feature-suite.sh` when binaries/features change.
+- **Target separation (required):** debug → `target-debug` (default in `.cargo/config.toml`), release → `target-release`, check/test/CI → `target-ci`. Never build into `target`. Packaging scripts set `target-release`; `scripts/rust-feature-suite.sh` defaults to `target-ci`.
+- **Rust quality:** after Rust changes, run `cargo fmt --manifest-path Cargo.toml --all`, then the required checks:
+  `cargo check --manifest-path Cargo.toml --workspace --all-targets`,
+  `cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings`,
+  `cargo test --manifest-path Cargo.toml --workspace --all-features` and `bash scripts/rust-feature-suite.sh` when binaries/features change.
 - **Language:** work in English (code, identifiers, comments, docs, commits, rules); respond to the user in Spanish. Engine logs in Spanish. Concise responses.
 
 ## 4. Local AGENTS
-- `src/main/AGENTS.md` — Rust workspace, Vulkan, shaders, Rust quality.
-- `src/main/core/AGENTS.md` — `rer-engine-core` / SharedGpu.
-- `src/main/engine/AGENTS.md` — engine crate, 2D/3D separation.
-- `src/main/engine/src/editor/AGENTS.md` — egui editor and UI component catalog.
-- `src/main/engine/src/engine2d/AGENTS.md` — 2D contract.
-- `src/main/engine/src/engine3d/AGENTS.md` — 3D contract.
-- `src/main/launcher/AGENTS.md` — native main app, editor launch and Velopack updater.
+- `crates/AGENTS.md` — Rust workspace, Vulkan, shaders, Rust quality.
+- `crates/core/AGENTS.md` — `rer-engine-core` / shared text, i18n and IPC.
+- `crates/vulkan/AGENTS.md` — Ash context, `SharedGpu`, swapchain and GPU memory.
+- `crates/ui/AGENTS.md` — egui theme, widgets and texture upload.
+- `crates/engine-2d/src/engine2d/AGENTS.md` — 2D contract.
+- `crates/engine-3d/src/engine3d/AGENTS.md` — 3D contract.
+- `apps/editor/src/editor/AGENTS.md` — egui editor and UI component catalog.
+- `apps/launcher/AGENTS.md` — native main app, editor launch and Velopack updater.

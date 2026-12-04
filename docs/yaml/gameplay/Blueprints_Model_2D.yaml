@@ -110,7 +110,7 @@ quick_build:
       preview_blueprint_id: blueprint.id
       preview_src_rect: optional crop del primer frame
   motor_ghost:
-    file: src/main/engine/src/engine2d/config_2d/assets.rs → load_quick_build_ghost
+    file: crates/engine-2d/src/engine2d/config_2d/assets.rs → load_quick_build_ghost
     note: Empaqueta sprite en atlas; entidad __qb_ghost__ fuera de pantalla hasta mover cursor
   placement:
     file: src/renderer/src/hooks/useQuickBuildPlacement.ts
@@ -120,7 +120,7 @@ quick_build:
       - load_scenario o load_character según bp.kind
       - apply_entity_restore / scene import aplica transform en posición del click
   snap_2d:
-    file: src/main/engine/src/engine2d/config_2d.rs
+    file: crates/engine-2d/src/engine2d/config_2d.rs
     ctrl_held:
       - Escenario: escala ajustada a celdas de grilla (snap_size_to_grid_2d)
       - Snap a instancias adyacentes con el mismo preview_path (mismo sprite)
@@ -140,7 +140,7 @@ propagation:
   per_instance:
     - position
   load:
-    file: src/main/engine/src/engine2d/engine/load_proyect.rs
+    file: crates/engine-2d/src/engine2d/engine/load_proyect.rs
     function: resolve_entity_restore
     inherits: scale, rotation, physics, animations, scripts, control_bindings
     entity_path: permanece path de la entidad en manifest (sprite de instancia)
@@ -166,7 +166,7 @@ persistence:
   location: project.blueprints[] (raíz manifest; global al proyecto)
   entities: entities[].blueprint_id en cada escena (scenes[].entities)
   save_2d:
-    file: src/main/engine/src/editor/save/manifest.rs
+    file: apps/editor/src/editor/save/manifest.rs
     rule: |
       Proyecto 2D: serializa blueprints[] del editor tal cual.
       No aplica model_id (solo proyectos 3D).
@@ -194,10 +194,10 @@ differences_from_3d:
 
 key_files:
   types: src/shared-types/types.ts (BluePrintEntry / Blueprint3D compartido) # legado del shell; no ampliar desde Rust
-  modal: engine/src/editor/ui/quick_build_modal.rs (ventana nativa)
+  modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa)
   note: El editor egui construye el comando de colocación y guarda los blueprints.
-  motor_ghost: src/main/engine/src/engine2d/config_2d/assets.rs
-  motor_snap: src/main/engine/src/engine2d/config_2d.rs
-  motor_load: src/main/engine/src/engine2d/engine/load_proyect.rs
-  motor_import: src/main/engine/src/engine2d/engine/import_scene.rs
-  motor_commands: src/main/engine/src/engine2d/engine/commands.rs (set_active_tool, load_scenario)
+  motor_ghost: crates/engine-2d/src/engine2d/config_2d/assets.rs
+  motor_snap: crates/engine-2d/src/engine2d/config_2d.rs
+  motor_load: crates/engine-2d/src/engine2d/engine/load_proyect.rs
+  motor_import: crates/engine-2d/src/engine2d/engine/import_scene.rs
+  motor_commands: crates/engine-2d/src/engine2d/engine/commands.rs (set_active_tool, load_scenario)

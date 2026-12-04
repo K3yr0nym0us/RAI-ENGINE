@@ -1,0 +1,35 @@
+pub mod assets;
+pub mod backend_policy;
+pub mod bundled_models;
+pub mod editor_defaults;
+pub mod embedded_fonts;
+pub mod gizmo;
+pub mod i18n;
+pub mod i18n_runtime;
+pub mod ipc;
+pub mod logging;
+pub mod platform;
+pub mod player_ui;
+pub mod preferences;
+pub mod process_metrics;
+pub mod projectile_hardness;
+pub mod scripting;
+pub mod surface;
+pub mod text;
+
+/// Magnitud de gravedad por defecto del mundo (m/s², positiva = hacia abajo).
+pub const DEFAULT_GRAVITY_MAGNITUDE: f32 = 15.0;
+
+pub fn point_to_segment_2d(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let dx = bx - ax;
+    let dy = by - ay;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq < 1e-6 {
+        return ((px - ax).powi(2) + (py - ay).powi(2)).sqrt();
+    }
+    let t = ((px - ax) * dx + (py - ay) * dy) / len_sq;
+    let t = t.clamp(0.0, 1.0);
+    let cx = ax + t * dx;
+    let cy = ay + t * dy;
+    ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
+}

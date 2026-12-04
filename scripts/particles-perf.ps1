@@ -13,12 +13,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$engineRoot = Join-Path $PSScriptRoot "..\src\main"
-$target = Join-Path $engineRoot "target\release\rer_engine_3d.exe"
+$engineRoot = Join-Path $PSScriptRoot ".."
+$env:CARGO_TARGET_DIR = Join-Path $engineRoot "target-release"
+$target = Join-Path $engineRoot "target-release\release\rer_engine_3d.exe"
 if (-not (Test-Path $target)) {
     Write-Host "[perf] compilando binario release…"
     Push-Location $engineRoot
-    cargo build -p rer-engine --bin rer_engine_3d --no-default-features --features engine3d --release
+    cargo build -p rer-engine-3d --bin rer_engine_3d --release
     Pop-Location
     if ($LASTEXITCODE -ne 0) { Write-Error "La compilación release falló." }
 }

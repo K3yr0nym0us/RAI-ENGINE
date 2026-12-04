@@ -2,8 +2,8 @@
  * Builds and launches RER-ENGINE for local development.
  *
  * Usage:
- *   yarn dev    -> debug build in src/main/target-debug
- *   yarn start  -> release build in src/main/target-release
+ *   yarn dev    -> debug build in target-debug
+ *   yarn start  -> release build in target-release
  */
 import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -11,7 +11,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const manifest = path.join(root, 'src', 'main', 'Cargo.toml')
+const manifest = path.join(root, 'Cargo.toml')
 
 const mode = (process.argv[2] ?? 'dev').trim()
 if (mode !== 'dev' && mode !== 'start') {
@@ -20,7 +20,7 @@ if (mode !== 'dev' && mode !== 'start') {
 }
 
 const profile = mode === 'start' ? 'release' : 'debug'
-const targetDir = path.join(root, 'src', 'main', `target-${profile}`)
+const targetDir = path.join(root, `target-${profile}`)
 process.env.CARGO_TARGET_DIR = targetDir
 
 let releaseOptLevel = 3
@@ -73,7 +73,7 @@ function build(extraArgs) {
 
 console.log(`\n==> ${mode} (${profile}) en ${targetDir}`)
 
-build(['-p', 'rer-engine', '--bin', 'rer_engine_editor', '--no-default-features', '--features', 'editor'])
+build(['-p', 'rer-editor', '--bin', 'rer_engine_editor'])
 build(['-p', 'rer-launcher', '--bin', 'rer_engine_launcher'])
 
 const exe = path.join(

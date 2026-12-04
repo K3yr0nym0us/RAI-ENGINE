@@ -1,0 +1,1216 @@
+//! Implementación de los controles visuales del editor.
+//!
+//! **No copies estos estilos a mano ni uses `egui::Button` / `Slider` / `Checkbox`.**
+//! El índice de qué función usar está en `crate::components`.
+//! Los botones anchos se pintan a mano para centrar icono + texto, como Bootstrap
+//! `.btn` (egui alinea a la izquierda cuando el botón se estira).
+
+use egui::{Align, Align2, Color32, FontId, RichText, Sense, Stroke, StrokeKind};
+use egui_phosphor::regular as icons;
+
+pub fn caption(ui: &mut egui::Ui, label: &str) {
+    ui.label(
+        RichText::new(label)
+            .size(12.0)
+            .strong()
+            .color(crate::theme::TEXT_MUTED),
+    );
+}
+
+pub fn note(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(12.0)
+            .italics()
+            .color(crate::theme::TEXT_MUTED),
+    );
+}
+
+/// Nota pequeña del sidebar derecho (React: 0.72rem).
+pub fn hint(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(10.0)
+            .color(crate::theme::TEXT_MUTED),
+    );
+}
+
+/// Nota aún más pequeña (React: 0.68rem).
+pub fn tiny(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(9.5)
+            .color(crate::theme::TEXT_MUTED),
+    );
+}
+
+/// Fila `label ... valor` con el valor a la derecha en color info.
+pub fn label_value(ui: &mut egui::Ui, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(label)
+                .size(12.0)
+                .color(crate::theme::TEXT_MUTED),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(RichText::new(value).size(12.0).color(crate::theme::INFO));
+        });
+    });
+}
+
+/// Etiquetas extremas de un range (p. ej. Nítido / Suave).
+pub fn range_end_labels(ui: &mut egui::Ui, left: &str, right: &str) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(left)
+                .size(9.5)
+                .color(crate::theme::TEXT_MUTED),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                RichText::new(right)
+                    .size(9.5)
+                    .color(crate::theme::TEXT_MUTED),
+            );
+        });
+    });
+}
+
+/// Range de Bootstrap interactivo. Devuelve `true` si el valor cambió.
+pub fn range_slider(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    accent: Color32,
+) -> bool {
+    range_slider_impl(ui, value, min, max, step, accent, true)
+}
+
+/// Igual que `range_slider` pero sin el tooltip de valor al pasar el cursor.
+pub fn range_slider_no_tooltip(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    accent: Color32,
+) -> bool {
+    range_slider_impl(ui, value, min, max, step, accent, false)
+}
+
+fn range_slider_impl(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    accent: Color32,
+    tooltip: bool,
+) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click_and_drag()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 18.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let mut changed = false;
+    if enabled
+        && (response.dragged() || response.clicked())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let t = ((pointer.x - rect.left() - 6.0) / (rect.width() - 12.0)).clamp(0.0, 1.0);
+        let raw = min + t * (max - min);
+        let snapped = if step > 0.0 {
+            (raw / step).round() * step
+        } else {
+            raw
+        };
+        let next = snapped.clamp(min, max);
+        if (next - *value).abs() > 1e-6 {
+            *value = next;
+            changed = true;
+        }
+    }
+
+    let alpha = if enabled { 1.0 } else { 0.5 };
+    let painter = ui.painter();
+    let y = rect.center().y;
+    let track = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + 6.0, y - 2.0),
+        egui::pos2(rect.right() - 6.0, y + 2.0),
+    );
+    painter.rect_filled(
+        track,
+        egui::CornerRadius::same(2),
+        crate::theme::RANGE_TRACK.linear_multiply(alpha),
+    );
+
+    let t = if (max - min).abs() > f32::EPSILON {
+        ((*value - min) / (max - min)).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let x = rect.left() + 6.0 + (rect.width() - 12.0) * t;
+    painter.circle_filled(egui::pos2(x, y), 6.5, accent.linear_multiply(alpha));
+
+    if tooltip {
+        let _ = response.on_hover_text(format!("{value:.2}"));
+    }
+    changed
+}
+
+pub fn select_placeholder(ui: &mut egui::Ui, value: &str, hint: &str) {
+    select_placeholder_sized(ui, ui.available_width(), value, hint);
+}
+
+pub fn select_placeholder_sized(ui: &mut egui::Ui, width: f32, value: &str, hint: &str) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), Sense::hover());
+
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        crate::theme::PANEL_BG,
+        Stroke::new(1.0, crate::theme::BORDER),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.left_center() + egui::vec2(8.0, 0.0),
+        Align2::LEFT_CENTER,
+        value,
+        FontId::proportional(13.0),
+        crate::theme::TEXT,
+    );
+    painter.text(
+        rect.right_center() - egui::vec2(8.0, 0.0),
+        Align2::RIGHT_CENTER,
+        icons::CARET_DOWN,
+        FontId::proportional(13.0),
+        crate::theme::TEXT_MUTED,
+    );
+
+    response.on_hover_text(hint);
+}
+
+/// Botón compacto del idioma (muestra el idioma al que se cambiaría).
+pub fn language_button(ui: &mut egui::Ui, width: f32, label: &str, tooltip: &str) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+
+    let hovered = response.hovered();
+    let fill = Color32::from_rgb(0x0f, 0x11, 0x20);
+    let border = if hovered {
+        Color32::from_rgb(0x47, 0x55, 0x69)
+    } else {
+        crate::theme::BORDER
+    };
+    let text_color = if hovered {
+        Color32::from_rgb(0xcb, 0xd5, 0xe1)
+    } else {
+        Color32::from_rgb(0x94, 0xa3, 0xb8)
+    };
+
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(6),
+        fill,
+        Stroke::new(1.0, border),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(11.0),
+        text_color,
+    );
+
+    let response = response.on_hover_text(tooltip);
+    response.clicked()
+}
+
+// ---------------------------------------------------------------------------
+// Controles interactivos (barra derecha funcional)
+// ---------------------------------------------------------------------------
+
+/// Switch de Bootstrap interactivo. Devuelve `true` si cambió.
+pub fn switch_value(ui: &mut egui::Ui, value: &mut bool, hint: &str) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 18.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let mut changed = false;
+    if enabled && response.clicked() {
+        *value = !*value;
+        changed = true;
+    }
+
+    let alpha = if enabled { 1.0 } else { 0.55 };
+    let painter = ui.painter();
+    let fill = if *value {
+        crate::theme::CONTROL_BLUE
+    } else {
+        crate::theme::SWITCH_OFF
+    };
+    painter.rect_filled(
+        rect,
+        egui::CornerRadius::same(9),
+        fill.linear_multiply(alpha),
+    );
+
+    let cx = if *value {
+        rect.right() - 9.0
+    } else {
+        rect.left() + 9.0
+    };
+    painter.circle_filled(
+        egui::pos2(cx, rect.center().y),
+        7.0,
+        Color32::WHITE.linear_multiply(alpha),
+    );
+
+    // Sin tooltip para los controles habilitados: solo se usa para explicar
+    // por qué un control deshabilitado no se puede pulsar.
+    if !hint.is_empty() {
+        let _ = response.on_hover_text(hint);
+    }
+    changed
+}
+
+/// Icono cuadrado interactivo. Devuelve `true` si se pulsó.
+pub fn icon_toggle_value(ui: &mut egui::Ui, icon: &str, value: &mut bool, hint: &str) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(30.0, 26.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let mut changed = false;
+    if enabled && response.clicked() {
+        *value = !*value;
+        changed = true;
+    }
+
+    let (fill, stroke, color) = if *value {
+        (
+            crate::theme::INFO,
+            crate::theme::INFO,
+            crate::theme::WARNING_TEXT,
+        )
+    } else {
+        (
+            Color32::TRANSPARENT,
+            crate::theme::OUTLINE_SECONDARY,
+            crate::theme::OUTLINE_SECONDARY,
+        )
+    };
+    let alpha = if enabled { 1.0 } else { 0.55 };
+
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        fill.linear_multiply(alpha),
+        Stroke::new(1.0, stroke.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(14.0),
+        color.linear_multiply(alpha),
+    );
+
+    let _ = response.on_hover_text(hint);
+    changed
+}
+
+/// Pastilla interactiva. Devuelve `true` si se pulsó.
+pub fn pill_button_click(ui: &mut egui::Ui, label: &str, active: bool, hint: &str) -> bool {
+    let enabled = ui.is_enabled();
+    let font = FontId::proportional(12.0);
+    let text_color = if active {
+        crate::theme::WARNING_TEXT
+    } else {
+        crate::theme::OUTLINE_SECONDARY
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font.clone(), text_color);
+    let width = galley.size().x + 16.0;
+
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 24.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let (fill, stroke) = if active {
+        (crate::theme::INFO, crate::theme::INFO)
+    } else {
+        (Color32::TRANSPARENT, crate::theme::OUTLINE_SECONDARY)
+    };
+    let alpha = if enabled { 1.0 } else { 0.55 };
+
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        fill.linear_multiply(alpha),
+        Stroke::new(1.0, stroke.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        font,
+        text_color.linear_multiply(alpha),
+    );
+
+    let clicked = enabled && response.clicked();
+    let _ = response.on_hover_text(hint);
+    clicked
+}
+
+/// Fila de pastillas interactiva: devuelve el índice pulsado.
+pub fn tier_row_choice(ui: &mut egui::Ui, tiers: &[(&str, bool)], hint: &str) -> Option<usize> {
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+        for (index, (label, active)) in tiers.iter().enumerate() {
+            if pill_button_click(ui, label, *active, hint) {
+                clicked = Some(index);
+            }
+        }
+    });
+    clicked
+}
+
+/// Botón pequeño de acción interactivo. Devuelve `true` si se pulsó.
+pub fn small_icon_button_click(ui: &mut egui::Ui, icon: &str, hint: &str) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let alpha = if enabled { 1.0 } else { 0.55 };
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        Color32::TRANSPARENT,
+        Stroke::new(1.0, crate::theme::INFO.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(15.0),
+        crate::theme::INFO.linear_multiply(alpha),
+    );
+
+    let clicked = enabled && response.clicked();
+    let _ = response.on_hover_text(hint);
+    clicked
+}
+
+/// Botón de icono 30×30 con relleno sólido (play/stop de animación).
+pub fn solid_icon_button_click(
+    ui: &mut egui::Ui,
+    icon: &str,
+    hint: &str,
+    fill: Color32,
+    enabled: bool,
+) -> bool {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+    let alpha = if enabled { 1.0 } else { 0.4 };
+    let drawn = if enabled && response.hovered() {
+        fill.linear_multiply(0.85)
+    } else {
+        fill
+    };
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        drawn.linear_multiply(alpha),
+        Stroke::new(1.0, drawn.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(14.0),
+        Color32::WHITE.linear_multiply(alpha),
+    );
+    let clicked = enabled && response.clicked();
+    let _ = response.on_hover_text(hint);
+    clicked
+}
+
+/// Botón ancho interactivo. Devuelve `true` si se pulsó.
+pub fn wide_button_click_sized(
+    ui: &mut egui::Ui,
+    width: f32,
+    icon: &str,
+    label: &str,
+    hint: &str,
+    color: Color32,
+) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let alpha = if enabled { 1.0 } else { 0.55 };
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        Color32::TRANSPARENT,
+        Stroke::new(1.0, color.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+
+    let text = if icon.is_empty() {
+        label.to_owned()
+    } else {
+        format!("{icon}  {label}")
+    };
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        FontId::proportional(13.0),
+        color.linear_multiply(alpha),
+    );
+
+    let clicked = enabled && response.clicked();
+    if !hint.is_empty() {
+        let _ = response.on_hover_text(format!("{label} — {hint}"));
+    }
+    clicked
+}
+
+/// Color de un botón de modal según la acción que ejecuta.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ModalButtonStyle {
+    /// Acción principal (aplicar, confirmar, importar): verde.
+    Primary,
+    /// Acción destructiva (limpiar): rojo.
+    Danger,
+    /// Descartar o cerrar: sin relleno.
+    Secondary,
+}
+
+/// Botón de modal con icono y color por acción. Devuelve `true` si se pulsó.
+///
+/// Se pinta a mano (como el resto de botones anchos) para centrar icono + texto
+/// y controlar el relleno de hover; `egui::Button` alinea a la izquierda al
+/// estirarse y no cambia el `fill` personalizado al pasar el ratón.
+pub fn modal_button(
+    ui: &mut egui::Ui,
+    icon: &str,
+    label: &str,
+    style: ModalButtonStyle,
+    width: f32,
+    enabled: bool,
+) -> bool {
+    modal_button_font(
+        ui,
+        icon,
+        label,
+        style,
+        width,
+        enabled,
+        FontId::proportional(13.0),
+    )
+}
+
+/// Igual que `modal_button` pero con la fuente bold del tema.
+pub fn modal_button_bold(
+    ui: &mut egui::Ui,
+    icon: &str,
+    label: &str,
+    style: ModalButtonStyle,
+    width: f32,
+    enabled: bool,
+) -> bool {
+    modal_button_font(
+        ui,
+        icon,
+        label,
+        style,
+        width,
+        enabled,
+        FontId::new(13.0, egui::FontFamily::Name("rer-bold".into())),
+    )
+}
+
+fn modal_button_font(
+    ui: &mut egui::Ui,
+    icon: &str,
+    label: &str,
+    style: ModalButtonStyle,
+    width: f32,
+    enabled: bool,
+    font: FontId,
+) -> bool {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+    let hovered = enabled && response.hovered();
+    let alpha = if enabled { 1.0 } else { 0.45 };
+
+    let (fill, stroke, text_color) = match style {
+        ModalButtonStyle::Primary => {
+            let fill = if hovered {
+                crate::theme::SUCCESS_HOVER
+            } else {
+                crate::theme::SUCCESS
+            };
+            (fill, fill, Color32::WHITE)
+        }
+        ModalButtonStyle::Danger => {
+            let fill = if hovered {
+                crate::theme::DANGER_HOVER
+            } else {
+                crate::theme::DANGER
+            };
+            (fill, fill, Color32::WHITE)
+        }
+        // Botón secundario: fondo gris, sin borde y texto blanco (también en hover).
+        ModalButtonStyle::Secondary => {
+            let fill = if hovered {
+                crate::theme::SECONDARY_HOVER
+            } else {
+                crate::theme::OUTLINE_SECONDARY
+            };
+            (fill, Color32::TRANSPARENT, Color32::WHITE)
+        }
+    };
+
+    let text = if icon.is_empty() {
+        label.to_owned()
+    } else {
+        format!("{icon}  {label}")
+    };
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(6),
+        fill.linear_multiply(alpha),
+        Stroke::new(1.0, stroke.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        font,
+        text_color.linear_multiply(alpha),
+    );
+
+    enabled && response.clicked()
+}
+
+/// Fila horizontal con los hijos alineados a la parte superior.
+///
+/// `ui.horizontal()` alinea los hijos al centro del eje transversal: al meter
+/// tarjetas de distinta altura, el row crece hacia abajo y cada tarjeta queda
+/// más baja que la anterior (efecto escalera). Esta variante conserva el
+/// `initial_size` pequeño de `horizontal()` pero fuerza `Align::Min`, así el
+/// row solo ocupa la altura real de su contenido.
+pub fn top_row<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let initial = egui::vec2(
+        ui.available_size_before_wrap().x,
+        ui.spacing().interact_size.y,
+    );
+    ui.allocate_ui_with_layout(
+        initial,
+        egui::Layout::left_to_right(Align::Min),
+        add_contents,
+    )
+}
+
+/// Pestaña con aspecto de `.nav-tabs` de Bootstrap (texto + borde inferior).
+pub fn modal_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(110.0, 30.0), egui::Sense::click());
+    let painter = ui.painter();
+    painter.text(
+        rect.center() - egui::vec2(0.0, 2.0),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(13.0),
+        if active {
+            crate::theme::TEXT
+        } else {
+            crate::theme::TEXT_MUTED
+        },
+    );
+    painter.line_segment(
+        [
+            egui::pos2(rect.min.x, rect.max.y - 1.0),
+            egui::pos2(rect.max.x, rect.max.y - 1.0),
+        ],
+        Stroke::new(
+            if active { 2.0 } else { 1.0 },
+            if active {
+                crate::theme::INFO
+            } else {
+                crate::theme::BORDER
+            },
+        ),
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
+/// Separación entre el texto y una tecla resaltada (egui recorta los espacios
+/// de extremo al maquetar cada segmento).
+const KEY_HINT_GAP: f32 = 5.0;
+/// Margen horizontal dentro de la caja de una tecla.
+const KEY_CAP_PADDING: f32 = 7.0;
+
+/// Divide un mensaje en texto y teclas. Las teclas se marcan entre corchetes,
+/// p. ej. `"[ESC] para salir"`; un `[` sin `]` se deja como texto literal.
+fn key_hint_spans(text: &str) -> Vec<(String, bool)> {
+    let mut spans = Vec::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('[') {
+        if !before.is_empty() {
+            spans.push((before.to_owned(), false));
+        }
+        match after.split_once(']') {
+            Some((key, tail)) => {
+                if !key.is_empty() {
+                    spans.push((key.to_owned(), true));
+                }
+                rest = tail;
+            }
+            None => {
+                spans.push((format!("[{after}"), false));
+                rest = "";
+            }
+        }
+    }
+    if !rest.is_empty() {
+        spans.push((rest.to_owned(), false));
+    }
+    spans
+}
+
+/// Aviso flotante sobre el viewport. El texto puede marcar teclas entre
+/// corchetes (`"[ESC] para salir"`): cada tecla se pinta como una tecla física,
+/// con caja negra redondeada, borde tenue y leyenda en negrita.
+pub fn viewport_notification(
+    ui: &mut egui::Ui,
+    anchor: egui::Align2,
+    pos: egui::Pos2,
+    max_width: f32,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) {
+    let key_font = FontId::new(font.size - 1.0, egui::FontFamily::Name("rer-bold".into()));
+    let spans = key_hint_spans(text);
+    let painter = ui.painter();
+
+    let galley_for = |s: &str, is_key: bool| {
+        let f = if is_key { &key_font } else { &font };
+        painter.layout_no_wrap(s.to_owned(), f.clone(), color)
+    };
+    let text_width: f32 = spans
+        .iter()
+        .enumerate()
+        .map(|(i, (s, is_key))| {
+            galley_for(s, *is_key).size().x
+                + if *is_key { KEY_CAP_PADDING * 2.0 } else { 0.0 }
+                + if i > 0 { KEY_HINT_GAP } else { 0.0 }
+        })
+        .sum();
+
+    let width = (text_width + 28.0).min(max_width).max(1.0);
+    let background = anchor.anchor_size(pos, egui::vec2(width, 34.0));
+    painter.rect_filled(
+        background,
+        egui::CornerRadius::same(6),
+        egui::Color32::from_black_alpha(150),
+    );
+
+    let mut x = background.center().x - text_width * 0.5;
+    for (i, (s, is_key)) in spans.iter().enumerate() {
+        if i > 0 {
+            x += KEY_HINT_GAP;
+        }
+        let galley = galley_for(s, *is_key);
+        if *is_key {
+            let cap = egui::Rect::from_center_size(
+                egui::pos2(
+                    x + galley.size().x * 0.5 + KEY_CAP_PADDING,
+                    background.center().y,
+                ),
+                egui::vec2(galley.size().x + KEY_CAP_PADDING * 2.0, font.size + 9.0),
+            );
+            painter.rect_filled(
+                cap,
+                egui::CornerRadius::same(4),
+                egui::Color32::from_black_alpha(235),
+            );
+            painter.rect_stroke(
+                cap,
+                egui::CornerRadius::same(4),
+                Stroke::new(1.0, Color32::from_white_alpha(45)),
+                StrokeKind::Inside,
+            );
+            painter.galley(cap.center() - galley.size() * 0.5, galley, color);
+            x = cap.max.x;
+        } else {
+            painter.galley(
+                egui::pos2(x, background.center().y - galley.size().y * 0.5),
+                galley.clone(),
+                color,
+            );
+            x += galley.size().x;
+        }
+    }
+}
+
+/// Semántica visual de un aviso flotante (éxito / error / info).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind {
+    Success,
+    Error,
+    Info,
+}
+
+/// Aviso flotante animado que no empuja el layout. Devuelve `false` al expirar.
+pub fn floating_toast(
+    ui: &mut egui::Ui,
+    kind: ToastKind,
+    text: &str,
+    start_time: &mut Option<f64>,
+) -> bool {
+    const FADE_IN: f32 = 0.22;
+    const HOLD: f32 = 2.6;
+    const FADE_OUT: f32 = 0.55;
+    const TOTAL: f32 = FADE_IN + HOLD + FADE_OUT;
+
+    let now = ui.ctx().input(|input| input.time);
+    let started = *start_time.get_or_insert(now);
+    let elapsed = (now - started) as f32;
+    if elapsed >= TOTAL {
+        return false;
+    }
+
+    ui.ctx().request_repaint();
+    let (accent, icon) = match kind {
+        ToastKind::Success => (crate::theme::SUCCESS, icons::CHECK),
+        ToastKind::Error => (crate::theme::DANGER, icons::WARNING),
+        ToastKind::Info => (crate::theme::INFO, icons::INFO),
+    };
+    let alpha = if elapsed < FADE_IN {
+        (elapsed / FADE_IN).clamp(0.0, 1.0)
+    } else if elapsed < FADE_IN + HOLD {
+        1.0
+    } else {
+        (1.0 - (elapsed - FADE_IN - HOLD) / FADE_OUT).clamp(0.0, 1.0)
+    };
+    let slide = (1.0 - alpha).powi(2) * -22.0;
+    let pulse = 0.55 + 0.45 * ((now as f32) * 6.0).sin().abs();
+
+    egui::Area::new(egui::Id::new("rer_floating_toast"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 14.0 + slide))
+        .interactable(false)
+        .show(ui.ctx(), |ui| {
+            let font = FontId::new(14.0, egui::FontFamily::Name("rer-bold".into()));
+            let galley = ui.painter().layout_no_wrap(
+                format!("{icon}  {text}"),
+                font.clone(),
+                crate::theme::TEXT.linear_multiply(alpha),
+            );
+            let size = egui::vec2(galley.size().x + 36.0, 44.0);
+            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let painter = ui.painter();
+            painter.rect_filled(
+                rect.translate(egui::vec2(0.0, 3.0)),
+                egui::CornerRadius::same(10),
+                egui::Color32::from_black_alpha((90.0 * alpha) as u8),
+            );
+            painter.rect_filled(
+                rect,
+                egui::CornerRadius::same(10),
+                crate::theme::PANEL_BG.linear_multiply(alpha.max(0.15)),
+            );
+            painter.rect_stroke(
+                rect,
+                egui::CornerRadius::same(10),
+                Stroke::new(2.0, accent.linear_multiply(alpha * pulse)),
+                StrokeKind::Inside,
+            );
+            painter.rect_filled(
+                egui::Rect::from_min_size(rect.min, egui::vec2(6.0, rect.height())),
+                egui::CornerRadius {
+                    nw: 10,
+                    sw: 10,
+                    ne: 0,
+                    se: 0,
+                },
+                accent.linear_multiply(alpha),
+            );
+            painter.galley(
+                egui::pos2(rect.min.x + 18.0, rect.center().y - galley.size().y * 0.5),
+                galley,
+                crate::theme::TEXT,
+            );
+        });
+    true
+}
+
+/// Marco de cuerpo de modal nativa: fondo `PANEL_BG` y padding 16.
+pub fn modal_panel<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    egui::Frame::new()
+        .fill(crate::theme::PANEL_BG)
+        .inner_margin(egui::Margin::same(16))
+        .show(ui, add_contents)
+}
+
+/// Título de modal (15 px, strong, `TEXT`). No uses `ui.heading`.
+pub fn modal_title(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(15.0)
+            .strong()
+            .color(crate::theme::TEXT),
+    );
+}
+
+/// Párrafo de cuerpo de modal (13 px, `TEXT`).
+pub fn body_text(ui: &mut egui::Ui, text: &str) {
+    ui.label(RichText::new(text).size(13.0).color(crate::theme::TEXT));
+}
+
+/// Campo de texto de una línea con fondo `INPUT_BG`. Altura 26 px.
+pub fn text_field(ui: &mut egui::Ui, text: &mut String, hint: &str) -> egui::Response {
+    text_field_sized(ui, ui.available_width(), text, hint)
+}
+
+/// Igual que `text_field` con ancho explícito.
+pub fn text_field_sized(
+    ui: &mut egui::Ui,
+    width: f32,
+    text: &mut String,
+    hint: &str,
+) -> egui::Response {
+    let mut edit = egui::TextEdit::singleline(text)
+        .desired_width(width)
+        .background_color(crate::theme::INPUT_BG)
+        .margin(egui::Margin::symmetric(8, 4));
+    if !hint.is_empty() {
+        edit = edit.hint_text(hint.to_owned());
+    }
+    ui.add_sized([width, 26.0], edit)
+}
+
+/// Input numérico. Devuelve `true` al confirmar con Enter o al perder el foco.
+pub fn number_input(ui: &mut egui::Ui, width: f32, text: &mut String) -> bool {
+    text_field_sized(ui, width, text, "").lost_focus()
+}
+
+/// Icono de acción compacto (filas de escenas). Devuelve `true` si se pulsó.
+pub fn icon_action(ui: &mut egui::Ui, icon: &str, size: f32, color: Color32, hint: &str) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let alpha = if enabled { 1.0 } else { 0.4 };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(size * 0.78),
+        color.linear_multiply(alpha),
+    );
+
+    let clicked = enabled && response.clicked();
+    let _ = response.on_hover_text(hint);
+    clicked
+}
+
+/// Combo de texto. Devuelve `true` si cambió la selección.
+pub fn combo_text(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[(&'static str, &str)],
+    selected: &mut &'static str,
+) -> bool {
+    let selected_label = options
+        .iter()
+        .find(|(value, _)| *value == *selected)
+        .map(|(_, label)| *label)
+        .unwrap_or(*selected);
+
+    let mut changed = false;
+    egui::ComboBox::from_id_salt(id)
+        .width(width)
+        .selected_text(selected_label)
+        .show_ui(ui, |ui| {
+            for (value, label) in options {
+                if ui.selectable_label(*value == *selected, *label).clicked() {
+                    *selected = *value;
+                    changed = true;
+                }
+            }
+        });
+    changed
+}
+
+/// Combo numérico con etiqueta por valor (p. ej. `0` → «Sin límites»).
+pub fn combo_u32_labeled(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[(u32, String)],
+    selected: &mut u32,
+) -> bool {
+    let selected_label = options
+        .iter()
+        .find(|(value, _)| *value == *selected)
+        .map(|(_, label)| label.as_str())
+        .map_or_else(|| format!("{selected} FPS"), str::to_string);
+    let mut changed = false;
+    egui::ComboBox::from_id_salt(id)
+        .width(width)
+        .selected_text(selected_label)
+        .show_ui(ui, |ui| {
+            for (value, label) in options {
+                if ui.selectable_label(*selected == *value, label).clicked() {
+                    *selected = *value;
+                    changed = true;
+                }
+            }
+        });
+    changed
+}
+
+/// Combo con opciones dinámicas `(valor, etiqueta)`. Devuelve `true` si cambió.
+pub fn combo_string(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[(String, String)],
+    selected: &mut Option<String>,
+) -> bool {
+    let selected_label = selected
+        .as_ref()
+        .and_then(|value| {
+            options
+                .iter()
+                .find(|(path, _)| path == value)
+                .map(|(_, label)| label.clone())
+        })
+        .unwrap_or_else(|| "—".to_string());
+
+    let mut changed = false;
+    egui::ComboBox::from_id_salt(id)
+        .width(width)
+        .selected_text(selected_label)
+        .show_ui(ui, |ui| {
+            for (value, label) in options {
+                let is_selected = selected.as_deref() == Some(value.as_str());
+                if ui.selectable_label(is_selected, label).clicked() {
+                    *selected = Some(value.clone());
+                    changed = true;
+                }
+            }
+        });
+    changed
+}
+
+/// Tarjeta de herramienta clicable. Devuelve `true` si se pulsó.
+pub fn tool_card_click(
+    ui: &mut egui::Ui,
+    icon: &str,
+    top: &str,
+    bottom: &str,
+    label: &str,
+    color: Color32,
+    active: bool,
+    hint: &str,
+) -> bool {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+
+    let alpha = if enabled { 1.0 } else { 0.5 };
+    let fill = if active {
+        color.linear_multiply(0.22)
+    } else if response.hovered() && enabled {
+        color.linear_multiply(0.10)
+    } else {
+        Color32::TRANSPARENT
+    };
+
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(5),
+        fill,
+        Stroke::new(1.0, color.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+
+    let center = rect.center();
+    painter.text(
+        center - egui::vec2(0.0, 18.0),
+        Align2::CENTER_CENTER,
+        top,
+        FontId::proportional(9.0),
+        color.linear_multiply(alpha),
+    );
+    painter.text(
+        center,
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(20.0),
+        color.linear_multiply(alpha),
+    );
+    painter.text(
+        center + egui::vec2(0.0, 18.0),
+        Align2::CENTER_CENTER,
+        bottom,
+        FontId::proportional(9.0),
+        color.linear_multiply(alpha),
+    );
+
+    let clicked = enabled && response.clicked();
+    let _ = response.on_hover_text(format!("{label} — {hint}"));
+    clicked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_hint_spans;
+
+    #[test]
+    fn key_hint_spans_marks_only_bracketed_keys() {
+        assert_eq!(
+            key_hint_spans("Clic · [WASD] mover · [C] bajar"),
+            vec![
+                ("Clic · ".to_owned(), false),
+                ("WASD".to_owned(), true),
+                (" mover · ".to_owned(), false),
+                ("C".to_owned(), true),
+                (" bajar".to_owned(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn key_hint_spans_keeps_an_unclosed_bracket_as_text() {
+        assert_eq!(
+            key_hint_spans("aviso [sin cerrar"),
+            vec![
+                ("aviso ".to_owned(), false),
+                ("[sin cerrar".to_owned(), false),
+            ]
+        );
+    }
+}

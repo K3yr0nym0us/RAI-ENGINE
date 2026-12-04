@@ -53,7 +53,7 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src/main -> target-release
+          workspaces: . -> target-release
 
       - name: Setup .NET (vpk)
         uses: actions/setup-dotnet@v4
@@ -81,7 +81,7 @@ jobs:
           elif [ "${{ github.ref_type }}" = "tag" ]; then
             version="${GITHUB_REF_NAME#v}"
           else
-            version="$(sed -n 's/^version = "\(.*\)"/\1/p' src/main/Cargo.toml | head -n1)"
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 

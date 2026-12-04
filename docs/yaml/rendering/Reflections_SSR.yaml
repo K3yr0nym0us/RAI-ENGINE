@@ -33,16 +33,16 @@ principle:
 
 source_of_truth:
   rust:
-    - src/main/engine/src/engine3d/vulkan/frame/mod.rs
-    - src/main/engine/src/engine3d/vulkan/frame/present.rs
-    - src/main/engine/src/engine3d/vulkan/frame/layouts.rs
-    - src/main/engine/src/engine3d/config_3d/reflection_graphics.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/mod.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/present.rs
+    - crates/engine-3d/src/engine3d/vulkan/frame/layouts.rs
+    - crates/engine-3d/src/engine3d/config_3d/reflection_graphics.rs
   shaders:
-    - src/main/engine/shaders/raster/ssr.frag
-    - src/main/engine/shaders/raster/forward.frag
-    - src/main/engine/shaders/raster/composite.frag
-    - src/main/engine/shaders/raster/denoise.frag
-    - src/main/engine/shaders/raster/taa.frag
+    - shaders/raster/ssr.frag
+    - shaders/raster/forward.frag
+    - shaders/raster/composite.frag
+    - shaders/raster/denoise.frag
+    - shaders/raster/taa.frag
 
 resolution_by_tier:
   description: |

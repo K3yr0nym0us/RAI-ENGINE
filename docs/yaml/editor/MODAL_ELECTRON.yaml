@@ -2,7 +2,7 @@
 #
 # Ya no existe la ventana modal Electron ni su registro de componentes. Todas
 # las modales del editor son ventanas winit nativas independientes, creadas por
-# `src/main/engine/src/editor/modal_window.rs`.
+# `apps/editor/src/editor/modal_window.rs`.
 
 status:
   modal_electron_window: eliminada
@@ -11,7 +11,7 @@ status:
   renderer: reducido a la ventana de selección de proyecto y al overlay del asistente
 
 native_windows:
-  host: src/main/engine/src/editor/modal_window.rs
+  host: apps/editor/src/editor/modal_window.rs
   patron: |
     AlwaysOnTop sobre el editor, X nativa como único "Cancelar" (sin botones
     Cancelar ni atajo Esc), fondo #1f2237 y pestañas con widgets::modal_tab.

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="src/resources/RER-ENGINE-LOGO.png" alt="RER-ENGINE-LOGO" width="250">
+  <img src="assets/RER-ENGINE-LOGO.png" alt="RER-ENGINE-LOGO" width="250">
   <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
   <p>
     <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
@@ -58,24 +58,24 @@ yarn dev       # debug + arranca el launcher
 yarn start     # release optimizado + arranca el launcher
 ```
 
-`dev` compila en `src/main/target-debug` y `start` en `src/main/target-release`.
+`dev` compila en `target-debug` y `start` en `target-release`.
 Si rustc falla en release con `opt-level=3`, el script limpia y reintenta con
 `opt-level=2`.
 
 Equivalentes manuales:
 
 ```bash
-cargo build --manifest-path src/main/Cargo.toml -p rer-engine \
-  --bin rer_engine_editor --no-default-features --features editor
+cargo build --manifest-path Cargo.toml -p rer-editor \
+  --bin rer_engine_editor
 
-cargo run --manifest-path src/main/Cargo.toml -p rer-launcher --bin rer_engine_launcher
+cargo run --manifest-path Cargo.toml -p rer-launcher --bin rer_engine_launcher
 ```
 
 Para release usa `yarn start`: fija `target-release` y aplica el fallback
 `opt-level=2`.
 
 Los perfiles no comparten carpeta de compilación: debug, release y CI viven en
-`src/main/target-debug`, `src/main/target-release` y `src/main/target-ci`.
+`target-debug`, `target-release` y `target-ci`.
 `.cargo/config.toml` fija `target-debug` como valor por defecto (IDE y cargo
 manual); release y CI lo sobrescriben con `CARGO_TARGET_DIR`.
 
@@ -90,14 +90,14 @@ En desarrollo Velopack detecta que la app no está instalada y desactiva las act
 ### Calidad
 
 ```bash
-export CARGO_TARGET_DIR=src/main/target-ci   # PowerShell: $env:CARGO_TARGET_DIR = "src/main/target-ci"
+export CARGO_TARGET_DIR=target-ci   # PowerShell: $env:CARGO_TARGET_DIR = "target-ci"
 
-cargo fmt --manifest-path src/main/Cargo.toml --all
-cargo check --manifest-path src/main/Cargo.toml --workspace --all-targets
-cargo clippy --manifest-path src/main/Cargo.toml --workspace --all-targets --all-features -- -D warnings
-cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
+cargo fmt --manifest-path Cargo.toml --all
+cargo check --manifest-path Cargo.toml --workspace --all-targets
+cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings
+cargo test --manifest-path Cargo.toml --workspace --all-features
 bash scripts/rust-feature-suite.sh   # usa target-ci por defecto; 2D / 3D / editor / worldgen
-cargo audit --file src/main/Cargo.lock
+cargo audit --file Cargo.lock
 ```
 
 ---

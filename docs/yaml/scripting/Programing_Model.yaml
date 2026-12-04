@@ -49,8 +49,8 @@ modal_electron:
     - El editor nativo lee el visualGraph del project_state cargado del manifest.json
     - No hay serialización IPC ni ventana Electron: todo ocurre en Rust
   files:
-    state: src/main/engine/src/editor/visual_script.rs
-    modal: src/main/engine/src/editor/ui/visual_script_modal.rs
+    state: apps/editor/src/editor/visual_script.rs
+    modal: apps/editor/src/editor/ui/visual_script_modal.rs
   merge_sources:
     - entityMeta del motor (fuente principal en runtime)
     - savedEntities del manifest / sceneStateStore
@@ -174,7 +174,7 @@ nodes:
         }
     engine_3d_fp:
       auto_key_inject: |
-        After a control script runs, engine/src/engine3d/engine/scripts.rs auto-injects fp_press_key
+        After a control script runs, crates/engine-3d/src/engine3d/engine/scripts.rs auto-injects fp_press_key
         for the play character when the script does not call it. Scripts only set
         walk/sprint/jump parameters; no fp_press_key("W") per binding.
       example_bare_body: |
@@ -239,7 +239,7 @@ files:
     - src/renderer/src/visualScripting/components/VisualScriptNode.tsx
     - src/renderer/src/visualScripting/components/VisualScriptVariablesPanel.tsx
     - src/renderer/src/visualScripting/components/VisualScriptingModalBody.tsx
-    - engine/src/editor/ui/scene_script_modal.rs  # editor Rhai nativo (egui_code_editor); sustituye al modal Monaco
+    - apps/editor/src/editor/ui/scene_script_modal.rs  # editor Rhai nativo (egui_code_editor); sustituye al modal Monaco
   sidebar:
     - src/renderer/src/pages/EngineView/components/sidebar/ScenesAccordion.tsx
     - src/renderer/src/pages/EngineView/components/sidebar/ProgrammingAccordion/ProgrammingAccordion.tsx
@@ -248,7 +248,7 @@ files:
 # ── Motor Rhai (invoke pattern) ───────────────────────────────────────────────
 
 rhai_runtime:
-  shared_crate: src/main/core/src/scripting/
+  shared_crate: crates/core/src/scripting/
   invoke_pattern: |
     User-defined callbacks (on_start, update, on_press, on_keep, on_trigger_enter,
     on_scene_start, etc.) are invoked via run_ast_with_scope + explicit call suffix
@@ -258,10 +258,10 @@ rhai_runtime:
     Native __engine_* functions register INT and f64 overloads so literals like
     let WALK_SPEED = 4 work without casting.
   demo_saves:
-    engine/src/engine2d/assets/DEMO_2d.save (embedded): scripting/**/*.rhai (side-scroller controls with move_control)
+    crates/engine-2d/src/engine2d/assets/DEMO_2d.save (embedded): scripting/**/*.rhai (side-scroller controls with move_control)
     DEMO_3d_FIRST_PERSON.save: demo 3D con cámara play character — scripting/**/*.rhai (WASD walk speed, SHIFT sprint, SPACE jump)
 
 # ── Relación con docs/yaml/scripting/RHAI_API.yaml ────────────────────────────────────────────────
 
 rhai_reference: docs/yaml/scripting/RHAI_API.yaml
-motor_impl: src/main/core/src/scripting/
+motor_impl: crates/core/src/scripting/

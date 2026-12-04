@@ -4,8 +4,8 @@
 #   - docs/yaml/gameplay/Entities_Model_3D.yaml
 #   - docs/yaml/editor/Sockets_3D.yaml
 #   - docs/yaml/scripting/RHAI_API.yaml
-#   - src/main/engine/src/engine3d/config_3d/projectiles.rs
-#   - src/main/core/src/projectile_hardness.rs
+#   - crates/engine-3d/src/engine3d/config_3d/projectiles.rs
+#   - crates/core/src/projectile_hardness.rs
 
 summary: |
   Sistema de proyectiles 3D (categoría `projectile`): plantilla en escena +

@@ -16,7 +16,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$engineDir = Join-Path $PSScriptRoot "..\src\main"
+$engineDir = Join-Path $PSScriptRoot ".."
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $engineDir "target-release" }
 $dllPath = Join-Path $targetDir "release\rer_worldgen.dll"
 $outDir = Join-Path $engineDir "dist\worldgen"
@@ -36,7 +36,7 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
 # El catálogo espera `rer_worldgen.dll` y `terrain/*.jpg` dentro del ZIP.
-$terrainSrc = Join-Path $engineDir "worldgen\assets\terrain"
+$terrainSrc = Join-Path $engineDir "plugins\worldgen\assets\terrain"
 $stage = Join-Path $outDir "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -59,7 +59,7 @@ Write-Host ""
 Write-Host "Pasos siguientes:"
 Write-Host "  1. Crea el release en GitHub con tag 'worldgen-v$Version'."
 Write-Host "  2. Sube $zipName como asset."
-Write-Host "  3. Actualiza en src/main/plugins/pluginCatalog.ts:"
+Write-Host "  3. Actualiza en crates/plugin-api/src/lib.rs:"
 Write-Host "     downloadUrl -> URL del asset"
 Write-Host "     sizeBytes   -> $size"
 Write-Host "     sha256      -> `"$sha`""

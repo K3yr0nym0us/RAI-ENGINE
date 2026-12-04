@@ -13,8 +13,8 @@ public class Win32 {
 }
 "@
 
-$engineRoot = Join-Path $PSScriptRoot "..\src\main"
-$target = Join-Path $engineRoot "target\release\rer_engine_3d.exe"
+$engineRoot = Join-Path $PSScriptRoot ".."
+$target = Join-Path $engineRoot "target-release\release\rer_engine_3d.exe"
 if (-not (Test-Path $target)) { Write-Error "Falta el binario: $target" }
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo

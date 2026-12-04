@@ -6,8 +6,8 @@
 #
 # Relacionado con:
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
-#   - src/main/engine/ARCHITECTURE.md
-#   - src/shared-types/AGENTS.md
+#   - crates/engine-3d/ARCHITECTURE.md
+#   - apps/editor/src/editor/AGENTS.md
 
 version: 5
 updated: 2026-11-26
@@ -28,7 +28,7 @@ summary: |
   del manifiesto. Electron no envía comandos al motor ni interpreta sus eventos.
 
   **Regla:** un cambio en Rust nunca debe agregar tipos a `src/shared-types/`.
-  Los contratos del motor viven en `engine/src/**/ipc/`. Ver `src/shared-types/AGENTS.md`.
+  Los contratos del motor viven en `crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`. Ver `apps/editor/src/editor/AGENTS.md`.
 
 principle:
   engine_first: |
@@ -43,7 +43,7 @@ principle:
     `set-game-style` (arranque) y `set-locale` (idioma inicial, como `--locale`).
     `set_language` y `set_formatting_locale` son comandos del motor que el editor
     Rust despacha en proceso. Los comandos del motor se definen y validan en Rust
-    (`engine/src/**/ipc/`).
+    (`crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`).
   types_mirror: |
     `src/shared-types/` contiene solo los tipos del launcher (selector, `.save`,
     idioma). Ni contrato del motor, ni catálogo, ni tipos de plugins: Rust posee
@@ -58,7 +58,7 @@ core_crate:
     Es solo biblioteca: no produce ni empaqueta un binario propio.
   relation_to_shared_commands: |
     Los comandos "compartidos" del catálogo IPC son los de `EngineCommandCommon`
-    en `src/main/core/src/ipc` (serde tag `cmd`). Cada motor despacha
+    en `crates/core/src/ipc` (serde tag `cmd`). Cada motor despacha
     `EngineCommand::Common(...)` en commands.rs; la lógica de ejecución sigue en
     el binario correspondiente.
 
@@ -302,17 +302,17 @@ event_categories:
     - autosave_tick
 
 key_files:
-  contract_3d: src/main/engine/src/engine3d/ipc/types.rs + events.rs
-  contract_2d: src/main/engine/src/engine2d/ipc.rs
-  dispatch_3d: src/main/engine/src/engine3d/engine/commands.rs
-  dispatch_2d: src/main/engine/src/engine2d/engine/commands.rs
-  editor_cli: src/main/engine/src/editor/cli.rs
-  editor_save_open: src/main/engine/src/editor/save_open.rs
-  main_bridge: src/main/index.ts
+  contract_3d: crates/engine-3d/src/engine3d/ipc/types.rs + events.rs
+  contract_2d: crates/engine-2d/src/engine2d/ipc.rs
+  dispatch_3d: crates/engine-3d/src/engine3d/engine/commands.rs
+  dispatch_2d: crates/engine-2d/src/engine2d/engine/commands.rs
+  editor_cli: apps/editor/src/editor/cli.rs
+  editor_save_open: apps/editor/src/editor/save_open.rs
+  main_bridge: apps/editor/src/bin/rer_engine_editor.rs
   console_capture: stdout/stderr del editor reenviados desde main/index.ts
   preload: src/preload/index.ts
-  shared_library: src/main/core/   # sin IPC stdin
-  ts_types: src/shared-types/types.ts     # solo launcher; sin comandos
+  shared_library: crates/core/   # sin IPC stdin
+  ts_types: (eliminado)                  # el launcher no define tipos de comandos
 
 adding_a_command:
   steps:

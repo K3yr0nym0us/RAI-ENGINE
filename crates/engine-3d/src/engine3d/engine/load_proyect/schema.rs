@@ -1,0 +1,379 @@
+use rer_engine_core::i18n::I18nConfig;
+
+use super::*;
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone)]
+pub struct ProjectSaveData {
+    #[serde(default)]
+    pub r#type: String,
+    pub gameStyle: String,
+    #[serde(default)]
+    pub activeSceneId: Option<u32>,
+    #[serde(default)]
+    pub world: Option<SavedWorldConfig>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub backgroundPath: Option<String>,
+    #[serde(default)]
+    pub entities: Vec<SavedEntity3D>,
+    #[serde(default)]
+    pub player: Option<SavedEntity3D>,
+    #[serde(default)]
+    pub config_camera: Option<SavedConfigCamera>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub config_editor_camera: Option<SavedConfigEditorCamera>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub sprites: Vec<NamedPath>,
+    #[serde(default)]
+    pub sounds: Vec<NamedPath>,
+    #[serde(default)]
+    pub fonts: Vec<NamedPath>,
+    #[serde(default)]
+    pub backgrounds: Vec<NamedPath>,
+    #[serde(default)]
+    pub scenes: Vec<SavedScene>,
+    #[serde(default)]
+    pub blueprints: Vec<SavedBlueprint>,
+    #[serde(default, rename = "worldGen3d")]
+    pub worldGen3d: Option<serde_json::Value>,
+    #[serde(default)]
+    pub i18n: I18nConfig,
+    #[serde(default)]
+    pub playerUiScreens: Vec<crate::engine3d::ipc::SaveUiScreenSnapshot>,
+    #[serde(default)]
+    pub menuUiScreens: Vec<crate::engine3d::ipc::SaveUiScreenSnapshot>,
+    #[serde(default, rename = "playerUiTextBoxes")]
+    pub player_ui_text_boxes: Vec<crate::engine3d::ipc::SavePlayerUiTextBoxSnapshot>,
+    #[serde(default, rename = "playerUiButtons")]
+    pub player_ui_buttons: Vec<crate::engine3d::ipc::SavePlayerUiButtonSnapshot>,
+    #[serde(default, rename = "playerUiImages")]
+    pub player_ui_images: Vec<crate::engine3d::ipc::SavePlayerUiImageSnapshot>,
+    #[serde(default, rename = "playerUiObjects")]
+    pub player_ui_objects: Vec<crate::engine3d::ipc::SavePlayerUiObjectSnapshot>,
+    #[serde(default, rename = "hudImages")]
+    pub hud_images: Vec<NamedPath>,
+    #[serde(default)]
+    pub resources: Option<SavedResources>,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedResources {
+    #[serde(default)]
+    pub models: Vec<SavedResourceModel>,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedResourceModel {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub model_type: String,
+    pub asset: String,
+    pub importer_version: u16,
+    /// Escena dueña del recurso (`scene-{id}/assets/…`); `None` = biblioteca
+    /// global (`imported/models/…`). Ver `docs/yaml/persistence/Save_Proyect_Model.yaml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene_id: Option<u32>,
+    /// `true` si el usuario globalizó el modelo desde Recursos: se guarda sin
+    /// `scene_id` aunque solo lo use una escena (override del enrutado automático).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global: Option<bool>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedWorldConfig {
+    pub worldWidth: f32,
+    pub worldHeight: f32,
+    #[serde(default)]
+    pub worldDepth: Option<f32>,
+    #[serde(default)]
+    pub worldRadius: Option<f32>,
+    #[serde(default)]
+    pub worldCenterX: f32,
+    #[serde(default)]
+    pub worldCenterZ: f32,
+    #[serde(default)]
+    pub gridVisible: bool,
+    pub gridCellSize: f32,
+    #[serde(default)]
+    pub gravity: Option<f32>,
+    pub targetFps: f64,
+    #[serde(default)]
+    pub lightAmbient: Option<f32>,
+    #[serde(default)]
+    pub lightIntensity: Option<f32>,
+    #[serde(default)]
+    pub shadowDarkness: Option<f32>,
+    #[serde(default)]
+    pub sunCycleEnabled: Option<bool>,
+    #[serde(default)]
+    pub sunRiseCardinal: Option<String>,
+    #[serde(default)]
+    pub sunCycleDay: Option<f32>,
+    #[serde(default)]
+    pub sunCycleNight: Option<f32>,
+    #[serde(default)]
+    pub sunCyclePhase: Option<f32>,
+    #[serde(default)]
+    pub graphicsTextureTier: Option<String>,
+    #[serde(default)]
+    pub textureDetailDistance: Option<f32>,
+    #[serde(default)]
+    pub reflectionTier: Option<String>,
+    #[serde(default)]
+    pub reflectionMode: Option<String>,
+    #[serde(default)]
+    pub rtTier: Option<String>,
+    #[serde(default)]
+    pub reflectionRaytracing: Option<bool>,
+    #[serde(default)]
+    pub reflectionProbes: Option<bool>,
+    #[serde(default)]
+    pub shadowTier: Option<String>,
+    #[serde(default)]
+    pub msaaTier: Option<String>,
+    #[serde(default)]
+    pub ssaaTier: Option<String>,
+    #[serde(default)]
+    pub taaEnabled: Option<bool>,
+    #[serde(default)]
+    pub taaBlend: Option<f32>,
+    #[serde(default)]
+    pub taaJitterScale: Option<f32>,
+    #[serde(default)]
+    pub lodEnabled: Option<bool>,
+    #[serde(default)]
+    pub lod1Distance: Option<f32>,
+    #[serde(default)]
+    pub lod2Distance: Option<f32>,
+    /// Partículas GPU-driven (F5): se copia verbatim del manifiesto y se restaura por
+    /// `restore_particles_from_value` al cargar la escena.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub particles: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Default, Deserialize, Clone, Serialize)]
+pub struct NamedPath {
+    pub name: String,
+    pub path: String,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub asset: Option<String>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedConfigCamera {
+    #[serde(default)]
+    pub camera_eye_position: Option<[f32; 3]>,
+    #[serde(default)]
+    pub fps_camera_yaw: Option<f32>,
+    #[serde(default)]
+    pub fps_camera_pitch: Option<f32>,
+    #[serde(default)]
+    pub yaw: Option<f32>,
+    #[serde(default)]
+    pub pitch: Option<f32>,
+    #[serde(default)]
+    pub fov_y: Option<f32>,
+    #[serde(default)]
+    pub frustum_distance: Option<f32>,
+    #[serde(default)]
+    pub camera_clip_radius: Option<f32>,
+    #[serde(default)]
+    pub camera_follow_mode: Option<String>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedConfigEditorCamera {
+    pub position: [f32; 3],
+    #[serde(default)]
+    pub rotation: Option<[f32; 4]>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedScene {
+    pub id: u32,
+    #[serde(default)]
+    pub name: String,
+    pub world: SavedWorldConfig,
+    #[serde(default)]
+    pub backgroundPath: Option<String>,
+    #[serde(default)]
+    pub entities: Vec<SavedEntity3D>,
+    #[serde(default)]
+    pub player: Option<SavedEntity3D>,
+    #[serde(default)]
+    pub config_camera: Option<SavedConfigCamera>,
+    #[serde(default)]
+    pub config_editor_camera: Option<SavedConfigEditorCamera>,
+    #[serde(default)]
+    pub sprites: Vec<NamedPath>,
+    #[serde(default)]
+    pub models: Vec<NamedPath>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedEntity3D {
+    pub id: u32,
+    pub name: String,
+    pub category: String,
+    pub model: String,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    pub position: [f32; 3],
+    #[serde(default)]
+    pub rotation: Option<[f32; 4]>,
+    pub scale: [f32; 3],
+    #[serde(default)]
+    pub physics_type: Option<String>,
+    #[serde(default = "default_colision_on")]
+    pub colision: bool,
+    #[serde(default)]
+    pub hardness: u32,
+    #[serde(default)]
+    pub animations: Option<Vec<SavedAnimation>>,
+    #[serde(default)]
+    pub scripts: Option<Vec<SavedScript>>,
+    #[serde(default, alias = "control_bindings")]
+    pub controls: Option<SavedControlBindings>,
+    #[serde(default)]
+    pub blueprint_id: Option<String>,
+    #[serde(default)]
+    pub texture_lod: Option<crate::engine3d::ipc::SaveEntityTextureLodSnapshot>,
+    #[serde(default, alias = "attachParentId")]
+    pub attach_parent_id: Option<u32>,
+    #[serde(default, alias = "attachLocalPosition")]
+    pub attach_local_position: Option<[f32; 3]>,
+    #[serde(default, alias = "attachLocalRotation")]
+    pub attach_local_rotation: Option<[f32; 4]>,
+    #[serde(default, alias = "attachLocalScale")]
+    pub attach_local_scale: Option<[f32; 3]>,
+    #[serde(default, alias = "attachSocketHostId")]
+    pub attach_socket_host_id: Option<u32>,
+    #[serde(default, alias = "attachSocketName")]
+    pub attach_socket_name: Option<String>,
+    #[serde(default)]
+    pub sockets: Vec<crate::engine3d::config_3d::entity_sockets::EntitySocketSnapshot>,
+    #[serde(default)]
+    pub bone_physics: Vec<crate::engine3d::config_3d::bone_physics::BonePhysicsSnapshot>,
+    #[serde(default)]
+    pub projectile: Option<crate::engine3d::config_3d::projectiles::ProjectileConfig>,
+    #[serde(default)]
+    pub interactable: Option<crate::engine3d::ecs::Interactable>,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedAnimation {
+    pub name: String,
+    pub fps: u32,
+    pub r#loop: bool,
+    #[serde(default)]
+    pub is_default: Option<bool>,
+    #[serde(default)]
+    pub facing_right: Option<bool>,
+    pub logical_w: u32,
+    pub logical_h: u32,
+    #[serde(default)]
+    pub audio_path: Option<String>,
+    pub frames: Vec<SavedAnimationFrame>,
+    #[serde(default)]
+    pub scripts: Option<Vec<SavedScript>>,
+    #[serde(default)]
+    pub is_cancelable: Option<bool>,
+    #[serde(default)]
+    pub root_motion: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedAnimationFrame {
+    pub path: String,
+    pub pivot_x: f32,
+    pub pivot_y: f32,
+    #[serde(default)]
+    pub src_x: Option<u32>,
+    #[serde(default)]
+    pub src_y: Option<u32>,
+    #[serde(default)]
+    pub src_w: Option<u32>,
+    #[serde(default)]
+    pub src_h: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedScript {
+    pub name: String,
+    pub source: String,
+}
+
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedControlBindings {
+    #[serde(default)]
+    pub keyboard_mouse: HashMap<String, SavedScript>,
+    #[serde(default)]
+    pub gamepad: HashMap<String, SavedScript>,
+}
+
+/// Equivale al tipo legacy `Blueprint3D` de types.ts (shell Electron); la fuente de verdad es este schema.
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
+pub struct SavedBlueprint {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub model: String,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub physics_type: Option<String>,
+    #[serde(default = "default_colision_on")]
+    pub colision: bool,
+    #[serde(default)]
+    pub animations: Option<Vec<SavedAnimation>>,
+    #[serde(default)]
+    pub scripts: Option<Vec<SavedScript>>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Clone)]
+pub struct ActiveSaveView {
+    pub world: SavedWorldConfig,
+    pub entities: Vec<SavedEntity3D>,
+    pub player: Option<SavedEntity3D>,
+    pub config_camera: Option<SavedConfigCamera>,
+    pub sceneId: u32,
+    pub sceneName: String,
+}
+
+#[derive(Clone)]
+pub struct PendingRestore {
+    pub transform: EntityRestoreTransform,
+    pub name: Option<String>,
+    pub physics_enabled: bool,
+    pub physics_type: String,
+    pub colision: bool,
+    pub hardness: u32,
+    pub animations: Option<Vec<SavedAnimation>>,
+    pub scripts: Option<Vec<SavedScript>>,
+    pub control_bindings: Option<ControlBindingsData>,
+    pub blueprint_id: Option<String>,
+    pub entity_category: Option<String>,
+    pub visual_model_path: Option<String>,
+    pub interactable: Option<crate::engine3d::ecs::Interactable>,
+    /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
+    pub saved_entity_id: u32,
+}
+
+pub fn default_colision_on() -> bool {
+    true
+}

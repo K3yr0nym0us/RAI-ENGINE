@@ -6,8 +6,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-manifest="src/main/Cargo.toml"
-target="$root/src/main/target-release"
+manifest="Cargo.toml"
+target="$root/target-release"
 dist="$root/dist"
 releases="$root/Releases"
 version="${1:-}"
@@ -40,8 +40,8 @@ release_build() {
 }
 
 echo "==> cargo build rer_engine_editor (release)"
-release_build build --manifest-path "$manifest" --release -p rer-engine \
-    --bin rer_engine_editor --no-default-features --features editor
+release_build build --manifest-path "$manifest" --release -p rer-editor \
+    --bin rer_engine_editor
 
 echo "==> cargo build rer_engine_launcher (release)"
 release_build build --manifest-path "$manifest" --release -p rer-launcher \
@@ -51,9 +51,9 @@ rm -rf "$dist"
 mkdir -p "$dist/assets"
 cp "$target/release/rer_engine_launcher" "$dist/"
 cp "$target/release/rer_engine_editor" "$dist/"
-cp -R "src/main/Models" "$dist/Models"
-cp "src/main/assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
-cp "src/main/assets/FootBall_BaseColor.jpg" "$dist/assets/"
+cp -R "assets/Models" "$dist/Models"
+cp "assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
+cp "assets/FootBall_BaseColor.jpg" "$dist/assets/"
 
 echo "==> dist listo en $dist (version $version)"
 

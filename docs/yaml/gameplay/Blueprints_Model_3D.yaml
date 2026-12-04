@@ -64,12 +64,12 @@ model_resolution:
       blueprintFromSave: restaura model_id si model ya es model_*
       buildBlueprintPlacementMeta: IPC register_blueprint / quick_build
   save_flow:
-    file: src/main/engine/src/editor/save/manifest.rs
+    file: apps/editor/src/editor/save/manifest.rs
     steps:
       - attach_model_ids desde resources.models[]
       - rewrite_imported_paths: blueprint.model ← model_id (marcadores excluidos)
   load_flow:
-    file: src/main/engine/src/engine3d/engine/load_proyect.rs
+    file: crates/engine-3d/src/engine3d/engine/load_proyect.rs
     steps:
       - build_generic_pending_restore hereda model/model_id de blueprint si blueprint_id
       - entity_model_cache_lookup resuelve model_id → .rerasset → static_model_cache
@@ -120,7 +120,7 @@ quick_build:
       preview_blueprint: buildBlueprintPlacementMeta(...)
       preview_blueprint_id: blueprint.id
   motor:
-    file: src/main/engine/src/engine3d/config_3d/quick_build.rs
+    file: crates/engine-3d/src/engine3d/config_3d/quick_build.rs
     steps:
       - enrich_blueprint_placement_meta (registro + categoría biblioteca)
       - Ghost con mesh del model_id / path
@@ -209,9 +209,9 @@ differences_from_2d:
 
 key_files:
   types: src/shared-types/types.ts (Blueprint3D) # legado del shell; no ampliar desde Rust
-  modal: engine/src/editor/ui/quick_build_modal.rs (ventana nativa)
+  modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa)
   note: El editor egui construye el comando de colocación y guarda los blueprints.
-  motor_registry: src/main/engine/src/engine3d/engine/commands.rs (RegisterBlueprint)
-  motor_placement: src/main/engine/src/engine3d/config_3d/quick_build.rs
-  motor_load: src/main/engine/src/engine3d/engine/load_proyect.rs
-  ipc_meta: src/main/engine/src/engine3d/ipc.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)
+  motor_registry: crates/engine-3d/src/engine3d/engine/commands.rs (RegisterBlueprint)
+  motor_placement: crates/engine-3d/src/engine3d/config_3d/quick_build.rs
+  motor_load: crates/engine-3d/src/engine3d/engine/load_proyect.rs
+  ipc_meta: crates/engine-3d/src/engine3d/ipc.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)

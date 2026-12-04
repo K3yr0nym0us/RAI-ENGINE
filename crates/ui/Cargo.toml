@@ -1,0 +1,20 @@
+[package]
+name = "rer-engine-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+egui.workspace = true
+egui-ash-renderer.workspace = true
+egui-phosphor.workspace = true
+ash.workspace = true
+log.workspace = true
+rer-engine-core = { path = "../core" }
+rer-engine-vulkan = { path = "../vulkan" }

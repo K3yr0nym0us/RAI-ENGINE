@@ -20,7 +20,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
-      CARGO_TARGET_DIR: src/main/target-ci
+      CARGO_TARGET_DIR: target-ci
 
     steps:
       - name: Checkout
@@ -31,9 +31,9 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      # build.rs compila los shaders con glslc (incluido en el Vulkan SDK), que
-      # no viene instalado en windows-latest. La acción exporta VULKAN_SDK y
-      # añade su Bin al PATH, tal como espera find_glslc() en engine/build.rs.
+      # Los build.rs de crates/engine-2d y crates/engine-3d compilan los shaders
+      # con glslc (incluido en el Vulkan SDK), que no viene instalado en
+      # windows-latest. La acción exporta VULKAN_SDK y añade su Bin al PATH.
       # En Ubuntu glslc llega de glslang-tools (paso siguiente), no del SDK.
       - name: Install Vulkan SDK (glslc)
         if: runner.os == 'Windows'
@@ -53,29 +53,28 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src/main -> target-ci
+          workspaces: . -> target-ci
 
       - name: rustfmt
-        run: cargo fmt --manifest-path src/main/Cargo.toml --all -- --check
+        run: cargo fmt --manifest-path Cargo.toml --all -- --check
 
       - name: cargo check
-        run: cargo check --manifest-path src/main/Cargo.toml --workspace --all-targets
+        run: cargo check --manifest-path Cargo.toml --workspace --all-targets
 
       - name: clippy (-D warnings)
-        run: cargo clippy --manifest-path src/main/Cargo.toml --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings
 
       - name: cargo test
         if: runner.os == 'Windows'
-        run: cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
+        run: cargo test --manifest-path Cargo.toml --workspace --all-features
 
       # En Linux los tests que crean ventana necesitan un display virtual.
       - name: cargo test (Linux / Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test --manifest-path src/main/Cargo.toml --workspace --all-features
+        run: xvfb-run -a cargo test --manifest-path Cargo.toml --workspace --all-features
 
-      # Los binarios se compilan con features restrictivas (engine3d, engine2d,
-      # editor). `--all-features` no detecta errores de cfg(feature) en los
-      # binarios aislados, así que se validan las combinaciones reales.
+      # Valida los binarios finales de cada crate (2D, 3D, editor, launcher y
+      # worldgen) además del workspace completo.
       - name: Feature suites (Windows)
         if: runner.os == 'Windows'
         shell: bash
@@ -89,4 +88,4 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: cargo audit
-        run: cargo audit --file src/main/Cargo.lock
+        run: cargo audit --file Cargo.lock

@@ -1,6 +1,6 @@
 # MSAA 3D (multisample anti-aliasing del pase forward)
 #
-# Implementado sobre Ash/Vulkan en `engine/src/engine3d/vulkan/frame/mod.rs`. El MRT forward se dibuja
+# Implementado sobre Ash/Vulkan en `crates/engine-3d/src/engine3d/vulkan/frame/mod.rs`. El MRT forward se dibuja
 # contra copias multisampleadas de los adjuntos *activos* de `GbufferMask` y se resuelve contra los
 # G-buffers 1× que consumen TAA, SSR, denoise, composite y present. `colorAttachmentCount` sigue en 5;
 # las ranuras apagadas usan `VkRenderingAttachmentInfo` por defecto (view nulo, layout UNDEFINED).

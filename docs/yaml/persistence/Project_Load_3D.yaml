@@ -20,7 +20,7 @@ principle: |
   los modelos requeridos por entidades de la escena activa y el jugador play character.
 
 entry_point:
-  file: src/main/engine/src/engine3d/engine/load_proyect.rs
+  file: crates/engine-3d/src/engine3d/engine/load_proyect.rs
   function: apply_loaded_proyect_3d
 
 startup:
@@ -110,8 +110,8 @@ spawn_character:
   ui: modal y acordeón Entidades reconocen personaje (no Object_*)
 
 key_files:
-  - src/main/engine/src/engine3d/engine/load_proyect.rs
-  - src/main/engine/src/engine3d/config_3d/static_model_cache.rs
-  - src/main/engine/src/engine3d/config_3d/gltf_texture_load.rs
-  - src/main/engine/src/editor/save_open.rs
-  - src/main/engine/src/editor/app/events.rs
+  - crates/engine-3d/src/engine3d/engine/load_proyect.rs
+  - crates/engine-3d/src/engine3d/config_3d/static_model_cache.rs
+  - crates/engine-3d/src/engine3d/config_3d/gltf_texture_load.rs
+  - apps/editor/src/editor/save_open.rs
+  - apps/editor/src/editor/app/events.rs

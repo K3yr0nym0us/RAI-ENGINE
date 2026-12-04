@@ -47,14 +47,14 @@ editor:
     child_cannot_be_self: el mismo host
 
 engine:
-  module: engine/src/engine3d/config_3d/entity_sockets.rs
+  module: crates/engine-3d/src/engine3d/config_3d/entity_sockets.rs
   state:
     entity_sockets: HashMap<EntityId, Vec<EntitySocket>>  # definición en el host
     entity_attachments: "AttachmentAnchor::Socket { host_entity_id, socket_name }"
   sync: |
     sync_socket_attached_children() cada frame: posición mundial del socket desde
     bone_world_transform + offset local; el hijo hereda escala y offset guardados al vincular.
-  bone_pick: engine/src/engine3d/config_3d/socket_bone_pick.rs
+  bone_pick: crates/engine-3d/src/engine3d/config_3d/socket_bone_pick.rs
   gizmos: sockets visibles en editor al seleccionar host (módulo de gizmos asociado)
 
 ipc_commands:
@@ -113,8 +113,8 @@ frontend:
     editor/socket_config.rs (SocketConfigState en EditorApp), alimentado por eventos del motor
     entity_sockets_list / entity_sockets_changed / entity_bones_list / socket_bone_picked
   ui:
-    - engine/src/editor/ui/socket_config_modal.rs          # ventana nativa (pestañas + formulario + aviso de flujo)
-    - engine/src/editor/modal_window.rs                    # ciclo de vida de la ventana winit
+    - apps/editor/src/editor/ui/socket_config_modal.rs          # ventana nativa (pestañas + formulario + aviso de flujo)
+    - apps/editor/src/editor/modal_window.rs                    # ciclo de vida de la ventana winit
   commands: >-
     list_entity_sockets, list_entity_bones, upsert/remove_entity_socket,
     set_socket_bone_pick_mode, attach_to_socket, detach_from_socket

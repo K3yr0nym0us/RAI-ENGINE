@@ -3,19 +3,18 @@ dev/
 .codegraph/
 
 # Rust (separación obligatoria de perfiles: debug / release / CI)
-src/main/target-debug/
-src/main/target-release/
-src/main/target-ci/
-src/main/_sz.exe
-src/main/_sz.pdb
-src/main/_size_check.pdb
-src/main/*.pdb
-src/main/*.exe
+target-debug/
+target-release/
+target-ci/
+_sz.exe
+_sz.pdb
+_size_check.pdb
+*.pdb
+*.exe
 
 # Velopack / empaquetado
 dist/
 Releases/
-src/main/dist/
 *.nupkg
 *.delta.nupkg
 
