@@ -49,8 +49,13 @@ impl State {
 
     fn rebuild_player_ui_overlay_inner(&mut self, reset_atlas: bool) {
         let Some(key) = self.player_ui_screen_key() else {
-            self.player_ui_text_overlay_buffer =
-                crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+            // Se reutiliza el buffer en vez de reasignarlo: al salir de play el frame
+            // anterior puede seguir leyéndolo y su `Drop` destruiría un VkBuffer en uso.
+            crate::engine3d::gizmo::write_triangles(
+                &self.vulkan,
+                &mut self.player_ui_text_overlay_buffer,
+                &[],
+            );
             self.player_ui_glyph_instances.clear();
             return;
         };
@@ -136,8 +141,11 @@ impl State {
                 _ => {}
             }
         }
-        self.player_ui_text_overlay_buffer =
-            crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &verts);
+        crate::engine3d::gizmo::write_triangles(
+            &self.vulkan,
+            &mut self.player_ui_text_overlay_buffer,
+            &verts,
+        );
 
         // Siempre reiniciar el atlas: el texto rasterizado se vuelve a empaquetar en cada
         // rebuild y, en preview en vivo, conservar el atlas lo llena rápidamente.

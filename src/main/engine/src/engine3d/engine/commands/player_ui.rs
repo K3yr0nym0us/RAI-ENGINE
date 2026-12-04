@@ -153,8 +153,13 @@ impl State {
                     self.play_camera_eye_position = self.play_character_head_world();
                     self.capture_play_camera_follow_offset();
                     self.active_tool = ActiveTool::None;
-                    self.tool_overlay_buffer =
-                        crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+                    // Reutilizar en vez de reasignar: el frame de editor anterior puede
+                    // seguir leyendo el buffer al entrar en play.
+                    crate::engine3d::gizmo::write_triangles(
+                        &self.vulkan,
+                        &mut self.tool_overlay_buffer,
+                        &[],
+                    );
                     if self.pivot_edit_mode.is_some() {
                         self.pivot_edit_mode = None;
                     }
