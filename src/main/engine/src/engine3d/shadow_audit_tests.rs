@@ -300,7 +300,7 @@ fn grounded_light_camera_snapping_was_not_broken() {
 
 #[test]
 fn docs_no_longer_claim_that_csm_was_withdrawn() {
-    let path = "../../../../docs/yaml/rendering/Shadows_3D.yaml";
+    let path = "../../../docs/yaml/rendering/Shadows_3D.yaml";
     let raw = read(path);
     let flat_raw = flat(&raw);
     assert!(
