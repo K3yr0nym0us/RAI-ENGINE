@@ -11,7 +11,7 @@
 # copiar el SHA-256 al campo `artifact.sha256` del catálogo.
 
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "2.0.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,6 +44,18 @@ Copy-Item $dllPath (Join-Path $stage "rer_worldgen.dll")
 $terrainDst = Join-Path $stage "terrain"
 New-Item -ItemType Directory -Force -Path $terrainDst | Out-Null
 Copy-Item (Join-Path $terrainSrc "*.jpg") $terrainDst
+
+$manifest = [ordered]@{
+    id           = "world-gen"
+    name         = "World Generator"
+    version      = $Version
+    api_version  = 1
+    capabilities = @("worldgen")
+    library      = "rer_worldgen.dll"
+    description  = "Procedural 3D world generation plugin for RER-ENGINE."
+} | ConvertTo-Json -Depth 4
+Set-Content -Path (Join-Path $stage "plugin.json") -Value $manifest -Encoding utf8
+
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath
 Remove-Item $stage -Recurse -Force
 
@@ -59,7 +71,7 @@ Write-Host ""
 Write-Host "Pasos siguientes:"
 Write-Host "  1. Crea el release en GitHub con tag 'worldgen-v$Version'."
 Write-Host "  2. Sube $zipName como asset."
-Write-Host "  3. Actualiza en crates/plugin-api/src/lib.rs:"
-Write-Host "     downloadUrl -> URL del asset"
-Write-Host "     sizeBytes   -> $size"
-Write-Host "     sha256      -> `"$sha`""
+Write-Host "  3. Actualiza en crates/plugin-host/src/releases.rs:"
+Write-Host "     WORLDGEN_URL    -> URL del asset"
+Write-Host "     WORLDGEN_SIZE   -> $size"
+Write-Host "     WORLDGEN_SHA256 -> `"$sha`""

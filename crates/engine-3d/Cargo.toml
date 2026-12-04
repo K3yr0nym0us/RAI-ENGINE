@@ -27,7 +27,6 @@ ufbx.workspace = true
 image.workspace = true
 rayon.workspace = true
 rapier3d.workspace = true
-libloading = "0.8"
 rodio.workspace = true
 getrandom.workspace = true
 gilrs.workspace = true
@@ -35,6 +34,8 @@ ash.workspace = true
 gpu-allocator.workspace = true
 rer-engine-core = { path = "../core" }
 rer-engine-vulkan = { path = "../vulkan" }
+rer-plugin-api = { path = "../plugin-api" }
+rer-plugin-host = { path = "../plugin-host" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows.workspace = true

@@ -3078,7 +3078,6 @@ dependencies = [
  "fontdb",
  "getrandom 0.4.3",
  "glam 0.33.1",
- "hex",
  "image",
  "log",
  "rer-engine-2d",
@@ -3087,10 +3086,10 @@ dependencies = [
  "rer-engine-ui",
  "rer-engine-vulkan",
  "rer-plugin-api",
+ "rer-plugin-host",
  "rfd",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "ureq 2.12.1",
  "winit",
  "zip 9.0.5",
@@ -3130,13 +3129,14 @@ dependencies = [
  "gltf",
  "gpu-allocator",
  "image",
- "libloading",
  "log",
  "pollster 0.4.0",
  "rapier3d",
  "rayon",
  "rer-engine-core",
  "rer-engine-vulkan",
+ "rer-plugin-api",
+ "rer-plugin-host",
  "rodio",
  "serde",
  "serde_json",
@@ -3216,10 +3216,25 @@ name = "rer-plugin-api"
 version = "0.1.0"
 
 [[package]]
-name = "rer-worldgen"
+name = "rer-plugin-host"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "libloading",
+ "rer-plugin-api",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq 2.12.1",
+ "zip 9.0.5",
+]
+
+[[package]]
+name = "rer-worldgen"
+version = "2.0.0"
+dependencies = [
  "glam 0.33.1",
+ "rer-plugin-api",
  "serde",
  "serde_json",
 ]

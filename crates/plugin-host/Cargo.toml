@@ -1,0 +1,21 @@
+[package]
+name = "rer-plugin-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+rer-plugin-api = { path = "../plugin-api" }
+libloading = "0.8"
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+hex.workspace = true

@@ -2,7 +2,7 @@
 
 ## 1. Architecture
 - **Main process (`rer_engine_launcher`):** `apps/launcher/` builds the native app with winit + egui + Vulkan/Ash. It shows the project selector, launches `rer_engine_editor` as a child and hides until the editor exits. It also hosts Velopack (`VelopackApp::run` first line of `main`, background update checks). **Not the editor.**
-- **Rust workspace (`./`):** `crates/core` (`rer-engine-core`), `crates/vulkan` (`rer-engine-vulkan`), `crates/ui` (`rer-engine-ui`), `crates/plugin-api` (`rer-plugin-api`), `crates/engine-2d`, `crates/engine-3d`, `apps/editor`, `apps/launcher` and `plugins/worldgen`. Shared assets in `assets/` and GLSL in `shaders/`.
+- **Rust workspace (`./`):** `crates/core` (`rer-engine-core`), `crates/vulkan` (`rer-engine-vulkan`), `crates/ui` (`rer-engine-ui`), `crates/plugin-api` (`rer-plugin-api`), `crates/plugin-host` (`rer-plugin-host`), `crates/engine-2d`, `crates/engine-3d`, `apps/editor`, `apps/launcher` and `plugins/worldgen`. Shared assets in `assets/` and GLSL in `shaders/`.
 - **Independent engines:** `rer_engine_2d` and `rer_engine_3d` share no game runtime; only `rer-engine-core`.
 - **Engine-first:** transforms, cameras, physics, entities, scenes, HUD, scripting, render resolved in Rust.
 - **Rust desktop:** launcher, editor and engines are native Rust; Node/Yarn only run local `yarn dev` / `yarn start`. Distribution and auto-updates use Velopack + GitHub Releases.
@@ -32,6 +32,8 @@
 - `crates/core/AGENTS.md` — `rer-engine-core` / shared text, i18n and IPC.
 - `crates/vulkan/AGENTS.md` — Ash context, `SharedGpu`, swapchain and GPU memory.
 - `crates/ui/AGENTS.md` — egui theme, widgets and texture upload.
+- `crates/plugin-api/AGENTS.md` — stable plugin ABI and worldgen capability.
+- `crates/plugin-host/AGENTS.md` — plugin state, install and dynamic loading.
 - `crates/engine-2d/src/engine2d/AGENTS.md` — 2D contract.
 - `crates/engine-3d/src/engine3d/AGENTS.md` — 3D contract.
 - `apps/editor/src/editor/AGENTS.md` — egui editor and UI component catalog.

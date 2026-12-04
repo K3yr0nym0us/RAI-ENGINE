@@ -11,8 +11,8 @@
 //!    copia los buffers y llama a `wg_free_buffer`. Nunca `free` de C ni `delete`.
 //! 3. Los handles opacos (`WgWorld`) solo son válidos entre `create` y `free`.
 //! 4. Errores: códigos de retorno de [`abi::Status`] + `wg_last_error` (UTF-8).
-//! 5. El engine debe comprobar `wg_abi_version()` antes de cualquier otro uso;
-//!    un mismatch invalida todo el contrato.
+//! 5. El engine comprueba la ABI antes de usar cualquier símbolo. La única
+//!    export pública es `rer_plugin_entry_v1`, que publica `WorldgenApiV1`.
 
 pub mod abi;
 pub mod buffers;

@@ -33,12 +33,11 @@ fontdb.workspace = true
 zip.workspace = true
 getrandom.workspace = true
 ureq.workspace = true
-sha2.workspace = true
 base64.workspace = true
-hex.workspace = true
 rer-engine-core = { path = "../../crates/core" }
 rer-engine-vulkan = { path = "../../crates/vulkan" }
 rer-engine-ui = { path = "../../crates/ui" }
 rer-plugin-api = { path = "../../crates/plugin-api" }
+rer-plugin-host = { path = "../../crates/plugin-host" }
 rer-engine-2d = { path = "../../crates/engine-2d" }
 rer-engine-3d = { path = "../../crates/engine-3d" }

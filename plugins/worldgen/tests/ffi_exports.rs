@@ -2,6 +2,9 @@
 //! Rust para validar el contrato lógico (parse, códigos de estado, buffers y
 //! ciclo de vida). La carga dinámica real de la DLL se valida en F6 con el engine.
 
+use rer_plugin_api::{
+    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_WORLDGEN, PluginDescriptorV1, PluginStatus,
+};
 use rer_worldgen::plugin_ffi::abi::{Status, WgMeshBuffers};
 use rer_worldgen::plugin_ffi::exports::*;
 
@@ -23,8 +26,13 @@ fn lock_global_error() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[test]
-fn abi_version_is_stable() {
-    assert_eq!(wg_abi_version(), 2);
+fn generic_entrypoint_describes_worldgen() {
+    let mut descriptor = PluginDescriptorV1::empty();
+    let status = unsafe { rer_plugin_entry_v1(&mut descriptor) };
+    assert_eq!(status, PluginStatus::Ok as i32);
+    assert_eq!(descriptor.api_version, PLUGIN_API_VERSION);
+    assert_ne!(descriptor.capabilities & PLUGIN_CAPABILITY_WORLDGEN, 0);
+    assert!(!descriptor.worldgen.is_null());
 }
 
 #[test]

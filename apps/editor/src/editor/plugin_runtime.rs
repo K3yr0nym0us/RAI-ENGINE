@@ -18,16 +18,12 @@ use std::{
 
 use base64::Engine as _;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use super::user_event::UserEvent;
 
-const WORLDGEN_ID: &str = "world-gen";
+use rer_plugin_host::WORLDGEN_ID;
+
 const ASSISTANT_ID: &str = "local-ai-assistant";
-#[cfg(windows)]
-const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RER-ENGINE/releases/download/worldgen-v1.0.0/rer-worldgen-1.0.0-win-x64.zip";
-#[cfg(windows)]
-const WORLDGEN_SHA256: &str = "9a9819609643995d5433db9e124f7556ba9bdf604648c26a7d7db20a26516249";
 #[cfg(windows)]
 const OPENCODE_URL: &str =
     "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip";
@@ -36,12 +32,6 @@ const OPENCODE_SIZE: u64 = 124_800_929;
 
 // Los artefactos Linux aún no tienen hashes publicados. No se descargan hasta
 // configurar un SHA-256 verificado; nunca se recurre al ZIP de Windows.
-#[cfg(not(windows))]
-const WORLDGEN_URL_LINUX: &str = "https://github.com/K3yr0nym0us/RER-ENGINE/releases/download/worldgen-v1.0.0/rer-worldgen-1.0.0-linux-x64.zip";
-#[cfg(not(windows))]
-const WORLDGEN_SHA256_LINUX: Option<&str> = None;
-#[cfg(not(windows))]
-const WORLDGEN_SIZE_LINUX: u64 = 0;
 #[cfg(not(windows))]
 const OPENCODE_URL_LINUX: &str =
     "https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64.zip";
@@ -54,10 +44,6 @@ const OPENCODE_SIZE_LINUX: u64 = 0;
 const OPENCODE_EXE_NAME: &str = "opencode.exe";
 #[cfg(not(windows))]
 const OPENCODE_EXE_NAME: &str = "opencode";
-#[cfg(windows)]
-const WORLDGEN_LIBRARY_NAME: &str = "rer_worldgen.dll";
-#[cfg(not(windows))]
-const WORLDGEN_LIBRARY_NAME: &str = "librer_worldgen.so";
 
 #[derive(Default)]
 struct RuntimeState {
@@ -93,10 +79,6 @@ pub fn plugin_dir(id: &str) -> PathBuf {
     plugins_dir().join(id)
 }
 
-fn state_path() -> PathBuf {
-    plugins_dir().join("state.json")
-}
-
 fn assistant_bin_dir() -> PathBuf {
     plugin_dir(ASSISTANT_ID).join("bin")
 }
@@ -128,75 +110,51 @@ fn docs_ai_source() -> Option<PathBuf> {
 // Estado en disco
 // ---------------------------------------------------------------------------
 
+fn host() -> rer_plugin_host::PluginHost {
+    rer_plugin_host::PluginHost::new(user_data_dir())
+}
+
 pub fn read_state() -> Value {
-    fs::read_to_string(state_path())
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_else(|| json!({ "installed": {}, "enabled": [] }))
+    host().read_state()
 }
 
 pub fn write_state(state: &Value) -> Result<(), String> {
-    let path = state_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    fs::write(
-        &path,
-        serde_json::to_string_pretty(state).map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())
+    host().write_state(state)
 }
 
 pub fn worldgen_library_path() -> Option<String> {
-    let state = read_state();
-    let record = state.get("installed")?.get(WORLDGEN_ID)?;
-    let path = record.get("libraryPath")?.as_str()?;
-    Path::new(path).is_file().then(|| path.to_string())
+    host()
+        .library_path(WORLDGEN_ID)
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 /// Indica si el catálogo puede ofrecer instalación on-demand en esta plataforma.
 /// Linux no descarga nada hasta publicar un SHA-256 verificable; una instalación
 /// local creada por `install-worldgen-dev.mjs` sigue siendo utilizable.
 #[cfg(windows)]
-pub fn plugin_install_available(_plugin_id: &str) -> bool {
-    true
+pub fn plugin_install_available(plugin_id: &str) -> bool {
+    match plugin_id {
+        WORLDGEN_ID => rer_plugin_host::worldgen_release().is_available(),
+        ASSISTANT_ID => true,
+        _ => false,
+    }
 }
 
 #[cfg(not(windows))]
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
-        WORLDGEN_ID => WORLDGEN_SHA256_LINUX.is_some(),
+        WORLDGEN_ID => rer_plugin_host::worldgen_release().is_available(),
         ASSISTANT_ID => OPENCODE_SHA256_LINUX.is_some(),
         _ => false,
     }
 }
 
 pub fn preferences(plugin_id: &str) -> Value {
-    read_state()
-        .get("preferences")
-        .and_then(|preferences| preferences.get(plugin_id))
-        .cloned()
-        .unwrap_or_else(|| json!({}))
+    host().preferences(plugin_id)
 }
 
 pub fn update_preferences(plugin_id: &str, patch: Value) {
-    let mut state = read_state();
-    let preferences = state
-        .as_object_mut()
-        .expect("estado es objeto")
-        .entry("preferences")
-        .or_insert_with(|| json!({}));
-    let current = preferences
-        .as_object_mut()
-        .expect("preferences es objeto")
-        .entry(plugin_id)
-        .or_insert_with(|| json!({}));
-    if let Some(map) = current.as_object_mut() {
-        for (key, value) in patch.as_object().expect("patch es objeto") {
-            map.insert(key.clone(), value.clone());
-        }
-    }
-    let _ = write_state(&state);
+    host().update_preferences(plugin_id, patch);
 }
 
 // ---------------------------------------------------------------------------
@@ -242,24 +200,25 @@ pub fn apply_progress(app: &mut super::app::EditorApp, payload: &Value) {
 // Descarga e instalación
 // ---------------------------------------------------------------------------
 
-fn sha256_file(path: &Path) -> Result<String, String> {
-    let bytes = fs::read(path).map_err(|error| error.to_string())?;
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    Ok(hex::encode(hasher.finalize()))
+fn install_worldgen(
+    cancel: Arc<AtomicBool>,
+    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
+) -> Result<(), String> {
+    let release = rer_plugin_host::worldgen_release();
+    rer_plugin_host::install_release(&host(), &release, &cancel, |update| {
+        progress(
+            &proxy,
+            update.plugin_id,
+            update.phase,
+            update.percent,
+            update.received,
+            update.total,
+        );
+    })
+    .map(|_| ())
 }
 
-fn verify_sha256(path: &Path, expected: &str) -> Result<(), String> {
-    let actual = sha256_file(path)?;
-    if actual != expected {
-        let _ = fs::remove_file(path);
-        return Err(format!(
-            "SHA-256 mismatch: expected {expected}, got {actual}"
-        ));
-    }
-    Ok(())
-}
-
+#[allow(clippy::too_many_arguments)]
 fn download(
     url: &str,
     destination: &Path,
@@ -298,7 +257,6 @@ fn download(
             .map_err(|error| error.to_string())?;
         received += read as u64;
         if last_report.elapsed() >= Duration::from_millis(120) {
-            last_report = Instant::now();
             let percent = (received * 100).checked_div(total).unwrap_or(0).min(99) as u32;
             progress(
                 proxy,
@@ -308,6 +266,7 @@ fn download(
                 received,
                 total.max(expected),
             );
+            last_report = Instant::now();
         }
     }
     progress(
@@ -319,127 +278,6 @@ fn download(
         total.max(expected),
     );
     Ok(())
-}
-
-fn install_worldgen(
-    cancel: Arc<AtomicBool>,
-    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    #[cfg(windows)]
-    let (url, expected_sha256, expected_size) = (WORLDGEN_URL, WORLDGEN_SHA256, 201_366);
-    #[cfg(not(windows))]
-    let (url, expected_sha256, expected_size) = match WORLDGEN_SHA256_LINUX {
-        Some(hash) => (WORLDGEN_URL_LINUX, hash, WORLDGEN_SIZE_LINUX),
-        None => {
-            return Err(format!(
-                "No trusted SHA-256 is configured for {WORLDGEN_URL_LINUX}; refusing to download the Linux artifact"
-            ));
-        }
-    };
-
-    let dir = plugin_dir(WORLDGEN_ID);
-    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let zip_path = dir.join("world-gen-1.0.0.zip");
-    download(
-        url,
-        &zip_path,
-        WORLDGEN_ID,
-        "artifact",
-        expected_size,
-        &cancel,
-        &proxy,
-    )?;
-    if cancel.load(Ordering::Relaxed) {
-        return Err("__CANCELLED__".to_string());
-    }
-    verify_sha256(&zip_path, expected_sha256)?;
-    progress(
-        &proxy,
-        WORLDGEN_ID,
-        "extracting",
-        100,
-        expected_size,
-        expected_size,
-    );
-    let archive = fs::File::open(&zip_path).map_err(|error| error.to_string())?;
-    let mut zip = zip::ZipArchive::new(archive).map_err(|error| error.to_string())?;
-    let mut library_entry = zip
-        .by_name(WORLDGEN_LIBRARY_NAME)
-        .map_err(|_| format!("{WORLDGEN_LIBRARY_NAME} not found inside the artifact archive"))?;
-    let library = dir.join(WORLDGEN_LIBRARY_NAME);
-    let mut output = fs::File::create(&library).map_err(|error| error.to_string())?;
-    std::io::copy(&mut library_entry, &mut output).map_err(|error| error.to_string())?;
-    drop(library_entry);
-
-    // Fotos de terreno (opcionales).
-    let mut photos: Vec<(String, Vec<u8>)> = Vec::new();
-    for index in 0..zip.len() {
-        let mut entry = match zip.by_index(index) {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
-        if entry.is_dir() {
-            continue;
-        }
-        let name = match entry.name() {
-            Ok(name) => name.to_string(),
-            Err(_) => continue,
-        };
-        if let Some(relative) = terrain_zip_rel_path(&name) {
-            let mut data = Vec::new();
-            if entry.read_to_end(&mut data).is_ok() {
-                photos.push((relative, data));
-            }
-        }
-    }
-    if !photos.is_empty() {
-        let terrain = dir.join("terrain");
-        fs::create_dir_all(&terrain).map_err(|error| error.to_string())?;
-        for (relative, data) in photos {
-            fs::write(dir.join(relative), data).map_err(|error| error.to_string())?;
-        }
-    }
-    drop(zip);
-    let _ = fs::remove_file(&zip_path);
-
-    let mut state = read_state();
-    let installed = state
-        .as_object_mut()
-        .expect("estado es objeto")
-        .entry("installed")
-        .or_insert_with(|| json!({}));
-    installed
-        .as_object_mut()
-        .expect("installed es objeto")
-        .insert(
-            WORLDGEN_ID.to_string(),
-            json!({
-                "version": "1.0.0",
-                "libraryPath": library.to_string_lossy(),
-                "installedAt": now_iso(),
-            }),
-        );
-    let enabled = state
-        .as_object_mut()
-        .expect("estado es objeto")
-        .entry("enabled")
-        .or_insert_with(|| json!([]));
-    if let Some(list) = enabled.as_array_mut()
-        && !list.iter().any(|id| id.as_str() == Some(WORLDGEN_ID))
-    {
-        list.push(json!(WORLDGEN_ID));
-    }
-    write_state(&state)
-}
-
-fn terrain_zip_rel_path(name: &str) -> Option<String> {
-    let normalized = name.replace('\\', "/");
-    let file = normalized.rsplit('/').next()?;
-    if file.to_ascii_lowercase().ends_with(".jpg") || file.to_ascii_lowercase().ends_with(".jpeg") {
-        Some(format!("terrain/{file}"))
-    } else {
-        None
-    }
 }
 
 fn install_assistant(
@@ -481,7 +319,7 @@ fn install_assistant(
             return Err("__CANCELLED__".to_string());
         }
         #[cfg(not(windows))]
-        verify_sha256(&zip_path, expected_sha256)?;
+        rer_plugin_host::install::verify_sha256(&zip_path, expected_sha256)?;
         progress(
             &proxy,
             ASSISTANT_ID,
@@ -618,25 +456,7 @@ pub fn install_async(app: &mut super::app::EditorApp, plugin_id: &str, uninstall
 }
 
 fn uninstall_plugin(id: &str) -> Result<(), String> {
-    let dir = plugin_dir(id);
-    if dir.exists() {
-        fs::remove_dir_all(&dir).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::PermissionDenied {
-                "The plugin DLL is still loaded by the engine. Disable it and try again."
-                    .to_string()
-            } else {
-                error.to_string()
-            }
-        })?;
-    }
-    let mut state = read_state();
-    if let Some(installed) = state.get_mut("installed").and_then(Value::as_object_mut) {
-        installed.remove(id);
-    }
-    if let Some(enabled) = state.get_mut("enabled").and_then(Value::as_array_mut) {
-        enabled.retain(|item| item.as_str() != Some(id));
-    }
-    write_state(&state)
+    host().uninstall(id)
 }
 
 pub fn cancel_install() {

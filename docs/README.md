@@ -144,5 +144,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 - [`engine-2d/ARCHITECTURE.md`](../crates/engine-2d/src/engine2d/ARCHITECTURE.md)
 - [`engine-3d/ARCHITECTURE.md`](../crates/engine-3d/ARCHITECTURE.md)
+- [`plugin-api`](../crates/plugin-api/src/lib.rs) — ABI C y capacidad `worldgen`
+- [`plugin-host`](../crates/plugin-host/src/lib.rs) — estado, instalación y carga de plugins
 - [`editor/AGENTS.md`](../apps/editor/src/editor/AGENTS.md)
 - [`worldgen/README.md`](../plugins/worldgen/README.md) — plugin World Generator (`rer_worldgen.dll` en Windows / `librer_worldgen.so` en Linux; biomas, engine). La publicación del artefacto Linux con su hash está pendiente.

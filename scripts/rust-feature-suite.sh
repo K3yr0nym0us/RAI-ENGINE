@@ -24,6 +24,8 @@ run() {
 run cargo fmt --manifest-path "$manifest" --all -- --check
 
 run cargo clippy --manifest-path "$manifest" --workspace --all-targets --all-features -- -D warnings
+# Build the worldgen cdylib first so the engine conformance test can load it.
+run cargo build --manifest-path "$manifest" -p rer-worldgen
 run cargo test --manifest-path "$manifest" --workspace --all-features
 run cargo build --manifest-path "$manifest" -p rer-engine-3d --bin rer_engine_3d
 run cargo build --manifest-path "$manifest" -p rer-engine-2d --bin rer_engine_2d

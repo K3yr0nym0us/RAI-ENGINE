@@ -123,21 +123,34 @@ catálogo para una biblioteca local.
 Generar el mundo es **CPU** (densidad, mesh, splat) en el hilo `rer-worldgen`.
 El tick del engine solo sube GPU. Eso es normal.
 
-## Fachada FFI (`plugin_ffi`, ABI v2)
+## Sistema de plugins (`plugin_ffi`, ABI v2)
 
 La biblioteca `rer_worldgen.dll` (Windows) o `librer_worldgen.so` Linux
 (`cdylib`) se instala desde Plugins (GitHub Releases) o desde el build local.
-El engine **no depende del crate**: `libloading` + espejo en
-`crates/engine-3d/src/engine3d/config_3d/worldgen/abi.rs`.
+El contrato vive en `crates/plugin-api`; el host (`crates/plugin-host`) valida
+el descriptor, descarga, verifica el SHA-256 y carga la biblioteca.
 
-Exports: `wg_abi_version`, `wg_world_create`, `wg_world_free`,
-`wg_chunk_status`, `wg_mesh_chunk(lod)`, `wg_chunk_textures`,
-`wg_scatter`, y los `wg_free_*`.
+El plugin exporta únicamente `rer_plugin_entry_v1`, que publica `WorldgenApiV1`
+con la capacidad `worldgen`. Las funciones `wg_*` son implementación interna
+referenciada por esa tabla, no exports ABI independientes.
+
+El ZIP instalable puede incluir un `plugin.json` en la raíz:
+
+```json
+{
+  "id": "world-gen",
+  "name": "World Generator",
+  "version": "2.0.0",
+  "api_version": 1,
+  "capabilities": ["worldgen"],
+  "library": "rer_worldgen.dll"
+}
+```
 
 1. Cada export captura panics (`catch_unwind`).
 2. Allocator único: la biblioteca allocó → `wg_free_*`.
 3. Errores: `Status` + `wg_last_error`.
-4. Cambio de firma → incrementar `ABI_VERSION`.
+4. Cambio de firma → incrementar `ABI_VERSION` en `crates/plugin-api`.
 
 `wg_chunk_status` cachea el pruning Y por columna XZ (no recalcular 3×3
 alturas por cada capa Y).

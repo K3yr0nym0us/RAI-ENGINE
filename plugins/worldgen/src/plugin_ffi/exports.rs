@@ -6,17 +6,22 @@
 //! `unsafe` se limitan a la desreferenciación validada de punteros del contrato.
 
 use std::collections::HashMap;
+use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 
-use super::abi::{ABI_VERSION, Status, WgMeshBuffers};
+use rer_plugin_api::worldgen::WorldgenApiV1;
+use rer_plugin_api::{
+    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_WORLDGEN, PluginDescriptorV1, PluginStatus, PluginStr,
+};
+
+use super::abi::{ABI_VERSION, Status, WgChunkTextures, WgMeshBuffers, WgScatterPlacements};
 use super::buffers;
 use crate::biomes::BiomeMap;
 use crate::chunks::{CHUNK_SIZE, ChunkKey, active_y_chunks, sample_chunk_grid_lod};
 use crate::config::WorldGenConfig;
 use crate::field::DensityField;
 use crate::mesher::mesh_chunk;
-use crate::plugin_ffi::abi::WgChunkTextures;
 use crate::scatter::{ScatterRules, blueprint_hash, scatter};
 use crate::splat::{SplatContext, chunk_splat};
 
@@ -39,14 +44,6 @@ impl WgWorld {
     }
 }
 
-/// Versión de la ABI del plugin.
-///
-/// El engine DEBE llamarla primero y rechazar la DLL si no coincide.
-#[unsafe(no_mangle)]
-pub extern "C" fn wg_abi_version() -> u32 {
-    ABI_VERSION
-}
-
 const MAX_CONFIG_BYTES: usize = 4 * 1024 * 1024;
 
 /// Crea un mundo a partir de un JSON de configuración (`WorldGenConfig`, camelCase).
@@ -58,11 +55,7 @@ const MAX_CONFIG_BYTES: usize = 4 * 1024 * 1024;
 ///
 /// `config_json` debe apuntar a un buffer de solo lectura de exactamente
 /// `config_len` bytes, válido durante la llamada.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wg_world_create(
-    config_json: *const u8,
-    config_len: usize,
-) -> *mut WgWorld {
+pub unsafe extern "C" fn wg_world_create(config_json: *const u8, config_len: usize) -> *mut c_void {
     let result = catch_unwind(AssertUnwindSafe(|| {
         if config_json.is_null() || config_len == 0 || config_len > MAX_CONFIG_BYTES {
             return Err("config vacia o demasiado grande".to_string());
@@ -83,7 +76,7 @@ pub unsafe extern "C" fn wg_world_create(
             last_error: Mutex::new(String::new()),
             column_cache: Mutex::new(HashMap::new()),
         };
-        Ok(Box::into_raw(Box::new(world)))
+        Ok(Box::into_raw(Box::new(world)).cast::<c_void>())
     }));
 
     match result {
@@ -107,11 +100,10 @@ pub unsafe extern "C" fn wg_world_create(
 /// # Safety
 ///
 /// `world` debe provenir de `wg_world_create` y no usarse después.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wg_world_free(world: *mut WgWorld) {
+pub unsafe extern "C" fn wg_world_free(world: *mut c_void) {
     if !world.is_null() {
         // # Seguridad: handle opaco de esta DLL, no usado después del free.
-        drop(unsafe { Box::from_raw(world) });
+        drop(unsafe { Box::from_raw(world.cast::<WgWorld>()) });
     }
 }
 
@@ -123,10 +115,9 @@ pub unsafe extern "C" fn wg_world_free(world: *mut WgWorld) {
 /// # Safety
 ///
 /// `world` debe ser un handle válido de `wg_world_create` (o nulo).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wg_chunk_status(world: *const WgWorld, cx: i32, cy: i32, cz: i32) -> i32 {
+pub unsafe extern "C" fn wg_chunk_status(world: *const c_void, cx: i32, cy: i32, cz: i32) -> i32 {
     // # Seguridad: handle opaco de esta DLL.
-    let world = unsafe { world.as_ref() };
+    let world = unsafe { world.cast::<WgWorld>().as_ref() };
     let Some(world) = world else {
         return -1;
     };
@@ -151,9 +142,8 @@ pub unsafe extern "C" fn wg_chunk_status(world: *const WgWorld, cx: i32, cy: i32
 ///
 /// `world` debe ser un handle válido de `wg_world_create`; `out` debe apuntar a
 /// un `WgMeshBuffers` escribible (o ser nulo para invalidar la llamada).
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wg_mesh_chunk(
-    world: *mut WgWorld,
+    world: *mut c_void,
     cx: i32,
     cy: i32,
     cz: i32,
@@ -162,7 +152,7 @@ pub unsafe extern "C" fn wg_mesh_chunk(
 ) -> i32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         // # Seguridad: handle opaco de esta DLL; `out` es un struct del contrato.
-        let world = unsafe { world.as_mut() }.ok_or(Status::NullArgument)?;
+        let world = unsafe { world.cast::<WgWorld>().as_mut() }.ok_or(Status::NullArgument)?;
         let out = unsafe { out.as_mut() }.ok_or(Status::NullArgument)?;
         *out = WgMeshBuffers::empty();
 
@@ -185,13 +175,13 @@ pub unsafe extern "C" fn wg_mesh_chunk(
         Ok(Err(status)) => {
             // # Seguridad: `world` ya se validó dentro del closure; aquí solo
             // reconsultamos el handle para registrar el error.
-            if let Some(world) = unsafe { world.as_ref() } {
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
                 world.set_error(format!("{status:?}"));
             }
             status as i32
         }
         Err(panic) => {
-            if let Some(world) = unsafe { world.as_ref() } {
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
                 world.set_error(format!("panic en wg_mesh_chunk: {}", panic_message(&panic)));
             }
             Status::InternalPanic as i32
@@ -207,12 +197,7 @@ pub unsafe extern "C" fn wg_mesh_chunk(
 ///
 /// `buffer` debe apuntar a memoria escribible de al menos `cap` bytes, o ser nulo
 /// con `cap == 0` para consultar el largo necesario.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wg_last_error(
-    world: *const WgWorld,
-    buffer: *mut u8,
-    cap: usize,
-) -> usize {
+pub unsafe extern "C" fn wg_last_error(world: *const c_void, buffer: *mut u8, cap: usize) -> usize {
     let message = if world.is_null() {
         GLOBAL_ERROR
             .lock()
@@ -220,7 +205,7 @@ pub unsafe extern "C" fn wg_last_error(
             .unwrap_or_default()
     } else {
         // # Seguridad: handle opaco de esta DLL.
-        let world = unsafe { world.as_ref() };
+        let world = unsafe { world.cast::<WgWorld>().as_ref() };
         world
             .and_then(|w| w.last_error.lock().ok().map(|slot| slot.clone()))
             .unwrap_or_default()
@@ -247,7 +232,6 @@ pub unsafe extern "C" fn wg_last_error(
 ///
 /// `buffers` debe provenir de esta misma DLL (allocator único). Tras la llamada,
 /// los punteros del struct quedan invalidados y el struct no debe liberarse de nuevo.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wg_free_mesh_buffers(buffers: *const WgMeshBuffers) {
     // # Seguridad: puntero a struct del contrato entregado por `wg_mesh_chunk`.
     let buffers = unsafe { buffers.as_ref() };
@@ -264,9 +248,8 @@ pub unsafe extern "C" fn wg_free_mesh_buffers(buffers: *const WgMeshBuffers) {
 /// # Safety
 ///
 /// `world` debe ser un handle válido; `out` un `WgChunkTextures` escribible.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wg_chunk_textures(
-    world: *mut WgWorld,
+    world: *mut c_void,
     cx: i32,
     cz: i32,
     lod: u32,
@@ -274,7 +257,7 @@ pub unsafe extern "C" fn wg_chunk_textures(
 ) -> i32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         // # Seguridad: handle opaco de esta DLL y struct del contrato.
-        let world = unsafe { world.as_mut() }.ok_or(Status::NullArgument)?;
+        let world = unsafe { world.cast::<WgWorld>().as_mut() }.ok_or(Status::NullArgument)?;
         let out = unsafe { out.as_mut() }.ok_or(Status::NullArgument)?;
         *out = WgChunkTextures::empty();
 
@@ -296,13 +279,13 @@ pub unsafe extern "C" fn wg_chunk_textures(
     match result {
         Ok(Ok(())) => Status::Ok as i32,
         Ok(Err(status)) => {
-            if let Some(world) = unsafe { world.as_ref() } {
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
                 world.set_error(format!("{status:?}"));
             }
             status as i32
         }
         Err(panic) => {
-            if let Some(world) = unsafe { world.as_ref() } {
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
                 world.set_error(format!(
                     "panic en wg_chunk_textures: {}",
                     panic_message(&panic)
@@ -319,7 +302,6 @@ pub unsafe extern "C" fn wg_chunk_textures(
 ///
 /// `textures` debe provenir de esta misma DLL (allocator único), liberado una
 /// única vez. Nulo es válido.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wg_free_chunk_textures(textures: *const WgChunkTextures) {
     // # Seguridad: puntero a struct del contrato entregado por wg_chunk_textures.
     let textures = unsafe { textures.as_ref() };
@@ -337,17 +319,16 @@ pub unsafe extern "C" fn wg_free_chunk_textures(textures: *const WgChunkTextures
 ///
 /// `world` debe ser un handle válido; `rules_json` un buffer de solo lectura de
 /// `rules_len` bytes; `out` un `WgScatterPlacements` escribible.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn wg_scatter(
-    world: *mut WgWorld,
+    world: *mut c_void,
     rules_json: *const u8,
     rules_len: usize,
-    out: *mut crate::plugin_ffi::abi::WgScatterPlacements,
+    out: *mut WgScatterPlacements,
 ) -> i32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let world = unsafe { world.as_mut() }.ok_or(Status::NullArgument)?;
+        let world = unsafe { world.cast::<WgWorld>().as_mut() }.ok_or(Status::NullArgument)?;
         let out = unsafe { out.as_mut() }.ok_or(Status::NullArgument)?;
-        *out = crate::plugin_ffi::abi::WgScatterPlacements::empty();
+        *out = WgScatterPlacements::empty();
 
         if rules_json.is_null() || rules_len == 0 || rules_len > MAX_CONFIG_BYTES {
             return Err(Status::NullArgument);
@@ -373,9 +354,9 @@ pub unsafe extern "C" fn wg_scatter(
             &rules,
             blueprint_hash(&blueprint_id),
         );
-        let placement_values: Vec<crate::plugin_ffi::abi::WgPlacement> = placements
+        let placement_values: Vec<super::abi::WgPlacement> = placements
             .iter()
-            .map(|p| crate::plugin_ffi::abi::WgPlacement {
+            .map(|p| super::abi::WgPlacement {
                 position: p.position,
                 yaw: p.yaw,
                 scale: p.scale,
@@ -388,13 +369,13 @@ pub unsafe extern "C" fn wg_scatter(
     match result {
         Ok(Ok(())) => Status::Ok as i32,
         Ok(Err(status)) => {
-            if let Some(world) = unsafe { world.as_ref() } {
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
                 world.set_error(format!("{status:?}"));
             }
             status as i32
         }
         Err(panic) => {
-            if let Some(world) = unsafe { world.as_ref() } {
+            if let Some(world) = unsafe { world.cast::<WgWorld>().as_ref() } {
                 world.set_error(format!("panic en wg_scatter: {}", panic_message(&panic)));
             }
             Status::InternalPanic as i32
@@ -410,10 +391,7 @@ const MAX_SCATTER_INSTANCES: u32 = 200_000;
 /// # Safety
 ///
 /// Debe provenir de esta misma DLL (allocator único), liberada una única vez.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wg_free_scatter(
-    placements: *const crate::plugin_ffi::abi::WgScatterPlacements,
-) {
+pub unsafe extern "C" fn wg_free_scatter(placements: *const WgScatterPlacements) {
     // # Seguridad: puntero a struct del contrato entregado por wg_scatter.
     let placements = unsafe { placements.as_ref() };
     if let Some(placements) = placements {
@@ -457,4 +435,41 @@ fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
     } else {
         "panic desconocido".to_string()
     }
+}
+
+static WORLDGEN_API: WorldgenApiV1 = WorldgenApiV1 {
+    abi_version: ABI_VERSION,
+    world_create: wg_world_create,
+    world_free: wg_world_free,
+    chunk_status: wg_chunk_status,
+    mesh_chunk: wg_mesh_chunk,
+    last_error: wg_last_error,
+    free_mesh_buffers: wg_free_mesh_buffers,
+    chunk_textures: wg_chunk_textures,
+    free_chunk_textures: wg_free_chunk_textures,
+    scatter: wg_scatter,
+    free_scatter: wg_free_scatter,
+};
+
+/// Generic plugin entrypoint used by `rer-plugin-host`.
+///
+/// # Safety
+///
+/// `out` must point to writable memory for one `PluginDescriptorV1`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rer_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i32 {
+    if out.is_null() {
+        return PluginStatus::NullArgument as i32;
+    }
+    let descriptor = PluginDescriptorV1 {
+        api_version: PLUGIN_API_VERSION,
+        capabilities: PLUGIN_CAPABILITY_WORLDGEN,
+        id: PluginStr::from_bytes(b"world-gen"),
+        name: PluginStr::from_bytes(b"World Generator"),
+        version: PluginStr::from_bytes(b"2.0.0"),
+        worldgen: &WORLDGEN_API,
+    };
+    // # Safety: caller guarantees writable memory for one descriptor.
+    unsafe { out.write(descriptor) };
+    PluginStatus::Ok as i32
 }

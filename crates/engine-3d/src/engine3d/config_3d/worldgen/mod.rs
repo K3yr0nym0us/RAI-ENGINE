@@ -2410,18 +2410,20 @@ mod tests {
             let path = std::path::PathBuf::from(path);
             return path.exists().then_some(path);
         }
-        // Ruta por defecto del target de release del workspace.
+        let workspace = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let library = if cfg!(windows) {
+            "rer_worldgen.dll"
+        } else {
+            "librer_worldgen.so"
+        };
         let candidates = [
-            "target/release/rer_worldgen.dll",
-            "target/debug/rer_worldgen.dll",
+            workspace.join("target-ci/debug").join(library),
+            workspace.join("target-debug/debug").join(library),
+            workspace.join("target-release/release").join(library),
+            workspace.join("target/debug").join(library),
+            workspace.join("target/release").join(library),
         ];
-        for candidate in candidates {
-            let path = std::path::PathBuf::from(candidate);
-            if path.exists() {
-                return Some(path);
-            }
-        }
-        None
+        candidates.into_iter().find(|path| path.exists())
     }
 
     const CONFIG: &str = r#"{

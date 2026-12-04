@@ -357,7 +357,8 @@ Lista unificada al editor: evento `player_ui_text_boxes_list` (texto, botones, i
 
 ## Worldgen (plugin)
 
-`wg_world_create`, scan (`wg_chunk_status`) y meshing (`wg_mesh_chunk` /
+La biblioteca se carga a través de `rer-plugin-host` y su contrato vive en
+`rer-plugin-api`. `wg_world_create`, scan (`wg_chunk_status`) y meshing (`wg_mesh_chunk` /
 `wg_chunk_textures`) corren en el hilo `rer-worldgen`. `State::update` drena CPU,
 sube como máximo `CHUNKS_PER_FRAME` mallas a GPU y coloca `PLACEMENTS_PER_FRAME`
 instancias de scatter. La DLL no se usa en paralelo: un generate nuevo cancela el

@@ -9,18 +9,18 @@ summary: |
   No se empaquetan modelos ni runtimes en el instalador base ni en el motor Rust.
   Estado persistido en userData/plugins/state.json.
   World Generator es una biblioteca nativa (rer_worldgen.dll en Windows;
-  librer_worldgen.so en Linux); RER-AI es runtime OpenCode.
+  librer_worldgen.so en Linux) cargada por el host genérico de plugins; RER-AI es runtime OpenCode.
 
 principles:
   - Lógica de mundo/terreno en Rust (biblioteca nativa); el editor solo envía intent y muestra estado
   - Descarga on-demand tras confirmación del usuario, solo cuando existe un SHA-256 verificado
-  - La modal y toda su gestión son 100% Rust (editor/ui/plugins_modal.rs + editor/plugin_runtime.rs): state.json, descargas, unzip, SHA-256 y servidor OpenCode. Sin Electron ni React.
+  - La modal es 100% Rust. El contrato ABI vive en crates/plugin-api; estado, descargas, unzip, SHA-256 y carga dinámica en crates/plugin-host. El editor solo pinta la UI y el servidor OpenCode. Sin Electron ni React.
 
 catalog:
   - id: local-ai-assistant
     name: RER-AI (OpenCode)
     version: "2.0.0"
-    manifest_code: crates/plugin-api/src/lib.rs (catálogo Rust); estado en apps/editor/src/editor/plugins.rs
+    manifest_code: crates/plugin-api/src/catalog.rs; estado en apps/editor/src/editor/plugins.rs
     system_requirements:
       - Windows x64 (artefacto validado)
       - Linux x64 (soporte del editor; publicación del artefacto/hash pendiente)
@@ -36,7 +36,7 @@ catalog:
       windows: "{userData}/plugins/world-gen/rer_worldgen.dll"
       linux: "{userData}/plugins/world-gen/librer_worldgen.so"
     notes: |
-      ABI v2 (wg_*). Biomas con porcentajes (mín. 10 % por activo); nieve en cumbres;
+      ABI worldgen v2. Única export pública: rer_plugin_entry_v1 (plugin-api); la tabla WorldgenApiV1 referencia las funciones internas wg_*. Biomas con porcentajes (mín. 10 % por activo); nieve en cumbres;
       atlas de splats 16×16×64 px (no una capa 1024² por columna). Barrido de
       columnas con progreso phase=scan, luego mesh. Voxel size = detalle MC, no
       radio del mundo. Generación en CPU; GPU pinta. No reinstalar el catálogo
