@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="src/resources/RER-ENGINE-LOGO.png" alt="RER-ENGINE-LOGO">
   <h1>RER-ENGINE</h1>
   <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
   <p>
