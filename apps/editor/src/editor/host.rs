@@ -1466,7 +1466,7 @@ impl EditorApplication {
     }
 }
 
-/// Initial editor window: 80% of the monitor height in both dimensions.
+/// Initial editor window: 80% of the monitor width and height.
 fn initial_window_size(event_loop: &ActiveEventLoop) -> LogicalSize<f64> {
     let monitor = event_loop
         .primary_monitor()
@@ -1474,13 +1474,18 @@ fn initial_window_size(event_loop: &ActiveEventLoop) -> LogicalSize<f64> {
     let Some(monitor) = monitor else {
         return LogicalSize::new(1280.0, 800.0);
     };
-    let logical_height = f64::from(monitor.size().height) / monitor.scale_factor();
-    let side = window_side_from_height(logical_height);
-    LogicalSize::new(side, side)
+    let scale = monitor.scale_factor();
+    let logical_width = f64::from(monitor.size().width) / scale;
+    let logical_height = f64::from(monitor.size().height) / scale;
+    let (width, height) = window_size_from_monitor(logical_width, logical_height);
+    LogicalSize::new(width, height)
 }
 
-fn window_side_from_height(logical_height: f64) -> f64 {
-    (logical_height * 0.8).max(f64::from(crate::editor::theme::MIN_WINDOW_HEIGHT))
+fn window_size_from_monitor(logical_width: f64, logical_height: f64) -> (f64, f64) {
+    (
+        (logical_width * 0.8).max(f64::from(crate::editor::theme::MIN_WINDOW_WIDTH)),
+        (logical_height * 0.8).max(f64::from(crate::editor::theme::MIN_WINDOW_HEIGHT)),
+    )
 }
 
 impl ApplicationHandler<UserEvent> for EditorApplication {
@@ -1941,16 +1946,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod window_size_tests {
-    use super::window_side_from_height;
+    use super::window_size_from_monitor;
 
     #[test]
-    fn editor_uses_eighty_percent_of_monitor_height_for_both_dimensions() {
-        assert_eq!(window_side_from_height(1080.0), 864.0);
-        assert_eq!(window_side_from_height(1440.0), 1152.0);
+    fn editor_uses_eighty_percent_of_monitor_width_and_height() {
+        assert_eq!(window_size_from_monitor(1920.0, 1080.0), (1536.0, 864.0));
+        assert_eq!(window_size_from_monitor(2560.0, 1440.0), (2048.0, 1152.0));
     }
 
     #[test]
-    fn editor_never_starts_below_the_minimum_height() {
-        assert_eq!(window_side_from_height(640.0), 600.0);
+    fn editor_never_starts_below_the_minimum_size() {
+        assert_eq!(window_size_from_monitor(800.0, 640.0), (900.0, 600.0));
     }
 }
