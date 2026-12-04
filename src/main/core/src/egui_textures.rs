@@ -17,8 +17,9 @@ use egui_ash_renderer::vulkan::{
     create_vulkan_descriptor_set_layout,
 };
 use egui_ash_renderer::{Renderer, RendererError};
-use rer_engine_core::vulkan::gpu::{GpuBuffer, GpuImage, MemoryLocation, cmd_image_barrier};
-use rer_engine_core::vulkan::{FRAMES_IN_FLIGHT, SharedGpu};
+
+use crate::vulkan::gpu::{GpuBuffer, GpuImage, MemoryLocation, cmd_image_barrier};
+use crate::vulkan::{FRAMES_IN_FLIGHT, SharedGpu};
 
 const FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 const MAX_SETS: u32 = 1024;
@@ -42,12 +43,12 @@ struct Retired {
 }
 
 /// Deltas de un frame que no llegó a `begin_frame` (swapchain outdated).
-pub(crate) enum PendingTextureOp {
+pub enum PendingTextureOp {
     Set(TextureId, ImageDelta),
     Free(TextureId),
 }
 
-pub(crate) struct EguiTextureSync {
+pub struct EguiTextureSync {
     gpu: SharedGpu,
     layout: vk::DescriptorSetLayout,
     pool: vk::DescriptorPool,
@@ -59,7 +60,7 @@ pub(crate) struct EguiTextureSync {
 }
 
 impl EguiTextureSync {
-    pub(crate) fn new(gpu: SharedGpu) -> Result<Self, String> {
+    pub fn new(gpu: SharedGpu) -> Result<Self, String> {
         let device = gpu.device();
         let layout = create_vulkan_descriptor_set_layout(device).map_err(map_renderer)?;
         let pool = create_vulkan_descriptor_pool(device, MAX_SETS).map_err(map_renderer)?;
@@ -97,7 +98,7 @@ impl EguiTextureSync {
         })
     }
 
-    pub(crate) fn stash_skipped<I, D, F>(pending: &mut Vec<PendingTextureOp>, sets: I, frees: F)
+    pub fn stash_skipped<I, D, F>(pending: &mut Vec<PendingTextureOp>, sets: I, frees: F)
     where
         I: IntoIterator<Item = (TextureId, D)>,
         D: IntoIterator<Item = ImageDelta>,
@@ -115,7 +116,7 @@ impl EguiTextureSync {
 
     /// El fence del slot ya esperó en `begin_frame`: se pueden soltar stagings
     /// e imágenes sustituidas en este índice.
-    pub(crate) fn recycle(
+    pub fn recycle(
         &mut self,
         renderer: &mut Renderer<DefaultAllocator>,
         slot: usize,
@@ -139,7 +140,7 @@ impl EguiTextureSync {
         Ok(())
     }
 
-    pub(crate) fn apply(
+    pub fn apply(
         &mut self,
         renderer: &mut Renderer<DefaultAllocator>,
         command: vk::CommandBuffer,
@@ -171,7 +172,7 @@ impl EguiTextureSync {
         Ok(())
     }
 
-    pub(crate) fn remap(&self, primitives: &mut [egui::ClippedPrimitive]) {
+    pub fn remap(&self, primitives: &mut [egui::ClippedPrimitive]) {
         for primitive in primitives {
             if let Primitive::Mesh(mesh) = &mut primitive.primitive
                 && let Some(user) = self.user_of.get(&mesh.texture_id)
@@ -181,7 +182,7 @@ impl EguiTextureSync {
         }
     }
 
-    pub(crate) fn queue_frees(&mut self, slot: usize, ids: &[TextureId]) {
+    pub fn queue_frees(&mut self, slot: usize, ids: &[TextureId]) {
         let slot = slot.min(FRAMES_IN_FLIGHT - 1);
         for id in ids {
             if let Some(live) = self.live.remove(id) {

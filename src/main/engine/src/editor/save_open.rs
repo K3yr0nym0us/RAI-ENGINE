@@ -4,6 +4,7 @@
 //! leer `manifest.json` y elegir 2D/3D) ocurre aquí, en el editor.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -11,6 +12,10 @@ use serde_json::Value;
 use rer_engine_core::i18n::I18nConfig;
 
 use crate::editor::context::{GameStyle, ProjectType};
+
+/// Evita colisiones cuando varias aperturas caen en el mismo tick del reloj
+/// (la resolución de `SystemTime` en Windows puede ser demasiado gruesa).
+static EXTRACT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// Resultado de abrir un `.save`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +38,11 @@ pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("rer-save-open-{}-{nanos}", std::process::id()));
+    let sequence = EXTRACT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "rer-save-open-{}-{nanos}-{sequence}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("No se pudo crear el directorio temporal: {error}"))?;
 

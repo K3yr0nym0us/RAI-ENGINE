@@ -1,10 +1,42 @@
 //! Utilidades de plataforma compartidas por los motores.
 
+use std::path::PathBuf;
+
+/// Directorio de datos de usuario de RER-ENGINE (plugins, preferencias).
+///
+/// Windows: `%APPDATA%/RER-ENGINE` (o `rer-engine` si es el que existe).
+/// Linux: `$XDG_CONFIG_HOME/RER-ENGINE` o `~/.config/RER-ENGINE`.
+pub fn user_data_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        let appdata = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("."));
+        for name in ["RER-ENGINE", "rer-engine"] {
+            let dir = appdata.join(name);
+            if dir.exists() {
+                return dir;
+            }
+        }
+        appdata.join("RER-ENGINE")
+    }
+    #[cfg(not(windows))]
+    {
+        let config_home = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .unwrap_or_else(|| PathBuf::from(".config"));
+        config_home.join("RER-ENGINE")
+    }
+}
+
 /// Icono de la aplicación (mismo PNG que usa Electron) incrustado en el binario.
 ///
 /// Incrustarlo evita depender de rutas relativas distintas en desarrollo y en
 /// el paquete de Electron.
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../../src/resources/RER-ENGINE-LOGO.png");
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../../../../src/resources/RER-ENGINE-LOGO.png");
 
 /// Icono listo para `WindowAttributes::with_window_icon`.
 pub fn app_window_icon() -> Option<winit::window::Icon> {

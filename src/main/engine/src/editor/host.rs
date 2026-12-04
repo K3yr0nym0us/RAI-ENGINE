@@ -16,7 +16,7 @@ use winit::{
 };
 
 use crate::editor::app::{EditorApp, EditorStatus, ExitAction};
-use crate::editor::cli::Cli;
+use crate::editor::cli::{Cli, Locale};
 use crate::editor::i18n::tr;
 use crate::editor::modal_window::{ModalWindow, NativeModal};
 use crate::editor::user_event::{LogEvent, UserEvent};
@@ -1526,7 +1526,6 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
 
                 crate::editor::bridge::notify_editor_ready();
-                crate::editor::bridge::notify_locale(self.cli.locale);
                 window.request_redraw();
             }
             Err(message) => {
@@ -1892,7 +1891,10 @@ fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
 }
 
 pub fn run() {
-    let mut cli = Cli::parse_from(std::env::args());
+    let default_locale = rer_engine_core::preferences::load_locale()
+        .map(|value| Locale::parse(&value))
+        .unwrap_or(Locale::En);
+    let mut cli = Cli::parse_from_with_default(std::env::args(), default_locale);
     if let Err(error) = cli.resolve_save() {
         eprintln!("[editor] {error}");
         std::process::exit(1);

@@ -83,6 +83,7 @@ engine2d = []
 editor = [
 	"engine3d",
 	"engine2d",
+	"rer-engine-core/egui-textures",
 	"dep:egui",
 	"dep:egui-ash-renderer",
 	"dep:egui-winit",

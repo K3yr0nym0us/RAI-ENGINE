@@ -2,12 +2,15 @@ pub mod assets;
 pub mod backend_policy;
 pub mod bundled_models;
 pub mod editor_defaults;
+#[cfg(feature = "egui-textures")]
+pub mod egui_textures;
 pub mod gizmo;
 pub mod i18n;
 pub mod ipc;
 pub mod logging;
 pub mod platform;
 pub mod player_ui;
+pub mod preferences;
 pub mod process_metrics;
 pub mod projectile_hardness;
 pub mod scripting;

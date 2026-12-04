@@ -2,6 +2,7 @@
 members = [
 	"core",
 	"engine",
+	"launcher",
 	"worldgen",
 ]
 resolver = "2"

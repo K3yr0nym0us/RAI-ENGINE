@@ -30,11 +30,16 @@ ash = { workspace = true, optional = true }
 ash-window = { workspace = true, optional = true }
 raw-window-handle = { workspace = true, optional = true }
 gpu-allocator = { workspace = true, optional = true }
+egui = { workspace = true, optional = true }
+egui-ash-renderer = { workspace = true, optional = true }
 
 [features]
 # `core::vulkan`: contexto Ash, swapchain, `GpuBuffer`/`GpuImage` y selección de
 # formatos/present mode. Es el mismo código del que el 3D partía en `src/vulkan/`.
 vulkan = ["dep:ash", "dep:ash-window", "dep:raw-window-handle", "dep:gpu-allocator"]
+# `core::egui_textures`: subida de texturas de egui al command buffer del frame.
+# La usan el editor y el launcher nativo sobre el mismo `SharedGpu`.
+egui-textures = ["vulkan", "dep:egui", "dep:egui-ash-renderer"]
 
 [dev-dependencies]
 zip.workspace = true

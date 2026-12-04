@@ -1,0 +1,27 @@
+[package]
+name = "rer-launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Native RER-ENGINE launcher (winit + egui + Vulkan)."
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rer_engine_launcher"
+path = "src/main.rs"
+
+[dependencies]
+rer-engine-core = { path = "../core", features = ["vulkan", "egui-textures"] }
+winit.workspace = true
+egui.workspace = true
+egui-winit.workspace = true
+egui-ash-renderer.workspace = true
+ash.workspace = true
+image.workspace = true
+serde_json.workspace = true
+rfd = "0.18"

@@ -1,8 +1,8 @@
 # AGENTS.md — RER-ENGINE (Root)
 
 ## 1. Architecture
-- **Launcher (Electron + React + TS):** `src/main/*.ts`, `src/preload/`, `src/renderer/`, `src/shared-types/`. Picks `.save` project, locale, and launches `rer_engine_editor` via JSON IPC (`stdin`/`stdout`). **Not the editor.**
-- **Rust workspace (`src/main/`):** `Cargo.toml`, `core/` (`rer-engine-core`), `engine/` (2D/3D/editor), `worldgen/`. Vulkan + Ash + winit + egui + rhai + rapier.
+- **Launcher (Rust winit + egui + Vulkan):** `src/main/launcher/` builds `rer_engine_launcher`. It shows the native project selector and returns the selection to Electron on `stdout` (`RER_LAUNCHER_RESULT`). Electron main (`src/main/*.ts`) is a headless supervisor: updater/installer, launcher/editor lifecycle and engine log capture. **Not the editor.**
+- **Rust workspace (`src/main/`):** `Cargo.toml`, `core/` (`rer-engine-core`), `engine/` (2D/3D/editor), `launcher/` (native launcher), `worldgen/`. Vulkan + Ash + winit + egui + rhai + rapier.
 - **Independent engines:** `rer_engine_2d` and `rer_engine_3d` share no game runtime; only `rer-engine-core`.
 - **Engine-first:** transforms, cameras, physics, entities, scenes, HUD, scripting, render resolved in Rust.
 - **Platform:** Windows 10/11, Linux (X11/Wayland). Node 22, Rust 1.100. No macOS/WSL. Preserve Windows behavior when adding Linux support.

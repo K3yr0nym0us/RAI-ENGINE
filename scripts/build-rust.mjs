@@ -28,30 +28,32 @@ console.log(`[build-rust] CARGO_TARGET_DIR=${cargoTargetDir}`)
 
 const targets =
   scope === 'editor'
-    ? [['rer_engine_editor', 'editor']]
+    ? [
+        { packageName: 'rer-engine', binary: 'rer_engine_editor', feature: 'editor' },
+        { packageName: 'rer-launcher', binary: 'rer_engine_launcher', feature: null },
+      ]
     : [
-        ['rer_engine_2d', 'engine2d'],
-        ['rer_engine_3d', 'engine3d'],
-        ['rer_engine_editor', 'editor'],
+        { packageName: 'rer-engine', binary: 'rer_engine_2d', feature: 'engine2d' },
+        { packageName: 'rer-engine', binary: 'rer_engine_3d', feature: 'engine3d' },
+        { packageName: 'rer-engine', binary: 'rer_engine_editor', feature: 'editor' },
+        { packageName: 'rer-launcher', binary: 'rer_engine_launcher', feature: null },
       ]
 
-for (const [binary, feature] of targets) {
-  await buildTarget(binary, feature)
+for (const target of targets) {
+  await buildTarget(target)
 }
 
-function cargoArgs(binary, feature) {
+function cargoArgs({ packageName, binary, feature }) {
   const args = [
     'build',
     '--manifest-path',
     manifest,
     '-p',
-    'rer-engine',
+    packageName,
     '--bin',
     binary,
-    '--no-default-features',
-    '--features',
-    feature,
   ]
+  if (feature) args.push('--no-default-features', '--features', feature)
   if (profile === 'release') args.splice(1, 0, '--release')
   return args
 }
@@ -103,8 +105,9 @@ function cleanReleaseArtifacts(env = process.env) {
   }
 }
 
-async function buildTarget(binary, feature) {
-  const args = cargoArgs(binary, feature)
+async function buildTarget(target) {
+  const { binary } = target
+  const args = cargoArgs(target)
 
   let { status, output } = await runCargo(args)
   if (status === 0) return

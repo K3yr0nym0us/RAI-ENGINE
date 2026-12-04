@@ -230,7 +230,7 @@ impl EditorApp {
                     && editor_locale != self.cli.locale
                 {
                     self.cli.locale = editor_locale;
-                    crate::editor::bridge::notify_locale(editor_locale);
+                    editor_locale.save();
                 }
             }
             "stopped" => {

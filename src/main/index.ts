@@ -1,11 +1,13 @@
-import { app, BrowserWindow, ipcMain, dialog, Menu, session } from 'electron';
+import { app, dialog } from 'electron';
 import { spawn, type ChildProcess } from 'child_process';
 import path from 'path';
 
-import type { OpenProjectResult, ProjectType } from '../shared-types/types';
-import { resolveAppWindowIcon } from './appWindowIcon';
-import { registerDevToolsShortcut } from './devToolsShortcut';
-import { isEngineStartPayload } from './isEngineStartPayload';
+import type { ProjectType } from '../shared-types/types';
+import {
+  isLauncherResult,
+  LAUNCHER_RESULT_PREFIX,
+  type LauncherResult,
+} from './launcherResult';
 
 /** Logs informativos del host Electron: solo con RER_VERBOSE_ELECTRON=1. */
 const verboseElectronLogs = process.env.RER_VERBOSE_ELECTRON === '1';
@@ -13,18 +15,9 @@ function electronLog(...args: unknown[]): void {
   if (verboseElectronLogs) console.log(...args);
 }
 
-// Sin GPU hardware disponible: deshabilitar el proceso GPU de Chromium
-// para evitar spam de viz_main_impl / command_buffer_proxy_impl
-app.commandLine.appendSwitch('disable-gpu');
-app.commandLine.appendSwitch('disable-software-rasterizer');
-
-// Linux (incl. WSLg): forzar X11/XWayland en Chromium y en el proceso hijo.
-// El editor Rust se lanza con `env: { ...process.env }` (ver `startEditorFrame`),
-// así que limpiar WAYLAND_DISPLAY aquí hace que winit use X11 en vez de Wayland
-// y su ventana nativa sea visible. Estas vars deben fijarse antes de que se
-// inicialicen libwayland/GTK/libGL.
+// Linux (incl. WSLg): forzar X11/XWayland en los hijos Rust (winit y rfd/GTK).
+// Debe fijarse antes de que se inicialicen libwayland/GTK/libGL.
 if (process.platform === 'linux') {
-  app.commandLine.appendSwitch('ozone-platform-hint', 'x11')
   process.env['WAYLAND_DISPLAY'] = ''
   process.env['GDK_BACKEND'] = 'x11'
   process.env['GTK_THEME'] = 'Adwaita-dark'
@@ -34,16 +27,22 @@ if (process.platform === 'linux') {
 // ---------------------------------------------------------------------------
 // Estado del launcher
 // ---------------------------------------------------------------------------
-let mainWindow: BrowserWindow | null = null
-/** `null` al abrir un `.save`: Rust decide el motor leyendo el manifest. */
 let currentProjectType: ProjectType | null = null
 let currentProjectFilePath: string | null = null
-let currentLocale: 'en' | 'es' = 'en'
+
+/** Launcher Rust: proceso corto que entrega el proyecto elegido por stdout. */
+let launcherProcess: ChildProcess | null = null
+let launcherStdout = ''
+let pendingLaunch: Extract<LauncherResult, { type: 'launch' }> | null = null
+let launcherOutcome: 'cancel' | 'error' | null = null
 
 /** El editor Rust se lanza como hijo: Electron sigue vivo para capturar su consola. */
 let editorFrameProcess: ChildProcess | null = null
 let editorFrameLaunched = false
 let editorFrameStopping = false
+
+/** Evita mostrar errores por hijos que matamos nosotros durante el cierre. */
+let quitting = false
 
 /** Líneas habituales de Vulkan en Windows que no indican fallo del motor. */
 function isBenignEngineStderrLine(line: string): boolean {
@@ -60,66 +59,173 @@ function isBenignEngineStderrLine(line: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Ventana del launcher (única UI de Electron)
+// Rutas de los binarios Rust
 // ---------------------------------------------------------------------------
-function createMainWindow(): void {
-  Menu.setApplicationMenu(null)
+function engineBinaryName(base: string): string {
+  return process.platform === 'win32' ? `${base}.exe` : base
+}
 
-  const windowIcon = resolveAppWindowIcon()
+function engineBinaryPath(base: string): string {
+  const profile = (process.env.RER_ENGINE_PROFILE || 'debug').trim()
+  const targetDir = profile === 'release' ? 'target-release' : 'target-debug'
+  const profileDir = profile === 'release' ? 'release' : 'debug'
+  const binaryName = engineBinaryName(base)
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'engine', binaryName)
+    : path.join(app.getAppPath(), 'src', 'main', targetDir, profileDir, binaryName)
+}
 
-  mainWindow = new BrowserWindow({
-    width:  1280,
-    height: 800,
-    minWidth:  900,
-    minHeight: 600,
-    title: 'RER-ENGINE',
-    ...(windowIcon ? { icon: windowIcon } : {}),
-    backgroundColor: '#0d0d1a',
-    webPreferences: {
-      preload:          path.join(__dirname, '../preload/index.js'),
-      sandbox:          false,
-      contextIsolation: true,
-      nodeIntegration:  false,
-    },
-  })
+// ---------------------------------------------------------------------------
+// Launcher Rust (única UI del arranque)
+// ---------------------------------------------------------------------------
+function forwardLauncherOutput(line: string): void {
+  const trimmed = line.trim()
+  if (!trimmed) return
+  console.log('[launcher]', trimmed)
+}
 
-  registerDevToolsShortcut(mainWindow)
+function resetProjectSelection(): void {
+  currentProjectType = null
+  currentProjectFilePath = null
+}
 
-  if (process.env['ELECTRON_RENDERER_URL']) {
-    const url = new URL(process.env['ELECTRON_RENDERER_URL'])
-    url.searchParams.set('locale', currentLocale)
-    mainWindow.loadURL(url.toString())
+function returnToLauncher(): void {
+  resetProjectSelection()
+  editorFrameLaunched = false
+  editorFrameStopping = false
+  editorFrameProcess = null
+  launchLauncher()
+}
+
+function applyLaunch(result: Extract<LauncherResult, { type: 'launch' }>): void {
+  if (result.projectType === 'save') {
+    currentProjectType = null
+    currentProjectFilePath = result.save_path
   } else {
-    mainWindow.loadFile(
-      path.join(__dirname, '../renderer/index.html'),
-      { query: { locale: currentLocale } },
-    )
+    currentProjectType = result.projectType
+    currentProjectFilePath = null
+  }
+}
+
+function handleLauncherLine(line: string): void {
+  const trimmed = line.trim()
+  if (!trimmed) return
+
+  if (!trimmed.startsWith(LAUNCHER_RESULT_PREFIX)) {
+    forwardLauncherOutput(trimmed)
+    return
   }
 
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  const raw = trimmed.slice(LAUNCHER_RESULT_PREFIX.length)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw) as unknown
+  } catch {
+    console.error('[launcher] resultado no es JSON:', raw)
+    return
+  }
+
+  if (!isLauncherResult(parsed)) {
+    console.error('[launcher] resultado con formato inválido:', parsed)
+    return
+  }
+
+  switch (parsed.type) {
+    case 'launch':
+      pendingLaunch = parsed
+      break
+    case 'cancel':
+      launcherOutcome = 'cancel'
+      app.quit()
+      break
+    case 'error':
+      launcherOutcome = 'error'
+      failAndQuit(parsed.message)
+      break
+  }
+}
+
+function consumeLauncherStdout(chunk: string): void {
+  launcherStdout += chunk
+  let newline = launcherStdout.indexOf('\n')
+  while (newline >= 0) {
+    const line = launcherStdout.slice(0, newline)
+    launcherStdout = launcherStdout.slice(newline + 1)
+    handleLauncherLine(line)
+    newline = launcherStdout.indexOf('\n')
+  }
+}
+
+function launchLauncher(): void {
+  if (launcherProcess) return
+  const launcherPath = engineBinaryPath('rer_engine_launcher')
+  launcherStdout = ''
+  pendingLaunch = null
+  launcherOutcome = null
+
+  const child = spawn(launcherPath, [], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env },
+  })
+  launcherProcess = child
+
+  electronLog(`[launcher] ventana Rust: ${launcherPath}`)
+
+  child.stdout?.on('data', (data: Buffer) => {
+    consumeLauncherStdout(data.toString('utf8'))
+  })
+  child.stderr?.on('data', (data: Buffer) => {
+    for (const line of data.toString('utf8').split('\n')) {
+      if (isBenignEngineStderrLine(line)) continue
+      forwardLauncherOutput(line)
+    }
+  })
+
+  child.on('error', (error) => {
+    console.error('[launcher] no se pudo iniciar:', error.message)
+    if (launcherProcess === child) launcherProcess = null
+    if (!quitting) failAndQuit(`No se pudo iniciar el launcher: ${error.message}`)
+  })
+
+  child.on('close', (code) => {
+    electronLog(`[launcher] proceso terminado con código ${code}`)
+    if (launcherStdout.trim()) handleLauncherLine(launcherStdout)
+    launcherStdout = ''
+    if (launcherProcess === child) launcherProcess = null
+    if (quitting) return
+
+    if (pendingLaunch) {
+      const launch = pendingLaunch
+      pendingLaunch = null
+      applyLaunch(launch)
+      startEditorFrame()
+      return
+    }
+    if (launcherOutcome === 'cancel' || launcherOutcome === 'error') {
+      launcherOutcome = null
+      return
+    }
+    if (code === 0) {
+      // Ventana cerrada sin seleccionar: mismo comportamiento que cancelar.
+      app.quit()
+      return
+    }
+    failAndQuit(`El launcher Rust terminó inesperadamente (código ${code}).`)
   })
 }
 
-function hideMainWindowForEditor(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  mainWindow.hide()
-  mainWindow.setSkipTaskbar(true)
-}
-
-function failEditorAndQuit(message: string): void {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide()
-  dialog.showErrorBox('RER-ENGINE', message)
-  app.quit()
+function stopLauncher(): void {
+  if (!launcherProcess) return
+  const processToStop = launcherProcess
+  launcherProcess = null
+  if (!processToStop.killed && processToStop.exitCode === null) {
+    processToStop.kill()
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Proceso hijo: editor Rust/egui
 // ---------------------------------------------------------------------------
-function editorFrameBinaryName(): string {
-  return process.platform === 'win32' ? 'rer_engine_editor.exe' : 'rer_engine_editor'
-}
-
 /**
  * Muestra solo lo que la consola egui NO muestra.
  *
@@ -147,14 +253,9 @@ function forwardEditorOutput(line: string): void {
 function startEditorFrame(): void {
   if (editorFrameLaunched) return
   editorFrameLaunched = true
+  editorFrameStopping = false
 
-  const profile = (process.env.RER_ENGINE_PROFILE || 'debug').trim()
-  const binaryName = editorFrameBinaryName()
-  const targetDir = profile === 'release' ? 'target-release' : 'target-debug'
-  const profileDir = profile === 'release' ? 'release' : 'debug'
-  const editorPath = app.isPackaged
-    ? path.join(process.resourcesPath, 'engine', binaryName)
-    : path.join(app.getAppPath(), 'src', 'main', targetDir, profileDir, binaryName)
+  const editorPath = engineBinaryPath('rer_engine_editor')
 
   // Proyecto nuevo: el launcher elige el motor. Con `.save` solo va la ruta:
   // Rust extrae el ZIP, lee el manifest y decide 2D/3D.
@@ -163,7 +264,6 @@ function startEditorFrame(): void {
     args.push('--project-type', currentProjectType)
   }
   if (currentProjectFilePath) args.push('--save-path', currentProjectFilePath)
-  args.push('--locale', currentLocale)
   args.push('--electron-host')
 
   editorFrameProcess = spawn(editorPath, args, {
@@ -187,23 +287,25 @@ function startEditorFrame(): void {
   editorFrameProcess.on('close', (code) => {
     electronLog(`[editor] proceso terminado con código ${code}`)
     editorFrameProcess = null
+    if (quitting) return
 
     if (editorFrameStopping) {
       editorFrameStopping = false
       return
     }
     if (code === 0) {
-      app.quit()
+      // Cerrar el editor vuelve al selector de proyecto.
+      returnToLauncher()
       return
     }
-    failEditorAndQuit(`El editor Rust terminó inesperadamente (código ${code}).`)
+    failAndQuit(`El editor Rust terminó inesperadamente (código ${code}).`)
   })
 
   editorFrameProcess.on('error', (err) => {
     console.error('[editor] no se pudo iniciar:', err.message)
     editorFrameProcess = null
     editorFrameLaunched = false
-    failEditorAndQuit(`No se pudo iniciar el editor/motor: ${err.message}`)
+    if (!quitting) failAndQuit(`No se pudo iniciar el editor/motor: ${err.message}`)
   })
 }
 
@@ -223,94 +325,26 @@ function stopEditorFrame(): void {
   }, 800)
 }
 
-// ---------------------------------------------------------------------------
-// IPC del launcher: solo idioma, diálogo de .save y arranque
-// ---------------------------------------------------------------------------
-
-/** El idioma elegido en el launcher se pasa al editor como `--locale`. */
-ipcMain.on('set-locale', (_event, locale: unknown) => {
-  currentLocale = locale === 'es' ? 'es' : 'en'
-})
-
-ipcMain.handle('open-project-dialog', async (): Promise<OpenProjectResult | null> => {
-  if (!mainWindow) return null
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title:      'Abrir proyecto',
-    filters:    [{ name: 'Proyecto RER Save', extensions: ['save'] }],
-    properties: ['openFile'],
-  })
-  if (result.canceled || !result.filePaths[0]) return null
-  return { filePath: result.filePaths[0] }
-})
-
-ipcMain.on('set-game-style', (_event, arg: unknown) => {
-  if (!isEngineStartPayload(arg)) return
-
-  if (arg.projectType === 'save') {
-    if (typeof arg.save_path !== 'string' || arg.save_path.trim().length === 0) return
-    currentProjectFilePath = arg.save_path.trim()
-    currentProjectType = null
-  } else {
-    currentProjectType = arg.projectType
-    currentProjectFilePath = null
-  }
-
-  hideMainWindowForEditor()
-  setImmediate(() => startEditorFrame())
-})
+function failAndQuit(message: string): void {
+  if (quitting) return
+  quitting = true
+  stopLauncher()
+  stopEditorFrame()
+  dialog.showErrorBox('RER-ENGINE', message)
+  app.quit()
+}
 
 // ---------------------------------------------------------------------------
 // Ciclo de vida de la app
 // ---------------------------------------------------------------------------
 app.whenReady().then(() => {
-  if (!app.isPackaged) {
-    process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true'
-  }
-
-  const CSP = app.isPackaged
-    ? [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: file:",
-        "media-src 'self' file: blob:",
-        "connect-src 'self'",
-        "font-src 'self' data:",
-        "worker-src 'self' blob:",
-        "child-src 'self' blob:",
-      ].join('; ')
-    : [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: file:",
-        "media-src 'self' file: blob:",
-        "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:*",
-        "font-src 'self' data:",
-        "worker-src 'self' blob:",
-        "child-src 'self' blob:",
-      ].join('; ')
-
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [CSP],
-      },
-    })
-  })
-
-  createMainWindow()
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
-  })
+  // TODO(updater): integración futura de electron-updater / Velopack.
+  // Electron se mantiene como proceso principal sin ventanas.
+  launchLauncher()
 })
 
 app.on('before-quit', () => {
+  quitting = true
+  stopLauncher()
   stopEditorFrame()
-})
-
-app.on('window-all-closed', () => {
-  app.quit()
 })

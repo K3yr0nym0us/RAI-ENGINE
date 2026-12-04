@@ -10,6 +10,16 @@ const DEMO_SAVE_BYTES: &[u8] = include_bytes!("assets/DEMO_2d.save");
 const CACHE_DIR_NAME: &str = "rer-engine-bundled-demo-2d";
 const STAMP_FILE: &str = ".demo_stamp";
 
+/// Assets that must exist before the cache is considered usable. A manifest
+/// and stamp are not enough: an interrupted/partial extraction used to leave
+/// a cache that rendered every demo sprite as a placeholder.
+const REQUIRED_ASSETS: &[&str] = &[
+    "hud-images/primera-capa.png",
+    "hud-images/pack_tilesheet.png",
+    "hud-images/packpjmovements.png",
+    "fonts/upheavtt.ttf",
+];
+
 fn content_stamp() -> String {
     // Longitud + FNV-1a de 64 bits: invalida caché si cambia el blob embebido.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -66,14 +76,22 @@ pub fn ensure_bundled_demo_2d_extract_dir() -> Result<PathBuf, String> {
     let manifest_path = dest.join("manifest.json");
     let expected = content_stamp();
 
+    let assets_ok = REQUIRED_ASSETS
+        .iter()
+        .all(|asset| dest.join(asset).is_file());
     let cache_ok = manifest_path.is_file()
         && stamp_path.is_file()
+        && assets_ok
         && fs::read_to_string(&stamp_path).ok().as_deref() == Some(expected.as_str());
     if cache_ok {
         return Ok(dest);
     }
 
     if dest.exists() {
+        log::warn!(
+            "[demo_2d] caché incompleta o desactualizada en {}; reextrayendo plantilla",
+            dest.display()
+        );
         let _ = fs::remove_dir_all(&dest);
     }
     fs::create_dir_all(&dest).map_err(|e| e.to_string())?;

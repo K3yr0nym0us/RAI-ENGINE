@@ -14,7 +14,8 @@ use rer_engine_core::vulkan::{FRAMES_IN_FLIGHT, FrameAcquire, SharedGpu, VulkanO
 use winit::dpi::PhysicalSize;
 use winit::window::Window;
 
-use super::egui_textures::{EguiTextureSync, PendingTextureOp};
+use rer_engine_core::egui_textures::{EguiTextureSync, PendingTextureOp};
+
 use super::theme;
 
 pub struct EditorGpu {

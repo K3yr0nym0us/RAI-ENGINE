@@ -2953,6 +2953,8 @@ dependencies = [
  "ash-window",
  "bitflags 2.13.2",
  "bytemuck",
+ "egui",
+ "egui-ash-renderer",
  "fixed_decimal",
  "glam 0.33.1",
  "gpu-allocator",
@@ -2968,6 +2970,21 @@ dependencies = [
  "windows",
  "winit",
  "zip",
+]
+
+[[package]]
+name = "rer-launcher"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "egui",
+ "egui-ash-renderer",
+ "egui-winit",
+ "image",
+ "rer-engine-core",
+ "rfd",
+ "serde_json",
+ "winit",
 ]
 
 [[package]]

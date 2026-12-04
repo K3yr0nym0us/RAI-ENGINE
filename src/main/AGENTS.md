@@ -1,8 +1,14 @@
 # AGENTS.md — Rust Workspace (`src/main/`)
 
 ## Scope
-- Mixed dir: top-level `*.ts` = Electron main process (see `src/AGENTS.md`); Rust workspace = `Cargo.toml`, `core/`, `engine/`, `worldgen/`, `rustfmt.toml`, `clippy.toml`.
-- **`core/`**: shared infra (`SharedGpu`, IPC/protocol, utils). **`engine/`**: 2D/3D/editor crates/binaries. **`worldgen/`**: procedural generation.
+- Mixed dir: top-level `*.ts` = Electron main process (headless supervisor, see `src/AGENTS.md`); Rust workspace = `Cargo.toml`, `core/`, `engine/`, `launcher/`, `worldgen/`, `rustfmt.toml`, `clippy.toml`.
+- **`core/`**: shared infra (`SharedGpu`, IPC/protocol, egui texture upload, utils). **`engine/`**: 2D/3D/editor crates/binaries. **`launcher/`**: native launcher (`rer_engine_launcher`). **`worldgen/`**: procedural generation.
+
+## Launcher crate
+- `rer-launcher` is a short-lived Electron child: winit + egui + Vulkan/Ash only.
+- It outputs exactly one `RER_LAUNCHER_RESULT <json>` line on stdout; diagnostics go to stderr.
+- The result carries only the project selection. Launcher and editor share the UI locale through `core::preferences`; Electron does not participate.
+- Do not link the engines or add game logic here. Reuse `rer-engine-core`; the editor design lives in its own crate.
 
 ## Rust Rules
 - **Vulkan/Ash only**. Single `VkInstance`/`VkDevice`/swapchain per window (`SharedGpu::new`).

@@ -20,17 +20,6 @@ pub fn notify_editor_ready() {
     write_line(&json!({ "type": "editor_ready" }).to_string());
 }
 
-/// Avisa a Electron el idioma del editor para que las modales usen el mismo.
-pub fn notify_locale(locale: crate::editor::cli::Locale) {
-    write_line(
-        &json!({
-            "type": "editor_locale",
-            "locale": locale.as_str(),
-        })
-        .to_string(),
-    );
-}
-
 /// Notifica que el `.save` se escribió correctamente.
 pub fn notify_project_saved(path: &std::path::Path) {
     write_line(

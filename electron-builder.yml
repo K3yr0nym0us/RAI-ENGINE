@@ -19,6 +19,7 @@ extraResources:
       - rer_engine_2d*
       - rer_engine_3d*
       - rer_engine_editor*
+      - rer_engine_launcher*
       # Librería del plugin worldgen en Linux (crate-type = ["cdylib"]).
       # Se incluye solo si está presente en target-release/release.
       - librer_worldgen*.so

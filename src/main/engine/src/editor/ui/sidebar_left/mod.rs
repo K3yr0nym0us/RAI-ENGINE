@@ -351,7 +351,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.cli.locale = next;
         app.project_state.i18n.default_language =
             next.as_str().parse().expect("editor locale must be valid");
-        crate::editor::bridge::notify_locale(next);
+        next.save();
         app.send_engine(json!({
             "cmd": "set_language",
             "language": next.as_str(),

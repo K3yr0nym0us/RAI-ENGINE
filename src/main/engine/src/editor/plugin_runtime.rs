@@ -80,32 +80,9 @@ static RUNTIME: LazyLock<Mutex<RuntimeState>> = LazyLock::new(|| {
 // Rutas
 // ---------------------------------------------------------------------------
 
-/// `app.getPath('userData')`: `%APPDATA%/RER-ENGINE` (o `rer-engine` en dev)
-/// en Windows; `$XDG_CONFIG_HOME/RER-ENGINE` o `~/.config/RER-ENGINE` en Linux.
+/// Directorio de datos de usuario compartido con el launcher y el editor.
 pub fn user_data_dir() -> PathBuf {
-    #[cfg(windows)]
-    {
-        let appdata = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("."));
-        for name in ["RER-ENGINE", "rer-engine"] {
-            let dir = appdata.join(name);
-            if dir.exists() {
-                return dir;
-            }
-        }
-        appdata.join("RER-ENGINE")
-    }
-    #[cfg(not(windows))]
-    {
-        let config_home = std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-            .unwrap_or_else(|| PathBuf::from(".config"));
-        config_home.join("RER-ENGINE")
-    }
+    rer_engine_core::platform::user_data_dir()
 }
 
 pub fn plugins_dir() -> PathBuf {

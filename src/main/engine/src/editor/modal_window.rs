@@ -22,8 +22,8 @@ use winit::window::{Window, WindowButtons, WindowId};
 
 use super::app::EditorApp;
 use super::cli::Locale;
-use super::egui_textures::{EguiTextureSync, PendingTextureOp};
 use super::theme;
+use rer_engine_core::egui_textures::{EguiTextureSync, PendingTextureOp};
 
 /// Modal mostrada en la ventana externa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

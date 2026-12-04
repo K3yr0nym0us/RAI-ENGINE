@@ -25,6 +25,13 @@ impl Locale {
             Self::Es => "es",
         }
     }
+
+    /// Persists the locale for the launcher and the next editor session.
+    pub fn save(self) {
+        if let Err(error) = rer_engine_core::preferences::save_locale(self.as_str()) {
+            log::warn!("[editor] no se pudo guardar el idioma: {error}");
+        }
+    }
 }
 
 /// Configuración de arranque del editor egui.
@@ -58,7 +65,18 @@ impl Cli {
     ///
     /// Es tolerante: las banderas desconocidas se ignoran y una bandera sin
     /// valor conserva el valor por defecto.
+    #[cfg(test)]
     pub fn parse_from<I, S>(args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        Self::parse_from_with_default(args, Locale::En)
+    }
+
+    /// Like [`Self::parse_from`], but `default_locale` applies when `--locale`
+    /// is absent. Used to start from the persisted user preference.
+    pub fn parse_from_with_default<I, S>(args: I, default_locale: Locale) -> Self
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
@@ -72,7 +90,7 @@ impl Cli {
         let mut game_style: Option<String> = None;
         let mut save_path: Option<String> = None;
         let mut extract_dir: Option<String> = None;
-        let mut locale = Locale::En;
+        let mut locale = default_locale;
         let mut electron_host = false;
 
         let mut index = 1;
@@ -213,6 +231,15 @@ mod tests {
     fn uses_defaults_without_arguments() {
         let cli = Cli::parse_from(["rer_engine_editor"]);
         assert_eq!(cli, Cli::default());
+    }
+
+    #[test]
+    fn uses_the_persisted_default_locale_until_the_flag_overrides_it() {
+        let cli = Cli::parse_from_with_default(["rer_engine_editor"], Locale::Es);
+        assert_eq!(cli.locale, Locale::Es);
+
+        let cli = Cli::parse_from_with_default(["rer_engine_editor", "--locale", "en"], Locale::Es);
+        assert_eq!(cli.locale, Locale::En);
     }
 
     #[test]
