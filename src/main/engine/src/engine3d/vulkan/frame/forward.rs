@@ -220,6 +220,13 @@ impl FrameRenderer {
         if buffer.size >= size {
             return Ok(());
         }
+        // Los buffers de geometría RT/BVH (`geos`, `nodes`, `tris`, `materials`) son
+        // compartidos por los dos slots en vuelo: el frame hermano puede seguir leyendo el
+        // buffer anterior cuando este crece. Se espera a la GPU antes de soltarlo, igual que
+        // hace `ParticlePool::ensure`; el crecimiento es un evento raro.
+        unsafe {
+            let _ = gpu.device().device_wait_idle();
+        }
         *buffer = host_buffer(gpu, size.next_power_of_two(), name)?;
         Ok(())
     }

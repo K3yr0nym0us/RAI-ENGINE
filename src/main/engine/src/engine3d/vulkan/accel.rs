@@ -431,6 +431,11 @@ fn grow_gpu_buffer(
     {
         return Ok(());
     }
+    // Los buffers de AS/TLAS viven en el slot de frame, pero el slot hermano puede seguir
+    // leyéndolos mientras la GPU trabaja. Se espera antes de soltar el anterior; crecer es raro.
+    unsafe {
+        let _ = gpu.device().device_wait_idle();
+    }
     *buffer = Some(gpu.create_buffer(size, usage, location, name)?);
     Ok(())
 }

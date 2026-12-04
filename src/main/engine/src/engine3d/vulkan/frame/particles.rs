@@ -590,8 +590,8 @@ impl ParticlePool {
         Ok(self.active.get_mut(&id).expect("insertado"))
     }
 
-    /// Purga de emisores ausentes → reciclaje (no destrucción: la GPU lleva 300 frames
-    /// sin referenciarlos, así que su Drop es seguro).
+    /// Purga de emisores ausentes → reciclaje. Los que ya no caben en el presupuesto se
+    /// destruyen, pero solo después de esperar a la GPU (ver `prune`).
     fn prune(&mut self) {
         let cutoff = self.frames.saturating_sub(PRUNE_AFTER_FRAMES);
         let stale: Vec<u64> = self
@@ -601,13 +601,20 @@ impl ParticlePool {
             .map(|(id, _)| *id)
             .collect();
         for id in stale {
-            if let Some(entry) = self.active.remove(&id)
-                && self.recycled.len() < MAX_RECYCLED
-            {
+            let Some(entry) = self.active.remove(&id) else {
+                continue;
+            };
+            if self.recycled.len() < MAX_RECYCLED {
                 self.recycled.push(entry);
-                // Si el reciclaje está lleno, el entry muere con su Drop (buffers) y sus
-                // sets quedan en el pool hasta que el pool se destruya.
+                continue;
             }
+            // Reciclaje lleno: este emisor muere y su `Drop` destruye los buffers. Aunque
+            // lleva `PRUNE_AFTER_FRAMES` sin aparecer en un lote, los dos slots en vuelo
+            // pueden seguir referenciándolos; se espera a la GPU como en `ensure`.
+            unsafe {
+                let _ = self.gpu.device().device_wait_idle();
+            }
+            drop(entry);
         }
     }
 

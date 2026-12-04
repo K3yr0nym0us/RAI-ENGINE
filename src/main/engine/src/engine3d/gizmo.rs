@@ -510,6 +510,11 @@ pub fn write_lines(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVert
         bytemuck::cast_slice(verts)
     };
     if buffer.vertex_buffer.size < data.len() as u64 {
+        // El overlay lo leen los dos slots en vuelo: antes de reasignar hay que esperar a la
+        // GPU para no destruir un buffer que el frame hermano todavía está consumiendo.
+        unsafe {
+            let _ = gpu.device().device_wait_idle();
+        }
         buffer.vertex_buffer = match gpu.create_buffer_with_data(
             data,
             vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
@@ -540,6 +545,10 @@ pub fn write_triangles(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[Gizmo
         bytemuck::cast_slice(verts)
     };
     if buffer.vertex_buffer.size < data.len() as u64 {
+        // Mismo motivo que en `write_lines`: el buffer es compartido por los frames en vuelo.
+        unsafe {
+            let _ = gpu.device().device_wait_idle();
+        }
         buffer.vertex_buffer = match gpu.create_buffer_with_data(
             data,
             vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,

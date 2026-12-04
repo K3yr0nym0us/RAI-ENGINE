@@ -234,6 +234,11 @@ pub(crate) fn refresh_skinned_rt_geometry(
             None => true,
         };
         if must_create {
+            // El buffer anterior lo pueden estar leyendo los dos slots en vuelo (se comparte
+            // entre frames por pieza). Se espera a la GPU antes de sustituirlo.
+            unsafe {
+                let _ = state.vulkan.device().device_wait_idle();
+            }
             match state
                 .vulkan
                 .create_trace_vertex_buffer(needed, "rt-skinned-vertices")
