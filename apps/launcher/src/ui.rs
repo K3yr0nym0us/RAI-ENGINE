@@ -1,13 +1,16 @@
 //! Launcher view: centered logo, project cards, language toggle and footer.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::epaint::Shadow;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Id, Rect, Sense, Stroke,
-    StrokeKind, Vec2, pos2, vec2,
+    StrokeKind, pos2, vec2,
 };
+
+use glam::{Mat3, Vec3};
 
 use crate::i18n::{self, Locale};
 use crate::project::ProjectType;
@@ -156,7 +159,7 @@ pub fn show(
         .rect_filled(separator, CornerRadius::same(1), theme::BORDER);
 
     let open = CardContent {
-        accent: theme::ACCENT,
+        accent: theme::ACCENT_OPEN,
         icon: CardIcon::Open,
         badge: i18n::open_badge(*locale),
         title: i18n::open_title(*locale),
@@ -336,6 +339,7 @@ fn draw_card(ui: &mut egui::Ui, rect: Rect, id: Id, content: &CardContent) -> bo
 
     let center_x = draw_rect.center().x;
     let mut y = draw_rect.top() + theme::CARD_PADDING_TOP;
+    let time = ui.input(|input| input.time) as f32;
 
     draw_icon(
         &painter,
@@ -344,6 +348,7 @@ fn draw_card(ui: &mut egui::Ui, rect: Rect, id: Id, content: &CardContent) -> bo
         theme::CARD_ICON_SIZE,
         content.accent,
         content.icon,
+        time,
     );
     y += theme::CARD_ICON_SIZE + theme::CARD_ICON_MARGIN_BOTTOM;
 
@@ -353,7 +358,7 @@ fn draw_card(ui: &mut egui::Ui, rect: Rect, id: Id, content: &CardContent) -> bo
         bold(12.0),
         content.accent,
         0.05 * 12.0,
-        18.0,
+        14.0,
     );
     let badge_width = badge.size().x + 2.0 * 10.0 + 2.0;
     let badge_rect = Rect::from_min_size(
@@ -367,7 +372,12 @@ fn draw_card(ui: &mut egui::Ui, rect: Rect, id: Id, content: &CardContent) -> bo
         Stroke::new(1.0, with_alpha(content.accent, 0x55)),
         StrokeKind::Inside,
     );
-    paint_centered(&painter, center_x, badge_rect.top() + 2.0, &badge);
+    paint_centered(
+        &painter,
+        center_x,
+        badge_rect.center().y - badge.size().y * 0.5 + 0.5,
+        &badge,
+    );
     y += theme::CARD_BADGE_HEIGHT + theme::CARD_BADGE_MARGIN_BOTTOM;
 
     let title = single_line(
@@ -402,7 +412,7 @@ fn language_toggle(ui: &mut egui::Ui, screen: Rect, locale: &Locale) -> bool {
         bold(theme::TOGGLE_FONT_SIZE),
         theme::TOGGLE_TEXT,
         theme::TOGGLE_LETTER_SPACING,
-        18.0,
+        14.0,
     );
     let width = galley.size().x + 2.0 * theme::TOGGLE_PADDING_X + 2.0;
     let rect = Rect::from_min_size(
@@ -443,7 +453,7 @@ fn language_toggle(ui: &mut egui::Ui, screen: Rect, locale: &Locale) -> bool {
             font_id: bold(theme::TOGGLE_FONT_SIZE),
             color: text_color,
             extra_letter_spacing: theme::TOGGLE_LETTER_SPACING,
-            line_height: Some(18.0),
+            line_height: Some(14.0),
             ..Default::default()
         },
     );
@@ -451,7 +461,7 @@ fn language_toggle(ui: &mut egui::Ui, screen: Rect, locale: &Locale) -> bool {
     painter.galley(
         pos2(
             rect.center().x - galley.size().x * 0.5,
-            rect.center().y - galley.size().y * 0.5,
+            rect.center().y - galley.size().y * 0.5 + 1.0,
         ),
         galley,
         text_color,
@@ -469,41 +479,246 @@ fn draw_icon(
     size: f32,
     color: Color32,
     icon: CardIcon,
+    time: f32,
 ) {
     let center = pos2(center_x, top + size * 0.5);
     let stroke = Stroke::new(2.0, color);
     match icon {
         CardIcon::Open => {
-            let rect = Rect::from_center_size(center, Vec2::splat(30.0));
-            painter.rect_stroke(rect, CornerRadius::same(1), stroke, StrokeKind::Inside);
-            painter.line_segment(
-                [
-                    pos2(rect.center().x, rect.top()),
-                    pos2(rect.center().x, rect.bottom()),
-                ],
-                stroke,
-            );
-        }
-        CardIcon::TwoD => {
-            let rect = Rect::from_center_size(center, Vec2::splat(30.0));
-            painter.rect_stroke(rect, CornerRadius::ZERO, stroke, StrokeKind::Inside);
-            painter.rect_filled(
-                Rect::from_center_size(center, Vec2::splat(12.0)),
-                CornerRadius::ZERO,
-                color,
-            );
-        }
-        CardIcon::ThreeD => {
-            let points = (0..6)
-                .map(|index| {
-                    let angle =
-                        std::f32::consts::TAU * index as f32 / 6.0 - std::f32::consts::FRAC_PI_2;
-                    center + vec2(angle.cos() * 17.0, angle.sin() * 17.0)
-                })
-                .collect::<Vec<_>>();
+            let left = center.x - 17.0;
+            let right = center.x + 17.0;
+            let top = center.y - 12.0;
+            let body_top = top + 6.0;
+            let bottom = center.y + 12.0;
+            let points = vec![
+                pos2(left, body_top),
+                pos2(left + 14.0, body_top),
+                pos2(left + 18.0, top),
+                pos2(right, top),
+                pos2(right, bottom),
+                pos2(left, bottom),
+            ];
             painter.add(egui::Shape::closed_line(points, stroke));
         }
+        CardIcon::TwoD => {
+            // Tiny endless-runner scene: running, jumping and clearing an obstacle.
+            let s = 1.15;
+            let cycle = 3.6;
+            let t = time % cycle;
+            let ground_y = center.y + 11.0 * s;
+            let runner_x = center.x - 9.0 * s;
+            let run_phase = time * 13.0;
+
+            let jump_start = 1.45;
+            let jump_duration = 0.9;
+            let jumping = t >= jump_start && t < jump_start + jump_duration;
+            let jump_progress = ((t - jump_start) / jump_duration).clamp(0.0, 1.0);
+            let jump_height = if jumping {
+                11.0 * s * 4.0 * jump_progress * (1.0 - jump_progress)
+            } else {
+                0.0
+            };
+            let bob = if jumping {
+                0.0
+            } else {
+                run_phase.sin() * 0.7 * s
+            };
+            let feet_y = ground_y - jump_height - bob;
+
+            painter.line_segment(
+                [
+                    pos2(center.x - 17.0 * s, ground_y),
+                    pos2(center.x + 17.0 * s, ground_y),
+                ],
+                Stroke::new(1.0, theme::MUTED),
+            );
+            for index in 0..3 {
+                let offset = (time * 14.0 + index as f32 * 11.0 * s) % (34.0 * s);
+                let x = center.x + 17.0 * s - offset;
+                painter.line_segment(
+                    [pos2(x, ground_y), pos2(x + 3.0 * s, ground_y)],
+                    Stroke::new(1.0, shade(color, 0.55)),
+                );
+            }
+
+            let obstacle_start = 0.5;
+            let obstacle_duration = 2.0;
+            if t >= obstacle_start && t < obstacle_start + obstacle_duration {
+                let progress = (t - obstacle_start) / obstacle_duration;
+                let obstacle_x = center.x + 18.0 * s - 36.0 * s * progress;
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        pos2(obstacle_x, ground_y - 7.0 * s),
+                        vec2(3.0 * s, 7.0 * s),
+                    ),
+                    CornerRadius::same(1),
+                    theme::ACCENT_OPEN,
+                );
+            }
+
+            let body_stroke = Stroke::new(1.5, color);
+            painter.circle_filled(pos2(runner_x, feet_y - 13.0 * s), 2.2 * s, color);
+            painter.line_segment(
+                [
+                    pos2(runner_x, feet_y - 11.0 * s),
+                    pos2(runner_x, feet_y - 4.0 * s),
+                ],
+                body_stroke,
+            );
+
+            let arm_swing = if jumping {
+                2.0 * s
+            } else {
+                run_phase.sin() * 2.4 * s
+            };
+            painter.line_segment(
+                [
+                    pos2(runner_x, feet_y - 9.0 * s),
+                    pos2(runner_x - arm_swing, feet_y - 5.0 * s),
+                ],
+                body_stroke,
+            );
+            painter.line_segment(
+                [
+                    pos2(runner_x, feet_y - 9.0 * s),
+                    pos2(runner_x + arm_swing, feet_y - 5.0 * s),
+                ],
+                body_stroke,
+            );
+
+            if jumping {
+                painter.line_segment(
+                    [
+                        pos2(runner_x, feet_y - 4.0 * s),
+                        pos2(runner_x - 2.0 * s, feet_y - 2.0 * s),
+                    ],
+                    body_stroke,
+                );
+                painter.line_segment(
+                    [
+                        pos2(runner_x, feet_y - 4.0 * s),
+                        pos2(runner_x + 2.0 * s, feet_y - s),
+                    ],
+                    body_stroke,
+                );
+            } else {
+                let leg_swing = run_phase.sin() * 3.0 * s;
+                painter.line_segment(
+                    [
+                        pos2(runner_x, feet_y - 4.0 * s),
+                        pos2(runner_x - leg_swing, feet_y),
+                    ],
+                    body_stroke,
+                );
+                painter.line_segment(
+                    [
+                        pos2(runner_x, feet_y - 4.0 * s),
+                        pos2(runner_x + leg_swing, feet_y),
+                    ],
+                    body_stroke,
+                );
+            }
+        }
+        CardIcon::ThreeD => {
+            let angle = time * 0.55;
+            draw_cube(
+                painter,
+                center,
+                14.0,
+                angle,
+                theme::ACCENT_3D,
+                Stroke::new(0.8, shade(theme::ACCENT_3D, 0.55)),
+            );
+            draw_cube(
+                painter,
+                center,
+                6.2,
+                angle,
+                Color32::from_rgb(0x08, 0x18, 0x14),
+                Stroke::new(1.0, theme::ACCENT_3D),
+            );
+        }
     }
+}
+
+const CUBE_FACES: [[usize; 4]; 6] = [
+    [4, 5, 6, 7], // front
+    [1, 0, 3, 2], // back
+    [5, 1, 2, 6], // right
+    [0, 4, 7, 3], // left
+    [7, 6, 2, 3], // top
+    [0, 1, 5, 4], // bottom
+];
+
+fn draw_cube(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    scale: f32,
+    angle: f32,
+    base: Color32,
+    stroke: Stroke,
+) {
+    let vertices = [
+        Vec3::new(-1.0, -1.0, -1.0),
+        Vec3::new(1.0, -1.0, -1.0),
+        Vec3::new(1.0, 1.0, -1.0),
+        Vec3::new(-1.0, 1.0, -1.0),
+        Vec3::new(-1.0, -1.0, 1.0),
+        Vec3::new(1.0, -1.0, 1.0),
+        Vec3::new(1.0, 1.0, 1.0),
+        Vec3::new(-1.0, 1.0, 1.0),
+    ];
+    let rotation = Mat3::from_rotation_x(0.35) * Mat3::from_rotation_y(angle);
+    let light = Vec3::new(-0.35, 0.75, 0.55).normalize();
+    let rotated = vertices.map(|vertex| rotation * vertex);
+    let projected =
+        rotated.map(|point| pos2(center.x + point.x * scale, center.y - point.y * scale));
+
+    let mut faces = Vec::with_capacity(6);
+    let mut edges = BTreeSet::new();
+    for face in CUBE_FACES {
+        let a = vertices[face[0]];
+        let b = vertices[face[1]];
+        let c = vertices[face[2]];
+        let normal = (b - a).cross(c - b).normalize();
+        let rotated_normal = rotation * normal;
+        // Cull nearly edge-on faces before they become a one-pixel sliver. Their
+        // stroked edges were the bright flashes visible at face-on angles.
+        if rotated_normal.z <= 0.08 {
+            continue;
+        }
+        let depth = face.iter().map(|&index| rotated[index].z).sum::<f32>() / 4.0;
+        let points = face
+            .iter()
+            .map(|&index| projected[index])
+            .collect::<Vec<_>>();
+        let intensity = 0.55 + 0.45 * rotated_normal.dot(light).max(0.0);
+        faces.push((depth, points, shade(base, intensity)));
+        for index in 0..4 {
+            let from = face[index];
+            let to = face[(index + 1) % 4];
+            edges.insert(if from < to { (from, to) } else { (to, from) });
+        }
+    }
+
+    faces.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (_, points, color) in faces {
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            color,
+            Stroke::new(0.0, Color32::TRANSPARENT),
+        ));
+    }
+    // Draw each visible edge once. Stroking each face separately made adjacent
+    // edges overlap and produced bright flashes near face-on angles.
+    for (from, to) in edges {
+        painter.line_segment([projected[from], projected[to]], stroke);
+    }
+}
+
+fn shade(color: Color32, factor: f32) -> Color32 {
+    let channel = |value: u8| (f32::from(value) * factor).clamp(0.0, 255.0) as u8;
+    Color32::from_rgb(channel(color.r()), channel(color.g()), channel(color.b()))
 }
 
 fn bold(size: f32) -> FontId {

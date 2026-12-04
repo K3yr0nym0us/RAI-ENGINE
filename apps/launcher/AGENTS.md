@@ -28,9 +28,9 @@
 - Visual parity with the original selector: `1280x800` (min `900x600`), logo `200x200`, cards `220px`,
   Inter fonts, and the palette in `theme.rs`.
 - Vulkan/Ash only. No `wgpu`, OpenGL, DX12, WebGL or fallback.
-- Keep the binary light: depend on `rer-engine-core`, `rer-engine-vulkan` and `rer-engine-ui` only, never on the engine or editor crates.
-- The footer caption is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan`).
-- Idle repaint is input-driven (`last_activity`); do not pin the GPU at refresh rate.
+- Keep the binary light: depend on `rer-engine-core`, `rer-engine-vulkan`, `rer-engine-ui` and `glam`; never on the engine or editor crates.
+- The footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash`).
+- The launcher repaints continuously at 30 FPS for the 3D cube; input animations temporarily run at 60 FPS.
 
 ## Quality
 - Usa `CARGO_TARGET_DIR=target-ci` para checks/tests; `target-debug` para desarrollo.

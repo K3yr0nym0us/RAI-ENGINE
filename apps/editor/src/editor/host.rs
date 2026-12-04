@@ -1466,6 +1466,23 @@ impl EditorApplication {
     }
 }
 
+/// Initial editor window: 80% of the monitor height in both dimensions.
+fn initial_window_size(event_loop: &ActiveEventLoop) -> LogicalSize<f64> {
+    let monitor = event_loop
+        .primary_monitor()
+        .or_else(|| event_loop.available_monitors().next());
+    let Some(monitor) = monitor else {
+        return LogicalSize::new(1280.0, 800.0);
+    };
+    let logical_height = f64::from(monitor.size().height) / monitor.scale_factor();
+    let side = window_side_from_height(logical_height);
+    LogicalSize::new(side, side)
+}
+
+fn window_side_from_height(logical_height: f64) -> f64 {
+    (logical_height * 0.8).max(f64::from(crate::editor::theme::MIN_WINDOW_HEIGHT))
+}
+
 impl ApplicationHandler<UserEvent> for EditorApplication {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.editor.is_some() {
@@ -1475,7 +1492,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         let attributes = Window::default_attributes()
             .with_title(crate::editor::i18n::text(self.cli.locale).window_title)
             .with_window_icon(app_window_icon())
-            .with_inner_size(LogicalSize::new(1280.0, 800.0))
+            .with_inner_size(initial_window_size(event_loop))
             .with_min_inner_size(LogicalSize::new(
                 crate::editor::theme::MIN_WINDOW_WIDTH,
                 crate::editor::theme::MIN_WINDOW_HEIGHT,
@@ -1920,4 +1937,20 @@ pub fn run() {
     event_loop
         .run_app(&mut application)
         .expect("Error en el event loop del editor");
+}
+
+#[cfg(test)]
+mod window_size_tests {
+    use super::window_side_from_height;
+
+    #[test]
+    fn editor_uses_eighty_percent_of_monitor_height_for_both_dimensions() {
+        assert_eq!(window_side_from_height(1080.0), 864.0);
+        assert_eq!(window_side_from_height(1440.0), 1152.0);
+    }
+
+    #[test]
+    fn editor_never_starts_below_the_minimum_height() {
+        assert_eq!(window_side_from_height(640.0), 600.0);
+    }
 }

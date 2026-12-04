@@ -306,18 +306,16 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
             return;
         }
 
-        // Hover/tooltip animations last well under a second. Keeping the loop
-        // awake only shortly after real input avoids egui's pointer-inertia
-        // repaint requests pinning the GPU at full refresh rate while idle.
+        // The 3D cube keeps rotating at 30 FPS. Hover/tooltip animations run at
+        // 60 FPS for 800 ms after real input, then the launcher settles at 30.
         let active = self.last_activity.elapsed() < Duration::from_millis(800);
-        if active {
-            window.window.request_redraw();
-            event_loop.set_control_flow(ControlFlow::WaitUntil(
-                Instant::now() + Duration::from_millis(16),
-            ));
+        let frame = if active {
+            Duration::from_millis(16)
         } else {
-            event_loop.set_control_flow(ControlFlow::Wait);
-        }
+            Duration::from_millis(33)
+        };
+        window.window.request_redraw();
+        event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + frame));
     }
 }
 

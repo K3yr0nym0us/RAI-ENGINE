@@ -14,6 +14,8 @@ pub const BACKGROUND: Color32 = Color32::from_rgb(0x05, 0x05, 0x08);
 pub const CARD_BG: Color32 = Color32::from_rgba_premultiplied(13, 15, 28, 255);
 pub const BORDER: Color32 = Color32::from_rgb(0x2c, 0x31, 0x52);
 pub const ACCENT: Color32 = Color32::from_rgb(0x03, 0x55, 0xc4);
+/// Open-save card: warm folder yellow.
+pub const ACCENT_OPEN: Color32 = Color32::from_rgb(0xf5, 0xc5, 0x42);
 pub const ACCENT_2D: Color32 = Color32::from_rgb(0x38, 0xbd, 0xf8);
 pub const ACCENT_3D: Color32 = Color32::from_rgb(0x34, 0xd3, 0x99);
 pub const TITLE: Color32 = Color32::from_rgb(0xe2, 0xe8, 0xf0);

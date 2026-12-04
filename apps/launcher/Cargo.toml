@@ -21,6 +21,7 @@ rer-engine-vulkan = { path = "../../crates/vulkan" }
 rer-engine-ui = { path = "../../crates/ui" }
 winit.workspace = true
 egui.workspace = true
+glam.workspace = true
 egui-winit.workspace = true
 egui-ash-renderer.workspace = true
 ash.workspace = true

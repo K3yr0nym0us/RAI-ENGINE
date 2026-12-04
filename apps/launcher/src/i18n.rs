@@ -30,8 +30,8 @@ impl Locale {
     }
 }
 
-/// Footer caption.
-pub const FOOTER_TEXT: &str = "Rust · Vulkan";
+/// Footer technologies.
+pub const FOOTER_TEXT: &str = "Rust · Vulkan · Ash";
 
 pub const fn select_project_title(locale: Locale) -> &'static str {
     match locale {
@@ -70,12 +70,8 @@ pub const fn two_d_title(locale: Locale) -> &'static str {
 
 pub const fn two_d_description(locale: Locale) -> &'static str {
     match locale {
-        Locale::En => {
-            "Sprites, tilemaps and flat physics. Ideal for platformer, top-down or puzzle games."
-        }
-        Locale::Es => {
-            "Sprites, tilemaps y física plana. Ideal para juegos plataformer, top-down o puzzle."
-        }
+        Locale::En => "Create 2D experiences, ideal for puzzle or platformer games.",
+        Locale::Es => "Crea experiencias 2D, ideal para juegos de puzzles o plataformas.",
     }
 }
 
@@ -89,10 +85,10 @@ pub const fn three_d_title(locale: Locale) -> &'static str {
 pub const fn three_d_description(locale: Locale) -> &'static str {
     match locale {
         Locale::En => {
-            "Full engine with meshes, lights, shadows and 3D physics using Vulkan + Rapier."
+            "Ideal for complex projects such as shooters, open worlds and immersive experiences."
         }
         Locale::Es => {
-            "Motor completo con mallas, luces, sombras y física 3D usando Vulkan + Rapier."
+            "Ideal para proyectos complejos tipo shooters, mundos abiertos y experiencias inmersivas."
         }
     }
 }
@@ -181,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn footer_mentions_only_rust_and_vulkan() {
-        assert_eq!(super::FOOTER_TEXT, "Rust · Vulkan");
+    fn footer_mentions_the_technologies() {
+        assert_eq!(super::FOOTER_TEXT, "Rust · Vulkan · Ash");
     }
 }

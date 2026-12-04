@@ -3202,6 +3202,7 @@ dependencies = [
  "egui",
  "egui-ash-renderer",
  "egui-winit",
+ "glam 0.33.1",
  "image",
  "rer-engine-core",
  "rer-engine-ui",
