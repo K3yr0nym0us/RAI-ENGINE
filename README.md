@@ -1,9 +1,11 @@
 <div align="center">
   <img src="assets/RAI-ENGINE-LOGO.png" alt="RAI-ENGINE-LOGO" width="250">
-  <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
+  <p><strong>Motor de videojuegos 2D y 3D con editor nativo e IA integrada</strong></p>
   <p>
     <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
     <a href="https://vulkan.org"><img src="https://img.shields.io/badge/Vulkan-A41E22?logo=vulkan&logoColor=white" alt="Vulkan"></a>
+    <a href="docs/ai/AI_Assistant_Plugin.yaml"><img src="https://img.shields.io/badge/AI%20Assistant-412991" alt="AI Assistant"></a>
+    <a href="https://opencode.ai"><img src="https://img.shields.io/badge/OpenCode-000000" alt="OpenCode"></a>
     <a href="https://velopack.io"><img src="https://img.shields.io/badge/Velopack-2E7D32?logo=github&logoColor=white" alt="Velopack"></a>
     <a href="#licencia"><img src="https://img.shields.io/badge/License-MIT-green" alt="License MIT"></a>
   </p>
@@ -19,6 +21,8 @@
 
 **RAI-ENGINE** es un motor de desarrollo de videojuegos pensado para crear mecánicas de forma directa y rápida, sin perder tiempo en arquitecturas fragmentadas. Todo el escritorio es nativo: un lanzador y un editor construidos en **Rust**, renderizando con **Vulkan** sobre **Ash** y **egui**.
 
+Además, es un motor **potenciado por IA de forma técnica**: el editor integra **RAI-AGENT**, un asistente basado en **OpenCode** que corre en local, trabaja dentro de un workspace aislado con la documentación del motor y puede consultar esa documentación o ejecutar acciones de la UI con modelos gratuitos o de pago. La IA asiste al desarrollo; el render sigue siendo 100 % Vulkan nativo.
+
 ---
 
 ## Características Principales
@@ -27,8 +31,15 @@
 * **Editor Nativo Integrado:** Interfaz fluida basada en `egui` y `winit` que ejecuta el motor directamente en la misma ventana y contexto gráfico.
 * **Gráficos Modernos con Vulkan:** Renderizado acelerado por hardware mediante `Ash` y shaders compilados a SPIR-V.
 * **Scripting Integrado:** Lógica de juego rápida y segura con **Rhai** y soporte para flujo visual por nodos.
+* **Asistente de IA Integrado:** **RAI-AGENT** instala y ejecuta **OpenCode** como runtime local dentro del editor, en un workspace aislado con `docs/ai`, permisos restringidos y herramientas `rai_ui_*` para consultar la documentación y automatizar acciones del editor.
 * **Proyectos Portables:** Empaquetado en archivos `.save` autocontenidos con escenas, recursos, audio y scripts listos para mover entre equipos.
 * **Auto-actualización Nativa:** **Velopack** descarga las nuevas versiones desde GitHub Releases en segundo plano y las aplica al reiniciar.
+
+---
+
+## IA Integrada (RAI-AGENT)
+
+La IA de RAI-ENGINE está en el flujo de trabajo del editor, no en el pipeline de render. El plugin `local-ai-assistant` instala **OpenCode** como binario autocontenido (Windows x64; el artefacto Linux está planificado) y lo ejecuta en `127.0.0.1` con autenticación Basic y un perfil XDG aislado. El asistente trabaja dentro de un sandbox con copia de `docs/ai`, permisos restringidos (sin acceso externo: solo lectura de documentación, `glob`/`grep` y herramientas `rai_ui_*`) y un catálogo de modelos gratuitos o de pago seleccionable desde el modal de plugins. Así la IA puede consultar la documentación del motor y ejecutar acciones de UI sin tocar el render Vulkan.
 
 ---
 

@@ -31,7 +31,7 @@
   Inter fonts, and the palette in `theme.rs`.
 - Vulkan/Ash only. No `wgpu`, OpenGL, DX12, WebGL or fallback.
 - Keep the binary light: depend on `rai-engine-core`, `rai-engine-vulkan`, `rai-engine-ui` and `glam`; never on the engine or editor crates.
-- The footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash`).
+- The footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash · AI`).
 - The launcher repaints continuously at 30 FPS for the 3D cube; input animations temporarily run at 60 FPS.
 
 ## Quality

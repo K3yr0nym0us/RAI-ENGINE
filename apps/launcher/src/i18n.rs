@@ -10,7 +10,7 @@ fn tr(locale: Locale, key: &'static str) -> &'static str {
 }
 
 /// Footer technologies.
-pub const FOOTER_TEXT: &str = "Rust · Vulkan · Ash";
+pub const FOOTER_TEXT: &str = "Rust · Vulkan · Ash · AI";
 
 pub fn select_project_title(locale: Locale) -> &'static str {
     tr(locale, "SELECT PROJECT TYPE")
@@ -102,6 +102,6 @@ mod tests {
 
     #[test]
     fn footer_mentions_the_technologies() {
-        assert_eq!(FOOTER_TEXT, "Rust · Vulkan · Ash");
+        assert_eq!(FOOTER_TEXT, "Rust · Vulkan · Ash · AI");
     }
 }
