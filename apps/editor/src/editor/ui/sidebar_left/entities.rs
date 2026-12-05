@@ -27,6 +27,23 @@ fn asset_matches_entity_kind(asset: &crate::editor::assets::AssetEntry, kind: En
     }
 }
 
+/// Estado de carga del recurso (los modelos exponen `importing`/`failed`).
+fn asset_load_state(asset: &crate::editor::assets::AssetEntry) -> widgets::ResourceState {
+    match asset.state.as_deref() {
+        Some("importing") => widgets::ResourceState::Loading,
+        Some("failed") => widgets::ResourceState::Failed,
+        _ => widgets::ResourceState::Ready,
+    }
+}
+
+/// Primera opción seleccionable; los recursos en carga o fallidos nunca se
+/// preseleccionan (mismo criterio que la modal de reemplazo de modelo).
+fn first_ready_path(list: &[&crate::editor::assets::AssetEntry]) -> Option<String> {
+    list.iter()
+        .find(|asset| asset_load_state(asset) == widgets::ResourceState::Ready)
+        .map(|asset| asset.path.clone())
+}
+
 pub(super) fn entities_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
@@ -145,32 +162,55 @@ pub(super) fn entity_section(
             return;
         }
 
-        if selected
-            .as_ref()
-            .is_none_or(|path| !list.iter().any(|asset| &asset.path == path))
-        {
-            *selected = Some(list[0].path.clone());
+        // Los recursos aún en carga (o fallidos) no se pueden elegir ni
+        // preseleccionar: el motor no puede instanciarlos todavía.
+        let is_ready = |path: &str| {
+            list.iter().any(|asset| {
+                asset.path == path && asset_load_state(asset) == widgets::ResourceState::Ready
+            })
+        };
+        if !selected.as_deref().is_some_and(is_ready) {
+            *selected = first_ready_path(&list);
         }
 
-        let options: Vec<(String, String)> = list
+        let options: Vec<(String, String, widgets::ResourceState)> = list
             .iter()
-            .map(|asset| (asset.path.clone(), asset.name.clone()))
+            .map(|asset| {
+                (
+                    asset.path.clone(),
+                    asset.name.clone(),
+                    asset_load_state(asset),
+                )
+            })
             .collect();
         let width = ui.available_width();
-        widgets::combo_string(ui, kind.id(), width, &options, selected);
+        widgets::combo_resource_string(ui, kind.id(), width, &options, selected);
+        let loading = list
+            .iter()
+            .filter(|asset| asset_load_state(asset) == widgets::ResourceState::Loading)
+            .count();
+        if loading > 0 {
+            widgets::loading_note(
+                ui,
+                crate::editor::i18n::tr(locale, "Loading model… wait before using it"),
+            );
+        }
         ui.add_space(2.0);
 
-        if widgets::wide_button_click_sized(
-            ui,
-            width,
-            icons::PLUS,
-            create_label(kind, context, locale),
-            create_tooltip(kind, context, locale),
-            color,
-        ) && let Some(asset) = selected.clone()
-        {
-            actions.push(LeftAction::CreateEntity { kind, asset });
-        }
+        let can_create = selected.as_deref().is_some_and(is_ready);
+        ui.add_enabled_ui(can_create, |ui| {
+            if widgets::wide_button_click_sized(
+                ui,
+                width,
+                icons::PLUS,
+                create_label(kind, context, locale),
+                create_tooltip(kind, context, locale),
+                color,
+            ) && let Some(asset) = selected.clone()
+            {
+                actions.push(LeftAction::CreateEntity { kind, asset });
+            }
+        });
     });
 }
 
@@ -298,5 +338,37 @@ mod tests {
         ] {
             assert!(!asset_matches_entity_kind(&player, kind));
         }
+    }
+
+    fn entry(path: &str, state: Option<&str>) -> crate::editor::assets::AssetEntry {
+        crate::editor::assets::AssetEntry {
+            name: path.to_string(),
+            path: path.to_string(),
+            model_id: Some(path.to_string()),
+            asset: None,
+            category: Some("character".to_string()),
+            state: state.map(str::to_string),
+            scene_id: None,
+        }
+    }
+
+    #[test]
+    fn loading_models_are_flagged_and_never_preselected() {
+        let loading = entry("model_loading", Some("importing"));
+        let failed = entry("model_failed", Some("failed"));
+        let ready = entry("model_ready", Some("ready"));
+        let legacy = entry("sprite_legacy", None);
+
+        assert_eq!(asset_load_state(&loading), widgets::ResourceState::Loading);
+        assert_eq!(asset_load_state(&failed), widgets::ResourceState::Failed);
+        assert_eq!(asset_load_state(&ready), widgets::ResourceState::Ready);
+        // Recursos sin estado (sprites/antiguos) siguen siendo seleccionables.
+        assert_eq!(asset_load_state(&legacy), widgets::ResourceState::Ready);
+
+        let list = vec![&loading, &failed, &ready];
+        assert_eq!(first_ready_path(&list).as_deref(), Some("model_ready"));
+
+        let only_pending = vec![&loading, &failed];
+        assert_eq!(first_ready_path(&only_pending), None);
     }
 }

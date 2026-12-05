@@ -1133,6 +1133,81 @@ pub fn combo_string(
     changed
 }
 
+/// Estado de carga de una opción de combo de recursos asíncronos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceState {
+    Ready,
+    Loading,
+    Failed,
+}
+
+/// Nota con spinner para recursos que siguen cargando.
+pub fn loading_note(ui: &mut egui::Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add(egui::Spinner::new().size(12.0));
+        ui.label(
+            RichText::new(text)
+                .size(11.0)
+                .color(crate::theme::TEXT_MUTED),
+        );
+    });
+}
+
+/// Combo de recursos con estado de carga: los recursos en carga muestran spinner
+/// y no se pueden elegir (ni los fallidos), igual que el selector de reemplazo de
+/// modelo. Devuelve `true` si cambió la selección.
+pub fn combo_resource_string(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[(String, String, ResourceState)],
+    selected: &mut Option<String>,
+) -> bool {
+    let selected_label = selected
+        .as_ref()
+        .and_then(|value| {
+            options
+                .iter()
+                .find(|(path, _, _)| path == value)
+                .map(|(_, label, _)| label.clone())
+        })
+        .unwrap_or_else(|| "—".to_string());
+
+    let mut picked: Option<String> = None;
+    egui::ComboBox::from_id_salt(id)
+        .width(width)
+        .selected_text(selected_label)
+        .show_ui(ui, |ui| {
+            for (value, label, state) in options {
+                let ready = *state == ResourceState::Ready;
+                let is_selected = selected.as_deref() == Some(value.as_str());
+                ui.horizontal(|ui| {
+                    if *state == ResourceState::Loading {
+                        ui.add(egui::Spinner::new().size(12.0));
+                    }
+                    let row_width = ui.available_width();
+                    // Ocupa todo el ancho de la fila: el click funciona en
+                    // cualquier punto de la opción, no solo sobre el texto.
+                    let response = ui.add_enabled(
+                        ready,
+                        egui::Button::selectable(is_selected, label.clone())
+                            .frame(false)
+                            .min_size(egui::vec2(row_width, 0.0)),
+                    );
+                    if ready && response.clicked() {
+                        picked = Some(value.clone());
+                    }
+                });
+            }
+        });
+    if let Some(path) = picked {
+        *selected = Some(path);
+        true
+    } else {
+        false
+    }
+}
+
 /// Tarjeta de herramienta clicable. Devuelve `true` si se pulsó.
 pub fn tool_card_click(
     ui: &mut egui::Ui,
