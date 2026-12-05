@@ -103,6 +103,16 @@ impl State {
         }
         if self.model_needs_skinned_bind(&key) {
             self.try_bind_model_animations_with_gltf(id, &key, None);
+        } else if let Some(entry) = self
+            .imported_model_registry
+            .get(&self.model_cache_key(&key))
+            && entry.state == rai_engine_core::assets::AssetState::Ready
+            && crate::engine3d::assets::load::raiasset_has_skinned(&entry.raiasset_path)
+        {
+            // «Crear entidad» debe enlazar el skinning igual que `replace_entity_model`:
+            // un GLB con esqueleto se dibuja completo (todas las piezas, textura por
+            // material). Sin esto solo se sube la primera malla estática del `.raiasset`.
+            self.try_bind_model_animations_with_gltf(id, &key, None);
         }
         if track_undo {
             self.push_remove_entity_undo(id);

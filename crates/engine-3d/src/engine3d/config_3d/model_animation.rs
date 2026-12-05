@@ -148,6 +148,13 @@ impl State {
             }
         };
 
+        if asset.parts.is_empty() {
+            // Sin piezas skinned no se crea binding: el render saltaría la malla
+            // estática de la entidad y la dejaría invisible.
+            log::warn!("[model_anim] asset sin piezas skinned: {asset_key}");
+            return;
+        }
+
         let clip_meta: Vec<ModelClipInfoEvent> = asset
             .clips
             .iter()

@@ -44,6 +44,19 @@ pub fn material_texture_chunk_map(file: &RaiassetFile) -> HashMap<u32, u32> {
     map
 }
 
+/// Meta de pieza (`MeshPartMeta`) por índice y variante: 0 = editor, 1 = jugador,
+/// 2 = skinned. Las tres variantes comparten `chunk_index`, así que sin filtrar la
+/// variante se toma el material de otra malla (texturas equivocadas).
+fn mesh_part_meta(file: &RaiassetFile, part_index: u32, variant: u8) -> Option<&[u8]> {
+    file.chunks
+        .iter()
+        .filter(|c| c.chunk_type == ChunkType::MeshPartMeta && c.chunk_index == part_index)
+        .find_map(|c| {
+            let data = file.chunk_data(c).ok()?;
+            (data.get(2).copied() == Some(variant)).then_some(data)
+        })
+}
+
 fn rtex_to_material_texture(
     file: &RaiassetFile,
     texture_chunk_index: u32,
@@ -95,6 +108,11 @@ fn load_static_parts(
     vert_type: ChunkType,
     idx_type: ChunkType,
 ) -> Result<Vec<CpuModelMeshPart>, String> {
+    let variant = if vert_type == ChunkType::MeshPlayVert {
+        1
+    } else {
+        0
+    };
     let vert_entries: Vec<_> = file.chunks_of_type(vert_type);
     let mut parts = Vec::with_capacity(vert_entries.len());
 
@@ -106,13 +124,9 @@ fn load_static_parts(
             .find(|c| c.chunk_type == idx_type && c.chunk_index == part_index)
             .ok_or_else(|| format!("índices faltantes para parte {part_index}"))?;
 
-        let meta_entry = file
-            .chunks
-            .iter()
-            .find(|c| c.chunk_type == ChunkType::MeshPartMeta && c.chunk_index == part_index);
+        let meta = mesh_part_meta(file, part_index, variant);
 
-        let (material_index, forward_xz, local_bounds) = if let Some(meta) = meta_entry {
-            let data = file.chunk_data(meta).map_err(|e| e.to_string())?;
+        let (material_index, forward_xz, local_bounds) = if let Some(data) = meta {
             let material_index = u32::from_le_bytes(data[4..8].try_into().unwrap());
             let forward_xz = [
                 f32::from_le_bytes(data[8..12].try_into().unwrap()),
@@ -187,16 +201,9 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
             .collect();
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
 
-        let meta = file
-            .chunks
-            .iter()
-            .find(|c| c.chunk_type == ChunkType::MeshPartMeta && c.chunk_index == part_index);
-        let material_index = meta
-            .and_then(|m| {
-                file.chunk_data(m)
-                    .ok()
-                    .map(|d| u32::from_le_bytes(d[4..8].try_into().unwrap()))
-            })
+        let material_index = mesh_part_meta(file, part_index, 2)
+            .and_then(|data| data.get(4..8))
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
             .unwrap_or(0);
 
         let tex = material_texture_for_index(file, material_index);
@@ -243,6 +250,25 @@ fn load_anim_asset(file: &RaiassetFile) -> Result<Option<Arc<ModelAsset>>, Strin
     Ok(Some(Arc::new(asset)))
 }
 
+/// `true` si el `.raiasset` se horneó con mallas skinned (`HAS_SKINNED` en la cabecera).
+///
+/// Lee solo la cabecera (128 B) para decidir si una entidad nueva debe enlazar el
+/// skinning sin cargar todos los chunks en memoria.
+pub fn raiasset_has_skinned(path: &Path) -> bool {
+    use std::io::Read;
+
+    use rai_engine_core::assets::{ASSET_HEADER_SIZE, AssetFlags, RAIA_MAGIC};
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; ASSET_HEADER_SIZE];
+    if file.read_exact(&mut header).is_err() || &header[0..4] != RAIA_MAGIC {
+        return false;
+    }
+    let flags = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
+    AssetFlags::from_bits_truncate(flags).contains(AssetFlags::HAS_SKINNED)
+}
+
 pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let file = read_raiasset(&bytes).map_err(|e| e.to_string())?;
@@ -276,4 +302,62 @@ pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
         material_tex_chunks,
     };
     Ok(loaded)
+}
+
+#[cfg(test)]
+mod mesh_part_meta_tests {
+    use super::*;
+    use rai_engine_core::assets::{
+        BakeInput, BakeMeshPart, BakeSkinnedPart, SourceExt, write_raiasset,
+    };
+
+    fn bake_input() -> BakeInput {
+        BakeInput {
+            category: 0,
+            source_ext: SourceExt::Glb,
+            source_size: 0,
+            source_mtime_secs: 0,
+            source_sha256: None,
+            textures: Vec::new(),
+            materials: Vec::new(),
+            editor_parts: vec![BakeMeshPart {
+                part_index: 0,
+                material_index: 7,
+                forward_xz: [0.0, 1.0],
+                local_bounds: ([0.0; 3], [1.0; 3]),
+                vertices: Vec::new(),
+                indices: Vec::new(),
+            }],
+            play_parts: None,
+            skinned_parts: Some(vec![BakeSkinnedPart {
+                part_index: 0,
+                name: "body".to_string(),
+                material_index: 2,
+                vertices: Vec::new(),
+                indices: Vec::new(),
+            }]),
+            skeleton: None,
+            clips: Vec::new(),
+        }
+    }
+
+    fn material_of(data: &[u8]) -> u32 {
+        u32::from_le_bytes(data[4..8].try_into().unwrap())
+    }
+
+    #[test]
+    fn part_meta_is_matched_by_variant() {
+        // Editor y skinned comparten `chunk_index`: sin filtrar la variante el
+        // material skinned salía del chunk del editor (textura equivocada).
+        let mut buf = Vec::new();
+        write_raiasset(&mut buf, &bake_input()).expect("write");
+        let file = read_raiasset(&buf).expect("read");
+
+        let editor = mesh_part_meta(&file, 0, 0).expect("editor meta");
+        assert_eq!(material_of(editor), 7);
+        let skinned = mesh_part_meta(&file, 0, 2).expect("skinned meta");
+        assert_eq!(material_of(skinned), 2);
+        assert!(mesh_part_meta(&file, 0, 1).is_none());
+        assert!(mesh_part_meta(&file, 1, 2).is_none());
+    }
 }
