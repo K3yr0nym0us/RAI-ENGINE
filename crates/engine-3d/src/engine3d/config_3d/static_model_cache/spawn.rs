@@ -86,9 +86,10 @@ impl State {
         );
         if physics_enabled && self.play_character_entity != Some(id) {
             if let Some(t) = self.world.get::<Transform>(id).cloned() {
-                let half =
-                    physics_half_extents_for_model(t.scale.abs().to_array(), Some(local_bounds));
-                let body_pos = physics_body_world_center(&t, Some(local_bounds), path, half);
+                // Cápsula/AABB del modelo completo (no solo la primera malla).
+                let bounds = self.cached_model_bounds(&key).unwrap_or(local_bounds);
+                let half = physics_half_extents_for_model(t.scale.abs().to_array(), Some(bounds));
+                let body_pos = physics_body_world_center(&t, Some(bounds), path, half);
                 self.physics
                     .set_entity_physics(id, true, physics_type, body_pos, half);
             }
@@ -101,17 +102,10 @@ impl State {
         if let Some(bp) = blueprint_id.clone() {
             self.register_entity_blueprint_id(id, bp);
         }
-        if self.model_needs_skinned_bind(&key) {
-            self.try_bind_model_animations_with_gltf(id, &key, None);
-        } else if let Some(entry) = self
-            .imported_model_registry
-            .get(&self.model_cache_key(&key))
-            && entry.state == rai_engine_core::assets::AssetState::Ready
-            && crate::engine3d::assets::load::raiasset_has_skinned(&entry.raiasset_path)
-        {
-            // «Crear entidad» debe enlazar el skinning igual que `replace_entity_model`:
-            // un GLB con esqueleto se dibuja completo (todas las piezas, textura por
-            // material). Sin esto solo se sube la primera malla estática del `.raiasset`.
+        // «Crear entidad» debe enlazar el skinning igual que `replace_entity_model`:
+        // un GLB con esqueleto se dibuja completo (todas las piezas, textura por
+        // material). Sin esto solo se sube la primera malla estática del `.raiasset`.
+        if self.model_uses_skinned_render(&key) {
             self.try_bind_model_animations_with_gltf(id, &key, None);
         }
         if track_undo {

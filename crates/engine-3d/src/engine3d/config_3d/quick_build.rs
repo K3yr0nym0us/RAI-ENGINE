@@ -258,7 +258,22 @@ impl State {
                 ..Default::default()
             },
         );
+        self.world.insert(
+            ghost_id,
+            crate::engine3d::ecs::SurfacePbr {
+                roughness: part.roughness.max(0.0),
+                metallic: part.metallic,
+                ior: part.ior,
+                opacity: GHOST_ALPHA,
+            },
+        );
         self.world.insert(ghost_id, NonSelectable);
+        // El fantasma debe enseñar el modelo completo, como la entidad final: si el
+        // modelo tiene skinning se enlazan sus piezas (pase skinned + alpha) en vez
+        // de dibujar una sola malla estática.
+        if self.model_uses_skinned_render(path) {
+            self.try_bind_model_animations_with_gltf(ghost_id, path, None);
+        }
         log::info!("[quick_build] ghost 3D creado id={ghost_id} path={path}");
         Some(ghost_id)
     }
@@ -356,10 +371,12 @@ impl State {
         true
     }
 
-    pub fn build_tool_ghost_overlay(&self) -> Option<(usize, crate::engine3d::mesh::InstanceData)> {
+    pub fn build_tool_ghost_overlay(&self) -> Vec<(usize, crate::engine3d::mesh::InstanceData)> {
         self.build_plane_tool_ghost_overlay()
-            .or_else(|| self.build_quick_build_ghost_overlay())
-            .or_else(|| self.build_particle_ghost_overlay())
+            .into_iter()
+            .chain(self.build_quick_build_ghost_overlay())
+            .chain(self.build_particle_ghost_overlay())
+            .collect()
     }
 
     /// Overlay del ghost del emisor de partículas (marcador coloreado).
@@ -381,23 +398,43 @@ impl State {
         Some((mc.mesh_idx, inst))
     }
 
+    /// Fantasma de colocación estático. Dibuja **todas** las mallas del modelo
+    /// (mismo transform) para que el preview esté completo; si el modelo usa
+    /// skinning lo dibuja el pase skinned con la entidad fantasma.
     pub fn build_quick_build_ghost_overlay(
         &self,
-    ) -> Option<(usize, crate::engine3d::mesh::InstanceData)> {
+    ) -> Vec<(usize, crate::engine3d::mesh::InstanceData)> {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
-            return None;
+            return Vec::new();
         }
-        let ghost_id = self.quick_build_ghost_id?;
-        let mc = self.world.get::<MeshComponent>(ghost_id)?;
-        let t = self.world.get::<Transform>(ghost_id)?;
+        let Some(ghost_id) = self.quick_build_ghost_id else {
+            return Vec::new();
+        };
+        if self.model_animation_bindings.contains_key(&ghost_id) {
+            return Vec::new();
+        }
+        let Some(t) = self.world.get::<Transform>(ghost_id) else {
+            return Vec::new();
+        };
         if t.position.x < GHOST_OFFSCREEN + 1.0 {
-            return None;
+            return Vec::new();
         }
-        let tex_idx = mc.tex_idx;
-        let layer = self.texture_layer_for(tex_idx);
-        let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
-        inst.flag_pad[1] = GHOST_ALPHA;
-        Some((mc.mesh_idx, inst))
+        let Some(parts) = self
+            .quick_build_preview_path
+            .as_deref()
+            .and_then(|path| self.cached_static_model_parts(path))
+        else {
+            return Vec::new();
+        };
+        parts
+            .iter()
+            .map(|part| {
+                let layer = self.texture_layer_for(part.tex_idx);
+                let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
+                inst.flag_pad[1] = GHOST_ALPHA;
+                (part.mesh_idx, inst)
+            })
+            .collect()
     }
 
     /// Coloca usando la misma vía que el acordeón Entidades (`spawn_cached_model_part_at`),
@@ -557,6 +594,7 @@ impl State {
         }
         self.quick_build_place_once = false;
         if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+            self.unbind_model_animations(ghost_id);
             self.world.despawn(ghost_id);
         }
         self.quick_build_preview_path = None;

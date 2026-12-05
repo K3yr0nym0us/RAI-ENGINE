@@ -3,6 +3,25 @@
 use super::*;
 
 impl State {
+    /// AABB de **todas** las mallas cacheadas del modelo (no solo la primera).
+    ///
+    /// Un GLB skinned/multiparte se dibuja completo; usar la malla 0 infravalora
+    /// el volumen visible y el culling/picking descartan la entidad o su caja.
+    pub fn cached_model_bounds(&self, path: &str) -> Option<([f32; 3], [f32; 3])> {
+        let parts = self.cached_static_model_parts(path)?;
+        let mut min = [f32::MAX; 3];
+        let mut max = [f32::MIN; 3];
+        let mut any = false;
+        for part in parts {
+            for i in 0..3 {
+                min[i] = min[i].min(part.local_bounds.0[i]);
+                max[i] = max[i].max(part.local_bounds.1[i]);
+            }
+            any = true;
+        }
+        any.then_some((min, max))
+    }
+
     pub fn entity_model_local_bounds(&self, id: EntityId) -> Option<([f32; 3], [f32; 3])> {
         let asset_path = self.entity_asset_path_for_bounds(id)?;
 
@@ -10,19 +29,12 @@ impl State {
         // En el editor el `EntitySaveMeta` puede apuntar a la ruta “fuente” (GLB/GLTF/FBX),
         // así que intentamos primero con `asset_path` y si no hay caché, resolvemos
         // `model_id` para encontrar los bounds correctos.
-        if let Some(bounds) = self
-            .cached_static_model_parts(&asset_path)
-            .and_then(|parts| parts.first())
-            .map(|p| p.local_bounds)
-        {
+        if let Some(bounds) = self.cached_model_bounds(&asset_path) {
             return Some(bounds);
         }
 
         if let Some(model_id) = self.imported_model_registry.model_id_for_path(&asset_path)
-            && let Some(bounds) = self
-                .cached_static_model_parts(&model_id)
-                .and_then(|parts| parts.first())
-                .map(|p| p.local_bounds)
+            && let Some(bounds) = self.cached_model_bounds(&model_id)
         {
             return Some(bounds);
         }

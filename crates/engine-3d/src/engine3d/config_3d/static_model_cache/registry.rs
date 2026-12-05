@@ -107,6 +107,20 @@ impl State {
             .is_some_and(|a| !a.parts.is_empty())
     }
 
+    /// `true` si el modelo debe dibujarse con skinning (todas sus piezas): el
+    /// `ModelAsset` ya está en memoria o el `.raiasset` importado se horneó con
+    /// mallas skinned (`HAS_SKINNED`).
+    pub fn model_uses_skinned_render(&self, path: &str) -> bool {
+        if self.model_needs_skinned_bind(path) {
+            return true;
+        }
+        let key = self.model_cache_key(path);
+        self.imported_model_registry.get(&key).is_some_and(|entry| {
+            entry.state == rai_engine_core::assets::AssetState::Ready
+                && crate::engine3d::assets::load::raiasset_has_skinned(&entry.raiasset_path)
+        })
+    }
+
     pub fn register_model_asset(&mut self, path: &str, name: &str, category: Option<&str>) {
         self.start_imported_model_pipeline(path, name, category);
     }

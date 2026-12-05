@@ -563,10 +563,12 @@ impl State {
             });
         }
         // Fantasma de colocación (quick build / plano): entra por el pase blend.
-        let ghost_overlay = self.build_tool_ghost_overlay();
-        if let Some((mesh_idx, ghost)) = &ghost_overlay
-            && let Some(mesh) = self.meshes.get(*mesh_idx)
-        {
+        // Los instancias deben vivir hasta que se consuman los lotes.
+        let ghost_instances = self.build_tool_ghost_overlay();
+        for (mesh_idx, ghost) in &ghost_instances {
+            let Some(mesh) = self.meshes.get(*mesh_idx) else {
+                continue;
+            };
             static_transparent_batches.push(MeshBatch {
                 vertex: &mesh.vertex_buffer,
                 index: &mesh.index_buffer,

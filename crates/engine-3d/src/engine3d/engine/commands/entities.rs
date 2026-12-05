@@ -486,6 +486,7 @@ impl State {
                 if tool.is_empty() {
                     let was_active = !matches!(self.active_tool, ActiveTool::None);
                     if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+                        self.unbind_model_animations(ghost_id);
                         self.world.despawn(ghost_id);
                     }
                     self.deactivate_plane_tool();
@@ -504,6 +505,7 @@ impl State {
                     }
                 } else {
                     if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+                        self.unbind_model_animations(ghost_id);
                         self.world.despawn(ghost_id);
                     }
                     let plane_tool_cmd =
