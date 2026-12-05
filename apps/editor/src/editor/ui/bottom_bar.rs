@@ -228,6 +228,11 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if response.changed() {
                         app.log_layers.set(layer, enabled);
                         rai_engine_core::logging::set_layers(app.log_layers);
+                        // El mismo check deja la validación para el próximo arranque:
+                        // la capa no se puede cambiar con la `VkInstance` ya creada.
+                        if layer == LogLayer::Vulkan {
+                            app.set_vulkan_validation(enabled);
+                        }
                     }
                 }
             });

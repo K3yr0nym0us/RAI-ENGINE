@@ -150,6 +150,9 @@ pub struct VulkanOptions {
     pub ray_tracing: bool,
     /// Activar `imageCubeArray`: las sondas de reflejo del 3D muestrean un `samplerCubeArray`.
     pub image_cube_array: bool,
+    /// Fuerza la capa de validación (`None` = `RAI_VK_VALIDATION` o build debug).
+    /// Solo se aplica al crear la `VkInstance`; cambiarla exige reiniciar el host.
+    pub validation: Option<bool>,
 }
 
 impl VulkanOptions {
@@ -158,6 +161,7 @@ impl VulkanOptions {
         Self {
             ray_tracing: true,
             image_cube_array: true,
+            validation: None,
         }
     }
 }

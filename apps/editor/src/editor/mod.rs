@@ -25,6 +25,7 @@ mod ui;
 mod ui_screens;
 mod user_event;
 pub(crate) mod visual_script;
+mod vulkan_debug;
 mod world;
 pub(crate) mod worldgen;
 

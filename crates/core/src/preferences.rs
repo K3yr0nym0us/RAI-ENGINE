@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 const SETTINGS_FILE: &str = "settings.json";
 const LOCALE_KEY: &str = "locale";
+const VULKAN_VALIDATION_KEY: &str = "vulkanValidation";
 
 pub fn settings_path() -> PathBuf {
     crate::platform::user_data_dir().join(SETTINGS_FILE)
@@ -25,17 +26,45 @@ pub fn load_locale() -> Option<String> {
 /// Persists the UI locale, preserving any other keys in the settings file.
 pub fn save_locale(locale: &str) -> Result<(), String> {
     let locale = normalize_locale(locale).ok_or_else(|| format!("unsupported locale: {locale}"))?;
+    write_settings(&with_locale(read_settings(), &locale))
+}
+
+/// Persisted choice for the Vulkan validation layer (`None` = never configured).
+///
+/// The layer is selected when `VkInstance` is created, so a change only applies
+/// on the next editor start.
+pub fn load_vulkan_validation() -> Option<bool> {
+    vulkan_validation_from_value(&read_settings())
+}
+
+/// Persists the Vulkan validation choice, preserving any other keys.
+pub fn save_vulkan_validation(enabled: bool) -> Result<(), String> {
+    write_settings(&with_setting(
+        read_settings(),
+        VULKAN_VALIDATION_KEY,
+        json!(enabled),
+    ))
+}
+
+fn read_settings() -> Value {
+    fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
+}
+
+fn write_settings(value: &Value) -> Result<(), String> {
     let path = settings_path();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    let existing = fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .unwrap_or_else(|| json!({}));
-    let merged = with_locale(existing, &locale);
-    let text = serde_json::to_string_pretty(&merged).map_err(|error| error.to_string())?;
+    let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
     fs::write(&path, text).map_err(|error| error.to_string())
+}
+
+fn vulkan_validation_from_value(value: &Value) -> Option<bool> {
+    value.get(VULKAN_VALIDATION_KEY)?.as_bool()
 }
 
 fn normalize_locale(locale: &str) -> Option<String> {
@@ -49,19 +78,26 @@ fn locale_from_value(value: &Value) -> Option<String> {
     normalize_locale(locale)
 }
 
-fn with_locale(mut value: Value, locale: &str) -> Value {
+fn with_setting(mut value: Value, key: &str, setting: Value) -> Value {
     if !value.is_object() {
         value = json!({});
     }
     if let Some(map) = value.as_object_mut() {
-        map.insert(LOCALE_KEY.to_string(), json!(locale));
+        map.insert(key.to_string(), setting);
     }
     value
 }
 
+fn with_locale(value: Value, locale: &str) -> Value {
+    with_setting(value, LOCALE_KEY, json!(locale))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{locale_from_value, with_locale};
+    use super::{
+        LOCALE_KEY, VULKAN_VALIDATION_KEY, locale_from_value, vulkan_validation_from_value,
+        with_locale, with_setting,
+    };
     use serde_json::json;
 
     #[test]
@@ -99,5 +135,41 @@ mod tests {
     fn writing_locale_replaces_non_object_settings() {
         let value = with_locale(json!("broken"), "en");
         assert_eq!(value, json!({ "locale": "en" }));
+    }
+
+    #[test]
+    fn reads_persisted_vulkan_validation() {
+        assert_eq!(
+            vulkan_validation_from_value(&json!({ "vulkanValidation": true })),
+            Some(true)
+        );
+        assert_eq!(
+            vulkan_validation_from_value(&json!({ "vulkanValidation": false })),
+            Some(false)
+        );
+        assert_eq!(
+            vulkan_validation_from_value(&json!({ "vulkanValidation": "yes" })),
+            None
+        );
+        assert_eq!(vulkan_validation_from_value(&json!({})), None);
+    }
+
+    #[test]
+    fn writing_vulkan_validation_preserves_other_settings() {
+        let value = with_setting(
+            json!({ "locale": "en", "other": 7 }),
+            VULKAN_VALIDATION_KEY,
+            json!(false),
+        );
+        assert_eq!(
+            value,
+            json!({ "locale": "en", "other": 7, "vulkanValidation": false })
+        );
+    }
+
+    #[test]
+    fn setting_write_keeps_the_locale_key_out_of_the_merge_path() {
+        let value = with_setting(json!({ "vulkanValidation": true }), LOCALE_KEY, json!("es"));
+        assert_eq!(value, json!({ "vulkanValidation": true, "locale": "es" }));
     }
 }

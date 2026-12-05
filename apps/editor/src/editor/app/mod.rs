@@ -57,6 +57,9 @@ pub struct EditorApp {
     pub log: Vec<LogEntry>,
     /// Capas de log activas (consola inferior + stderr del motor).
     pub log_layers: rai_engine_core::logging::LogLayers,
+    /// Validación de Vulkan aplicada en esta sesión. El check «Vulkan» guarda la
+    /// preferencia para el próximo arranque; no puede cambiarla en caliente.
+    pub vulkan_validation_active: bool,
     pub metrics: Option<DebugMetrics>,
     /// Muestra el overlay de métricas dentro del viewport del motor.
     pub show_metrics: bool,
@@ -152,6 +155,17 @@ impl EditorApp {
                 Some((id, source.to_string()))
             })
             .collect();
+        let vulkan_validation = crate::editor::vulkan_debug::effective();
+        let mut log_layers = rai_engine_core::logging::layers();
+        // El check «Vulkan» representa la validación; si `RAI_LOG_LAYERS` fija las
+        // capas explícitamente, se respeta esa elección y no se pisa el bit.
+        if std::env::var("RAI_LOG_LAYERS").is_err() {
+            log_layers.set(
+                rai_engine_core::logging::LogLayer::Vulkan,
+                vulkan_validation,
+            );
+            rai_engine_core::logging::set_layers(log_layers);
+        }
         Self {
             save_path: cli.save_path.as_deref().map(PathBuf::from),
             extract_dir: cli.extract_dir.as_deref().map(PathBuf::from),
@@ -165,7 +179,8 @@ impl EditorApp {
             auto_save_enabled: false,
             save_error: None,
             log: Vec::new(),
-            log_layers: rai_engine_core::logging::layers(),
+            log_layers,
+            vulkan_validation_active: vulkan_validation,
             metrics: None,
             show_metrics: true,
             world: WorldSettings::default(),
@@ -202,6 +217,37 @@ impl EditorApp {
             engine_error: None,
             placement_hint: None,
             monitor_max_fps: 60,
+        }
+    }
+
+    /// Guarda el check «Vulkan» para la capa de validación del próximo arranque.
+    ///
+    /// La capa se elige al crear la `VkInstance`, así que no puede cambiar en
+    /// caliente; el aviso de la consola pide reiniciar cuando hace falta.
+    pub fn set_vulkan_validation(&mut self, enabled: bool) {
+        if std::env::var_os("RAI_VK_VALIDATION").is_some() {
+            self.push_log(
+                "[Editor] RAI_VK_VALIDATION define la validación de Vulkan y tiene prioridad sobre el check."
+                    .to_string(),
+                false,
+            );
+            return;
+        }
+        if let Err(error) = crate::editor::vulkan_debug::persist(enabled) {
+            self.push_log(
+                format!("[Editor] no se pudo guardar la validación de Vulkan: {error}"),
+                true,
+            );
+            return;
+        }
+        if enabled != self.vulkan_validation_active {
+            self.push_log(
+                format!(
+                    "[Editor] validación de Vulkan {}; reinicia el editor para aplicarla.",
+                    if enabled { "activada" } else { "desactivada" }
+                ),
+                false,
+            );
         }
     }
 

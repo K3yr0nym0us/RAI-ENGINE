@@ -3,11 +3,12 @@ use super::swapchain::create_swapchain;
 use super::*;
 
 /// Validación: en builds de debug se activa por defecto (los artefactos visuales se diagnostican
-/// con el validador, no a ciegas). Se desactiva con `RAI_VK_VALIDATION=0` y activa en release con `=1`.
-pub(super) fn validation_requested() -> bool {
+/// con el validador, no a ciegas). `RAI_VK_VALIDATION` tiene prioridad; si no está definida, se
+/// usa la elección persistida (`options.validation`) y, en último caso, el perfil de build.
+pub(super) fn validation_requested(forced: Option<bool>) -> bool {
     match std::env::var("RAI_VK_VALIDATION") {
         Ok(value) => !value.is_empty() && value != "0",
-        Err(_) => cfg!(debug_assertions),
+        Err(_) => forced.unwrap_or(cfg!(debug_assertions)),
     }
 }
 
@@ -213,7 +214,7 @@ impl SharedGpu {
         // sync) y no de la lógica de render.
         let mut enabled_layers: Vec<*const std::ffi::c_char> = Vec::new();
         let mut validation = false;
-        if validation_requested() {
+        if validation_requested(options.validation) {
             let layers = entry
                 .enumerate_instance_layer_properties()
                 .unwrap_or_default();

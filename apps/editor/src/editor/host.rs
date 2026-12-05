@@ -182,11 +182,14 @@ struct EditorWindow {
 
 impl EditorWindow {
     fn new(window: Arc<Window>, cli: Cli) -> Result<Self, String> {
-        let options = if cli.context.is_3d() {
+        let mut options = if cli.context.is_3d() {
             VulkanOptions::three_d()
         } else {
             VulkanOptions::default()
         };
+        // La capa se elige aquí; el check «Vulkan» solo deja la preferencia para
+        // el próximo arranque.
+        options.validation = Some(crate::editor::vulkan_debug::effective());
         let gpu = crate::editor::render::EditorGpu::new(window.as_ref(), options)?;
 
         let egui_ctx = egui::Context::default();
