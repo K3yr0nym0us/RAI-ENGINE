@@ -185,16 +185,6 @@ pub(super) fn entity_section(
             .collect();
         let width = ui.available_width();
         widgets::combo_resource_string(ui, kind.id(), width, &options, selected);
-        let loading = list
-            .iter()
-            .filter(|asset| asset_load_state(asset) == widgets::ResourceState::Loading)
-            .count();
-        if loading > 0 {
-            widgets::loading_note(
-                ui,
-                crate::editor::i18n::tr(locale, "Loading model… wait before using it"),
-            );
-        }
         ui.add_space(2.0);
 
         let can_create = selected.as_deref().is_some_and(is_ready);

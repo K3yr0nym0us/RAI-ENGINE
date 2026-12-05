@@ -1141,18 +1141,6 @@ pub enum ResourceState {
     Failed,
 }
 
-/// Nota con spinner para recursos que siguen cargando.
-pub fn loading_note(ui: &mut egui::Ui, text: &str) {
-    ui.horizontal(|ui| {
-        ui.add(egui::Spinner::new().size(12.0));
-        ui.label(
-            RichText::new(text)
-                .size(11.0)
-                .color(crate::theme::TEXT_MUTED),
-        );
-    });
-}
-
 /// Combo de recursos con estado de carga: los recursos en carga muestran spinner
 /// y no se pueden elegir (ni los fallidos), igual que el selector de reemplazo de
 /// modelo. Devuelve `true` si cambió la selección.
