@@ -240,6 +240,17 @@ pub fn load_gltf_asset_from_file(
                     mesh_bind_world,
                     inverse_bind: ibm.clone(),
                 };
+                // Ancla rígida sin IBM (nodo fuera de los skins): el joint elegido no
+                // aporta `inverseBindMatrix` y la pieza colapsaba al origen. Se usa su
+                // bind global para que quede en la transform de su nodo.
+                if let Some(joint_node) = joint_gltf_nodes.get(joint_ui)
+                    && let Some(slot) = part.inverse_bind.get_mut(joint_ui)
+                    && !gltf_ibm_is_populated(slot)
+                {
+                    let joint_world =
+                        world_matrix_for_gltf_node_index(doc, &scene_parents, *joint_node);
+                    *slot = (joint_world.inverse() * mesh_bind_world).to_cols_array_2d();
+                }
                 bake_gltf_mesh_bind_world(&mut part);
                 asset_parts.push(part);
             }

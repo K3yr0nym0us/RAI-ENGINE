@@ -379,6 +379,11 @@ impl State {
                 if self.model_animation_bindings.contains_key(&id) {
                     return None;
                 }
+                // Los fantasmas de colocación los dibuja su overlay translúcido: si
+                // entraran aquí saldrían también opacos (sólido + semitransparente).
+                if self.quick_build_ghost_id == Some(id) || self.plane_tool_ghost_id == Some(id) {
+                    return None;
+                }
                 let is_ground = self
                     .world
                     .get::<crate::engine3d::ecs::NameComponent>(id)
@@ -590,7 +595,7 @@ impl State {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
                 continue;
             };
-            if self.sun_entity == Some(id) {
+            if self.sun_entity == Some(id) || self.quick_build_ghost_id == Some(id) {
                 continue;
             }
             let is_ground = self

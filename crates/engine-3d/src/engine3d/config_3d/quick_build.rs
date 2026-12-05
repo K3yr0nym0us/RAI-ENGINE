@@ -258,22 +258,7 @@ impl State {
                 ..Default::default()
             },
         );
-        self.world.insert(
-            ghost_id,
-            crate::engine3d::ecs::SurfacePbr {
-                roughness: part.roughness.max(0.0),
-                metallic: part.metallic,
-                ior: part.ior,
-                opacity: GHOST_ALPHA,
-            },
-        );
         self.world.insert(ghost_id, NonSelectable);
-        // El fantasma debe enseñar el modelo completo, como la entidad final: si el
-        // modelo tiene skinning se enlazan sus piezas (pase skinned + alpha) en vez
-        // de dibujar una sola malla estática.
-        if self.model_uses_skinned_render(path) {
-            self.try_bind_model_animations_with_gltf(ghost_id, path, None);
-        }
         log::info!("[quick_build] ghost 3D creado id={ghost_id} path={path}");
         Some(ghost_id)
     }
@@ -399,8 +384,7 @@ impl State {
     }
 
     /// Fantasma de colocación estático. Dibuja **todas** las mallas del modelo
-    /// (mismo transform) para que el preview esté completo; si el modelo usa
-    /// skinning lo dibuja el pase skinned con la entidad fantasma.
+    /// (mismo transform) para que el preview esté completo.
     pub fn build_quick_build_ghost_overlay(
         &self,
     ) -> Vec<(usize, crate::engine3d::mesh::InstanceData)> {
@@ -410,9 +394,6 @@ impl State {
         let Some(ghost_id) = self.quick_build_ghost_id else {
             return Vec::new();
         };
-        if self.model_animation_bindings.contains_key(&ghost_id) {
-            return Vec::new();
-        }
         let Some(t) = self.world.get::<Transform>(ghost_id) else {
             return Vec::new();
         };
@@ -594,7 +575,6 @@ impl State {
         }
         self.quick_build_place_once = false;
         if let Some(ghost_id) = self.quick_build_ghost_id.take() {
-            self.unbind_model_animations(ghost_id);
             self.world.despawn(ghost_id);
         }
         self.quick_build_preview_path = None;
