@@ -515,6 +515,9 @@ pub struct State {
     pub root_motion_by_clip:
         std::collections::HashMap<u32, std::collections::HashMap<String, bool>>,
     pub skinned_gpu_meshes: Vec<GpuSkinnedMeshEntry>,
+    /// Entidades con la pose bind ya subida a `skinned_gpu_meshes`. Evita recalcular
+    /// toda la paleta de joints cada frame cuando no hay clip ni física de huesos.
+    pub bind_pose_uploaded: std::collections::HashSet<u32>,
 }
 
 impl State {

@@ -428,6 +428,7 @@ impl State {
             model_clip_defaults: std::collections::HashMap::new(),
             root_motion_by_clip: std::collections::HashMap::new(),
             skinned_gpu_meshes: Vec::new(),
+            bind_pose_uploaded: std::collections::HashSet::new(),
             mount_save_on_empty_world: false,
             restoring_save_manifest: false,
             fp_baseline_defer_frames: 0,

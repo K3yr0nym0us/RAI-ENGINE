@@ -251,6 +251,7 @@ impl State {
         self.active_model_clips.remove(&id);
         self.model_clip_defaults.remove(&id);
         self.root_motion_by_clip.remove(&id);
+        self.bind_pose_uploaded.remove(&id);
     }
 
     pub fn play_model_clip(&mut self, id: EntityId, name: &str, loop_: bool) {
@@ -345,23 +346,37 @@ impl State {
                 let active = match self.active_model_clips.get(&id) {
                     Some(a) if a.playing && !a.finished => a,
                     _ => {
-                        // Pose bind: tiempo 0, sin clip activo
-                        self.write_joint_matrices_all_parts(
-                            id,
-                            &part_gpu_indices,
-                            &asset,
-                            None,
-                            0.0,
-                        );
+                        // Pose bind estática: basta con subirla una vez por enlace. Recalcular
+                        // toda la paleta de joints cada frame (MAX_JOINTS por pieza) duplicaba
+                        // el frame time del editor aunque no hubiera animación en curso.
+                        let bone_physics = self
+                            .entity_bone_physics
+                            .get(&id)
+                            .is_some_and(|entries| !entries.is_empty());
+                        if bone_physics || !self.bind_pose_uploaded.contains(&id) {
+                            self.write_joint_matrices_all_parts(
+                                id,
+                                &part_gpu_indices,
+                                &asset,
+                                None,
+                                0.0,
+                            );
+                            if !bone_physics {
+                                self.bind_pose_uploaded.insert(id);
+                            }
+                        }
                         continue;
                     }
                 };
                 let Some(clip_index) = asset.clips.iter().position(|c| c.name == active.clip_name)
                 else {
+                    self.bind_pose_uploaded.remove(&id);
                     continue;
                 };
                 (clip_index, active.time_s, active.loop_)
             };
+            // Con un clip activo la pose cambia cada frame; al volver a bind hay que reescribirla.
+            self.bind_pose_uploaded.remove(&id);
             let clip = &asset.clips[clip_index];
             let duration_s = clip.duration_s;
             let clip_name = clip.name.clone();
