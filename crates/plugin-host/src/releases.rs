@@ -20,8 +20,8 @@ const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RAI-ENGINE/releases/d
 
 /// Must match the published `rai-worldgen-2.0.0-win-x64.zip` artifact.
 const WORLDGEN_SHA256: Option<&str> =
-    Some("495c81418559552b5fd1e78c75d2ab9a3a0bc0fc26f8f12fad61033b3e58b9b9");
-const WORLDGEN_SIZE: u64 = 254_953;
+    Some("118e8b13f1c7412b803c7ab1119644d7786bb5e42883785c7a8946340286518b");
+const WORLDGEN_SIZE: u64 = 254_976;
 
 /// Release metadata for the official World Generator plugin.
 #[must_use]
