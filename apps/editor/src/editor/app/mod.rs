@@ -60,6 +60,8 @@ pub struct EditorApp {
     /// Validación de Vulkan aplicada en esta sesión. El check «Vulkan» guarda la
     /// preferencia para el próximo arranque; no puede cambiarla en caliente.
     pub vulkan_validation_active: bool,
+    /// Modal informativa: el cambio de validación necesita reiniciar el motor.
+    pub vulkan_restart_notice: bool,
     pub metrics: Option<DebugMetrics>,
     /// Muestra el overlay de métricas dentro del viewport del motor.
     pub show_metrics: bool,
@@ -181,6 +183,7 @@ impl EditorApp {
             log: Vec::new(),
             log_layers,
             vulkan_validation_active: vulkan_validation,
+            vulkan_restart_notice: false,
             metrics: None,
             show_metrics: true,
             world: WorldSettings::default(),
@@ -241,13 +244,7 @@ impl EditorApp {
             return;
         }
         if enabled != self.vulkan_validation_active {
-            self.push_log(
-                format!(
-                    "[Editor] validación de Vulkan {}; reinicia el editor para aplicarla.",
-                    if enabled { "activada" } else { "desactivada" }
-                ),
-                false,
-            );
+            self.vulkan_restart_notice = true;
         }
     }
 

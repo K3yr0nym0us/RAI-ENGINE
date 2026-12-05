@@ -55,6 +55,7 @@ mod top_bar;
 pub(crate) mod user_guide_modal;
 /// Cuerpo de la ventana nativa del editor visual de lógica (nodos).
 pub(crate) mod visual_script_modal;
+mod vulkan_restart_modal;
 mod widgets;
 /// Cuerpo de la ventana nativa del generador de mundo.
 pub(crate) mod worldgen_modal;
@@ -70,5 +71,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     globalize_model_modal::show(&ctx, app);
     switch_scene_modal::show(&ctx, app);
     clear_scene_modal::show(&ctx, app);
+    vulkan_restart_modal::show(&ctx, app);
     particles_config_modal::show(&ctx, app);
 }

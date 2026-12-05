@@ -2435,6 +2435,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Got it"
+      },
+      "source": "Got it",
+      "template": {
+        "text": "知道了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Graphics texture tier"
       },
       "source": "Graphics texture tier",
@@ -4485,6 +4495,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Restart required"
+      },
+      "source": "Restart required",
+      "template": {
+        "text": "需要重启"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Restart to update to"
       },
       "source": "Restart to update to",
@@ -5495,6 +5515,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "This change will only take effect after restarting the engine."
+      },
+      "source": "This change will only take effect after restarting the engine.",
+      "template": {
+        "text": "此更改只有在重启引擎后才会生效。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing."
       },
       "source": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing.",
@@ -5720,6 +5750,16 @@
       "source": "Vulkan",
       "template": {
         "text": "Vulkan"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan picks the validation layer when it creates the VkInstance: changing it live would require recreating the graphics device and swapchain. The setting is saved and applied on the next start."
+      },
+      "source": "Vulkan picks the validation layer when it creates the VkInstance: changing it live would require recreating the graphics device and swapchain. The setting is saved and applied on the next start.",
+      "template": {
+        "text": "Vulkan 在创建 VkInstance 时选择验证层：在运行时更改它需要重新创建图形设备和交换链。该设置会被保存，并在下次启动时应用。"
       }
     },
     {
