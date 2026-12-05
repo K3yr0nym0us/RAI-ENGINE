@@ -975,7 +975,7 @@ impl State {
             .map(|n| n.to_owned())
             .unwrap_or_else(|| {
                 self.next_numbered_entity_name(
-                    rer_engine_core::editor_defaults::entity_label::COLLIDER,
+                    rai_engine_core::editor_defaults::entity_label::COLLIDER,
                 )
             });
         let (entity, pos, scale) =
@@ -1038,7 +1038,7 @@ impl State {
             .map(|n| n.to_owned())
             .unwrap_or_else(|| {
                 self.next_numbered_entity_name(
-                    rer_engine_core::editor_defaults::entity_label::EXECUTION_AREA,
+                    rai_engine_core::editor_defaults::entity_label::EXECUTION_AREA,
                 )
             });
         let (entity, _pos, _scale) =

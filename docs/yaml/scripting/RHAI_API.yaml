@@ -1,4 +1,4 @@
-# RER-ENGINE — Scripting Rhai (API 2D y 3D)
+# RAI-ENGINE — Scripting Rhai (API 2D y 3D)
 # Referencia para IAs y contribuidores. Noviembre 2026.
 
 version: 2
@@ -7,7 +7,7 @@ updated: 2026-11-26
 summary: |
   Guía breve para escribir scripts en entidades. El motor 2D y el 3D comparten la misma forma
   de script; algunas funciones solo existen en uno de los dos.
-  Render del motor: Rust — `rer_engine_2d` y `rer_engine_3d` usan Ash sobre Vulkan
+  Render del motor: Rust — `rai_engine_2d` y `rai_engine_3d` usan Ash sobre Vulkan
   (Windows y Linux). El editor Rust hospeda el motor in-process; no hay ventana overlay.
   Los scripts Rhai no configuran la GPU; solo llaman a la API engine.* de gameplay.
   La API de internacionalización es común a ambos motores y usa los catálogos JSON del proyecto.
@@ -385,4 +385,4 @@ implementation:
     - api.rs
     - i18n.rs
     - script_cmd.rs
-  note: Los motores 2D y 3D del crate `rer-engine` reexportan el módulo.
+  note: Los motores 2D y 3D del crate `rai-engine` reexportan el módulo.

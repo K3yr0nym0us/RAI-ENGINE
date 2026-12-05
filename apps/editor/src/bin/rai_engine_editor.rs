@@ -4,5 +4,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    rer_editor::editor::host::run();
+    rai_editor::editor::host::run();
 }

@@ -1,7 +1,7 @@
 //! F1: validación de la configuración (invariantes de dimensiones, máximos y rangos).
 
-use rer_worldgen::chunks::CHUNK_SIZE;
-use rer_worldgen::config::*;
+use rai_worldgen::chunks::CHUNK_SIZE;
+use rai_worldgen::config::*;
 
 fn valid_base() -> WorldGenConfig {
     WorldGenConfig {

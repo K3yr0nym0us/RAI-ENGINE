@@ -6,7 +6,7 @@ use crate::engine3d::ipc::{
     EngineEvent, PlayerUiObjectListItem, SavePlayerUiObjectSnapshot, send_event,
 };
 
-use rer_engine_core::platform::query_ctrl_held_os;
+use rai_engine_core::platform::query_ctrl_held_os;
 
 use super::config::PlayerUiObject;
 use super::config::UiHudRect;

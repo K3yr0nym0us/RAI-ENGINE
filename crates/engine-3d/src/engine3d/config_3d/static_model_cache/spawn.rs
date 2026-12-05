@@ -308,7 +308,7 @@ impl State {
         self.globalized_models.insert(model_id.clone());
         log::info!("[model] modelo globalizado: {model_id}");
         // El modelo puede venir de otra escena (caché liberada): carga GPU desde
-        // el `.rerasset` y reemite `models_list` sin `scene_id`.
+        // el `.raiasset` y reemite `models_list` sin `scene_id`.
         self.warm_scene_model(&model_id);
         true
     }

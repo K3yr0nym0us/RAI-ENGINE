@@ -39,18 +39,18 @@ release_build() {
     CARGO_PROFILE_RELEASE_OPT_LEVEL=2 cargo "$@"
 }
 
-echo "==> cargo build rer_engine_editor (release)"
-release_build build --manifest-path "$manifest" --release -p rer-editor \
-    --bin rer_engine_editor
+echo "==> cargo build rai_engine_editor (release)"
+release_build build --manifest-path "$manifest" --release -p rai-editor \
+    --bin rai_engine_editor
 
-echo "==> cargo build rer_engine_launcher (release)"
-release_build build --manifest-path "$manifest" --release -p rer-launcher \
-    --bin rer_engine_launcher
+echo "==> cargo build rai_engine_launcher (release)"
+release_build build --manifest-path "$manifest" --release -p rai-launcher \
+    --bin rai_engine_launcher
 
 rm -rf "$dist"
 mkdir -p "$dist/assets"
-cp "$target/release/rer_engine_launcher" "$dist/"
-cp "$target/release/rer_engine_editor" "$dist/"
+cp "$target/release/rai_engine_launcher" "$dist/"
+cp "$target/release/rai_engine_editor" "$dist/"
 cp -R "assets/Models" "$dist/Models"
 cp "assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
 cp "assets/FootBall_BaseColor.jpg" "$dist/assets/"
@@ -69,12 +69,12 @@ fi
 
 echo "==> vpk pack"
 vpk pack \
-    --packId RER-ENGINE \
+    --packId RAI-ENGINE \
     --packVersion "$version" \
     --packDir "$dist" \
-    --mainExe rer_engine_launcher \
+    --mainExe rai_engine_launcher \
     --channel linux \
-    --packTitle "RER-ENGINE" \
+    --packTitle "RAI-ENGINE" \
     --packAuthors "Kevin Martinez" \
     --categories Development \
     --outputDir "$releases"

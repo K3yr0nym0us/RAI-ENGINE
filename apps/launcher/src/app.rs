@@ -166,7 +166,7 @@ impl LauncherApplication {
             .spawn(move || {
                 let path = rfd::FileDialog::new()
                     .set_title(i18n::open_dialog_title(locale))
-                    .add_filter("Proyecto RER Save", &["save"])
+                    .add_filter("Proyecto RAI Save", &["save"])
                     .pick_file();
                 let _ = proxy.send_event(UserEvent::SavePicked(path));
             });
@@ -331,8 +331,8 @@ struct LauncherWindow {
 impl LauncherWindow {
     fn new(event_loop: &ActiveEventLoop, locale: Locale) -> Result<Self, String> {
         let attributes = Window::default_attributes()
-            .with_title("RER-ENGINE")
-            .with_window_icon(rer_engine_core::platform::app_window_icon())
+            .with_title("RAI-ENGINE")
+            .with_window_icon(rai_engine_core::platform::app_window_icon())
             .with_inner_size(LogicalSize::new(theme::WINDOW_WIDTH, theme::WINDOW_HEIGHT))
             .with_min_inner_size(LogicalSize::new(
                 theme::MIN_WINDOW_WIDTH,
@@ -398,7 +398,7 @@ impl LauncherWindow {
 }
 
 fn load_logo(ctx: &egui::Context) -> Result<egui::TextureHandle, String> {
-    let image = image::load_from_memory(rer_engine_core::platform::APP_ICON_PNG)
+    let image = image::load_from_memory(rai_engine_core::platform::APP_ICON_PNG)
         .map_err(|error| format!("No se pudo leer el logo del launcher: {error}"))?;
     let size = theme::LOGO_SIZE as u32;
     let resized = image.resize_exact(size, size, image::imageops::FilterType::Lanczos3);

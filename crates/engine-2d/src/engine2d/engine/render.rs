@@ -1,5 +1,5 @@
 use glam::Mat4;
-use rer_engine_core::surface::SurfacePresentError;
+use rai_engine_core::surface::SurfacePresentError;
 
 use crate::engine2d::config_2d::transform_visual_center;
 use crate::engine2d::ecs::MeshComponent;
@@ -18,7 +18,7 @@ impl State {
     /// Graba el frame 2D en el `FrameTarget` del editor (sin presentar).
     pub fn render_into(
         &mut self,
-        frame: &rer_engine_vulkan::FrameTarget,
+        frame: &rai_engine_vulkan::FrameTarget,
     ) -> Result<(), SurfacePresentError> {
         self.update_animations();
         let vulkan = self.vulkan2d.clone();

@@ -41,7 +41,7 @@ impl TestCatalogDirectory {
         static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "rer-engine-i18n-{label}-{}-{id}",
+            "rai-engine-i18n-{label}-{}-{id}",
             std::process::id()
         ));
         fs::create_dir(&path).expect("test directory should be created");

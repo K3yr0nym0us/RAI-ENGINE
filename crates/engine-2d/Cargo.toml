@@ -1,5 +1,5 @@
 [package]
-name = "rer-engine-2d"
+name = "rai-engine-2d"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,8 @@ workspace = true
 path = "src/lib.rs"
 
 [[bin]]
-name = "rer_engine_2d"
-path = "src/bin/rer_engine_2d.rs"
+name = "rai_engine_2d"
+path = "src/bin/rai_engine_2d.rs"
 
 [dependencies]
 winit.workspace = true
@@ -28,8 +28,8 @@ getrandom.workspace = true
 gilrs.workspace = true
 zip.workspace = true
 ash.workspace = true
-rer-engine-core = { path = "../core" }
-rer-engine-vulkan = { path = "../vulkan" }
+rai-engine-core = { path = "../core" }
+rai-engine-vulkan = { path = "../vulkan" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows.workspace = true

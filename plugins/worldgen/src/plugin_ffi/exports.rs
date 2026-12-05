@@ -10,8 +10,8 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 
-use rer_plugin_api::worldgen::WorldgenApiV1;
-use rer_plugin_api::{
+use rai_plugin_api::worldgen::WorldgenApiV1;
+use rai_plugin_api::{
     PLUGIN_API_VERSION, PLUGIN_CAPABILITY_WORLDGEN, PluginDescriptorV1, PluginStatus, PluginStr,
 };
 
@@ -451,13 +451,13 @@ static WORLDGEN_API: WorldgenApiV1 = WorldgenApiV1 {
     free_scatter: wg_free_scatter,
 };
 
-/// Generic plugin entrypoint used by `rer-plugin-host`.
+/// Generic plugin entrypoint used by `rai-plugin-host`.
 ///
 /// # Safety
 ///
 /// `out` must point to writable memory for one `PluginDescriptorV1`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn rer_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i32 {
+pub unsafe extern "C" fn rai_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i32 {
     if out.is_null() {
         return PluginStatus::NullArgument as i32;
     }

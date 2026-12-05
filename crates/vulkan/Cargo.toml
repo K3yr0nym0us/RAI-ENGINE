@@ -1,5 +1,5 @@
 [package]
-name = "rer-engine-vulkan"
+name = "rai-engine-vulkan"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

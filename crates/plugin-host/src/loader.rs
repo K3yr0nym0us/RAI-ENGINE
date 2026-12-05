@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use libloading::{Library, Symbol};
-use rer_plugin_api::{
+use rai_plugin_api::{
     PLUGIN_API_VERSION, PLUGIN_ENTRY_SYMBOL, PluginDescriptorV1, PluginEntryFn, PluginStatus,
     PluginStr, WORLDGEN_ABI_VERSION, WorldgenApiV1,
 };
@@ -33,7 +33,7 @@ impl std::fmt::Display for PluginError {
             Self::Load(message) => write!(formatter, "could not load plugin: {message}"),
             Self::MissingEntry => write!(
                 formatter,
-                "plugin entrypoint rer_plugin_entry_v1 is missing"
+                "plugin entrypoint rai_plugin_entry_v1 is missing"
             ),
             Self::EntryFailed(status) => {
                 write!(formatter, "plugin entrypoint returned status {status}")
@@ -83,7 +83,7 @@ impl LoadedPlugin {
         // # Safety: the library must export the documented C entrypoint.
         let library = unsafe { Library::new(path) }
             .map_err(|error| PluginError::Load(format!("{}: {error}", path.display())))?;
-        // # Safety: symbol type is the C contract declared in rer-plugin-api.
+        // # Safety: symbol type is the C contract declared in rai-plugin-api.
         let entry: Symbol<PluginEntryFn> =
             unsafe { library.get(PLUGIN_ENTRY_SYMBOL) }.map_err(|_| PluginError::MissingEntry)?;
 
@@ -105,7 +105,7 @@ impl LoadedPlugin {
         let version = descriptor_string(descriptor.version, "version")?;
         let capabilities = descriptor.capabilities;
 
-        let worldgen = if capabilities & rer_plugin_api::PLUGIN_CAPABILITY_WORLDGEN != 0 {
+        let worldgen = if capabilities & rai_plugin_api::PLUGIN_CAPABILITY_WORLDGEN != 0 {
             if descriptor.worldgen.is_null() {
                 return Err(PluginError::MissingWorldgenApi);
             }
@@ -143,7 +143,7 @@ impl LoadedPlugin {
     #[must_use]
     pub fn capability_names(&self) -> Vec<&'static str> {
         let mut names = Vec::new();
-        if self.capabilities & rer_plugin_api::PLUGIN_CAPABILITY_WORLDGEN != 0 {
+        if self.capabilities & rai_plugin_api::PLUGIN_CAPABILITY_WORLDGEN != 0 {
             names.push("worldgen");
         }
         names

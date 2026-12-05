@@ -209,7 +209,7 @@ impl SharedGpu {
             if serialise_frames() {
                 // Diagnóstico: se espera a que la GPU quede ociosa antes de grabar. Así el
                 // frame anterior no puede estar usando los targets/descriptores compartidos
-                // que este frame reescribe. Desactivado por defecto; actívalo con `RER_VK_SYNC_FRAMES=1`.
+                // que este frame reescribe. Desactivado por defecto; actívalo con `RAI_VK_SYNC_FRAMES=1`.
                 self.inner.device.device_wait_idle().map_err(|error| {
                     FrameAcquire::Fail(vk_error("esperar a la GPU (modo serializado)", error))
                 })?;

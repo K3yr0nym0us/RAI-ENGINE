@@ -1,4 +1,4 @@
-# RER-ENGINE — Plugin Asistente RER-AI (OpenCode)
+# RAI-ENGINE — Plugin Asistente RAI-AGENT (OpenCode)
 # Noviembre 2026 — v2 (reemplaza la IA local Qwen3 + llama.cpp)
 #
 # NOTA: la instalación, el servidor OpenCode y la UI son 100% Rust
@@ -41,13 +41,13 @@ sandbox:
   workspace: |
     workspace/
       opencode.jsonc
-      .opencode/agents/rer-assistant-es.md
-      .opencode/agents/rer-assistant-en.md
-      .opencode/plugins/rer-ui/index.ts
+      .opencode/agents/rai-assistant-es.md
+      .opencode/agents/rai-assistant-en.md
+      .opencode/plugins/rai-ui/index.ts
       docs/ai/                 ← copia de docs/ai empaquetadas
-      ui-actions.log           ← registro de tools rer_ui
+      ui-actions.log           ← registro de tools rai_ui
   config:
-    default_agent: rer-assistant-es
+    default_agent: rai-assistant-es
     update: disable
     snapshots: false
     permissions:
@@ -55,7 +55,7 @@ sandbox:
       - { action: read, resource: 'docs/ai/**', effect: allow }
       - { action: glob, resource: '*', effect: allow }
       - { action: grep, resource: '*', effect: allow }
-      - { action: 'rer_ui_*', resource: '*', effect: allow }
+      - { action: 'rai_ui_*', resource: '*', effect: allow }
   docs_source: |
     Empaquetadas con electron-builder extraResources docs/ai → resources/docs/ai.
     Dev fallback: repo docs/ai. Copia al sandbox en install/arranque
@@ -78,13 +78,13 @@ models:
     connect: POST /api/integration/opencode-go/connect/key { key }
     status: GET /api/credential (integrationID=opencode-go)
     disconnect: DELETE /api/credential/{credentialID}
-    storage: perfil XDG aislado de OpenCode; RER nunca guarda el token.
+    storage: perfil XDG aislado de OpenCode; RAI nunca guarda el token.
 
 assistant_tools:
-  plugin: ".opencode/plugins/rer-ui (plugin local de OpenCode, codemode: false)"
+  plugin: ".opencode/plugins/rai-ui (plugin local de OpenCode, codemode: false)"
   tools:
-    - rer_ui_open_accordion(accordionKey)  # abre acordeón del sidebar
-    - rer_ui_highlight(targetId)           # resalta un control (dom-id)
+    - rai_ui_open_accordion(accordionKey)  # abre acordeón del sidebar
+    - rai_ui_highlight(targetId)           # resalta un control (dom-id)
   callback: |
     Cada tool registra la acción en workspace/ui-actions.log;
     Electron (openCodePaths.getUiActionsLogPath) es la ruta canónica.
@@ -94,7 +94,7 @@ assistant_tools:
 chat_flow:
   session: |
     Una sesión OpenCode por conversación del overlay (location = workspace,
-    agent = rer-assistant-es|en, model = selección del usuario).
+    agent = rai-assistant-es|en, model = selección del usuario).
     POST /api/session + POST /api/session/{id}/prompt.
   streaming: |
     Polling de GET /api/session/{id}/message cada 800 ms con deltas incrementales
@@ -131,7 +131,7 @@ f0_validated:
     - 12 modelos free sin credenciales
     - agente local cargado y usado
     - permisos: lectura externa denegada
-    - tools rer_ui ejecutadas y registradas en ui-actions.log
+    - tools rai_ui ejecutadas y registradas en ui-actions.log
 
 out_of_scope_v1:
   - comandos del motor / crear entidades desde la IA

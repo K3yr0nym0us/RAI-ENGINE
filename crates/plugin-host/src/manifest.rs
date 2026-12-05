@@ -160,7 +160,7 @@ mod tests {
             "version": "1.0.0",
             "api_version": 1,
             "capabilities": ["worldgen"],
-            "library": "rer_worldgen.dll"
+            "library": "rai_worldgen.dll"
         }"#;
         let manifest = PluginManifest::from_json(json).expect("valid manifest");
         assert_eq!(manifest.id, "world-gen");

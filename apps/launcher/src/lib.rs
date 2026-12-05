@@ -1,7 +1,7 @@
-//! Native RER-ENGINE launcher.
+//! Native RAI-ENGINE launcher.
 //!
 //! Entry point of the application: shows the project selector, launches
-//! `rer_engine_editor` and keeps the Velopack updater running in the background.
+//! `rai_engine_editor` and keeps the Velopack updater running in the background.
 //! It only needs Vulkan, winit and egui; it does not link the engines.
 
 mod app;
@@ -29,7 +29,7 @@ pub(crate) enum UserEvent {
 
 /// Runs the launcher and returns the process exit code.
 pub fn run() -> i32 {
-    let default_locale = rer_engine_core::preferences::load_locale()
+    let default_locale = rai_engine_core::preferences::load_locale()
         .map(|value| Locale::parse(&value))
         .unwrap_or_default();
     let cli = Cli::parse_from_with_default(std::env::args(), default_locale);

@@ -38,24 +38,24 @@ function Invoke-ReleaseBuild([string[]]$CargoArgs) {
     if ($LASTEXITCODE -ne 0) { throw "[build-dist] cargo build fallo con opt-level=2" }
 }
 
-Write-Host "==> cargo build rer_engine_editor (release)"
+Write-Host "==> cargo build rai_engine_editor (release)"
 Invoke-ReleaseBuild @(
-    "build", "--manifest-path", $manifest, "--release", "-p", "rer-editor",
-    "--bin", "rer_engine_editor"
+    "build", "--manifest-path", $manifest, "--release", "-p", "rai-editor",
+    "--bin", "rai_engine_editor"
 )
 
-Write-Host "==> cargo build rer_engine_launcher (release)"
+Write-Host "==> cargo build rai_engine_launcher (release)"
 Invoke-ReleaseBuild @(
-    "build", "--manifest-path", $manifest, "--release", "-p", "rer-launcher",
-    "--bin", "rer_engine_launcher"
+    "build", "--manifest-path", $manifest, "--release", "-p", "rai-launcher",
+    "--bin", "rai_engine_launcher"
 )
 
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $dist "assets") -Force | Out-Null
 
 $releaseDir = Join-Path $target "release"
-Copy-Item (Join-Path $releaseDir "rer_engine_launcher.exe") $dist
-Copy-Item (Join-Path $releaseDir "rer_engine_editor.exe") $dist
+Copy-Item (Join-Path $releaseDir "rai_engine_launcher.exe") $dist
+Copy-Item (Join-Path $releaseDir "rai_engine_editor.exe") $dist
 Copy-Item (Join-Path $root "assets\Models") (Join-Path $dist "Models") -Recurse
 Copy-Item (Join-Path $root "assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
 Copy-Item (Join-Path $root "assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
@@ -74,12 +74,12 @@ if (-not $vpk) {
 
 Write-Host "==> vpk pack"
 vpk pack `
-    --packId RER-ENGINE `
+    --packId RAI-ENGINE `
     --packVersion $Version `
     --packDir $dist `
-    --mainExe rer_engine_launcher.exe `
+    --mainExe rai_engine_launcher.exe `
     --channel win `
-    --packTitle "RER-ENGINE" `
+    --packTitle "RAI-ENGINE" `
     --packAuthors "Kevin Martinez" `
     --outputDir $releases
 if ($LASTEXITCODE -ne 0) { throw "vpk pack fallo" }

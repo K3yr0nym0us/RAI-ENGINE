@@ -4,17 +4,17 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 
 ## Relacion con el motor 3D
 
-- `rer_engine_2d` y `rer_engine_3d` son **binarios distintos** con runtimes distintos
+- `rai_engine_2d` y `rai_engine_3d` son **binarios distintos** con runtimes distintos
   (`crates/engine-2d` y `crates/engine-3d`, crates independientes).
-- El launcher nativo (`rer_engine_launcher`) lanza el editor y entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate compartido es `rer-engine-core`.
+- El launcher nativo (`rai_engine_launcher`) lanza el editor y entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate compartido es `rai-engine-core`.
 - Contrato por motor: `src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: lo que el producto 3D necesitaba del stack 2D ya se extrajo; nuevas funciones 2D se implementan solo aqui (`config_2d/`, `physics_2d.rs`, `engine/`).
 - Este documento no describe ni prescribe comportamiento del motor 3D.
 
 ## Politica GPU
 
-- Perfil **TwoD**: siempre **Vulkan** mediante Ash (`rer_engine_vulkan::SharedGpu`). El crate no depende de wgpu.
-- Núcleo compartido: `rer_engine_vulkan` (instancia, device, swapchain, `FrameTarget`, barreras, `GpuBuffer`/`GpuImage`); el 2D añade su renderer en `src/engine2d/vulkan/` (scene target + atlas + pipelines).
+- Perfil **TwoD**: siempre **Vulkan** mediante Ash (`rai_engine_vulkan::SharedGpu`). El crate no depende de wgpu.
+- Núcleo compartido: `rai_engine_vulkan` (instancia, device, swapchain, `FrameTarget`, barreras, `GpuBuffer`/`GpuImage`); el 2D añade su renderer en `src/engine2d/vulkan/` (scene target + atlas + pipelines).
 - **No** se usa OpenGL, EGL ni selección de backend por entorno. El 2D pide `VulkanOptions::default()` (sin ray tracing).
 - Inicializacion: `engine2d::engine::State::new` → `engine2d::vulkan::Vulkan2d::new(window)`; fallo → `EngineEvent::Error` (sin `panic`, sin `ready`).
 - **Una sola convención de Y** en todo el repo: viewport con altura negativa (y = `extent.height`, height = `-extent.height`); el blit del scene target muestrea `vec2(v_uv.x, 1.0 - v_uv.y)`.
@@ -32,7 +32,7 @@ Este documento fija el contrato tecnico actual del motor 2D para que el codigo n
 
 ## Ventana standalone
 
-- `rer_engine_2d` abre su propia ventana winit de debug (1280×720).
+- `rai_engine_2d` abre su propia ventana winit de debug (1280×720).
 - Ya no existe `--overlay`, tracker Win32 ni desplazamiento por `set_bounds`.
 
 ## Archivos fuente de verdad
@@ -65,7 +65,7 @@ Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMar
 ## Plantilla por defecto (proyecto nuevo)
 
 - Sin `.save` / `extract_dir`: `set_scene` 2D carga la demo embebida (`include_bytes!` de `assets/DEMO_2d.save` → extract a `%TEMP%` → `load_proyect_from_save_path`).
-- No hay archivo `.save` externo en runtime ni en el empaquetado Electron; el ZIP vive en el binario `rer_engine_2d`.
+- No hay archivo `.save` externo en runtime ni en el empaquetado Electron; el ZIP vive en el binario `rai_engine_2d`.
 - Fallback: si la extracción falla, `emit_default_2d_boot_loaded` (escena vacía Scene-01).
 
 ## Eventos de entidades

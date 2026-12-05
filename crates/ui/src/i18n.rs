@@ -1,7 +1,7 @@
 //! Catálogos de la interfaz compartida por el launcher y el editor.
 //!
 //! Los textos viven en `assets/i18n/ui/<locale>.json` con el mismo contrato
-//! [`Catalog`](rer_engine_core::i18n::Catalog) que usan los proyectos: la clave
+//! [`Catalog`](rai_engine_core::i18n::Catalog) que usan los proyectos: la clave
 //! es el texto fuente en inglés y cada idioma aporta su plantilla. La búsqueda
 //! conserva el fallback por mensaje del núcleo y cae al inglés cuando falta una
 //! traducción.
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::OnceLock;
 
-use rer_engine_core::i18n::{Catalog, CatalogSet, LocaleId, TextId};
+use rai_engine_core::i18n::{Catalog, CatalogSet, LocaleId, TextId};
 
 const EN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),

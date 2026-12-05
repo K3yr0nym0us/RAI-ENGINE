@@ -2,7 +2,7 @@
 #
 # Describe el renderer React anterior a la migración a egui. `useContextEngine`,
 # `EngineProvider` y `engine:cmd` ya no existen: el editor es Rust
-# (`rer_engine_editor`) y posee el estado del motor en proceso.
+# (`rai_engine_editor`) y posee el estado del motor en proceso.
 # Para el flujo vigente consulta docs/yaml/engine/IPC_Protocol.yaml.
 #
 # Relacionado con:

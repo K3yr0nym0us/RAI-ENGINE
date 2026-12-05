@@ -38,24 +38,24 @@ const SHADOW_MAP_MIN: u32 = 512;
 const SHADOW_LAYERS: u32 = MAX_SHADOW_CASCADES as u32;
 const MRT: [vk::Format; 5] = [COLOR, COLOR, COLOR, WORLD, VELOCITY];
 
-/// Override de cascadas `RER_SHADOW_CASCADES=1..4` (leído una vez, coste cero si no está).
+/// Override de cascadas `RAI_SHADOW_CASCADES=1..4` (leído una vez, coste cero si no está).
 fn shadow_cascade_override() -> Option<usize> {
     use std::sync::OnceLock;
     static OVERRIDE: OnceLock<Option<usize>> = OnceLock::new();
     *OVERRIDE.get_or_init(|| {
-        std::env::var("RER_SHADOW_CASCADES")
+        std::env::var("RAI_SHADOW_CASCADES")
             .ok()
             .and_then(|value| value.trim().parse::<usize>().ok())
     })
 }
 
-/// Sonda de capas del shadow map: `RER_SHADOW_DEBUG=1`. Sin la variable no se crea el buffer
+/// Sonda de capas del shadow map: `RAI_SHADOW_DEBUG=1`. Sin la variable no se crea el buffer
 /// ni se emite copia alguna. Leído una vez.
 fn shadow_debug_enabled() -> bool {
     use std::sync::OnceLock;
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("RER_SHADOW_DEBUG")
+        std::env::var("RAI_SHADOW_DEBUG")
             .map(|value| value.trim() == "1" || value.trim().eq_ignore_ascii_case("true"))
             .unwrap_or(false)
     })
@@ -391,7 +391,7 @@ pub struct FrameRenderer {
     depth_layout: vk::ImageLayout,
     /// Lado actual del shadow map; coincide con `targets.shadow.extent.width`.
     shadow_size: u32,
-    /// Buffer mapeado de la sonda `RER_SHADOW_DEBUG`: cuadrado central 32×32 de cada capa.
+    /// Buffer mapeado de la sonda `RAI_SHADOW_DEBUG`: cuadrado central 32×32 de cada capa.
     shadow_probe: Option<GpuBuffer>,
     /// Contador de copias de la sonda (informe cada 30 frames).
     shadow_probe_tick: u32,

@@ -18,8 +18,8 @@ use egui_ash_renderer::vulkan::{
 };
 use egui_ash_renderer::{Renderer, RendererError};
 
-use rer_engine_vulkan::gpu::{GpuBuffer, GpuImage, MemoryLocation, cmd_image_barrier};
-use rer_engine_vulkan::{FRAMES_IN_FLIGHT, SharedGpu};
+use rai_engine_vulkan::gpu::{GpuBuffer, GpuImage, MemoryLocation, cmd_image_barrier};
+use rai_engine_vulkan::{FRAMES_IN_FLIGHT, SharedGpu};
 
 const FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 const MAX_SETS: u32 = 1024;

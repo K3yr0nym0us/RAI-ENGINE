@@ -12,6 +12,6 @@
 
 ## Rules
 - 2D coordinates, camera, physics, spatial conventions resolved in Rust.
-- Reuse `rer-engine-core`/shared infra only when genuinely shared.
+- Reuse `rai-engine-core`/shared infra only when genuinely shared.
 - Use `codegraph` before editing to locate structs/traits/functions and blast radius.
-- Verify with `cargo check --manifest-path Cargo.toml -p rer-engine-2d` or the clippy equivalent.
+- Verify with `cargo check --manifest-path Cargo.toml -p rai-engine-2d` or the clippy equivalent.

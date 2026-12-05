@@ -1,5 +1,5 @@
 [package]
-name = "rer-engine-ui"
+name = "rai-engine-ui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,5 +16,5 @@ egui-ash-renderer.workspace = true
 egui-phosphor.workspace = true
 ash.workspace = true
 log.workspace = true
-rer-engine-core = { path = "../core" }
-rer-engine-vulkan = { path = "../vulkan" }
+rai-engine-core = { path = "../core" }
+rai-engine-vulkan = { path = "../vulkan" }

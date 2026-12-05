@@ -14,7 +14,7 @@
 /// Inter regular (optical size 18 pt): fuente de texto por defecto del editor.
 pub const INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter_18pt-Regular.ttf");
 
-/// Inter bold: familia `rer-bold` del editor (`<strong>` y etiquetas).
+/// Inter bold: familia `rai-bold` del editor (`<strong>` y etiquetas).
 pub const INTER_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter_18pt-Bold.ttf");
 
 /// Noto Sans Arabic para shaping avanzado y escritura de derecha a izquierda.

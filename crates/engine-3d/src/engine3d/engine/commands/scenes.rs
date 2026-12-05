@@ -21,13 +21,13 @@ impl State {
                     }
                     "2D" => {
                         let _ = save_path;
-                        log::warn!("SetScene '2D' ignorado en rer_engine_3d");
+                        log::warn!("SetScene '2D' ignorado en rai_engine_3d");
                     }
                     _ => log::info!("SetScene: escena '{}' no reconocida", scene),
                 }
             }
             EngineCommand::Common(EngineCommandCommon::GetDefaultSceneName { id }) => {
-                let name = rer_engine_core::editor_defaults::default_scene_name(id);
+                let name = rai_engine_core::editor_defaults::default_scene_name(id);
                 send_event(&EngineEvent::DefaultSceneNameReady { id, name });
             }
             EngineCommand::Only3d(EngineCommand3dOnly::CreateEditorScene { name }) => {

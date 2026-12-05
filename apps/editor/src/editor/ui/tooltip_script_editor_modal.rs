@@ -6,7 +6,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
 
-use super::scene_script_modal::{RER_THEME, rhai_syntax};
+use super::scene_script_modal::{RAI_THEME, rhai_syntax};
 use super::widgets;
 
 /// Dibuja la ventana nativa del editor de script del tooltip.
@@ -40,7 +40,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .id_source("tooltip_script_native_editor")
                 .with_rows(22)
                 .with_fontsize(13.0)
-                .with_theme(RER_THEME)
+                .with_theme(RAI_THEME)
                 .with_numlines(true)
                 .desired_width(ui.available_width())
                 .show(ui, &mut source, &syntax);

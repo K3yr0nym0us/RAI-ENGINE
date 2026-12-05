@@ -15,7 +15,7 @@ updated: 2026-11-26
 
 principle: |
   Abrir un .save 3D no debe bloquear el arranque del motor ni precargar toda la
-  biblioteca de modelos. La GPU se alimenta desde .rerasset cuando está listo;
+  biblioteca de modelos. La GPU se alimenta desde .raiasset cuando está listo;
   GLB/GLTF solo se usa como ruta de importación o compatibilidad. Solo se cargan
   los modelos requeridos por entidades de la escena activa y el jugador play character.
 
@@ -24,7 +24,7 @@ entry_point:
   function: apply_loaded_proyect_3d
 
 startup:
-  env: RER_3D_START_FROM_SAVE
+  env: RAI_3D_START_FROM_SAVE
   ready: Motor emite ready tras escena vacía; burst continúa en segundo plano
   overlay: El editor nativo muestra loader hasta project_load_3d_complete
 
@@ -72,7 +72,7 @@ gpu_optimizations:
     effect: una mesh/textura GPU compartida para todos los [EditorBox]
   static_model_cache:
     key: model_id o path fuente
-    source: .rerasset cuando AssetState::Ready
+    source: .raiasset cuando AssetState::Ready
 
 textures_glb_editor:
   file: config_3d/gltf_texture_load.rs

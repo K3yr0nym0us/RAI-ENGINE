@@ -1,4 +1,4 @@
-//! Ruta de render Ash del motor 2D (`RER_2D_VULKAN=1`).
+//! Ruta de render Ash del motor 2D (`RAI_2D_VULKAN=1`).
 //!
 //! Este módulo solo traduce el `State` a datos CPU: uniformes de escena, batches de sprites
 //! (los mismos que calcula la ruta wgpu), rejilla, colisiones y gizmo. Vulkan vive entero en
@@ -8,8 +8,8 @@
 use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
-use rer_engine_core::surface::SurfacePresentError;
-use rer_engine_vulkan::FrameTarget;
+use rai_engine_core::surface::SurfacePresentError;
+use rai_engine_vulkan::FrameTarget;
 
 use crate::engine2d::vulkan::{FrameInput, GizmoBatch, GridBatch, HudBatch, NdcOverlay, Vulkan2d};
 
@@ -113,7 +113,7 @@ impl State {
                 );
             }
 
-            let tool_overlay: &[rer_engine_core::player_ui::ndc_draw::NdcVertex] =
+            let tool_overlay: &[rai_engine_core::player_ui::ndc_draw::NdcVertex] =
                 if !self.preview_playing && vp_2d.is_some() {
                     &self.tool_overlay_buffer.vertices
                 } else {

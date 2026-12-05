@@ -701,7 +701,7 @@ mod tests {
                 kind: HudElementKind::Text,
                 id,
                 label: format!("Text {id}"),
-                text_value: Some(rer_engine_core::i18n::TextValue::literal(format!(
+                text_value: Some(rai_engine_core::i18n::TextValue::literal(format!(
                     "Text {id}"
                 ))),
                 z_index: id as i32,

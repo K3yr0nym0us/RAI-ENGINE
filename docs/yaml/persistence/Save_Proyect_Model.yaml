@@ -62,22 +62,22 @@ libraries:
     models:
       ui: ResourcesAccordion / ModelsAccordion
       manifest: |
-        resources.models[]: id, name, type, asset (imported/models/{id}.rerasset),
+        resources.models[]: id, name, type, asset (imported/models/{id}.raiasset),
           importer_version, scene_id (opcional, recurso por escena),
           global: true (opcional, modelo globalizado por el usuario),
           source (opcional, dev: source/models/…)
         models[]: metadatos editor (path fuente lógico + model_id opcional)
         entities[].model_id: referencia estable al asset importado
       motor_store: |
-        imported_model_registry (model_id → .rerasset, AssetState, fingerprint fuente),
+        imported_model_registry (model_id → .raiasset, AssetState, fingerprint fuente),
         model_store (nombre + category + model_id),
         static_model_cache (clave model_id si Ready, si no path fuente),
         gltf_import_cache (sesión: decode GLB antes del bake),
-        model_assets (skinned + skeleton + clips desde .rerasset)
-      pack_dir: imported/models/*.rerasset (+ source/models/ solo en dev al guardar)
+        model_assets (skinned + skeleton + clips desde .raiasset)
+      pack_dir: imported/models/*.raiasset (+ source/models/ solo en dev al guardar)
       session_load: |
         LoadModelAsset → start_imported_model_pipeline:
-        Importing → hilo CPU (preload + bake .rerasset) → GPU desde .rerasset.
+        Importing → hilo CPU (preload + bake .raiasset) → GPU desde .raiasset.
         Eventos: ModelAssetImporting, ModelAssetImported, ModelAssetLoaded/Failed.
         Personaje (category=character): variantes editor + play_character + anim_asset.
       save_load: |
@@ -107,7 +107,7 @@ references:
     note: "Spawn/replace desde ModelsAccordion; path en entidad = path del store. También puede usarse entity.path (mismo asset)."
   entity_3d.model_id:
     points_to: resources.models[].id
-    note: "Referencia estable al .rerasset; entity.model conserva path fuente para compatibilidad."
+    note: "Referencia estable al .raiasset; entity.model conserva path fuente para compatibilidad."
   player_ui_text_box.font_path:
     points_to: fonts library
   player_ui_button.font_path:
@@ -199,14 +199,14 @@ save_flow:
         validate_pack_manifest rechaza manifiestos legacy con version/language y valida
         I18nConfig. pack_into_staging copia y remapea assets; copy_catalogs copia los JSON
         a i18n/ con nombres seguros/únicos y rewrite_catalog_paths deja rutas relativas.
-        copy_rerasset_models copia los assets importados referenciados por resources.models[].
+        copy_raiasset_models copia los assets importados referenciados por resources.models[].
     3_write_zip:
       file: apps/editor/src/editor/save/pack.rs
       output: "*.save (ZIP con manifest.json + carpetas empaquetadas)"
   pack_layout:
     "assets/": "sprites, fondos genéricos y frames de animación"
-    imported/models/: .rerasset
-    scene-{id}/assets/: .rerasset por escena (recursos exclusivos)
+    imported/models/: .raiasset
+    scene-{id}/assets/: .raiasset por escena (recursos exclusivos)
     source/models/: GLB/GLTF espejo fuente (solo dev al guardar)
     sounds/: audio
     fonts/: fuentes
@@ -233,7 +233,7 @@ root_manifest:
   compatibility: |
     Un manifiesto raíz con version o language es legacy y se rechaza al abrir/guardar.
     resources.models[].importer_version sí es válido: pertenece al formato binario
-    .rerasset y no versiona el proyecto ni el manifiesto.
+    .raiasset y no versiona el proyecto ni el manifiesto.
   project_versioning: |
     No usar numeraciones de manifiesto para representar versiones del proyecto. La
     compatibilidad de modelos antiguos se maneja por rutas/IDs de asset.
@@ -286,16 +286,16 @@ manifest_layers:
       el enrutado en disco depende del uso del modelo.
     routing: |
       Uso detectado de entities[].model_id + player.model_id por escena:
-      - Usado por >=2 escenas → GLOBAL: imported/models/{id}.rerasset (sin scene_id).
+      - Usado por >=2 escenas → GLOBAL: imported/models/{id}.raiasset (sin scene_id).
       - Usado por blueprint → GLOBAL aunque solo lo referencie una escena.
-      - Exclusivo de 1 escena en proyecto multi-escena → scene-{id}/assets/{id}.rerasset
+      - Exclusivo de 1 escena en proyecto multi-escena → scene-{id}/assets/{id}.raiasset
         con campo scene_id (entero).
       - Proyecto de una sola escena → todo global (compatible con saves antiguos).
-      - Repack de .save viejo: fallback a imported/models/{id}.rerasset en pack.rs.
+      - Repack de .save viejo: fallback a imported/models/{id}.raiasset en pack.rs.
     lazy_load: |
       Al abrir/cambiar de escena (load_proyect/scene.rs) solo se escanean en disco
-      los .rerasset globales + los de la escena activa; los caches GPU
-      (static_model_cache, model_assets, rerasset_material_tex) de otras escenas
+      los .raiasset globales + los de la escena activa; los caches GPU
+      (static_model_cache, model_assets, raiasset_material_tex) de otras escenas
       se liberan y se recargan on demand (warm_scene_model).
     promotion: |
       Al guardar, si un recurso por escena pasa a compartirse (>=2 escenas o
@@ -309,7 +309,7 @@ manifest_layers:
       marca en `State.globalized_models` y reemite models_list (sin `scene_id`).
       El manifest escribe `global: true` en resources.models[] para que el
       enrutado automático no lo vuelva a atar a una escena al recargar; pack.rs
-      copia el `.rerasset` desde `scene-{id}/assets/` a `imported/models/` cuando
+      copia el `.raiasset` desde `scene-{id}/assets/` a `imported/models/` cuando
       hace falta. La categoría no cambia: aparece en los selectores de todas las
       escenas y deja de liberarse al cambiar de escena.
     visibility: |
@@ -325,7 +325,7 @@ manifest_layers:
       (`globalize_model_modal.rs`, misma lógica que el botón globo): el recurso
       NO se duplica por escena, pasa a la biblioteca global y queda disponible en
       los selectores de todas (comando globalize_model { path }, que además carga
-      la GPU desde el `.rerasset`).
+      la GPU desde el `.raiasset`).
       Los imports de sesión se asignan a la escena activa
       (state.model_scene_ids); aparecen en la lista tras guardar.
 
@@ -344,7 +344,7 @@ load_flow:
       playerUi*.font_path / texture_path / image_path deben coincidir exactamente con
       el path relativo del ítem en fonts[] / hudImages[] (misma cadena tras remap).
   launcher:
-    file: apps/editor/src/bin/rer_engine_editor.rs
+    file: apps/editor/src/bin/rai_engine_editor.rs
     steps:
       - showOpenDialog → filePath (no abre ni parsea el .save)
       - 'set-game-style con projectType save y save_path'
@@ -353,7 +353,7 @@ load_flow:
     steps:
       - open_save: extrae el ZIP a un directorio temporal
       - lee type / gameStyle / i18n del manifest.json y decide el motor
-      - RER_PROJECT_EXTRACT_DIR / RER_PROJECT_SAVE_PATH al arrancar el motor in-process
+      - RAI_PROJECT_EXTRACT_DIR / RAI_PROJECT_SAVE_PATH al arrancar el motor in-process
   motor_3d:
     file: crates/engine-3d/src/engine3d/.../load_proyect.rs
     detail: docs/yaml/persistence/Project_Load_3D.yaml
@@ -364,7 +364,7 @@ load_flow:
       - load_project_asset_stores: LoadSound, LoadFont, LoadBackgroundAsset, LoadHudImage (una vez por ítem)
       - imported_model_registry desde resources.models[]; carga lazy (sin precarga global)
       - entity_source_model_path: model_id → source_path del registro para spawn/caché
-      - "burst_load (escena con entidades o cámara play character con player): instancia entidades y ensure_static_model_cached bajo demanda (desde .rerasset si Ready)"
+      - "burst_load (escena con entidades o cámara play character con player): instancia entidades y ensure_static_model_cached bajo demanda (desde .raiasset si Ready)"
       - import_player_ui_* con paths ya resueltos
       - load_progress: mensajes [Carga] / pasos con tiempos
   motor_2d:
@@ -403,10 +403,10 @@ compliance:
     - "Scripts Rhai en scripting/ al guardar; controles referencian @file:scripting/... relativo."
     - "import_gltf cache evita doble decode/resize/mip al reutilizar el mismo GLB en la sesión."
     - "Personaje en Resources: precarga CPU incluye skinned (load_skinned_asset) además de variantes editor/play."
-    - "Models 3D: .rerasset en imported/, model_id en entidades, carga lazy al abrir .save."
+    - "Models 3D: .raiasset en imported/, model_id en entidades, carga lazy al abrir .save."
     - "Manifiesto raíz sin version/language; i18n obligatorio con catálogos JSON empaquetados."
     - "Catálogos copiados a i18n/ con nombres seguros/únicos y catalogPaths relativo."
-    - "Import pipeline: bake atómico, importer_version 2 del .rerasset con skeleton + anim clips."
+    - "Import pipeline: bake atómico, importer_version 2 del .raiasset con skeleton + anim clips."
   notes:
     - "frames de animación y algunos assets de entidad se empaquetan desde sus referencias porque no son fila en Resources."
     - "entity.model/path se empaqueta junto a models[] sin duplicar el archivo en disco."

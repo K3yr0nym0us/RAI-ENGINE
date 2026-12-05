@@ -195,7 +195,7 @@ pub(super) fn asset_section(
                         .iter()
                         .filter(|asset| asset.is_visible_in_scene(active_scene_id))
                         .filter(|asset| {
-                            rer_engine_3d::ipc::normalize_model_library_category(
+                            rai_engine_3d::ipc::normalize_model_library_category(
                                 asset.category.as_deref(),
                             )
                             .unwrap_or_else(|| "object".to_string())

@@ -5,10 +5,10 @@
 //! campo de densidad. Tras dejar la normalización al shader, los hashes de
 //! normales cambiaron una sola vez y se registraron aquí como nueva referencia.
 
-use rer_worldgen::chunks::{ChunkKey, sample_chunk_grid, sample_chunk_grid_lod};
-use rer_worldgen::config::WorldGenConfig;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::mesher::mesh_chunk;
+use rai_worldgen::chunks::{ChunkKey, sample_chunk_grid, sample_chunk_grid_lod};
+use rai_worldgen::config::WorldGenConfig;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::mesher::mesh_chunk;
 
 #[test]
 fn mesh_geometry_matches_reference() {

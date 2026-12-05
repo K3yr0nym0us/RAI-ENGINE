@@ -19,10 +19,10 @@ use crate::editor::i18n::tr;
 use crate::editor::theme;
 use crate::editor::ui::number_draft::format_number;
 use crate::editor::ui::sidebar_right::particles::emitter_command_for;
-use rer_engine_3d::ipc::normalize_model_library_category;
+use rai_engine_3d::ipc::normalize_model_library_category;
 
 use super::particles_config_modal::particle_properties_fields;
-use super::scene_script_modal::{RER_THEME, rhai_syntax};
+use super::scene_script_modal::{RAI_THEME, rhai_syntax};
 use super::widgets;
 
 fn t(locale: Locale, en: &'static str) -> String {
@@ -1970,7 +1970,7 @@ fn nested_dialog(
                         .id_source("entity_props_rhai")
                         .with_rows(16)
                         .with_fontsize(13.0)
-                        .with_theme(RER_THEME)
+                        .with_theme(RAI_THEME)
                         .with_numlines(true)
                         .desired_width(ui.available_width())
                         .show(ui, source, &syntax);

@@ -16,7 +16,7 @@ public class Win32 {
 "@
 
 $engineRoot = Join-Path $PSScriptRoot ".."
-$target = Join-Path $engineRoot "target-release\release\rer_engine_3d.exe"
+$target = Join-Path $engineRoot "target-release\release\rai_engine_3d.exe"
 if (-not (Test-Path $target)) { Write-Error "Falta el binario: $target" }
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -26,8 +26,8 @@ $psi.RedirectStandardError = $true
 $psi.RedirectStandardOutput = $true
 $psi.UseShellExecute = $false
 $psi.WorkingDirectory = $engineRoot
-$env:RER_VK_SYNC_FRAMES = "0"
-$env:RER_VK_VALIDATION = "0"
+$env:RAI_VK_SYNC_FRAMES = "0"
+$env:RAI_VK_VALIDATION = "0"
 $process = [System.Diagnostics.Process]::Start($psi)
 $stdoutTask = $process.StandardOutput.ReadToEndAsync()
 $stderrTask = $process.StandardError.ReadToEndAsync()

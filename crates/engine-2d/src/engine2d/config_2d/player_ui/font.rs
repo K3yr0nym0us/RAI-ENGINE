@@ -1,6 +1,6 @@
 //! Rasterizado de texto HUD mediante el `TextSystem` compartido con i18n.
 
-use rer_engine_core::player_ui::viewport::ndc_transform_top_left;
+use rai_engine_core::player_ui::viewport::ndc_transform_top_left;
 
 use super::config::UiHudRect;
 use crate::engine2d::mesh;

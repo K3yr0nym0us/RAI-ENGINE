@@ -5,7 +5,7 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use rer_engine_core::i18n::I18nConfig;
+use rai_engine_core::i18n::I18nConfig;
 use serde_json::{Value, json};
 
 /// Datos del proyecto que no viven en el motor (escenas inactivas, blueprints,
@@ -250,7 +250,7 @@ mod tests {
 
     fn manifest_dir(tag: &str, manifest: Value) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "rer-ps-{tag}-{}-{}",
+            "rai-ps-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

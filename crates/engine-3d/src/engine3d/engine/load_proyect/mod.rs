@@ -15,10 +15,10 @@ use crate::engine3d::ipc::{
 
 use super::State;
 use crate::engine3d::assets::registry::{
-    relative_rerasset_manifest_path, resolve_manifest_asset_path,
+    relative_raiasset_manifest_path, resolve_manifest_asset_path,
 };
 use crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_DURING_SAVE_LOAD;
-use rer_engine_core::assets::AssetState;
+use rai_engine_core::assets::AssetState;
 
 const SCRIPT_FILE_PREFIX: &str = "@file:";
 const DEFAULT_LIGHT_AMBIENT: f32 = 0.06;
@@ -59,7 +59,7 @@ impl State {
     /// Carga proyecto 3D desde la carpeta ya extraída por Electron (manifest + assets).
     pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
-            std::env::var("RER_PROJECT_EXTRACT_DIR").unwrap_or_default()
+            std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default()
         } else {
             extract_path.to_string()
         };

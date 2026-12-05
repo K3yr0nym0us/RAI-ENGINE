@@ -16,8 +16,8 @@ use crate::editor::theme;
 use super::widgets;
 
 /// Tema del editor alineado con la paleta del editor nativo.
-pub(crate) const RER_THEME: ColorTheme = ColorTheme {
-    name: "RER",
+pub(crate) const RAI_THEME: ColorTheme = ColorTheme {
+    name: "RAI",
     dark: true,
     bg: "1f2237",
     cursor: "38bdf8",
@@ -154,7 +154,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .id_source("scene_script_editor")
                         .with_rows(20)
                         .with_fontsize(13.0)
-                        .with_theme(RER_THEME)
+                        .with_theme(RAI_THEME)
                         .with_numlines(true)
                         .vscroll(false)
                         .desired_width(editor_width)

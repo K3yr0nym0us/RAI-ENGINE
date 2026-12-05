@@ -1,6 +1,6 @@
 use super::*;
 
-/// Lado del cuadrado central de cada capa que copia la sonda `RER_SHADOW_DEBUG`.
+/// Lado del cuadrado central de cada capa que copia la sonda `RAI_SHADOW_DEBUG`.
 const SHADOW_PROBE_SIDE: u32 = 32;
 /// Cada cuántas sondas se registra: la copia es barata, el log no debe inundar la consola.
 const SHADOW_PROBE_REPORT_EVERY: u32 = 30;

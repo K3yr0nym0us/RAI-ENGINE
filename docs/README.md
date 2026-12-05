@@ -1,4 +1,4 @@
-# Documentación RER-ENGINE
+# Documentación RAI-ENGINE
 
 Índice de contratos y modelos del editor. Este directorio describe **lo ya implementado**; el trabajo pendiente se anota dentro de cada documento (`status: pendiente`) y en los comentarios del código, porque los antiguos `CHECKLIST*.md` se retiraron del repo.
 
@@ -6,7 +6,7 @@
 
 ### Limitaciones conocidas (Linux)
 
-- **WSL2/WSLg:** fuera del alcance de rendimiento del motor. Si `vulkaninfo --summary` solo lista `llvmpipe` / `PHYSICAL_DEVICE_TYPE_CPU`, Vulkan renderiza en CPU (varios núcleos/alto uso de CPU y FPS bajos). `nvidia-smi` para CUDA no implica un ICD Vulkan acelerado. Para medir rendimiento real usa Windows o Linux nativo con ICD Vulkan 1.3; no instales el driver NVIDIA de Linux dentro de WSL. El ICD experimental Dozen puede exponer solo Vulkan 1.2. Para ver adaptador y aviso de software en consola: `RER_LOG_LAYERS=vulkan`.
+- **WSL2/WSLg:** fuera del alcance de rendimiento del motor. Si `vulkaninfo --summary` solo lista `llvmpipe` / `PHYSICAL_DEVICE_TYPE_CPU`, Vulkan renderiza en CPU (varios núcleos/alto uso de CPU y FPS bajos). `nvidia-smi` para CUDA no implica un ICD Vulkan acelerado. Para medir rendimiento real usa Windows o Linux nativo con ICD Vulkan 1.3; no instales el driver NVIDIA de Linux dentro de WSL. El ICD experimental Dozen puede exponer solo Vulkan 1.2. Para ver adaptador y aviso de software en consola: `RAI_LOG_LAYERS=vulkan`.
 - **Métrica GPU % por PID:** solo Windows (PDH). En Linux el editor muestra `N/A`.
 - **Ctrl/Shift globales vía OS (`GetAsyncKeyState`):** solo Windows. En Linux se usa el estado de teclado de la ventana winit (se pierde al perder foco).
 - **Publicación de plugin Linux (worldgen/OpenCode):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
@@ -17,13 +17,13 @@
 
 - `yaml/engine/`: runtime, contexto del editor, IPC y política de plataforma.
 - `yaml/persistence/`: `.save`, carga de proyecto y multi-escena.
-- `yaml/assets/`: formato `.rerasset`.
+- `yaml/assets/`: formato `.raiasset`.
 - `yaml/rendering/`: reflejos, RT, sondas, TAA, MSAA, sombras y array de texturas.
 - `yaml/gameplay/`: entidades, blueprints, física, animación, controles y proyectiles.
 - `yaml/scripting/`: API Rhai y programación visual.
 - `yaml/editor/`: modales, propiedades, UI del jugador, sockets y física de huesos.
 - `yaml/plugins/`: sistema de plugins.
-- `ai/`: asistente RER-AI (OpenCode) y prompts de contexto.
+- `ai/`: asistente RAI-AGENT (OpenCode) y prompts de contexto.
 - `I18N_AND_TEXT.md`: contrato transversal de idiomas, catálogos, HUD y `cosmic-text`.
 - Los documentos de calidad (`.md`) quedan en la raíz de `docs/`.
 
@@ -52,7 +52,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 | Documento | Contenido |
 |-----------|-----------|
 | [Save_Proyect_Model.yaml](./yaml/persistence/Save_Proyect_Model.yaml) | `.save` ZIP, Resources, manifiesto raíz sin `version`/`language`, `i18n`, guardar/cargar |
-| [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga `.save` 3D: `.rerasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
+| [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga `.save` 3D: `.raiasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
 | [Escenes_Model_3D.yaml](./yaml/persistence/Escenes_Model_3D.yaml) | Multi-escena editor 3D, dirty, `switch_editor_scene` |
 
 ---
@@ -61,7 +61,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [Rerasset_Format.yaml](./yaml/assets/Rerasset_Format.yaml) | `.rerasset` / RTEX v1; `importer_version` es del asset, no del manifiesto ni del proyecto |
+| [Raiasset_Format.yaml](./yaml/assets/Raiasset_Format.yaml) | `.raiasset` / RTEX v1; `importer_version` es del asset, no del manifiesto ni del proyecto |
 
 ---
 
@@ -126,7 +126,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [Plugins_Model.yaml](./yaml/plugins/Plugins_Model.yaml) | Plugins descargables: RER-AI y World Generator |
+| [Plugins_Model.yaml](./yaml/plugins/Plugins_Model.yaml) | Plugins descargables: RAI-AGENT y World Generator |
 
 ---
 
@@ -134,7 +134,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [AI_Assistant_Plugin.yaml](./ai/AI_Assistant_Plugin.yaml) | Asistente RER-AI (OpenCode free, sandbox docs/ai, herramientas v2) |
+| [AI_Assistant_Plugin.yaml](./ai/AI_Assistant_Plugin.yaml) | Asistente RAI-AGENT (OpenCode free, sandbox docs/ai, herramientas v2) |
 | [AI_Assistant_Editor_Guide.es.prompt.txt](./ai/AI_Assistant_Editor_Guide.es.prompt.txt) | Contexto FAQ español para el modelo |
 | [AI_Assistant_Editor_Guide.en.prompt.txt](./ai/AI_Assistant_Editor_Guide.en.prompt.txt) | Contexto FAQ inglés para el modelo |
 
@@ -147,4 +147,4 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 - [`plugin-api`](../crates/plugin-api/src/lib.rs) — ABI C y capacidad `worldgen`
 - [`plugin-host`](../crates/plugin-host/src/lib.rs) — estado, instalación y carga de plugins
 - [`editor/AGENTS.md`](../apps/editor/src/editor/AGENTS.md)
-- [`worldgen/README.md`](../plugins/worldgen/README.md) — plugin World Generator (`rer_worldgen.dll` en Windows / `librer_worldgen.so` en Linux; biomas, engine). La publicación del artefacto Linux con su hash está pendiente.
+- [`worldgen/README.md`](../plugins/worldgen/README.md) — plugin World Generator (`rai_worldgen.dll` en Windows / `librai_worldgen.so` en Linux; biomas, engine). La publicación del artefacto Linux con su hash está pendiente.

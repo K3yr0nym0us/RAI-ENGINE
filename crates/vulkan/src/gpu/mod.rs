@@ -77,7 +77,7 @@ struct GpuInner {
     accel: Option<ash::khr::acceleration_structure::Device>,
     rt_pipeline: Option<ash::khr::ray_tracing_pipeline::Device>,
     rt_props: Option<RtProperties>,
-    /// Cargador y messenger de `VK_EXT_debug_utils` (solo con `RER_VK_VALIDATION=1`).
+    /// Cargador y messenger de `VK_EXT_debug_utils` (solo con `RAI_VK_VALIDATION=1`).
     debug_utils: Option<ash::ext::debug_utils::Instance>,
     messenger: Option<vk::DebugUtilsMessengerEXT>,
     /// Límites del adaptador: deciden el MSAA real y el tamaño máximo de imágenes.

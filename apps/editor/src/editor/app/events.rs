@@ -1,5 +1,5 @@
 use super::*;
-use rer_engine_core::i18n::LocaleId;
+use rai_engine_core::i18n::LocaleId;
 
 /// Entidad seleccionada en el viewport 3D (la mantiene el motor).
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +83,7 @@ impl PlayView {
             camera_clip_radius: event
                 .get("camera_clip_radius")
                 .and_then(Value::as_f64)
-                .unwrap_or(rer_engine_3d::PLAY_CHARACTER_CAMERA_CLIP_RADIUS as f64)
+                .unwrap_or(rai_engine_3d::PLAY_CHARACTER_CAMERA_CLIP_RADIUS as f64)
                 as f32,
         })
     }

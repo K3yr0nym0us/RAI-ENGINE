@@ -1,10 +1,10 @@
 //! F5: biomas y splat mapping (pesos de material + albedo de preview).
 
-use rer_worldgen::biomes::{Biome, BiomeMap};
-use rer_worldgen::config::*;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::planner::FeaturePlan;
-use rer_worldgen::splat::{SPLAT_DIM, SplatContext, chunk_splat};
+use rai_worldgen::biomes::{Biome, BiomeMap};
+use rai_worldgen::config::*;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::planner::FeaturePlan;
+use rai_worldgen::splat::{SPLAT_DIM, SplatContext, chunk_splat};
 
 fn config_for_biomes() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -98,7 +98,7 @@ fn splat_weights_sum_to_255_everywhere() {
         let w = ctx.weights_at(x, z, y);
         let sum = w.grass as u32 + w.rock as u32 + w.sand as u32 + w.snow as u32;
         let in_lake = field.plan().sites.iter().any(|site| {
-            site.kind == rer_worldgen::planner::FeatureKind::Lake && site.norm_dist(x, z) < 1.14
+            site.kind == rai_worldgen::planner::FeatureKind::Lake && site.norm_dist(x, z) < 1.14
         });
         let point = glam::Vec2::new(x, z);
         let in_river = field.plan().rivers.iter().any(|river| {
@@ -137,7 +137,7 @@ fn splat_is_snow_at_high_altitude_and_rock_on_steep_slopes() {
     let plan = FeaturePlan::generate(&config, base);
     let biomes = BiomeMap::for_field(&config, &field);
     let mut fitted = config.clone();
-    rer_worldgen::scale::fit_config_to_world(&mut fitted);
+    rai_worldgen::scale::fit_config_to_world(&mut fitted);
     let ctx = SplatContext::new(
         &field,
         &biomes,
@@ -149,7 +149,7 @@ fn splat_is_snow_at_high_altitude_and_rock_on_steep_slopes() {
     let mountain = plan
         .sites
         .iter()
-        .find(|s| s.kind == rer_worldgen::planner::FeatureKind::Mountain)
+        .find(|s| s.kind == rai_worldgen::planner::FeatureKind::Mountain)
         .expect("el mundo de prueba debe tener montañas");
     let top = field.height_at(mountain.pos.x, mountain.pos.y);
     if top > ctx_world_snow_line(&config) {
@@ -188,7 +188,7 @@ fn splat_is_snow_at_high_altitude_and_rock_on_steep_slopes() {
 }
 
 fn ctx_world_snow_line(config: &WorldGenConfig) -> f32 {
-    rer_worldgen::scale::snow_line_meters(config)
+    rai_worldgen::scale::snow_line_meters(config)
 }
 
 #[test]
@@ -281,7 +281,7 @@ fn lake_shore_blends_mud_with_surroundings() {
         let lakes = plan
             .sites
             .iter()
-            .filter(|s| s.kind == rer_worldgen::planner::FeatureKind::Lake);
+            .filter(|s| s.kind == rai_worldgen::planner::FeatureKind::Lake);
         for lake in lakes {
             lakes_checked += 1;
             let mut blended = 0u32;
@@ -337,7 +337,7 @@ fn lake_basin_is_mud() {
             .plan()
             .sites
             .iter()
-            .filter(|site| site.kind == rer_worldgen::planner::FeatureKind::Lake)
+            .filter(|site| site.kind == rai_worldgen::planner::FeatureKind::Lake)
         {
             lakes_checked += 1;
             let (x, z) = (lake.pos.x, lake.pos.y);
@@ -638,7 +638,7 @@ fn volcanic_share_stays_around_mountains() {
         .plan()
         .sites
         .iter()
-        .filter(|s| s.kind == rer_worldgen::planner::FeatureKind::Mountain)
+        .filter(|s| s.kind == rai_worldgen::planner::FeatureKind::Mountain)
         .copied()
         .collect();
     assert!(
@@ -732,7 +732,7 @@ fn desert_stays_away_from_lakes_and_rivers() {
     let lakes: Vec<_> = plan
         .sites
         .iter()
-        .filter(|site| site.kind == rer_worldgen::planner::FeatureKind::Lake)
+        .filter(|site| site.kind == rai_worldgen::planner::FeatureKind::Lake)
         .copied()
         .collect();
     let rivers: Vec<Vec<_>> = plan

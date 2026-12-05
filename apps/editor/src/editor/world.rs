@@ -313,9 +313,9 @@ impl Default for WorldSettings {
             shadow_darkness: 0.9,
             sun_cycle_enabled: true,
             sun_rise_cardinal: "east",
-            sun_cycle_day: rer_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
+            sun_cycle_day: rai_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
             sun_cycle_night:
-                rer_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
+                rai_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
             sun_cycle_phase: 0.0,
             graphics_texture_tier: TextureTier::Medium,
             texture_detail_distance: 10.0,
@@ -334,9 +334,9 @@ impl Default for WorldSettings {
             taa_enabled: false,
             taa_blend: 0.2,
             taa_jitter_scale: 1.0,
-            model_lod_enabled: rer_engine_3d::DEFAULT_MODEL_LOD_ENABLED,
-            model_lod1_distance: rer_engine_3d::DEFAULT_MODEL_LOD1_DISTANCE_M,
-            model_lod2_distance: rer_engine_3d::DEFAULT_MODEL_LOD2_DISTANCE_M,
+            model_lod_enabled: rai_engine_3d::DEFAULT_MODEL_LOD_ENABLED,
+            model_lod1_distance: rai_engine_3d::DEFAULT_MODEL_LOD1_DISTANCE_M,
+            model_lod2_distance: rai_engine_3d::DEFAULT_MODEL_LOD2_DISTANCE_M,
             camera2d: None,
         }
     }
@@ -345,8 +345,8 @@ impl Default for WorldSettings {
 impl WorldSettings {
     /// Recalcula las caras desde ancho/largo/centro (carga de `.save`).
     pub fn sync_faces_from_box(&mut self) {
-        let min_face = rer_engine_3d::MIN_WORLD_FACE_3D;
-        let max_face = rer_engine_3d::MAX_WORLD_FACE_3D;
+        let min_face = rai_engine_3d::MIN_WORLD_FACE_3D;
+        let max_face = rai_engine_3d::MAX_WORLD_FACE_3D;
         let half_w = (self.world_width * 0.5).max(min_face);
         let half_d = (self.world_depth * 0.5).max(min_face);
         self.north = (half_d - self.world_center_z).clamp(min_face, max_face);
@@ -358,8 +358,8 @@ impl WorldSettings {
 
     /// Fija las cuatro caras (la opuesta no se mueve) y deriva ancho/largo/centro.
     pub fn set_faces(&mut self, north: f32, south: f32, east: f32, west: f32) {
-        let min_face = rer_engine_3d::MIN_WORLD_FACE_3D;
-        let max_face = rer_engine_3d::MAX_WORLD_FACE_3D;
+        let min_face = rai_engine_3d::MIN_WORLD_FACE_3D;
+        let max_face = rai_engine_3d::MAX_WORLD_FACE_3D;
         self.north = north.clamp(min_face, max_face);
         self.south = south.clamp(min_face, max_face);
         self.east = east.clamp(min_face, max_face);
@@ -471,8 +471,8 @@ impl WorldSettings {
         }
         if let Some(value) = number(world, "shadow_darkness") {
             self.shadow_darkness = (value as f32).clamp(
-                rer_engine_3d::SHADOW_DARKNESS_MIN,
-                rer_engine_3d::SHADOW_DARKNESS_MAX,
+                rai_engine_3d::SHADOW_DARKNESS_MIN,
+                rai_engine_3d::SHADOW_DARKNESS_MAX,
             );
         }
         if let Some(value) = boolean(world, "sun_cycle_enabled") {
@@ -588,8 +588,8 @@ impl WorldSettings {
             "set_world_radius" => {
                 if let Some(value) = number(command, "radius") {
                     let radius = (value as f32).clamp(
-                        rer_engine_3d::MIN_WORLD_RADIUS_3D,
-                        rer_engine_3d::MAX_WORLD_RADIUS_3D,
+                        rai_engine_3d::MIN_WORLD_RADIUS_3D,
+                        rai_engine_3d::MAX_WORLD_RADIUS_3D,
                     );
                     self.world_radius = radius;
                     self.world_width = radius * 2.0;
@@ -632,8 +632,8 @@ impl WorldSettings {
                 }
                 if let Some(value) = number(command, "shadow_darkness") {
                     self.shadow_darkness = (value as f32).clamp(
-                        rer_engine_3d::SHADOW_DARKNESS_MIN,
-                        rer_engine_3d::SHADOW_DARKNESS_MAX,
+                        rai_engine_3d::SHADOW_DARKNESS_MIN,
+                        rai_engine_3d::SHADOW_DARKNESS_MAX,
                     );
                 }
                 if let Some(value) = command.get("sun_cycle_enabled").and_then(Value::as_bool) {
@@ -1026,12 +1026,12 @@ mod tests {
     fn applies_react_commands() {
         let mut world = WorldSettings::default();
         world.apply_command(&json!({ "cmd": "set_world_radius", "radius": 10.0 }));
-        assert_eq!(world.world_radius, rer_engine_3d::MIN_WORLD_RADIUS_3D);
-        assert_eq!(world.world_width, rer_engine_3d::MIN_WORLD_RADIUS_3D * 2.0);
+        assert_eq!(world.world_radius, rai_engine_3d::MIN_WORLD_RADIUS_3D);
+        assert_eq!(world.world_width, rai_engine_3d::MIN_WORLD_RADIUS_3D * 2.0);
 
         world.apply_command(&json!({ "cmd": "set_world_radius", "radius": 5000.0 }));
-        assert_eq!(world.world_radius, rer_engine_3d::MAX_WORLD_RADIUS_3D);
-        assert_eq!(world.world_width, rer_engine_3d::MAX_WORLD_RADIUS_3D * 2.0);
+        assert_eq!(world.world_radius, rai_engine_3d::MAX_WORLD_RADIUS_3D);
+        assert_eq!(world.world_width, rai_engine_3d::MAX_WORLD_RADIUS_3D * 2.0);
 
         world.apply_command(&json!({ "cmd": "set_directional_light", "ambient": 0.2 }));
         assert_eq!(world.light_ambient, 0.2);

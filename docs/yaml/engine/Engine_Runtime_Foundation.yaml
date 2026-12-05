@@ -14,11 +14,11 @@ updated: 2026-11-26
 
 editor_window:
   principle: |
-    El editor egui (rer_engine_editor) abre su propia ventana winit y hospeda el
+    El editor egui (rai_engine_editor) abre su propia ventana winit y hospeda el
     motor 2D/3D in-process sobre el mismo SharedGpu y swapchain. Electron queda
     como selector de proyecto y host de modales; no hay ventana overlay.
   spawn_args: |
-    rer_engine_editor --project-type <2D|3D> [--game-style <estilo>]
+    rai_engine_editor --project-type <2D|3D> [--game-style <estilo>]
       [--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--electron-host]
   locale: |
     `--locale <BCP-47>` selecciona el idioma de la interfaz del editor (en, es, de,
@@ -34,14 +34,14 @@ editor_window:
     - apps/editor/src/editor/host.rs
     - apps/editor/src/editor/render.rs
     - apps/editor/src/editor/user_event.rs
-    - apps/editor/src/bin/rer_engine_editor.rs (lanza el editor)
+    - apps/editor/src/bin/rai_engine_editor.rs (lanza el editor)
     - src/renderer/src/pages/EngineView/EngineView.tsx
 
 gpu_policy:
-  backend: Vulkan exclusivo — 2D y 3D usan Ash y rer_engine_core::vulkan::SharedGpu
+  backend: Vulkan exclusivo — 2D y 3D usan Ash y rai_engine_core::vulkan::SharedGpu
   profiles:
-    - EngineGpuProfile::TwoD  → rer_engine_2d
-    - EngineGpuProfile::ThreeD → rer_engine_3d
+    - EngineGpuProfile::TwoD  → rai_engine_2d
+    - EngineGpuProfile::ThreeD → rai_engine_3d
   platforms:
     - "Windows 10/11"
     - "Linux (X11 / Wayland)"
@@ -49,7 +49,7 @@ gpu_policy:
     - wgpu / OpenGL / DX12 / WebGL
     - Backends::all()
     - Selección automática de backend
-    - Leer o setear RER_GPU_BACKEND
+    - Leer o setear RAI_GPU_BACKEND
   chromium: |
     Electron deshabilita aceleración GPU de Chromium para evitar contención
     con el motor Vulkan del editor.
@@ -79,15 +79,15 @@ metrics:
 
 game_build_intro:
   status: pendiente
-  asset: assets/branding/RER_ENGINE_Intro_4K.mp4
+  asset: assets/branding/RAI-ENGINE-INTRO.mp4
   notes: assets/branding/README.md
   when: pipeline de build final del juego (ejecutable standalone 2D/3D)
   purpose: |
     Al arrancar un juego compilado, reproducir este vídeo para indicar que se
-    desarrolló con RER-ENGINE. El asset ya está en el árbol del motor; la
+    desarrolló con RAI-ENGINE. El asset ya está en el árbol del motor; la
     reproducción y el empaquetado se cablean cuando exista esa exportación.
   not_for:
-    - rer_engine_editor / yarn dev / yarn start
+    - rai_engine_editor / yarn dev / yarn start
     - instalador Electron (yarn dist)
     - splash propio del proyecto .save
 

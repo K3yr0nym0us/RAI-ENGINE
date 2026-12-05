@@ -1,6 +1,6 @@
 # Perfil de rendimiento del sistema de partículas GPU-driven (F6).
 #
-# Ejecuta `rer_engine_3d` en RELEASE con el límite de FPS subido a 240 (para medir el
+# Ejecuta `rai_engine_3d` en RELEASE con el límite de FPS subido a 240 (para medir el
 # headroom real en vez del cap) y carga completa: clima lluvia→nieve→niebla + un emisor
 # de cada material de escena. Parsea los eventos `debug_metrics` de stdout y reporta
 # FPS medio/mínimo y uso de GPU.
@@ -15,11 +15,11 @@ $ErrorActionPreference = "Stop"
 
 $engineRoot = Join-Path $PSScriptRoot ".."
 $env:CARGO_TARGET_DIR = Join-Path $engineRoot "target-release"
-$target = Join-Path $engineRoot "target-release\release\rer_engine_3d.exe"
+$target = Join-Path $engineRoot "target-release\release\rai_engine_3d.exe"
 if (-not (Test-Path $target)) {
     Write-Host "[perf] compilando binario release…"
     Push-Location $engineRoot
-    cargo build -p rer-engine-3d --bin rer_engine_3d --release
+    cargo build -p rai-engine-3d --bin rai_engine_3d --release
     Pop-Location
     if ($LASTEXITCODE -ne 0) { Write-Error "La compilación release falló." }
 }
@@ -34,11 +34,11 @@ $psi.UseShellExecute = $false
 $psi.WorkingDirectory = $engineRoot
 # Perfil realista: el editor corre con frames en vuelo y sin capas de validación.
 # Por defecto el motor arranca serializado (device_wait_idle por frame, modo diagnóstico).
-$env:RER_VK_SYNC_FRAMES = "0"
-$env:RER_VK_VALIDATION = "0"
+$env:RAI_VK_SYNC_FRAMES = "0"
+$env:RAI_VK_VALIDATION = "0"
 # Perfil realista (se heredan al proceso hijo):
-# - RER_VK_SYNC_FRAMES=0: el modo serializado (device_wait_idle por frame) plasta el fps.
-# - RER_VK_VALIDATION=0: las capas de validación suman overhead por frame.
+# - RAI_VK_SYNC_FRAMES=0: el modo serializado (device_wait_idle por frame) plasta el fps.
+# - RAI_VK_VALIDATION=0: las capas de validación suman overhead por frame.
 $process = [System.Diagnostics.Process]::Start($psi)
 
 # Drena stdout/stderr en segundo plano (deadlock de pipes si no).
@@ -86,9 +86,9 @@ try {
 
 $stdout = $stdoutTask.Result
 $stderr = $stderrTask.Result
-Set-Content -Path (Join-Path $env:TEMP "rer_particles_perf.log") -Value ($stdout + "`n=== STDERR ===`n" + $stderr)
+Set-Content -Path (Join-Path $env:TEMP "rai_particles_perf.log") -Value ($stdout + "`n=== STDERR ===`n" + $stderr)
 # ¿Llegaron los comandos? ¿Qué dice el motor? (los log::info van a stderr)
-Get-Content (Join-Path $env:TEMP "rer_particles_perf.log") |
+Get-Content (Join-Path $env:TEMP "rai_particles_perf.log") |
     Select-String -Pattern "clima|emisor|parse error|standalone|adaptador" |
     Select-Object -First 12 | ForEach-Object { Write-Host ("[perf] log: {0}" -f $_.Line) }
 
@@ -120,9 +120,9 @@ $gpuAvg = if ($gpus) { ($gpus | Measure-Object -Average).Average } else { $null 
 # Línea de tiempo completa para diagnóstico (una muestra por segundo).
 $timeline = $samples | ForEach-Object { [math]::Round($_.fps, 0) }
 Write-Host ("[perf] Timeline fps: {0}" -f ($timeline -join " · "))
-Set-Content -Path (Join-Path $env:TEMP "rer_particles_perf.log") -Value $stdout
+Set-Content -Path (Join-Path $env:TEMP "rai_particles_perf.log") -Value $stdout
 # ¿Llegaron los comandos? ¿Qué dice el motor?
-Get-Content (Join-Path $env:TEMP "rer_particles_perf.log") |
+Get-Content (Join-Path $env:TEMP "rai_particles_perf.log") |
     Select-String -Pattern "clima|emisor|parse error|standalone|adaptador" |
     Select-Object -First 12 | ForEach-Object { Write-Host ("[perf] log: {0}" -f $_.Line) }
 

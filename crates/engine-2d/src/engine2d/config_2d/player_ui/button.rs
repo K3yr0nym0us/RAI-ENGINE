@@ -1,6 +1,6 @@
 //! Lógica de botones HUD (alta/baja/lista); render en `button_render.rs`.
 
-use rer_engine_core::i18n::TextValue;
+use rai_engine_core::i18n::TextValue;
 
 use crate::engine2d::engine::State;
 use crate::engine2d::ipc::{

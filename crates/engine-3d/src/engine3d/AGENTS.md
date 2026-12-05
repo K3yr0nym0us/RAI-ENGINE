@@ -14,6 +14,6 @@
 
 ## Rules
 - 3D coordinates, camera, physics, spatial conventions resolved in Rust.
-- Reuse `rer-engine-core`/shared infra only when genuinely shared.
+- Reuse `rai-engine-core`/shared infra only when genuinely shared.
 - Use `codegraph` before editing to locate definitions and dependencies.
-- Verify with `cargo check --manifest-path Cargo.toml -p rer-engine-3d` or the clippy equivalent.
+- Verify with `cargo check --manifest-path Cargo.toml -p rai-engine-3d` or the clippy equivalent.

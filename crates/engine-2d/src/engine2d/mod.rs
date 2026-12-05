@@ -1,6 +1,6 @@
 //! Motor 2D: host winit, ECS, fisica XY, player UI y renderer Ash.
 //!
-//! El binario `rer_engine_2d` entra por [`host::run`]. El modulo solo se
+//! El binario `rai_engine_2d` entra por [`host::run`]. El modulo solo se
 //! compila con la feature `engine2d`.
 
 pub mod bundled_demo;

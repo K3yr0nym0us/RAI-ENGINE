@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/RER-ENGINE-LOGO.png" alt="RER-ENGINE-LOGO" width="250">
+  <img src="assets/RAI-ENGINE-LOGO.png" alt="RAI-ENGINE-LOGO" width="250">
   <p><strong>Motor de videojuegos 2D y 3D con editor nativo integrado</strong></p>
   <p>
     <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
@@ -17,13 +17,13 @@
 
 ## Bienvenida
 
-**RER-ENGINE** es un motor de desarrollo de videojuegos pensado para crear mecánicas de forma directa y rápida, sin perder tiempo en arquitecturas fragmentadas. Todo el escritorio es nativo: un lanzador y un editor construidos en **Rust**, renderizando con **Vulkan** sobre **Ash** y **egui**.
+**RAI-ENGINE** es un motor de desarrollo de videojuegos pensado para crear mecánicas de forma directa y rápida, sin perder tiempo en arquitecturas fragmentadas. Todo el escritorio es nativo: un lanzador y un editor construidos en **Rust**, renderizando con **Vulkan** sobre **Ash** y **egui**.
 
 ---
 
 ## Características Principales
 
-* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rer_engine_2d` para trabajo en plano y física 2D; `rer_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB`, iluminación y HUD en pantalla).
+* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rai_engine_2d` para trabajo en plano y física 2D; `rai_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB`, iluminación y HUD en pantalla).
 * **Editor Nativo Integrado:** Interfaz fluida basada en `egui` y `winit` que ejecuta el motor directamente en la misma ventana y contexto gráfico.
 * **Gráficos Modernos con Vulkan:** Renderizado acelerado por hardware mediante `Ash` y shaders compilados a SPIR-V.
 * **Scripting Integrado:** Lógica de juego rápida y segura con **Rhai** y soporte para flujo visual por nodos.
@@ -65,10 +65,10 @@ Si rustc falla en release con `opt-level=3`, el script limpia y reintenta con
 Equivalentes manuales:
 
 ```bash
-cargo build --manifest-path Cargo.toml -p rer-editor \
-  --bin rer_engine_editor
+cargo build --manifest-path Cargo.toml -p rai-editor \
+  --bin rai_engine_editor
 
-cargo run --manifest-path Cargo.toml -p rer-launcher --bin rer_engine_launcher
+cargo run --manifest-path Cargo.toml -p rai-launcher --bin rai_engine_launcher
 ```
 
 Para release usa `yarn start`: fija `target-release` y aplica el fallback
@@ -79,10 +79,10 @@ Los perfiles no comparten carpeta de compilación: debug, release y CI viven en
 `.cargo/config.toml` fija `target-debug` como valor por defecto (IDE y cargo
 manual); release y CI lo sobrescriben con `CARGO_TARGET_DIR`.
 
-El launcher busca `rer_engine_editor` junto a su propio ejecutable. Para usar otra ruta:
+El launcher busca `rai_engine_editor` junto a su propio ejecutable. Para usar otra ruta:
 
 ```bash
-RER_EDITOR_PATH=/ruta/a/rer_engine_editor  # Windows: set RER_EDITOR_PATH=...
+RAI_EDITOR_PATH=/ruta/a/rai_engine_editor  # Windows: set RAI_EDITOR_PATH=...
 ```
 
 En desarrollo Velopack detecta que la app no está instalada y desactiva las actualizaciones (el footer no muestra estado).
@@ -120,7 +120,7 @@ El workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) hac
 
 ### Auto-actualización
 
-`rer_engine_launcher` consulta `https://github.com/K3yr0nym0us/RER-ENGINE` al arrancar y cada 6 horas. Cuando hay una versión nueva la descarga sola y muestra **«Reiniciar para actualizar»** en el footer. Al pulsarlo se liberan la ventana, el swapchain y los recursos Vulkan antes de que Velopack aplique el paquete y reinicie.
+`rai_engine_launcher` consulta `https://github.com/K3yr0nym0us/RER-ENGINE` al arrancar y cada 6 horas. Cuando hay una versión nueva la descarga sola y muestra **«Reiniciar para actualizar»** en el footer. Al pulsarlo se liberan la ventana, el swapchain y los recursos Vulkan antes de que Velopack aplique el paquete y reinicie.
 
 ---
 

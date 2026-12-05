@@ -1,5 +1,5 @@
 //! Animaciones por frames PNG (spritesheet): pipeline del motor 2D.
-//! En 3D las entidades animadas usan clips del `.rerasset`; estas rutas son no-op.
+//! En 3D las entidades animadas usan clips del `.raiasset`; estas rutas son no-op.
 
 use super::State;
 

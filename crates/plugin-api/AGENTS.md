@@ -1,4 +1,4 @@
-# AGENTS.md — `rer-plugin-api` (`crates/plugin-api/`)
+# AGENTS.md — `rai-plugin-api` (`crates/plugin-api/`)
 
 ## Role
 - Stable C ABI shared by the host and dynamically loaded plugins.
@@ -9,4 +9,4 @@
 - Every layout/function-pointer change bumps `PLUGIN_API_VERSION` or `WORLDGEN_ABI_VERSION`.
 - Keep types `#[repr(C)]` and pointers opaque; the plugin owns handles and buffers.
 - Do not put host-only state (downloads, paths, UI catalog logic) here beyond the UI catalog.
-- Quality: `cargo check -p rer-plugin-api` / `cargo clippy -p rer-plugin-api --all-targets -- -D warnings`.
+- Quality: `cargo check -p rai-plugin-api` / `cargo clippy -p rai-plugin-api --all-targets -- -D warnings`.

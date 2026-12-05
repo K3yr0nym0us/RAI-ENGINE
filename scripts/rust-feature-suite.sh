@@ -25,19 +25,19 @@ run cargo fmt --manifest-path "$manifest" --all -- --check
 
 run cargo clippy --manifest-path "$manifest" --workspace --all-targets --all-features -- -D warnings
 # Build the worldgen cdylib first so the engine conformance test can load it.
-run cargo build --manifest-path "$manifest" -p rer-worldgen
+run cargo build --manifest-path "$manifest" -p rai-worldgen
 run cargo test --manifest-path "$manifest" --workspace --all-features
-run cargo build --manifest-path "$manifest" -p rer-engine-3d --bin rer_engine_3d
-run cargo build --manifest-path "$manifest" -p rer-engine-2d --bin rer_engine_2d
-run cargo build --manifest-path "$manifest" -p rer-editor --bin rer_engine_editor
+run cargo build --manifest-path "$manifest" -p rai-engine-3d --bin rai_engine_3d
+run cargo build --manifest-path "$manifest" -p rai-engine-2d --bin rai_engine_2d
+run cargo build --manifest-path "$manifest" -p rai-editor --bin rai_engine_editor
 
-run cargo clippy --manifest-path "$manifest" -p rer-launcher --all-targets -- -D warnings
-run cargo test --manifest-path "$manifest" -p rer-launcher
-run cargo build --manifest-path "$manifest" -p rer-launcher --bin rer_engine_launcher
+run cargo clippy --manifest-path "$manifest" -p rai-launcher --all-targets -- -D warnings
+run cargo test --manifest-path "$manifest" -p rai-launcher
+run cargo build --manifest-path "$manifest" -p rai-launcher --bin rai_engine_launcher
 
-run cargo clippy --manifest-path "$manifest" -p rer-worldgen --all-targets -- -D warnings
-run cargo test --manifest-path "$manifest" -p rer-worldgen
-run cargo build --manifest-path "$manifest" -p rer-worldgen
+run cargo clippy --manifest-path "$manifest" -p rai-worldgen --all-targets -- -D warnings
+run cargo test --manifest-path "$manifest" -p rai-worldgen
+run cargo build --manifest-path "$manifest" -p rai-worldgen
 
 echo
 echo "==> feature suites OK"

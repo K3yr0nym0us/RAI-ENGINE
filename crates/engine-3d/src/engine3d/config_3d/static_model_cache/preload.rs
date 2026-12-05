@@ -18,21 +18,21 @@ impl State {
         if self.static_model_cache.contains_key(&play_key) {
             return;
         }
-        let Some(parts) = self.load_play_character_cpu_parts_from_rerasset(cache_key) else {
+        let Some(parts) = self.load_play_character_cpu_parts_from_raiasset(cache_key) else {
             return;
         };
         self.sync_upload_play_character_cache(cache_key, parts);
     }
 
-    pub fn load_play_character_cpu_parts_from_rerasset(
+    pub fn load_play_character_cpu_parts_from_raiasset(
         &self,
         cache_key: &str,
     ) -> Option<Vec<CpuModelMeshPart>> {
         let entry = self.imported_model_registry.get(cache_key)?;
-        if entry.state != rer_engine_core::assets::AssetState::Ready {
+        if entry.state != rai_engine_core::assets::AssetState::Ready {
             return None;
         }
-        load_rerasset_cpu(&entry.rerasset_path)
+        load_raiasset_cpu(&entry.raiasset_path)
             .ok()
             .and_then(|loaded| loaded.play_parts)
     }
@@ -72,11 +72,11 @@ impl State {
                                 (
                                     entry.source_path.clone(),
                                     entry.name.clone(),
-                                    entry.rerasset_path.clone(),
+                                    entry.raiasset_path.clone(),
                                 )
                             });
-                        if let Some((source, name, rerasset_path)) = import_meta {
-                            self.cache_rerasset_material_tex_map(&data.path, &rerasset_path);
+                        if let Some((source, name, raiasset_path)) = import_meta {
+                            self.cache_raiasset_material_tex_map(&data.path, &raiasset_path);
                             self.on_import_bake_finished(&data.path, &source, &name);
                         }
                     }
@@ -85,7 +85,7 @@ impl State {
                 Err((path, message)) => {
                     if path.starts_with("model_") {
                         self.imported_model_registry
-                            .set_state(&path, rer_engine_core::assets::AssetState::Failed);
+                            .set_state(&path, rai_engine_core::assets::AssetState::Failed);
                     }
                     self.emit_model_asset_load_failed(&path, message);
                 }
@@ -144,25 +144,25 @@ impl State {
         mesh_idx
     }
 
-    pub fn cache_rerasset_material_tex_map(
+    pub fn cache_raiasset_material_tex_map(
         &mut self,
         model_id: &str,
-        rerasset_path: &std::path::Path,
+        raiasset_path: &std::path::Path,
     ) {
-        if self.rerasset_material_tex.contains_key(model_id) {
+        if self.raiasset_material_tex.contains_key(model_id) {
             return;
         }
-        let Ok(bytes) = std::fs::read(rerasset_path) else {
+        let Ok(bytes) = std::fs::read(raiasset_path) else {
             return;
         };
-        let Ok(file) = read_rerasset(&bytes) else {
+        let Ok(file) = read_raiasset(&bytes) else {
             return;
         };
-        self.rerasset_material_tex
+        self.raiasset_material_tex
             .insert(model_id.to_string(), material_texture_chunk_map(&file));
     }
 
-    /// Capa GPU para un material bakeado en `.rerasset` (clave `{model_id}::mat{N}`).
+    /// Capa GPU para un material bakeado en `.raiasset` (clave `{model_id}::mat{N}`).
     pub fn ensure_imported_material_texture_layer(
         &mut self,
         model_id: &str,
@@ -173,11 +173,11 @@ impl State {
             return Some(layer);
         }
         let entry = self.imported_model_registry.get(model_id)?;
-        if entry.state != rer_engine_core::assets::AssetState::Ready {
+        if entry.state != rai_engine_core::assets::AssetState::Ready {
             return None;
         }
-        let loaded = load_rerasset_cpu(&entry.rerasset_path).ok()?;
-        self.rerasset_material_tex
+        let loaded = load_raiasset_cpu(&entry.raiasset_path).ok()?;
+        self.raiasset_material_tex
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
         let tex_part = loaded
             .editor_parts
@@ -369,7 +369,7 @@ impl State {
             if self
                 .imported_model_registry
                 .get(key)
-                .is_some_and(|e| e.state == rer_engine_core::assets::AssetState::Failed)
+                .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Failed)
             {
                 return Err(format!("Carga del modelo falló: {key}"));
             }
@@ -581,31 +581,31 @@ impl State {
         };
 
         if let Some(entry) =
-            ready_entry.filter(|e| e.state == rer_engine_core::assets::AssetState::Ready)
+            ready_entry.filter(|e| e.state == rai_engine_core::assets::AssetState::Ready)
         {
             let is_character = entry.category.as_deref() == Some("character");
             let model_id = entry.model_id.clone();
-            let rerasset_path = entry.rerasset_path.clone();
+            let raiasset_path = entry.raiasset_path.clone();
             let entry_name = entry.name.clone();
-            if !rerasset_path.is_file() {
+            if !raiasset_path.is_file() {
                 return Err(format!(
-                    "Archivo .rerasset no encontrado: {}",
-                    rerasset_path.display()
+                    "Archivo .raiasset no encontrado: {}",
+                    raiasset_path.display()
                 ));
             }
-            self.enqueue_gpu_from_rerasset(&model_id, &rerasset_path, &entry_name, is_character);
+            self.enqueue_gpu_from_raiasset(&model_id, &raiasset_path, &entry_name, is_character);
             if !self.static_model_cache.contains_key(&model_id)
                 && !self.model_preload_inflight.contains(&model_id)
             {
                 return Err(format!(
-                    "No se pudo iniciar carga GPU desde .rerasset: {model_id}"
+                    "No se pudo iniciar carga GPU desde .raiasset: {model_id}"
                 ));
             }
             self.wait_for_static_model_cache(&model_id)?;
             if is_character {
                 self.ensure_play_character_model_assets_cached(&model_id);
             } else if self.model_needs_skinned_bind(path) {
-                self.ensure_model_anim_assets_from_rerasset(&model_id, false);
+                self.ensure_model_anim_assets_from_raiasset(&model_id, false);
             }
             return Ok(());
         }
@@ -620,7 +620,7 @@ impl State {
         }
 
         Err(format!(
-            "Modelo «{display_name}» no importado (requiere .rerasset). Importa el GLB/GLTF/FBX en Recursos."
+            "Modelo «{display_name}» no importado (requiere .raiasset). Importa el GLB/GLTF/FBX en Recursos."
         ))
     }
 }

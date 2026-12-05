@@ -4,11 +4,11 @@ use std::path::PathBuf;
 
 use crate::editor::context::{ProjectContext, ProjectType};
 
-pub use rer_engine_ui::i18n::Locale;
+pub use rai_engine_ui::i18n::Locale;
 
 /// Persists the locale for the launcher and the next editor session.
 pub fn save_locale(locale: Locale) {
-    if let Err(error) = rer_engine_core::preferences::save_locale(locale.as_str()) {
+    if let Err(error) = rai_engine_core::preferences::save_locale(locale.as_str()) {
         log::warn!("[editor] no se pudo guardar el idioma: {error}");
     }
 }
@@ -152,7 +152,7 @@ impl Cli {
     }
 
     pub fn usage() -> &'static str {
-        "rer_engine_editor [--project-type <2D|3D>] [--game-style <estilo>] \
+        "rai_engine_editor [--project-type <2D|3D>] [--game-style <estilo>] \
 [--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]\n\
 Con solo --save-path, el editor extrae el archivo y decide 2D/3D desde su manifest."
     }
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn parses_full_command_line() {
         let cli = Cli::parse_from([
-            "rer_engine_editor",
+            "rai_engine_editor",
             "--project-type",
             "2D",
             "--game-style",
@@ -207,17 +207,17 @@ mod tests {
 
     #[test]
     fn uses_defaults_without_arguments() {
-        let cli = Cli::parse_from(["rer_engine_editor"]);
+        let cli = Cli::parse_from(["rai_engine_editor"]);
         assert_eq!(cli, Cli::default());
     }
 
     #[test]
     fn uses_the_persisted_default_locale_until_the_flag_overrides_it() {
-        let cli = Cli::parse_from_with_default(["rer_engine_editor"], Locale::parse("es"));
+        let cli = Cli::parse_from_with_default(["rai_engine_editor"], Locale::parse("es"));
         assert_eq!(cli.locale, Locale::parse("es"));
 
         let cli = Cli::parse_from_with_default(
-            ["rer_engine_editor", "--locale", "en"],
+            ["rai_engine_editor", "--locale", "en"],
             Locale::parse("es"),
         );
         assert_eq!(cli.locale, Locale::parse("en"));
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn ignores_unknown_flags_and_missing_values() {
         let cli = Cli::parse_from([
-            "rer_engine_editor",
+            "rai_engine_editor",
             "--unknown",
             "value",
             "--project-type",
@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn treats_blank_paths_as_absent() {
         let cli = Cli::parse_from([
-            "rer_engine_editor",
+            "rai_engine_editor",
             "--save-path",
             "   ",
             "--extract-dir",
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn normalizes_invalid_style_for_project_type() {
         let cli = Cli::parse_from([
-            "rer_engine_editor",
+            "rai_engine_editor",
             "--project-type",
             "2D",
             "--game-style",
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn saved_scene_mounts_3d_from_the_extract_dir() {
         let cli = Cli::parse_from([
-            "rer_engine_editor",
+            "rai_engine_editor",
             "--project-type",
             "3D",
             "--game-style",
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn saved_scene_mounts_2d_from_the_extract_dir() {
         let cli = Cli::parse_from([
-            "rer_engine_editor",
+            "rai_engine_editor",
             "--project-type",
             "2D",
             "--save-path",
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn no_saved_scene_without_a_save_file() {
-        let cli = Cli::parse_from(["rer_engine_editor", "--project-type", "3D"]);
+        let cli = Cli::parse_from(["rai_engine_editor", "--project-type", "3D"]);
         assert!(saved_scene_command(&cli).is_none());
     }
 }

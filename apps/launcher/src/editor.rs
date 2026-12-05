@@ -1,8 +1,8 @@
-//! Launches `rer_engine_editor` as a child of the launcher.
+//! Launches `rai_engine_editor` as a child of the launcher.
 //!
 //! The editor lives next to the launcher in both layouts: the cargo target
 //! directory during development and the Velopack package directory once
-//! installed. `RER_EDITOR_PATH` can override the resolved binary.
+//! installed. `RAI_EDITOR_PATH` can override the resolved binary.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -45,13 +45,13 @@ fn args_for(request: &LaunchRequest) -> Vec<OsString> {
 }
 
 fn editor_path() -> Result<PathBuf, String> {
-    if let Some(override_path) = std::env::var_os("RER_EDITOR_PATH") {
+    if let Some(override_path) = std::env::var_os("RAI_EDITOR_PATH") {
         let path = PathBuf::from(override_path);
         if path.is_file() {
             return Ok(path);
         }
         return Err(format!(
-            "RER_EDITOR_PATH no apunta a un archivo válido: {}",
+            "RAI_EDITOR_PATH no apunta a un archivo válido: {}",
             path.display()
         ));
     }
@@ -62,9 +62,9 @@ fn editor_path() -> Result<PathBuf, String> {
         .parent()
         .ok_or_else(|| "El ejecutable del launcher no tiene carpeta padre".to_owned())?;
     let name = if cfg!(windows) {
-        "rer_engine_editor.exe"
+        "rai_engine_editor.exe"
     } else {
-        "rer_engine_editor"
+        "rai_engine_editor"
     };
     let path = dir.join(name);
     if path.is_file() {

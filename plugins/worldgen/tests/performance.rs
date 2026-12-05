@@ -3,10 +3,10 @@
 
 use std::time::Instant;
 
-use rer_worldgen::chunks::{ChunkKey, sample_chunk_grid_lod};
-use rer_worldgen::config::WorldGenConfig;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::mesher::mesh_chunk;
+use rai_worldgen::chunks::{ChunkKey, sample_chunk_grid_lod};
+use rai_worldgen::config::WorldGenConfig;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::mesher::mesh_chunk;
 
 fn perf_config() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -67,11 +67,11 @@ fn full_chunk_generation_within_budget() {
 
 #[test]
 fn world_create_with_all_features_within_budget() {
-    use rer_worldgen::planner::FeaturePlan;
+    use rai_worldgen::planner::FeaturePlan;
 
     let config = perf_config();
     let start = Instant::now();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let _plan = FeaturePlan::generate(&config, &base);
     let _field = DensityField::new(&config);
     let elapsed = start.elapsed();

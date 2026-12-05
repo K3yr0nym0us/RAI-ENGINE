@@ -1,4 +1,4 @@
-//! Pipeline de assets importados (.rerasset) en el motor 3D.
+//! Pipeline de assets importados (.raiasset) en el motor 3D.
 
 pub mod bake;
 pub mod bundled;

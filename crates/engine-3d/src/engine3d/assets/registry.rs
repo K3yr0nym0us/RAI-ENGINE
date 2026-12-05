@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rer_engine_core::assets::AssetState;
+use rai_engine_core::assets::AssetState;
 
 #[derive(Clone, Debug)]
 pub struct ImportedModelEntry {
@@ -11,7 +11,7 @@ pub struct ImportedModelEntry {
     pub name: String,
     pub category: Option<String>,
     pub state: AssetState,
-    pub rerasset_path: PathBuf,
+    pub raiasset_path: PathBuf,
     pub source_path: String,
     pub source_size: u64,
     pub source_mtime_secs: u64,
@@ -72,10 +72,10 @@ impl ImportedModelRegistry {
         }
     }
 
-    pub fn mark_ready(&mut self, model_id: &str, rerasset_path: PathBuf, importer_version: u16) {
+    pub fn mark_ready(&mut self, model_id: &str, raiasset_path: PathBuf, importer_version: u16) {
         if let Some(e) = self.by_id.get_mut(model_id) {
             e.state = AssetState::Ready;
-            e.rerasset_path = rerasset_path;
+            e.raiasset_path = raiasset_path;
             e.importer_version = importer_version;
         }
     }
@@ -97,14 +97,14 @@ pub fn normalize_source_key(path: &str) -> String {
 }
 
 pub fn imported_models_dir() -> PathBuf {
-    std::env::var("RER_PROJECT_EXTRACT_DIR")
+    std::env::var("RAI_PROJECT_EXTRACT_DIR")
         .ok()
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .map(|p| p.join("imported").join("models"))
         .unwrap_or_else(|| {
             std::env::temp_dir()
-                .join("rer-engine-imported")
+                .join("rai-engine-imported")
                 .join("models")
         })
 }
@@ -148,36 +148,36 @@ pub fn generate_model_id(display_name: &str, source_path: &str) -> String {
     format!("model_{slug}_{hash6}")
 }
 
-pub fn relative_rerasset_manifest_path(model_id: &str) -> String {
-    format!("imported/models/{model_id}.rerasset")
+pub fn relative_raiasset_manifest_path(model_id: &str) -> String {
+    format!("imported/models/{model_id}.raiasset")
 }
 
 pub fn relative_source_manifest_path(basename: &str) -> String {
     format!("source/models/{basename}")
 }
 
-pub fn rerasset_path_for_id(model_id: &str) -> PathBuf {
-    imported_models_dir().join(format!("{model_id}.rerasset"))
+pub fn raiasset_path_for_id(model_id: &str) -> PathBuf {
+    imported_models_dir().join(format!("{model_id}.raiasset"))
 }
 
-pub fn resolve_rerasset_on_disk(extract_dir: &Path, model_id: &str) -> PathBuf {
+pub fn resolve_raiasset_on_disk(extract_dir: &Path, model_id: &str) -> PathBuf {
     if extract_dir.as_os_str().is_empty() {
-        rerasset_path_for_id(model_id)
+        raiasset_path_for_id(model_id)
     } else {
-        extract_dir.join(relative_rerasset_manifest_path(model_id))
+        extract_dir.join(relative_raiasset_manifest_path(model_id))
     }
 }
 
 /// Resuelve `resources.models[].asset` (relativo al extract dir) a path en disco.
-/// Acepta rutas globales (`imported/models/{id}.rerasset`) y por escena
-/// (`scene-{id}/assets/{id}.rerasset`); ver `Save_Proyect_Model.yaml`.
+/// Acepta rutas globales (`imported/models/{id}.raiasset`) y por escena
+/// (`scene-{id}/assets/{id}.raiasset`); ver `Save_Proyect_Model.yaml`.
 pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &str) -> PathBuf {
     let normalized = normalize_source_key(asset);
     if !asset.is_empty() && !Path::new(asset).is_absolute() {
         if extract_dir.as_os_str().is_empty() {
             // Sin extract dir (sesión sin `.save`): los imports nuevos viven en temp.
             if normalized.starts_with("imported/") {
-                rerasset_path_for_id(model_id)
+                raiasset_path_for_id(model_id)
             } else {
                 std::env::temp_dir().join(asset.replace('/', std::path::MAIN_SEPARATOR_STR))
             }
@@ -187,26 +187,26 @@ pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &s
     } else if Path::new(asset).is_absolute() {
         PathBuf::from(asset)
     } else {
-        resolve_rerasset_on_disk(extract_dir, model_id)
+        resolve_raiasset_on_disk(extract_dir, model_id)
     }
 }
 
 pub fn source_models_dir() -> PathBuf {
-    std::env::var("RER_PROJECT_EXTRACT_DIR")
+    std::env::var("RAI_PROJECT_EXTRACT_DIR")
         .ok()
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .map(|p| p.join("source").join("models"))
         .unwrap_or_else(|| {
             std::env::temp_dir()
-                .join("rer-engine-source")
+                .join("rai-engine-source")
                 .join("models")
         })
 }
 
 /// Copia el archivo fuente a `source/models/` (solo sesión de editor con extract dir).
 pub fn mirror_source_file(source_path: &Path) -> Option<PathBuf> {
-    let extract = std::env::var("RER_PROJECT_EXTRACT_DIR")
+    let extract = std::env::var("RAI_PROJECT_EXTRACT_DIR")
         .ok()
         .filter(|s| !s.is_empty())?;
     if extract.is_empty() {

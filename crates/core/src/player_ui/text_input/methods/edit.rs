@@ -4,7 +4,7 @@
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __rer_player_ui_text_edit {
+macro_rules! __rai_player_ui_text_edit {
     () => {
         pub(crate) fn add_player_ui_text_box(&mut self, font_path: &str) -> Result<u32, String> {
             if !self.player_ui_edit_active {
@@ -25,7 +25,7 @@ macro_rules! __rer_player_ui_text_edit {
 
             let index = self.player_ui_text_boxes.get(&key).map_or(0, |v| v.len());
             let center_y = 0.28_f32 - index as f32 * BOX_STACK_GAP;
-            let z_index = rer_engine_core::player_ui::hud_layers::next_z_index_for_screen(
+            let z_index = rai_engine_core::player_ui::hud_layers::next_z_index_for_screen(
                 self.player_ui_text_boxes.get(&key).map(|v| v.as_slice()),
                 self.player_ui_buttons.get(&key).map(|v| v.as_slice()),
                 self.player_ui_images.get(&key).map(|v| v.as_slice()),
@@ -38,7 +38,7 @@ macro_rules! __rer_player_ui_text_edit {
                 id,
                 font_path: font_path.to_string(),
                 font_name,
-                text: rer_engine_core::i18n::TextValue::literal("Texto"),
+                text: rai_engine_core::i18n::TextValue::literal("Texto"),
                 center_x: 0.0,
                 center_y,
                 width: DEFAULT_BOX_W,
@@ -264,19 +264,19 @@ macro_rules! __rer_player_ui_text_edit {
             if caret == 0 {
                 return;
             }
-            let mut updated: Option<rer_engine_core::i18n::TextValue> = None;
+            let mut updated: Option<rai_engine_core::i18n::TextValue> = None;
             if let Some(boxes) = self.player_ui_boxes_mut() {
                 if let Some(b) = Self::find_box_by_id_mut(boxes, id) {
                     let source = b.text.source_text();
                     let start =
-                        rer_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
+                        rai_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
                             source,
                             caret - 1,
                         );
-                    let end = rer_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
+                    let end = rai_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
                         source, caret,
                     );
-                    if !rer_engine_core::player_ui::text_input::mutate_literal_text(
+                    if !rai_engine_core::player_ui::text_input::mutate_literal_text(
                         &mut b.text,
                         |text| text.replace_range(start..end, ""),
                     ) {
@@ -297,7 +297,7 @@ macro_rules! __rer_player_ui_text_edit {
 
         fn player_ui_text_delete_after_caret(&mut self, id: u32) {
             let caret = self.player_ui_text_caret;
-            let mut updated: Option<rer_engine_core::i18n::TextValue> = None;
+            let mut updated: Option<rai_engine_core::i18n::TextValue> = None;
             if let Some(boxes) = self.player_ui_boxes_mut() {
                 if let Some(b) = Self::find_box_by_id_mut(boxes, id) {
                     let source = b.text.source_text();
@@ -306,14 +306,14 @@ macro_rules! __rer_player_ui_text_edit {
                         return;
                     }
                     let start =
-                        rer_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
+                        rai_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
                             source, caret,
                         );
-                    let end = rer_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
+                    let end = rai_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
                         source,
                         caret + 1,
                     );
-                    if !rer_engine_core::player_ui::text_input::mutate_literal_text(
+                    if !rai_engine_core::player_ui::text_input::mutate_literal_text(
                         &mut b.text,
                         |text| text.replace_range(start..end, ""),
                     ) {
@@ -345,13 +345,13 @@ macro_rules! __rer_player_ui_text_edit {
 
         fn player_ui_text_insert_at_caret(&mut self, id: u32, s: &str) {
             let caret = self.player_ui_text_caret;
-            let mut updated: Option<rer_engine_core::i18n::TextValue> = None;
+            let mut updated: Option<rai_engine_core::i18n::TextValue> = None;
             let mut inserted_chars = 0usize;
             if let Some(boxes) = self.player_ui_boxes_mut() {
                 if let Some(b) = Self::find_box_by_id_mut(boxes, id) {
                     let source = b.text.source_text();
                     let byte_start =
-                        rer_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
+                        rai_engine_core::player_ui::text_input::hit_test::char_index_to_byte(
                             source, caret,
                         );
                     let mut chunk = String::new();
@@ -366,7 +366,7 @@ macro_rules! __rer_player_ui_text_edit {
                     }
                     if !chunk.is_empty() {
                         inserted_chars = chunk.chars().count();
-                        if !rer_engine_core::player_ui::text_input::mutate_literal_text(
+                        if !rai_engine_core::player_ui::text_input::mutate_literal_text(
                             &mut b.text,
                             |text| text.insert_str(byte_start, &chunk),
                         ) {

@@ -8,7 +8,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use rer_engine_core::i18n::I18nConfig;
+use rai_engine_core::i18n::I18nConfig;
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 
@@ -39,7 +39,7 @@ pub fn pack_and_write(
         let relative_catalogs =
             copy_catalogs(&i18n.catalog_paths, extract_dir, &staging, &mut report)?;
         rewrite_catalog_paths(manifest, relative_catalogs);
-        copy_rerasset_models(manifest, extract_dir, &staging)?;
+        copy_raiasset_models(manifest, extract_dir, &staging)?;
         write_manifest(manifest, &staging)?;
         write_zip(&staging, save_path, &mut report)?;
         Ok(report)
@@ -65,7 +65,7 @@ fn validate_pack_manifest(manifest: &Value) -> Result<I18nConfig, String> {
 fn create_staging_dir() -> Result<PathBuf, String> {
     let base = std::env::temp_dir();
     let unique = format!(
-        "rer-save-write-{}-{}",
+        "rai-save-write-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -340,9 +340,9 @@ fn copy_script_ref(
     Ok(())
 }
 
-/// Copia los `.rerasset` de `resources.models` (el manifiesto ya los referencia
-/// con ruta relativa `imported/models/<id>.rerasset`).
-fn copy_rerasset_models(
+/// Copia los `.raiasset` de `resources.models` (el manifiesto ya los referencia
+/// con ruta relativa `imported/models/<id>.raiasset`).
+fn copy_raiasset_models(
     manifest: &Value,
     extract_dir: Option<&Path>,
     staging: &Path,
@@ -364,8 +364,8 @@ fn copy_rerasset_models(
             .and_then(Value::as_str)
             .filter(|asset| !asset.is_empty())
             .map(str::to_string)
-            .unwrap_or_else(|| format!("imported/models/{id}.rerasset"));
-        let Some(source) = rerasset_candidate(extract_dir, id, &rel) else {
+            .unwrap_or_else(|| format!("imported/models/{id}.raiasset"));
+        let Some(source) = raiasset_candidate(extract_dir, id, &rel) else {
             return Err(format!("asset no encontrado en disco: {id} ({rel})"));
         };
         let dest = staging.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
@@ -385,40 +385,40 @@ fn copy_rerasset_models(
     Ok(())
 }
 
-fn rerasset_candidate(extract_dir: Option<&Path>, id: &str, rel: &str) -> Option<PathBuf> {
+fn raiasset_candidate(extract_dir: Option<&Path>, id: &str, rel: &str) -> Option<PathBuf> {
     if let Some(extract_dir) = extract_dir {
         let candidate = extract_dir.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
         if candidate.is_file() {
             return Some(candidate);
         }
-        // Modelo globalizado o promocionado: el `.rerasset` sigue en
+        // Modelo globalizado o promocionado: el `.raiasset` sigue en
         // `scene-{id}/assets/` del `.save` cargado y el manifiesto ya lo enruta a
         // `imported/models/` (biblioteca global).
         if rel.starts_with("imported/models/")
-            && let Some(found) = rerasset_in_scene_dirs(extract_dir, id)
+            && let Some(found) = raiasset_in_scene_dirs(extract_dir, id)
         {
             return Some(found);
         }
         // Fallback: saves antiguos guardaban los modelos solo en la biblioteca
-        // global (`imported/models/<id>.rerasset`), incluso si el manifiesto
+        // global (`imported/models/<id>.raiasset`), incluso si el manifiesto
         // nuevo los enruta por escena (`scene-{id}/assets/…`).
         let global_candidate = extract_dir
             .join("imported")
             .join("models")
-            .join(format!("{id}.rerasset"));
+            .join(format!("{id}.raiasset"));
         if global_candidate.is_file() {
             return Some(global_candidate);
         }
     }
     let temp_candidate = std::env::temp_dir()
-        .join("rer-engine-imported")
+        .join("rai-engine-imported")
         .join("models")
-        .join(format!("{id}.rerasset"));
+        .join(format!("{id}.raiasset"));
     temp_candidate.is_file().then_some(temp_candidate)
 }
 
-/// Busca `scene-{id}/assets/<id>.rerasset` dentro del `.save` extraído.
-fn rerasset_in_scene_dirs(extract_dir: &Path, id: &str) -> Option<PathBuf> {
+/// Busca `scene-{id}/assets/<id>.raiasset` dentro del `.save` extraído.
+fn raiasset_in_scene_dirs(extract_dir: &Path, id: &str) -> Option<PathBuf> {
     let mut scenes: Vec<PathBuf> = fs::read_dir(extract_dir)
         .ok()?
         .filter_map(Result::ok)
@@ -428,7 +428,7 @@ fn rerasset_in_scene_dirs(extract_dir: &Path, id: &str) -> Option<PathBuf> {
     scenes.sort();
     scenes
         .into_iter()
-        .map(|dir| dir.join("assets").join(format!("{id}.rerasset")))
+        .map(|dir| dir.join("assets").join(format!("{id}.raiasset")))
         .find(|candidate| candidate.is_file())
 }
 
@@ -551,7 +551,7 @@ mod tests {
     fn detects_model_sources() {
         assert!(is_model_source("C:/models/hero.glb"));
         assert!(is_model_source("hero.GLTF"));
-        assert!(!is_model_source("C:/models/hero.rerasset"));
+        assert!(!is_model_source("C:/models/hero.raiasset"));
     }
 
     #[test]
@@ -655,7 +655,7 @@ mod tests {
         assert!(safe_catalog_name(Path::new("..")).is_err());
 
         let dir = std::env::temp_dir().join(format!(
-            "rer-pack-i18n-{}-{}",
+            "rai-pack-i18n-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -691,19 +691,19 @@ mod tests {
     }
 
     #[test]
-    fn rerasset_candidate_finds_globalized_model_in_scene_dir() {
-        // Modelo globalizado: el `.rerasset` vive en `scene-2/assets/` y el
+    fn raiasset_candidate_finds_globalized_model_in_scene_dir() {
+        // Modelo globalizado: el `.raiasset` vive en `scene-2/assets/` y el
         // manifiesto ya lo referencia en `imported/models/`.
-        let dir = std::env::temp_dir().join(format!("rer-pack-globalize-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rai-pack-globalize-{}", std::process::id()));
         let scene_dir = dir.join("scene-2").join("assets");
         fs::create_dir_all(&scene_dir).unwrap();
-        let scene_asset = scene_dir.join("model_tree.rerasset");
-        fs::write(&scene_asset, b"rerasset").unwrap();
+        let scene_asset = scene_dir.join("model_tree.raiasset");
+        fs::write(&scene_asset, b"raiasset").unwrap();
 
-        let candidate = rerasset_candidate(
+        let candidate = raiasset_candidate(
             Some(&dir),
             "model_tree",
-            "imported/models/model_tree.rerasset",
+            "imported/models/model_tree.raiasset",
         );
         assert_eq!(candidate, Some(scene_asset));
 
@@ -711,19 +711,19 @@ mod tests {
     }
 
     #[test]
-    fn rerasset_candidate_falls_back_to_global_library() {
-        let dir = std::env::temp_dir().join(format!("rer-pack-test-{}", std::process::id()));
+    fn raiasset_candidate_falls_back_to_global_library() {
+        let dir = std::env::temp_dir().join(format!("rai-pack-test-{}", std::process::id()));
         fs::create_dir_all(dir.join("imported").join("models")).unwrap();
         let global = dir
             .join("imported")
             .join("models")
-            .join("model_old.rerasset");
-        fs::write(&global, b"rerasset").unwrap();
+            .join("model_old.raiasset");
+        fs::write(&global, b"raiasset").unwrap();
 
         // El manifiesto enruta por escena, pero el .save viejo solo tiene la
         // biblioteca global: el fallback la encuentra.
         let candidate =
-            rerasset_candidate(Some(&dir), "model_old", "scene-2/assets/model_old.rerasset");
+            raiasset_candidate(Some(&dir), "model_old", "scene-2/assets/model_old.raiasset");
         assert_eq!(candidate, Some(global));
 
         fs::remove_dir_all(&dir).unwrap();

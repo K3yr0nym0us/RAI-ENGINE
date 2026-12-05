@@ -1,7 +1,7 @@
 //! Vulkan crudo (Ash) del motor 3D.
 //!
 //! El núcleo (contexto, swapchain, buffers, imágenes, selección de formato) ya no está aquí: vive
-//! en `rer_engine_vulkan` y se comparte con el motor 2D. Estos alias de módulo mantienen
+//! en `rai_engine_vulkan` y se comparte con el motor 2D. Estos alias de módulo mantienen
 //! vivas las rutas `super::gpu::…`, `super::error::…` y `super::select::…` que usan `frame.rs` y
 //! `accel.rs`, así que la extracción no obligó a reescribir el renderer.
 //!
@@ -16,15 +16,15 @@ pub mod accel;
 pub mod frame;
 
 pub mod error {
-    pub use rer_engine_vulkan::error::*;
+    pub use rai_engine_vulkan::error::*;
 }
 
 pub mod gpu {
-    pub use rer_engine_vulkan::gpu::*;
+    pub use rai_engine_vulkan::gpu::*;
 }
 
 pub mod select {
-    pub use rer_engine_vulkan::select::*;
+    pub use rai_engine_vulkan::select::*;
 }
 
 pub use frame::{
@@ -32,6 +32,6 @@ pub use frame::{
     RtBatch, SkinnedBatch,
 };
 
-pub use rer_engine_vulkan::{
+pub use rai_engine_vulkan::{
     FrameAcquire, FrameTarget, GpuBuffer, GpuImage, SharedGpu, VulkanError, VulkanOptions,
 };

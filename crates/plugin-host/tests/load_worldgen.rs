@@ -2,19 +2,19 @@
 
 use std::path::PathBuf;
 
-use rer_plugin_api::WORLDGEN_ABI_VERSION;
-use rer_plugin_host::worldgen::LoadedWorldgen;
+use rai_plugin_api::WORLDGEN_ABI_VERSION;
+use rai_plugin_host::worldgen::LoadedWorldgen;
 
 fn dll_path() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("RER_WORLDGEN_DLL") {
+    if let Ok(path) = std::env::var("RAI_WORLDGEN_DLL") {
         let path = PathBuf::from(path);
         return path.exists().then_some(path);
     }
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let library = if cfg!(windows) {
-        "rer_worldgen.dll"
+        "rai_worldgen.dll"
     } else {
-        "librer_worldgen.so"
+        "librai_worldgen.so"
     };
     [
         workspace.join("target-ci/debug").join(library),
@@ -28,7 +28,7 @@ fn dll_path() -> Option<PathBuf> {
 #[test]
 fn worldgen_plugin_exposes_the_generic_entrypoint() {
     let Some(path) = dll_path() else {
-        eprintln!("worldgen cdylib not built; run `cargo build -p rer-worldgen` first");
+        eprintln!("worldgen cdylib not built; run `cargo build -p rai-worldgen` first");
         return;
     };
     let plugin = LoadedWorldgen::load(&path).expect("worldgen plugin must load");

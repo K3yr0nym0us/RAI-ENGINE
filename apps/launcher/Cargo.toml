@@ -1,9 +1,9 @@
 [package]
-name = "rer-launcher"
+name = "rai-launcher"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Native RER-ENGINE launcher (winit + egui + Vulkan)."
+description = "Native RAI-ENGINE launcher (winit + egui + Vulkan)."
 
 [lints]
 workspace = true
@@ -12,13 +12,13 @@ workspace = true
 path = "src/lib.rs"
 
 [[bin]]
-name = "rer_engine_launcher"
+name = "rai_engine_launcher"
 path = "src/main.rs"
 
 [dependencies]
-rer-engine-core = { path = "../../crates/core" }
-rer-engine-vulkan = { path = "../../crates/vulkan" }
-rer-engine-ui = { path = "../../crates/ui" }
+rai-engine-core = { path = "../../crates/core" }
+rai-engine-vulkan = { path = "../../crates/vulkan" }
+rai-engine-ui = { path = "../../crates/ui" }
 winit.workspace = true
 egui.workspace = true
 glam.workspace = true

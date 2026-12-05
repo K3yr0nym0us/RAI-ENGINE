@@ -1,6 +1,6 @@
 # Blueprints 2D (prefabs / plantillas reutilizables)
 #
-# Contrato de blueprints en proyectos `rer_engine_2d`: escenarios y personajes sprite,
+# Contrato de blueprints en proyectos `rai_engine_2d`: escenarios y personajes sprite,
 # construcción rápida, propagación a instancias y persistencia en `.save`.
 #
 # Relacionado con:
@@ -48,7 +48,7 @@ schema:
     rotation_scale: from_blueprint # Heredados de plantilla al editar escala/rotación compartida
 
   not_used_in_2d:
-    - model_id / .rerasset (solo 3D)
+    - model_id / .raiasset (solo 3D)
     - register_blueprint IPC
     - colision (3D mesh); en 2D → physics_enabled
 

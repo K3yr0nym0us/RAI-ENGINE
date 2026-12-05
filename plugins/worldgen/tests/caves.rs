@@ -1,11 +1,11 @@
 //! F4: cuevas y sistemas subterráneos — bocas en superficie, túneles excavados,
 //! gates de profundidad y salas.
 
-use rer_worldgen::config::*;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::planner::FeaturePlan;
+use rai_worldgen::config::*;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::planner::FeaturePlan;
 
-fn near_entrance_corridor(system: &rer_worldgen::planner::CaveSystem, x: f32, z: f32) -> bool {
+fn near_entrance_corridor(system: &rai_worldgen::planner::CaveSystem, x: f32, z: f32) -> bool {
     system.segments.iter().any(|segment| {
         if !segment.entrance {
             return false;
@@ -25,7 +25,7 @@ fn near_entrance_corridor(system: &rer_worldgen::planner::CaveSystem, x: f32, z:
     })
 }
 
-fn near_any_entrance(caves: &[rer_worldgen::planner::CaveSystem], x: f32, z: f32) -> bool {
+fn near_any_entrance(caves: &[rai_worldgen::planner::CaveSystem], x: f32, z: f32) -> bool {
     caves
         .iter()
         .any(|system| near_entrance_corridor(system, x, z))
@@ -213,9 +213,9 @@ fn caves_descend_into_the_mass() {
         .filter(|site| {
             matches!(
                 site.kind,
-                rer_worldgen::planner::FeatureKind::Mountain
-                    | rer_worldgen::planner::FeatureKind::Hill
-                    | rer_worldgen::planner::FeatureKind::Cliff
+                rai_worldgen::planner::FeatureKind::Mountain
+                    | rai_worldgen::planner::FeatureKind::Hill
+                    | rai_worldgen::planner::FeatureKind::Cliff
             )
         })
         .collect();
@@ -333,16 +333,16 @@ fn caves_start_on_high_ground() {
         !plan.caves.is_empty(),
         "el mundo de prueba debe generar cuevas"
     );
-    let floor = rer_worldgen::config::plains_height() + 6.0;
+    let floor = rai_worldgen::config::plains_height() + 6.0;
     let high: Vec<_> = plan
         .sites
         .iter()
         .filter(|site| {
             matches!(
                 site.kind,
-                rer_worldgen::planner::FeatureKind::Mountain
-                    | rer_worldgen::planner::FeatureKind::Hill
-                    | rer_worldgen::planner::FeatureKind::Cliff
+                rai_worldgen::planner::FeatureKind::Mountain
+                    | rai_worldgen::planner::FeatureKind::Hill
+                    | rai_worldgen::planner::FeatureKind::Cliff
             )
         })
         .collect();
@@ -368,7 +368,7 @@ fn cliff_overhangs_add_solid_above_terrain() {
     let cliffs: Vec<_> = plan
         .sites
         .iter()
-        .filter(|s| s.kind == rer_worldgen::planner::FeatureKind::Cliff)
+        .filter(|s| s.kind == rai_worldgen::planner::FeatureKind::Cliff)
         .collect();
     assert!(
         !cliffs.is_empty(),
@@ -401,8 +401,8 @@ fn cliff_overhangs_add_solid_above_terrain() {
 
 #[test]
 fn carving_preserves_determinism_of_meshes() {
-    use rer_worldgen::chunks::{ChunkKey, sample_chunk_grid};
-    use rer_worldgen::mesher::mesh_chunk;
+    use rai_worldgen::chunks::{ChunkKey, sample_chunk_grid};
+    use rai_worldgen::mesher::mesh_chunk;
 
     let config = cave_config();
     let field = DensityField::new(&config);
@@ -419,7 +419,7 @@ fn carving_preserves_determinism_of_meshes() {
 
 #[test]
 fn y_pruning_reaches_below_the_surface_when_caves_are_deep() {
-    use rer_worldgen::chunks::active_y_chunks;
+    use rai_worldgen::chunks::active_y_chunks;
 
     let mut config = WorldGenConfig::default();
     config.bounds.width = 256.0;
@@ -446,7 +446,7 @@ fn y_pruning_reaches_below_the_surface_when_caves_are_deep() {
     );
 }
 
-fn river_clearance(pos: glam::Vec2, river: &rer_worldgen::planner::RiverPath) -> f32 {
+fn river_clearance(pos: glam::Vec2, river: &rai_worldgen::planner::RiverPath) -> f32 {
     let mut best = f32::MAX;
     for pair in river.points.windows(2) {
         let a = pair[0].0;
@@ -491,8 +491,8 @@ fn caves_do_not_overlap_rivers() {
 
 #[test]
 fn cave_interior_mesh_marks_rock_uv() {
-    use rer_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
-    use rer_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, mesh_chunk};
+    use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
+    use rai_worldgen::mesher::{CAVE_INTERIOR_UV_OFFSET, mesh_chunk};
 
     let config = cave_config();
     let field = DensityField::new(&config);

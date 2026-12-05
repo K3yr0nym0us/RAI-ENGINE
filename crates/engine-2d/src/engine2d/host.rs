@@ -12,8 +12,8 @@ use winit::{
 };
 
 use crate::engine2d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
-use rer_engine_core::platform::query_shift_held_os;
-use rer_engine_core::surface::SurfacePresentError;
+use rai_engine_core::platform::query_shift_held_os;
+use rai_engine_core::surface::SurfacePresentError;
 
 // ---------------------------------------------------------------------------
 // Consulta de Ctrl en el OS (sin depender del foco de ventana del motor)
@@ -156,8 +156,8 @@ impl ApplicationHandler<EngineCommand> for App {
 
         // Atributos base
         let mut attrs = Window::default_attributes()
-            .with_title("RER-ENGINE - Viewport")
-            .with_window_icon(rer_engine_core::platform::app_window_icon());
+            .with_title("RAI-ENGINE - Viewport")
+            .with_window_icon(rai_engine_core::platform::app_window_icon());
 
         attrs = attrs
             .with_inner_size(winit::dpi::LogicalSize::new(1280u32, 720u32))
@@ -363,7 +363,7 @@ impl App {
     /// Graba la escena en el `FrameTarget` del editor (swapchain compartido).
     pub fn render_scene(
         &mut self,
-        frame: &rer_engine_vulkan::FrameTarget,
+        frame: &rai_engine_vulkan::FrameTarget,
     ) -> Result<(), SurfacePresentError> {
         let Some(state) = self.state.as_mut() else {
             return Ok(());
@@ -842,8 +842,8 @@ impl App {
 }
 pub fn run() {
     // Logs van a stderr; IPC usa stdout. Capas ajustables en el editor o con
-    // RER_LOG_LAYERS en el motor autónomo.
-    rer_engine_core::logging::init(rer_engine_core::logging::LogLayers::default());
+    // RAI_LOG_LAYERS en el motor autónomo.
+    rai_engine_core::logging::init(rai_engine_core::logging::LogLayers::default());
 
     // Canal IPC: hilo stdin → event loop vía EventLoopProxy (despierta el loop inmediatamente)
     let event_loop = EventLoop::<EngineCommand>::with_user_event()

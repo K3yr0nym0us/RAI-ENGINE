@@ -46,8 +46,8 @@ pub fn log_load_step(total: Instant, step: &mut Instant, message: &str) {
 
 /// Libera las cachés GPU/CPU de un recurso por escena al salir de su escena
 /// (`docs/yaml/persistence/Save_Proyect_Model.yaml` — carga lazy por escena).
-/// El registro conserva `rerasset_path`; al volver a necesitarse,
-/// `ensure_static_model_cached` lo recarga desde el `.rerasset` en disco.
+/// El registro conserva `raiasset_path`; al volver a necesitarse,
+/// `ensure_static_model_cached` lo recarga desde el `.raiasset` en disco.
 pub fn free_scene_model_gpu(state: &mut State, model_id: &str) {
     use crate::engine3d::config_3d::static_model_cache::play_character_cache_key;
 
@@ -57,7 +57,7 @@ pub fn free_scene_model_gpu(state: &mut State, model_id: &str) {
         .model_assets
         .remove(&play_character_cache_key(model_id))
         .is_some();
-    state.rerasset_material_tex.remove(model_id);
+    state.raiasset_material_tex.remove(model_id);
     if freed_static || freed_asset || freed_play {
         log::info!(
             "[load-pack] liberado modelo de escena {model_id} (static={freed_static}, asset={freed_asset}, play={freed_play})"
@@ -100,7 +100,7 @@ fn resolve_player_restore_model_id(state: &mut State, player: &SavedEntity3D) ->
     if let Ok(id) = entity_model_cache_lookup(state, player) {
         return Some(id);
     }
-    let bundled = rer_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID;
+    let bundled = rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID;
     let saved_id = player.model_id.as_deref().filter(|id| !id.is_empty());
     let use_bundled = match saved_id {
         None => entity_path_marker(&player.model) == Some("[Player]"),
@@ -436,7 +436,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
         "Sonidos y fondos registrados",
     );
     if let Some(resources) = &project.resources {
-        let extract_dir = std::env::var("RER_PROJECT_EXTRACT_DIR").unwrap_or_default();
+        let extract_dir = std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default();
         let extract_path = std::path::Path::new(extract_dir.as_str());
         // Recursos por escena: liberar GPU de modelos de otras escenas antes de
         // registrar los de la escena activa (docs Save_Proyect_Model.yaml).
@@ -457,14 +457,14 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 );
                 if belongs_to_active {
                     log::error!(
-                        "[load] .rerasset no encontrado: {} (model_id={})",
+                        "[load] .raiasset no encontrado: {} (model_id={})",
                         asset_disk.display(),
                         res.id
                     );
                     send_event(&EngineEvent::Error { message });
                 } else {
                     log::warn!(
-                        "[load] .rerasset de escena {} no encontrado (model_id={}): {}",
+                        "[load] .raiasset de escena {} no encontrado (model_id={}): {}",
                         res.scene_id.unwrap_or_default(),
                         res.id,
                         asset_disk.display()
@@ -482,7 +482,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             // Carga lazy: el mapa material→textura (lectura de disco) solo para
             // la biblioteca global + recursos de la escena activa.
             if belongs_to_active {
-                state.cache_rerasset_material_tex_map(&res.id, &asset_disk);
+                state.cache_raiasset_material_tex_map(&res.id, &asset_disk);
             }
             state
                 .imported_model_registry
@@ -492,8 +492,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     category: crate::engine3d::ipc::normalize_model_library_category(Some(
                         res.model_type.as_str(),
                     )),
-                    state: rer_engine_core::assets::AssetState::Ready,
-                    rerasset_path: asset_disk.clone(),
+                    state: rai_engine_core::assets::AssetState::Ready,
+                    raiasset_path: asset_disk.clone(),
                     source_path: source_path.clone(),
                     source_size: 0,
                     source_mtime_secs: 0,
@@ -515,7 +515,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             } else {
                 state.globalized_models.remove(&res.id);
             }
-            let asset_rel = relative_rerasset_manifest_path(&res.id);
+            let asset_rel = relative_raiasset_manifest_path(&res.id);
             let key = if is_imported_model_id(&source_path) {
                 source_path.clone()
             } else {
@@ -529,7 +529,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                         res.model_type.as_str(),
                     )),
                     model_id: Some(res.id.clone()),
-                    rerasset_path: Some(asset_rel),
+                    raiasset_path: Some(asset_rel),
                 },
             );
         }

@@ -7,7 +7,7 @@ pub const DEFAULT_PLAY_CHARACTER_MODEL_ID: &str = "model_male_base_mesh";
 pub const DEFAULT_PLAY_CHARACTER_FBX: &str = "male_base_mesh.fbx";
 
 /// Bake precalculado del FBX base (misma carpeta que el `.fbx`).
-pub const DEFAULT_PLAY_CHARACTER_RERASSET: &str = "male_base_mesh.rerasset";
+pub const DEFAULT_PLAY_CHARACTER_RAIASSET: &str = "male_base_mesh.raiasset";
 
 /// Etiqueta en biblioteca de modelos / Recursos.
 pub const DEFAULT_PLAY_CHARACTER_NAME: &str = "Male Base Mesh";

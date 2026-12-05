@@ -12,7 +12,7 @@
 
 principle:
   owner: motor_3d
-  renderer_role: "UI + IPC delgado; no comparar snapshots en TypeScript para bloquear cambio de escena"
+  renderai_role: "UI + IPC delgado; no comparar snapshots en TypeScript para bloquear cambio de escena"
 
 baseline_kinds:
   fp_boot_template:
@@ -36,7 +36,7 @@ dirty_check:
       - "clear_editor_undo_redo"
       - "apply_undo / apply_redo"
     event: "editor_scenes_updated con update_reason: undo_state"
-  renderer_flag_dirty:
+  renderai_flag_dirty:
     description: "SceneTab.dirty en useSceneManager; se copia desde EditorSceneListItem en tabsFromMotorItems."
     uso_ui: "Antes de abrir la modal de confirmación de cambio de escena (no esperar al bloqueo del motor)."
 
@@ -143,7 +143,7 @@ flow_save:
 electron:
   get_project_extract_dir: "Devuelve currentProjectExtractDir tras abrir/guardar .save."
   sync_after_save: "Tras save-project / save-project-silent, re-extrae el .save para extract_dir de sesión."
-  modal_window_icon: "resolveAppWindowIcon() en ventana principal y modal Electron (RER-ENGINE-LOGO.png)."
+  modal_window_icon: "resolveAppWindowIcon() en ventana principal y modal Electron (RAI-ENGINE-LOGO.png)."
 
 archivos_clave:
   motor:

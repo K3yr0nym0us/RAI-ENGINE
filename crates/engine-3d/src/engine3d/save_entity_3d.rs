@@ -23,7 +23,7 @@ pub fn entity_category_for(state: &State, id: u32, meta: &EntitySaveMeta) -> Str
     }
     if let Some(name) = state.entity_display_name(id)
         && let Some(from_name) =
-            rer_engine_core::editor_defaults::infer_entity_category_from_numbered_name(&name)
+            rai_engine_core::editor_defaults::infer_entity_category_from_numbered_name(&name)
         && matches!(
             from_name,
             "environment" | "character" | "weapon" | "projectile" | "animal" | "creature"
@@ -42,7 +42,7 @@ pub fn entity_category_for(state: &State, id: u32, meta: &EntitySaveMeta) -> Str
         if cat == "object" {
             if let Some(name) = state.entity_display_name(id)
                 && let Some(from_name) =
-                    rer_engine_core::editor_defaults::infer_entity_category_from_numbered_name(
+                    rai_engine_core::editor_defaults::infer_entity_category_from_numbered_name(
                         &name,
                     )
                 && matches!(

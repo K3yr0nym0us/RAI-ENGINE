@@ -8,7 +8,7 @@ use crate::engine3d::gizmo::{GizmoBuffer, GizmoVertex};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 use crate::engine3d::vulkan::SharedGpu;
 
-pub use rer_engine_core::player_ui::grid::{player_ui_grid_steps, snap_ndc_point_to_grid};
+pub use rai_engine_core::player_ui::grid::{player_ui_grid_steps, snap_ndc_point_to_grid};
 
 /// Snapshot del viewport de editor al entrar en edición UI.
 #[derive(Clone, Copy, Debug)]

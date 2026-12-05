@@ -293,7 +293,7 @@ mod tests {
     use crate::state::PluginHost;
 
     fn temp_root(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("rer-plugin-host-{name}-{}", std::process::id()))
+        std::env::temp_dir().join(format!("rai-plugin-host-{name}-{}", std::process::id()))
     }
 
     #[test]
@@ -305,7 +305,7 @@ mod tests {
             id: "test-plugin",
             name: "Test Plugin",
             version: "1.0.0",
-            api_version: rer_plugin_api::PLUGIN_API_VERSION,
+            api_version: rai_plugin_api::PLUGIN_API_VERSION,
             capabilities: &["worldgen"],
             library: "libtest.dll",
             url: "https://example.invalid/test.zip",

@@ -65,12 +65,12 @@ pub fn show(
     );
     let mut chosen = None;
     ui.scope_builder(egui::UiBuilder::new().max_rect(language_rect), |ui| {
-        chosen = rer_engine_ui::widgets::language_combo(ui, language_rect.width(), *locale);
+        chosen = rai_engine_ui::widgets::language_combo(ui, language_rect.width(), *locale);
     });
     if let Some(next) = chosen {
         *locale = next;
         theme::set_font_language(ui.ctx(), next);
-        if let Err(error) = rer_engine_core::preferences::save_locale(locale.as_str()) {
+        if let Err(error) = rai_engine_core::preferences::save_locale(locale.as_str()) {
             eprintln!("[launcher] no se pudo guardar el idioma: {error}");
         }
     }

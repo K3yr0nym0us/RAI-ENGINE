@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use rer_engine_core::backend_policy::GpuInitError;
+use rai_engine_core::backend_policy::GpuInitError;
 use winit::window::Window;
 
 use crate::engine3d::config_3d::physics_3d::PhysicsWorld;
@@ -325,7 +325,7 @@ impl State {
             sprite_store: HashMap::new(),
             model_store: HashMap::new(),
             imported_model_registry: crate::engine3d::assets::ImportedModelRegistry::default(),
-            rerasset_material_tex: std::collections::HashMap::new(),
+            raiasset_material_tex: std::collections::HashMap::new(),
             static_model_cache: HashMap::new(),
             model_scene_ids: HashMap::new(),
             globalized_models: std::collections::HashSet::new(),
@@ -343,7 +343,7 @@ impl State {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             is_applying_undo: false,
-            process_metrics_sampler: rer_engine_core::process_metrics::ProcessMetricsSampler::new(),
+            process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler::new(),
             metrics_last_emit: Instant::now(),
             metrics_frame_count: 0,
             last_draw_calls: 0,

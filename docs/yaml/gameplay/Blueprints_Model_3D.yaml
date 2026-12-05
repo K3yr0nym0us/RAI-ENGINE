@@ -1,12 +1,12 @@
 # Blueprints 3D (prefabs / plantillas reutilizables)
 #
-# Contrato de blueprints en proyectos `rer_engine_3d`: creación, construcción rápida,
-# propagación a instancias, persistencia en `.save` y resolución de `model_id` (.rerasset).
+# Contrato de blueprints en proyectos `rai_engine_3d`: creación, construcción rápida,
+# propagación a instancias, persistencia en `.save` y resolución de `model_id` (.raiasset).
 #
 # Relacionado con:
 #   - docs/yaml/gameplay/Entities_Model_3D.yaml      (tipos de entidad, blueprint_id en instancias)
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml     (project.blueprints[], resources.models[])
-#   - docs/yaml/assets/Rerasset_Format.yaml        (model_id → .rerasset en GPU)
+#   - docs/yaml/assets/Raiasset_Format.yaml        (model_id → .raiasset en GPU)
 #   - docs/yaml/persistence/Project_Load_3D.yaml        (herencia blueprint al abrir .save)
 #   - docs/yaml/gameplay/Physics_Model.yaml          (setEntityPhysics + propagación)
 #   - docs/yaml/gameplay/Animation_Model.yaml        (animaciones + propagación)
@@ -31,7 +31,7 @@ schema:
     name: string                  # Plantilla editable (p. ej. Environment_03)
     category: environment | object | character | player
     model: string                 # Clave de asset: model_id o ruta GLB/GLTF/FBX
-    model_id: optional string     # Asset importado (`model_*`); clave canónica GPU / .rerasset
+    model_id: optional string     # Asset importado (`model_*`); clave canónica GPU / .raiasset
     physics_type: optional dynamic | static | kinematic
     colision: boolean             # Malla física on/off (default environment → on)
     animations: optional          # Clips embebidos o sprite (heredados por instancias)
@@ -52,7 +52,7 @@ schema:
 
 model_resolution:
   rule: |
-    Modelos importados en Resources generan `model_id` (`model_*`) y `.rerasset`.
+    Modelos importados en Resources generan `model_id` (`model_*`) y `.raiasset`.
     Blueprints y entidades deben referenciar el asset empaquetado, no la ruta GLB fuente
     del disco del desarrollador.
   editor_helpers:
@@ -72,7 +72,7 @@ model_resolution:
     file: crates/engine-3d/src/engine3d/engine/load_proyect.rs
     steps:
       - build_generic_pending_restore hereda model/model_id de blueprint si blueprint_id
-      - entity_model_cache_lookup resuelve model_id → .rerasset → static_model_cache
+      - entity_model_cache_lookup resuelve model_id → .raiasset → static_model_cache
       - imported_model_registry enlaza alias (basename, path fuente) → model_id
 
 # ---------------------------------------------------------------------------
@@ -197,7 +197,7 @@ persistence:
 differences_from_2d:
   reference: docs/yaml/gameplay/Blueprints_Model_2D.yaml
   summary:
-    - Modelo: GLB/GLTF/FBX + model_id (.rerasset), no sprite path
+    - Modelo: GLB/GLTF/FBX + model_id (.raiasset), no sprite path
     - register_blueprint IPC (solo 3D)
     - Física Rapier 3D + colisión por AABB de malla
     - Animaciones: clips embebidos GLTF (embedded_in_model)

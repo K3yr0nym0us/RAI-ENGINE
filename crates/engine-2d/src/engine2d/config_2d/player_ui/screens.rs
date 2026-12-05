@@ -2,4 +2,4 @@
 
 use crate::engine2d::ipc;
 
-rer_engine_core::player_ui_screens_impl!(crate::engine2d::engine::State, ipc);
+rai_engine_core::player_ui_screens_impl!(crate::engine2d::engine::State, ipc);

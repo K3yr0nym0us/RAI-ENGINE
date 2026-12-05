@@ -1,5 +1,5 @@
 [package]
-name = "rer-plugin-api"
+name = "rai-plugin-api"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

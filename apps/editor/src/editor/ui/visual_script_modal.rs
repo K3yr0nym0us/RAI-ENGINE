@@ -25,7 +25,7 @@ use crate::editor::visual_script::{
     variable_groups, viewer,
 };
 
-const SNARL_ID: &str = "rer_visual_script_snarl";
+const SNARL_ID: &str = "rai_visual_script_snarl";
 
 /// Dibuja la modal en su ventana nativa.
 pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {

@@ -48,8 +48,8 @@ impl PlaneToolKind {
 
     fn label_base(self) -> &'static str {
         match self {
-            Self::Collider => rer_engine_core::editor_defaults::entity_label::COLLIDER,
-            Self::ExecutionArea => rer_engine_core::editor_defaults::entity_label::EXECUTION_AREA,
+            Self::Collider => rai_engine_core::editor_defaults::entity_label::COLLIDER,
+            Self::ExecutionArea => rai_engine_core::editor_defaults::entity_label::EXECUTION_AREA,
         }
     }
 

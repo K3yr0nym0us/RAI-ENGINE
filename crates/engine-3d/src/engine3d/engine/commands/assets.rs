@@ -296,9 +296,9 @@ impl State {
                 let state = entry.model_id.as_ref().and_then(|id| {
                     self.imported_model_registry.get(id).map(|e| {
                         match e.state {
-                            rer_engine_core::assets::AssetState::Importing => "importing",
-                            rer_engine_core::assets::AssetState::Ready => "ready",
-                            rer_engine_core::assets::AssetState::Failed => "failed",
+                            rai_engine_core::assets::AssetState::Importing => "importing",
+                            rai_engine_core::assets::AssetState::Ready => "ready",
+                            rai_engine_core::assets::AssetState::Failed => "failed",
                         }
                         .to_string()
                     })
@@ -312,7 +312,7 @@ impl State {
                     name: entry.name.clone(),
                     category: entry.category.clone(),
                     model_id: entry.model_id.clone(),
-                    asset: entry.rerasset_path.clone(),
+                    asset: entry.raiasset_path.clone(),
                     state,
                     scene_id,
                     available_in_scene: scene_id.is_none_or(|id| id == active_scene_id),
@@ -325,7 +325,7 @@ impl State {
     }
 
     /// «Cargar desde otra escena» / «Globalizar»: referencia por `model_id` sin
-    /// reimportar. Valida el `.rerasset` registrado y encola la carga GPU desde
+    /// reimportar. Valida el `.raiasset` registrado y encola la carga GPU desde
     /// disco (sin re-bake ni reimportación del GLB fuente).
     pub fn warm_scene_model(&mut self, model_id: &str) {
         let Some(entry) = self.imported_model_registry.get(model_id).cloned() else {
@@ -335,10 +335,10 @@ impl State {
             return;
         };
         let is_character = entry.category.as_deref() == Some("character");
-        if !entry.rerasset_path.is_file() {
+        if !entry.raiasset_path.is_file() {
             let message = format!(
-                "Archivo .rerasset no encontrado: {}",
-                entry.rerasset_path.display()
+                "Archivo .raiasset no encontrado: {}",
+                entry.raiasset_path.display()
             );
             log::error!("[model] {message}");
             send_event(&EngineEvent::Error { message });
@@ -346,11 +346,11 @@ impl State {
         }
         log::info!(
             "[model] referencia desde otra escena: {model_id} → {}",
-            entry.rerasset_path.display()
+            entry.raiasset_path.display()
         );
-        self.enqueue_gpu_from_rerasset(
+        self.enqueue_gpu_from_raiasset(
             &entry.model_id,
-            &entry.rerasset_path,
+            &entry.raiasset_path,
             &entry.name,
             is_character,
         );

@@ -623,7 +623,7 @@ pub fn modal_button_bold(
         style,
         width,
         enabled,
-        FontId::new(13.0, egui::FontFamily::Name("rer-bold".into())),
+        FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
     )
 }
 
@@ -804,7 +804,7 @@ pub fn viewport_notification(
     font: FontId,
     color: Color32,
 ) {
-    let key_font = FontId::new(font.size - 1.0, egui::FontFamily::Name("rer-bold".into()));
+    let key_font = FontId::new(font.size - 1.0, egui::FontFamily::Name("rai-bold".into()));
     let spans = key_hint_spans(text);
     let painter = ui.painter();
 
@@ -911,12 +911,12 @@ pub fn floating_toast(
     let slide = (1.0 - alpha).powi(2) * -22.0;
     let pulse = 0.55 + 0.45 * ((now as f32) * 6.0).sin().abs();
 
-    egui::Area::new(egui::Id::new("rer_floating_toast"))
+    egui::Area::new(egui::Id::new("rai_floating_toast"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 14.0 + slide))
         .interactable(false)
         .show(ui.ctx(), |ui| {
-            let font = FontId::new(14.0, egui::FontFamily::Name("rer-bold".into()));
+            let font = FontId::new(14.0, egui::FontFamily::Name("rai-bold".into()));
             let galley = ui.painter().layout_no_wrap(
                 format!("{icon}  {text}"),
                 font.clone(),

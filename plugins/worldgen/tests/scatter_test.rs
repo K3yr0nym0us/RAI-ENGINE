@@ -3,9 +3,9 @@
 
 use glam::Vec2;
 
-use rer_worldgen::config::WorldGenConfig;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::scatter::{ScatterCluster, ScatterRules, biome_name, blueprint_hash, scatter};
+use rai_worldgen::config::WorldGenConfig;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::scatter::{ScatterCluster, ScatterRules, biome_name, blueprint_hash, scatter};
 
 fn scatter_config() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -167,18 +167,18 @@ fn biome_constraint_is_respected() {
     let config = scatter_config();
     let field = DensityField::new(&config);
     let mut rules = base_rules();
-    rules.biomes = vec![biome_name(rer_worldgen::biomes::Biome::Snow).to_string()];
+    rules.biomes = vec![biome_name(rai_worldgen::biomes::Biome::Snow).to_string()];
     rules.max_instances = 500;
     let out = scatter(&field, &config, &rules, blueprint_hash("bp"));
     for p in &out {
-        let biome = rer_worldgen::biomes::BiomeMap::new(&config).biome_at(
+        let biome = rai_worldgen::biomes::BiomeMap::new(&config).biome_at(
             p.position[0],
             p.position[2],
             p.position[1],
         );
         assert_eq!(
             biome,
-            rer_worldgen::biomes::Biome::Snow,
+            rai_worldgen::biomes::Biome::Snow,
             "colocación fuera del bioma permitido en ({}, {})",
             p.position[0],
             p.position[2]

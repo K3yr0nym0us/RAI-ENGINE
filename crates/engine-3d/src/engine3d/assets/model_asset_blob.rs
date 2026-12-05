@@ -1,4 +1,4 @@
-//! Serialización binaria de `ModelAsset` (skeleton + clips) para chunks `.rerasset`.
+//! Serialización binaria de `ModelAsset` (skeleton + clips) para chunks `.raiasset`.
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};

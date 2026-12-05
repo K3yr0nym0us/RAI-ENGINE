@@ -30,7 +30,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     .color(theme::WARNING),
             );
             ui.add_space(8.0);
-            ui_kit::modal_title(ui, tr(locale, "Exit RER-ENGINE"));
+            ui_kit::modal_title(ui, tr(locale, "Exit RAI-ENGINE"));
             ui.add_space(8.0);
             ui_kit::body_text(
                 ui,

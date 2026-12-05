@@ -87,7 +87,7 @@ fn ascii_and_accents_rasterize_with_utf8_clusters() {
         tint: [0.2, 0.4, 0.6, 1.0],
         ..test_style(FontFamily::SansSerif)
     };
-    let raster = text.rasterize("Héllo, RER!", &style);
+    let raster = text.rasterize("Héllo, RAI!", &style);
 
     assert!(has_ink(&raster));
     assert_eq!(

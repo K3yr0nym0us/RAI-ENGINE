@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use glam::Vec3 as GlamVec3;
-use rer_engine_core::i18n::LocaleId;
+use rai_engine_core::i18n::LocaleId;
 use rodio::Source as RodioSource;
 use winit::dpi::PhysicalSize;
 
@@ -723,7 +723,7 @@ impl State {
                 self.export_save_snapshot();
             }
             EngineCommand::Common(EngineCommandCommon::GetDefaultSceneName { id }) => {
-                let name = rer_engine_core::editor_defaults::default_scene_name(id);
+                let name = rai_engine_core::editor_defaults::default_scene_name(id);
                 send_event(&EngineEvent::DefaultSceneNameReady { id, name });
             }
             EngineCommand::Common(EngineCommandCommon::SetPlayerUiEditMode {

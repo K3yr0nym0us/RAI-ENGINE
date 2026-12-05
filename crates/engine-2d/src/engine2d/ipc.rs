@@ -6,11 +6,11 @@ use std::{
 
 use winit::event_loop::EventLoopProxy;
 
-use rer_engine_core::i18n::TextValue;
+use rai_engine_core::i18n::TextValue;
 use serde::{Deserialize, Serialize};
 
 pub use crate::engine2d::engine_command::{EngineCommand, EngineCommand2dOnly};
-pub use rer_engine_core::ipc::{
+pub use rai_engine_core::ipc::{
     AddPlayerUiButtonPayload, AnimScriptData, AnimationFrameData, ControlBindingsData,
     ControlScriptData, EngineCommandCommon, EntityRestoreAnimation, EntityRestorePhysics,
     EntityRestoreScript, EntityRestoreTransform, PlayerUiScreenInfo,
@@ -964,7 +964,7 @@ pub fn start_ipc_thread(proxy: EventLoopProxy<EngineCommand>) {
 
 #[cfg(test)]
 mod tests {
-    use rer_engine_core::i18n::{LocalizedText, TextId, TextValue};
+    use rai_engine_core::i18n::{LocalizedText, TextId, TextValue};
     use serde_json::json;
 
     use super::{

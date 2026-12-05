@@ -3,19 +3,19 @@ use super::swapchain::create_swapchain;
 use super::*;
 
 /// Validación: en builds de debug se activa por defecto (los artefactos visuales se diagnostican
-/// con el validador, no a ciegas). Se desactiva con `RER_VK_VALIDATION=0` y activa en release con `=1`.
+/// con el validador, no a ciegas). Se desactiva con `RAI_VK_VALIDATION=0` y activa en release con `=1`.
 pub(super) fn validation_requested() -> bool {
-    match std::env::var("RER_VK_VALIDATION") {
+    match std::env::var("RAI_VK_VALIDATION") {
         Ok(value) => !value.is_empty() && value != "0",
         Err(_) => cfg!(debug_assertions),
     }
 }
 
 /// Modo serializado para diagnosticar contenido de targets compartidos.
-/// Desactivado por defecto; actívalo con `RER_VK_SYNC_FRAMES=1` cuando un agente
+/// Desactivado por defecto; actívalo con `RAI_VK_SYNC_FRAMES=1` cuando un agente
 /// o depuración necesite eliminar el solapamiento CPU-GPU.
 pub(super) fn serialise_frames() -> bool {
-    std::env::var("RER_VK_SYNC_FRAMES")
+    std::env::var("RAI_VK_SYNC_FRAMES")
         .map(|value| !value.is_empty() && value != "0")
         .unwrap_or(false)
 }
@@ -34,7 +34,7 @@ unsafe extern "system" fn vk_debug_callback(
     let message = unsafe { std::ffi::CStr::from_ptr((*data).p_message) };
     let message = message.to_string_lossy();
     let message = message.replace('\n', " | ");
-    // stderr además del sink egui: así `RER_VK_VALIDATION=1` deja VUID en la
+    // stderr además del sink egui: así `RAI_VK_VALIDATION=1` deja VUID en la
     // terminal del proceso (launcher/CI) y no solo en la consola inferior del editor.
     eprintln!("[vulkan-validación] {message}");
     if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
@@ -208,7 +208,7 @@ impl SharedGpu {
                 })?
                 .to_vec();
 
-        // Capa de validación opcional: RER_VK_VALIDATION=1. Es la única forma fiable de
+        // Capa de validación opcional: RAI_VK_VALIDATION=1. Es la única forma fiable de
         // saber si un parpadeo viene de un uso incorrecto de la API (layouts, descriptores,
         // sync) y no de la lógica de render.
         let mut enabled_layers: Vec<*const std::ffi::c_char> = Vec::new();
@@ -237,13 +237,13 @@ impl SharedGpu {
                 } else {
                     "VK_EXT_debug_utils"
                 };
-                log::warn!("[vulkan-validación] pedido con RER_VK_VALIDATION pero falta {falta}");
+                log::warn!("[vulkan-validación] pedido con RAI_VK_VALIDATION pero falta {falta}");
             }
         }
 
         let app = vk::ApplicationInfo::default()
-            .application_name(c"rer_engine")
-            .engine_name(c"rer-engine")
+            .application_name(c"rai_engine")
+            .engine_name(c"rai-engine")
             .api_version(vk::API_VERSION_1_3);
         let mut instance_info = vk::InstanceCreateInfo::default()
             .application_info(&app)

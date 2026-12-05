@@ -3,10 +3,10 @@
 //! The key is the English source text; translations live in
 //! `assets/i18n/ui/<locale>.json`.
 
-pub use rer_engine_ui::i18n::Locale;
+pub use rai_engine_ui::i18n::Locale;
 
 fn tr(locale: Locale, key: &'static str) -> &'static str {
-    rer_engine_ui::i18n::t(locale, key)
+    rai_engine_ui::i18n::t(locale, key)
 }
 
 /// Footer technologies.
@@ -73,7 +73,7 @@ pub fn update_failed(locale: Locale) -> &'static str {
 pub fn update_restart_tooltip(locale: Locale) -> &'static str {
     tr(
         locale,
-        "Applies the downloaded update and restarts RER-ENGINE.",
+        "Applies the downloaded update and restarts RAI-ENGINE.",
     )
 }
 

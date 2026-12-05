@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use rer_engine_core::i18n::I18nConfig;
+use rai_engine_core::i18n::I18nConfig;
 use serde::{Deserialize, Serialize};
 
 use crate::engine2d::ipc::{
@@ -263,7 +263,7 @@ impl State {
     /// Carga proyecto 2D desde la carpeta ya extraída por Electron (manifest + assets).
     pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
-            std::env::var("RER_PROJECT_EXTRACT_DIR").unwrap_or_default()
+            std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default()
         } else {
             extract_path.to_string()
         };
@@ -868,7 +868,7 @@ fn build_import_scene_payload(
             gravity: Some(
                 view.world
                     .gravity
-                    .unwrap_or(rer_engine_core::DEFAULT_GRAVITY_MAGNITUDE),
+                    .unwrap_or(rai_engine_core::DEFAULT_GRAVITY_MAGNITUDE),
             ),
             target_fps,
         },
@@ -1178,7 +1178,7 @@ impl State {
         send_load_progress("Plantilla 2D lista", None, None);
         log::info!("Plantilla 2D por defecto lista");
 
-        let scene_name = rer_engine_core::editor_defaults::default_scene_name(1);
+        let scene_name = rai_engine_core::editor_defaults::default_scene_name(1);
         let camera2d = self.camera_2d.as_ref().map(|c| ProjectLoaded2dCamera2d {
             x: c.x,
             y: c.y,
@@ -1238,7 +1238,7 @@ mod tests {
             .expect("system time")
             .as_nanos();
         let dir =
-            std::env::temp_dir().join(format!("rer-load-2d-{tag}-{}-{nonce}", std::process::id()));
+            std::env::temp_dir().join(format!("rai-load-2d-{tag}-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create manifest test directory");
         std::fs::write(dir.join("manifest.json"), manifest.to_string())
             .expect("write manifest test file");

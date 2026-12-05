@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-pub use rer_engine_core::ipc::EngineCommandCommon;
+pub use rai_engine_core::ipc::EngineCommandCommon;
 
 use crate::engine2d::ipc::ImportScenePayload;
 
@@ -13,7 +13,7 @@ pub enum EngineCommand {
     Only2d(EngineCommand2dOnly),
 }
 
-/// Comandos solo en `rer_engine_2d` (rechazados en main si projectType es 3D).
+/// Comandos solo en `rai_engine_2d` (rechazados en main si projectType es 3D).
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum EngineCommand2dOnly {

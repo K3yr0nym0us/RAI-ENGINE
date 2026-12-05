@@ -1,10 +1,10 @@
-//! Carga CPU desde `.rerasset` → mallas listas para GPU + `ModelAsset` skinned.
+//! Carga CPU desde `.raiasset` → mallas listas para GPU + `ModelAsset` skinned.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rer_engine_core::assets::{ChunkType, RerassetFile, read_rerasset};
+use rai_engine_core::assets::{ChunkType, RaiassetFile, read_raiasset};
 
 use crate::engine3d::config_3d::mesh_3d::{CpuModelMeshPart, prepare_cpu_parts_textures_for_gpu};
 use crate::engine3d::config_3d::model_asset::{
@@ -15,16 +15,16 @@ use crate::engine3d::texture::layer_mip_chain_valid_for_array;
 
 use super::model_asset_blob::{deserialize_animation_clip, deserialize_skeleton};
 
-pub struct LoadedRerassetCpu {
+pub struct LoadedRaiassetCpu {
     pub editor_parts: Vec<CpuModelMeshPart>,
     pub play_parts: Option<Vec<CpuModelMeshPart>>,
     pub anim_asset: Option<Arc<ModelAsset>>,
-    /// `material_index` GLB → índice de chunk de textura en el `.rerasset`.
+    /// `material_index` GLB → índice de chunk de textura en el `.raiasset`.
     pub material_tex_chunks: HashMap<u32, u32>,
 }
 
-/// Mapa material GLB → chunk de textura desde chunks `Material` del `.rerasset`.
-pub fn material_texture_chunk_map(file: &RerassetFile) -> HashMap<u32, u32> {
+/// Mapa material GLB → chunk de textura desde chunks `Material` del `.raiasset`.
+pub fn material_texture_chunk_map(file: &RaiassetFile) -> HashMap<u32, u32> {
     let mut map = HashMap::new();
     for entry in file
         .chunks
@@ -45,7 +45,7 @@ pub fn material_texture_chunk_map(file: &RerassetFile) -> HashMap<u32, u32> {
 }
 
 fn rtex_to_material_texture(
-    file: &RerassetFile,
+    file: &RaiassetFile,
     texture_chunk_index: u32,
 ) -> Arc<MaterialTextureCpu> {
     let entry = file
@@ -77,7 +77,7 @@ fn rtex_to_material_texture(
     }
 }
 
-fn material_texture_for_index(file: &RerassetFile, material_index: u32) -> Arc<MaterialTextureCpu> {
+fn material_texture_for_index(file: &RaiassetFile, material_index: u32) -> Arc<MaterialTextureCpu> {
     if let Some(entry) = file
         .chunks
         .iter()
@@ -91,7 +91,7 @@ fn material_texture_for_index(file: &RerassetFile, material_index: u32) -> Arc<M
 }
 
 fn load_static_parts(
-    file: &RerassetFile,
+    file: &RaiassetFile,
     vert_type: ChunkType,
     idx_type: ChunkType,
 ) -> Result<Vec<CpuModelMeshPart>, String> {
@@ -159,7 +159,7 @@ fn load_static_parts(
     Ok(parts)
 }
 
-fn load_skinned_mesh_stubs(file: &RerassetFile) -> Result<Vec<SkinnedMeshPart>, String> {
+fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, String> {
     let mut vert_entries: Vec<_> = file.chunks_of_type(ChunkType::MeshSkinnedVert);
     vert_entries.sort_by_key(|e| e.chunk_index);
     let mut out = Vec::with_capacity(vert_entries.len());
@@ -220,7 +220,7 @@ fn load_skinned_mesh_stubs(file: &RerassetFile) -> Result<Vec<SkinnedMeshPart>, 
     Ok(out)
 }
 
-fn load_anim_asset(file: &RerassetFile) -> Result<Option<Arc<ModelAsset>>, String> {
+fn load_anim_asset(file: &RaiassetFile) -> Result<Option<Arc<ModelAsset>>, String> {
     let skel_entry = file
         .chunks
         .iter()
@@ -243,9 +243,9 @@ fn load_anim_asset(file: &RerassetFile) -> Result<Option<Arc<ModelAsset>>, Strin
     Ok(Some(Arc::new(asset)))
 }
 
-pub fn load_rerasset_cpu(path: &Path) -> Result<LoadedRerassetCpu, String> {
+pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let file = read_rerasset(&bytes).map_err(|e| e.to_string())?;
+    let file = read_raiasset(&bytes).map_err(|e| e.to_string())?;
     let material_tex_chunks = material_texture_chunk_map(&file);
 
     let mut editor_parts =
@@ -253,7 +253,7 @@ pub fn load_rerasset_cpu(path: &Path) -> Result<LoadedRerassetCpu, String> {
     let mut play_parts = if file
         .header
         .flags
-        .contains(rer_engine_core::assets::AssetFlags::HAS_PLAY_CHARACTER)
+        .contains(rai_engine_core::assets::AssetFlags::HAS_PLAY_CHARACTER)
     {
         Some(load_static_parts(
             &file,
@@ -269,7 +269,7 @@ pub fn load_rerasset_cpu(path: &Path) -> Result<LoadedRerassetCpu, String> {
     }
     let anim_asset = load_anim_asset(&file)?;
 
-    let loaded = LoadedRerassetCpu {
+    let loaded = LoadedRaiassetCpu {
         editor_parts,
         play_parts,
         anim_asset,

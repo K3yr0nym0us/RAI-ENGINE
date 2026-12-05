@@ -32,8 +32,8 @@ pub(super) fn shadows_body(
     if widgets::range_slider(
         ui,
         &mut darkness,
-        rer_engine_3d::SHADOW_DARKNESS_MIN,
-        rer_engine_3d::SHADOW_DARKNESS_MAX,
+        rai_engine_3d::SHADOW_DARKNESS_MIN,
+        rai_engine_3d::SHADOW_DARKNESS_MAX,
         0.001,
         crate::editor::theme::CONTROL_BLUE,
     ) {

@@ -1,13 +1,13 @@
 # AGENTS.md — Native Launcher (`apps/launcher/`)
 
 ## Role
-- Builds `rer_engine_launcher`: the application entry point and project selector (winit + egui + Vulkan/Ash).
-- It is not a child process anymore. It launches `rer_engine_editor`, hides its window and reappears when the editor exits.
+- Builds `rai_engine_launcher`: the application entry point and project selector (winit + egui + Vulkan/Ash).
+- It is not a child process anymore. It launches `rai_engine_editor`, hides its window and reappears when the editor exits.
 - It hosts Velopack: `VelopackApp::build().run()` is the first line of `main()` and updates are checked/downloaded on a background thread.
 
 ## Contract
 - Args: `--locale <BCP-47>` is an optional manual override for the UI.
-- Editor launch: `rer_engine_editor` next to the launcher executable, or `RER_EDITOR_PATH`.
+- Editor launch: `rai_engine_editor` next to the launcher executable, or `RAI_EDITOR_PATH`.
   - New project: `--project-type <2D|3D> --confirm-exit`.
   - Saved project: `--save-path <absolute path> --confirm-exit`.
 - Exit `0` on normal close, `1` on fatal errors or a failed update apply.
@@ -15,7 +15,7 @@
 - Supported selections: new `2D`/`3D`, saved `.save`, apply downloaded update, cancel.
 
 ## Locale
-- The launcher and editor share `rer_engine_core::preferences` (`settings.json` in the user data dir).
+- The launcher and editor share `rai_engine_core::preferences` (`settings.json` in the user data dir).
 - Both read it at startup and write it when the user changes the language.
 - UI strings are catalog-driven: `assets/i18n/ui/<locale>.json`, namespace `ui`, English source as key. Supported: `en`, `es`, `de`, `pt-BR`, `zh-Hans`, `ja`.
 - Do not hardcode bilingual `match locale` arms for new strings; add the English source to every UI catalog.
@@ -30,14 +30,14 @@
 - Visual parity with the original selector: `1280x800` (min `900x600`), logo `200x200`, cards `220px`,
   Inter fonts, and the palette in `theme.rs`.
 - Vulkan/Ash only. No `wgpu`, OpenGL, DX12, WebGL or fallback.
-- Keep the binary light: depend on `rer-engine-core`, `rer-engine-vulkan`, `rer-engine-ui` and `glam`; never on the engine or editor crates.
+- Keep the binary light: depend on `rai-engine-core`, `rai-engine-vulkan`, `rai-engine-ui` and `glam`; never on the engine or editor crates.
 - The footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash`).
 - The launcher repaints continuously at 30 FPS for the 3D cube; input animations temporarily run at 60 FPS.
 
 ## Quality
 - Usa `CARGO_TARGET_DIR=target-ci` para checks/tests; `target-debug` para desarrollo.
 - `cargo fmt --manifest-path Cargo.toml --all`
-- `cargo check --manifest-path Cargo.toml -p rer-launcher`
-- `cargo clippy --manifest-path Cargo.toml -p rer-launcher --all-targets -- -D warnings`
-- `cargo test --manifest-path Cargo.toml -p rer-launcher`
+- `cargo check --manifest-path Cargo.toml -p rai-launcher`
+- `cargo clippy --manifest-path Cargo.toml -p rai-launcher --all-targets -- -D warnings`
+- `cargo test --manifest-path Cargo.toml -p rai-launcher`
 - Packaging: `scripts/build-dist.ps1` / `scripts/build-dist.sh`.

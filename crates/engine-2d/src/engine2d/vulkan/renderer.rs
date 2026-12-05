@@ -13,10 +13,10 @@
 //!    los `begin_rendering` consecutivos que documentó el CSM).
 
 use ash::vk;
-use rer_engine_core::player_ui::grid::NDC_SCREEN_UNIFORM;
-use rer_engine_core::player_ui::ndc_draw::NdcVertex;
-use rer_engine_vulkan::gpu::cmd_image_barrier;
-use rer_engine_vulkan::{
+use rai_engine_core::player_ui::grid::NDC_SCREEN_UNIFORM;
+use rai_engine_core::player_ui::ndc_draw::NdcVertex;
+use rai_engine_vulkan::gpu::cmd_image_barrier;
+use rai_engine_vulkan::{
     FRAMES_IN_FLIGHT, GpuBuffer, GpuImage, MemoryLocation, SharedGpu, VulkanError,
 };
 
@@ -644,7 +644,7 @@ impl Renderer {
 
     pub fn render(
         &mut self,
-        frame: &rer_engine_vulkan::FrameTarget,
+        frame: &rai_engine_vulkan::FrameTarget,
         input: FrameInput<'_>,
     ) -> Result<(), VulkanError> {
         self.render_impl(frame, input, false)
@@ -654,7 +654,7 @@ impl Renderer {
     /// `COLOR_ATTACHMENT_OPTIMAL` para que egui la componga encima.
     pub fn render_into(
         &mut self,
-        frame: &rer_engine_vulkan::FrameTarget,
+        frame: &rai_engine_vulkan::FrameTarget,
         input: FrameInput<'_>,
     ) -> Result<(), VulkanError> {
         self.render_impl(frame, input, true)
@@ -662,7 +662,7 @@ impl Renderer {
 
     fn render_impl(
         &mut self,
-        frame: &rer_engine_vulkan::FrameTarget,
+        frame: &rai_engine_vulkan::FrameTarget,
         input: FrameInput<'_>,
         embedded: bool,
     ) -> Result<(), VulkanError> {

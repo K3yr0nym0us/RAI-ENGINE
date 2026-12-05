@@ -1,12 +1,12 @@
-//! Bake de modelos CPU → `.rerasset` binario.
+//! Bake de modelos CPU → `.raiasset` binario.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rer_engine_core::assets::{
-    BakeInput, BakeMeshPart, BakeSkinnedPart, CompressionType, MaterialDesc, RER_IMPORTER_VERSION,
-    RtexData, SourceExt, TextureFormat, write_rerasset_atomic,
+use rai_engine_core::assets::{
+    BakeInput, BakeMeshPart, BakeSkinnedPart, CompressionType, MaterialDesc, RAI_IMPORTER_VERSION,
+    RtexData, SourceExt, TextureFormat, write_raiasset_atomic,
 };
 
 use crate::engine3d::config_3d::mesh_3d::CpuModelMeshPart;
@@ -86,10 +86,10 @@ fn collect_textures_from_editor_and_play(
 }
 
 fn part_to_bake(part: &CpuModelMeshPart, part_index: u16) -> BakeMeshPart {
-    let vertices: Vec<rer_engine_core::assets::StaticMeshVertex> = part
+    let vertices: Vec<rai_engine_core::assets::StaticMeshVertex> = part
         .vertices
         .iter()
-        .map(|v| rer_engine_core::assets::StaticMeshVertex {
+        .map(|v| rai_engine_core::assets::StaticMeshVertex {
             position: v.position,
             normal: v.normal,
             uv: v.uv,
@@ -112,9 +112,9 @@ fn skinned_part_to_bake(
     vertices: &[SkinnedVertex],
     indices: &[u32],
 ) -> BakeSkinnedPart {
-    let verts: Vec<rer_engine_core::assets::SkinnedMeshVertex> = vertices
+    let verts: Vec<rai_engine_core::assets::SkinnedMeshVertex> = vertices
         .iter()
-        .map(|v| rer_engine_core::assets::SkinnedMeshVertex {
+        .map(|v| rai_engine_core::assets::SkinnedMeshVertex {
             position: v.position,
             normal: v.normal,
             uv: v.uv,
@@ -174,7 +174,7 @@ pub fn build_bake_input(
             .collect::<Vec<_>>()
     });
 
-    let skeleton = anim_asset.map(|asset| rer_engine_core::assets::ImportedSkeleton {
+    let skeleton = anim_asset.map(|asset| rai_engine_core::assets::ImportedSkeleton {
         blob: super::model_asset_blob::serialize_skeleton(asset),
     });
 
@@ -183,7 +183,7 @@ pub fn build_bake_input(
             asset
                 .clips
                 .iter()
-                .map(|clip| rer_engine_core::assets::ImportedAnimationClip {
+                .map(|clip| rai_engine_core::assets::ImportedAnimationClip {
                     name: clip.name.clone(),
                     duration_s: clip.duration_s,
                     fps: clip.fps,
@@ -209,16 +209,16 @@ pub fn build_bake_input(
     }
 }
 
-pub fn bake_to_rerasset(rerasset_path: &Path, input: &BakeInput) -> Result<(), String> {
-    write_rerasset_atomic(rerasset_path, input).map_err(|e| e.to_string())?;
-    let size = std::fs::metadata(rerasset_path)
+pub fn bake_to_raiasset(raiasset_path: &Path, input: &BakeInput) -> Result<(), String> {
+    write_raiasset_atomic(raiasset_path, input).map_err(|e| e.to_string())?;
+    let size = std::fs::metadata(raiasset_path)
         .map(|m| m.len())
         .unwrap_or(0);
     let skinned = input.skinned_parts.as_ref().map(|p| p.len()).unwrap_or(0);
     let play = input.play_parts.as_ref().map(|p| p.len()).unwrap_or(0);
     log::info!(
-        "[RERASSET_BAKE] {} | {} bytes tex={} mat={} parts=e{}/p{}/s{} clips={}",
-        rerasset_path.display(),
+        "[RAIASSET_BAKE] {} | {} bytes tex={} mat={} parts=e{}/p{}/s{} clips={}",
+        raiasset_path.display(),
         size,
         input.textures.len(),
         input.materials.len(),
@@ -231,7 +231,7 @@ pub fn bake_to_rerasset(rerasset_path: &Path, input: &BakeInput) -> Result<(), S
 }
 
 pub fn current_importer_version() -> u16 {
-    RER_IMPORTER_VERSION
+    RAI_IMPORTER_VERSION
 }
 
 // Silence unused import warning for Vertex used in type inference paths

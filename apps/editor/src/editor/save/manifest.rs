@@ -22,7 +22,7 @@ const ENTITY_MARKERS: [&str; 8] = [
     "[ExecutionArea]",
 ];
 
-const RERASSET_IMPORTER_VERSION: u32 = 2;
+const RAIASSET_IMPORTER_VERSION: u32 = 2;
 
 pub struct ManifestInput<'a> {
     pub engine_scene: &'a Value,
@@ -39,7 +39,7 @@ fn is_demo_manifest_entity(entity: &Value) -> bool {
         .and_then(Value::as_str)
         .or_else(|| entity.get("path").and_then(Value::as_str))
         .unwrap_or_default();
-    rer_engine_3d::is_demo_entity_path(path)
+    rai_engine_3d::is_demo_entity_path(path)
 }
 
 /// `true` si un emisor serializado pertenece a la fila demo de partículas.
@@ -56,7 +56,7 @@ fn is_demo_manifest_emitter(emitter: &Value) -> bool {
             .and_then(Value::as_f64)
             .unwrap_or(0.0) as f32
     };
-    rer_engine_3d::particles::is_demo_showcase_wire(material, [at(0), at(1), at(2)], id)
+    rai_engine_3d::particles::is_demo_showcase_wire(material, [at(0), at(1), at(2)], id)
 }
 
 /// Blindaje de guardado: el contenido DEMO nunca se escribe en un `.save`,
@@ -646,12 +646,12 @@ fn copy_first(target: &mut Map<String, Value>, key: &str, previous: Option<&Valu
 fn imported_model_asset_path(model_id: &str, asset: Option<&str>) -> String {
     asset
         .map(str::to_string)
-        .unwrap_or_else(|| format!("imported/models/{model_id}.rerasset"))
+        .unwrap_or_else(|| format!("imported/models/{model_id}.raiasset"))
 }
 
 /// Ruta relativa de un recurso por escena dentro del `.save`.
 fn scene_model_asset_path(scene_id: u64, model_id: &str) -> String {
-    format!("scene-{scene_id}/assets/{model_id}.rerasset")
+    format!("scene-{scene_id}/assets/{model_id}.raiasset")
 }
 
 /// Uso de cada `model_id` por escena: `entities[].model_id` + `player.model_id`.
@@ -727,7 +727,7 @@ fn make_resource_entry(
     entry.insert("name".into(), name.clone());
     entry.insert("type".into(), model_type.clone());
     entry.insert("asset".into(), Value::String(asset));
-    entry.insert("importer_version".into(), json!(RERASSET_IMPORTER_VERSION));
+    entry.insert("importer_version".into(), json!(RAIASSET_IMPORTER_VERSION));
     if let Some(scene_id) = scene_id {
         entry.insert("scene_id".into(), json!(scene_id));
     }
@@ -741,8 +741,8 @@ fn make_resource_entry(
 
 /// Biblioteca 3D `resources.models[]` con rutas por escena:
 /// - Compartido entre escenas / blueprint / proyecto de una escena → global
-///   (`imported/models/{id}.rerasset`, sin `scene_id`).
-/// - Exclusivo de una escena en proyecto multi-escena → `scene-{id}/assets/{id}.rerasset`
+///   (`imported/models/{id}.raiasset`, sin `scene_id`).
+/// - Exclusivo de una escena en proyecto multi-escena → `scene-{id}/assets/{id}.raiasset`
 ///   con `scene_id` (carga lazy y liberación al cambiar de escena).
 fn build_resources_models(
     engine_models: Option<&Value>,
@@ -982,7 +982,7 @@ mod tests {
         ProjectState {
             project_type: Some("3D".into()),
             game_style: Some("third-person".into()),
-            i18n: rer_engine_core::i18n::I18nConfig {
+            i18n: rai_engine_core::i18n::I18nConfig {
                 default_language: "es".parse().unwrap(),
                 fallback_language: "en".parse().unwrap(),
                 catalog_paths: Vec::new(),
@@ -1044,7 +1044,7 @@ mod tests {
                 "path": "C:/models/hero.glb",
                 "category": "character",
                 "model_id": "model_hero",
-                "asset": "imported/models/model_hero.rerasset"
+                "asset": "imported/models/model_hero.raiasset"
             }],
             "fonts": [{ "name": "ui", "path": "C:/fonts/ui.ttf" }],
             "player_ui_text_boxes": [{ "scope": "player", "screen_id": "main", "id": 1 }]
@@ -1200,7 +1200,7 @@ mod tests {
         assert_eq!(models[0]["id"], json!("model_hero"));
         assert_eq!(
             models[0]["asset"],
-            json!("imported/models/model_hero.rerasset")
+            json!("imported/models/model_hero.raiasset")
         );
         assert_eq!(models[0]["importer_version"], json!(2));
     }
@@ -1220,7 +1220,7 @@ mod tests {
         let engine_models = json!([
             {
                 "model_id": "model_tree",
-                "asset": "imported/models/model_tree.rerasset",
+                "asset": "imported/models/model_tree.raiasset",
                 "global": true
             },
         ]);
@@ -1231,7 +1231,7 @@ mod tests {
             .find(|entry| entry["id"] == json!("model_tree"))
             .expect("falta model_tree");
 
-        assert_eq!(tree["asset"], json!("imported/models/model_tree.rerasset"));
+        assert_eq!(tree["asset"], json!("imported/models/model_tree.raiasset"));
         assert!(tree.get("scene_id").is_none());
         assert_eq!(tree["global"], json!(true));
     }
@@ -1260,9 +1260,9 @@ mod tests {
             }),
         ];
         let engine_models = json!([
-            { "model_id": "model_hero", "asset": "imported/models/model_hero.rerasset" },
-            { "model_id": "model_tree", "asset": "imported/models/model_tree.rerasset" },
-            { "model_id": "model_npc", "asset": "imported/models/model_npc.rerasset" },
+            { "model_id": "model_hero", "asset": "imported/models/model_hero.raiasset" },
+            { "model_id": "model_tree", "asset": "imported/models/model_tree.raiasset" },
+            { "model_id": "model_npc", "asset": "imported/models/model_npc.raiasset" },
         ]);
         let mut project_state = state();
         project_state.blueprints = vec![json!({ "model_id": "model_npc" })];
@@ -1278,15 +1278,15 @@ mod tests {
         };
 
         let hero = find("model_hero");
-        assert_eq!(hero["asset"], json!("imported/models/model_hero.rerasset"));
+        assert_eq!(hero["asset"], json!("imported/models/model_hero.raiasset"));
         assert!(hero.get("scene_id").is_none());
 
         let tree = find("model_tree");
-        assert_eq!(tree["asset"], json!("scene-2/assets/model_tree.rerasset"));
+        assert_eq!(tree["asset"], json!("scene-2/assets/model_tree.raiasset"));
         assert_eq!(tree["scene_id"], json!(2));
 
         let npc = find("model_npc");
-        assert_eq!(npc["asset"], json!("imported/models/model_npc.rerasset"));
+        assert_eq!(npc["asset"], json!("imported/models/model_npc.raiasset"));
         assert!(npc.get("scene_id").is_none());
     }
 
@@ -1299,13 +1299,13 @@ mod tests {
             "player": null
         })];
         let engine_models = json!([
-            { "model_id": "model_hero", "asset": "imported/models/model_hero.rerasset" },
+            { "model_id": "model_hero", "asset": "imported/models/model_hero.raiasset" },
         ]);
         let models = build_resources_models(Some(&engine_models), &[], &scenes, &state());
         assert_eq!(models.len(), 1);
         assert_eq!(
             models[0]["asset"],
-            json!("imported/models/model_hero.rerasset")
+            json!("imported/models/model_hero.raiasset")
         );
         assert!(models[0].get("scene_id").is_none());
     }
@@ -1433,7 +1433,7 @@ mod tests {
         let mut emitters = Vec::new();
         for index in 0..5 {
             emitters.push(json!({
-                "id": rer_engine_3d::particles::demo_emitter_id(index),
+                "id": rai_engine_3d::particles::demo_emitter_id(index),
                 "material": "fire",
                 "position": [10.0, 0.35, -1.0 + index as f32 * 2.0],
             }));

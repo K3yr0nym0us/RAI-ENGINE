@@ -4,7 +4,7 @@
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __rer_player_ui_text_core {
+macro_rules! __rai_player_ui_text_core {
     () => {
         pub(crate) fn clear_player_ui_text_interaction(&mut self) {
             self.clear_player_ui_hud_selection();
@@ -38,7 +38,7 @@ macro_rules! __rer_player_ui_text_core {
             let Some(entry) = self.player_ui_boxes_for_id(id) else {
                 return false;
             };
-            let Some(text) = rer_engine_core::player_ui::text_input::editable_text(&entry.text)
+            let Some(text) = rai_engine_core::player_ui::text_input::editable_text(&entry.text)
             else {
                 self.player_ui_text_editing_id = None;
                 self.player_ui_text_caret = 0;
@@ -77,7 +77,7 @@ macro_rules! __rer_player_ui_text_core {
         }
 
         pub(crate) fn pixel_to_ndc(&self, px: f32, py: f32) -> [f32; 2] {
-            rer_engine_core::player_ui::viewport::pixel_to_ndc(
+            rai_engine_core::player_ui::viewport::pixel_to_ndc(
                 self.size.width.max(1) as f32,
                 self.size.height.max(1) as f32,
                 px,
@@ -102,7 +102,7 @@ macro_rules! __rer_player_ui_text_core {
 
         fn player_ui_objects_mut(
             &mut self,
-        ) -> Option<&mut Vec<rer_engine_core::player_ui::config::PlayerUiObject>> {
+        ) -> Option<&mut Vec<rai_engine_core::player_ui::config::PlayerUiObject>> {
             let key = self.player_ui_text_key()?;
             self.player_ui_objects.get_mut(&key)
         }
@@ -167,10 +167,10 @@ macro_rules! __rer_player_ui_text_core {
             &self,
             selected_id: u32,
             ndc: [f32; 2],
-        ) -> Option<rer_engine_core::player_ui::config::PlayerUiResizeHandle> {
+        ) -> Option<rai_engine_core::player_ui::config::PlayerUiResizeHandle> {
             let key = self.player_ui_text_key()?;
             let boxes = self.player_ui_text_boxes.get(&key)?;
-            rer_engine_core::player_ui::text_input::hit_test::hit_test_text_handle(
+            rai_engine_core::player_ui::text_input::hit_test::hit_test_text_handle(
                 boxes,
                 selected_id,
                 ndc,
@@ -181,10 +181,10 @@ macro_rules! __rer_player_ui_text_core {
             &self,
             selected_id: u32,
             ndc: [f32; 2],
-        ) -> Option<rer_engine_core::player_ui::config::PlayerUiResizeHandle> {
+        ) -> Option<rai_engine_core::player_ui::config::PlayerUiResizeHandle> {
             let key = self.player_ui_text_key()?;
             let list = self.player_ui_images.get(&key)?;
-            rer_engine_core::player_ui::text_input::hit_test::hit_test_image_handle(
+            rai_engine_core::player_ui::text_input::hit_test::hit_test_image_handle(
                 list,
                 selected_id,
                 ndc,
@@ -195,10 +195,10 @@ macro_rules! __rer_player_ui_text_core {
             &self,
             selected_id: u32,
             ndc: [f32; 2],
-        ) -> Option<rer_engine_core::player_ui::config::PlayerUiResizeHandle> {
+        ) -> Option<rai_engine_core::player_ui::config::PlayerUiResizeHandle> {
             let key = self.player_ui_text_key()?;
             let list = self.player_ui_buttons.get(&key)?;
-            rer_engine_core::player_ui::text_input::hit_test::hit_test_button_handle(
+            rai_engine_core::player_ui::text_input::hit_test::hit_test_button_handle(
                 list,
                 selected_id,
                 ndc,
@@ -208,7 +208,7 @@ macro_rules! __rer_player_ui_text_core {
         fn hit_test_top_hud(
             &self,
             ndc: [f32; 2],
-        ) -> Option<rer_engine_core::player_ui::text_input::types::PlayerUiHitTarget> {
+        ) -> Option<rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget> {
             let key = self.player_ui_text_key()?;
             let texts = self
                 .player_ui_text_boxes
@@ -230,7 +230,7 @@ macro_rules! __rer_player_ui_text_core {
                 .get(&key)
                 .map(|v| v.as_slice())
                 .unwrap_or(&[]);
-            rer_engine_core::player_ui::text_input::hit_test::hit_test_top_hud(
+            rai_engine_core::player_ui::text_input::hit_test::hit_test_top_hud(
                 texts, buttons, images, objects, ndc,
             )
         }

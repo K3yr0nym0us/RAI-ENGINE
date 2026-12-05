@@ -119,7 +119,7 @@ impl State {
                 }
                 None => {
                     let warm_play = normalize.is_some();
-                    self.ensure_model_anim_assets_from_rerasset(&cache_key, warm_play);
+                    self.ensure_model_anim_assets_from_raiasset(&cache_key, warm_play);
                     let resolved = self
                         .model_assets
                         .get(&asset_key)

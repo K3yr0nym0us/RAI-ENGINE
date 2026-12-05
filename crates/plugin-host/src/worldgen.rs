@@ -3,7 +3,7 @@
 use std::ffi::c_void;
 use std::path::Path;
 
-use rer_plugin_api::worldgen::WorldgenApiV1;
+use rai_plugin_api::worldgen::WorldgenApiV1;
 
 use crate::loader::LoadedPlugin;
 
@@ -17,7 +17,7 @@ pub struct LoadedWorldgen {
 }
 
 impl LoadedWorldgen {
-    /// Loads a worldgen plugin through `rer_plugin_entry_v1`.
+    /// Loads a worldgen plugin through `rai_plugin_entry_v1`.
     ///
     /// # Errors
     ///

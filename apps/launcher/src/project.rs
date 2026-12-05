@@ -17,7 +17,7 @@ impl ProjectType {
     }
 }
 
-/// Startup request for `rer_engine_editor`.
+/// Startup request for `rai_engine_editor`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchRequest {
     pub project_type: ProjectType,

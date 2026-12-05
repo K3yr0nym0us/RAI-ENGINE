@@ -253,7 +253,7 @@ pub(crate) fn compile(doc: &GraphDocument, scene_ids: &[u64]) -> Result<String, 
             .map(|id| event_body(doc, id, scene_ids))
             .unwrap_or_else(|| "    // (empty)\n".to_string());
         format!(
-            "// RER — entity logic (compiled from nodes)\n\
+            "// RAI — entity logic (compiled from nodes)\n\
              // entity_id: {}\n\
              \n\
              fn on_start(entity) {{\n\
@@ -273,7 +273,7 @@ pub(crate) fn compile(doc: &GraphDocument, scene_ids: &[u64]) -> Result<String, 
             .map(|id| event_body(doc, id, scene_ids))
             .unwrap_or_else(|| "    // (empty)\n".to_string());
         format!(
-            "// RER — scene logic (compiled from nodes)\n\
+            "// RAI — scene logic (compiled from nodes)\n\
              // scene_id: {}\n\
              \n\
              fn on_scene_start() {{\n\
@@ -516,7 +516,7 @@ mod tests {
         let source = compile(&doc, &[]).expect("grafo vacío válido");
         assert_eq!(
             source,
-            "// RER — scene logic (compiled from nodes)\n\
+            "// RAI — scene logic (compiled from nodes)\n\
              // scene_id: 1\n\
              \n\
              fn on_scene_start() {\n\

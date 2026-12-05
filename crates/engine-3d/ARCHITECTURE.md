@@ -11,9 +11,9 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 
 ## Relacion con el motor 2D
 
-- `rer_engine_3d` y `rer_engine_2d` son **binarios distintos** con runtimes distintos
+- `rai_engine_3d` y `rai_engine_2d` son **binarios distintos** con runtimes distintos
   (`crates/engine-3d` y `crates/engine-2d`, crates independientes).
-- El launcher nativo (`rer_engine_launcher`) lanza el editor y le entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate de utilidades es `rer-engine-core`.
+- El launcher nativo (`rai_engine_launcher`) lanza el editor y le entrega la ruta del `.save`; no hay canal de comandos del motor en TypeScript. El crate de utilidades es `rai-engine-core`.
 - Contrato por motor: `crates/engine-3d/src/engine3d/ipc/` y `crates/engine-2d/src/engine2d/ipc.rs`; validación en Rust. Ver `docs/yaml/engine/IPC_Protocol.yaml`.
 - **No se copia runtime entre motores**: cada motor conserva su pila (`config_3d/` vs
   `config_2d/`). Nuevas funciones 3D se implementan solo aqui.
@@ -22,7 +22,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 
 ## Decisiones de arquitectura
 
-- `rer-engine-core` es la base compartida por motores y editor; el renderer 3D vive en `crates/engine-3d`.
+- `rai-engine-core` es la base compartida por motores y editor; el renderer 3D vive en `crates/engine-3d`.
 - `crates/engine-2d`, `crates/engine-3d` y `apps/editor` son crates separados. El 2D no compila ni enlaza el 3D, y el editor los hospeda in-process.
 - Una sola ventana y un solo proceso: editor egui y motor in-process comparten
   `SharedGpu`, swapchain y command buffer; el viewport sale del `CentralPanel` y se
@@ -61,7 +61,7 @@ Runtime 3D: camara orbital en editor, play con jugador `[Player]`, Rapier3D, mal
 ## Politica GPU
 
 - **2D y 3D**: Vulkan crudo con `ash`. El núcleo compartido (instancia, device, swapchain,
-  `FrameTarget`, `GpuBuffer`/`GpuImage`) vive en `rer-engine-vulkan`.
+  `FrameTarget`, `GpuBuffer`/`GpuImage`) vive en `rai-engine-vulkan`.
 - El crate 3D conserva su renderer en `src/engine3d/vulkan/` (G-buffer, MSAA, TAA, SSR, sondas y
   sombras) y `accel.rs` (BLAS/TLAS).
 - Shaders: GLSL en `shaders/` (`raster/`, `rt/`, `bvh/`, `2d/`) compilados a SPIR-V
@@ -85,7 +85,7 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
   `cascade_*` del final de `SceneUniforms`; `light_view_proj` sigue siendo la cascada 0 y las
   matrices de cada capa llegan al pase de sombras por push constants. `record()` reasigna el
   array cuando cambia el lado (`Targets::recreate_shadow` devuelve el mapa viejo). El command
-  buffer ya está grabando y el editor pone `RER_VK_SYNC_FRAMES=0`, así que hay que
+  buffer ya está grabando y el editor pone `RAI_VK_SYNC_FRAMES=0`, así que hay que
   `device_wait_idle`, reescribir los descriptor sets y soltar el `GpuImage` después; el volumen
   3D del mismo tier se reasigna antes del sim de partículas. Recortado a
   `max_image_dimension2_d`, y si la asignación falla baja a la mitad en vez de abortar cada
@@ -145,7 +145,7 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
 
 ## Ventana standalone
 
-- Los binarios `rer_engine_2d` / `rer_engine_3d` abren su propia ventana winit de debug.
+- Los binarios `rai_engine_2d` / `rai_engine_3d` abren su propia ventana winit de debug.
 - Ya no existe `--overlay`, tracker Win32 ni `set_bounds`; el editor es la única ruta integrada.
 
 ## Archivos fuente de verdad
@@ -156,7 +156,7 @@ el adaptador, y el recorte se registra en el log (nada de números que no afecta
 - `src/engine3d/engine/init.rs`: `SharedGpu::new` (Ash), texture array y `FrameRenderer::new`.
 - `src/engine3d/vulkan/`: `FrameRenderer` (sombras, forward, TAA, SSR, denoise, reflejos RT/BVH,
   gizmo y HUD) y `accel.rs` (BLAS/TLAS). El contexto y la swapchain viven en
-  `rer-engine-vulkan`.
+  `rai-engine-vulkan`.
 - `src/engine3d/bvh.rs`: BVH binario en CPU y layouts GPU del fallback por software.
 - `src/engine3d/engine/commands/`: IPC y mutaciones de estado, por dominio.
 - `src/engine3d/engine/render/`: mundo 3D, batches estáticos y skinned, escena RT cacheada
@@ -198,7 +198,7 @@ submodulo, no el arbol completo:
 | `src/engine3d/engine/render/` | `mod` (frame), `batches`, `rt`, `skinned`, `frustum` |
 | `src/engine3d/ipc/` | `types` (payloads), `events` (EngineEvent y transporte) |
 | `core/vulkan/gpu/` (crate `core`) | `context`, `swapchain`, `memory`, `frame` |
-| `core/src/player_ui/text_input/` (crate `core`) | `mod` (macro `impl_player_ui_text_input!`), `methods/{state,edit,drag,emit}` (sub-macros `__rer_player_ui_text_*!`) |
+| `core/src/player_ui/text_input/` (crate `core`) | `mod` (macro `impl_player_ui_text_input!`), `methods/{state,edit,drag,emit}` (sub-macros `__rai_player_ui_text_*!`) |
 | `src/engine2d/` | `host`, `engine/` (estado, IPC, fisica), `config_2d/` (escena y player UI), `vulkan/` (renderer Ash), `ipc.rs`, `texture.rs` |
 
 Cada `mod.rs` reexporta las rutas publicas anteriores (`load_proyect::SavedScene`,
@@ -357,9 +357,9 @@ Lista unificada al editor: evento `player_ui_text_boxes_list` (texto, botones, i
 
 ## Worldgen (plugin)
 
-La biblioteca se carga a través de `rer-plugin-host` y su contrato vive en
-`rer-plugin-api`. `wg_world_create`, scan (`wg_chunk_status`) y meshing (`wg_mesh_chunk` /
-`wg_chunk_textures`) corren en el hilo `rer-worldgen`. `State::update` drena CPU,
+La biblioteca se carga a través de `rai-plugin-host` y su contrato vive en
+`rai-plugin-api`. `wg_world_create`, scan (`wg_chunk_status`) y meshing (`wg_mesh_chunk` /
+`wg_chunk_textures`) corren en el hilo `rai-worldgen`. `State::update` drena CPU,
 sube como máximo `CHUNKS_PER_FRAME` mallas a GPU y coloca `PLACEMENTS_PER_FRAME`
 instancias de scatter. La DLL no se usa en paralelo: un generate nuevo cancela el
 job anterior y el engine espera `Cancelled`/`Finished` antes de `world_free` /

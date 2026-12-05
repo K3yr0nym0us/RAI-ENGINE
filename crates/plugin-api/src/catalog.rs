@@ -16,7 +16,7 @@ pub struct PluginCatalogEntry {
 pub const CATALOG: [PluginCatalogEntry; 2] = [
     PluginCatalogEntry {
         id: "local-ai-assistant",
-        name: "RER-AI (OpenCode)",
+        name: "RAI-AGENT (OpenCode)",
         description: "Assistant powered by OpenCode. Reads only the docs/ai editor guides and acts on the UI with dedicated tools. Free models by default; OpenCode Go token enables paid models.",
         version: "2.0.0",
         size_label: "~125 MB (OpenCode runtime)",
@@ -26,6 +26,6 @@ pub const CATALOG: [PluginCatalogEntry; 2] = [
         name: "World Generator",
         description: "Generación procedural de mundos 3D: Marching Cubes con superficies suaves, montañas, lagos, ríos, cuevas y biomas configurables con semilla determinista.",
         version: "2.0.0",
-        size_label: "~0.2 MB (rer_worldgen_plugin.zip)",
+        size_label: "~0.2 MB (rai_worldgen_plugin.zip)",
     },
 ];

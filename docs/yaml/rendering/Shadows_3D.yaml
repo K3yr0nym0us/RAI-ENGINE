@@ -176,7 +176,7 @@ live_tier_recreate:
   cause: |
     `record()` corre DESPUÉS de `begin_frame` (el command buffer ya está en recording).
     `GpuImage` Drop destruye el `VkImageView` al instante. El editor pone
-    `RER_VK_SYNC_FRAMES=0` durante la carga, así `begin_frame` solo espera el fence de
+    `RAI_VK_SYNC_FRAMES=0` durante la carga, así `begin_frame` solo espera el fence de
     ESTE slot: el otro frame en vuelo y el set de escena siguen referenciando la vista
     vieja. El comentario que decía que `begin_frame` deja la GPU ociosa era falso en el
     editor. El mismo tier reasigna el volumen 3D (`VolumetricState::ensure`); si eso
@@ -286,7 +286,7 @@ csm_attempt:
       Llevar la matriz de cada cascada a `shadow.vert` por PUSH CONSTANTS en lugar de parchear el UBO
       (elimina de golpe toda la clase de fallos "la escritura no llega al draw"). HECHO.
     - >
-      La sonda `RER_SHADOW_DEBUG` del commit 04711ee, que copia el bloque central de cada capa y
+      La sonda `RAI_SHADOW_DEBUG` del commit 04711ee, que copia el bloque central de cada capa y
       registra cuántos texelos tienen geometría: habría dicho si las capas 1+ se pintaban o no.
       Sigue disponible como primer paso de diagnóstico si reaparece el síntoma.
   caveat: |

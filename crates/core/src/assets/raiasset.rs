@@ -1,4 +1,4 @@
-//! Contenedor binario `.rerasset` — Header + tabla de chunks + blobs.
+//! Contenedor binario `.raiasset` — Header + tabla de chunks + blobs.
 
 use std::io::{Read, Write};
 
@@ -6,9 +6,9 @@ use super::mesh::{SkinnedMeshVertex, StaticMeshVertex};
 use super::rtex::{RtexData, read_rtex, write_rtex};
 use bytemuck::{Pod, cast_slice};
 
-pub const RERA_MAGIC: &[u8; 4] = b"RERA";
-pub const RER_ASSET_VERSION: u16 = 1;
-pub const RER_IMPORTER_VERSION: u16 = 2;
+pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
+pub const RAI_ASSET_VERSION: u16 = 1;
+pub const RAI_IMPORTER_VERSION: u16 = 2;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 24;
@@ -26,7 +26,7 @@ pub enum AssetState {
 pub enum SourceExt {
     Glb = 0,
     Gltf = 1,
-    /// Legado — `.rerasset` antiguos importados desde `.fbx`.
+    /// Legado — `.raiasset` antiguos importados desde `.fbx`.
     Fbx = 2,
 }
 
@@ -134,7 +134,7 @@ pub struct BakeInput {
 }
 
 #[derive(Clone, Debug)]
-pub struct RerassetFile {
+pub struct RaiassetFile {
     pub header: AssetHeader,
     pub chunks: Vec<ChunkEntry>,
     pub raw_bytes: Vec<u8>,
@@ -203,7 +203,7 @@ fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Resu
     write_string(w, &mat.name)
 }
 
-pub fn write_rerasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {
+pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {
     let mut flags = AssetFlags::empty();
     if input.play_parts.is_some() {
         flags |= AssetFlags::HAS_PLAY_CHARACTER;
@@ -318,8 +318,8 @@ pub fn write_rerasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "demasiados chunks"))?;
 
     let header = AssetHeader {
-        asset_version: RER_ASSET_VERSION,
-        importer_version: RER_IMPORTER_VERSION,
+        asset_version: RAI_ASSET_VERSION,
+        importer_version: RAI_IMPORTER_VERSION,
         flags,
         category: input.category,
         source_ext: input.source_ext,
@@ -348,7 +348,7 @@ pub fn write_rerasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
         offset += body.len() as u64;
     }
 
-    w.write_all(RERA_MAGIC)?;
+    w.write_all(RAIA_MAGIC)?;
     w.write_all(&header.asset_version.to_le_bytes())?;
     w.write_all(&header.importer_version.to_le_bytes())?;
     w.write_all(&header.flags.bits().to_le_bytes())?;
@@ -375,17 +375,17 @@ pub fn write_rerasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
     Ok(())
 }
 
-pub fn read_rerasset(bytes: &[u8]) -> std::io::Result<RerassetFile> {
+pub fn read_raiasset(bytes: &[u8]) -> std::io::Result<RaiassetFile> {
     if bytes.len() < ASSET_HEADER_SIZE {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "archivo demasiado corto",
         ));
     }
-    if &bytes[0..4] != RERA_MAGIC {
+    if &bytes[0..4] != RAIA_MAGIC {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "magic RERA inválido",
+            "magic RAIA inválido",
         ));
     }
     let asset_version = u16::from_le_bytes([bytes[4], bytes[5]]);
@@ -470,14 +470,14 @@ pub fn read_rerasset(bytes: &[u8]) -> std::io::Result<RerassetFile> {
         });
     }
 
-    Ok(RerassetFile {
+    Ok(RaiassetFile {
         header,
         chunks,
         raw_bytes: bytes.to_vec(),
     })
 }
 
-impl RerassetFile {
+impl RaiassetFile {
     pub fn chunk_data(&self, entry: &ChunkEntry) -> std::io::Result<&[u8]> {
         let start = entry.offset as usize;
         let end = start + entry.size as usize;
@@ -529,14 +529,14 @@ impl RerassetFile {
 }
 
 /// Escritura atómica: `.tmp` → rename.
-pub fn write_rerasset_atomic(path: &std::path::Path, input: &BakeInput) -> std::io::Result<()> {
-    let tmp = path.with_extension("rerasset.tmp");
+pub fn write_raiasset_atomic(path: &std::path::Path, input: &BakeInput) -> std::io::Result<()> {
+    let tmp = path.with_extension("raiasset.tmp");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     {
         let mut f = std::fs::File::create(&tmp)?;
-        write_rerasset(&mut f, input)?;
+        write_raiasset(&mut f, input)?;
         f.sync_all()?;
     }
     if path.exists() {
@@ -552,7 +552,7 @@ mod tests {
     use crate::assets::{CompressionType, TextureFormat};
 
     #[test]
-    fn rerasset_minimal_roundtrip() {
+    fn raiasset_minimal_roundtrip() {
         let tex = RtexData {
             width: 2,
             height: 2,
@@ -590,9 +590,9 @@ mod tests {
             clips: vec![],
         };
         let mut buf = Vec::new();
-        write_rerasset(&mut buf, &input).unwrap();
-        let file = read_rerasset(&buf).unwrap();
-        assert_eq!(file.header.importer_version, RER_IMPORTER_VERSION);
+        write_raiasset(&mut buf, &input).unwrap();
+        let file = read_raiasset(&buf).unwrap();
+        assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         assert!(!file.chunks_of_type(ChunkType::MeshEditorVert).is_empty());
     }
 }

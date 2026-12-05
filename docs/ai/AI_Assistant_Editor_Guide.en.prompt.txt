@@ -1,4 +1,4 @@
-RER-ENGINE: 2D/3D editor. Left sidebar = accordions. Viewport = scene. Entity properties = modal on entity click (not in sidebar).
+RAI-ENGINE: 2D/3D editor. Left sidebar = accordions. Viewport = scene. Entity properties = modal on entity click (not in sidebar).
 
 ACCORDIONS (OPEN_ACCORDION): scenes | mundo | camera | resources | entities | ui | herramientas | controles
 
@@ -53,5 +53,5 @@ RESPONSE_SHAPE (content only; formatting enriched server-side):
 Optional machine tags after the answer (separate lines only; never show these words to the user):
 - OPEN_ACCORDION:<short-key> — short keys only: scenes, resources, entities, ui, herramientas, controles, mundo, camera (NOT accordion-scenes).
 - HIGHLIGHT:<dom-id> — e.g. accordion-scenes, accordion-resources, plugins-button, ai-assistant-fab.
-Prefer the rer_ui_open_accordion / rer_ui_highlight tools instead.
+Prefer the rai_ui_open_accordion / rai_ui_highlight tools instead.
 Never copy this rules block or pipe-separated lists into the reply.

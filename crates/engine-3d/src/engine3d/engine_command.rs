@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-pub use rer_engine_core::ipc::EngineCommandCommon;
+pub use rai_engine_core::ipc::EngineCommandCommon;
 
 use crate::engine3d::ipc::{BlueprintPlacementMeta, PlayCameraFollowMode};
 
@@ -21,7 +21,7 @@ pub enum EngineCommand {
     Only3d(EngineCommand3dOnly),
 }
 
-/// Comandos solo en `rer_engine_3d` (rechazados en main si projectType es 2D).
+/// Comandos solo en `rai_engine_3d` (rechazados en main si projectType es 2D).
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum EngineCommand3dOnly {
@@ -96,7 +96,7 @@ pub enum EngineCommand3dOnly {
         position: [f32; 3],
         scale: [f32; 3],
     },
-    /// Plugin worldgen: ruta de `rer_worldgen_plugin.dll` instalado por el editor.
+    /// Plugin worldgen: ruta de `rai_worldgen_plugin.dll` instalado por el editor.
     WorldGenSetLibraryPath {
         path: String,
     },
@@ -155,7 +155,7 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         position: Option<[f32; 3]>,
         #[serde(default)]
-        position_axis: Option<rer_engine_core::ipc::AxisValue>,
+        position_axis: Option<rai_engine_core::ipc::AxisValue>,
         #[serde(default)]
         yaw: Option<f32>,
         #[serde(default)]

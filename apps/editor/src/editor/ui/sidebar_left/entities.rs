@@ -21,7 +21,7 @@ fn category_for_entity_kind(kind: EntityKind) -> &'static str {
 /// renderer (`CreateEntityFromModelModalBody`).
 fn asset_matches_entity_kind(asset: &crate::editor::assets::AssetEntry, kind: EntityKind) -> bool {
     let expected = category_for_entity_kind(kind);
-    match rer_engine_3d::ipc::normalize_model_library_category(asset.category.as_deref()) {
+    match rai_engine_3d::ipc::normalize_model_library_category(asset.category.as_deref()) {
         Some(category) => category == expected,
         None => expected == "object",
     }

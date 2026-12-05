@@ -9,7 +9,7 @@ fn main() {
     // hooks and terminate/restart the process.
     velopack::VelopackApp::build().run();
     configure_linux_display_env();
-    std::process::exit(rer_launcher::run());
+    std::process::exit(rai_launcher::run());
 }
 
 /// Force X11/XWayland before winit or rfd initialize libwayland/GTK.

@@ -98,7 +98,7 @@ player_model_normalize:
     (altura global, pies en Y=0, centro X/Z global). Normalizar cada primitiva por
     separado rompe personajes con varias mallas/skins (Body, Torso, Hair, Gun…):
     cada parte se escala y recentra distinto y el skinning las deforma.
-    Los `.rerasset` ya horneados conservan la variante antigua; reimportar el
+    Los `.raiasset` ya horneados conservan la variante antigua; reimportar el
     modelo regenera `::play_character`.
   files:
     - crates/engine-3d/src/engine3d/config_3d/play_character.rs

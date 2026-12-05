@@ -1,4 +1,4 @@
-//! Stable C ABI for RER-ENGINE plugins.
+//! Stable C ABI for RAI-ENGINE plugins.
 //!
 //! A plugin is a dynamic library that exports [`PLUGIN_ENTRY_SYMBOL`] and fills
 //! a [`PluginDescriptorV1`]. The host checks the API version and capabilities
@@ -23,7 +23,7 @@ pub use worldgen::{
 pub const PLUGIN_API_VERSION: u32 = 1;
 
 /// Symbol the host resolves before reading [`PluginDescriptorV1`].
-pub const PLUGIN_ENTRY_SYMBOL: &[u8] = b"rer_plugin_entry_v1\0";
+pub const PLUGIN_ENTRY_SYMBOL: &[u8] = b"rai_plugin_entry_v1\0";
 
 /// Capability bit: the plugin exposes [`WorldgenApiV1`].
 pub const PLUGIN_CAPABILITY_WORLDGEN: u64 = 1 << 0;
@@ -79,7 +79,7 @@ impl PluginStr {
     }
 }
 
-/// Descriptor written by `rer_plugin_entry_v1`.
+/// Descriptor written by `rai_plugin_entry_v1`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct PluginDescriptorV1 {
@@ -121,7 +121,7 @@ impl PluginDescriptorV1 {
     }
 }
 
-/// Signature of `rer_plugin_entry_v1`.
+/// Signature of `rai_plugin_entry_v1`.
 ///
 /// # Safety
 ///

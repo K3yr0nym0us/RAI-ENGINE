@@ -72,12 +72,12 @@ ssr_logic_audit_2026_11_24:
     - Miss SSR con probes activos: debe conservar especular/entorno, no negro.
     - Transparentes: no deben contaminar depth/G-buffer ni recibir reflejo del opaco sin atenuar.
     - RT ON: misma salida que antes; ssr_debug no debe ejecutarse y rt_debug debe seguir mostrando trace.
-    - Cambio caliente Off↔SSR↔RT, resize, MSAA y SSAA; comprobar barreras con RER_VK_VALIDATION=1.
+    - Cambio caliente Off↔SSR↔RT, resize, MSAA y SSAA; comprobar barreras con RAI_VK_VALIDATION=1.
 
 ash_validation_audit:
   method: |
     Capa de validación de Vulkan activada por defecto en builds de debug
-    (`RER_VK_VALIDATION=0` la apaga) con messenger `VK_EXT_debug_utils` que reenvía cada error al
+    (`RAI_VK_VALIDATION=0` la apaga) con messenger `VK_EXT_debug_utils` que reenvía cada error al
     log del motor como `[vulkan-validación] ...`. Los fallos se confirmaron con el log del editor,
     no por deducción.
   fixed:

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 /// Bytes del `.save` (ZIP) incluidos en compile-time. Sin archivo externo en runtime.
 const DEMO_SAVE_BYTES: &[u8] = include_bytes!("assets/DEMO_2d.save");
 
-const CACHE_DIR_NAME: &str = "rer-engine-bundled-demo-2d";
+const CACHE_DIR_NAME: &str = "rai-engine-bundled-demo-2d";
 const STAMP_FILE: &str = ".demo_stamp";
 
 /// Assets that must exist before the cache is considered usable. A manifest
@@ -107,7 +107,7 @@ pub fn ensure_bundled_demo_2d_extract_dir() -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
-    use rer_engine_core::i18n::TextValue;
+    use rai_engine_core::i18n::TextValue;
     use serde_json::Value;
 
     use super::DEMO_SAVE_BYTES;

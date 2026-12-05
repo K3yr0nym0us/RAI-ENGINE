@@ -19,4 +19,4 @@ pub mod text_input;
 pub mod text_render;
 
 pub use config::{PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiTextBox};
-pub use rer_engine_core::player_ui::text_input::PlayerUiTextDrag;
+pub use rai_engine_core::player_ui::text_input::PlayerUiTextDrag;

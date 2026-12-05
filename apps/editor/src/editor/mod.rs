@@ -1,4 +1,4 @@
-//! Editor egui de RER-ENGINE.
+//! Editor egui de RAI-ENGINE.
 //!
 //! Comparte crate y `SharedGpu` con los motores (Ash/Vulkan). El launcher nativo
 //! es el proceso principal; el editor se ejecuta como proceso hijo.

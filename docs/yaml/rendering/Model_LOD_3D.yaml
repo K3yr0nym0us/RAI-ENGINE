@@ -8,7 +8,7 @@
 # Relacionado con:
 #   - docs/yaml/rendering/MSAA_3D.yaml (mismo patrón de configuración de mundo)
 #   - docs/yaml/rendering/Reflections_3D.yaml (RT usa colección de geometría aparte)
-#   - docs/yaml/assets/Rerasset_Format.yaml (formato de modelos importados)
+#   - docs/yaml/assets/Raiasset_Format.yaml (formato de modelos importados)
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
 version: 1

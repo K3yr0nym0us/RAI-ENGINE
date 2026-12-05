@@ -1,4 +1,4 @@
-//! Loads the World Generator plugin through `rer-plugin-host`.
+//! Loads the World Generator plugin through `rai-plugin-host`.
 //!
 //! The engine only consumes the stable `WorldgenApiV1` table. The host handles
 //! the generic plugin descriptor and ABI checks.
@@ -7,12 +7,12 @@ use std::ffi::c_void;
 use std::ops::Deref;
 use std::path::Path;
 
-use rer_plugin_api::worldgen::WorldgenApiV1;
+use rai_plugin_api::worldgen::WorldgenApiV1;
 
 /// Loaded worldgen function table. The backing library stays alive through
-/// [`rer_plugin_host::worldgen::LoadedWorldgen`].
+/// [`rai_plugin_host::worldgen::LoadedWorldgen`].
 pub struct WorldgenLibrary {
-    inner: rer_plugin_host::worldgen::LoadedWorldgen,
+    inner: rai_plugin_host::worldgen::LoadedWorldgen,
 }
 
 impl WorldgenLibrary {
@@ -23,7 +23,7 @@ impl WorldgenLibrary {
     /// Returns a readable message if the plugin is missing, uses an incompatible
     /// ABI or does not expose the worldgen capability.
     pub fn load(path: &Path) -> Result<Self, String> {
-        let inner = rer_plugin_host::worldgen::LoadedWorldgen::load(path)?;
+        let inner = rai_plugin_host::worldgen::LoadedWorldgen::load(path)?;
         Ok(Self { inner })
     }
 

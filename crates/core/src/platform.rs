@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-/// Directorio de datos de usuario de RER-ENGINE (plugins, preferencias).
+/// Directorio de datos de usuario de RAI-ENGINE (plugins, preferencias).
 ///
-/// Windows: `%APPDATA%/RER-ENGINE` (o `rer-engine` si es el que existe).
-/// Linux: `$XDG_CONFIG_HOME/RER-ENGINE` o `~/.config/RER-ENGINE`.
+/// Windows: `%APPDATA%/RAI-ENGINE` (o `rai-engine` si es el que existe).
+/// Linux: `$XDG_CONFIG_HOME/RAI-ENGINE` o `~/.config/RAI-ENGINE`.
 pub fn user_data_dir() -> PathBuf {
     #[cfg(windows)]
     {
@@ -13,13 +13,13 @@ pub fn user_data_dir() -> PathBuf {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from("."));
-        for name in ["RER-ENGINE", "rer-engine"] {
+        for name in ["RAI-ENGINE", "rai-engine"] {
             let dir = appdata.join(name);
             if dir.exists() {
                 return dir;
             }
         }
-        appdata.join("RER-ENGINE")
+        appdata.join("RAI-ENGINE")
     }
     #[cfg(not(windows))]
     {
@@ -28,7 +28,7 @@ pub fn user_data_dir() -> PathBuf {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
             .unwrap_or_else(|| PathBuf::from(".config"));
-        config_home.join("RER-ENGINE")
+        config_home.join("RAI-ENGINE")
     }
 }
 
@@ -36,7 +36,7 @@ pub fn user_data_dir() -> PathBuf {
 ///
 /// Incrustarlo evita depender de rutas relativas distintas en desarrollo y en
 /// el paquete de Electron.
-pub const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/RER-ENGINE-LOGO.png");
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/RAI-ENGINE-LOGO.png");
 
 /// Icono listo para `WindowAttributes::with_window_icon`.
 pub fn app_window_icon() -> Option<winit::window::Icon> {

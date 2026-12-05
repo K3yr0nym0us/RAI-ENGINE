@@ -59,14 +59,14 @@ pub fn write_save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rer_engine_core::i18n::I18nConfig;
+    use rai_engine_core::i18n::I18nConfig;
     use serde_json::json;
     use std::fs;
     use std::io::Read;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "rer-save-test-{tag}-{}-{}",
+            "rai-save-test-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

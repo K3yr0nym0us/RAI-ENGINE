@@ -34,7 +34,7 @@ pub fn log_load_manifest_summary(project: &ProjectSaveData, extract_dir: &Path) 
                 );
             } else {
                 log::error!(
-                    "[load-pack]   «{}» {} .rerasset FALTANTE: {}",
+                    "[load-pack]   «{}» {} .raiasset FALTANTE: {}",
                     res.name,
                     res.id,
                     disk.display()
@@ -86,7 +86,7 @@ mod tests {
             .expect("system time")
             .as_nanos();
         let dir =
-            std::env::temp_dir().join(format!("rer-load-3d-{tag}-{}-{nonce}", std::process::id()));
+            std::env::temp_dir().join(format!("rai-load-3d-{tag}-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create manifest test directory");
         std::fs::write(dir.join("manifest.json"), manifest.to_string())
             .expect("write manifest test file");

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use rer_engine_core::backend_policy::GpuInitError;
+use rai_engine_core::backend_policy::GpuInitError;
 use winit::dpi::PhysicalSize;
 use winit::window::Window;
 
@@ -213,7 +213,7 @@ impl State {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             is_applying_undo: false,
-            process_metrics_sampler: rer_engine_core::process_metrics::ProcessMetricsSampler::new(),
+            process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler::new(),
             metrics_last_emit: Instant::now(),
             metrics_frame_count: 0,
             last_draw_calls: 0,

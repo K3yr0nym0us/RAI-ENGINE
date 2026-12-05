@@ -1,7 +1,7 @@
 # Third-Party Notices / Avisos de terceros
 
 Este archivo concentra los créditos, licencias y referencias de componentes de
-terceros cuyo código ha sido portado o adaptado dentro de RER-ENGINE. Los avisos
+terceros cuyo código ha sido portado o adaptado dentro de RAI-ENGINE. Los avisos
 se mantienen aquí para cumplir con las obligaciones de atribución de sus
 licencias; los módulos correspondientes apuntan a este documento en lugar de
 repetirlos en cada archivo fuente.
@@ -10,7 +10,7 @@ repetirlos en cada archivo fuente.
 
 ## Ruido procedimental — tablas de gradientes
 
-- **Uso en RER-ENGINE:** puerto a Rust del algoritmo de ruido y de las tablas de
+- **Uso en RAI-ENGINE:** puerto a Rust del algoritmo de ruido y de las tablas de
   gradientes (`plugins/worldgen/src/noise/`). Los literales de las tablas
   se generaron a partir de la implementación de referencia para que los valores
   coincidan bit a bit.
@@ -44,7 +44,7 @@ repetirlos en cada archivo fuente.
 
 ## Núcleo físico de fluidos
 
-- **Uso en RER-ENGINE:** puerto a Rust del núcleo físico del sistema de fluidos,
+- **Uso en RAI-ENGINE:** puerto a Rust del núcleo físico del sistema de fluidos,
   analizado shader a shader
   (`crates/engine-3d/src/engine3d/particles/fluid.rs`).
 - **Licencia:** MIT — Copyright (c) 2026 Team_Bruteforce.
@@ -77,7 +77,7 @@ repetirlos en cada archivo fuente.
 
 - **Referencias:** Paul Bourke (1994), *Polygonising a scalar field*; tabla de
   aristas/corners de Cory Gene Bloyd.
-- **Uso en RER-ENGINE:** tablas canónicas de Marching Cubes en
+- **Uso en RAI-ENGINE:** tablas canónicas de Marching Cubes en
   `plugins/worldgen/src/mesher/tables.rs`. Los literales se transcriben
   de las tablas de referencia y conservan dígitos que exceden la mantisa de f32
   (warning cosmético).
@@ -95,7 +95,7 @@ conceptuales de:
 - Clasificación de biomas por temperatura y humedad, con aproximación de lapse
   rate.
 
-Se usaron como referencia conceptual; el código de RER-ENGINE está implementado
+Se usaron como referencia conceptual; el código de RAI-ENGINE está implementado
 en Rust dentro del crate `worldgen`.
 
 ---
@@ -137,7 +137,7 @@ Las ecuaciones del solver de fluidos
 
 ## rstar (vendor local)
 
-- **Uso en RER-ENGINE:** `vendor/rstar/` contiene una copia de
+- **Uso en RAI-ENGINE:** `vendor/rstar/` contiene una copia de
   `rstar 0.13.1` (crate usado por `parry3d`/`rapier3d`) con una unica
   modificacion: la dependencia `heapless` pasa de `0.8` a `0.9` para eliminar
   los avisos RUSTSEC-2026-0574..0582 (unsound). La API que rstar utiliza
@@ -154,7 +154,7 @@ Las ecuaciones del solver de fluidos
 
 ## Inter (fuentes del editor y del HUD)
 
-- **Uso en RER-ENGINE:** `assets/fonts/` contiene
+- **Uso en RAI-ENGINE:** `assets/fonts/` contiene
   `Inter_18pt-Regular.ttf` e `Inter_18pt-Bold.ttf`, enlazadas dentro del binario
   del motor con `include_bytes!` (`crates/core/src/embedded_fonts.rs`).
   Son las fuentes fijas de la UI egui y del HUD del jugador; no se leen fuentes
@@ -169,7 +169,7 @@ Las ecuaciones del solver de fluidos
 
 ## Fuentes de fallback deterministas
 
-- **Uso en RER-ENGINE:** fuentes empaquetadas sin modificar en
+- **Uso en RAI-ENGINE:** fuentes empaquetadas sin modificar en
   `assets/fonts/` para el fallback determinista de texto árabe,
   hebreo, chino simplificado y monoespaciado, sin depender de fuentes del
   sistema operativo.

@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
-use rer_engine_core::i18n::I18nConfig;
+use rai_engine_core::i18n::I18nConfig;
 
 use crate::editor::context::{GameStyle, ProjectType};
 
@@ -40,7 +40,7 @@ pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
         .unwrap_or(0);
     let sequence = EXTRACT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "rer-save-open-{}-{nanos}-{sequence}",
+        "rai-save-open-{}-{nanos}-{sequence}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir)
@@ -131,14 +131,14 @@ mod tests {
 
     #[test]
     fn rejects_a_missing_save_file() {
-        let error = open_save(Path::new("C:/no-existe/rer-test.save"))
+        let error = open_save(Path::new("C:/no-existe/rai-test.save"))
             .expect_err("un archivo ausente debe fallar");
         assert!(error.contains("No se pudo abrir"));
     }
 
     #[test]
     fn extracts_and_decides_project_type_from_manifest() {
-        let base = std::env::temp_dir().join(format!("rer-save-open-test-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("rai-save-open-test-{}", std::process::id()));
         std::fs::create_dir_all(&base).expect("crear directorio de prueba");
 
         for (name, manifest, expected, style) in [
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn rejects_legacy_or_invalid_i18n_saves() {
         let base = std::env::temp_dir().join(format!(
-            "rer-save-open-i18n-{}-{}",
+            "rai-save-open-i18n-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn rejects_a_save_without_manifest() {
-        let base = std::env::temp_dir().join(format!("rer-save-open-bad-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("rai-save-open-bad-{}", std::process::id()));
         std::fs::create_dir_all(&base).expect("crear directorio de prueba");
         let path = base.join("empty.save");
         let zip = zip::ZipWriter::new(std::fs::File::create(&path).expect("crear ZIP"));

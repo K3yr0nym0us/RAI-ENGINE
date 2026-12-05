@@ -17,7 +17,7 @@ use crate::editor::control_bindings::{
 use crate::editor::i18n::tr;
 use crate::editor::theme;
 
-use super::scene_script_modal::{RER_THEME, rhai_syntax};
+use super::scene_script_modal::{RAI_THEME, rhai_syntax};
 use super::widgets;
 
 // Colores exactos del CSS del renderer (`index.css`, bloque "Control mapping modal").
@@ -294,7 +294,7 @@ fn script_editor_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .id_source("control_bindings_rhai_editor")
                 .with_rows(18)
                 .with_fontsize(13.0)
-                .with_theme(RER_THEME)
+                .with_theme(RAI_THEME)
                 .with_numlines(true)
                 .vscroll(false)
                 .desired_width(editor_width)

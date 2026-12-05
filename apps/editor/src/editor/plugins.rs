@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
 use crate::editor::plugin_runtime as runtime;
-pub use rer_plugin_api::{CATALOG, PluginCatalogEntry};
+pub use rai_plugin_api::{CATALOG, PluginCatalogEntry};
 
 #[derive(Debug, Clone, Default)]
 pub struct PluginsState {
@@ -179,7 +179,7 @@ pub struct PluginsModalState {
     pub assistant_busy: bool,
     pub assistant_error: Option<String>,
     pub assistant_bootstrap_requested: bool,
-    /// Icono RER-AI cargado una sola vez por la ventana.
+    /// Icono RAI-AGENT cargado una sola vez por la ventana.
     pub icon: Option<egui::TextureHandle>,
 }
 

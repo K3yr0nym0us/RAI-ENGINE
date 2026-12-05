@@ -4,7 +4,7 @@ use std::{
     thread,
 };
 
-use rer_engine_core::i18n::TextValue;
+use rai_engine_core::i18n::TextValue;
 use serde::Serialize;
 use winit::event_loop::EventLoopProxy;
 
@@ -239,7 +239,7 @@ pub enum EngineEvent {
     SpritesList {
         sprites: Vec<SpriteInfo>,
     },
-    /// Bake `.rerasset` en curso (import en Resources).
+    /// Bake `.raiasset` en curso (import en Resources).
     ModelAssetImporting {
         model_id: String,
         path: String,
@@ -249,7 +249,7 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         category: Option<String>,
     },
-    /// Bake `.rerasset` completado (aún puede estar subiendo a GPU).
+    /// Bake `.raiasset` completado (aún puede estar subiendo a GPU).
     ModelAssetImported {
         model_id: String,
         path: String,

@@ -4,7 +4,7 @@
 //! `assets/i18n/ui/<locale>.json`.
 
 use crate::editor::cli::Locale;
-pub use rer_engine_ui::i18n::{t as tr, t_ctx};
+pub use rai_engine_ui::i18n::{t as tr, t_ctx};
 
 pub struct Text {
     pub window_title: &'static str,
@@ -26,7 +26,7 @@ pub struct Text {
 
 pub fn text(locale: Locale) -> Text {
     Text {
-        window_title: tr(locale, "RER-ENGINE — Editor (egui)"),
+        window_title: tr(locale, "RAI-ENGINE — Editor (egui)"),
         loading_engine: tr(locale, "Loading engine…"),
         engine_error: tr(locale, "The engine could not start"),
         play_game: tr(locale, "Play game"),

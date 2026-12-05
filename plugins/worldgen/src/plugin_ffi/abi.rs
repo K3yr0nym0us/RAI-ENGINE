@@ -1,9 +1,9 @@
-//! Worldgen ABI re-exported from `rer-plugin-api`.
+//! Worldgen ABI re-exported from `rai-plugin-api`.
 //!
 //! The shared crate is the single source of truth for the engine↔plugin
 //! contract. `ABI_VERSION` changes require rebuilding both host and plugin.
 
-pub use rer_plugin_api::worldgen::*;
+pub use rai_plugin_api::worldgen::*;
 
 /// Error returned by helpers that cross the FFI boundary.
 #[derive(Debug, Clone, PartialEq)]

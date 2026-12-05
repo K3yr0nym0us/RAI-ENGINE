@@ -1,14 +1,14 @@
-//! Formatos de assets importados (.rerasset, .rtex) — sin dependencia GPU.
+//! Formatos de assets importados (.raiasset, .rtex) — sin dependencia GPU.
 
 mod mesh;
-mod rerasset;
+mod raiasset;
 mod rtex;
 
 pub use mesh::{SkinnedMeshVertex, StaticMeshVertex};
-pub use rerasset::{
+pub use raiasset::{
     AssetFlags, AssetHeader, AssetState, BakeInput, BakeMeshPart, BakeSkinnedPart, ChunkEntry,
-    ChunkType, ImportedAnimationClip, ImportedSkeleton, MaterialDesc, RER_ASSET_VERSION,
-    RER_IMPORTER_VERSION, RerassetFile, SourceExt, read_rerasset, write_rerasset,
-    write_rerasset_atomic,
+    ChunkType, ImportedAnimationClip, ImportedSkeleton, MaterialDesc, RAI_ASSET_VERSION,
+    RAI_IMPORTER_VERSION, RaiassetFile, SourceExt, read_raiasset, write_raiasset,
+    write_raiasset_atomic,
 };
 pub use rtex::{CompressionType, RtexData, TextureFormat, read_rtex, write_rtex};

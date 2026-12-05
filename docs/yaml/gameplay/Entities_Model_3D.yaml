@@ -18,7 +18,7 @@ common: # FORMATO COMUN DE LAS ENTIDADES
   category: string # Categoria de la entidad
   name: string # Generado por el motor (Editable)
   model: string # Modelo 3D: model_id importado o ruta .glb|.gltf|.fbx (ver docs/yaml/gameplay/Blueprints_Model_3D.yaml)
-  model_id: optional string # Asset importado (model_*); clave canónica GPU / .rerasset
+  model_id: optional string # Asset importado (model_*); clave canónica GPU / .raiasset
   position: [number, number, number] # Posición en el mundo
   rotation: [number, number, number, number] # Quaternion xyzw (mesh)
   scale: [number, number, number] # Tamaño de la entidad
@@ -33,7 +33,7 @@ common: # FORMATO COMUN DE LAS ENTIDADES
 
 INTERACCION:
   descripcion: |
-    Sistema de interacción en play (rer_engine_3d). Con la tecla configurada (E por defecto)
+    Sistema de interacción en play (rai_engine_3d). Con la tecla configurada (E por defecto)
     se muestra un prompt anclado a la entidad mirada y se dispara on_interact(target, actor)
     en los scripts Rhai de esa entidad. El rayo parte de la cámara/jugador, respeta oclusión
     (usa el primer hit de física) y excluye el collider del jugador.

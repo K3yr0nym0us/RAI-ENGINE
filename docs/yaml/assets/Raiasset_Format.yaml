@@ -5,11 +5,11 @@
 #
 # Relacionado con:
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml (manifest raíz resources.models)
-#   - docs/yaml/assets/Rerasset_Format.yaml `export_profiles` (reservados; pipeline de build final pendiente)
+#   - docs/yaml/assets/Raiasset_Format.yaml `export_profiles` (reservados; pipeline de build final pendiente)
 
 constants:
-  RER_ASSET_VERSION: 1
-  RER_IMPORTER_VERSION: 2
+  RAI_ASSET_VERSION: 1
+  RAI_IMPORTER_VERSION: 2
   RTEX_VERSION: 1
 
 editor_contract:
@@ -25,8 +25,8 @@ editor_contract:
     Serialización alineada en core/src/assets/rtex.rs (header meta 5 bytes).
     Roundtrip bake ↔ load preserva píxeles idénticos al guardar y reabrir proyecto.
 
-rerasset:
-  magic: RERA
+raiasset:
+  magic: RAIA
   layout: |
     [AssetHeader 128 bytes]
     [ChunkDirectory: chunk_count × 24 bytes]
@@ -38,7 +38,7 @@ rerasset:
     importer_version: u16
     flags: u32
     category: u8
-    source_ext: u8   # glb | gltf (2 = fbx legado en .rerasset antiguos)
+    source_ext: u8   # glb | gltf (2 = fbx legado en .raiasset antiguos)
     chunk_count: u16
     material_count: u16
     clip_count: u16
@@ -61,10 +61,10 @@ rerasset:
 
   notes:
     - Texturas compartidas entre variantes editor/play_character (un chunk TEXTURE por material).
-    - Escritura atómica: .rerasset.tmp → rename.
+    - Escritura atómica: .raiasset.tmp → rename.
     - Skeleton (SKEL) y clips de animación (ANIM) serializados desde importer v2.
-    - Rebake automático si cambia size/mtime del fuente o importer_version del .rerasset es menor.
-    - importer_version versiona el importador del formato .rerasset, no el manifiesto ni el proyecto.
+    - Rebake automático si cambia size/mtime del fuente o importer_version del .raiasset es menor.
+    - importer_version versiona el importador del formato .raiasset, no el manifiesto ni el proyecto.
 
 rtex:
   magic: RTEX
@@ -131,16 +131,16 @@ rtex:
 manifest_reference:
   note: |
     El manifiesto raíz no tiene version ni language. resources.models[] referencia
-    assets .rerasset; importer_version pertenece a cada asset, no al proyecto.
+    assets .raiasset; importer_version pertenece a cada asset, no al proyecto.
   resources:
     models:
       - id: model_fsb_operator_a1b2c3
         name: FSB Operator
         type: character
-        asset: imported/models/model_fsb_operator_a1b2c3.rerasset
+        asset: imported/models/model_fsb_operator_a1b2c3.raiasset
         importer_version: 2
 
 implementation:
   rtex: crates/core/src/assets/rtex.rs
-  rerasset: crates/core/src/assets/rerasset.rs
+  raiasset: crates/core/src/assets/raiasset.rs
   tests: rtex_roundtrip en rtex.rs

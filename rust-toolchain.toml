@@ -1,4 +1,4 @@
-# Toolchain del workspace Rust (RER-ENGINE).
+# Toolchain del workspace Rust (RAI-ENGINE).
 # Fijada para que `cargo`, `rustfmt` y `clippy` sean idénticos en local y en CI.
 # La configuración se hereda al invocar cargo desde la raíz del repo o desde
 # cualquier crate (rustup busca este archivo hacia arriba desde el cwd).

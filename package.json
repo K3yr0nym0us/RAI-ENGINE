@@ -1,8 +1,8 @@
 {
-  "name": "rer-engine",
+  "name": "rai-engine",
   "version": "0.1.0",
   "private": true,
-  "description": "RER-ENGINE task runner for yarn dev and yarn start.",
+  "description": "RAI-ENGINE task runner for yarn dev and yarn start.",
   "license": "MIT",
   "engines": {
     "node": ">=22.12.0"

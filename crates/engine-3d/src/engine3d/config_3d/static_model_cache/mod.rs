@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use crate::engine3d::assets::load::{load_rerasset_cpu, material_texture_chunk_map};
+use crate::engine3d::assets::load::{load_raiasset_cpu, material_texture_chunk_map};
 use crate::engine3d::config_3d::mesh_3d::{
     CpuModelMeshPart, prepare_cpu_parts_textures_for_gpu, vertex_local_bounds,
 };
@@ -27,8 +27,8 @@ use crate::engine3d::ecs::{EntityId, MeshComponent, SurfacePbr, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{EngineEvent, send_event, send_load_progress};
-use rer_engine_core::assets::read_rerasset;
-use rer_engine_core::editor_defaults::entity_label_for_spawn;
+use rai_engine_core::assets::read_raiasset;
+use rai_engine_core::editor_defaults::entity_label_for_spawn;
 
 pub mod preload;
 pub mod registry;

@@ -19,7 +19,7 @@ impl State {
         let model_id = self.imported_model_registry.model_id_for_path(&key);
         if let Some(ref id) = model_id {
             self.imported_model_registry
-                .set_state(id, rer_engine_core::assets::AssetState::Failed);
+                .set_state(id, rai_engine_core::assets::AssetState::Failed);
         }
         send_event(&EngineEvent::ModelAssetLoadFailed {
             path: key,
@@ -43,7 +43,7 @@ impl State {
             && self
                 .imported_model_registry
                 .get(&id)
-                .is_some_and(|e| e.state == rer_engine_core::assets::AssetState::Ready)
+                .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Ready)
         {
             return id;
         }
@@ -137,8 +137,8 @@ impl State {
         }
     }
 
-    /// Tras cargar `.rerasset`, asegura `ModelAsset` skinned en `model_assets`.
-    pub fn ensure_model_anim_assets_from_rerasset(
+    /// Tras cargar `.raiasset`, asegura `ModelAsset` skinned en `model_assets`.
+    pub fn ensure_model_anim_assets_from_raiasset(
         &mut self,
         model_id: &str,
         warm_play_character: bool,
@@ -160,10 +160,10 @@ impl State {
         let Some(entry) = self.imported_model_registry.get(model_id) else {
             return false;
         };
-        if entry.state != rer_engine_core::assets::AssetState::Ready {
+        if entry.state != rai_engine_core::assets::AssetState::Ready {
             return false;
         }
-        let Ok(loaded) = crate::engine3d::assets::load::load_rerasset_cpu(&entry.rerasset_path)
+        let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&entry.raiasset_path)
         else {
             return false;
         };
@@ -174,8 +174,8 @@ impl State {
         true
     }
 
-    /// Tras cargar `.rerasset`, el jugador enlaza skinning con clave `model_id::play_character`.
+    /// Tras cargar `.raiasset`, el jugador enlaza skinning con clave `model_id::play_character`.
     pub fn ensure_play_character_model_assets_cached(&mut self, model_id: &str) -> bool {
-        self.ensure_model_anim_assets_from_rerasset(model_id, true)
+        self.ensure_model_anim_assets_from_raiasset(model_id, true)
     }
 }

@@ -47,7 +47,7 @@ const MULTILINGUAL_PREVIEW: [(&str, &str); 5] = [
 
 /// Nombre estable y específico de la fuente cuyos bytes se registran en egui.
 fn font_preview_family_name(path: &str) -> String {
-    format!("rer-font-preview:{path}")
+    format!("rai-font-preview:{path}")
 }
 
 /// Evita que egui reciba bytes inválidos, porque su registro es diferido.
@@ -341,7 +341,7 @@ mod tests {
     fn preview_family_name_is_stable_and_path_specific() {
         assert_eq!(
             font_preview_family_name("fonts/My Font.ttf"),
-            "rer-font-preview:fonts/My Font.ttf"
+            "rai-font-preview:fonts/My Font.ttf"
         );
         assert_ne!(
             font_preview_family_name("fonts/My Font.ttf"),
@@ -421,7 +421,7 @@ mod tests {
         theme::apply(&ctx);
         let mut state = SidebarLeftState::default();
         let missing = format!(
-            "{}/rer-missing-preview-font-{}.ttf",
+            "{}/rai-missing-preview-font-{}.ttf",
             std::env::temp_dir().display(),
             std::process::id()
         );

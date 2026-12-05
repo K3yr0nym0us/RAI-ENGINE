@@ -1,7 +1,7 @@
 # Smoke test de partículas GPU-driven (F6).
 #
-# Arranca `rer_engine_3d` con las capas de validación de Vulkan activadas
-# (RER_VK_VALIDATION=1), ejercita los 7 materiales vía IPC por stdin y apaga el motor
+# Arranca `rai_engine_3d` con las capas de validación de Vulkan activadas
+# (RAI_VK_VALIDATION=1), ejercita los 7 materiales vía IPC por stdin y apaga el motor
 # con `shutdown`. Al final escanea el log en busca de errores de validación.
 #
 # Uso:  powershell -File scripts/particles-smoke.ps1 [-Binary <ruta>] [-SecondsPerStep 2]
@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $engineRoot = Join-Path $PSScriptRoot ".."
-$target = Join-Path $engineRoot "target-debug\debug\rer_engine_3d.exe"
+$target = Join-Path $engineRoot "target-debug\debug\rai_engine_3d.exe"
 if ($Binary -ne "") {
     $target = $Binary
 }
@@ -22,7 +22,7 @@ if (-not (Test-Path $target)) {
     Write-Error "No existe el binario del motor: $target (compila antes con cargo build)."
 }
 
-$log = Join-Path $env:TEMP "rer_particles_smoke.log"
+$log = Join-Path $env:TEMP "rai_particles_smoke.log"
 Remove-Item $log -ErrorAction SilentlyContinue
 
 # Secuencia: clima en cascada + un emisor de cada material de escena + apagado.
@@ -50,7 +50,7 @@ $steps = @(
 
 Write-Host "[smoke] Arrancando $target (validación Vulkan activa)…"
 
-$env:RER_VK_VALIDATION = "1"
+$env:RAI_VK_VALIDATION = "1"
 
 # Secuencia: clima en cascada + un emisor de cada material de escena + apagado.
 $steps = @(

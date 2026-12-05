@@ -1,5 +1,5 @@
 [package]
-name = "rer-engine-3d"
+name = "rai-engine-3d"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,8 @@ workspace = true
 path = "src/lib.rs"
 
 [[bin]]
-name = "rer_engine_3d"
-path = "src/bin/rer_engine_3d.rs"
+name = "rai_engine_3d"
+path = "src/bin/rai_engine_3d.rs"
 
 [dependencies]
 winit.workspace = true
@@ -32,10 +32,10 @@ getrandom.workspace = true
 gilrs.workspace = true
 ash.workspace = true
 gpu-allocator.workspace = true
-rer-engine-core = { path = "../core" }
-rer-engine-vulkan = { path = "../vulkan" }
-rer-plugin-api = { path = "../plugin-api" }
-rer-plugin-host = { path = "../plugin-host" }
+rai-engine-core = { path = "../core" }
+rai-engine-vulkan = { path = "../vulkan" }
+rai-plugin-api = { path = "../plugin-api" }
+rai-plugin-host = { path = "../plugin-host" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows.workspace = true

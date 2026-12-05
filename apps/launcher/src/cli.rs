@@ -47,18 +47,18 @@ mod tests {
 
     #[test]
     fn defaults_to_english() {
-        assert_eq!(Cli::parse_from(["rer_engine_launcher"]), Cli::default());
+        assert_eq!(Cli::parse_from(["rai_engine_launcher"]), Cli::default());
     }
 
     #[test]
     fn uses_the_persisted_default_locale_until_the_flag_overrides_it() {
         assert_eq!(
-            Cli::parse_from_with_default(["rer_engine_launcher"], Locale::parse("es")).locale,
+            Cli::parse_from_with_default(["rai_engine_launcher"], Locale::parse("es")).locale,
             Locale::parse("es")
         );
         assert_eq!(
             Cli::parse_from_with_default(
-                ["rer_engine_launcher", "--locale", "en"],
+                ["rai_engine_launcher", "--locale", "en"],
                 Locale::parse("es")
             )
             .locale,
@@ -69,11 +69,11 @@ mod tests {
     #[test]
     fn reads_separated_and_inline_locale() {
         assert_eq!(
-            Cli::parse_from(["rer_engine_launcher", "--locale", "es"]).locale,
+            Cli::parse_from(["rai_engine_launcher", "--locale", "es"]).locale,
             Locale::parse("es")
         );
         assert_eq!(
-            Cli::parse_from(["rer_engine_launcher", "--locale=es"]).locale,
+            Cli::parse_from(["rai_engine_launcher", "--locale=es"]).locale,
             Locale::parse("es")
         );
     }
@@ -81,11 +81,11 @@ mod tests {
     #[test]
     fn ignores_unknown_values() {
         assert_eq!(
-            Cli::parse_from(["rer_engine_launcher", "--unknown", "es"]).locale,
+            Cli::parse_from(["rai_engine_launcher", "--unknown", "es"]).locale,
             Locale::default()
         );
         assert_eq!(
-            Cli::parse_from(["rer_engine_launcher", "--locale"]).locale,
+            Cli::parse_from(["rai_engine_launcher", "--locale"]).locale,
             Locale::default()
         );
     }

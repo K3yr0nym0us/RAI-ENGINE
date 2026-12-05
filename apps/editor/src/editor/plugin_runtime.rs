@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 use super::user_event::UserEvent;
 
-use rer_plugin_host::WORLDGEN_ID;
+use rai_plugin_host::WORLDGEN_ID;
 
 const ASSISTANT_ID: &str = "local-ai-assistant";
 #[cfg(windows)]
@@ -68,7 +68,7 @@ static RUNTIME: LazyLock<Mutex<RuntimeState>> = LazyLock::new(|| {
 
 /// Directorio de datos de usuario compartido con el launcher y el editor.
 pub fn user_data_dir() -> PathBuf {
-    rer_engine_core::platform::user_data_dir()
+    rai_engine_core::platform::user_data_dir()
 }
 
 pub fn plugins_dir() -> PathBuf {
@@ -110,8 +110,8 @@ fn docs_ai_source() -> Option<PathBuf> {
 // Estado en disco
 // ---------------------------------------------------------------------------
 
-fn host() -> rer_plugin_host::PluginHost {
-    rer_plugin_host::PluginHost::new(user_data_dir())
+fn host() -> rai_plugin_host::PluginHost {
+    rai_plugin_host::PluginHost::new(user_data_dir())
 }
 
 pub fn read_state() -> Value {
@@ -134,7 +134,7 @@ pub fn worldgen_library_path() -> Option<String> {
 #[cfg(windows)]
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
-        WORLDGEN_ID => rer_plugin_host::worldgen_release().is_available(),
+        WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
         ASSISTANT_ID => true,
         _ => false,
     }
@@ -143,7 +143,7 @@ pub fn plugin_install_available(plugin_id: &str) -> bool {
 #[cfg(not(windows))]
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
-        WORLDGEN_ID => rer_plugin_host::worldgen_release().is_available(),
+        WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
         ASSISTANT_ID => OPENCODE_SHA256_LINUX.is_some(),
         _ => false,
     }
@@ -204,8 +204,8 @@ fn install_worldgen(
     cancel: Arc<AtomicBool>,
     proxy: winit::event_loop::EventLoopProxy<UserEvent>,
 ) -> Result<(), String> {
-    let release = rer_plugin_host::worldgen_release();
-    rer_plugin_host::install_release(&host(), &release, &cancel, |update| {
+    let release = rai_plugin_host::worldgen_release();
+    rai_plugin_host::install_release(&host(), &release, &cancel, |update| {
         progress(
             &proxy,
             update.plugin_id,
@@ -319,7 +319,7 @@ fn install_assistant(
             return Err("__CANCELLED__".to_string());
         }
         #[cfg(not(windows))]
-        rer_plugin_host::install::verify_sha256(&zip_path, expected_sha256)?;
+        rai_plugin_host::install::verify_sha256(&zip_path, expected_sha256)?;
         progress(
             &proxy,
             ASSISTANT_ID,
@@ -474,9 +474,9 @@ fn prepare_workspace() -> Result<(), String> {
     fs::create_dir_all(&workspace).map_err(|error| error.to_string())?;
     let files = [
         ("opencode.jsonc", PROJECT_CONFIG),
-        (".opencode/agents/rer-assistant-es.md", AGENT_ES),
-        (".opencode/agents/rer-assistant-en.md", AGENT_EN),
-        (".opencode/plugins/rer-ui/index.ts", RER_UI_PLUGIN),
+        (".opencode/agents/rai-assistant-es.md", AGENT_ES),
+        (".opencode/agents/rai-assistant-en.md", AGENT_EN),
+        (".opencode/plugins/rai-ui/index.ts", RAI_UI_PLUGIN),
     ];
     for (relative, content) in files {
         let path = workspace.join(relative);
@@ -532,23 +532,23 @@ const GLOBAL_CONFIG: &str = r#"{
 
 const PROJECT_CONFIG: &str = r#"{
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "rer-assistant-es",
+  "default_agent": "rai-assistant-es",
   "update": "disable",
   "snapshots": false,
   "formatter": false,
-  "plugins": ["./.opencode/plugins/rer-ui"],
+  "plugins": ["./.opencode/plugins/rai-ui"],
   "permissions": [
     { "action": "*", "resource": "*", "effect": "deny" },
     { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
     { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
     { "action": "grep", "resource": "docs/ai/**", "effect": "allow" },
-    { "action": "rer_ui_*", "resource": "*", "effect": "allow" }
+    { "action": "rai_ui_*", "resource": "*", "effect": "allow" }
   ]
 }
 "#;
 
-const AGENT_ES: &str = "---\ndescription: Asistente RER-AI del editor RER-ENGINE (solo docs/ai)\nmode: primary\nsteps: 10\n---\n\nEres RER-AI, el asistente oficial del editor RER-ENGINE. Responde siempre en español y usa solo la documentación en docs/ai.\n";
-const AGENT_EN: &str = "---\ndescription: RER-AI assistant for the RER-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RER-AI, the official assistant of the RER-ENGINE editor. Always reply in English and use only the documentation in docs/ai.\n";
+const AGENT_ES: &str = "---\ndescription: Asistente RAI-AGENT del editor RAI-ENGINE (solo docs/ai)\nmode: primary\nsteps: 10\n---\n\nEres RAI-AGENT, el asistente oficial del editor RAI-ENGINE. Responde siempre en español y usa solo la documentación en docs/ai.\n";
+const AGENT_EN: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. Always reply in English and use only the documentation in docs/ai.\n";
 
 // ---------------------------------------------------------------------------
 // Servidor OpenCode
@@ -882,7 +882,7 @@ pub fn start_login() -> Result<(), String> {
     Ok(())
 }
 
-const RER_UI_PLUGIN: &str = r#"import { appendFile } from 'node:fs/promises'
+const RAI_UI_PLUGIN: &str = r#"import { appendFile } from 'node:fs/promises'
 import { Plugin } from '@opencode/plugin'
 
 const LOG_FILE = '__LOG__'
@@ -893,22 +893,22 @@ async function record(entry) {
 }
 
 export default Plugin.define({
-  id: 'rer-ui',
+  id: 'rai-ui',
   async setup(ctx) {
     await ctx.tool.transform((editor) => {
-      editor.namespace({ name: 'rer_ui', description: 'Acciones de UI del editor RER-ENGINE' })
+      editor.namespace({ name: 'rai_ui', description: 'Acciones de UI del editor RAI-ENGINE' })
       editor.add({
         name: 'open_accordion',
-        description: 'Abre un acordeón del panel izquierdo del editor RER-ENGINE',
+        description: 'Abre un acordeón del panel izquierdo del editor RAI-ENGINE',
         input: { type: 'object', properties: { accordionKey: { type: 'string' } }, required: ['accordionKey'] },
-        options: { namespace: 'rer_ui', codemode: false },
+        options: { namespace: 'rai_ui', codemode: false },
         execute: async (input) => ({ content: await record({ tool: 'open_accordion', accordionKey: input.accordionKey }) }),
       })
       editor.add({
         name: 'highlight',
-        description: 'Resalta un control de la UI del editor RER-ENGINE',
+        description: 'Resalta un control de la UI del editor RAI-ENGINE',
         input: { type: 'object', properties: { targetId: { type: 'string' } }, required: ['targetId'] },
-        options: { namespace: 'rer_ui', codemode: false },
+        options: { namespace: 'rai_ui', codemode: false },
         execute: async (input) => ({ content: await record({ tool: 'highlight', targetId: input.targetId }) }),
       })
     })

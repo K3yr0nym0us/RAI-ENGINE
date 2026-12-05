@@ -1,17 +1,17 @@
-//! Hilo de importación: GLB/FBX → bake `.rerasset` → precarga GPU.
+//! Hilo de importación: GLB/FBX → bake `.raiasset` → precarga GPU.
 
 use std::path::PathBuf;
 
-use rer_engine_core::assets::{AssetState, RER_IMPORTER_VERSION};
+use rai_engine_core::assets::{AssetState, RAI_IMPORTER_VERSION};
 
 use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
 use crate::engine3d::config_3d::static_model_cache::ModelPreloadCpuResult;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
-use super::bake::{bake_to_rerasset, build_bake_input, current_importer_version};
+use super::bake::{bake_to_raiasset, build_bake_input, current_importer_version};
 use super::registry::{
-    ImportedModelEntry, generate_model_id, relative_rerasset_manifest_path, rerasset_path_for_id,
+    ImportedModelEntry, generate_model_id, raiasset_path_for_id, relative_raiasset_manifest_path,
     source_fingerprint,
 };
 
@@ -55,12 +55,12 @@ impl State {
                     name: name.to_string(),
                     category: category.clone(),
                     model_id: Some(existing.model_id.clone()),
-                    rerasset_path: Some(existing.rerasset_path.to_string_lossy().into_owned()),
+                    raiasset_path: Some(existing.raiasset_path.to_string_lossy().into_owned()),
                 },
             );
-            self.enqueue_gpu_from_rerasset(
+            self.enqueue_gpu_from_raiasset(
                 &existing.model_id,
-                &existing.rerasset_path,
+                &existing.raiasset_path,
                 name,
                 is_character,
             );
@@ -68,7 +68,7 @@ impl State {
         }
 
         let model_id = generate_model_id(name, &key);
-        let rerasset_path = rerasset_path_for_id(&model_id);
+        let raiasset_path = raiasset_path_for_id(&model_id);
 
         // Recursos por escena: un modelo importado en la sesión pertenece a la
         // escena activa (docs/yaml/persistence/Save_Proyect_Model.yaml).
@@ -80,7 +80,7 @@ impl State {
             name: name.to_string(),
             category: category.clone(),
             state: AssetState::Importing,
-            rerasset_path: rerasset_path.clone(),
+            raiasset_path: raiasset_path.clone(),
             source_path: key.clone(),
             source_size: size,
             source_mtime_secs: mtime,
@@ -93,7 +93,7 @@ impl State {
                 name: name.to_string(),
                 category: category.clone(),
                 model_id: Some(model_id.clone()),
-                rerasset_path: None,
+                raiasset_path: None,
             },
         );
 
@@ -111,7 +111,7 @@ impl State {
 
         let tx = self.model_preload_tx.clone();
         let model_id_thread = model_id.clone();
-        let rerasset_path_thread = rerasset_path.clone();
+        let raiasset_path_thread = raiasset_path.clone();
         let key_thread = key.clone();
         let name_thread = name.to_string();
         let category_label = self.model_store.get(&key).and_then(|e| e.category.clone());
@@ -137,7 +137,7 @@ impl State {
                         play_parts.as_deref(),
                         anim_asset.as_deref(),
                     );
-                    bake_to_rerasset(&rerasset_path_thread, &input)?;
+                    bake_to_raiasset(&raiasset_path_thread, &input)?;
                     let _ = super::registry::mirror_source_file(&path_buf);
                     Ok(ModelPreloadCpuResult {
                         path: model_id_thread.clone(),
@@ -165,10 +165,10 @@ impl State {
         }
     }
 
-    pub fn enqueue_gpu_from_rerasset(
+    pub fn enqueue_gpu_from_raiasset(
         &mut self,
         model_id: &str,
-        rerasset_path: &std::path::Path,
+        raiasset_path: &std::path::Path,
         name: &str,
         is_character: bool,
     ) {
@@ -201,7 +201,7 @@ impl State {
             return;
         }
 
-        let loaded = match super::load::load_rerasset_cpu(rerasset_path) {
+        let loaded = match super::load::load_raiasset_cpu(raiasset_path) {
             Ok(cpu) => cpu,
             Err(e) => {
                 send_event(&EngineEvent::ModelAssetLoadFailed {
@@ -213,7 +213,7 @@ impl State {
             }
         };
 
-        self.rerasset_material_tex
+        self.raiasset_material_tex
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
 
         self.model_preload_inflight.insert(model_id.to_string());
@@ -234,15 +234,15 @@ impl State {
     }
 
     pub fn on_import_bake_finished(&mut self, model_id: &str, source_key: &str, name: &str) {
-        let rerasset_path = rerasset_path_for_id(model_id);
+        let raiasset_path = raiasset_path_for_id(model_id);
         self.imported_model_registry.mark_ready(
             model_id,
-            rerasset_path.clone(),
-            RER_IMPORTER_VERSION,
+            raiasset_path.clone(),
+            RAI_IMPORTER_VERSION,
         );
-        let asset_rel = relative_rerasset_manifest_path(model_id);
+        let asset_rel = relative_raiasset_manifest_path(model_id);
         if let Some(store) = self.model_store.get_mut(source_key) {
-            store.rerasset_path = Some(asset_rel.clone());
+            store.raiasset_path = Some(asset_rel.clone());
         }
         send_event(&EngineEvent::ModelAssetImported {
             model_id: model_id.to_string(),

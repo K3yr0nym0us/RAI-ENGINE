@@ -1,7 +1,7 @@
 # AGENTS.md — egui Editor (`apps/editor/src/editor/`)
 
 ## Role
-- `rer_engine_editor`: `winit` window + `egui` UI, hosts `rer_engine_2d`/`rer_engine_3d` in-process on `SharedGpu`.
+- `rai_engine_editor`: `winit` window + `egui` UI, hosts `rai_engine_2d`/`rai_engine_3d` in-process on `SharedGpu`.
 - Editor/engine state lives in Rust; the editor owns all authoring state.
 
 ## UI: Use Component Catalog
@@ -30,4 +30,4 @@ use egui_phosphor::regular as icons;
 
 ## Guardrails
 - No TypeScript mirrors: all types and state live in Rust.
-- Use `codegraph` before reading; quality: `cargo check --manifest-path Cargo.toml -p rer-editor`.
+- Use `codegraph` before reading; quality: `cargo check --manifest-path Cargo.toml -p rai-editor`.

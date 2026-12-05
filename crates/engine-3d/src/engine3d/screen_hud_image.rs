@@ -3,7 +3,7 @@
 use ash::vk;
 use glam::Mat4;
 
-pub use rer_engine_core::player_ui::screen_hud_atlas::ScreenHudPackedImage;
+pub use rai_engine_core::player_ui::screen_hud_atlas::ScreenHudPackedImage;
 
 use crate::engine3d::vulkan::{GpuImage, SharedGpu, VulkanError};
 

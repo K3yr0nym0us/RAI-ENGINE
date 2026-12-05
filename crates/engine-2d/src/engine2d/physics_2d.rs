@@ -28,9 +28,9 @@ pub mod kinematic_gravity;
 use std::collections::{HashMap, HashSet};
 
 use glam::Vec2;
+use rai_engine_core::DEFAULT_GRAVITY_MAGNITUDE;
 use rapier3d::control::{CharacterLength, KinematicCharacterController};
 use rapier3d::prelude::*;
-use rer_engine_core::DEFAULT_GRAVITY_MAGNITUDE;
 
 use crate::engine2d::ecs::{EntityId, Transform, World};
 

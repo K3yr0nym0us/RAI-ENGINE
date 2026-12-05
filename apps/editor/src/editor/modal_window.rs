@@ -12,9 +12,9 @@ use ash::vk;
 use egui_ash_renderer::{
     DynamicRendering, Options, RenderMode, Renderer, allocator::DefaultAllocator,
 };
-use rer_engine_vulkan::gpu::cmd_image_barrier;
-use rer_engine_vulkan::select::is_srgb_format;
-use rer_engine_vulkan::{FRAMES_IN_FLIGHT, FrameAcquire, PresentTarget, SharedGpu};
+use rai_engine_vulkan::gpu::cmd_image_barrier;
+use rai_engine_vulkan::select::is_srgb_format;
+use rai_engine_vulkan::{FRAMES_IN_FLIGHT, FrameAcquire, PresentTarget, SharedGpu};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
@@ -23,7 +23,7 @@ use winit::window::{Window, WindowButtons, WindowId};
 use super::app::EditorApp;
 use super::cli::Locale;
 use super::theme;
-use rer_engine_ui::textures::{EguiTextureSync, PendingTextureOp};
+use rai_engine_ui::textures::{EguiTextureSync, PendingTextureOp};
 
 /// Modal mostrada en la ventana externa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

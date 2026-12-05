@@ -52,7 +52,7 @@ pub(crate) fn show(
         egui::StrokeKind::Inside,
     );
 
-    let header_font = egui::FontId::new(11.0, egui::FontFamily::Name("rer-bold".into()));
+    let header_font = egui::FontId::new(11.0, egui::FontFamily::Name("rai-bold".into()));
     ui.painter().text(
         egui::pos2(rect.center().x, rect.top() + PAD + HEADER_H * 0.5),
         egui::Align2::CENTER_CENTER,

@@ -852,7 +852,7 @@ impl ParticlesUiState {
         let is_demo = |row: &EmitterRow| {
             let x = row.position[0].parsed().unwrap_or(0.0);
             let z = row.position[2].parsed().unwrap_or(0.0);
-            rer_engine_3d::particles::is_demo_showcase_wire(row.material, [x, 0.0, z], row.id)
+            rai_engine_3d::particles::is_demo_showcase_wire(row.material, [x, 0.0, z], row.id)
         };
         if self.modal.as_ref().is_some_and(is_demo) {
             self.modal = None;

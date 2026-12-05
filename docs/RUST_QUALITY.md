@@ -2,7 +2,7 @@
 
 Gate estricto para el workspace Cargo en `./`.
 
-Crates: `rer-engine-core`, `rer-engine-vulkan`, `rer-engine-ui`, `rer-plugin-api`, `rer-plugin-host`, `rer-engine-2d`, `rer-engine-3d`, `rer-editor`, `rer-launcher` y `rer-worldgen`.
+Crates: `rai-engine-core`, `rai-engine-vulkan`, `rai-engine-ui`, `rai-plugin-api`, `rai-plugin-host`, `rai-engine-2d`, `rai-engine-3d`, `rai-editor`, `rai-launcher` y `rai-worldgen`.
 
 Los perfiles están separados a propósito: debug → `target-debug`, release → `target-release`, check/test/CI → `target-ci`. No compiles en `target`. Define el target antes de los comandos:
 

@@ -1,9 +1,9 @@
 //! F1: determinismo del ruido, del campo y del RNG, y rangos de salida.
 
-use rer_worldgen::config::WorldGenConfig;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::noise::{FractalType, Noise, NoiseType};
-use rer_worldgen::seed::Rng;
+use rai_worldgen::config::WorldGenConfig;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::noise::{FractalType, Noise, NoiseType};
+use rai_worldgen::seed::Rng;
 
 fn sample_grid(noise: &Noise, n: i32, step: f32) -> Vec<f32> {
     (0..n)

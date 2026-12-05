@@ -4,7 +4,7 @@ use std::time::Instant;
 use rodio::Source as RodioSource;
 use winit::dpi::PhysicalSize;
 
-use rer_engine_core::i18n::LocaleId;
+use rai_engine_core::i18n::LocaleId;
 
 use crate::engine3d::config_3d::plane_tools::{PlaneToolKind, plane_tool_scale_from_preview};
 use crate::engine3d::config_compat::ActiveTool;

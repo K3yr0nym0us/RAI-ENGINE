@@ -116,7 +116,7 @@ impl TooltipDraft {
                 .get("highlight")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            highlight_color: rer_engine_3d::config_3d::interaction::tooltip_color(value),
+            highlight_color: rai_engine_3d::config_3d::interaction::tooltip_color(value),
         }
     }
 

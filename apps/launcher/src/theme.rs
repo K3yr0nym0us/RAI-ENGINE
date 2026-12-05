@@ -59,7 +59,7 @@ pub const TOGGLE_TOP: f32 = 16.0;
 pub const TOGGLE_RIGHT: f32 = 16.0;
 pub const TOGGLE_HEIGHT: f32 = 30.0;
 
-pub const BOLD_FAMILY: &str = "rer-bold";
+pub const BOLD_FAMILY: &str = "rai-bold";
 
 const INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter_18pt-Regular.ttf");
 const INTER_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter_18pt-Bold.ttf");
@@ -116,25 +116,25 @@ fn install_fonts(ctx: &egui::Context, prefer_japanese: bool) {
     fonts.font_data.insert(
         "Noto Sans SC".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_SC_MEDIUM,
+            rai_engine_core::embedded_fonts::NOTO_SANS_SC_MEDIUM,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans SC Bold".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_SC_BOLD,
+            rai_engine_core::embedded_fonts::NOTO_SANS_SC_BOLD,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans JP".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_JP_MEDIUM,
+            rai_engine_core::embedded_fonts::NOTO_SANS_JP_MEDIUM,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans JP Bold".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_JP_BOLD,
+            rai_engine_core::embedded_fonts::NOTO_SANS_JP_BOLD,
         )),
     );
 

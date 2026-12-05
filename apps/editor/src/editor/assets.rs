@@ -304,7 +304,7 @@ mod tests {
             "model_id": "model_hero",
             "name": "Hero",
             "path": "C:/models/hero.glb",
-            "asset": "imported/models/model_hero.rerasset",
+            "asset": "imported/models/model_hero.raiasset",
             "category": "character"
         }));
         assert_eq!(assets.models[0].state.as_deref(), Some("importing"));
@@ -431,12 +431,12 @@ mod tests {
             "model_id": "model_hero",
             "name": "Hero",
             "path": "C:/models/hero.glb",
-            "asset": "imported/models/model_hero.rerasset"
+            "asset": "imported/models/model_hero.raiasset"
         }));
         assert_eq!(assets.models.len(), 1);
         assert_eq!(
             assets.models[0].asset.as_deref(),
-            Some("imported/models/model_hero.rerasset")
+            Some("imported/models/model_hero.raiasset")
         );
     }
 

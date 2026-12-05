@@ -13,7 +13,7 @@ use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{
     BlueprintPlacementMeta, EngineEvent, SaveAnimationSnapshot, SaveScriptSnapshot, send_event,
 };
-use rer_engine_core::editor_defaults::entity_label_for_category;
+use rai_engine_core::editor_defaults::entity_label_for_category;
 
 pub const GHOST_OFFSCREEN: f32 = -99999.0;
 const GHOST_ALPHA: f32 = 0.38;
@@ -85,7 +85,7 @@ fn infer_category_from_template(template_name: &str, category: Option<&str>) -> 
     category
         .and_then(|c| crate::engine3d::ipc::normalize_placement_entity_category(Some(c)))
         .or_else(|| {
-            rer_engine_core::editor_defaults::infer_entity_category_from_numbered_name(
+            rai_engine_core::editor_defaults::infer_entity_category_from_numbered_name(
                 template_name,
             )
             .and_then(|c| crate::engine3d::ipc::normalize_placement_entity_category(Some(c)))

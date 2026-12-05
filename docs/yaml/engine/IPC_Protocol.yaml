@@ -1,6 +1,6 @@
 # Protocolo IPC shell Electron ↔ editor/motor Rust
 #
-# El editor real es `rer_engine_editor` (egui/winit) y consume el motor 2D/3D
+# El editor real es `rai_engine_editor` (egui/winit) y consume el motor 2D/3D
 # **en proceso**. Electron es solo el launcher: elige proyecto, abre `.save` y
 # arranca el editor. Ya no existe un renderer que envíe comandos de autoría.
 #
@@ -14,7 +14,7 @@ updated: 2026-11-26
 
 summary: |
   El launcher Electron envía la configuración de arranque (`set-game-style`) y
-  lanza `rer_engine_editor`. El editor egui hospeda el motor in-process y usa sus
+  lanza `rai_engine_editor`. El editor egui hospeda el motor in-process y usa sus
   comandos/eventos directamente, sin pasar por Electron.
 
   Al abrir un `.save`, el launcher solo entrega la ruta (`projectType: 'save'`).
@@ -36,7 +36,7 @@ principle:
     No reimplementar lógica espacial, clasificación de entidades ni undo en TypeScript.
   per_motor_contract: |
     Cada motor ensambla su `EngineCommand` en `engine_command.rs`:
-      - `Common(EngineCommandCommon)` — crate rer-engine-core (stdin JSON `cmd`)
+      - `Common(EngineCommandCommon)` — crate rai-engine-core (stdin JSON `cmd`)
       - `Only2d` / `Only3d` — variantes exclusivas del motor
   main_gate: |
     No existe catálogo de comandos en TypeScript. El launcher solo envía
@@ -50,10 +50,10 @@ principle:
     su propio catálogo y runtime de plugins (`editor/plugin_runtime.rs`).
 
 core_crate:
-  role: biblioteca Rust (rer-engine-core), dependencia de los motores 2D/3D y del editor
+  role: biblioteca Rust (rai-engine-core), dependencia de los motores 2D/3D y del editor
   not_ipc: |
     No lee stdin ni define EngineCommand. Código compartido: gpu, scripting Rhai,
-    formato .rerasset, player_ui (macros), process_metrics, etc.
+    formato .raiasset, player_ui (macros), process_metrics, etc.
   no_binary: |
     Es solo biblioteca: no produce ni empaqueta un binario propio.
   relation_to_shared_commands: |
@@ -66,7 +66,7 @@ transport:
   launcher_to_main:
     channel: set-game-style
     payload: '{ projectType: "2D"|"3D", save_path } | { projectType: "save", save_path }'
-    effect: spawn de `rer_engine_editor` con los argumentos de arranque
+    effect: spawn de `rai_engine_editor` con los argumentos de arranque
     note: |
       Con projectType "save" no se pasa tipo: Rust lo deduce del manifest y extrae el ZIP.
       Electron no envía estilos de cámara; Rust los decide (manifest o default por tipo).
@@ -92,7 +92,7 @@ flow: |
   Launcher (React)        Main (Electron)              Editor egui / Motor (Rust)
   ────────────────        ───────────────               ──────────────────────────
   setGameStyle(payload) → ipc: set-game-style
-                            spawn rer_engine_editor ──→  editor con el motor in-process
+                            spawn rai_engine_editor ──→  editor con el motor in-process
                                                         (comandos/eventos directos)
 
   LanguageToggle        → electronAPI.setLocale(locale)
@@ -103,7 +103,7 @@ flow: |
 
 lifecycle:
   spawn:
-    binary: rer_engine_editor
+    binary: rai_engine_editor
     args: '[--project-type <2D|3D>] [--save-path <ruta>] [--locale <BCP-47>] [--electron-host]'
     note: |
       El editor construye el motor in-process; no hay overlay ni proceso de motor separado.
@@ -309,7 +309,7 @@ key_files:
   dispatch_2d: crates/engine-2d/src/engine2d/engine/commands.rs
   editor_cli: apps/editor/src/editor/cli.rs
   editor_save_open: apps/editor/src/editor/save_open.rs
-  main_bridge: apps/editor/src/bin/rer_engine_editor.rs
+  main_bridge: apps/editor/src/bin/rai_engine_editor.rs
   console_capture: stdout/stderr del editor reenviados desde main/index.ts
   preload: src/preload/index.ts
   shared_library: crates/core/   # sin IPC stdin
@@ -347,6 +347,6 @@ patterns:
 do_not:
   - Duplicar enums de comandos solo en TypeScript sin actualizar ipc.rs y el catálogo main
   - Enviar comandos 2D al binario 3D (o viceversa); main los rechaza y el otro ipc.rs no debe aceptarlos
-  - Asumir que rer_engine_core escucha engine:cmd (es biblioteca, no motor del viewport)
+  - Asumir que rai_engine_core escucha engine:cmd (es biblioteca, no motor del viewport)
   - Enviar funciones o JSX por IPC; solo JSON plano
-  - Leer RER_GPU_BACKEND; Electron la elimina al spawn del motor
+  - Leer RAI_GPU_BACKEND; Electron la elimina al spawn del motor

@@ -11,7 +11,7 @@ macro_rules! player_ui_hud_props_impl {
                 id: u32,
                 locked: Option<bool>,
                 z_index: Option<i32>,
-                text: Option<rer_engine_core::i18n::TextValue>,
+                text: Option<rai_engine_core::i18n::TextValue>,
             ) -> Result<(), String> {
                 if !self.player_ui_edit_active {
                     return Err("modo edición UI inactivo".into());

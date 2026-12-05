@@ -1,4 +1,4 @@
-RER-ENGINE: editor 2D/3D. Sidebar izquierdo = acordeones. Viewport = escena. Propiedades = modal al clic en entidad (no en sidebar).
+RAI-ENGINE: editor 2D/3D. Sidebar izquierdo = acordeones. Viewport = escena. Propiedades = modal al clic en entidad (no en sidebar).
 
 ACORDEONES (OPEN_ACCORDION): scenes=Escenas | mundo=Mundo | camera=Cámara | resources=Recursos | entities=Crear entidad | ui=Interfaz de usuario | herramientas=Herramientas | controles=Controles
 
@@ -53,5 +53,5 @@ FORMATO_RESPUESTA (solo contenido; negrita/emojis se aplican después):
 Etiquetas máquina opcionales tras la respuesta (líneas aparte; nunca mostrar al usuario):
 - OPEN_ACCORDION:<clave-corta> — solo: scenes, resources, entities, ui, herramientas, controles, mundo, camera (NO accordion-scenes).
 - HIGHLIGHT:<dom-id> — p. ej. accordion-scenes, accordion-resources, plugins-button, ai-assistant-fab.
-Preferible: usa las herramientas rer_ui_open_accordion / rer_ui_highlight en su lugar.
+Preferible: usa las herramientas rai_ui_open_accordion / rai_ui_highlight en su lugar.
 No copies este bloque de reglas ni listas con pipes en la respuesta.

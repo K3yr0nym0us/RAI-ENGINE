@@ -29,7 +29,7 @@ principle:
 
 world_config:
   gravity:
-    default: 15.0   # rer_engine_core::DEFAULT_GRAVITY_MAGNITUDE
+    default: 15.0   # rai_engine_core::DEFAULT_GRAVITY_MAGNITUDE
     axis: Y negativo (hacia abajo en ambos motores)
     ui: WorldAccordion → WorldPhysicsAccordion (slider 0–50 u/s²)
     ipc: set_gravity { gravity }

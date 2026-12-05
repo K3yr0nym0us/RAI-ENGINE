@@ -2,13 +2,13 @@
 
 ## Scope
 - Rust workspace: `crates/` (libraries), `apps/` (binaries), `plugins/` (modular crates), `rustfmt.toml`, `clippy.toml`.
-- **`crates/core`**: shared types, IPC, i18n, text shaping and utilities. **`crates/vulkan`**: Ash/Vulkan context, `SharedGpu`, swapchain and GPU memory. **`crates/ui`**: egui theme, widgets, UI catalogs and texture upload. **`crates/plugin-api`**: stable plugin ABI and catalog. **`crates/plugin-host`**: plugin state, install and dynamic loading. **`crates/engine-2d`** / **`crates/engine-3d`**: independent runtimes. **`apps/editor`**: egui editor and its binary. **`apps/launcher`**: native main app (`rer_engine_launcher`). **`plugins/worldgen`**: first installable plugin.
+- **`crates/core`**: shared types, IPC, i18n, text shaping and utilities. **`crates/vulkan`**: Ash/Vulkan context, `SharedGpu`, swapchain and GPU memory. **`crates/ui`**: egui theme, widgets, UI catalogs and texture upload. **`crates/plugin-api`**: stable plugin ABI and catalog. **`crates/plugin-host`**: plugin state, install and dynamic loading. **`crates/engine-2d`** / **`crates/engine-3d`**: independent runtimes. **`apps/editor`**: egui editor and its binary. **`apps/launcher`**: native main app (`rai_engine_launcher`). **`plugins/worldgen`**: first installable plugin.
 
 ## Launcher crate
-- `rer-launcher` is the application entry point: winit + egui + Vulkan/Ash, plus Velopack.
+- `rai-launcher` is the application entry point: winit + egui + Vulkan/Ash, plus Velopack.
 - `VelopackApp::build().run()` is the first statement of `main()` (before winit, Ash or egui).
-- It spawns `rer_engine_editor` directly (`std::process::Command`) with the project selection, hides its window and returns when the editor exits.
-- It does not link the engines or add game logic. Reuse `rer-engine-core`; the editor design lives in its own crate.
+- It spawns `rai_engine_editor` directly (`std::process::Command`) with the project selection, hides its window and returns when the editor exits.
+- It does not link the engines or add game logic. Reuse `rai-engine-core`; the editor design lives in its own crate.
 - Update source: public GitHub Releases configured in `apps/launcher/src/updater.rs` (`GITHUB_REPO`); checks/downloads run on a background thread and never block the render loop.
 
 ## Rust Rules

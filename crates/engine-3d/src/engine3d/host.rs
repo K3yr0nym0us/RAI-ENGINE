@@ -15,9 +15,9 @@ use winit::{
 };
 
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
-use rer_engine_core::backend_policy::{EngineGpuProfile, resolve_backend};
-use rer_engine_core::platform::{query_ctrl_held_os, query_shift_held_os};
-use rer_engine_core::surface::SurfacePresentError;
+use rai_engine_core::backend_policy::{EngineGpuProfile, resolve_backend};
+use rai_engine_core::platform::{query_ctrl_held_os, query_shift_held_os};
+use rai_engine_core::surface::SurfacePresentError;
 
 use crate::engine3d::config_3d::editor_viewport_controls::{self, GIZMO_CENTER_AXIS};
 use crate::engine3d::config_3d::plane_tool_rotate_dbg;
@@ -510,7 +510,7 @@ impl App {
     pub fn render_scene(
         &mut self,
         frame: &crate::engine3d::vulkan::FrameTarget,
-    ) -> Result<(), rer_engine_core::surface::SurfacePresentError> {
+    ) -> Result<(), rai_engine_core::surface::SurfacePresentError> {
         self.apply_viewport_cursor_clip(frame);
         let Some(state) = self.state.as_mut() else {
             return Ok(());
@@ -692,7 +692,7 @@ impl App {
             log::warn!("[preview] no se pudo liberar el cursor: {err}");
         }
         window.set_cursor_visible(true);
-        rer_engine_core::platform::release_cursor_clip();
+        rai_engine_core::platform::release_cursor_clip();
         self.clip_rect = None;
         self.cursor_captured = false;
         self.editor_fly_capture = false;
@@ -706,7 +706,7 @@ impl App {
             window.set_cursor_visible(true);
             let _ = window.set_cursor_grab(CursorGrabMode::None);
         }
-        rer_engine_core::platform::release_cursor_clip();
+        rai_engine_core::platform::release_cursor_clip();
         self.clip_rect = None;
         self.cursor_captured = false;
         self.editor_fly_capture = false;
@@ -732,7 +732,7 @@ impl App {
         if !state.engine_window_focused || state.window().is_minimized().unwrap_or(false) {
             #[cfg(not(target_os = "windows"))]
             let _ = state.window().set_cursor_grab(CursorGrabMode::None);
-            rer_engine_core::platform::release_cursor_clip();
+            rai_engine_core::platform::release_cursor_clip();
             self.clip_rect = None;
             return;
         }
@@ -747,9 +747,9 @@ impl App {
         );
         // Reaplica el clip cada frame: Windows puede resetearlo al cambiar de foco.
         #[cfg(target_os = "windows")]
-        rer_engine_core::platform::clip_cursor_to_rect(rect.0, rect.1, rect.2, rect.3);
+        rai_engine_core::platform::clip_cursor_to_rect(rect.0, rect.1, rect.2, rect.3);
         #[cfg(not(target_os = "windows"))]
-        rer_engine_core::platform::clip_cursor_to_rect(
+        rai_engine_core::platform::clip_cursor_to_rect(
             state.window(),
             rect.0,
             rect.1,
@@ -1143,7 +1143,7 @@ impl App {
                                     let window = state.window();
                                     let _ = window.set_cursor_grab(CursorGrabMode::None);
                                     window.set_cursor_visible(true);
-                                    rer_engine_core::platform::release_cursor_clip();
+                                    rai_engine_core::platform::release_cursor_clip();
                                     self.clip_rect = None;
                                     self.cursor_captured = false;
                                     self.editor_fly_capture = false;
@@ -1623,8 +1623,8 @@ impl ApplicationHandler<EngineCommand> for App {
 
         // Atributos base
         let mut attrs = Window::default_attributes()
-            .with_title("RER-ENGINE - Viewport")
-            .with_window_icon(rer_engine_core::platform::app_window_icon());
+            .with_title("RAI-ENGINE - Viewport")
+            .with_window_icon(rai_engine_core::platform::app_window_icon());
 
         attrs = attrs
             .with_inner_size(winit::dpi::LogicalSize::new(1280u32, 720u32))
@@ -1638,7 +1638,7 @@ impl ApplicationHandler<EngineCommand> for App {
 
         match pollster::block_on(crate::engine3d::engine::State::new(Arc::clone(&window))) {
             Ok(mut state) => {
-                let from_save = std::env::var("RER_3D_START_FROM_SAVE")
+                let from_save = std::env::var("RAI_3D_START_FROM_SAVE")
                     .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                     .unwrap_or(false);
                 if from_save {
@@ -1745,8 +1745,8 @@ impl ApplicationHandler<EngineCommand> for App {
 }
 pub fn run() {
     // Logs van a stderr; IPC usa stdout. Las capas se pueden ajustar en caliente
-    // desde la consola del editor o con RER_LOG_LAYERS en el motor autónomo.
-    rer_engine_core::logging::init(rer_engine_core::logging::LogLayers::default());
+    // desde la consola del editor o con RAI_LOG_LAYERS en el motor autónomo.
+    rai_engine_core::logging::init(rai_engine_core::logging::LogLayers::default());
 
     // Canal IPC: hilo stdin → event loop vía EventLoopProxy (despierta el loop inmediatamente)
     let event_loop = EventLoop::<EngineCommand>::with_user_event()

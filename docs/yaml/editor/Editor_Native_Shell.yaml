@@ -84,15 +84,15 @@ log_console:
       «Escena 2D» en proyectos 2D; la capa del otro motor no se ofrece.
     toggles: |
       Franja de checks encima de las líneas. Cambia a la vez la consola y el
-      filtro del logger del motor in-process (capas `RER_LOG_LAYERS`).
+      filtro del logger del motor in-process (capas `RAI_LOG_LAYERS`).
   engine_logger:
     file: crates/core/src/logging.rs
-    env: RER_LOG_LAYERS
+    env: RAI_LOG_LAYERS
     values: "all | none | lista (3d, 2d, physics, worldgen, assets, runtime, vulkan...)"
     note: |
       Los errores se emiten siempre; los avisos respetan su capa, así que el
       check de Vulkan silencia también la validación. Sin editor, el motor
-      autónomo escribe en stderr con el valor por defecto o `RER_LOG_LAYERS`.
+      autónomo escribe en stderr con el valor por defecto o `RAI_LOG_LAYERS`.
     editor_sink: |
       El editor instala `set_sink`: las líneas ya filtradas llegan como
       `UserEvent::Log` a la consola inferior en vez de al stderr de Electron.
@@ -100,7 +100,7 @@ log_console:
       abrirla. El logger sin sink (motor standalone) sigue escribiendo en stderr.
     electron_verbosity: |
       Los `console.log` informativos del host Electron (workspace, argv, ventana
-      precargada, cierre) se silencian salvo con `RER_VERBOSE_ELECTRON=1`; los
+      precargada, cierre) se silencian salvo con `RAI_VERBOSE_ELECTRON=1`; los
       errores y avisos siguen en consola.
 
 sidebar_native:

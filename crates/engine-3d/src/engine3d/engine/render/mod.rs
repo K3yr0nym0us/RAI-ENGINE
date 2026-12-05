@@ -12,7 +12,7 @@ use std::sync::Arc;
 use glam::{Mat4, Vec3 as GlamVec3};
 use winit::dpi::PhysicalSize;
 
-use rer_engine_core::surface::{SurfacePresentError, SurfacePresentError::*};
+use rai_engine_core::surface::{SurfacePresentError, SurfacePresentError::*};
 
 use crate::engine3d::bvh::{RtMaterialGpu, RtSceneBlob, RtTriangle};
 use crate::engine3d::config_3d::directional_light::light_up_for_cardinal;

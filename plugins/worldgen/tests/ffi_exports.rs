@@ -2,11 +2,11 @@
 //! Rust para validar el contrato lógico (parse, códigos de estado, buffers y
 //! ciclo de vida). La carga dinámica real de la DLL se valida en F6 con el engine.
 
-use rer_plugin_api::{
+use rai_plugin_api::{
     PLUGIN_API_VERSION, PLUGIN_CAPABILITY_WORLDGEN, PluginDescriptorV1, PluginStatus,
 };
-use rer_worldgen::plugin_ffi::abi::{Status, WgMeshBuffers};
-use rer_worldgen::plugin_ffi::exports::*;
+use rai_worldgen::plugin_ffi::abi::{Status, WgMeshBuffers};
+use rai_worldgen::plugin_ffi::exports::*;
 
 const VALID_CONFIG: &str = r#"{
     "seed": 42,
@@ -28,7 +28,7 @@ fn lock_global_error() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn generic_entrypoint_describes_worldgen() {
     let mut descriptor = PluginDescriptorV1::empty();
-    let status = unsafe { rer_plugin_entry_v1(&mut descriptor) };
+    let status = unsafe { rai_plugin_entry_v1(&mut descriptor) };
     assert_eq!(status, PluginStatus::Ok as i32);
     assert_eq!(descriptor.api_version, PLUGIN_API_VERSION);
     assert_ne!(descriptor.capabilities & PLUGIN_CAPABILITY_WORLDGEN, 0);
@@ -139,12 +139,12 @@ fn chunk_status_reflects_column_bands() {
 #[test]
 fn mesh_chunk_matches_direct_api() {
     // La vía FFI y la vía directa (Rust) deben producir la misma geometría.
-    let config: rer_worldgen::config::WorldGenConfig = serde_json::from_str(VALID_CONFIG).unwrap();
-    let field = rer_worldgen::field::DensityField::new(&config);
-    let mesh = rer_worldgen::mesher::mesh_chunk(rer_worldgen::chunks::sample_chunk_grid(
+    let config: rai_worldgen::config::WorldGenConfig = serde_json::from_str(VALID_CONFIG).unwrap();
+    let field = rai_worldgen::field::DensityField::new(&config);
+    let mesh = rai_worldgen::mesher::mesh_chunk(rai_worldgen::chunks::sample_chunk_grid(
         &field,
         &config,
-        rer_worldgen::chunks::ChunkKey { x: 1, y: 0, z: 1 },
+        rai_worldgen::chunks::ChunkKey { x: 1, y: 0, z: 1 },
     ));
 
     let handle = unsafe { wg_world_create(VALID_CONFIG.as_ptr(), VALID_CONFIG.len()) };

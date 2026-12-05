@@ -1,15 +1,15 @@
 //! Consumidor del plugin de generación de terreno en el `State` del engine.
 //!
 //! División de responsabilidades (contrato del plan):
-//! - **La DLL (`rer-worldgen`) produce**: densidad, Marching Cubes, chunks,
+//! - **La DLL (`rai-worldgen`) produce**: densidad, Marching Cubes, chunks,
 //!   splats. No hay ninguna lógica de generación en el engine.
 //! - **El engine consume**: subida a GPU con presupuesto por frame (el scan y
-//!   el mesh CPU van en el hilo `rer-worldgen`), entidades ECS, eventos de
+//!   el mesh CPU van en el hilo `rai-worldgen`), entidades ECS, eventos de
 //!   progreso y limpieza.
 //!
 //! El flujo es: `world_gen_set_library_path` (ruta de la DLL instalada por el
 //! editor) → `world_gen_set_config` (JSON camelCase, sin crear el mundo) →
-//! `world_gen_start` → el hilo `rer-worldgen` crea el handle (`wg_world_create`),
+//! `world_gen_start` → el hilo `rai-worldgen` crea el handle (`wg_world_create`),
 //! barre columnas y meshea; `worldgen_tick` drena CPU, sube GPU
 //! (`CHUNKS_PER_FRAME`) y coloca scatter (`PLACEMENTS_PER_FRAME`) → eventos
 //! `world_gen_*` hacia el editor.
@@ -758,7 +758,7 @@ impl super::super::engine::State {
     // -- Tick por frame -------------------------------------------------------
 
     /// Drena el worker y sube como máximo [`CHUNKS_PER_FRAME`] mallas a GPU.
-    /// Scan y `wg_mesh_chunk` corren en `rer-worldgen`, no en este hilo.
+    /// Scan y `wg_mesh_chunk` corren en `rai-worldgen`, no en este hilo.
     /// El scatter se drena siempre (también tras Complete) para no congelar.
     pub fn worldgen_tick(&mut self) {
         self.worldgen_tick_scatter();
@@ -869,7 +869,7 @@ impl super::super::engine::State {
             self.worldgen.inflight = None;
             self.worldgen_set_status(WorldgenStatus::LibraryError);
             send_event(&EngineEvent::WorldGenError {
-                message: "hilo rer-worldgen cerrado".into(),
+                message: "hilo rai-worldgen cerrado".into(),
             });
         }
     }
@@ -1621,7 +1621,7 @@ fn terrain_material_dir(library_path: Option<&str>) -> Option<std::path::PathBuf
     if let Some(parent) = library_path.and_then(|path| std::path::Path::new(path).parent()) {
         dirs.push(parent.join("terrain"));
     }
-    if let Ok(env_dll) = std::env::var("RER_WORLDGEN_DLL")
+    if let Ok(env_dll) = std::env::var("RAI_WORLDGEN_DLL")
         && let Some(parent) = std::path::Path::new(&env_dll).parent()
     {
         dirs.push(parent.join("terrain"));
@@ -1686,10 +1686,10 @@ pub mod terrain_material_tests {
     }
 }
 /// Suelo más bajo del terreno, en metros. Debe coincidir con
-/// `rer_worldgen::config::TERRAIN_FLOOR`.
+/// `rai_worldgen::config::TERRAIN_FLOOR`.
 const TERRAIN_FLOOR: f32 = 2.0;
 /// Hueco bajo las llanuras. Debe coincidir con
-/// `rer_worldgen::config::TERRAIN_PLAINS_CLEARANCE`.
+/// `rai_worldgen::config::TERRAIN_PLAINS_CLEARANCE`.
 const TERRAIN_PLAINS_CLEARANCE: f32 = 6.0;
 
 /// Ancho y largo reales de la rejilla. `chunk_grid` redondea hacia arriba, así
@@ -2050,7 +2050,7 @@ fn rect_edge_t(
 
 #[cfg(test)]
 mod tests {
-    //! Conformancia real: carga la DLL construida (`cargo build -p rer-worldgen`)
+    //! Conformancia real: carga la DLL construida (`cargo build -p rai-worldgen`)
     //! y ejecuta el ciclo completo a través de la frontera FFI. Si la DLL no
     //! existe, el test se salta (el CI puede generarla antes si lo desea).
     use super::abi::Status;
@@ -2335,7 +2335,7 @@ mod tests {
         // fuerza el área a otro tamaño, `wg_chunk_status`/`wg_mesh_chunk`
         // devuelven fuera de rango: este test detecta esa desincronización.
         let Some(path) = dll_path() else {
-            eprintln!("DLL de rer-worldgen no encontrada: test omitido");
+            eprintln!("DLL de rai-worldgen no encontrada: test omitido");
             return;
         };
         let library = WorldgenLibrary::load(&path).expect("la DLL debe cargar");
@@ -2406,15 +2406,15 @@ mod tests {
     }
 
     fn dll_path() -> Option<std::path::PathBuf> {
-        if let Ok(path) = std::env::var("RER_WORLDGEN_DLL") {
+        if let Ok(path) = std::env::var("RAI_WORLDGEN_DLL") {
             let path = std::path::PathBuf::from(path);
             return path.exists().then_some(path);
         }
         let workspace = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let library = if cfg!(windows) {
-            "rer_worldgen.dll"
+            "rai_worldgen.dll"
         } else {
-            "librer_worldgen.so"
+            "librai_worldgen.so"
         };
         let candidates = [
             workspace.join("target-ci/debug").join(library),
@@ -2436,7 +2436,7 @@ mod tests {
     fn dll_conformance_full_cycle() {
         let Some(path) = dll_path() else {
             eprintln!(
-                "DLL de rer-worldgen no encontrada: test omitido (genera con `cargo build -p rer-worldgen`)"
+                "DLL de rai-worldgen no encontrada: test omitido (genera con `cargo build -p rai-worldgen`)"
             );
             return;
         };

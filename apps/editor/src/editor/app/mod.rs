@@ -56,7 +56,7 @@ pub struct EditorApp {
     pub save_error: Option<String>,
     pub log: Vec<LogEntry>,
     /// Capas de log activas (consola inferior + stderr del motor).
-    pub log_layers: rer_engine_core::logging::LogLayers,
+    pub log_layers: rai_engine_core::logging::LogLayers,
     pub metrics: Option<DebugMetrics>,
     /// Muestra el overlay de métricas dentro del viewport del motor.
     pub show_metrics: bool,
@@ -165,7 +165,7 @@ impl EditorApp {
             auto_save_enabled: false,
             save_error: None,
             log: Vec::new(),
-            log_layers: rer_engine_core::logging::layers(),
+            log_layers: rai_engine_core::logging::layers(),
             metrics: None,
             show_metrics: true,
             world: WorldSettings::default(),
@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn new_3d_project_seeds_demo_tooltips_even_with_session_extract_dir() {
         let cli = Cli {
-            extract_dir: Some("C:/does-not-exist/rer-session".to_string()),
+            extract_dir: Some("C:/does-not-exist/rai-session".to_string()),
             ..Default::default()
         };
         let app = EditorApp::new(cli);
@@ -298,7 +298,7 @@ mod tests {
     fn high_frequency_events_stay_silent_with_runtime_layer() {
         let mut app = test_app();
         app.log_layers
-            .set(rer_engine_core::logging::LogLayer::Runtime, true);
+            .set(rai_engine_core::logging::LogLayer::Runtime, true);
         app.log_engine_event(&json!({ "event": "debug_metrics", "fps": 60 }));
         app.log_engine_event(&json!({ "event": "entity_hovered", "id": 1 }));
         app.log_engine_event(&json!({ "event": "autosave_tick" }));
@@ -309,7 +309,7 @@ mod tests {
     fn entity_selected_logs_once_until_the_id_changes() {
         let mut app = test_app();
         app.log_layers
-            .set(rer_engine_core::logging::LogLayer::Runtime, true);
+            .set(rai_engine_core::logging::LogLayer::Runtime, true);
         let selected = json!({
             "event": "entity_selected",
             "id": 12,
@@ -331,7 +331,7 @@ mod tests {
     fn errors_are_always_logged_even_with_engine_layer_off() {
         let mut app = test_app();
         app.log_layers
-            .set(rer_engine_core::logging::LogLayer::Engine, false);
+            .set(rai_engine_core::logging::LogLayer::Engine, false);
         app.log_engine_event(&json!({ "event": "error", "message": "boom" }));
         assert_eq!(app.log.len(), 1);
         assert!(app.log[0].is_error);
@@ -343,7 +343,7 @@ mod tests {
         app.log_engine_event(&json!({ "event": "model_loaded", "name": "Tree" }));
         assert!(app.log.is_empty());
         app.log_layers
-            .set(rer_engine_core::logging::LogLayer::Assets, true);
+            .set(rai_engine_core::logging::LogLayer::Assets, true);
         app.log_engine_event(&json!({ "event": "model_loaded", "name": "Tree" }));
         assert_eq!(app.log.len(), 1);
     }
@@ -357,7 +357,7 @@ mod tests {
 
         // Carga arranca apagada por defecto: la activamos para probar el formato.
         app.log_layers
-            .set(rer_engine_core::logging::LogLayer::Loading, true);
+            .set(rai_engine_core::logging::LogLayer::Loading, true);
         app.log_engine_event(&json!({
             "event": "load_progress",
             "message": "cargando",

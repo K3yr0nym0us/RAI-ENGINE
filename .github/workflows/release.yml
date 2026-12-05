@@ -113,5 +113,5 @@ jobs:
             --publish \
             --merge \
             --tag "v${{ steps.version.outputs.version }}" \
-            --releaseName "RER-ENGINE v${{ steps.version.outputs.version }}" \
+            --releaseName "RAI-ENGINE v${{ steps.version.outputs.version }}" \
             --targetCommitish "${{ github.sha }}"

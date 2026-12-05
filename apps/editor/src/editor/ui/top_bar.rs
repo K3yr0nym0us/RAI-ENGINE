@@ -70,7 +70,7 @@ fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, text: &Text) {
 fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
     let project_type = app.cli.context.project_type.as_str();
 
-    let title_font = egui::FontId::new(16.0, egui::FontFamily::Name("rer-bold".into()));
+    let title_font = egui::FontId::new(16.0, egui::FontFamily::Name("rai-bold".into()));
 
     // `ui.horizontal` ocuparía todo el ancho de la columna, así que medimos el
     // contenido y añadimos el espacio izquierdo necesario para centrarlo.
@@ -79,7 +79,7 @@ fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
     } else {
         ui.ctx().fonts_mut(|fonts| {
             fonts
-                .layout_no_wrap("RER-ENGINE".to_owned(), title_font.clone(), Color32::WHITE)
+                .layout_no_wrap("RAI-ENGINE".to_owned(), title_font.clone(), Color32::WHITE)
                 .rect
                 .width()
         })
@@ -103,7 +103,7 @@ fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
 
     if !compact {
         ui.label(
-            RichText::new("RER-ENGINE")
+            RichText::new("RAI-ENGINE")
                 .font(title_font)
                 .color(crate::editor::theme::ACCENT),
         );

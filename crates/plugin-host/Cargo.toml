@@ -1,5 +1,5 @@
 [package]
-name = "rer-plugin-host"
+name = "rai-plugin-host"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-rer-plugin-api = { path = "../plugin-api" }
+rai-plugin-api = { path = "../plugin-api" }
 libloading = "0.8"
 serde.workspace = true
 serde_json.workspace = true

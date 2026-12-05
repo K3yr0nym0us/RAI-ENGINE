@@ -414,7 +414,7 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "rer-i18n-runtime-{tag}-{}-{id}",
+            "rai-i18n-runtime-{tag}-{}-{id}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).expect("create runtime test directory");

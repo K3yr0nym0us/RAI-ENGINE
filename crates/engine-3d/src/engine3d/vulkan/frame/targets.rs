@@ -139,7 +139,7 @@ fn gbuffer_color_usage() -> vk::ImageUsageFlags {
 /// aunque el tier dibuje menos: cambiar de tier solo reasigna resolución y el descriptor del
 /// `sampler2DArrayShadow` nunca cambia de forma (vista TYPE_2D_ARRAY de las 4 capas).
 ///
-/// `TRANSFER_SRC` lo necesita solo la sonda `RER_SHADOW_DEBUG`; no cuesta nada en el frame normal.
+/// `TRANSFER_SRC` lo necesita solo la sonda `RAI_SHADOW_DEBUG`; no cuesta nada en el frame normal.
 /// Las vistas TYPE_2D por capa son obligatorias: con la vista de array, `begin_rendering`
 /// escribiría siempre la capa 0 y las cascadas lejanas quedarían sin pintar.
 fn create_shadow_array(gpu: &SharedGpu, size: u32) -> Result<GpuImage, VulkanError> {

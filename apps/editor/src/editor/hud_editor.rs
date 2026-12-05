@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use rer_engine_core::i18n::TextValue;
+use rai_engine_core::i18n::TextValue;
 use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;

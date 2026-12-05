@@ -117,9 +117,9 @@ pub fn spawn_worldgen_worker(
     let (job_tx, job_rx) = mpsc::channel::<WorldgenJob>();
     let (msg_tx, msg_rx) = mpsc::sync_channel::<WorldgenWorkerMsg>(WORKER_RESULT_BOUND);
     let join = std::thread::Builder::new()
-        .name("rer-worldgen".into())
+        .name("rai-worldgen".into())
         .spawn(move || worker_loop(live, job_rx, msg_tx))
-        .expect("no se pudo crear el hilo rer-worldgen");
+        .expect("no se pudo crear el hilo rai-worldgen");
     (job_tx, msg_rx, join)
 }
 

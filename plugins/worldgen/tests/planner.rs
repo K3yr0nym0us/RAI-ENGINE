@@ -2,9 +2,9 @@
 
 use glam::Vec2;
 
-use rer_worldgen::config::*;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::planner::{FeatureKind, FeaturePlan};
+use rai_worldgen::config::*;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::planner::{FeatureKind, FeaturePlan};
 
 fn config_with_all_features() -> WorldGenConfig {
     let mut config = WorldGenConfig {
@@ -69,7 +69,7 @@ fn config_with_all_features() -> WorldGenConfig {
 fn quotas_are_hard_limits() {
     let config = config_with_all_features();
     config.validate().expect("config valida");
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
 
     let count = |plan: &FeaturePlan, kind: FeatureKind| {
@@ -90,7 +90,7 @@ fn lakes_stay_clear_of_mountain_slopes() {
     for seed in [7, 555, 91234, 752306577] {
         let mut config = config_with_all_features();
         config.seed = seed;
-        let base = rer_worldgen::field::HeightField::new(&config);
+        let base = rai_worldgen::field::HeightField::new(&config);
         let plan = FeaturePlan::generate(&config, &base);
         for lake in plan.sites.iter().filter(|s| s.kind == FeatureKind::Lake) {
             for mountain in plan
@@ -113,7 +113,7 @@ fn lakes_stay_clear_of_mountain_slopes() {
 #[test]
 fn sites_respect_min_separation() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
 
     for kind in [
@@ -149,7 +149,7 @@ fn sites_respect_min_separation() {
 #[test]
 fn plan_is_deterministic_per_seed() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let a = FeaturePlan::generate(&config, &base);
     let b = FeaturePlan::generate(&config, &base);
     assert_eq!(a.sites.len(), b.sites.len());
@@ -173,7 +173,7 @@ fn plan_is_deterministic_per_seed() {
 #[test]
 fn different_seeds_produce_different_plans() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let mut config_b = config.clone();
     config_b.seed = 43;
     let a = FeaturePlan::generate(&config, &base);
@@ -197,7 +197,7 @@ fn disabled_features_are_absent() {
     config.lakes.base.enabled = false;
     config.rivers.enabled = false;
     config.caves.enabled = false;
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     assert!(plan.sites.iter().all(|s| s.kind != FeatureKind::Mountain));
     assert!(plan.sites.iter().all(|s| s.kind != FeatureKind::Lake));
@@ -248,7 +248,7 @@ fn lake_basin_stays_deep_until_the_shore() {
             continue;
         }
         assert!(
-            drop > 3.0 || center <= rer_worldgen::config::TERRAIN_FLOOR + 0.75,
+            drop > 3.0 || center <= rai_worldgen::config::TERRAIN_FLOOR + 0.75,
             "el centro del lago debe ser hondo ({drop} m, centro {center})"
         );
         let mut mid_drop = f32::MIN;
@@ -261,7 +261,7 @@ fn lake_basin_stays_deep_until_the_shore() {
             mid_floor = mid_floor.min(mid);
         }
         assert!(
-            mid_drop > drop * 0.45 || mid_floor <= rer_worldgen::config::TERRAIN_FLOOR + 0.75,
+            mid_drop > drop * 0.45 || mid_floor <= rai_worldgen::config::TERRAIN_FLOOR + 0.75,
             "el vaso debe seguir hondo lejos del centro ({mid_drop} vs {drop})"
         );
         checked += 1;
@@ -300,15 +300,15 @@ fn lakes_keep_a_solid_floor_inside_the_volume() {
 }
 
 /// Recupera los lagos del plan regenerándolo (el plan no se expone en el campo).
-fn field_lakes(config: &WorldGenConfig) -> Vec<rer_worldgen::planner::LakeInfo> {
-    let base = rer_worldgen::field::HeightField::new(config);
+fn field_lakes(config: &WorldGenConfig) -> Vec<rai_worldgen::planner::LakeInfo> {
+    let base = rai_worldgen::field::HeightField::new(config);
     FeaturePlan::generate(config, &base).lakes
 }
 
 #[test]
 fn rivers_descend_and_have_minimum_length() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     for river in &plan.rivers {
         assert!(
@@ -330,7 +330,7 @@ fn rivers_descend_and_have_minimum_length() {
 fn rivers_carve_open_channels() {
     let config = config_with_all_features();
     let field = DensityField::new(&config);
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     assert!(
         !plan.rivers.is_empty(),
@@ -353,7 +353,7 @@ fn rivers_carve_open_channels() {
 fn river_banks_are_gentle() {
     let config = config_with_all_features();
     let field = DensityField::new(&config);
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     assert!(
         !plan.rivers.is_empty(),
@@ -398,7 +398,7 @@ fn river_banks_are_gentle() {
 #[test]
 fn waterfalls_respect_max_count() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     // Las cascadas detectadas pueden superar el máximo del config (son datos
     // derivados); el F6 recorta al máximo al exponerlas. Verificamos aquí solo
@@ -453,7 +453,7 @@ fn lake_and_valley_footprints_are_not_circles() {
 #[test]
 fn rivers_start_on_a_mountain_or_the_disk_rim() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     assert!(
         !plan.rivers.is_empty(),
@@ -486,7 +486,7 @@ fn rivers_start_on_a_mountain_or_the_disk_rim() {
 #[test]
 fn rivers_end_in_a_lake_or_at_the_map_edge() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     assert!(
         !plan.rivers.is_empty(),
@@ -514,7 +514,7 @@ fn rivers_end_in_a_lake_or_at_the_map_edge() {
 #[test]
 fn sites_stay_inside_the_world_rectangle() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     let width = config.bounds.width;
     let length = config.bounds.length;
@@ -542,7 +542,7 @@ fn mountains_spread_around_a_kilometre_disk() {
     config.bounds.length = 1000.0;
     config.bounds.height = 128.0;
     config.mountains.base.max_count = 4;
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     let mountains: Vec<_> = plan
         .sites
@@ -586,7 +586,7 @@ fn mountains_spread_around_a_kilometre_disk() {
 #[test]
 fn land_has_a_gentle_high_and_low_half() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let grade = base.land_grade();
     let high = grade.sample_high();
     let low = grade.sample_low();
@@ -608,7 +608,7 @@ fn mountains_and_caves_sit_on_the_high_half() {
     let config = config_with_all_features();
     let field = DensityField::new(&config);
     let plan = field.plan();
-    let grade = rer_worldgen::field::HeightField::new(&config).land_grade();
+    let grade = rai_worldgen::field::HeightField::new(&config).land_grade();
     let mountains: Vec<_> = plan
         .sites
         .iter()
@@ -711,7 +711,7 @@ fn mountains_are_pointed_and_hills_are_flat_and_shorter() {
 #[test]
 fn lakes_sit_on_the_low_half() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     let grade = base.land_grade();
     assert!(!plan.lakes.is_empty(), "debe haber lagos");
@@ -740,7 +740,7 @@ fn lakes_sit_on_the_low_half() {
 #[test]
 fn rivers_run_down_the_land_grade() {
     let config = config_with_all_features();
-    let base = rer_worldgen::field::HeightField::new(&config);
+    let base = rai_worldgen::field::HeightField::new(&config);
     let plan = FeaturePlan::generate(&config, &base);
     let grade = base.land_grade();
     assert!(!plan.rivers.is_empty(), "debe haber ríos");

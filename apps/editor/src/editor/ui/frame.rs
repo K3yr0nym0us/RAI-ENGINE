@@ -117,7 +117,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     rect.min + egui::vec2(12.0, 12.0),
                     rect.width().min(420.0),
                     snap_hint_text(app.cli.locale),
-                    egui::FontId::new(13.0, egui::FontFamily::Name("rer-bold".into())),
+                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::INFO,
                 );
             }
@@ -131,7 +131,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     egui::pos2(rect.min.x + 12.0, rect.max.y - 20.0),
                     rect.width() - 16.0,
                     esc_hint,
-                    egui::FontId::new(13.0, egui::FontFamily::Name("rer-bold".into())),
+                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::TEXT,
                 );
             }
@@ -151,7 +151,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     rect.width() - 16.0,
                     nav_hint,
                     // Familia bold registrada en `theme::install_fonts`.
-                    egui::FontId::new(13.0, egui::FontFamily::Name("rer-bold".into())),
+                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::TEXT,
                 );
             }

@@ -1,6 +1,6 @@
 use super::*;
 
-use rer_engine_core::logging::LogLayer;
+use rai_engine_core::logging::LogLayer;
 
 /// Entrada de la consola inferior (espejo de `LogEntry` en React).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,7 +148,7 @@ impl EditorApp {
             return;
         }
         // Hover, métricas y ticks: saturaban la consola al arrastrar un gizmo
-        // (sobre todo con `RER_LOG_LAYERS=all` / capa Runtime).
+        // (sobre todo con `RAI_LOG_LAYERS=all` / capa Runtime).
         if matches!(
             name,
             "debug_metrics"

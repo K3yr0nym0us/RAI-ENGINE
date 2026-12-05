@@ -415,11 +415,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Applies the downloaded update and restarts RER-ENGINE."
+        "key": "Applies the downloaded update and restarts RAI-ENGINE."
       },
-      "source": "Applies the downloaded update and restarts RER-ENGINE.",
+      "source": "Applies the downloaded update and restarts RAI-ENGINE.",
       "template": {
-        "text": "Aplica a atualização baixada e reinicia o RER-ENGINE."
+        "text": "Aplica a atualização baixada e reinicia o RAI-ENGINE."
       }
     },
     {
@@ -2215,11 +2215,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Exit RER-ENGINE"
+        "key": "Exit RAI-ENGINE"
       },
-      "source": "Exit RER-ENGINE",
+      "source": "Exit RAI-ENGINE",
       "template": {
-        "text": "Sair do RER-ENGINE"
+        "text": "Sair do RAI-ENGINE"
       }
     },
     {
@@ -4455,21 +4455,21 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "RER-AI local assistant"
+        "key": "RAI-AGENT local assistant"
       },
-      "source": "RER-AI local assistant",
+      "source": "RAI-AGENT local assistant",
       "template": {
-        "text": "Assistente local RER-AI"
+        "text": "Assistente local RAI-AGENT"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "RER-ENGINE — Editor (egui)"
+        "key": "RAI-ENGINE — Editor (egui)"
       },
-      "source": "RER-ENGINE — Editor (egui)",
+      "source": "RAI-ENGINE — Editor (egui)",
       "template": {
-        "text": "RER-ENGINE — Editor (egui)"
+        "text": "RAI-ENGINE — Editor (egui)"
       }
     },
     {
@@ -5425,11 +5425,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE."
+        "key": "The token is stored in the isolated OpenCode profile, never in RAI-ENGINE."
       },
-      "source": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE.",
+      "source": "The token is stored in the isolated OpenCode profile, never in RAI-ENGINE.",
       "template": {
-        "text": "O token é armazenado no perfil OpenCode isolado, nunca no RER-ENGINE."
+        "text": "O token é armazenado no perfil OpenCode isolado, nunca no RAI-ENGINE."
       }
     },
     {

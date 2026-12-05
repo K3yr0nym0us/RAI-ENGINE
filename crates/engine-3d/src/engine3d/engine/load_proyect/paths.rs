@@ -76,7 +76,7 @@ pub fn entity_model_cache_lookup(state: &State, entity: &SavedEntity3D) -> Resul
         }
     }
     Err(format!(
-        "Sin asset importado para «{}» (requiere model_id + .rerasset en resources.models)",
+        "Sin asset importado para «{}» (requiere model_id + .raiasset en resources.models)",
         entity.model
     ))
 }

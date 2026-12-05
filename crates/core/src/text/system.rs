@@ -86,7 +86,7 @@ impl TextSystem {
     /// Valida bytes TTF/OTF con el mismo parser fontdb usado por el runtime.
     pub(crate) fn validate_font_bytes(bytes: &[u8]) -> Result<(), String> {
         let mut db = Database::new();
-        fonts::load_custom(&mut db, "__rer_font_validation__", bytes.to_vec())
+        fonts::load_custom(&mut db, "__rai_font_validation__", bytes.to_vec())
             .map(|_| ())
             .map_err(|error| format!("Archivo de fuente inválido: {error}"))
     }

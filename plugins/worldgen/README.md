@@ -1,6 +1,6 @@
-# rer-worldgen — Plugin de generación procedural de mundos 3D
+# rai-worldgen — Plugin de generación procedural de mundos 3D
 
-Crate independiente del motor RER-ENGINE que genera **terreno natural con
+Crate independiente del motor RAI-ENGINE que genera **terreno natural con
 superficies suaves** (Marching Cubes), por chunks, con cuotas configurables por
 feature y distribución automática de blueprints.
 
@@ -81,7 +81,7 @@ pesos RGBA). Capa 0 del array = checker del editor; Grass no puede usarla.
 `crates/engine-3d/src/engine3d/config_3d/worldgen/`:
 
 1. `world_gen_set_config` solo guarda el JSON. `world_gen_start` despacha al
-   hilo `rer-worldgen`, que crea el handle (`wg_world_create`), barre columnas
+   hilo `rai-worldgen`, que crea el handle (`wg_world_create`), barre columnas
    (`SCAN_COLUMNS_PER_FRAME` entre eventos `phase: scan`) y meshea
    (`wg_mesh_chunk` / `wg_chunk_textures`). El hilo de render no espera
    ese CPU.
@@ -101,18 +101,18 @@ pesos RGBA). Capa 0 del array = checker del editor; Grass no puede usarla.
    nativa cargada y un mundo ya generado: el motor 3D normal no genera ni recorta terreno.
 
 Instalación local:
-- Windows: `%APPDATA%\RER-ENGINE\plugins\world-gen\` con `rer_worldgen.dll`.
-- Linux: `$XDG_CONFIG_HOME/RER-ENGINE/plugins/world-gen\` (o
-  `~/.config/RER-ENGINE/plugins/world-gen\`) con `librer_worldgen.so`.
+- Windows: `%APPDATA%\RAI-ENGINE\plugins\world-gen\` con `rai_worldgen.dll`.
+- Linux: `$XDG_CONFIG_HOME/RAI-ENGINE/plugins/world-gen\` (o
+  `~/.config/RAI-ENGINE/plugins/world-gen\`) con `librai_worldgen.so`.
 
 Ambas incluyen la carpeta `terrain/`. Para uso local, compila y copia manualmente:
 
 ```bash
-cargo build --manifest-path Cargo.toml --release -p rer-worldgen
+cargo build --manifest-path Cargo.toml --release -p rai-worldgen
 # Windows
-copy target-release\release\rer_worldgen.dll %APPDATA%\RER-ENGINE\plugins\world-gen\
+copy target-release\release\rai_worldgen.dll %APPDATA%\RAI-ENGINE\plugins\world-gen\
 # Linux
-cp target-release/release/librer_worldgen.so ~/.config/RER-ENGINE/plugins/world-gen/
+cp target-release/release/librai_worldgen.so ~/.config/RAI-ENGINE/plugins/world-gen/
 ```
 
 Copia también `plugins/worldgen/assets/terrain/*.jpg` en la carpeta `terrain/`.
@@ -120,17 +120,17 @@ El editor no debe tener la biblioteca cargada durante la copia. Un cambio de
 shader/host GPU pide reiniciar el editor. No reinstalar el plugin desde el
 catálogo para una biblioteca local.
 
-Generar el mundo es **CPU** (densidad, mesh, splat) en el hilo `rer-worldgen`.
+Generar el mundo es **CPU** (densidad, mesh, splat) en el hilo `rai-worldgen`.
 El tick del engine solo sube GPU. Eso es normal.
 
 ## Sistema de plugins (`plugin_ffi`, ABI v2)
 
-La biblioteca `rer_worldgen.dll` (Windows) o `librer_worldgen.so` Linux
+La biblioteca `rai_worldgen.dll` (Windows) o `librai_worldgen.so` Linux
 (`cdylib`) se instala desde Plugins (GitHub Releases) o desde el build local.
 El contrato vive en `crates/plugin-api`; el host (`crates/plugin-host`) valida
 el descriptor, descarga, verifica el SHA-256 y carga la biblioteca.
 
-El plugin exporta únicamente `rer_plugin_entry_v1`, que publica `WorldgenApiV1`
+El plugin exporta únicamente `rai_plugin_entry_v1`, que publica `WorldgenApiV1`
 con la capacidad `worldgen`. Las funciones `wg_*` son implementación interna
 referenciada por esa tabla, no exports ABI independientes.
 
@@ -143,7 +143,7 @@ El ZIP instalable puede incluir un `plugin.json` en la raíz:
   "version": "2.0.0",
   "api_version": 1,
   "capabilities": ["worldgen"],
-  "library": "rer_worldgen.dll"
+  "library": "rai_worldgen.dll"
 }
 ```
 
@@ -173,8 +173,8 @@ powershell -File scripts\publish-worldgen.ps1 -Version "1.0.0"
 node ./scripts/publish-worldgen.mjs 1.0.0
 ```
 
-El script cross-platform genera `rer-worldgen-<versión>-win-x64.zip` con
-`rer_worldgen.dll` o `rer-worldgen-<versión>-linux-x64.zip` con
-`librer_worldgen.so`, más `terrain/*.jpg`, e imprime el SHA-256. Ese valor se
+El script cross-platform genera `rai-worldgen-<versión>-win-x64.zip` con
+`rai_worldgen.dll` o `rai-worldgen-<versión>-linux-x64.zip` con
+`librai_worldgen.so`, más `terrain/*.jpg`, e imprime el SHA-256. Ese valor se
 configura en `apps/editor/src/editor/plugin_runtime.rs`; el artefacto Linux sigue
 pendiente de publicación y no se instala on-demand hasta tener hash verificado.

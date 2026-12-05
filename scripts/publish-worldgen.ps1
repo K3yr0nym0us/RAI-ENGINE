@@ -1,6 +1,6 @@
 # Publicación del artefacto del plugin world-gen (Windows).
 #
-# Construye `rer_worldgen.dll` en release, lo empaqueta en un ZIP con el nombre
+# Construye `rai_worldgen.dll` en release, lo empaqueta en un ZIP con el nombre
 # que espera el catálogo del editor y calcula el SHA-256 para pegarlo en
 # `pluginCatalog.ts`.
 #
@@ -19,15 +19,15 @@ $ErrorActionPreference = "Stop"
 
 $engineDir = Join-Path $PSScriptRoot ".."
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $engineDir "target-release" }
-$dllPath = Join-Path $targetDir "release\rer_worldgen.dll"
+$dllPath = Join-Path $targetDir "release\rai_worldgen.dll"
 $outDir = Join-Path $engineDir "dist\worldgen"
-$zipName = "rer-worldgen-$Version-win-x64.zip"
+$zipName = "rai-worldgen-$Version-win-x64.zip"
 $zipPath = Join-Path $outDir $zipName
 
 Write-Host "== Build release del crate worldgen =="
 Push-Location $engineDir
 $env:CARGO_TARGET_DIR = $targetDir
-cargo build -p rer-worldgen --release
+cargo build -p rai-worldgen --release
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "cargo build falló" }
 Pop-Location
 
@@ -36,12 +36,12 @@ if (-not (Test-Path $dllPath)) { throw "No se encontró la DLL: $dllPath" }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
-# El catálogo espera `rer_worldgen.dll` y `terrain/*.jpg` dentro del ZIP.
+# El catálogo espera `rai_worldgen.dll` y `terrain/*.jpg` dentro del ZIP.
 $terrainSrc = Join-Path $engineDir "plugins\worldgen\assets\terrain"
 $stage = Join-Path $outDir "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
-Copy-Item $dllPath (Join-Path $stage "rer_worldgen.dll")
+Copy-Item $dllPath (Join-Path $stage "rai_worldgen.dll")
 if ($IncludeTerrain) {
     $terrainDst = Join-Path $stage "terrain"
     New-Item -ItemType Directory -Force -Path $terrainDst | Out-Null
@@ -54,8 +54,8 @@ $manifest = [ordered]@{
     version      = $Version
     api_version  = 1
     capabilities = @("worldgen")
-    library      = "rer_worldgen.dll"
-    description  = "Procedural 3D world generation plugin for RER-ENGINE."
+    library      = "rai_worldgen.dll"
+    description  = "Procedural 3D world generation plugin for RAI-ENGINE."
 } | ConvertTo-Json -Depth 4
 Set-Content -Path (Join-Path $stage "plugin.json") -Value $manifest -Encoding utf8
 

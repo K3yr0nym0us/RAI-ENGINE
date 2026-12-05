@@ -4,7 +4,7 @@
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __rer_player_ui_text_drag {
+macro_rules! __rai_player_ui_text_drag {
     () => {
     pub(crate) fn player_ui_mouse_down(&mut self, px: f32, py: f32) -> bool {
         if !self.player_ui_edit_active {
@@ -22,7 +22,7 @@ macro_rules! __rer_player_ui_text_drag {
                 .map(|key| {
                     self.player_ui_text_boxes
                         .get(&key)
-                        .is_some_and(|boxes| rer_engine_core::player_ui::text_input::hit_test::hit_test_box(boxes, edit_id, ndc))
+                        .is_some_and(|boxes| rai_engine_core::player_ui::text_input::hit_test::hit_test_box(boxes, edit_id, ndc))
                 })
                 .unwrap_or(false);
             if !hit {
@@ -240,7 +240,7 @@ macro_rules! __rer_player_ui_text_drag {
                         img.center_x = start_center[0] + dx;
                         img.center_y = start_center[1] + dy;
                         if snap {
-                            let (cx, cy) = rer_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                            let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
                                 img.center_x,
                                 img.center_y,
                                 img.width,
@@ -334,7 +334,7 @@ macro_rules! __rer_player_ui_text_drag {
                         b.center_x = start_center[0] + dx;
                         b.center_y = start_center[1] + dy;
                         if snap {
-                            let (cx, cy) = rer_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                            let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
                                 b.center_x,
                                 b.center_y,
                                 b.width,
@@ -360,7 +360,7 @@ macro_rules! __rer_player_ui_text_drag {
                         b.center_x = start_center[0] + dx;
                         b.center_y = start_center[1] + dy;
                         if snap {
-                            let (cx, cy) = rer_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                            let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
                                 b.center_x,
                                 b.center_y,
                                 b.width,
@@ -382,7 +382,7 @@ macro_rules! __rer_player_ui_text_drag {
             } => {
                 if let Some(boxes) = self.player_ui_boxes_mut() {
                     if let Some(b) = Self::find_box_by_id_mut(boxes, id) {
-                        rer_engine_core::player_ui::text_input::hit_test::apply_resize(b, &start_box, handle, start_mouse, ndc);
+                        rai_engine_core::player_ui::text_input::hit_test::apply_resize(b, &start_box, handle, start_mouse, ndc);
                     }
                 }
             }
@@ -395,7 +395,7 @@ macro_rules! __rer_player_ui_text_drag {
                 let dy = ndc[1] - start_mouse[1];
                 let (step_x, step_y) = player_ui_grid_steps(vw, vh);
                 let (ox, oy) = if snap {
-                    let c0 = rer_engine_core::player_ui::geometry::polygon_centroid(&start_vertices);
+                    let c0 = rai_engine_core::player_ui::geometry::polygon_centroid(&start_vertices);
                     let target = [c0[0] + dx, c0[1] + dy];
                     let snapped = snap_ndc_point_to_grid(target[0], target[1], step_x, step_y);
                     (snapped[0] - c0[0], snapped[1] - c0[1])

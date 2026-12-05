@@ -72,7 +72,7 @@ impl Updater {
         let thread_status = Arc::clone(&status);
         let thread_asset = Arc::clone(&asset);
         if let Err(error) = std::thread::Builder::new()
-            .name("rer-updater".to_owned())
+            .name("rai-updater".to_owned())
             .spawn(move || run(thread_status, thread_asset, notify))
         {
             eprintln!("[launcher] no se pudo iniciar el actualizador: {error}");
@@ -175,7 +175,7 @@ fn download(
     let progress_notify = Arc::clone(notify);
     let progress_version = version.clone();
     let progress = std::thread::Builder::new()
-        .name("rer-updater-progress".to_owned())
+        .name("rai-updater-progress".to_owned())
         .spawn(move || {
             for percent in rx {
                 let percent = u8::try_from(percent.clamp(0, 100)).unwrap_or(100);

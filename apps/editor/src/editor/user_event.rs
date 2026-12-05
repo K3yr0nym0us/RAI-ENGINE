@@ -15,9 +15,9 @@ pub enum UserEvent {
     /// Pide sincronizar los ajustes de mundo desde el motor.
     WorldSync,
     /// El motor 3D terminó de construirse en el hilo de carga.
-    EngineReady(Box<rer_engine_3d::engine::State>),
+    EngineReady(Box<rai_engine_3d::engine::State>),
     /// El motor 2D terminó de construirse en el hilo de carga.
-    Engine2dReady(Box<rer_engine_2d::engine::State>),
+    Engine2dReady(Box<rai_engine_2d::engine::State>),
     /// El motor no pudo arrancar.
     EngineFailed(String),
     /// Línea de `log` del motor (o del editor) para la consola inferior.
@@ -28,7 +28,7 @@ pub enum UserEvent {
     PluginFinished(Value),
 }
 
-/// Versión editor de `rer_engine_core::logging::LogLine`, ya filtrada por capa.
+/// Versión editor de `rai_engine_core::logging::LogLine`, ya filtrada por capa.
 pub struct LogEvent {
     pub text: String,
     pub is_error: bool,

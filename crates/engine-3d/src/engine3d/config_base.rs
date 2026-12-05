@@ -404,7 +404,7 @@ impl State {
 
         send_load_progress("Plantilla 3D lista", None, None);
         log::info!("Plantilla 3D por defecto lista");
-        let scene_name = rer_engine_core::editor_defaults::default_scene_name(1);
+        let scene_name = rai_engine_core::editor_defaults::default_scene_name(1);
         self.editor_scenes_init_from_boot(&scene_name);
         send_event(&EngineEvent::Ready {
             gravity: self.physics.gravity_magnitude(),
@@ -869,7 +869,7 @@ impl State {
         scale: [f32; 3],
     ) -> EntityId {
         let label = self
-            .resolve_entity_display_name(name, rer_engine_core::editor_defaults::entity_label::BOX);
+            .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
         let mesh_idx = self.ensure_parkour_cylinder_mesh();
         let tex_idx = self.ensure_editor_box_gpu_assets().1;
         let id = self.world.spawn(Some(&label));
@@ -905,7 +905,7 @@ impl State {
         scale: [f32; 3],
     ) -> EntityId {
         let label = self
-            .resolve_entity_display_name(name, rer_engine_core::editor_defaults::entity_label::BOX);
+            .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
         let (mesh_idx, _) = self.ensure_editor_box_gpu_assets();
         let tex_idx = self.ensure_brick_texture().unwrap_or_else(|| {
             log::warn!("[parkour] textura de ladrillo no disponible; se usa el blanco");
@@ -944,7 +944,7 @@ impl State {
         scale: [f32; 3],
     ) -> EntityId {
         let label = self
-            .resolve_entity_display_name(name, rer_engine_core::editor_defaults::entity_label::BOX);
+            .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
         let (block_mesh_idx, block_tex_idx) = self.ensure_editor_box_gpu_assets();
 
         let id = self.world.spawn(Some(&label));

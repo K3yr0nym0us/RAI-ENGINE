@@ -1,5 +1,5 @@
 [package]
-name = "rer-engine-core"
+name = "rai-engine-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,4 +1,4 @@
-use rer_engine_core::i18n::I18nConfig;
+use rai_engine_core::i18n::I18nConfig;
 
 use super::*;
 

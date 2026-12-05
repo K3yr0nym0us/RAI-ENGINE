@@ -5,7 +5,7 @@
 //! para ajustar la verbosidad en caliente.
 
 use egui::{Align, Layout, Rect, RichText, TextStyle, WidgetText};
-use rer_engine_core::logging::LogLayer;
+use rai_engine_core::logging::LogLayer;
 
 use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
@@ -142,7 +142,7 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
     let title = tr(locale, "Log filters");
     let metrics = tr(locale, "Usage metrics");
     // `.strong()` no funciona aquí: el tema registra la negrita como familia
-    // propia (`rer-bold`), no como estilo Bold de la familia proporcional.
+    // propia (`rai-bold`), no como estilo Bold de la familia proporcional.
     let title_font = bold_font(12.0);
     let layers: Vec<LogLayer> = LogLayer::ALL
         .iter()
@@ -227,7 +227,7 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .on_hover_text(layer_hint(locale, layer));
                     if response.changed() {
                         app.log_layers.set(layer, enabled);
-                        rer_engine_core::logging::set_layers(app.log_layers);
+                        rai_engine_core::logging::set_layers(app.log_layers);
                     }
                 }
             });
@@ -293,7 +293,7 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
 
 /// Fuente en negrita del tema (registrada como familia propia en `theme::apply`).
 fn bold_font(size: f32) -> egui::FontId {
-    egui::FontId::new(size, egui::FontFamily::Name("rer-bold".into()))
+    egui::FontId::new(size, egui::FontFamily::Name("rai-bold".into()))
 }
 
 /// Ancho de un texto con la fuente indicada, sin envolver.

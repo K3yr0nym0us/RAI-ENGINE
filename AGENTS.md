@@ -1,9 +1,9 @@
-# AGENTS.md — RER-ENGINE (Root)
+# AGENTS.md — RAI-ENGINE (Root)
 
 ## 1. Architecture
-- **Main process (`rer_engine_launcher`):** `apps/launcher/` builds the native app with winit + egui + Vulkan/Ash. It shows the project selector, launches `rer_engine_editor` as a child and hides until the editor exits. It also hosts Velopack (`VelopackApp::run` first line of `main`, background update checks). **Not the editor.**
-- **Rust workspace (`./`):** `crates/core` (`rer-engine-core`), `crates/vulkan` (`rer-engine-vulkan`), `crates/ui` (`rer-engine-ui`), `crates/plugin-api` (`rer-plugin-api`), `crates/plugin-host` (`rer-plugin-host`), `crates/engine-2d`, `crates/engine-3d`, `apps/editor`, `apps/launcher` and `plugins/worldgen`. Shared assets in `assets/` and GLSL in `shaders/`.
-- **Independent engines:** `rer_engine_2d` and `rer_engine_3d` share no game runtime; only `rer-engine-core`.
+- **Main process (`rai_engine_launcher`):** `apps/launcher/` builds the native app with winit + egui + Vulkan/Ash. It shows the project selector, launches `rai_engine_editor` as a child and hides until the editor exits. It also hosts Velopack (`VelopackApp::run` first line of `main`, background update checks). **Not the editor.**
+- **Rust workspace (`./`):** `crates/core` (`rai-engine-core`), `crates/vulkan` (`rai-engine-vulkan`), `crates/ui` (`rai-engine-ui`), `crates/plugin-api` (`rai-plugin-api`), `crates/plugin-host` (`rai-plugin-host`), `crates/engine-2d`, `crates/engine-3d`, `apps/editor`, `apps/launcher` and `plugins/worldgen`. Shared assets in `assets/` and GLSL in `shaders/`.
+- **Independent engines:** `rai_engine_2d` and `rai_engine_3d` share no game runtime; only `rai-engine-core`.
 - **Engine-first:** transforms, cameras, physics, entities, scenes, HUD, scripting, render resolved in Rust.
 - **Rust desktop:** launcher, editor and engines are native Rust; Node/Yarn only run local `yarn dev` / `yarn start`. Distribution and auto-updates use Velopack + GitHub Releases.
 - **Platform:** Windows 10/11, Linux (X11/Wayland). No macOS/WSL. Preserve Windows behavior when adding Linux support.
@@ -29,7 +29,7 @@
 
 ## 4. Local AGENTS
 - `crates/AGENTS.md` — Rust workspace, Vulkan, shaders, Rust quality.
-- `crates/core/AGENTS.md` — `rer-engine-core` / shared text, i18n and IPC.
+- `crates/core/AGENTS.md` — `rai-engine-core` / shared text, i18n and IPC.
 - `crates/vulkan/AGENTS.md` — Ash context, `SharedGpu`, swapchain and GPU memory.
 - `crates/ui/AGENTS.md` — egui theme, widgets and texture upload.
 - `crates/plugin-api/AGENTS.md` — stable plugin ABI and worldgen capability.

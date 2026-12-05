@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use rer_engine_core::i18n::{I18nConfig, LocaleId};
-use rer_engine_core::scripting::I18nChange;
+use rai_engine_core::i18n::{I18nConfig, LocaleId};
+use rai_engine_core::scripting::I18nChange;
 
 use crate::engine2d::ecs::Transform;
 use crate::engine2d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};

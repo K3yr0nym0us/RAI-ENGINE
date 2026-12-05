@@ -1,4 +1,4 @@
-use rer_engine_core::i18n::TextValue;
+use rai_engine_core::i18n::TextValue;
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -625,7 +625,7 @@ pub struct ModelStoreEntry {
     pub name: String,
     pub category: Option<String>,
     pub model_id: Option<String>,
-    pub rerasset_path: Option<String>,
+    pub raiasset_path: Option<String>,
 }
 
 /// Información básica de un modelo 3D en el almacén de recursos.
@@ -898,7 +898,7 @@ pub struct ProjectLoaded3dEvent {
 
 #[cfg(test)]
 mod tests {
-    use rer_engine_core::i18n::{LocalizedText, TextId, TextValue};
+    use rai_engine_core::i18n::{LocalizedText, TextId, TextValue};
     use serde_json::json;
 
     use super::{

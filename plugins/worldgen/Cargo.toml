@@ -1,9 +1,9 @@
 [package]
-name = "rer-worldgen"
+name = "rai-worldgen"
 version = "2.0.0"
 edition.workspace = true
 rust-version.workspace = true
-description = "Generación procedural de mundos 3D para RER-ENGINE: campo de densidad, Marching Cubes, chunks, biomas y distribución de blueprints. Crate independiente del motor (lógica pura) con fachada FFI C para el plugin instalable."
+description = "Generación procedural de mundos 3D para RAI-ENGINE: campo de densidad, Marching Cubes, chunks, biomas y distribución de blueprints. Crate independiente del motor (lógica pura) con fachada FFI C para el plugin instalable."
 
 [lints]
 workspace = true
@@ -16,4 +16,4 @@ crate-type = ["rlib", "cdylib"]
 serde.workspace = true
 serde_json.workspace = true
 glam.workspace = true
-rer-plugin-api = { path = "../../crates/plugin-api" }
+rai-plugin-api = { path = "../../crates/plugin-api" }

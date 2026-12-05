@@ -125,7 +125,7 @@ fn load_assistant_icon(ui: &mut egui::Ui, app: &mut EditorApp) {
     if app.plugins_modal.icon.is_some() {
         return;
     }
-    let bytes = include_bytes!("../../../../../assets/RER-AI.png");
+    let bytes = include_bytes!("../../../../../assets/RAI-AGENT.png");
     if let Ok(image) = image::load_from_memory(bytes) {
         let rgba = image.to_rgba8();
         let (width, height) = rgba.dimensions();
@@ -135,7 +135,7 @@ fn load_assistant_icon(ui: &mut egui::Ui, app: &mut EditorApp) {
         );
         let texture = ui
             .ctx()
-            .load_texture("rer_ai_icon", color, egui::TextureOptions::LINEAR);
+            .load_texture("rai_agent_icon", color, egui::TextureOptions::LINEAR);
         app.plugins_modal.icon = Some(texture);
     }
 }
@@ -374,7 +374,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
 
 fn plugin_title(entry: &PluginCatalogEntry, locale: Locale) -> String {
     if entry.id == "local-ai-assistant" {
-        tr(locale, "RER-AI local assistant").to_string()
+        tr(locale, "RAI-AGENT local assistant").to_string()
     } else {
         entry.name.to_string()
     }
@@ -567,7 +567,7 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.label(
                 RichText::new(tr(
                     locale,
-                    "The token is stored in the isolated OpenCode profile, never in RER-ENGINE.",
+                    "The token is stored in the isolated OpenCode profile, never in RAI-ENGINE.",
                 ))
                 .size(11.0)
                 .color(theme::TEXT_MUTED),

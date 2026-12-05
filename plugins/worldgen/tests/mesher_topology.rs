@@ -5,10 +5,10 @@ use std::collections::HashMap;
 
 use glam::Vec3;
 
-use rer_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
-use rer_worldgen::config::WorldGenConfig;
-use rer_worldgen::field::DensityField;
-use rer_worldgen::mesher::{DensityGrid, MeshBuffer, mesh_chunk};
+use rai_worldgen::chunks::{CHUNK_SIZE, ChunkKey, sample_chunk_grid};
+use rai_worldgen::config::WorldGenConfig;
+use rai_worldgen::field::DensityField;
+use rai_worldgen::mesher::{DensityGrid, MeshBuffer, mesh_chunk};
 
 /// Campo de esfera centrado en el centro del chunk, con aire garantizado en el
 /// borde del grid: produce una malla cerrada (superficie de esfera). Misma

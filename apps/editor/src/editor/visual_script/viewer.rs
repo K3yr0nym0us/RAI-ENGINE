@@ -1,4 +1,4 @@
-//! Viewer de `egui-snarl` para los nodos de lógica de RER.
+//! Viewer de `egui-snarl` para los nodos de lógica de RAI.
 //!
 //! Reproduce el aspecto del `VisualScriptNode` de React: cabecera coloreada
 //! según categoría (cian/verde/azul), cuerpo con el resumen de datos, pines

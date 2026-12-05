@@ -228,7 +228,7 @@ No hay eventos independientes llamados `activeLanguage` o `formattingLocale`: so
 ## Persistencia y límites
 
 - Los catálogos referenciados se copian una vez al `.save`, bajo `i18n/`, con nombres seguros y únicos.
-- `resources.models[].importer_version` pertenece al formato binario `.rerasset`; no es una versión del manifiesto ni del proyecto.
+- `resources.models[].importer_version` pertenece al formato binario `.raiasset`; no es una versión del manifiesto ni del proyecto.
 - El manifiesto raíz no debe recuperar `version` o `language` para representar la versión del proyecto.
 - El renderer runtime actual cubre HUD y prompts de interacción. Las pantallas de menú siguen sin renderer en play.
 - La exportación/cocción de un juego final y los perfiles de textura para build siguen fuera de este contrato.

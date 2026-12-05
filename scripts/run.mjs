@@ -1,5 +1,5 @@
 /**
- * Builds and launches RER-ENGINE for local development.
+ * Builds and launches RAI-ENGINE for local development.
  *
  * Usage:
  *   yarn dev    -> debug build in target-debug
@@ -73,13 +73,13 @@ function build(extraArgs) {
 
 console.log(`\n==> ${mode} (${profile}) en ${targetDir}`)
 
-build(['-p', 'rer-editor', '--bin', 'rer_engine_editor'])
-build(['-p', 'rer-launcher', '--bin', 'rer_engine_launcher'])
+build(['-p', 'rai-editor', '--bin', 'rai_engine_editor'])
+build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
 
 const exe = path.join(
   targetDir,
   profile,
-  process.platform === 'win32' ? 'rer_engine_launcher.exe' : 'rer_engine_launcher',
+  process.platform === 'win32' ? 'rai_engine_launcher.exe' : 'rai_engine_launcher',
 )
 
 console.log(`==> ${exe}\n`)

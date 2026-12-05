@@ -10,8 +10,8 @@ use super::*;
 use crate::engine3d::ecs::{Interactable, InteractionTrigger};
 use crate::engine3d::scripting::{InteractionState, ScriptCmd};
 use crate::text::{FontFamily, FontWeight, prompt_style};
-use rer_engine_core::i18n::{LocalizedText, TextId, TextValue};
-use rer_engine_core::player_ui::config::UiHudRect;
+use rai_engine_core::i18n::{LocalizedText, TextId, TextValue};
+use rai_engine_core::player_ui::config::UiHudRect;
 
 /// Definición de un tooltip con nombre, compartida por todas las entidades que lo usan.
 #[derive(Debug, Clone, Default)]
@@ -559,7 +559,7 @@ impl State {
             return;
         }
 
-        use rer_engine_core::player_ui::ndc_draw::push_quad;
+        use rai_engine_core::player_ui::ndc_draw::push_quad;
         let cx = key_box.center_x;
         let cy = key_box.center_y;
         let rx = 2.0 * self.interaction_ring_radius_px / vw;
@@ -732,7 +732,7 @@ mod tests {
             ..Default::default()
         };
 
-        runtime.set_language(rer_engine_core::i18n::LocaleId::parse("es").expect("test locale"));
+        runtime.set_language(rai_engine_core::i18n::LocaleId::parse("es").expect("test locale"));
         assert_eq!(
             resolved_prompt(&runtime, &press),
             ("Pulsa".into(), "Para interactuar".into())
@@ -742,7 +742,7 @@ mod tests {
             ("Mantén".into(), "Para interactuar".into())
         );
 
-        runtime.set_language(rer_engine_core::i18n::LocaleId::parse("ar").expect("test locale"));
+        runtime.set_language(rai_engine_core::i18n::LocaleId::parse("ar").expect("test locale"));
         assert_eq!(
             resolved_prompt(&runtime, &press),
             ("Press".into(), "To interact".into())

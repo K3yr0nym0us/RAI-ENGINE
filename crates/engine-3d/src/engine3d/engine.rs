@@ -363,10 +363,10 @@ pub struct State {
     pub sprite_store: HashMap<String, (String, u32, u32)>,
     /// Modelos 3D precargados: clave de ruta normalizada → nombre + categoría de biblioteca.
     pub model_store: HashMap<String, crate::engine3d::ipc::ModelStoreEntry>,
-    /// Assets importados indexados por `model_id` (.rerasset).
+    /// Assets importados indexados por `model_id` (.raiasset).
     pub imported_model_registry: crate::engine3d::assets::ImportedModelRegistry,
-    /// `model_id` → (`material_index` → `texture_chunk`) del último `.rerasset` cargado.
-    pub rerasset_material_tex:
+    /// `model_id` → (`material_index` → `texture_chunk`) del último `.raiasset` cargado.
+    pub raiasset_material_tex:
         std::collections::HashMap<String, std::collections::HashMap<u32, u32>>,
     /// Mallas estáticas en GPU indexadas por ruta (precarga al registrar recurso).
     pub static_model_cache: crate::engine3d::config_3d::static_model_cache::StaticModelCache,
@@ -375,7 +375,7 @@ pub struct State {
     /// Modelos que el usuario globalizó: se guardan sin `scene_id` aunque solo
     /// los use una escena (override del enrutado automático del manifest).
     pub globalized_models: std::collections::HashSet<String>,
-    /// Plugin de generación procedural de terreno (`rer_worldgen_plugin.dll`).
+    /// Plugin de generación procedural de terreno (`rai_worldgen_plugin.dll`).
     pub worldgen: crate::engine3d::config_3d::worldgen::StateWorldgenState,
     pub model_preload_rx: crate::engine3d::config_3d::static_model_cache::ModelPreloadRx,
     pub model_preload_tx: crate::engine3d::config_3d::static_model_cache::ModelPreloadTx,
@@ -393,7 +393,7 @@ pub struct State {
     pub undo_stack: Vec<UndoAction>,
     pub redo_stack: Vec<UndoAction>,
     pub is_applying_undo: bool,
-    pub process_metrics_sampler: rer_engine_core::process_metrics::ProcessMetricsSampler,
+    pub process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler,
     pub metrics_last_emit: Instant,
     pub metrics_frame_count: u32,
     pub last_draw_calls: u32,
@@ -614,7 +614,7 @@ impl State {
             .world
             .query::<NameComponent>()
             .map(|(_, c)| c.name.clone());
-        rer_engine_core::editor_defaults::next_numbered_entity_label(base, names)
+        rai_engine_core::editor_defaults::next_numbered_entity_label(base, names)
     }
 
     pub fn resolve_entity_display_name(&self, requested: &str, default_base: &str) -> String {
@@ -622,7 +622,7 @@ impl State {
             .world
             .query::<NameComponent>()
             .map(|(_, c)| c.name.clone());
-        rer_engine_core::editor_defaults::resolve_entity_display_name(
+        rai_engine_core::editor_defaults::resolve_entity_display_name(
             requested,
             default_base,
             names,

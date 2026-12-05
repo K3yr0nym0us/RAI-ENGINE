@@ -1,4 +1,4 @@
-//! Host winit del editor egui de RER-ENGINE.
+//! Host winit del editor egui de RAI-ENGINE.
 
 use std::io::BufRead;
 use std::io::Write;
@@ -20,7 +20,7 @@ use crate::editor::cli::{Cli, Locale};
 use crate::editor::i18n::tr;
 use crate::editor::modal_window::{ModalWindow, NativeModal};
 use crate::editor::user_event::{LogEvent, UserEvent};
-use rer_engine_vulkan::VulkanOptions;
+use rai_engine_vulkan::VulkanOptions;
 
 /// Present de ventanas modal / selector de modelos, independiente del FPS del
 /// viewport. Con «Sin límites» el editor hace `Poll`; estas superficies no
@@ -30,8 +30,8 @@ const AUX_WINDOW_FPS: u64 = 30;
 
 /// Motor in-process del editor: 3D o 2D según el tipo de proyecto.
 pub(crate) enum InProcessEngine {
-    Three(Box<rer_engine_3d::host::App>),
-    Two(Box<rer_engine_2d::host::App>),
+    Three(Box<rai_engine_3d::host::App>),
+    Two(Box<rai_engine_2d::host::App>),
 }
 
 impl InProcessEngine {
@@ -51,14 +51,14 @@ impl InProcessEngine {
     pub(crate) fn handle_command(&mut self, command: &Value) {
         match self {
             Self::Three(app) => {
-                if let Some(parsed) = rer_engine_3d::ipc::parse_command(command) {
+                if let Some(parsed) = rai_engine_3d::ipc::parse_command(command) {
                     app.handle_command(parsed);
                 } else {
                     log::warn!("[editor] comando 3D no parseado: {command}");
                 }
             }
             Self::Two(app) => {
-                if let Some(parsed) = rer_engine_2d::ipc::parse_command(command) {
+                if let Some(parsed) = rai_engine_2d::ipc::parse_command(command) {
                     app.handle_command(parsed);
                 }
             }
@@ -125,8 +125,8 @@ impl InProcessEngine {
     }
 }
 
-/// Icono de ventana, el mismo PNG que usa el launcher (`assets/RER-ENGINE-LOGO.png`).
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../../assets/RER-ENGINE-LOGO.png");
+/// Icono de ventana, el mismo PNG que usa el launcher (`assets/RAI-ENGINE-LOGO.png`).
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../../assets/RAI-ENGINE-LOGO.png");
 
 /// Tamaño inicial del viewport central antes del primer layout de egui.
 fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
@@ -146,7 +146,7 @@ fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
 /// El `Drop` del `State`/Vulkan tarda ~3 s (debug) en destruir cientos de recursos;
 /// tras confirmar la salida o escribir el `.save` no hay nada pendiente que perder.
 fn exit_editor_now() -> ! {
-    rer_engine_core::platform::release_cursor_clip();
+    rai_engine_core::platform::release_cursor_clip();
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
     std::process::exit(0);
@@ -234,17 +234,17 @@ impl EditorWindow {
         // El cargador de proyectos lee estas variables, igual que el proceso standalone.
         if let Some(save_path) = &cli.save_path {
             unsafe {
-                std::env::set_var("RER_PROJECT_SAVE_PATH", save_path);
-                std::env::set_var("RER_3D_START_FROM_SAVE", "1");
+                std::env::set_var("RAI_PROJECT_SAVE_PATH", save_path);
+                std::env::set_var("RAI_3D_START_FROM_SAVE", "1");
             }
         }
         if let Some(extract_dir) = &cli.extract_dir {
-            unsafe { std::env::set_var("RER_PROJECT_EXTRACT_DIR", extract_dir) };
+            unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", extract_dir) };
         }
 
         // El sink debe existir antes de construir el estado: la carga inicial ya emite eventos.
         let (sink_tx, sink_rx) = mpsc::channel::<String>();
-        rer_engine_3d::ipc::install_event_sink(sink_tx);
+        rai_engine_3d::ipc::install_event_sink(sink_tx);
 
         let events_proxy = proxy.clone();
         std::thread::Builder::new()
@@ -270,17 +270,17 @@ impl EditorWindow {
         std::thread::Builder::new()
             .name("engine-init".into())
             .spawn(move || {
-                let result = rer_engine_3d::engine::State::with_context(window, gpu);
+                let result = rai_engine_3d::engine::State::with_context(window, gpu);
                 match result {
                     Ok(mut state) => {
                         state.embedded = true;
-                        let from_save = std::env::var("RER_3D_START_FROM_SAVE")
+                        let from_save = std::env::var("RAI_3D_START_FROM_SAVE")
                             .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
                             .unwrap_or(false);
                         if from_save {
                             state.setup_empty_3d();
-                            rer_engine_3d::ipc::send_event(
-                                &rer_engine_3d::ipc::EngineEvent::Ready {
+                            rai_engine_3d::ipc::send_event(
+                                &rai_engine_3d::ipc::EngineEvent::Ready {
                                     gravity: state.physics.gravity_magnitude(),
                                 },
                             );
@@ -303,14 +303,14 @@ impl EditorWindow {
     fn spawn_engine2d_loader(&mut self, proxy: EventLoopProxy<UserEvent>) -> Result<(), String> {
         let cli = self.app.cli.clone();
         if let Some(save_path) = &cli.save_path {
-            unsafe { std::env::set_var("RER_PROJECT_SAVE_PATH", save_path) };
+            unsafe { std::env::set_var("RAI_PROJECT_SAVE_PATH", save_path) };
         }
         if let Some(extract_dir) = &cli.extract_dir {
-            unsafe { std::env::set_var("RER_PROJECT_EXTRACT_DIR", extract_dir) };
+            unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", extract_dir) };
         }
 
         let (sink_tx, sink_rx) = mpsc::channel::<String>();
-        rer_engine_2d::ipc::install_event_sink(sink_tx);
+        rai_engine_2d::ipc::install_event_sink(sink_tx);
 
         let events_proxy = proxy.clone();
         std::thread::Builder::new()
@@ -338,10 +338,10 @@ impl EditorWindow {
                 let size = initial_viewport_size(window.as_ref());
                 let result = (|| -> Result<_, String> {
                     let vulkan = Arc::new(
-                        rer_engine_2d::vulkan::Vulkan2d::with_gpu(gpu)
+                        rai_engine_2d::vulkan::Vulkan2d::with_gpu(gpu)
                             .map_err(|error| error.to_string())?,
                     );
-                    let mut state = rer_engine_2d::engine::State::with_vulkan(
+                    let mut state = rai_engine_2d::engine::State::with_vulkan(
                         Arc::clone(&window),
                         vulkan,
                         size,
@@ -353,7 +353,7 @@ impl EditorWindow {
                 })();
                 match result {
                     Ok(state) => {
-                        rer_engine_2d::ipc::send_event(&rer_engine_2d::ipc::EngineEvent::Ready {
+                        rai_engine_2d::ipc::send_event(&rai_engine_2d::ipc::EngineEvent::Ready {
                             gravity: state.physics_2d.gravity_magnitude(),
                         });
                         let _ = proxy.send_event(UserEvent::Engine2dReady(Box::new(state)));
@@ -376,9 +376,9 @@ impl EditorWindow {
     }
 
     /// El hilo de carga terminó: el motor pasa a ser propiedad del editor.
-    fn attach_engine(&mut self, state: rer_engine_3d::engine::State) {
+    fn attach_engine(&mut self, state: rai_engine_3d::engine::State) {
         self.engine = Some(InProcessEngine::Three(Box::new(
-            rer_engine_3d::host::App::new_in_editor(state),
+            rai_engine_3d::host::App::new_in_editor(state),
         )));
         self.app.engine_loading = false;
         self.app.engine_error = None;
@@ -391,9 +391,9 @@ impl EditorWindow {
     }
 
     /// El hilo de carga 2D terminó: el motor pasa a ser propiedad del editor.
-    fn attach_engine2d(&mut self, state: rer_engine_2d::engine::State) {
+    fn attach_engine2d(&mut self, state: rai_engine_2d::engine::State) {
         self.engine = Some(InProcessEngine::Two(Box::new(
-            rer_engine_2d::host::App::new_in_editor(state),
+            rai_engine_2d::host::App::new_in_editor(state),
         )));
         self.app.engine_loading = false;
         self.app.engine_error = None;
@@ -674,7 +674,7 @@ impl EditorWindow {
         let locale = app.cli.locale;
         match kind {
             NativeModal::RemoveAsset => tr(locale, "Delete asset").to_string(),
-            NativeModal::ExitConfirm => tr(locale, "Exit RER-ENGINE").to_string(),
+            NativeModal::ExitConfirm => tr(locale, "Exit RAI-ENGINE").to_string(),
             NativeModal::DeleteScene => {
                 let draft = app
                     .left_sidebar
@@ -1861,9 +1861,9 @@ fn spawn_stdin_reader(proxy: EventLoopProxy<UserEvent>) {
 /// Las líneas del logger llegan desde cualquier hilo: las reenviamos al event
 /// loop para que las añada a la consola del editor en el hilo principal.
 fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
-    use rer_engine_core::logging::LogLine;
+    use rai_engine_core::logging::LogLine;
 
-    rer_engine_core::logging::set_sink(Some(Arc::new(move |line: LogLine| {
+    rai_engine_core::logging::set_sink(Some(Arc::new(move |line: LogLine| {
         let _ = proxy.send_event(UserEvent::Log(LogEvent {
             text: format!("[{}] {}", line.module, line.text),
             is_error: line.level <= log::Level::Warn,
@@ -1872,7 +1872,7 @@ fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
 }
 
 pub fn run() {
-    let default_locale = rer_engine_core::preferences::load_locale()
+    let default_locale = rai_engine_core::preferences::load_locale()
         .map(|value| Locale::parse(&value))
         .unwrap_or(Locale::parse("en"));
     let mut cli = Cli::parse_from_with_default(std::env::args(), default_locale);
@@ -1887,7 +1887,7 @@ pub fn run() {
 
     let proxy = event_loop.create_proxy();
     install_log_sink(proxy.clone());
-    rer_engine_core::logging::init(rer_engine_core::logging::LogLayers::default());
+    rai_engine_core::logging::init(rai_engine_core::logging::LogLayers::default());
 
     log::info!("[editor] {}", Cli::usage());
 

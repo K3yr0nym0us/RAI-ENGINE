@@ -585,7 +585,7 @@ impl State {
         id
     }
 
-    /// Instala mesh jugador desde caché `::play_character` (.rerasset) sin auto-escala ni alineación de editor.
+    /// Instala mesh jugador desde caché `::play_character` (.raiasset) sin auto-escala ni alineación de editor.
     pub fn install_play_character_visual_from_path(
         &mut self,
         id: EntityId,
@@ -713,7 +713,7 @@ impl State {
             if self
                 .imported_model_registry
                 .get(model_id)
-                .is_some_and(|e| e.state == rer_engine_core::assets::AssetState::Failed)
+                .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Failed)
             {
                 return false;
             }

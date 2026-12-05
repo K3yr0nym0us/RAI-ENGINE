@@ -7,7 +7,7 @@
 //! respetan su capa para poder silenciar, p. ej., la validación de Vulkan.
 //!
 //! Para el motor sin editor se puede fijar el filtro inicial con
-//! `RER_LOG_LAYERS` (p. ej. `engine,world3d,physics` o `all`).
+//! `RAI_LOG_LAYERS` (p. ej. `engine,world3d,physics` o `all`).
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -63,7 +63,7 @@ impl LogLayer {
         1 << self as u8
     }
 
-    /// Clave estable para `RER_LOG_LAYERS`.
+    /// Clave estable para `RAI_LOG_LAYERS`.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
@@ -171,10 +171,10 @@ impl LogLayers {
         recognized.then_some(layers)
     }
 
-    /// Lee `RER_LOG_LAYERS`; `None` si no está definido o no contiene claves.
+    /// Lee `RAI_LOG_LAYERS`; `None` si no está definido o no contiene claves.
     #[must_use]
     pub fn from_env() -> Option<Self> {
-        std::env::var("RER_LOG_LAYERS")
+        std::env::var("RAI_LOG_LAYERS")
             .ok()
             .and_then(|value| Self::parse(&value))
     }
@@ -256,7 +256,7 @@ impl Log for EngineLogger {
     }
 }
 
-/// Inicializa el logger una sola vez y aplica `RER_LOG_LAYERS` si existe.
+/// Inicializa el logger una sola vez y aplica `RAI_LOG_LAYERS` si existe.
 pub fn init(default_layers: LogLayers) {
     let layers = LogLayers::from_env().unwrap_or(default_layers);
     LAYERS.store(layers.mask(), Ordering::Relaxed);
@@ -319,16 +319,16 @@ fn layer_for_target(target: &str) -> Option<LogLayer> {
     {
         return Some(LogLayer::Runtime);
     }
-    if target.starts_with("rer_engine::engine3d") {
+    if target.starts_with("rai_engine::engine3d") {
         return Some(LogLayer::World3d);
     }
-    if target.starts_with("rer_engine::engine2d") {
+    if target.starts_with("rai_engine::engine2d") {
         return Some(LogLayer::World2d);
     }
-    if target.starts_with("rer_engine::editor") {
+    if target.starts_with("rai_engine::editor") {
         return Some(LogLayer::Editor);
     }
-    if target.starts_with("rer_engine_core") || target.starts_with("rer_engine::") {
+    if target.starts_with("rai_engine_core") || target.starts_with("rai_engine::") {
         return Some(LogLayer::Engine);
     }
     None
@@ -394,19 +394,19 @@ mod tests {
     #[test]
     fn targets_map_to_the_right_layer() {
         assert_eq!(
-            layer_for_target("rer_engine::engine3d::config_3d::physics_3d"),
+            layer_for_target("rai_engine::engine3d::config_3d::physics_3d"),
             Some(LogLayer::Physics)
         );
         assert_eq!(
-            layer_for_target("rer_engine::engine3d::config_3d::worldgen::mod"),
+            layer_for_target("rai_engine::engine3d::config_3d::worldgen::mod"),
             Some(LogLayer::Worldgen)
         );
         assert_eq!(
-            layer_for_target("rer_engine::engine2d::config_2d"),
+            layer_for_target("rai_engine::engine2d::config_2d"),
             Some(LogLayer::World2d)
         );
         assert_eq!(
-            layer_for_target("rer_engine::editor::ui"),
+            layer_for_target("rai_engine::editor::ui"),
             Some(LogLayer::Editor)
         );
         assert_eq!(
@@ -414,7 +414,7 @@ mod tests {
             Some(LogLayer::Vulkan)
         );
         assert_eq!(
-            layer_for_target("rer_engine::engine3d::config_3d::plane_tool_rotate_dbg"),
+            layer_for_target("rai_engine::engine3d::config_3d::plane_tool_rotate_dbg"),
             Some(LogLayer::Runtime)
         );
         assert_eq!(layer_for_target("play_keys"), Some(LogLayer::PlayKeys));

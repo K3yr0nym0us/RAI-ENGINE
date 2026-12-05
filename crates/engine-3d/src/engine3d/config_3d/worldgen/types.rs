@@ -1,6 +1,6 @@
 //! Estado de generación de terreno en el `State` del engine.
 //!
-//! El plugin produce la geometría (crate `rer-worldgen` compilado a DLL); este
+//! El plugin produce la geometría (crate `rai-worldgen` compilado a DLL); este
 //! módulo solo la consume: mallas → GPU, entidades ECS y eventos de progreso,
 //! con presupuesto por frame (mismo patrón que la precarga de modelos).
 
@@ -14,7 +14,7 @@ use super::loader::WorldgenLibrary;
 use super::worker::{PendingCpuChunk, WorldgenJob, WorldgenWorkerMsg};
 
 /// Subidas de chunk a GPU por frame. El scan/mesh CPU va en el hilo
-/// `rer-worldgen`; este tope solo cubre `Mesh::upload` + ECS.
+/// `rai-worldgen`; este tope solo cubre `Mesh::upload` + ECS.
 pub const CHUNKS_PER_FRAME: usize = 2;
 /// Instancias de scatter por frame. Colocar todas en un comando congelaba el
 /// editor al terminar la generación.
@@ -49,7 +49,7 @@ impl SplatAtlas {
 /// Handle opaco del mundo en la DLL.
 ///
 /// `unsafe impl Send` justificado: el handle se usa en el hilo del engine o, durante
-/// Generating, en el worker `rer-worldgen`. Nunca en ambos a la vez: un job nuevo
+/// Generating, en el worker `rai-worldgen`. Nunca en ambos a la vez: un job nuevo
 /// invalida el anterior y el engine espera `Cancelled`/`Finished` antes de
 /// `world_free` / scatter. `wg_world_create` corre en el worker. El `Library`
 /// vive en [`WorldgenState`].
@@ -57,7 +57,7 @@ pub struct WgWorldHandle(pub *mut std::ffi::c_void);
 // # Seguridad: el contrato del plugin no permite usos concurrentes del handle.
 unsafe impl Send for WgWorldHandle {}
 
-/// Clave de chunk (debe coincidir con `rer_worldgen::chunks::ChunkKey`).
+/// Clave de chunk (debe coincidir con `rai_worldgen::chunks::ChunkKey`).
 pub type ChunkKey = (i32, i32, i32);
 
 /// Chunk de terreno ya subido a GPU y presente en la escena.

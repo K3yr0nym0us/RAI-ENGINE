@@ -1,4 +1,4 @@
-//! `rer_worldgen` — generación procedural de mundos 3D para RER-ENGINE.
+//! `rai_worldgen` — generación procedural de mundos 3D para RAI-ENGINE.
 //!
 //! Crate independiente del motor (lógica pura, sin Vulkan/egui/winit):
 //!
@@ -10,7 +10,7 @@
 //! - `mesher` (F2+): Marching Cubes con normales por gradiente.
 //! - `chunks` (F2+): pipeline de chunks con Y-layer pruning.
 //! - [`biomes`] / [`splat`]: regiones por porcentaje, nieve en cumbres, splat RGBA.
-//! - [`plugin_ffi`]: fachada C ABI (`rer_worldgen.dll`, ABI v2).
+//! - [`plugin_ffi`]: fachada C ABI (`rai_worldgen.dll`, ABI v2).
 //!
 //! Contrato de determinismo: toda la generación es función pura de
 //! `(seed, config)`. No hay estado global, relojes ni entropía externa.

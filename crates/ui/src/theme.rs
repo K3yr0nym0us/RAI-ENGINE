@@ -137,7 +137,7 @@ pub fn set_font_language(ctx: &egui::Context, locale: crate::i18n::Locale) {
 ///
 /// No se consulta ninguna fuente del sistema operativo y no existe ajuste que
 /// permita cambiarlas: los TTF se enlazan con `include_bytes!` (ver
-/// `rer_engine_core::embedded_fonts`). Se conservan únicamente las fuentes que ya vienen
+/// `rai_engine_core::embedded_fonts`). Se conservan únicamente las fuentes que ya vienen
 /// empaquetadas dentro de egui para los casos que Inter no cubre: Hack
 /// (monoespaciada, la fuerza el editor de código) y las de emoji; Phosphor
 /// aporta los iconos.
@@ -147,55 +147,55 @@ fn install_fonts(ctx: &egui::Context, prefer_japanese: bool) {
     fonts.font_data.insert(
         "inter-regular".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::INTER_REGULAR,
+            rai_engine_core::embedded_fonts::INTER_REGULAR,
         )),
     );
     fonts.font_data.insert(
         "inter-bold".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::INTER_BOLD,
+            rai_engine_core::embedded_fonts::INTER_BOLD,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans SC".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_SC_MEDIUM,
+            rai_engine_core::embedded_fonts::NOTO_SANS_SC_MEDIUM,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans SC Bold".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_SC_BOLD,
+            rai_engine_core::embedded_fonts::NOTO_SANS_SC_BOLD,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans JP".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_JP_MEDIUM,
+            rai_engine_core::embedded_fonts::NOTO_SANS_JP_MEDIUM,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans JP Bold".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_JP_BOLD,
+            rai_engine_core::embedded_fonts::NOTO_SANS_JP_BOLD,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans Hebrew".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_HEBREW,
+            rai_engine_core::embedded_fonts::NOTO_SANS_HEBREW,
         )),
     );
     fonts.font_data.insert(
         "Noto Sans Arabic".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::NOTO_SANS_ARABIC,
+            rai_engine_core::embedded_fonts::NOTO_SANS_ARABIC,
         )),
     );
     fonts.font_data.insert(
         "Fira Mono".to_owned(),
         Arc::new(egui::FontData::from_static(
-            rer_engine_core::embedded_fonts::FIRA_MONO,
+            rai_engine_core::embedded_fonts::FIRA_MONO,
         )),
     );
 
@@ -224,7 +224,7 @@ fn install_fonts(ctx: &egui::Context, prefer_japanese: bool) {
 
     // Familia en negrita para `<strong>` y etiquetas de propiedades.
     fonts.families.insert(
-        egui::FontFamily::Name("rer-bold".into()),
+        egui::FontFamily::Name("rai-bold".into()),
         vec![
             "inter-bold".to_owned(),
             "inter-regular".to_owned(),
@@ -257,7 +257,7 @@ fn install_fonts(ctx: &egui::Context, prefer_japanese: bool) {
     // la familia bold y en la monoespaciada, o salen como cuadrado.
     if let Some(family) = fonts
         .families
-        .get_mut(&egui::FontFamily::Name("rer-bold".into()))
+        .get_mut(&egui::FontFamily::Name("rai-bold".into()))
         && !family.iter().any(|name| name == "phosphor")
     {
         // Antes de las fuentes de emoji: `emoji-icon-font` también usa el área

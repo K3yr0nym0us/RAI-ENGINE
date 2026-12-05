@@ -1,4 +1,4 @@
-# AGENTS.md — `rer-engine-core` (`crates/core/`)
+# AGENTS.md — `rai-engine-core` (`crates/core/`)
 
 ## Role
 - Shared infra for the engines and editor: IPC/protocol, i18n catalogs and runtime, text shaping, player UI and utilities.
@@ -9,4 +9,4 @@
 - No new `unsafe` without justification (sync/barriers/lifetimes).
 - No 2D/3D game-specific logic here; only genuinely shared code.
 - Before changing public APIs, use `codegraph` to trace usages in `crates/engine-2d`, `crates/engine-3d`, `apps/` and `plugins/`.
-- Quality: `cargo check --manifest-path Cargo.toml -p rer-engine-core` / `cargo clippy --manifest-path Cargo.toml -p rer-engine-core --all-targets -- -D warnings` from repo root.
+- Quality: `cargo check --manifest-path Cargo.toml -p rai-engine-core` / `cargo clippy --manifest-path Cargo.toml -p rai-engine-core --all-targets -- -D warnings` from repo root.

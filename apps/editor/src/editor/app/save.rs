@@ -12,8 +12,8 @@ pub struct PendingSave {
 
 fn pick_save_path() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("RER Save", &["save"])
-        .set_file_name("RER-Project.save")
+        .add_filter("RAI Save", &["save"])
+        .set_file_name("RAI-Project.save")
         .save_file()
 }
 

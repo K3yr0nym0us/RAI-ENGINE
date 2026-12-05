@@ -1,4 +1,4 @@
-//! Fachada C ABI del plugin (`rer_worldgen.dll`).
+//! Fachada C ABI del plugin (`rai_worldgen.dll`).
 //!
 //! Este es el **único módulo del crate con código `unsafe`**, justificado como FFI
 //! de plataforma (mismo criterio que las GPU FFI del engine; ver `clippy.toml`).
@@ -12,7 +12,7 @@
 //! 3. Los handles opacos (`WgWorld`) solo son válidos entre `create` y `free`.
 //! 4. Errores: códigos de retorno de [`abi::Status`] + `wg_last_error` (UTF-8).
 //! 5. El engine comprueba la ABI antes de usar cualquier símbolo. La única
-//!    export pública es `rer_plugin_entry_v1`, que publica `WorldgenApiV1`.
+//!    export pública es `rai_plugin_entry_v1`, que publica `WorldgenApiV1`.
 
 pub mod abi;
 pub mod buffers;

@@ -341,7 +341,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         blueprint_id: None,
         texture_lod: None,
         model_id: Some(
-            rer_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string(),
+            rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string(),
         ),
         attach_parent_id: None,
         attach_local_position: None,
@@ -399,7 +399,7 @@ pub fn build_minimal_project_from_store(
         backgrounds: Vec::new(),
         scenes: scenes.to_vec(),
         blueprints: Vec::new(),
-        i18n: rer_engine_core::i18n::I18nConfig::default(),
+        i18n: rai_engine_core::i18n::I18nConfig::default(),
         playerUiScreens:
             crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_screens(),
         menuUiScreens: Vec::new(),
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(player.model, "[Player]");
         assert_eq!(
             player.model_id.as_deref(),
-            Some(rer_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID)
+            Some(rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID)
         );
         assert_eq!(player.scale, [1.0, 1.0, 1.0]);
         assert!(scene.config_camera.is_some());

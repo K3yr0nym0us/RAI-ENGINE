@@ -560,7 +560,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 .max()
                 .unwrap_or(0)
                 + 1;
-            let default_name = rer_engine_core::editor_defaults::default_scene_name(
+            let default_name = rai_engine_core::editor_defaults::default_scene_name(
                 u32::try_from(next_id).unwrap_or(1),
             );
             app.left_sidebar.pending_create_scene = Some(CreateSceneDraft {
