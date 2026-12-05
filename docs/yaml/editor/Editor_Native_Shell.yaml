@@ -138,6 +138,10 @@ sidebar_native:
       coloca con un click en el viewport. Tras colocar, el motor retira el
       ghost y desactiva la herramienta. `preview_spawn_kind` conserva el `kind`
       del acordeón (`character`, `scenario`, `model`, `projectile`).
+      El ghost usa `RENDER_KIND_GHOST`: alpha uniforme, sin Fresnel de cristal
+      ni descartes por el alpha de la textura, y sus mallas se ordenan de cerca
+      a lejos para no acumular transparencia. La entidad creada conserva su PBR
+      real: un `ior` dieléctrico (1.5) ya no fuerza `alpha = 0.35`.
     placement_hint: |
       Mientras hay una colocación activa, `frame.rs` pinta sobre el viewport un
       texto flotante («Mueve el cursor sobre el mundo y haz click para colocar

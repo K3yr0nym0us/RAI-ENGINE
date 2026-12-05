@@ -302,6 +302,15 @@ Herramientas del acordeón **Tools** en proyectos 3D (no son el dibujo por punto
 
 Implementación front: `usePlaneToolPlacement`, `PlaneToolContext`, botones `ColliderToolButton` / `ExecutionAreaToolButton`.
 
+### Ghost de colocación 3D (Crear entidad / Quick Build)
+
+- `load_quick_build_ghost_3d` crea una entidad `__qb_ghost__` fuera de pantalla solo para el transform del cursor; el dibujo lo hace `build_tool_ghost_overlay`.
+- El ghost se dibuja en el pase blend con `RENDER_KIND_GHOST` (`flag_pad.z = 5`): alpha uniforme de `GHOST_ALPHA`, sin Fresnel de cristal y sin descartes por el alpha de la textura. Así las tarjetas con máscara (pelo, vegetación) no desaparecen.
+- Las mallas del modelo se ordenan de cerca a lejos antes de dibujarse: el pase blend escribe profundidad y evita acumular capas (parches opacos) en modelos multiparte/skinned.
+- El `hi_res` (array 1K vs 4K) se decide por pieza con `HI_RES_LAYER_TAG`, tanto en el ghost como en el pase skinned.
+- La entidad final NO hereda la transparencia del ghost. El caché GPU de importación conserva `roughness/metallic/ior` del glTF/FBX; `instance_visual_alpha` solo recupera opacidad perdida de vidrio/agua cuando `ior > 1.01 && roughness <= 0.05`. Un `ior` dieléctrico normal (1.5) no vuelve translúcida la entidad.
+- `replace_entity_model` no toca `SurfacePbr`, por eso reemplazar no mostraba el bug.
+
 ### IPC
 
 - Comandos del protocolo compartido que solo aplican al binario 2D: stub o `warn` en este crate (`config_compat`).

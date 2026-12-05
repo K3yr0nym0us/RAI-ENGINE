@@ -104,7 +104,9 @@ pub fn surface_pbr_from_preset(preset: &PbrMaterialPreset, roughness: f32) -> Su
 pub fn instance_visual_alpha(pbr: &SurfacePbr) -> f32 {
     let mut alpha = pbr.opacity.clamp(0.0, 1.0);
     // Vidrio/agua: si opacity se perdió en save/carga, forzar semitransparencia por IOR.
-    if pbr.ior > 1.01 && alpha >= 0.99 {
+    // El IOR dieléctrico (1.5) de un material glTF normal no implica transparencia:
+    // solo se aplica el fallback a superficies vidrio-like (rugosidad casi nula).
+    if pbr.ior > 1.01 && pbr.roughness <= 0.05 && alpha >= 0.99 {
         alpha = 0.35;
     }
     alpha
@@ -558,5 +560,26 @@ mod tests {
         }
         // «VANISH» era el caso que faltaba (V ausente → «ANISH»).
         assert_ne!(glyph_rows_5x7('V'), [0; 7]);
+    }
+
+    #[test]
+    fn dielectric_gltf_ior_does_not_force_transparency() {
+        // Material glTF normal (piel, tela, botas): IOR 1.5 pero rugosidad media.
+        let rough = SurfacePbr {
+            roughness: 0.65,
+            metallic: 0.0,
+            ior: 1.5,
+            opacity: 1.0,
+        };
+        assert_eq!(instance_visual_alpha(&rough), 1.0);
+
+        // Vidrio que perdió `opacity` en un save antiguo: rugosidad pulida.
+        let glass = SurfacePbr {
+            roughness: 0.0,
+            metallic: 0.0,
+            ior: 1.5,
+            opacity: 1.0,
+        };
+        assert_eq!(instance_visual_alpha(&glass), 0.35);
     }
 }

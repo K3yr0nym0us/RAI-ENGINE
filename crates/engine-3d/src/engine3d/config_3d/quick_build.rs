@@ -356,7 +356,10 @@ impl State {
         true
     }
 
-    pub fn build_tool_ghost_overlay(&self) -> Vec<(usize, crate::engine3d::mesh::InstanceData)> {
+    /// `(mesh_idx, instancia, hi_res)` para cada malla del fantasma.
+    pub fn build_tool_ghost_overlay(
+        &self,
+    ) -> Vec<(usize, crate::engine3d::mesh::InstanceData, bool)> {
         self.build_plane_tool_ghost_overlay()
             .into_iter()
             .chain(self.build_quick_build_ghost_overlay())
@@ -367,7 +370,7 @@ impl State {
     /// Overlay del ghost del emisor de partículas (marcador coloreado).
     pub fn build_particle_ghost_overlay(
         &self,
-    ) -> Option<(usize, crate::engine3d::mesh::InstanceData)> {
+    ) -> Option<(usize, crate::engine3d::mesh::InstanceData, bool)> {
         if !matches!(self.active_tool, ActiveTool::PlaceParticleEmitter { .. }) {
             return None;
         }
@@ -378,16 +381,19 @@ impl State {
             return None;
         }
         let layer = self.texture_layer_for(mc.tex_idx);
+        let hi_res = self.hi_res_tex_indices.contains(&mc.tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
         inst.flag_pad[1] = GHOST_ALPHA + 0.2;
-        Some((mc.mesh_idx, inst))
+        Some((mc.mesh_idx, inst, hi_res))
     }
 
     /// Fantasma de colocación estático. Dibuja **todas** las mallas del modelo
-    /// (mismo transform) para que el preview esté completo.
+    /// (mismo transform) para que el preview esté completo. Se ordenan de cerca
+    /// a lejos: el pase blend escribe profundidad y así cada píxel se mezcla una
+    /// sola vez en vez de acumular capas (parches "sólidos" en modelos multiparte).
     pub fn build_quick_build_ghost_overlay(
         &self,
-    ) -> Vec<(usize, crate::engine3d::mesh::InstanceData)> {
+    ) -> Vec<(usize, crate::engine3d::mesh::InstanceData, bool)> {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
             return Vec::new();
         }
@@ -407,14 +413,30 @@ impl State {
         else {
             return Vec::new();
         };
-        parts
+        let model = t.to_matrix();
+        let eye = self.camera_world_position();
+        let mut overlay: Vec<(f32, usize, crate::engine3d::mesh::InstanceData, bool)> = parts
             .iter()
             .map(|part| {
+                let (min, max) = part.local_bounds;
+                let center = Vec3::new(
+                    (min[0] + max[0]) * 0.5,
+                    (min[1] + max[1]) * 0.5,
+                    (min[2] + max[2]) * 0.5,
+                );
+                let distance = model.transform_point3(center).distance_squared(eye);
                 let layer = self.texture_layer_for(part.tex_idx);
-                let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
+                let hi_res = self.hi_res_tex_indices.contains(&part.tex_idx);
+                let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
                 inst.flag_pad[1] = GHOST_ALPHA;
-                (part.mesh_idx, inst)
+                inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
+                (distance, part.mesh_idx, inst, hi_res)
             })
+            .collect();
+        overlay.sort_by(|a, b| a.0.total_cmp(&b.0));
+        overlay
+            .into_iter()
+            .map(|(_, mesh_idx, inst, hi_res)| (mesh_idx, inst, hi_res))
             .collect()
     }
 

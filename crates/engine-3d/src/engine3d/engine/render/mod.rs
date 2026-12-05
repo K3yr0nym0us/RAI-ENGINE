@@ -570,7 +570,7 @@ impl State {
         // Fantasma de colocación (quick build / plano): entra por el pase blend.
         // Los instancias deben vivir hasta que se consuman los lotes.
         let ghost_instances = self.build_tool_ghost_overlay();
-        for (mesh_idx, ghost) in &ghost_instances {
+        for (mesh_idx, ghost, hi_res) in &ghost_instances {
             let Some(mesh) = self.meshes.get(*mesh_idx) else {
                 continue;
             };
@@ -580,7 +580,7 @@ impl State {
                 index_count: mesh.index_count,
                 instances: bytemuck::cast_slice(std::slice::from_ref(ghost)),
                 instance_count: 1,
-                hi_res: false,
+                hi_res: *hi_res,
             });
         }
 
@@ -639,11 +639,9 @@ impl State {
                     .unwrap_or(binding.tex_layer);
                 // El número de capa se repite entre el array 1024 y el 4K: resolverlo
                 // por búsqueda en `tex_layers` daría el primer índice (legacy) y
-                // enlazaría el set equivocado. El `tex_idx` de la entidad es la clave real.
-                let hi_res = self
-                    .world
-                    .get::<crate::engine3d::ecs::MeshComponent>(id)
-                    .is_some_and(|mc| self.hi_res_tex_indices.contains(&mc.tex_idx));
+                // enlazaría el set equivocado. Cada pieza trae su capa marcada:
+                // el tag 4K decide el descriptor set por pieza, no por entidad.
+                let hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
                 let mut inst =
                     crate::engine3d::mesh::InstanceData::new(transform.to_matrix(), flag, layer);
                 if let Some(pbr) = self.world.get::<SurfacePbr>(id) {

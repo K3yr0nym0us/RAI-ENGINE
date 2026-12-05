@@ -226,6 +226,8 @@ void main() {
     }
     vec3 n = normalize(v_normal);
     bool terrain = v_flag.z > 3.5 && v_flag.z < 4.5;
+    // Fantasma de colocación: alpha uniforme y sin el Fresnel de cristal del pase blend.
+    bool ghost = v_flag.z > 4.5 && v_flag.z < 5.5;
     // depth_plane.z: 0 = Off, 1 = SSR, 2 = RT. RT sigue siendo "reflejos activos" con >= 0.5,
     // pero SSR se distingue con ~= 1.0 para conservar el especular directo y las sondas como
     // fallback (el composite SSR no deja misses negros). El camino RT no cambia.
@@ -313,21 +315,23 @@ void main() {
         lit = mix(lit, vec3(1.0, 0.75, 0.10), 0.38);
         lit += vec3(1.0, 0.80, 0.15) * rim;
     }
-    float alpha = albedo_s.a * v_flag.y;
+    float alpha = ghost ? v_flag.y : albedo_s.a * v_flag.y;
     float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-    if (alpha < 0.02) {
-        discard;
-    }
-    if (pc.pass_kind < 0.5 && alpha < 0.98) {
-        discard;
-    }
-    if (pc.pass_kind >= 0.5 && alpha >= 0.98) {
-        discard;
+    if (!ghost) {
+        if (alpha < 0.02) {
+            discard;
+        }
+        if (pc.pass_kind < 0.5 && alpha < 0.98) {
+            discard;
+        }
+        if (pc.pass_kind >= 0.5 && alpha >= 0.98) {
+            discard;
+        }
     }
     // Fresnel en el pase transparente: el centro se ve a través y los bordes se vuelven
     // opacos, que es lo que da el aspecto de cristal. Va tras el discard para no alterar
-    // la selección de pase (opaco vs. blend).
-    if (pc.pass_kind >= 0.5) {
+    // la selección de pase (opaco vs. blend). El fantasma no es cristal: alpha plano.
+    if (pc.pass_kind >= 0.5 && !ghost) {
         alpha = mix(alpha, min(1.0, alpha + 0.80), fresnel);
     }
     out_color = vec4(lit, alpha);

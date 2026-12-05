@@ -404,7 +404,7 @@ impl State {
 
     pub fn build_plane_tool_ghost_overlay(
         &self,
-    ) -> Option<(usize, crate::engine3d::mesh::InstanceData)> {
+    ) -> Option<(usize, crate::engine3d::mesh::InstanceData, bool)> {
         let ActiveTool::PlacePlaneTool { .. } = self.active_tool else {
             return None;
         };
@@ -415,9 +415,10 @@ impl State {
             return None;
         }
         let layer = self.texture_layer_for(mc.tex_idx);
+        let hi_res = self.hi_res_tex_indices.contains(&mc.tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
         inst.flag_pad[1] = GHOST_ALPHA;
-        Some((mc.mesh_idx, inst))
+        Some((mc.mesh_idx, inst, hi_res))
     }
 
     pub fn sync_plane_wall_physics(&mut self, id: EntityId) {

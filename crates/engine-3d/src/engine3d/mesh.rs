@@ -301,6 +301,10 @@ pub const RENDER_KIND_HUD_OVERLAY: f32 = 3.0;
 /// y nieve a partir de la capa base guardada en `tex_layer_pad.w`.
 pub const RENDER_KIND_TERRAIN: f32 = 4.0;
 
+/// Fantasma de colocación. Alpha uniforme (`flag_pad.y`), sin Fresnel de cristal
+/// ni descartes por el alpha de la textura.
+pub const RENDER_KIND_GHOST: f32 = 5.0;
+
 // ---------------------------------------------------------------------------
 /// Data uploaded per draw instance to the GPU.
 ///

@@ -124,6 +124,7 @@ quick_build:
     steps:
       - enrich_blueprint_placement_meta (registro + categoría biblioteca)
       - Ghost con mesh del model_id / path
+      - Ghost con RENDER_KIND_GHOST (alpha uniforme, sin Fresnel) y mallas ordenadas cerca→lejos
       - Colocación: spawn con blueprint_id, scripts/animaciones/física de plantilla
       - Nombre instancia incremental (Environment_05, Object_02, …)
       - Spawn usa transform_position_for_visual_center (centro mesh en punto de click)
