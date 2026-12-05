@@ -8,7 +8,8 @@ use bytemuck::{Pod, cast_slice};
 
 pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 pub const RAI_ASSET_VERSION: u16 = 1;
-pub const RAI_IMPORTER_VERSION: u16 = 2;
+/// Sube al cambiar el bake (glTF skinned: bind pose estático + escala de bind pose).
+pub const RAI_IMPORTER_VERSION: u16 = 4;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 24;

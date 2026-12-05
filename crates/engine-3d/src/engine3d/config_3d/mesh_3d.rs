@@ -307,15 +307,6 @@ pub fn preload_model_cpu_bundle(
     match ext.as_str() {
         "glb" | "gltf" => {
             let file = model_asset::import_gltf(path)?;
-            let parts = load_gltf_cpu_from_file(file.as_ref(), None)?;
-            let play_parts = if options.warm_play_character {
-                Some(load_gltf_cpu_from_file(
-                    file.as_ref(),
-                    Some(crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT),
-                )?)
-            } else {
-                None
-            };
             let anim_asset = if model_asset::gltf_needs_model_asset(file.as_ref()) {
                 let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("model");
                 match model_asset::load_model_asset_from_gltf(file.as_ref(), None) {
@@ -328,6 +319,21 @@ pub fn preload_model_cpu_bundle(
                         None
                     }
                 }
+            } else {
+                None
+            };
+            let parts = gltf_cpu_parts(file.as_ref(), anim_asset.as_deref(), None)?;
+            let play_parts = if options.warm_play_character {
+                let play_extent =
+                    crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT;
+                let play_asset = anim_asset.as_ref().and_then(|_| {
+                    model_asset::load_model_asset_from_gltf(file.as_ref(), Some(play_extent))
+                });
+                Some(gltf_cpu_parts(
+                    file.as_ref(),
+                    play_asset.as_deref(),
+                    Some(play_extent),
+                )?)
             } else {
                 None
             };
@@ -690,11 +696,163 @@ fn load_gltf(
     Ok(meshes)
 }
 
+/// Materiales PBR (roughness, metallic, ior) del material glTF, igual que `read_gltf_primitive`.
+fn gltf_material_pbr(file: &GltfFile, material_index: u32) -> (f32, f32, f32) {
+    let Some(material) = file.doc.materials().nth(material_index as usize) else {
+        return (1.0, 0.0, 1.5);
+    };
+    let pbr = material.pbr_metallic_roughness();
+    let roughness = pbr.roughness_factor();
+    let metallic = pbr.metallic_factor();
+    (roughness, metallic, if metallic > 0.5 { 0.0 } else { 1.5 })
+}
+
+/// Partes estáticas (editor/play) desde el bind pose skinned del `ModelAsset`.
+///
+/// Reproduce la paleta del render skinned (`N · global · geometry_to_bone · N⁻¹`)
+/// para que la malla estática quede en el mismo sitio que la animada.
+fn cpu_parts_from_skinned_asset(
+    file: &GltfFile,
+    asset: &model_asset::ModelAsset,
+) -> Vec<CpuModelMeshPart> {
+    use glam::{Mat3, Mat4, Vec3};
+
+    let inv_norm = asset.mesh_normalize.inverse();
+    let mut albedo_cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
+    let mut out = Vec::with_capacity(asset.parts.len());
+
+    for part in &asset.parts {
+        if part.mesh.vertices.is_empty() {
+            continue;
+        }
+        // Piezas cuya IBM no está poblada para sus joints (props rígidos anclados a
+        // nodos sin skin) colapsarían al origen: se descartan para que el llamador
+        // conserve el recorrido de nodos original.
+        let palette_usable = part.mesh.vertices.iter().all(|v| {
+            (0..4).all(|slot| {
+                v.weights[slot] <= 1e-8
+                    || part
+                        .inverse_bind
+                        .get(v.joints[slot] as usize)
+                        .is_some_and(model_asset::gltf_ibm_is_populated)
+            })
+        });
+        if !palette_usable {
+            continue;
+        }
+        let globals =
+            model_asset::gltf_skinned_part_globals_for_palette(asset, part, &asset.bind_local);
+        let joint_count = asset.joint_names.len().max(globals.len());
+        let mut palette: Vec<Mat4> = vec![Mat4::IDENTITY; joint_count];
+        for (ji, global) in globals.iter().enumerate() {
+            let g2b = Mat4::from_cols_array_2d(&part.inverse_bind[ji]);
+            palette[ji] = asset.mesh_normalize * *global * g2b * inv_norm;
+        }
+
+        let mut vertices = Vec::with_capacity(part.mesh.vertices.len());
+        for v in &part.mesh.vertices {
+            let position = model_asset::skinned_vertex_position(&palette, v);
+            let mut normal = Vec3::ZERO;
+            for slot in 0..4 {
+                let weight = v.weights[slot];
+                if weight <= 1e-8 {
+                    continue;
+                }
+                let Some(matrix) = palette.get(v.joints[slot] as usize) else {
+                    continue;
+                };
+                normal += Mat3::from_mat4(*matrix) * Vec3::from_array(v.normal) * weight;
+            }
+            let normal = normal.normalize_or_zero();
+            vertices.push(Vertex {
+                position: position.to_array(),
+                normal: if normal.length_squared() > 1e-8 {
+                    normal.to_array()
+                } else {
+                    v.normal
+                },
+                uv: v.uv,
+            });
+        }
+
+        let material_index = part.material_index;
+        let (roughness, metallic, ior) = gltf_material_pbr(file, material_index);
+        let texture = resolve_gltf_primitive_texture(
+            material_index as usize,
+            &file.material_textures,
+            &file.material_smallest_albedos,
+            &mut albedo_cache,
+        );
+        out.push(CpuModelMeshPart {
+            forward_xz: estimate_mesh_forward_xz(&vertices),
+            local_bounds: vertex_local_bounds(&vertices),
+            vertices,
+            indices: part.mesh.indices.clone(),
+            material_index,
+            texture,
+            roughness,
+            metallic,
+            ior,
+        });
+    }
+    out
+}
+
 pub fn load_gltf_cpu_from_file(
     file: &GltfFile,
     normalize_to_extent: Option<f32>,
 ) -> Result<Vec<CpuModelMeshPart>, String> {
+    // GLB con skinning: el bind pose es la única colocación válida de las piezas.
+    // Los nodos de malla pueden colgar fuera del esqueleto y no llevar la transform
+    // que las sitúa (p. ej. export FBX→glTF de Sketchfab: pelo en el origen, arma
+    // desplazada), así que se evalúa con la misma paleta que dibuja el skinning.
+    let asset = if model_asset::gltf_needs_model_asset(file) {
+        model_asset::load_model_asset_from_gltf(file, normalize_to_extent)
+    } else {
+        None
+    };
+    gltf_cpu_parts(file, asset.as_deref(), normalize_to_extent)
+}
+
+/// Primitivas de malla alcanzables desde la escena (mismo criterio que `walk_gltf_node`).
+fn scene_mesh_primitive_count(doc: &gltf::Document) -> usize {
+    fn walk(node: gltf::Node, out: &mut usize) {
+        if let Some(mesh) = node.mesh() {
+            *out += mesh.primitives().count();
+        }
+        for child in node.children() {
+            walk(child, out);
+        }
+    }
+    let mut count = 0usize;
+    if let Some(scene) = doc.default_scene().or_else(|| doc.scenes().next()) {
+        for root in scene.nodes() {
+            walk(root, &mut count);
+        }
+    } else {
+        for mesh in doc.meshes() {
+            count += mesh.primitives().count();
+        }
+    }
+    count
+}
+
+fn gltf_cpu_parts(
+    file: &GltfFile,
+    asset: Option<&model_asset::ModelAsset>,
+    normalize_to_extent: Option<f32>,
+) -> Result<Vec<CpuModelMeshPart>, String> {
     use glam::Mat4;
+
+    if let Some(asset) = asset {
+        // Solo se sustituye la colocación estática si el `ModelAsset` cubre todas las
+        // primitivas de la escena. Si descartó mallas rígidas (kits de armas sin skin)
+        // el recorrido de nodos es la única fuente completa.
+        let parts = cpu_parts_from_skinned_asset(file, asset);
+        if !parts.is_empty() && parts.len() >= scene_mesh_primitive_count(&file.doc) {
+            return Ok(parts);
+        }
+    }
 
     let doc = &file.doc;
     let buffers = &file.buffers;

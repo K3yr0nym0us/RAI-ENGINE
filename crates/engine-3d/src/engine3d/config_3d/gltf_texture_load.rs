@@ -210,6 +210,32 @@ pub fn material_name_matches_image_label(mat_name: &str, label: &str) -> bool {
     false
 }
 
+/// Imágenes que algún material usa en cualquier slot (`baseColor`, `metallicRoughness`,
+/// `normal`, `emissive`, `occlusion`). Evita reutilizar mapas de otro propósito/material
+/// como albedo cuando el GLB no trae nombres de imagen.
+fn referenced_image_indices(doc: &gltf::Document) -> HashSet<u32> {
+    let mut out: HashSet<u32> = HashSet::new();
+    for mat in doc.materials() {
+        let pbr = mat.pbr_metallic_roughness();
+        if let Some(info) = pbr.base_color_texture() {
+            out.insert(info.texture().source().index() as u32);
+        }
+        if let Some(info) = pbr.metallic_roughness_texture() {
+            out.insert(info.texture().source().index() as u32);
+        }
+        if let Some(info) = mat.normal_texture() {
+            out.insert(info.texture().source().index() as u32);
+        }
+        if let Some(info) = mat.emissive_texture() {
+            out.insert(info.texture().source().index() as u32);
+        }
+        if let Some(info) = mat.occlusion_texture() {
+            out.insert(info.texture().source().index() as u32);
+        }
+    }
+    out
+}
+
 pub fn discover_material_image_indices(
     doc: &gltf::Document,
     material_index: usize,
@@ -245,14 +271,26 @@ pub fn discover_material_image_indices(
         }
     }
 
-    if indices.len() <= 1 && material_count >= 2 && all_by_image_index.len() >= material_count * 2 {
-        let per_mat = all_by_image_index.len() / material_count;
-        if per_mat >= 2 {
-            let start = material_index * per_mat;
-            let end = start + per_mat;
-            if end <= all_by_image_index.len() {
-                for &(idx, _, _) in &all_by_image_index[start..end] {
-                    indices.insert(idx);
+    if indices.len() <= 1 && material_count >= 2 {
+        // Variantes de resolución sin nombre: solo imágenes huérfanas (ningún material
+        // las usa en otro slot). Tomar por rango mapas de normal/roughness de otro
+        // material deja el modelo con texturas equivocadas (GLB con más de una imagen
+        // por material, p. ej. `su_vgdc.glb`: 11 imágenes para 4 materiales).
+        let referenced = referenced_image_indices(doc);
+        let free: Vec<(u32, u32, u32)> = all_by_image_index
+            .iter()
+            .copied()
+            .filter(|(idx, _, _)| !referenced.contains(idx))
+            .collect();
+        if free.len() >= material_count * 2 {
+            let per_mat = free.len() / material_count;
+            if per_mat >= 2 {
+                let start = material_index * per_mat;
+                let end = start + per_mat;
+                if end <= free.len() {
+                    for &(idx, _, _) in &free[start..end] {
+                        indices.insert(idx);
+                    }
                 }
             }
         }

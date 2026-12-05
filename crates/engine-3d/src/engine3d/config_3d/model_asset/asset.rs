@@ -361,8 +361,21 @@ pub fn load_gltf_asset_from_file(
         } else {
             norm
         }
-    } else {
+    } else if bind_pose_from_ibm {
+        // Rigs con bind pose en IBM: `editor_normalize_oversized_ibm_skinned` escala después.
         Mat4::IDENTITY
+    } else {
+        // Sin `normalize_to_extent` la malla conserva las unidades del archivo. GLB
+        // exportados de FBX llevan una cadena cm→m (p. ej. ×0.01 y ×100) que deja
+        // personajes de ~16 unidades: se escala vía `mesh_normalize`, que la paleta
+        // aplica al bind pose sin tocar IBM.
+        let norm = editor_bind_pose_normalize(&asset_parts, &globals);
+        if norm != Mat4::IDENTITY {
+            for part in asset_parts.iter_mut() {
+                apply_normalize_to_skinned_vertices(&mut part.mesh.vertices, norm);
+            }
+        }
+        norm
     };
 
     if bind_pose_from_ibm

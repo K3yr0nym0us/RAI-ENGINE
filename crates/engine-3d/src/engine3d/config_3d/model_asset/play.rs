@@ -60,6 +60,53 @@ pub fn skinned_vertex_position(palette: &[Mat4], vertex: &SkinnedVertex) -> Vec3
     out.truncate()
 }
 
+/// AABB del bind pose skinned tal como lo dibuja la paleta (`mesh_normalize` incluido).
+pub fn skinned_bind_pose_bounds(
+    parts: &[SkinnedMeshPart],
+    globals: &[Mat4],
+    mesh_normalize: Mat4,
+) -> Option<([f32; 3], [f32; 3])> {
+    let inv_norm = mesh_normalize.inverse();
+    let mut min = Vec3::splat(f32::MAX);
+    let mut max = Vec3::splat(f32::MIN);
+    let mut any = false;
+    for part in parts {
+        let palette_len = globals.len().max(part.inverse_bind.len());
+        let mut palette = vec![Mat4::IDENTITY; palette_len];
+        for (ji, global) in globals.iter().enumerate().take(part.inverse_bind.len()) {
+            let g2b = Mat4::from_cols_array_2d(&part.inverse_bind[ji]);
+            palette[ji] = mesh_normalize * *global * g2b * inv_norm;
+        }
+        for vertex in &part.mesh.vertices {
+            let p = skinned_vertex_position(&palette, vertex);
+            min = min.min(p);
+            max = max.max(p);
+            any = true;
+        }
+    }
+    any.then_some(([min.x, min.y, min.z], [max.x, max.y, max.z]))
+}
+
+/// Escala bind poses de jerarquía (no IBM) demasiado grandes para el editor.
+/// Devuelve `mesh_normalize` (identidad si el tamaño ya es métrico).
+///
+/// Pivote en los pies (min Y = 0) y centrado en X/Z, igual que
+/// `normalize_prims_height_feet_pivot`: el jugador y la caché estática asumen
+/// `Transform.position` = pies cuando `local_min[1] ≈ 0`.
+pub fn editor_bind_pose_normalize(parts: &[SkinnedMeshPart], globals: &[Mat4]) -> Mat4 {
+    let Some((min, max)) = skinned_bind_pose_bounds(parts, globals, Mat4::IDENTITY) else {
+        return Mat4::IDENTITY;
+    };
+    let span = Vec3::from_array(max) - Vec3::from_array(min);
+    if span.y <= EDITOR_IBM_SKINNED_MAX_Y && span.length() <= 5.0 {
+        return Mat4::IDENTITY;
+    }
+    let extent = span.y.max(span.length()).max(1e-4);
+    let scale = EDITOR_IBM_SKINNED_TARGET_EXTENT / extent;
+    let offset = [-(min[0] + max[0]) * 0.5, -min[1], -(min[2] + max[2]) * 0.5];
+    Mat4::from_scale(Vec3::splat(scale)) * Mat4::from_translation(Vec3::from_array(offset))
+}
+
 /// AABB en bind pose deformado (glTF skinned), espacio local de entidad.
 pub fn gltf_play_skinned_bind_pose_aabb(asset: &ModelAsset) -> Option<([f32; 3], [f32; 3])> {
     let joint_count = asset
@@ -369,4 +416,81 @@ pub fn resolve_fbx_play_character_forward_xz(asset: &ModelAsset) -> glam::Vec2 {
     }
     let est = estimate_skinned_forward_from_vertices(asset);
     crate::engine3d::config_3d::fbx_facing::resolve_fbx_forward_xz(meta, est)
+}
+
+#[cfg(test)]
+mod bind_pose_normalize_tests {
+    use super::*;
+
+    fn unit_part(max: Vec3) -> SkinnedMeshPart {
+        let vertices = vec![
+            SkinnedVertex {
+                position: Vec3::ZERO.to_array(),
+                normal: [0.0, 1.0, 0.0],
+                uv: [0.0, 0.0],
+                joints: [0, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            },
+            SkinnedVertex {
+                position: max.to_array(),
+                normal: [0.0, 1.0, 0.0],
+                uv: [1.0, 1.0],
+                joints: [0, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            },
+        ];
+        SkinnedMeshPart {
+            name: "body".to_string(),
+            material_index: 0,
+            mesh: SkinnedMeshData {
+                vertices,
+                indices: vec![0, 1, 0],
+                rgba: Vec::new(),
+                width: 0,
+                height: 0,
+            },
+            mesh_bind_world: Mat4::IDENTITY,
+            inverse_bind: vec![Mat4::IDENTITY.to_cols_array_2d()],
+        }
+    }
+
+    #[test]
+    fn oversized_bind_pose_is_scaled_to_editor_extent() {
+        let parts = vec![unit_part(Vec3::new(6.0, 16.0, 4.0))];
+        let norm = editor_bind_pose_normalize(&parts, &[Mat4::IDENTITY]);
+        assert_ne!(norm, Mat4::IDENTITY);
+        let top = norm.transform_point3(Vec3::new(6.0, 16.0, 4.0));
+        let bottom = norm.transform_point3(Vec3::ZERO);
+        let height = top.y - bottom.y;
+        assert!(height <= EDITOR_IBM_SKINNED_MAX_Y, "height = {height}");
+        assert!(height > 1.0, "height = {height}");
+        // Pivote en los pies: el mínimo queda en Y=0 y X/Z centrados.
+        assert!(bottom.y.abs() < 1e-5, "pies y = {}", bottom.y);
+        assert!(
+            (top.x + bottom.x).abs() < 1e-5,
+            "centro X = {}",
+            (top.x + bottom.x) * 0.5
+        );
+        assert!(
+            (top.z + bottom.z).abs() < 1e-5,
+            "centro Z = {}",
+            (top.z + bottom.z) * 0.5
+        );
+    }
+
+    #[test]
+    fn metric_bind_pose_keeps_identity() {
+        let parts = vec![unit_part(Vec3::new(0.4, 1.75, 0.3))];
+        let norm = editor_bind_pose_normalize(&parts, &[Mat4::IDENTITY]);
+        assert_eq!(norm, Mat4::IDENTITY);
+    }
+
+    #[test]
+    fn bind_pose_bounds_follow_joint_global() {
+        let parts = vec![unit_part(Vec3::new(0.0, 1.0, 0.0))];
+        let raised = Mat4::from_translation(Vec3::new(0.0, 2.0, 0.0));
+        let bounds = skinned_bind_pose_bounds(&parts, &[raised], Mat4::IDENTITY).expect("bounds");
+        assert!((bounds.0[1] - 2.0).abs() < 1e-5, "min y = {}", bounds.0[1]);
+        assert!((bounds.1[1] - 3.0).abs() < 1e-5, "max y = {}", bounds.1[1]);
+    }
 }

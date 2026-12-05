@@ -22,7 +22,7 @@ const ENTITY_MARKERS: [&str; 8] = [
     "[ExecutionArea]",
 ];
 
-const RAIASSET_IMPORTER_VERSION: u32 = 2;
+const RAIASSET_IMPORTER_VERSION: u32 = 4;
 
 pub struct ManifestInput<'a> {
     pub engine_scene: &'a Value,
@@ -1202,7 +1202,7 @@ mod tests {
             models[0]["asset"],
             json!("imported/models/model_hero.raiasset")
         );
-        assert_eq!(models[0]["importer_version"], json!(2));
+        assert_eq!(models[0]["importer_version"], json!(4));
     }
 
     #[test]
