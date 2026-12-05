@@ -14,7 +14,7 @@ use winit::event_loop::EventLoopProxy;
 use crate::UserEvent;
 
 /// Public repository that hosts the Velopack releases.
-pub const GITHUB_REPO: &str = "https://github.com/K3yr0nym0us/RER-ENGINE";
+pub const GITHUB_REPO: &str = "https://github.com/K3yr0nym0us/RAI-ENGINE";
 /// Stable channel. Velopack resolves `win`/`linux` from the installed package.
 const PRERELEASE: bool = false;
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);

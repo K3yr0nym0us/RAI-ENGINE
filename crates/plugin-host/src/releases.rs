@@ -14,9 +14,9 @@ const WORLDGEN_VERSION: &str = "2.0.0";
 const WORLDGEN_CAPABILITIES: &[&str] = &["worldgen"];
 
 #[cfg(windows)]
-const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RER-ENGINE/releases/download/worldgen-v2.0.0/rai-worldgen-2.0.0-win-x64.zip";
+const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RAI-ENGINE/releases/download/worldgen-v2.0.0/rai-worldgen-2.0.0-win-x64.zip";
 #[cfg(not(windows))]
-const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RER-ENGINE/releases/download/worldgen-v2.0.0/rai-worldgen-2.0.0-linux-x64.zip";
+const WORLDGEN_URL: &str = "https://github.com/K3yr0nym0us/RAI-ENGINE/releases/download/worldgen-v2.0.0/rai-worldgen-2.0.0-linux-x64.zip";
 
 /// Must match the published `rai-worldgen-2.0.0-win-x64.zip` artifact.
 const WORLDGEN_SHA256: Option<&str> =
