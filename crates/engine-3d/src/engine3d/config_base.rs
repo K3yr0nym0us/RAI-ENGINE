@@ -82,6 +82,7 @@ impl State {
         self.mat_val_texture_cache.clear();
         self.plane_tool_wall_mesh_idx = None;
         self.static_model_cache.clear();
+        self.model_collision_bounds.clear();
         self.model_assets.clear();
         self.model_store.clear();
         self.imported_model_registry = crate::engine3d::assets::ImportedModelRegistry::default();

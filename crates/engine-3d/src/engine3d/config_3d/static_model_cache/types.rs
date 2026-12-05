@@ -67,6 +67,64 @@ pub const MODEL_GPU_PARTS_PER_FRAME: usize = 12;
 /// Presupuesto mayor al cargar `.save` o esperar precarga (sin redibujar ventana; ver `c51c943`).
 pub const MODEL_GPU_PARTS_DURING_SAVE_LOAD: usize = 64;
 
+/// Huella local de colisión de un modelo estático.
+///
+/// Toma el AABB XZ de los vértices cercanos a la base (15 % de la altura,
+/// acotado a 0.25–2 m) y conserva la altura completa. Así un árbol/farola
+/// colisiona por el tronco y no con un muro que va desde la copa hasta el suelo.
+/// Devuelve `None` si el modelo no tiene vértices.
+pub fn ground_collision_bounds(parts: &[CpuModelMeshPart]) -> Option<([f32; 3], [f32; 3])> {
+    let points: Vec<[f32; 3]> = parts
+        .iter()
+        .flat_map(|part| part.vertices.iter().map(|v| v.position))
+        .collect();
+    collision_bounds_from_points(&points)
+}
+
+fn collision_bounds_from_points(points: &[[f32; 3]]) -> Option<([f32; 3], [f32; 3])> {
+    let mut min = [f32::MAX; 3];
+    let mut max = [f32::MIN; 3];
+    for p in points {
+        for i in 0..3 {
+            min[i] = min[i].min(p[i]);
+            max[i] = max[i].max(p[i]);
+        }
+    }
+    if points.is_empty() {
+        return None;
+    }
+
+    let height = (max[1] - min[1]).max(1e-4);
+    let band = (height * 0.15).clamp(0.25, 2.0);
+    let top = min[1] + band;
+    let mut fmin = [f32::MAX; 3];
+    let mut fmax = [f32::MIN; 3];
+    let mut ground_any = false;
+    for p in points {
+        if p[1] > top {
+            continue;
+        }
+        fmin[0] = fmin[0].min(p[0]);
+        fmin[2] = fmin[2].min(p[2]);
+        fmax[0] = fmax[0].max(p[0]);
+        fmax[2] = fmax[2].max(p[2]);
+        ground_any = true;
+    }
+    if !ground_any {
+        return Some((min, max));
+    }
+
+    // Una huella de un solo vértice daría un collider casi inexistente.
+    let cx = (fmin[0] + fmax[0]) * 0.5;
+    let cz = (fmin[2] + fmax[2]) * 0.5;
+    let half_x = ((fmax[0] - fmin[0]) * 0.5).max(0.05);
+    let half_z = ((fmax[2] - fmin[2]) * 0.5).max(0.05);
+    Some((
+        [cx - half_x, min[1], cz - half_z],
+        [cx + half_x, max[1], cz + half_z],
+    ))
+}
+
 pub fn create_model_preload_channel() -> (ModelPreloadTx, ModelPreloadRx) {
     mpsc::channel()
 }
@@ -107,5 +165,46 @@ pub fn model_asset_cache_key(canonical_path: &str, normalize: Option<f32>) -> St
             play_character_cache_key(canonical_path)
         }
         Some(h) => format!("{canonical_path}::norm_{h:.3}"),
+    }
+}
+
+#[cfg(test)]
+mod collision_bounds_tests {
+    use super::collision_bounds_from_points;
+
+    #[test]
+    fn tree_uses_trunk_footprint_not_the_canopy() {
+        // Base (tronco) de 1 m y copa de 10 m a 8 m de altura.
+        let points = [
+            [-0.5, 0.0, -0.5],
+            [0.5, 0.0, 0.5],
+            [-0.5, 8.0, -0.5],
+            [0.5, 8.0, 0.5],
+            [-5.0, 8.0, -5.0],
+            [5.0, 8.0, 5.0],
+            [-5.0, 12.0, -5.0],
+            [5.0, 12.0, 5.0],
+        ];
+        let (min, max) = collision_bounds_from_points(&points).unwrap();
+        // Huella = tronco (no la copa de ±5 m) y altura completa.
+        assert!((max[0] - min[0] - 1.0).abs() < 1e-4);
+        assert!((max[2] - min[2] - 1.0).abs() < 1e-4);
+        assert!((min[1] - 0.0).abs() < 1e-4);
+        assert!((max[1] - 12.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn flat_box_keeps_its_full_base() {
+        let mut points = Vec::new();
+        for x in [-1.0f32, 1.0] {
+            for z in [-2.0f32, 2.0] {
+                for y in [0.0f32, 1.0] {
+                    points.push([x, y, z]);
+                }
+            }
+        }
+        let (min, max) = collision_bounds_from_points(&points).unwrap();
+        assert!((max[0] - min[0] - 2.0).abs() < 1e-4);
+        assert!((max[2] - min[2] - 4.0).abs() < 1e-4);
     }
 }

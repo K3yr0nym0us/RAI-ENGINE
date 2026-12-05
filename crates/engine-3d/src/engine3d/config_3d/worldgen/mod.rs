@@ -521,13 +521,10 @@ impl super::super::engine::State {
             });
             return;
         }
-        let Some(parts) = self.cached_static_model_parts(&model_path) else {
-            send_event(&EngineEvent::WorldGenError {
-                message: format!("world_gen_scatter: modelo sin partes: {model_path}"),
-            });
-            return;
-        };
-        let Some(part) = parts.first().copied() else {
+        if self
+            .cached_static_model_parts(&model_path)
+            .is_none_or(|parts| parts.is_empty())
+        {
             send_event(&EngineEvent::WorldGenError {
                 message: format!("world_gen_scatter: modelo vacío: {model_path}"),
             });
@@ -618,8 +615,6 @@ impl super::super::engine::State {
             blueprint_id,
             model_path,
             display,
-            mesh_idx: part.mesh_idx,
-            tex_idx: part.tex_idx,
             category: meta.category.clone(),
             physics_enabled: meta
                 .physics_enabled
@@ -628,10 +623,6 @@ impl super::super::engine::State {
                 .physics_type
                 .clone()
                 .unwrap_or_else(|| "dynamic".to_string()),
-            local_bounds: part.local_bounds,
-            roughness: part.roughness,
-            metallic: part.metallic,
-            ior: part.ior,
             remaining,
             placed: 0,
         });
@@ -705,19 +696,11 @@ impl super::super::engine::State {
                 log::warn!("[worldgen] colocación sin modelo («{blueprint_id}»): {error}");
                 continue;
             }
-            let Some(parts) = self.cached_static_model_parts(&model_path) else {
-                continue;
-            };
-            let Some(part) = parts.first().copied() else {
-                continue;
-            };
             let display = meta
                 .template_name
                 .clone()
                 .unwrap_or_else(|| blueprint_id.to_string());
-            let entity_id = self.spawn_cached_model_part_at(
-                part.mesh_idx,
-                part.tex_idx,
+            let Some(entity_id) = self.spawn_cached_model_entity_at(
                 &model_path,
                 position,
                 rotation,
@@ -729,13 +712,11 @@ impl super::super::engine::State {
                 meta.physics_enabled
                     .unwrap_or(meta.colision.unwrap_or(false)),
                 meta.physics_type.as_deref().unwrap_or("dynamic"),
-                part.local_bounds,
                 None,
-                part.roughness,
-                part.metallic,
-                part.ior,
                 false,
-            );
+            ) else {
+                continue;
+            };
             self.worldgen.placements.push(WorldgenPlacement {
                 blueprint_id: blueprint_id.to_string(),
                 position,
@@ -1175,18 +1156,12 @@ impl super::super::engine::State {
             let Some(front) = self.worldgen.scatter_jobs.front() else {
                 break;
             };
-            let mesh_idx = front.mesh_idx;
-            let tex_idx = front.tex_idx;
             let model_path = front.model_path.clone();
             let display = front.display.clone();
             let blueprint_id = front.blueprint_id.clone();
             let category = front.category.clone();
             let physics_enabled = front.physics_enabled;
             let physics_type = front.physics_type.clone();
-            let local_bounds = front.local_bounds;
-            let roughness = front.roughness;
-            let metallic = front.metallic;
-            let ior = front.ior;
             let Some(pose) = self
                 .worldgen
                 .scatter_jobs
@@ -1196,9 +1171,7 @@ impl super::super::engine::State {
                 break;
             };
             let name = format!("{} #{}", display, pose.index);
-            let entity_id = self.spawn_cached_model_part_at(
-                mesh_idx,
-                tex_idx,
+            let Some(entity_id) = self.spawn_cached_model_entity_at(
                 &model_path,
                 pose.position,
                 pose.rotation,
@@ -1209,13 +1182,11 @@ impl super::super::engine::State {
                 category,
                 physics_enabled,
                 &physics_type,
-                local_bounds,
                 None,
-                roughness,
-                metallic,
-                ior,
                 false,
-            );
+            ) else {
+                continue;
+            };
             self.worldgen.placements.push(WorldgenPlacement {
                 blueprint_id,
                 position: pose.position,

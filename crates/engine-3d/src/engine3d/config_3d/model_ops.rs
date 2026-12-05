@@ -22,6 +22,29 @@ impl State {
         any.then_some((min, max))
     }
 
+    /// AABB local de **colisión**: huella del suelo del modelo (tronco/patas)
+    /// con la altura completa. Un árbol no debe bloquear con la copa.
+    pub fn model_collision_bounds(&self, path: &str) -> Option<([f32; 3], [f32; 3])> {
+        let key = self.model_cache_key(path);
+        self.model_collision_bounds
+            .get(&key)
+            .copied()
+            .or_else(|| self.cached_model_bounds(path))
+    }
+
+    pub fn entity_collision_local_bounds(&self, id: EntityId) -> Option<([f32; 3], [f32; 3])> {
+        let asset_path = self.entity_asset_path_for_bounds(id)?;
+        if let Some(bounds) = self.model_collision_bounds(&asset_path) {
+            return Some(bounds);
+        }
+        if let Some(model_id) = self.imported_model_registry.model_id_for_path(&asset_path)
+            && let Some(bounds) = self.model_collision_bounds(&model_id)
+        {
+            return Some(bounds);
+        }
+        self.entity_model_local_bounds(id)
+    }
+
     pub fn entity_model_local_bounds(&self, id: EntityId) -> Option<([f32; 3], [f32; 3])> {
         let asset_path = self.entity_asset_path_for_bounds(id)?;
 
@@ -37,6 +60,12 @@ impl State {
             && let Some(bounds) = self.cached_model_bounds(&model_id)
         {
             return Some(bounds);
+        }
+
+        // Modelos reemplazados fuera de la caché (p. ej. carga directa de un GLB):
+        // el AABB de todas sus piezas vive en `MeshLocalAabb`.
+        if let Some(aabb) = self.world.get::<MeshLocalAabb>(id) {
+            return Some((aabb.min.to_array(), aabb.max.to_array()));
         }
 
         self.play_character_visual_local_bounds(&asset_path)
@@ -66,7 +95,13 @@ impl State {
             return;
         };
         let model_path = self.entity_asset_path_for_bounds(id).unwrap_or_default();
-        let bounds = self.entity_model_local_bounds(id);
+        // Estáticos: huella del suelo (tronco). Dinámicos: AABB visual completo,
+        // porque la huella de un arma/prop no describe su volumen.
+        let bounds = if body_type == "static" {
+            self.entity_collision_local_bounds(id)
+        } else {
+            self.entity_model_local_bounds(id)
+        };
         let half = physics_half_extents_for_model(t.scale.abs().to_array(), bounds);
         let body_pos = physics_body_world_center(&t, bounds, model_path.as_str(), half);
         self.physics
@@ -247,6 +282,7 @@ impl State {
     }
 
     /// Instancia un modelo 3D en la escena (reutiliza caché estática si existe).
+    /// Una sola entidad con todas las mallas del modelo (`StaticModelParts`).
     pub fn load_model(&mut self, path: &str, entity_category: Option<&str>, kind: &str) {
         if self.queue_load_model_if_preloading(path, entity_category, false, kind) {
             return;
@@ -257,16 +293,16 @@ impl State {
             return;
         }
         let key = self.model_path_key(path);
-        let parts: Vec<_> = self
-            .static_model_cache
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let count = parts.len();
-        for part in parts {
-            self.spawn_model_from_cached_part(part, &key, entity_category, kind);
+        let count = self
+            .cached_static_model_parts(&key)
+            .map(|parts| parts.len())
+            .unwrap_or(0);
+        if self
+            .spawn_cached_model_centered(&key, entity_category, kind)
+            .is_some()
+        {
+            log::info!("Modelo instanciado desde caché: {key} ({count} malla/s)");
         }
-        log::info!("Modelo instanciado desde caché: {key} ({count} malla/s)");
     }
 
     /// Sustituye el mesh visual de una entidad existente (mismo id, sin recrear entidad).
@@ -333,12 +369,10 @@ impl State {
         } else {
             cache_key.clone()
         };
-        let Some(part) = self
-            .static_model_cache
-            .get(&mesh_cache_key)
-            .and_then(|parts| parts.first())
-            .copied()
-        else {
+        let Some(parts) = self.static_model_cache.get(&mesh_cache_key).cloned() else {
+            return false;
+        };
+        let Some(part) = parts.first().copied() else {
             return false;
         };
 
@@ -353,6 +387,12 @@ impl State {
                     tex_idx: part.tex_idx,
                 },
             );
+        }
+        if !is_play_character {
+            // El AABB cacheado ya cubre todas las piezas: un `MeshLocalAabb` de
+            // una carga directa anterior tendría prioridad en el picking.
+            self.world.remove_component::<MeshLocalAabb>(id);
+            self.set_static_model_parts(id, &parts);
         }
 
         if is_play_character {
@@ -430,32 +470,97 @@ impl State {
             },
         };
 
-        let Some(part) = loaded.into_iter().next() else {
+        if loaded.is_empty() {
             send_event(&EngineEvent::Error {
                 message: "El archivo no contiene mallas".to_string(),
             });
             return;
+        }
+
+        let mut first_forward = glam::Vec2::NEG_Y;
+        let mut first_bounds = ([0.0f32; 3], [0.0f32; 3]);
+        let mut union_bounds: Option<([f32; 3], [f32; 3])> = None;
+        let mut uploaded_parts: Vec<StaticModelPart> = Vec::with_capacity(loaded.len());
+        for (index, part) in loaded.into_iter().enumerate() {
+            if index == 0 {
+                first_forward = part.forward_xz;
+                first_bounds = part.local_bounds;
+            }
+            let (min, max) = part.local_bounds;
+            union_bounds = Some(match union_bounds {
+                Some((umin, umax)) => (
+                    [
+                        umin[0].min(min[0]),
+                        umin[1].min(min[1]),
+                        umin[2].min(min[2]),
+                    ],
+                    [
+                        umax[0].max(max[0]),
+                        umax[1].max(max[1]),
+                        umax[2].max(max[2]),
+                    ],
+                ),
+                None => (min, max),
+            });
+            let mesh_idx = self.meshes.len();
+            let tex_idx = self.tex_layers.len();
+            self.meshes.push(part.mesh);
+            let layer = self
+                .texture_array
+                .pack(&self.vulkan, &part.rgba, part.width, part.height)
+                .unwrap();
+            self.tex_layers.push(layer);
+            uploaded_parts.push(StaticModelPart {
+                mesh_idx,
+                tex_idx,
+                roughness: -1.0,
+                metallic: 0.0,
+                ior: 0.0,
+            });
+        }
+        let Some(first_part) = uploaded_parts.first().copied() else {
+            return;
         };
 
-        let mesh_idx = self.meshes.len();
-        let tex_idx = self.tex_layers.len();
-        self.meshes.push(part.mesh);
-        let layer = self
-            .texture_array
-            .pack(&self.vulkan, &part.rgba, part.width, part.height)
-            .unwrap();
-        self.tex_layers.push(layer);
-
         if let Some(mc) = self.world.get_mut::<MeshComponent>(id) {
-            mc.mesh_idx = mesh_idx;
-            mc.tex_idx = tex_idx;
+            mc.mesh_idx = first_part.mesh_idx;
+            mc.tex_idx = first_part.tex_idx;
         } else {
-            self.world.insert(id, MeshComponent { mesh_idx, tex_idx });
+            self.world.insert(
+                id,
+                MeshComponent {
+                    mesh_idx: first_part.mesh_idx,
+                    tex_idx: first_part.tex_idx,
+                },
+            );
         }
+        if !is_play_character {
+            if uploaded_parts.len() > 1 {
+                self.world.insert(
+                    id,
+                    StaticModelParts {
+                        parts: uploaded_parts,
+                    },
+                );
+            } else {
+                self.world.remove_component::<StaticModelParts>(id);
+            }
+            if let Some((min, max)) = union_bounds {
+                self.world.insert(
+                    id,
+                    MeshLocalAabb {
+                        min: glam::Vec3::from_array(min),
+                        max: glam::Vec3::from_array(max),
+                    },
+                );
+            }
+        }
+        let first_forward_xz = first_forward;
+        let first_local_bounds = first_bounds;
 
         if is_play_character {
             self.register_or_update_visual_model_meta(id, path, true);
-            self.play_character_mesh_forward_xz = part.forward_xz;
+            self.play_character_mesh_forward_xz = first_forward_xz;
             if is_fbx_model_path(path)
                 && let Some(skin_fwd) =
                     crate::engine3d::config_3d::model_asset_fbx::fbx_skinned_play_forward_xz(
@@ -473,8 +578,8 @@ impl State {
         if is_play_character && self.restoring_save_manifest {
             self.play_character_mesh_extents = Some(
                 crate::engine3d::config_3d::character_anchor::PlayCharacterMeshExtents::from_local_bounds(
-                    part.local_bounds.0,
-                    part.local_bounds.1,
+                    first_local_bounds.0,
+                    first_local_bounds.1,
                 ),
             );
             self.model_assets.remove(
@@ -503,10 +608,10 @@ impl State {
             {
                 e.insert(vec![
                     crate::engine3d::config_3d::static_model_cache::CachedStaticModelPart {
-                        mesh_idx,
-                        tex_idx,
-                        local_bounds: part.local_bounds,
-                        forward_xz: part.forward_xz,
+                        mesh_idx: first_part.mesh_idx,
+                        tex_idx: first_part.tex_idx,
+                        local_bounds: first_local_bounds,
+                        forward_xz: first_forward_xz,
                         roughness: -1.0,
                         metallic: 0.0,
                         ior: 0.0,
@@ -533,7 +638,7 @@ impl State {
         }
 
         if self.should_apply_play_character_mesh_collision(id, path) {
-            self.apply_play_character_model_placement_after_load(id, path, part.local_bounds);
+            self.apply_play_character_model_placement_after_load(id, path, first_local_bounds);
             self.sync_play_character_body_rotation_after_mesh_assign();
         } else if !is_play_character {
             self.reconcile_entity_physics_after_model_replace(id);
@@ -592,10 +697,10 @@ impl State {
             {
                 e.insert(vec![
                     crate::engine3d::config_3d::static_model_cache::CachedStaticModelPart {
-                        mesh_idx,
-                        tex_idx,
-                        local_bounds: part.local_bounds,
-                        forward_xz: part.forward_xz,
+                        mesh_idx: first_part.mesh_idx,
+                        tex_idx: first_part.tex_idx,
+                        local_bounds: first_local_bounds,
+                        forward_xz: first_forward_xz,
                         roughness: -1.0,
                         metallic: 0.0,
                         ior: 0.0,

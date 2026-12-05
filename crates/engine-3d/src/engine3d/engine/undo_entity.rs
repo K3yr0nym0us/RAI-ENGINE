@@ -1,6 +1,8 @@
 use glam::{Quat, Vec3 as GlamVec3};
 
-use crate::engine3d::ecs::{MeshComponent, NonSelectable, Transform};
+use crate::engine3d::ecs::{
+    MeshComponent, MeshLocalAabb, NonSelectable, StaticModelParts, Transform,
+};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
 use super::State;
@@ -19,6 +21,8 @@ impl State {
 
         let t = self.world.get::<Transform>(id)?;
         let mesh = self.world.get::<MeshComponent>(id)?.clone();
+        let static_parts = self.world.get::<StaticModelParts>(id).cloned();
+        let local_aabb = self.world.get::<MeshLocalAabb>(id).copied();
         let save_meta = self.resolve_entity_save_meta(id)?;
         let name = self
             .world
@@ -38,6 +42,8 @@ impl State {
             transform_rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
             transform_scale: scale,
             mesh,
+            static_parts,
+            local_aabb,
             save_meta,
             physics_enabled,
             physics_type,
@@ -80,6 +86,12 @@ impl State {
             },
         );
         self.world.insert(snapshot.id, snapshot.mesh.clone());
+        if let Some(parts) = snapshot.static_parts.clone() {
+            self.world.insert(snapshot.id, parts);
+        }
+        if let Some(aabb) = snapshot.local_aabb {
+            self.world.insert(snapshot.id, aabb);
+        }
 
         if snapshot.in_character_list && !self.character_entities.contains(&snapshot.id) {
             self.character_entities.push(snapshot.id);

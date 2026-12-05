@@ -263,6 +263,70 @@ pub fn build_scene_instance_batches(
     batches
 }
 
+/// Añade las piezas 1..N de un modelo estático multiparte (`StaticModelParts`).
+///
+/// La pieza 0 entra como `MeshComponent` en `build_scene_instance_batches`; el
+/// resto se dibuja con el mismo transform de la entidad. Así un GLB con varias
+/// primitivas/materiales (tronco + hojas, props por piezas) se ve completo sin
+/// crear N entidades ni duplicar selección/física.
+pub fn append_static_model_part_batches(
+    state: &State,
+    entities: &[(crate::engine3d::ecs::EntityId, usize, usize, Mat4, i32)],
+    probe_fields: &[crate::engine3d::probe_registry::ProbeField],
+    batches: &mut Vec<SceneInstanceBatch>,
+) {
+    // Agrupa por malla/capa/sonda: el scatter de worldgen crea miles de
+    // entidades con el mismo modelo y no debe multiplicar los draw calls.
+    let mut grouped: std::collections::HashMap<(usize, u32, i32, bool), SceneInstanceBatch> =
+        std::collections::HashMap::new();
+    for (entity_id, _, _, model_matrix, _) in entities {
+        let Some(model_parts) = state
+            .world
+            .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
+        else {
+            continue;
+        };
+        if model_parts.parts.len() <= 1 || state.model_animation_bindings.contains_key(entity_id) {
+            continue;
+        }
+        let is_selected = state.selected_entity == Some(*entity_id)
+            || state.selected_entities.contains(entity_id);
+        let is_hovered = state.hovered_entity == Some(*entity_id);
+        let flag = state.editor_selection_flag(*entity_id, is_selected, is_hovered);
+        let probe_layer = crate::engine3d::probe_registry::select_probe_slot(
+            probe_fields,
+            model_matrix.transform_point3(GlamVec3::ZERO),
+        )
+        .map(|slot| slot as i32)
+        .unwrap_or(-1);
+
+        for part in model_parts.parts.iter().skip(1) {
+            let layer = state.texture_layer_for(part.tex_idx);
+            let hi_res = state.hi_res_tex_indices.contains(&part.tex_idx);
+            let mut inst = crate::engine3d::mesh::InstanceData::new(*model_matrix, flag, layer);
+            if part.roughness >= 0.0 {
+                inst.flag_pad[3] = part.roughness;
+                inst.tex_layer_pad[1] = part.metallic;
+                inst.tex_layer_pad[3] = part.ior;
+            }
+            inst.tex_layer_pad[2] = probe_layer as f32;
+            let key = (part.mesh_idx, layer, probe_layer, hi_res);
+            let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {
+                mesh_idx: part.mesh_idx,
+                texture_layer: layer,
+                probe_layer,
+                hi_res,
+                instances: Vec::new(),
+                entity_ids: Vec::new(),
+                forward_count: 0,
+            });
+            batch.instances.push(inst);
+            batch.entity_ids.push(*entity_id);
+        }
+    }
+    batches.extend(grouped.into_values());
+}
+
 pub fn entity_skips_shadow_cast(
     state: &super::State,
     entity_id: crate::engine3d::ecs::EntityId,

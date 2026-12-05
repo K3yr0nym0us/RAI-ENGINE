@@ -311,6 +311,14 @@ Implementación front: `usePlaneToolPlacement`, `PlaneToolContext`, botones `Col
 - La entidad final NO hereda la transparencia del ghost. El caché GPU de importación conserva `roughness/metallic/ior` del glTF/FBX; `instance_visual_alpha` solo recupera opacidad perdida de vidrio/agua cuando `ior > 1.01 && roughness <= 0.05`. Un `ior` dieléctrico normal (1.5) no vuelve translúcida la entidad.
 - `replace_entity_model` no toca `SurfacePbr`, por eso reemplazar no mostraba el bug.
 
+### Modelos estáticos multiparte
+
+- `spawn_cached_model_entity_at` es la vía común de «Crear entidad», restauración de `.save`, undo/redo y worldgen. `MeshComponent` guarda la pieza 0 (picking/compatibilidad) y `StaticModelParts` lista todas las piezas.
+- `append_static_model_part_batches` dibuja las piezas 1..N con el mismo transform, agrupadas por malla/capa/sonda para no multiplicar draw calls en el scatter. Sombra, probes y RT usan los mismos lotes.
+- `cached_model_bounds` une el AABB de todas las piezas; se usa para culling, picking y centro visual al instanciar. Un GLB con tronco + hojas se ve completo como **una** entidad.
+- Los modelos skinned no usan `StaticModelParts`: los dibuja el pase de animación con todas sus piezas.
+- La **física estática** no usa el AABB visual: `ground_collision_bounds` guarda por modelo una huella XZ de los vértices cercanos a la base (15 % de altura, 0.25–2 m) con la altura completa. Un árbol colisiona por el tronco y no con un muro desde la copa hasta el suelo. Los cuerpos dinámicos conservan el AABB visual.
+
 ### IPC
 
 - Comandos del protocolo compartido que solo aplican al binario 2D: stub o `warn` en este crate (`config_compat`).

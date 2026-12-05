@@ -370,6 +370,9 @@ pub struct State {
         std::collections::HashMap<String, std::collections::HashMap<u32, u32>>,
     /// Mallas estáticas en GPU indexadas por ruta (precarga al registrar recurso).
     pub static_model_cache: crate::engine3d::config_3d::static_model_cache::StaticModelCache,
+    /// `model cache key` → AABB local de colisión (huella del suelo, altura completa).
+    /// Distinto del AABB visual (`cached_model_bounds`) para no generar muros con la copa.
+    pub model_collision_bounds: HashMap<String, ([f32; 3], [f32; 3])>,
     /// Recursos por escena: `model_id` → escena dueña. Ausente = biblioteca global.
     pub model_scene_ids: HashMap<String, u32>,
     /// Modelos que el usuario globalizó: se guardan sin `scene_id` aunque solo

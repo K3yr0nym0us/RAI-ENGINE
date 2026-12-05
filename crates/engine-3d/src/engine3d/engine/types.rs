@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use bytemuck::{Pod, Zeroable};
 
 use crate::engine3d::config_3d::shadow_cascades::MAX_SHADOW_CASCADES;
-use crate::engine3d::ecs::MeshComponent;
+use crate::engine3d::ecs::{MeshComponent, MeshLocalAabb, StaticModelParts};
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{AnimScriptData, AnimationFrameData};
 
@@ -71,6 +71,10 @@ pub struct EntityUndoSnapshot {
     pub transform_rotation: [f32; 4],
     pub transform_scale: [f32; 3],
     pub mesh: MeshComponent,
+    /// Piezas 1..N de un modelo estático multiparte (redo las reinserta).
+    pub static_parts: Option<StaticModelParts>,
+    /// AABB de todas las piezas para modelos cargados fuera de la caché.
+    pub local_aabb: Option<MeshLocalAabb>,
     pub save_meta: EntitySaveMeta,
     pub physics_enabled: bool,
     pub physics_type: String,

@@ -444,7 +444,8 @@ impl State {
 
         // Los lotes se construyen una sola vez con el conjunto ampliado. La
         // partición deja el forward como prefijo del vec de casters.
-        let batches = build_scene_instance_batches(self, &entities, &probe_fields);
+        let mut batches = build_scene_instance_batches(self, &entities, &probe_fields);
+        append_static_model_part_batches(self, &entities, &probe_fields, &mut batches);
         let partitioned = partition_scene_batches(batches, &forward_ids, |id| {
             entity_skips_shadow_cast(self, id)
         });

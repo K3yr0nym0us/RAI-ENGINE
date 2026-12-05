@@ -387,6 +387,12 @@ impl State {
 
     pub fn enqueue_model_preload_for_gpu(&mut self, data: ModelPreloadCpuResult) {
         let path = data.path.clone();
+        // Collider aproximado: huella del suelo + altura completa del modelo.
+        // Se guarda con el modelo en caché para que cada instancia use el mismo
+        // volumen (el AABB visual incluiría la copa y generaría muros falsos).
+        if let Some(bounds) = ground_collision_bounds(&data.parts) {
+            self.model_collision_bounds.insert(path.clone(), bounds);
+        }
 
         if self.static_model_cache.contains_key(&path) {
             self.model_preload_inflight.remove(&path);

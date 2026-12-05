@@ -39,6 +39,28 @@ fn push_rt_records(
     }
 }
 
+/// Textura de la pieza trazada: la entidad puede tener varias mallas
+/// (`StaticModelParts`) y cada una usa su propio material.
+fn rt_instance_tex_idx(state: &State, rec: &RtInstanceRecord) -> usize {
+    let primary = state.world.get::<MeshComponent>(rec.entity_id);
+    if let Some(mesh) = primary
+        && mesh.mesh_idx == rec.mesh_idx
+    {
+        return mesh.tex_idx;
+    }
+    if let Some(parts) = state
+        .world
+        .get::<crate::engine3d::ecs::StaticModelParts>(rec.entity_id)
+        && let Some(part) = parts
+            .parts
+            .iter()
+            .find(|part| part.mesh_idx == rec.mesh_idx)
+    {
+        return part.tex_idx;
+    }
+    primary.map(|mesh| mesh.tex_idx).unwrap_or(0)
+}
+
 pub fn collect_rt_instances(
     state: &State,
     opaque: &[SceneInstanceBatch],
@@ -66,12 +88,7 @@ pub fn rt_scene_hash(state: &State, records: &[RtInstanceRecord]) -> u64 {
         for column in rec.transform.to_cols_array() {
             column.to_bits().hash(&mut hasher);
         }
-        let tex_idx = state
-            .world
-            .get::<MeshComponent>(rec.entity_id)
-            .map(|mesh| mesh.tex_idx)
-            .unwrap_or(0);
-        tex_idx.hash(&mut hasher);
+        rt_instance_tex_idx(state, rec).hash(&mut hasher);
         if let Some(pbr) = state.world.get::<SurfacePbr>(rec.entity_id) {
             pbr.roughness.to_bits().hash(&mut hasher);
             pbr.metallic.to_bits().hash(&mut hasher);
@@ -89,11 +106,7 @@ pub fn rt_scene_hash(state: &State, records: &[RtInstanceRecord]) -> u64 {
 }
 
 pub fn rt_material(state: &State, rec: &RtInstanceRecord) -> RtMaterialGpu {
-    let tex_idx = state
-        .world
-        .get::<MeshComponent>(rec.entity_id)
-        .map(|mesh| mesh.tex_idx)
-        .unwrap_or(0);
+    let tex_idx = rt_instance_tex_idx(state, rec);
     let albedo = state
         .tex_layer_albedo
         .get(tex_idx)

@@ -64,6 +64,28 @@ pub struct MeshComponent {
     pub tex_idx: usize,
 }
 
+/// Pieza de un modelo estático multiparte (glTF/GLB con varias primitivas o
+/// materiales).
+#[derive(Debug, Clone, Copy)]
+pub struct StaticModelPart {
+    /// Índice en `State.meshes` (vértices + índices GPU).
+    pub mesh_idx: usize,
+    /// Índice en `State.tex_layers` → capa del `TextureArray` compartido.
+    pub tex_idx: usize,
+    /// Roughness del material (`< 0` = usar el valor por defecto del shader).
+    pub roughness: f32,
+    pub metallic: f32,
+    pub ior: f32,
+}
+
+/// Piezas adicionales de un modelo estático. La pieza 0 se dibuja con
+/// `MeshComponent` (compatibilidad/picking); este componente lista el resto para
+/// que un GLB con varias primitivas se vea completo como una sola entidad.
+#[derive(Debug, Clone, Default)]
+pub struct StaticModelParts {
+    pub parts: Vec<StaticModelPart>,
+}
+
 /// Marca una entidad como no seleccionable por el usuario (escenario/fondo).
 /// Las funciones de picking ignoran entidades con este componente.
 #[derive(Debug, Clone, Default)]

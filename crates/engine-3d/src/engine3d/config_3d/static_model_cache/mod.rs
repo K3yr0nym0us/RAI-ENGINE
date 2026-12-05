@@ -23,7 +23,9 @@ use crate::engine3d::config_3d::model_asset;
 use crate::engine3d::config_3d::{
     physics_body_world_center, physics_half_extents_for_model, transform_position_for_visual_center,
 };
-use crate::engine3d::ecs::{EntityId, MeshComponent, SurfacePbr, Transform};
+use crate::engine3d::ecs::{
+    EntityId, MeshComponent, StaticModelPart, StaticModelParts, SurfacePbr, Transform,
+};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{EngineEvent, send_event, send_load_progress};

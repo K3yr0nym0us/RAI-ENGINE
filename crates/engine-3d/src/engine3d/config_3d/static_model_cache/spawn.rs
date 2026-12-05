@@ -8,10 +8,87 @@ impl State {
         self.static_model_cache.get(&key).map(|v| v.as_slice())
     }
 
+    /// Registra todas las piezas del modelo en la entidad. `MeshComponent`
+    /// conserva la pieza 0 (picking/compatibilidad) y `StaticModelParts` lista el
+    /// resto, para que el render dibuje el modelo completo sin crear N entidades.
+    pub fn set_static_model_parts(&mut self, id: EntityId, parts: &[CachedStaticModelPart]) {
+        // Un modelo skinned se dibuja por el pase de animación con todas sus
+        // piezas; añadir las estáticas duplicaría geometría.
+        if parts.len() <= 1 || self.model_animation_bindings.contains_key(&id) {
+            self.world.remove_component::<StaticModelParts>(id);
+            return;
+        }
+        self.world.insert(
+            id,
+            StaticModelParts {
+                parts: parts
+                    .iter()
+                    .map(|part| StaticModelPart {
+                        mesh_idx: part.mesh_idx,
+                        tex_idx: part.tex_idx,
+                        roughness: part.roughness,
+                        metallic: part.metallic,
+                        ior: part.ior,
+                    })
+                    .collect(),
+            },
+        );
+    }
+
     pub fn default_model_spawn_position(&self) -> [f32; 3] {
         let forward = self.camera.view_forward();
         let spawn = self.camera.target + forward * 2.5;
         [spawn.x, spawn.y.max(0.0), spawn.z]
+    }
+
+    /// Instancia una entidad con **todas** las piezas cacheadas del modelo.
+    /// Es la vía genérica de «Crear entidad», restauración y worldgen: la pieza 0
+    /// define malla/textura y el resto viaja en `StaticModelParts`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_cached_model_entity_at(
+        &mut self,
+        path: &str,
+        position: [f32; 3],
+        rotation: [f32; 4],
+        scale: [f32; 3],
+        entity_name: &str,
+        kind: &str,
+        blueprint_id: Option<String>,
+        entity_category: Option<String>,
+        physics_enabled: bool,
+        physics_type: &str,
+        desired_id: Option<EntityId>,
+        track_undo: bool,
+    ) -> Option<EntityId> {
+        let parts: Vec<CachedStaticModelPart> = self.cached_static_model_parts(path)?.to_vec();
+        let part = *parts.first()?;
+        // El snapshot de undo debe incluir `StaticModelParts`, así que se toma
+        // después de registrar todas las piezas.
+        let id = self.spawn_cached_model_part_at(
+            part.mesh_idx,
+            part.tex_idx,
+            path,
+            position,
+            rotation,
+            scale,
+            entity_name,
+            kind,
+            blueprint_id,
+            entity_category,
+            physics_enabled,
+            physics_type,
+            part.local_bounds,
+            desired_id,
+            part.roughness,
+            part.metallic,
+            part.ior,
+            false,
+        );
+        self.set_static_model_parts(id, &parts);
+        if track_undo {
+            self.push_remove_entity_undo(id);
+        }
+        Some(id)
     }
 
     /// Misma lógica que el acordeón Entidades (`load_model` → primera malla en caché),
@@ -86,8 +163,13 @@ impl State {
         );
         if physics_enabled && self.play_character_entity != Some(id) {
             if let Some(t) = self.world.get::<Transform>(id).cloned() {
-                // Cápsula/AABB del modelo completo (no solo la primera malla).
-                let bounds = self.cached_model_bounds(&key).unwrap_or(local_bounds);
+                // Estáticos: huella del suelo (tronco), no el AABB visual con copa.
+                let bounds = if physics_type == "static" {
+                    self.model_collision_bounds(&key)
+                } else {
+                    self.cached_model_bounds(&key)
+                }
+                .unwrap_or(local_bounds);
                 let half = physics_half_extents_for_model(t.scale.abs().to_array(), Some(bounds));
                 let body_pos = physics_body_world_center(&t, Some(bounds), path, half);
                 self.physics
@@ -142,14 +224,13 @@ impl State {
         track_undo: bool,
     ) -> Result<EntityId, String> {
         self.ensure_static_model_cached(path)?;
-        let Some(part) = self
+        if self
             .cached_static_model_parts(path)
-            .and_then(|parts| parts.first())
-            .copied()
-        else {
+            .is_none_or(|parts| parts.is_empty())
+        {
             let key = self.model_cache_key(path);
             return Err(format!("Modelo vacío: {key}"));
-        };
+        }
         let kind = if entity_category.as_deref() == Some("character") {
             "character"
         } else {
@@ -164,9 +245,7 @@ impl State {
                     entity_category.as_deref(),
                 ))
             });
-        Ok(self.spawn_cached_model_part_at(
-            part.mesh_idx,
-            part.tex_idx,
+        self.spawn_cached_model_entity_at(
             path,
             position,
             rotation,
@@ -177,39 +256,33 @@ impl State {
             entity_category,
             physics_enabled,
             physics_type,
-            part.local_bounds,
             desired_id,
-            part.roughness,
-            part.metallic,
-            part.ior,
             track_undo,
-        ))
+        )
+        .ok_or_else(|| format!("Modelo vacío: {}", self.model_cache_key(path)))
     }
 
-    pub fn spawn_model_from_cached_part(
+    /// Instancia el modelo completo frente a la cámara, con el centro visual del
+    /// AABB unido de todas las piezas en la posición por defecto.
+    pub fn spawn_cached_model_centered(
         &mut self,
-        part: CachedStaticModelPart,
         path: &str,
         entity_category: Option<&str>,
         kind: &str,
-    ) -> EntityId {
-        let label = self.next_numbered_entity_name(entity_label_for_spawn(kind, entity_category));
-        let desired = glam::Vec3::from_array(self.default_model_spawn_position());
-        let rotation = glam::Quat::IDENTITY;
-        let scale = glam::Vec3::ONE;
+    ) -> Option<EntityId> {
         let key = self.model_path_key(path);
+        let bounds = self.cached_model_bounds(&key);
+        let label = self.next_numbered_entity_name(entity_label_for_spawn(kind, entity_category));
         let position = transform_position_for_visual_center(
-            desired,
-            rotation,
-            scale,
+            glam::Vec3::from_array(self.default_model_spawn_position()),
+            glam::Quat::IDENTITY,
+            glam::Vec3::ONE,
             &key,
-            Some(part.local_bounds),
+            bounds,
         )
         .to_array();
-        self.spawn_cached_model_part_at(
-            part.mesh_idx,
-            part.tex_idx,
-            path,
+        self.spawn_cached_model_entity_at(
+            &key,
             position,
             [0.0, 0.0, 0.0, 1.0],
             [1.0, 1.0, 1.0],
@@ -219,11 +292,7 @@ impl State {
             entity_category.map(str::to_string),
             false,
             "static",
-            part.local_bounds,
             None,
-            part.roughness,
-            part.metallic,
-            part.ior,
             true,
         )
     }
@@ -233,6 +302,7 @@ impl State {
         self.static_model_cache.remove(&key);
         self.static_model_cache
             .remove(&play_character_cache_key(&key));
+        self.model_collision_bounds.remove(&key);
         self.model_assets.remove(&key);
         self.model_preload_inflight.remove(&key);
         if let Some(source) = self.imported_model_registry.get(&key) {

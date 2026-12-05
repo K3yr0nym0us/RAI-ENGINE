@@ -55,7 +55,10 @@ pub mod worldgen;
 use crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT;
 use crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode;
 use crate::engine3d::config_shared::point_to_segment_2d;
-use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, Transform};
+use crate::engine3d::ecs::{
+    EntityId, MeshComponent, MeshLocalAabb, NonSelectable, StaticModelPart, StaticModelParts,
+    Transform,
+};
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{AxisValue, RotationEulerDelta};
 use crate::engine3d::ipc::{EngineEvent, send_event};

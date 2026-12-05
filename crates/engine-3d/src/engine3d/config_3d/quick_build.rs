@@ -453,10 +453,6 @@ impl State {
             send_event(&EngineEvent::Error { message: e });
             return None;
         }
-        let part = self
-            .cached_static_model_parts(&preview_path)?
-            .first()
-            .copied()?;
         let bp = self.quick_build_blueprint.clone();
         let rotation = bp.as_ref().map(|b| b.rotation).unwrap_or(DEFAULT_ROTATION);
         // Quick Build mantiene `model`; «Crear entidad» puede pedir `character`,
@@ -482,9 +478,7 @@ impl State {
                 .map(|b| b.physics_type.as_str())
                 .unwrap_or("static")
         };
-        let id = self.spawn_cached_model_part_at(
-            part.mesh_idx,
-            part.tex_idx,
+        let id = self.spawn_cached_model_entity_at(
             &preview_path,
             position,
             rotation,
@@ -495,13 +489,9 @@ impl State {
             entity_category.clone(),
             physics_enabled,
             physics_type,
-            part.local_bounds,
             None,
-            part.roughness,
-            part.metallic,
-            part.ior,
             true,
-        );
+        )?;
         if let Some(ref blueprint) = bp {
             apply_blueprint_instance_metadata(self, id, blueprint);
         } else {
@@ -620,7 +610,7 @@ impl State {
         self.place_quick_build_model_at(position, scale)
     }
 
-    /// Instancia un modelo 3D como una sola entidad (primera malla del archivo).
+    /// Instancia un modelo 3D como una sola entidad con todas sus piezas.
     pub fn load_model_single(&mut self, path: &str, entity_category: Option<&str>, kind: &str) {
         if self.queue_load_model_if_preloading(path, entity_category, true, kind) {
             return;
@@ -630,13 +620,16 @@ impl State {
             send_event(&EngineEvent::Error { message: e });
             return;
         }
-        let Some(part) = self.cached_static_model_parts(path).and_then(|p| p.first()) else {
+        if self
+            .cached_static_model_parts(path)
+            .is_none_or(|parts| parts.is_empty())
+        {
             send_event(&EngineEvent::Error {
                 message: format!("Modelo vacío: {path}"),
             });
             return;
-        };
-        self.spawn_model_from_cached_part(*part, path, entity_category, kind);
+        }
+        self.spawn_cached_model_centered(path, entity_category, kind);
         log::info!("Modelo cargado (instancia única): {path}");
     }
 }
