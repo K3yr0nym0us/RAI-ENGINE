@@ -208,7 +208,7 @@ impl SnarlViewer<VisualNode> for VisualViewer {
     fn show_graph_menu(&mut self, pos: egui::Pos2, ui: &mut Ui, snarl: &mut Snarl<VisualNode>) {
         use crate::editor::i18n::tr;
         ui.label(
-            RichText::new(tr(self.locale, "Añadir nodo", "Add node"))
+            RichText::new(tr(self.locale, "Add node"))
                 .size(12.0)
                 .color(theme::TEXT_MUTED),
         );
@@ -260,10 +260,7 @@ impl SnarlViewer<VisualNode> for VisualViewer {
         snarl: &mut Snarl<VisualNode>,
     ) {
         use crate::editor::i18n::tr;
-        if ui
-            .button(tr(self.locale, "Eliminar nodo", "Remove node"))
-            .clicked()
-        {
+        if ui.button(tr(self.locale, "Remove node")).clicked() {
             snarl.remove_node(node);
             ui.close();
         }

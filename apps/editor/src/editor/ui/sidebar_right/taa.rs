@@ -10,24 +10,20 @@ pub(super) fn taa_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "El antialiasing temporal suaviza bordes y estabiliza las sombras entre frames.",
             "Temporal antialiasing smooths edges and stabilizes shadows across frames.",
         ),
     );
     widgets::caption(ui, "TAA");
 
     let options = [
+        (crate::editor::i18n::tr(locale, "On"), world.taa_enabled),
         (
-            crate::editor::i18n::tr(locale, "On", "On"),
-            world.taa_enabled,
-        ),
-        (
-            crate::editor::i18n::tr(locale, "Off", "Off"),
+            crate::editor::i18n::t_ctx(locale, "Off", "taa"),
             !world.taa_enabled,
         ),
     ];
     if let Some(index) =
-        widgets::tier_row_choice(ui, &options, crate::editor::i18n::tr(locale, "TAA", "TAA"))
+        widgets::tier_row_choice(ui, &options, crate::editor::i18n::tr(locale, "TAA"))
     {
         actions.push(WorldAction::SetTaa {
             enabled: index == 0,
@@ -39,7 +35,7 @@ pub(super) fn taa_body(
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Mezcla", "Blend"),
+        crate::editor::i18n::tr(locale, "Blend"),
         &format!("{:.2}", world.taa_blend),
     );
     let mut blend = world.taa_blend;
@@ -59,8 +55,8 @@ pub(super) fn taa_body(
     }
     widgets::range_end_labels(
         ui,
-        crate::editor::i18n::tr(locale, "Nítido", "Sharp"),
-        crate::editor::i18n::tr(locale, "Suave", "Smooth"),
+        crate::editor::i18n::tr(locale, "Sharp"),
+        crate::editor::i18n::tr(locale, "Smooth"),
     );
     ui.add_space(4.0);
 
@@ -82,7 +78,7 @@ pub(super) fn taa_body(
     }
     widgets::range_end_labels(
         ui,
-        crate::editor::i18n::tr(locale, "Menos", "Less"),
-        crate::editor::i18n::tr(locale, "Más", "More"),
+        crate::editor::i18n::tr(locale, "Less"),
+        crate::editor::i18n::tr(locale, "More"),
     );
 }

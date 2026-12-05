@@ -24,20 +24,16 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show(ui, |ui| {
             ui.set_width(520.0);
             ui.label(
-                egui::RichText::new(tr(
-                    locale,
-                    "Editar script del tooltip",
-                    "Edit tooltip script",
-                ))
-                .size(13.0)
-                .strong()
-                .color(theme::TEXT),
+                egui::RichText::new(tr(locale, "Edit tooltip script"))
+                    .size(13.0)
+                    .strong()
+                    .color(theme::TEXT),
             );
             ui.add_space(8.0);
             ui.add(
                 egui::TextEdit::singleline(&mut name)
                     .desired_width(f32::INFINITY)
-                    .hint_text(tr(locale, "Nombre del script", "Script name")),
+                    .hint_text(tr(locale, "Script name")),
             );
             ui.add_space(8.0);
             CodeEditor::default()
@@ -54,7 +50,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             save = widgets::modal_button_bold(
                 ui,
                 egui_phosphor::regular::FLOPPY_DISK,
-                tr(locale, "Guardar script", "Save script"),
+                tr(locale, "Save script"),
                 widgets::ModalButtonStyle::Primary,
                 ui.available_width(),
                 !name.trim().is_empty(),

@@ -12,7 +12,7 @@ pub(super) fn ui_body(
         state,
         "ui_player",
         icons::CURSOR_CLICK,
-        crate::editor::i18n::tr(locale, "Interfaz del jugador", "Player UI"),
+        crate::editor::i18n::tr(locale, "Player UI"),
         |ui| {
             let width = ui.available_width();
 
@@ -20,12 +20,8 @@ pub(super) fn ui_body(
                 ui,
                 width,
                 icons::PLUS,
-                crate::editor::i18n::tr(locale, "Nuevo HUD", "New HUD"),
-                crate::editor::i18n::tr(
-                    locale,
-                    "Crea una pantalla HUD nueva",
-                    "Create a new HUD screen",
-                ),
+                crate::editor::i18n::tr(locale, "New HUD"),
+                crate::editor::i18n::tr(locale, "Create a new HUD screen"),
                 crate::editor::theme::SUCCESS,
             ) {
                 actions.push(LeftAction::CreateUiScreen("player"));
@@ -43,19 +39,15 @@ pub(super) fn ui_body(
         state,
         "ui_menu",
         icons::LIST,
-        crate::editor::i18n::tr(locale, "Men\u{00fa} de UI", "UI Menu"),
+        crate::editor::i18n::tr(locale, "UI Menu"),
         |ui| {
             let width = ui.available_width();
             if widgets::wide_button_click_sized(
                 ui,
                 width,
                 icons::PLUS,
-                crate::editor::i18n::tr(locale, "Nuevo men\u{00fa}", "New UI"),
-                crate::editor::i18n::tr(
-                    locale,
-                    "Crea un men\u{00fa} de interfaz",
-                    "Create a new UI menu",
-                ),
+                crate::editor::i18n::tr(locale, "New UI"),
+                crate::editor::i18n::tr(locale, "Create a new UI menu"),
                 crate::editor::theme::SUCCESS,
             ) {
                 actions.push(LeftAction::CreateUiScreen("menu"));
@@ -99,7 +91,7 @@ fn screen_row(
                         icons::TRASH,
                         18.0,
                         crate::editor::theme::DANGER,
-                        crate::editor::i18n::tr(locale, "Eliminar pantalla", "Delete screen"),
+                        crate::editor::i18n::tr(locale, "Delete screen"),
                     ) {
                         actions.push(LeftAction::DeleteUiScreen {
                             scope,
@@ -113,9 +105,9 @@ fn screen_row(
                         18.0,
                         crate::editor::theme::WARNING,
                         if scope == "player" {
-                            crate::editor::i18n::tr(locale, "Editar HUD", "Edit HUD")
+                            crate::editor::i18n::tr(locale, "Edit HUD")
                         } else {
-                            crate::editor::i18n::tr(locale, "Renombrar men\u{00fa}", "Rename UI")
+                            crate::editor::i18n::tr(locale, "Rename UI")
                         },
                     ) {
                         actions.push(LeftAction::OpenUiEditor {
@@ -128,11 +120,7 @@ fn screen_row(
                         if widgets::switch_value(
                             ui,
                             &mut active,
-                            crate::editor::i18n::tr(
-                                locale,
-                                "Activo en modo juego",
-                                "Active in play",
-                            ),
+                            crate::editor::i18n::tr(locale, "Active in play"),
                         ) {
                             actions.push(LeftAction::SetActiveUiScreen(if active {
                                 Some(screen.id.clone())

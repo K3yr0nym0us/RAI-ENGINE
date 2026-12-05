@@ -24,7 +24,6 @@ pub const FOOTER: Color32 = Color32::from_rgb(0x37, 0x41, 0x51);
 pub const TOGGLE_BG: Color32 = Color32::from_rgb(0x0f, 0x11, 0x20);
 pub const TOGGLE_TEXT: Color32 = Color32::from_rgb(0x94, 0xa3, 0xb8);
 pub const TOGGLE_TEXT_HOVER: Color32 = Color32::from_rgb(0xcb, 0xd5, 0xe1);
-pub const TOGGLE_BORDER_HOVER: Color32 = Color32::from_rgb(0x47, 0x55, 0x69);
 pub const ERROR: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
 
 // Layout: selector cards and spacing.
@@ -56,21 +55,23 @@ pub const FOOTER_LETTER_SPACING: f32 = 0.04 * FOOTER_FONT_SIZE;
 pub const FOOTER_MARGIN_TOP: f32 = 48.0;
 pub const UPDATE_FONT_SIZE: f32 = 11.0;
 pub const UPDATE_MARGIN_TOP: f32 = 8.0;
-pub const TOGGLE_FONT_SIZE: f32 = 12.0;
-pub const TOGGLE_LETTER_SPACING: f32 = 0.06 * TOGGLE_FONT_SIZE;
 pub const TOGGLE_TOP: f32 = 16.0;
 pub const TOGGLE_RIGHT: f32 = 16.0;
 pub const TOGGLE_HEIGHT: f32 = 30.0;
-pub const TOGGLE_PADDING_X: f32 = 12.0;
 
 pub const BOLD_FAMILY: &str = "rer-bold";
 
 const INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter_18pt-Regular.ttf");
 const INTER_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter_18pt-Bold.ttf");
 
+/// Reinstalls fonts with the CJK order of the active language.
+pub fn set_font_language(ctx: &egui::Context, locale: crate::i18n::Locale) {
+    install_fonts(ctx, locale.as_str() == "ja");
+}
+
 /// Installs the launcher fonts and dark style.
 pub fn apply(ctx: &egui::Context) {
-    install_fonts(ctx);
+    install_fonts(ctx, false);
     ctx.set_theme(egui::Theme::Dark);
 
     ctx.all_styles_mut(|style| {
@@ -101,7 +102,7 @@ pub fn apply(ctx: &egui::Context) {
     });
 }
 
-fn install_fonts(ctx: &egui::Context) {
+fn install_fonts(ctx: &egui::Context, prefer_japanese: bool) {
     let mut fonts = egui::FontDefinitions::default();
 
     fonts.font_data.insert(
@@ -112,10 +113,46 @@ fn install_fonts(ctx: &egui::Context) {
         "inter-bold".to_owned(),
         Arc::new(egui::FontData::from_static(INTER_BOLD)),
     );
+    fonts.font_data.insert(
+        "Noto Sans SC".to_owned(),
+        Arc::new(egui::FontData::from_static(
+            rer_engine_core::embedded_fonts::NOTO_SANS_SC_MEDIUM,
+        )),
+    );
+    fonts.font_data.insert(
+        "Noto Sans SC Bold".to_owned(),
+        Arc::new(egui::FontData::from_static(
+            rer_engine_core::embedded_fonts::NOTO_SANS_SC_BOLD,
+        )),
+    );
+    fonts.font_data.insert(
+        "Noto Sans JP".to_owned(),
+        Arc::new(egui::FontData::from_static(
+            rer_engine_core::embedded_fonts::NOTO_SANS_JP_MEDIUM,
+        )),
+    );
+    fonts.font_data.insert(
+        "Noto Sans JP Bold".to_owned(),
+        Arc::new(egui::FontData::from_static(
+            rer_engine_core::embedded_fonts::NOTO_SANS_JP_BOLD,
+        )),
+    );
+
+    let cjk = if prefer_japanese {
+        ["Noto Sans JP", "Noto Sans SC"]
+    } else {
+        ["Noto Sans SC", "Noto Sans JP"]
+    };
+    let cjk_bold = if prefer_japanese {
+        ["Noto Sans JP Bold", "Noto Sans SC Bold"]
+    } else {
+        ["Noto Sans SC Bold", "Noto Sans JP Bold"]
+    };
 
     if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
         family.clear();
         family.push("inter-regular".to_owned());
+        family.extend(cjk.iter().map(|name| (*name).to_owned()));
         family.push("NotoEmoji-Regular".to_owned());
         family.push("emoji-icon-font".to_owned());
     }
@@ -125,6 +162,8 @@ fn install_fonts(ctx: &egui::Context) {
         vec![
             "inter-bold".to_owned(),
             "inter-regular".to_owned(),
+            cjk_bold[0].to_owned(),
+            cjk_bold[1].to_owned(),
             "NotoEmoji-Regular".to_owned(),
             "emoji-icon-font".to_owned(),
         ],

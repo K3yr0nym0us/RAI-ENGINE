@@ -191,6 +191,7 @@ impl EditorWindow {
 
         let egui_ctx = egui::Context::default();
         crate::editor::theme::apply(&egui_ctx);
+        crate::editor::theme::set_font_language(&egui_ctx, cli.locale);
 
         let egui_state = egui_winit::State::new(
             egui_ctx.clone(),
@@ -615,7 +616,6 @@ impl EditorWindow {
                 Some(
                     crate::editor::i18n::tr(
                         self.app.cli.locale,
-                        "Mueve el cursor y haz click en el mundo para colocar el emisor",
                         "Move the cursor and click in the world to place the emitter",
                     )
                     .to_string(),
@@ -640,7 +640,7 @@ impl EditorWindow {
             return;
         }
         let locale = self.app.cli.locale;
-        let title = tr(locale, "Reemplazar modelo", "Replace model").to_string();
+        let title = tr(locale, "Replace model").to_string();
         // Centrado sobre el inspector (si está abierto) o sobre el editor.
         let parent = self
             .modal_window
@@ -673,10 +673,8 @@ impl EditorWindow {
     fn modal_title(kind: NativeModal, app: &EditorApp) -> String {
         let locale = app.cli.locale;
         match kind {
-            NativeModal::RemoveAsset => tr(locale, "Eliminar recurso", "Delete asset").to_string(),
-            NativeModal::ExitConfirm => {
-                tr(locale, "Salir de RER-ENGINE", "Exit RER-ENGINE").to_string()
-            }
+            NativeModal::RemoveAsset => tr(locale, "Delete asset").to_string(),
+            NativeModal::ExitConfirm => tr(locale, "Exit RER-ENGINE").to_string(),
             NativeModal::DeleteScene => {
                 let draft = app
                     .left_sidebar
@@ -684,61 +682,37 @@ impl EditorWindow {
                     .as_ref()
                     .map(|draft| (draft.name.as_str(), draft.blocked));
                 match draft {
-                    Some((name, true)) => format!(
-                        "{} {name}",
-                        tr(locale, "No se puede eliminar", "Cannot delete")
-                    ),
+                    Some((name, true)) => format!("{} {name}", tr(locale, "Cannot delete")),
                     Some((name, false)) => {
-                        format!("{} {name}", tr(locale, "Eliminar", "Delete"))
+                        format!("{} {name}", tr(locale, "Delete"))
                     }
-                    None => tr(locale, "Eliminar escena", "Delete scene").to_string(),
+                    None => tr(locale, "Delete scene").to_string(),
                 }
             }
-            NativeModal::CreateScene => {
-                tr(locale, "Crear nueva escena", "Create new scene").to_string()
-            }
-            NativeModal::DeleteUiScreen => {
-                tr(locale, "Confirmar eliminacion", "Confirm deletion").to_string()
-            }
-            NativeModal::CreateUiScreen => {
-                tr(locale, "Nueva pantalla UI", "New UI screen").to_string()
-            }
-            NativeModal::RenameUiScreen => {
-                tr(locale, "Renombrar menú UI", "Rename UI menu").to_string()
-            }
+            NativeModal::CreateScene => tr(locale, "Create new scene").to_string(),
+            NativeModal::DeleteUiScreen => tr(locale, "Confirm deletion").to_string(),
+            NativeModal::CreateUiScreen => tr(locale, "New UI screen").to_string(),
+            NativeModal::RenameUiScreen => tr(locale, "Rename UI menu").to_string(),
             NativeModal::ControlBindings => {
                 if app.control_bindings.mode
                     == crate::editor::control_bindings::ControlDeviceMode::Gamepad
                 {
-                    tr(locale, "Controles: Mandos", "Controls: Gamepads").to_string()
+                    tr(locale, "Controls: Gamepads").to_string()
                 } else {
-                    tr(
-                        locale,
-                        "Controles: Teclado + Mouse",
-                        "Controls: Keyboard + Mouse",
-                    )
-                    .to_string()
+                    tr(locale, "Controls: Keyboard + Mouse").to_string()
                 }
             }
-            NativeModal::WorldGen => {
-                tr(locale, "Generador de mundo", "World Generator").to_string()
-            }
-            NativeModal::Plugins => tr(locale, "Plugins", "Plugins").to_string(),
+            NativeModal::WorldGen => tr(locale, "World Generator").to_string(),
+            NativeModal::Plugins => tr(locale, "Plugins").to_string(),
             NativeModal::HudEditor => {
                 let name = app.hud_editor.name_draft.clone();
-                format!("{}: {name}", tr(locale, "Editar HUD", "Edit HUD"))
+                format!("{}: {name}", tr(locale, "Edit HUD"))
             }
-            NativeModal::UserGuide => tr(locale, "Guia de usuario", "User guide").to_string(),
-            NativeModal::QuickBuild => tr(locale, "Construcción", "Construction").to_string(),
-            NativeModal::EntityProperties => {
-                tr(locale, "Propiedades de entidad", "Entity properties").to_string()
-            }
-            NativeModal::ModelPicker => {
-                tr(locale, "Reemplazar modelo", "Replace model").to_string()
-            }
-            NativeModal::InteractionTooltip => {
-                tr(locale, "Tooltip de interacción", "Interaction tooltip").to_string()
-            }
+            NativeModal::UserGuide => tr(locale, "User guide").to_string(),
+            NativeModal::QuickBuild => tr(locale, "Construction").to_string(),
+            NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
+            NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
+            NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
             NativeModal::DeleteInteractionTooltip => {
                 let name = app
                     .left_sidebar
@@ -746,20 +720,11 @@ impl EditorWindow {
                     .as_ref()
                     .map(|draft| draft.name.as_str())
                     .unwrap_or("");
-                format!(
-                    "{}: {name}",
-                    tr(locale, "Eliminar tooltip", "Delete tooltip")
-                )
+                format!("{}: {name}", tr(locale, "Delete tooltip"))
             }
-            NativeModal::TooltipScriptEditor => {
-                tr(locale, "Editar script del tooltip", "Edit tooltip script").to_string()
-            }
-            NativeModal::RemoveTooltipScript => {
-                tr(locale, "Quitar script", "Remove script").to_string()
-            }
-            NativeModal::SocketConfig => {
-                tr(locale, "Configuración de sockets", "Socket configuration").to_string()
-            }
+            NativeModal::TooltipScriptEditor => tr(locale, "Edit tooltip script").to_string(),
+            NativeModal::RemoveTooltipScript => tr(locale, "Remove script").to_string(),
+            NativeModal::SocketConfig => tr(locale, "Socket configuration").to_string(),
             NativeModal::SceneScript => {
                 let scene_id = app
                     .left_sidebar
@@ -767,7 +732,7 @@ impl EditorWindow {
                     .unwrap_or(app.scenes.active_scene_id);
                 format!(
                     "{}: {}",
-                    tr(locale, "Script de escena", "Scene script"),
+                    tr(locale, "Scene script"),
                     app.scenes.name_for(scene_id)
                 )
             }
@@ -775,13 +740,13 @@ impl EditorWindow {
                 if app.visual_script.context == crate::editor::visual_script::GraphContext::Entity {
                     format!(
                         "{}: {}",
-                        tr(locale, "Lógica de entidad", "Entity logic"),
+                        tr(locale, "Entity logic"),
                         app.visual_script.entity_name
                     )
                 } else {
                     format!(
                         "{}: {}",
-                        tr(locale, "Lógica de escena", "Scene logic"),
+                        tr(locale, "Scene logic"),
                         app.visual_script.scene_name
                     )
                 }
@@ -1909,7 +1874,7 @@ fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
 pub fn run() {
     let default_locale = rer_engine_core::preferences::load_locale()
         .map(|value| Locale::parse(&value))
-        .unwrap_or(Locale::En);
+        .unwrap_or(Locale::parse("en"));
     let mut cli = Cli::parse_from_with_default(std::env::args(), default_locale);
     if let Err(error) = cli.resolve_save() {
         eprintln!("[editor] {error}");

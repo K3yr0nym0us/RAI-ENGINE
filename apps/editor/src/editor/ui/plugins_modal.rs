@@ -113,18 +113,11 @@ fn paint_dashed_border(ui: &egui::Ui, rect: egui::Rect, color: Color32) {
 /// Espejo de `pluginInstallStatusLabel` del renderer, por fase de descarga.
 fn install_status_label(progress: Option<&DownloadProgress>, locale: Locale) -> String {
     match progress.map(|item| item.phase.as_str()) {
-        Some("opencode") => {
-            tr(locale, "Descargando OpenCode…", "Downloading OpenCode…").to_string()
-        }
-        Some("extracting") => tr(locale, "Instalando…", "Installing…").to_string(),
-        Some("preparing") => tr(
-            locale,
-            "Preparando el espacio de trabajo…",
-            "Preparing assistant workspace…",
-        )
-        .to_string(),
-        Some("artifact") => tr(locale, "Descargando…", "Downloading…").to_string(),
-        _ => tr(locale, "Preparando la descarga…", "Preparing download…").to_string(),
+        Some("opencode") => tr(locale, "Downloading OpenCode…").to_string(),
+        Some("extracting") => tr(locale, "Installing…").to_string(),
+        Some("preparing") => tr(locale, "Preparing assistant workspace…").to_string(),
+        Some("artifact") => tr(locale, "Downloading…").to_string(),
+        _ => tr(locale, "Preparing download…").to_string(),
     }
 }
 
@@ -277,7 +270,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                 ui.add_space(8.0);
                 if styled_button(
                     ui,
-                    tr(locale, "Cancel", "Cancel"),
+                    tr(locale, "Cancel"),
                     ButtonKind::OutlineSecondary,
                     ui.available_width(),
                     !app.plugins_modal.cancelling,
@@ -291,7 +284,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                         if install_available {
                             if styled_button(
                                 ui,
-                                tr(locale, "Instalar", "Install"),
+                                tr(locale, "Install"),
                                 ButtonKind::Primary,
                                 width,
                                 true,
@@ -303,8 +296,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                                 plugins::action(app, "install", json!({ "plugin_id": id }));
                             }
                         } else {
-                            let pending =
-                                tr(locale, "Pendiente de publicación", "Publication pending");
+                            let pending = tr(locale, "Publication pending");
                             let _ = styled_button(
                                 ui,
                                 pending,
@@ -315,7 +307,6 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                             ui.label(
                                 RichText::new(tr(
                                     locale,
-                                    "El artefacto Linux aún no está publicado.",
                                     "The Linux artifact is not published yet.",
                                 ))
                                 .size(10.5)
@@ -327,7 +318,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                             if id != "world-gen" {
                                 // React: `.form-check.form-switch` (pastilla + label).
                                 let mut enabled_value = enabled;
-                                let label = tr(locale, "Enabled", "Enabled");
+                                let label = tr(locale, "Enabled");
                                 super::widgets::top_row(ui, |ui| {
                                     if super::widgets::switch_value(ui, &mut enabled_value, label) {
                                         plugins::action(
@@ -342,7 +333,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                             if id == "world-gen"
                                 && styled_button(
                                     ui,
-                                    tr(locale, "Ejecutar plugin", "Run plugin"),
+                                    tr(locale, "Run plugin"),
                                     ButtonKind::Success,
                                     width,
                                     true,
@@ -359,9 +350,9 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                                 app.worldgen.open = true;
                             }
                             let uninstall_label = if id == "world-gen" {
-                                tr(locale, "Eliminar plugin", "Delete plugin")
+                                tr(locale, "Delete plugin")
                             } else {
-                                tr(locale, "Desinstalar", "Uninstall")
+                                tr(locale, "Uninstall")
                             };
                             if styled_button(
                                 ui,
@@ -383,7 +374,7 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
 
 fn plugin_title(entry: &PluginCatalogEntry, locale: Locale) -> String {
     if entry.id == "local-ai-assistant" {
-        tr(locale, "Asistente local RER-AI", "RER-AI local assistant").to_string()
+        tr(locale, "RER-AI local assistant").to_string()
     } else {
         entry.name.to_string()
     }
@@ -424,7 +415,7 @@ fn coming_soon_card(ui: &mut egui::Ui, locale: Locale, title: Option<&str>) {
                     ui.label(RichText::new(title).size(13.6).strong().color(theme::TEXT));
                 }
                 ui.add_space(4.0);
-                badge(ui, tr(locale, "Muy pronto", "Coming soon"));
+                badge(ui, tr(locale, "Coming soon"));
                 ui.add_space(16.0);
             });
         });
@@ -446,7 +437,7 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.label(
-                RichText::new(tr(locale, "Modelo y conexión", "Model and connection"))
+                RichText::new(tr(locale, "Model and connection"))
                     .size(13.6)
                     .strong()
                     .color(theme::TEXT),
@@ -456,7 +447,7 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(tr(locale, "Modelo", "Model"))
+                    RichText::new(tr(locale, "Model"))
                         .size(12.0)
                         .color(theme::TEXT_MUTED),
                 );
@@ -468,12 +459,7 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .clone()
                 .unwrap_or_default();
             let current_name = if selected.is_empty() {
-                tr(
-                    locale,
-                    "Automático (primer modelo gratuito)",
-                    "Automatic (first free model)",
-                )
-                .to_string()
+                tr(locale, "Automatic (first free model)").to_string()
             } else {
                 app.plugins_modal
                     .models
@@ -490,19 +476,11 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui.selectable_value(
                         &mut value,
                         String::new(),
-                        tr(
-                            locale,
-                            "Automático (primer modelo gratuito)",
-                            "Automatic (first free model)",
-                        )
-                        .to_string(),
+                        tr(locale, "Automatic (first free model)").to_string(),
                     );
                     for (group, label) in [
-                        (true, tr(locale, "Modelos gratuitos", "Free models")),
-                        (
-                            false,
-                            tr(locale, "Modelos OpenCode Go", "OpenCode Go models"),
-                        ),
+                        (true, tr(locale, "Free models")),
+                        (false, tr(locale, "OpenCode Go models")),
                     ] {
                         let models: Vec<_> = app
                             .plugins_modal
@@ -541,10 +519,10 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
-                    badge(ui, tr(locale, "Conectado", "Connected"));
+                    badge(ui, tr(locale, "Connected"));
                     if styled_button(
                         ui,
-                        tr(locale, "Desconectar", "Disconnect"),
+                        tr(locale, "Disconnect"),
                         ButtonKind::OutlineSecondary,
                         110.0,
                         !app.plugins_modal.assistant_busy,
@@ -556,24 +534,20 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
             } else {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(tr(locale, "Token de OpenCode Go", "OpenCode Go token"))
+                        RichText::new(tr(locale, "OpenCode Go token"))
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
                     let token = ui.add(
                         egui::TextEdit::singleline(&mut app.plugins_modal.token)
                             .password(true)
-                            .hint_text(tr(
-                                locale,
-                                "Pega tu clave API de OpenCode Go",
-                                "Paste your OpenCode Go API key",
-                            ))
+                            .hint_text(tr(locale, "Paste your OpenCode Go API key"))
                             .desired_width(ui.available_width() - 90.0),
                     );
                     let _ = token;
                     if styled_button(
                         ui,
-                        tr(locale, "Conectar", "Connect"),
+                        tr(locale, "Connect"),
                         ButtonKind::Primary,
                         80.0,
                         !app.plugins_modal.assistant_busy
@@ -593,7 +567,6 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.label(
                 RichText::new(tr(
                     locale,
-                    "El token se guarda en el perfil aislado de OpenCode, nunca en RER-ENGINE.",
                     "The token is stored in the isolated OpenCode profile, never in RER-ENGINE.",
                 ))
                 .size(11.0)
@@ -605,7 +578,6 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.label(
                     RichText::new(tr(
                         locale,
-                        "No hay modelos gratuitos. Conecta tu cuenta de OpenCode.",
                         "No free models available. Connect your OpenCode account.",
                     ))
                     .size(11.0)
@@ -613,11 +585,7 @@ fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
                 if styled_button(
                     ui,
-                    tr(
-                        locale,
-                        "Conectar cuenta OpenCode",
-                        "Connect OpenCode account",
-                    ),
+                    tr(locale, "Connect OpenCode account"),
                     ButtonKind::OutlineSecondary,
                     200.0,
                     !app.plugins_modal.assistant_busy,
@@ -705,11 +673,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 coming_soon_card(
                                     ui,
                                     locale,
-                                    Some(tr(
-                                        locale,
-                                        "Generación de fotogramas 2D con IA",
-                                        "2D frame generation AI",
-                                    )),
+                                    Some(tr(locale, "2D frame generation AI")),
                                 )
                             },
                         );

@@ -11,7 +11,7 @@
 - **Ctrl/Shift globales vía OS (`GetAsyncKeyState`):** solo Windows. En Linux se usa el estado de teclado de la ventana winit (se pierde al perder foco).
 - **Publicación de plugin Linux (worldgen/OpenCode):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
 
-**Última revisión:** 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale). Revisión anterior: 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT). Antes: 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
+**Última revisión:** 4 dic 2026 (catálogos de UI para el editor/launcher en `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`, selector de idioma, Noto Sans JP). Revisión anterior: 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale). Antes: 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT); 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
 
 ## Estructura
 
@@ -31,7 +31,7 @@
 
 ## Contrato transversal: i18n y texto
 
-[I18N_AND_TEXT.md](./I18N_AND_TEXT.md) resume el contrato implementado: manifiesto raíz `i18n`, catálogos JSON por locale/namespace, `TextValue` en HUD, `cosmic-text` con fallback Inter/Noto Arabic/Hebrew/SC/Fira, cambio de idioma con invalidación del HUD, API Rhai y eventos IPC.
+[I18N_AND_TEXT.md](./I18N_AND_TEXT.md) resume el contrato implementado: manifiesto raíz `i18n`, catálogos JSON por locale/namespace, catálogos de UI embebidos en `assets/i18n/ui/` para editor y launcher, `TextValue` en HUD, `cosmic-text` con fallback Inter/Noto Arabic/Hebrew/SC/JP/Fira, cambio de idioma con invalidación del HUD, API Rhai y eventos IPC.
 
 El alcance actual es el editor y el preview de juego. Las pantallas de menú se persisten pero no se renderizan en play, y guardar `.save` no equivale a exportar un juego final.
 

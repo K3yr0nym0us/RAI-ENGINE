@@ -2,7 +2,7 @@
 
 ## Scope
 - Rust workspace: `crates/` (libraries), `apps/` (binaries), `plugins/` (modular crates), `rustfmt.toml`, `clippy.toml`.
-- **`crates/core`**: shared types, IPC, i18n, text shaping and utilities. **`crates/vulkan`**: Ash/Vulkan context, `SharedGpu`, swapchain and GPU memory. **`crates/ui`**: egui theme, widgets and texture upload. **`crates/plugin-api`**: stable plugin ABI and catalog. **`crates/plugin-host`**: plugin state, install, loading and worldgen capability. **`crates/engine-2d`** / **`crates/engine-3d`**: independent runtimes. **`apps/editor`**: egui editor and its binary. **`apps/launcher`**: native main app (`rer_engine_launcher`). **`plugins/worldgen`**: first installable plugin.
+- **`crates/core`**: shared types, IPC, i18n, text shaping and utilities. **`crates/vulkan`**: Ash/Vulkan context, `SharedGpu`, swapchain and GPU memory. **`crates/ui`**: egui theme, widgets, UI catalogs and texture upload. **`crates/plugin-api`**: stable plugin ABI and catalog. **`crates/plugin-host`**: plugin state, install and dynamic loading. **`crates/engine-2d`** / **`crates/engine-3d`**: independent runtimes. **`apps/editor`**: egui editor and its binary. **`apps/launcher`**: native main app (`rer_engine_launcher`). **`plugins/worldgen`**: first installable plugin.
 
 ## Launcher crate
 - `rer-launcher` is the application entry point: winit + egui + Vulkan/Ash, plus Velopack.

@@ -169,12 +169,12 @@ fn generation_progress(
 ) {
     let (label, done, total) = match generation.phase {
         worldgen::GenerationPhase::Scan => (
-            t(locale, "Revisando columnas…", "Scanning columns…"),
+            t(locale, "Scanning columns…"),
             generation.completed,
             generation.total,
         ),
         worldgen::GenerationPhase::Mesh => (
-            t(locale, "Generando mundo…", "Generating world…"),
+            t(locale, "Generating world…"),
             generation.completed,
             generation.total,
         ),
@@ -205,18 +205,14 @@ fn generation_progress(
     }
 }
 
-fn t(locale: crate::editor::cli::Locale, es: &'static str, en: &'static str) -> String {
-    tr(locale, es, en).to_string()
+fn t(locale: crate::editor::cli::Locale, en: &'static str) -> String {
+    tr(locale, en).to_string()
 }
 
 fn localize_toast(locale: crate::editor::cli::Locale, message: &str) -> String {
     match message {
-        "World ready" => t(locale, "Mundo listo", "World ready"),
-        "World generation failed" => t(
-            locale,
-            "Falló la generación del mundo",
-            "World generation failed",
-        ),
+        "World ready" => t(locale, "World ready"),
+        "World generation failed" => t(locale, "World generation failed"),
         other => other.to_string(),
     }
 }
@@ -358,7 +354,7 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     fieldset(
         ui,
-        &t(locale, "Configuración del terreno", "Terrain configuration"),
+        &t(locale, "Terrain configuration"),
         true,
         SIDE_PANEL_MIN_HEIGHT,
         |ui| {
@@ -373,12 +369,12 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                     |ui| {
                         fieldset(
                             ui,
-                            &t(locale, "Configuración de tamaños", "Size settings"),
+                            &t(locale, "Size settings"),
                             false,
                             FIELDSET_PAIR_MIN_HEIGHT,
                             |ui| {
                                 ui.label(
-                                    RichText::new(t(locale, "Semilla", "Seed"))
+                                    RichText::new(t(locale, "Seed"))
                                         .size(11.0)
                                         .color(theme::TEXT_MUTED),
                                 );
@@ -391,11 +387,7 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     );
                                     if ui
                                         .button(icons::ARROWS_CLOCKWISE)
-                                        .on_hover_text(t(
-                                            locale,
-                                            "Nueva semilla aleatoria",
-                                            "New random seed",
-                                        ))
+                                        .on_hover_text(t(locale, "New random seed"))
                                         .clicked()
                                     {
                                         let mut bytes = [0u8; 4];
@@ -407,7 +399,7 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 let mut size = panel.size as f32;
                                 slider(
                                     ui,
-                                    &t(locale, "Tamaño del mundo (m)", "World size (m)"),
+                                    &t(locale, "World size (m)"),
                                     &mut size,
                                     worldgen::SIZE_MIN as f32,
                                     worldgen::SIZE_MAX as f32,
@@ -422,7 +414,7 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 let mut voxel = panel.voxel_size;
                                 slider(
                                     ui,
-                                    &t(locale, "Tamaño de voxel (m)", "Voxel size (m)"),
+                                    &t(locale, "Voxel size (m)"),
                                     &mut voxel,
                                     0.25,
                                     4.0,
@@ -441,62 +433,62 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                     |ui| {
                         fieldset(
                             ui,
-                            &t(locale, "Elementos del terreno", "Terrain elements"),
+                            &t(locale, "Terrain elements"),
                             false,
                             FIELDSET_PAIR_MIN_HEIGHT,
                             |ui| {
                                 let fields: [(&str, &str, &mut u32, u32); 9] = [
                                     (
                                         icons::MOUNTAINS,
-                                        &t(locale, "Montañas", "Mountains"),
+                                        &t(locale, "Mountains"),
                                         &mut panel.mountains,
                                         caps.mountains,
                                     ),
                                     (
                                         icons::TREE_EVERGREEN,
-                                        &t(locale, "Colinas", "Hills"),
+                                        &t(locale, "Hills"),
                                         &mut panel.hills,
                                         caps.hills,
                                     ),
                                     (
                                         icons::CHART_LINE_DOWN,
-                                        &t(locale, "Valles", "Valleys"),
+                                        &t(locale, "Valleys"),
                                         &mut panel.valleys,
                                         caps.valleys,
                                     ),
                                     (
                                         icons::SUN_HORIZON,
-                                        &t(locale, "Llanuras", "Plains"),
+                                        &t(locale, "Plains"),
                                         &mut panel.plains,
                                         caps.plains,
                                     ),
                                     (
                                         icons::BARRICADE,
-                                        &t(locale, "Acantilados", "Cliffs"),
+                                        &t(locale, "Cliffs"),
                                         &mut panel.cliffs,
                                         caps.cliffs,
                                     ),
                                     (
                                         icons::DROP_SIMPLE,
-                                        &t(locale, "Lagos", "Lakes"),
+                                        &t(locale, "Lakes"),
                                         &mut panel.lakes,
                                         caps.lakes,
                                     ),
                                     (
                                         icons::WAVES,
-                                        &t(locale, "Ríos", "Rivers"),
+                                        &t(locale, "Rivers"),
                                         &mut panel.rivers,
                                         caps.rivers,
                                     ),
                                     (
                                         icons::FALLOUT_SHELTER,
-                                        &t(locale, "Cuevas", "Caves"),
+                                        &t(locale, "Caves"),
                                         &mut panel.caves,
                                         caps.caves,
                                     ),
                                     (
                                         icons::CLOUD_RAIN,
-                                        &t(locale, "Cascadas", "Waterfalls"),
+                                        &t(locale, "Waterfalls"),
                                         &mut panel.waterfalls,
                                         caps.waterfalls,
                                     ),
@@ -535,19 +527,15 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
             let biome_slots = worldgen::max_biome_slots(radius);
             ui.add_space(10.0);
             ui.label(
-                RichText::new(t(locale, "Biomas", "Biomes"))
+                RichText::new(t(locale, "Biomes"))
                     .size(17.5)
                     .strong()
                     .color(theme::TEXT),
             );
             ui.label(
                 RichText::new(
-                    t(
-                        locale,
-                        "Este tamaño admite hasta {n} biomas",
-                        "This size fits up to {n} biomes",
-                    )
-                    .replace("{n}", &biome_slots.to_string()),
+                    t(locale, "This size fits up to {n} biomes")
+                        .replace("{n}", &biome_slots.to_string()),
                 )
                 .size(11.0)
                 .color(theme::TEXT_MUTED),
@@ -555,11 +543,11 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.add_space(6.0);
             let enabled_count = panel.biomes.iter().filter(|enabled| **enabled).count();
             let names = [
-                t(locale, "Pradera", "Grassland"),
-                t(locale, "Bosque", "Forest"),
-                t(locale, "Nieve", "Snow"),
-                t(locale, "Desierto", "Desert"),
-                t(locale, "Volcánico", "Volcanic"),
+                t(locale, "Grassland"),
+                t(locale, "Forest"),
+                t(locale, "Snow"),
+                t(locale, "Desert"),
+                t(locale, "Volcanic"),
             ];
             let mut biomes = panel.biomes;
             let mut shares = panel.biome_shares;
@@ -575,11 +563,7 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                             // Solo los controles deshabilitados llevan tooltip,
                             // explicando el motivo.
                             let switch_hint = if at_cap {
-                                t(
-                                    locale,
-                                    "Límite de biomas alcanzado para este tamaño de mundo",
-                                    "Biome limit reached for this world size",
-                                )
+                                t(locale, "Biome limit reached for this world size")
                             } else {
                                 String::new()
                             };
@@ -603,17 +587,9 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                             let share_locked = !biomes[index] || enabled_count <= 1;
                             let slider_hint = if share_locked {
                                 if !biomes[index] {
-                                    t(
-                                        locale,
-                                        "Activa el bioma para ajustar su reparto",
-                                        "Enable the biome to adjust its share",
-                                    )
+                                    t(locale, "Enable the biome to adjust its share")
                                 } else {
-                                    t(
-                                        locale,
-                                        "Con un solo bioma activo el reparto es fijo",
-                                        "With only one biome enabled the share is fixed",
-                                    )
+                                    t(locale, "With only one biome enabled the share is fixed")
                                 }
                             } else {
                                 String::new()
@@ -668,7 +644,6 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                 RichText::new(
                     t(
                         locale,
-                        "Los biomas activos siempre suman el 100 % del mundo, con al menos un {n} % cada uno",
                         "Enabled biomes always add up to 100% of the world, at least {n}% each",
                     )
                     .replace("{n}", &worldgen::MIN_BIOME_SHARE.to_string()),
@@ -685,13 +660,9 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
             widgets::top_row(ui, |ui| {
                 widgets::switch_value(ui, &mut panel.replace_world, "");
                 ui.label(
-                    RichText::new(t(
-                        locale,
-                        "Reemplazar mundo actual",
-                        "Replace current world",
-                    ))
-                    .size(12.0)
-                    .color(theme::TEXT),
+                    RichText::new(t(locale, "Replace current world"))
+                        .size(12.0)
+                        .color(theme::TEXT),
                 );
             });
         },
@@ -713,7 +684,7 @@ fn scatter_fields(
             |ui| {
                 uint_field(
                     ui,
-                    &t(locale, "Máx. instancias", "Max instances"),
+                    &t(locale, "Max instances"),
                     &mut rules.max_instances,
                     0,
                     u32::MAX,
@@ -726,7 +697,7 @@ fn scatter_fields(
             |ui| {
                 float_field(
                     ui,
-                    &t(locale, "Distancia mín. (m)", "Min distance (m)"),
+                    &t(locale, "Min distance (m)"),
                     &mut rules.min_distance,
                     0.0,
                     1000.0,
@@ -737,15 +708,7 @@ fn scatter_fields(
         ui.allocate_ui_with_layout(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                uint_field(
-                    ui,
-                    &t(locale, "Densidad %", "Density %"),
-                    &mut rules.density,
-                    0,
-                    100,
-                )
-            },
+            |ui| uint_field(ui, &t(locale, "Density %"), &mut rules.density, 0, 100),
         );
     });
     ui.add_space(6.0);
@@ -758,7 +721,7 @@ fn scatter_fields(
             |ui| {
                 float_field(
                     ui,
-                    &t(locale, "Pendiente máx. (°)", "Max slope (°)"),
+                    &t(locale, "Max slope (°)"),
                     &mut rules.max_slope_deg,
                     0.0,
                     90.0,
@@ -772,7 +735,7 @@ fn scatter_fields(
             |ui| {
                 float_field(
                     ui,
-                    &t(locale, "Altitud mín. (m)", "Min altitude (m)"),
+                    &t(locale, "Min altitude (m)"),
                     &mut rules.altitude_min,
                     -1000.0,
                     10000.0,
@@ -786,7 +749,7 @@ fn scatter_fields(
             |ui| {
                 float_field(
                     ui,
-                    &t(locale, "Altitud máx. (m)", "Max altitude (m)"),
+                    &t(locale, "Max altitude (m)"),
                     &mut rules.altitude_max,
                     -1000.0,
                     10000.0,
@@ -802,42 +765,26 @@ fn scatter_fields(
         ui.allocate_ui_with_layout(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                uint_field(
-                    ui,
-                    &t(locale, "Escala mín. %", "Min scale %"),
-                    &mut rules.scale_min,
-                    0,
-                    1000,
-                )
-            },
+            |ui| uint_field(ui, &t(locale, "Min scale %"), &mut rules.scale_min, 0, 1000),
         );
         ui.allocate_ui_with_layout(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                uint_field(
-                    ui,
-                    &t(locale, "Escala máx. %", "Max scale %"),
-                    &mut rules.scale_max,
-                    0,
-                    1000,
-                )
-            },
+            |ui| uint_field(ui, &t(locale, "Max scale %"), &mut rules.scale_max, 0, 1000),
         );
     });
     ui.add_space(6.0);
     widgets::top_row(ui, |ui| {
         widgets::switch_value(ui, &mut rules.random_rotation, "");
         ui.label(
-            RichText::new(t(locale, "Rotación aleatoria", "Random rotation"))
+            RichText::new(t(locale, "Random rotation"))
                 .size(12.0)
                 .color(theme::TEXT),
         );
         ui.add_space(8.0);
         widgets::switch_value(ui, &mut rules.cluster_enabled, "");
         ui.label(
-            RichText::new(t(locale, "Clústeres", "Clusters"))
+            RichText::new(t(locale, "Clusters"))
                 .size(12.0)
                 .color(theme::TEXT),
         );
@@ -846,7 +793,7 @@ fn scatter_fields(
         ui.add_space(6.0);
         widgets::top_row(ui, |ui| {
             ui.label(
-                RichText::new(t(locale, "Tamaño de clúster", "Cluster size"))
+                RichText::new(t(locale, "Cluster size"))
                     .size(11.0)
                     .color(theme::TEXT_MUTED),
             );
@@ -863,19 +810,15 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     fieldset(
         ui,
-        &t(locale, "Distribuir blueprints", "Distribute blueprints"),
+        &t(locale, "Distribute blueprints"),
         false,
         SIDE_PANEL_MIN_HEIGHT,
         |ui| {
             if app.assets.models.is_empty() {
                 ui.label(
-                    RichText::new(t(
-                        locale,
-                        "Aún no hay modelos en el proyecto",
-                        "No models in the project yet",
-                    ))
-                    .size(11.0)
-                    .color(theme::TEXT_MUTED),
+                    RichText::new(t(locale, "No models in the project yet"))
+                        .size(11.0)
+                        .color(theme::TEXT_MUTED),
                 );
             } else {
                 widgets::top_row(ui, |ui| {
@@ -883,7 +826,7 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                     egui::ComboBox::from_id_salt("worldgen_model_combo")
                         .width(combo_width.max(120.0))
                         .selected_text(if app.worldgen.selected_model_path.is_empty() {
-                            t(locale, "Selecciona modelo…", "Select model…")
+                            t(locale, "Select model…")
                         } else {
                             app.assets
                                 .models
@@ -896,7 +839,7 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                             ui.selectable_value(
                                 &mut app.worldgen.selected_model_path,
                                 String::new(),
-                                t(locale, "Selecciona modelo…", "Select model…"),
+                                t(locale, "Select model…"),
                             );
                             for model in &app.assets.models {
                                 ui.selectable_value(
@@ -910,7 +853,7 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if bootstrap_button(
                         ui,
                         icons::PLUS,
-                        &t(locale, "Agregar modelo", "Add model"),
+                        &t(locale, "Add model"),
                         Btn::OutlineInfo,
                         100.0,
                         can_add,
@@ -976,7 +919,7 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     icons::TRASH,
                                     20.0,
                                     theme::DANGER,
-                                    &t(locale, "Quitar modelo", "Remove model"),
+                                    &t(locale, "Remove model"),
                                 ) {
                                     remove = true;
                                 }
@@ -1029,8 +972,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             .corner_radius(4)
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(ui, |ui| {
-                                ui.label(RichText::new(t(locale, "Instala primero el plugin Generador de mundos",
-                                    "Install the World Generator plugin first")).size(12.0).color(DANGER_TEXT));
+                                ui.label(RichText::new(t(locale, "Install the World Generator plugin first")).size(12.0).color(DANGER_TEXT));
                             });
                         ui.add_space(8.0);
                     }
@@ -1061,21 +1003,21 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui.add_space(10.0);
                     widgets::top_row(ui, |ui| {
                         let label = if app.worldgen.distributing {
-                            t(locale, "Distribuyendo blueprints…", "Distributing blueprints…")
+                            t(locale, "Distributing blueprints…")
                         } else if let Some(generation) = app.worldgen.generation {
                             match generation.phase {
                                 worldgen::GenerationPhase::Scan => {
                                     if generation.total > 0 {
-                                        format!("{} {}/{}", t(locale, "Revisando columnas…", "Scanning columns…"), generation.completed, generation.total)
+                                        format!("{} {}/{}", t(locale, "Scanning columns…"), generation.completed, generation.total)
                                     } else {
-                                        t(locale, "Revisando columnas…", "Scanning columns…")
+                                        t(locale, "Scanning columns…")
                                     }
                                 }
                                 worldgen::GenerationPhase::Mesh => format!(
-                                    "{} {}/{}", t(locale, "Generando mundo…", "Generating world…"), generation.completed, generation.total),
+                                    "{} {}/{}", t(locale, "Generating world…"), generation.completed, generation.total),
                             }
                         } else {
-                            t(locale, "Generar mundo y distribuir blueprints", "Generate world and distribute blueprints")
+                            t(locale, "Generate world and distribute blueprints")
                         };
                         let busy = app.worldgen.inputs_locked();
                         // React: `btn-primary btn-sm flex-grow-1` + Stop/Clear fijos.
@@ -1088,8 +1030,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             match app.worldgen.library_path.clone() {
                                 None => app.worldgen.show_toast(
                                     worldgen::WorldGenToastKind::Error,
-                                    t(locale, "Instala primero el plugin Generador de mundos",
-                                        "Install the World Generator plugin first"),
+                                    t(locale, "Install the World Generator plugin first"),
                                 ),
                                 Some(path) => {
                                     app.worldgen.finish_handled = false;
@@ -1109,7 +1050,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 }
                             }
                         }
-                        if bootstrap_button(ui, icons::STOP, &t(locale, "Detener", "Stop"),
+                        if bootstrap_button(ui, icons::STOP, &t(locale, "Stop"),
                             Btn::OutlineSecondary, side_width, busy, false)
                         {
                             app.worldgen.finish_handled = true;
@@ -1118,18 +1059,18 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             app.worldgen.generation = None;
                             app.worldgen.show_toast(
                                 worldgen::WorldGenToastKind::Info,
-                                t(locale, "Generación cancelada", "Generation cancelled"),
+                                t(locale, "Generation cancelled"),
                             );
                             app.send_engine(json!({ "cmd": "world_gen_stop" }));
                         }
-                        if bootstrap_button(ui, icons::TRASH, &t(locale, "Limpiar", "Clear"),
+                        if bootstrap_button(ui, icons::TRASH, &t(locale, "Clear"),
                             Btn::OutlineDanger, side_width,
                             app.worldgen.world_generated && !busy, false)
                         {
                             app.worldgen.world_generated = false;
                             app.worldgen.show_toast(
                                 worldgen::WorldGenToastKind::Info,
-                                t(locale, "Mundo eliminado", "World cleared"),
+                                t(locale, "World cleared"),
                             );
                             app.send_engine(json!({ "cmd": "world_gen_reset" }));
                         }

@@ -26,7 +26,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .inner_margin(egui::Margin::same(16))
         .show(ui, |ui| {
             ui.label(
-                RichText::new(tr(locale, "Nuevo nombre", "New name"))
+                RichText::new(tr(locale, "New name"))
                     .size(12.0)
                     .strong()
                     .color(theme::TEXT_MUTED),
@@ -35,7 +35,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.name)
                     .desired_width(f32::INFINITY)
-                    .hint_text(tr(locale, "Nombre del menú", "Menu name")),
+                    .hint_text(tr(locale, "Menu name")),
             );
             ui.add_space(10.0);
             ui.separator();
@@ -47,7 +47,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::CHECK,
-                        tr(locale, "Renombrar", "Rename"),
+                        tr(locale, "Rename"),
                         widgets::ModalButtonStyle::Primary,
                         130.0,
                         can_rename,

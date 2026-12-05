@@ -69,7 +69,7 @@ pub(super) fn resources_body(
             state,
             AssetKind::Model,
             icons::CUBE,
-            crate::editor::i18n::tr(locale, "Modelos", "Models"),
+            crate::editor::i18n::tr(locale, "Models"),
             assets,
             locale,
             active_scene_id,
@@ -81,7 +81,7 @@ pub(super) fn resources_body(
             state,
             AssetKind::Sprite,
             icons::SPARKLE,
-            crate::editor::i18n::tr(locale, "Sprites", "Sprites"),
+            crate::editor::i18n::tr(locale, "Sprites"),
             assets,
             locale,
             active_scene_id,
@@ -94,7 +94,7 @@ pub(super) fn resources_body(
         state,
         AssetKind::Sound,
         icons::SPEAKER_HIGH,
-        crate::editor::i18n::tr(locale, "Sonidos", "Sounds"),
+        crate::editor::i18n::tr(locale, "Sounds"),
         assets,
         locale,
         active_scene_id,
@@ -105,7 +105,7 @@ pub(super) fn resources_body(
         state,
         AssetKind::Font,
         icons::TEXT_AA,
-        crate::editor::i18n::tr(locale, "Fuentes", "Fonts"),
+        crate::editor::i18n::tr(locale, "Fonts"),
         assets,
         locale,
         active_scene_id,
@@ -116,7 +116,7 @@ pub(super) fn resources_body(
         state,
         AssetKind::HudImage,
         icons::IMAGE,
-        crate::editor::i18n::tr(locale, "Imágenes", "Images"),
+        crate::editor::i18n::tr(locale, "Images"),
         assets,
         locale,
         active_scene_id,
@@ -129,7 +129,7 @@ pub(super) fn resources_body(
             state,
             AssetKind::Background,
             icons::IMAGE_SQUARE,
-            crate::editor::i18n::tr(locale, "Fondos", "Backgrounds"),
+            crate::editor::i18n::tr(locale, "Backgrounds"),
             assets,
             locale,
             active_scene_id,
@@ -165,11 +165,7 @@ pub(super) fn asset_section(
                 ui,
                 width,
                 icons::STACK,
-                crate::editor::i18n::tr(
-                    locale,
-                    "Cargar desde otra escena",
-                    "Load from another scene",
-                ),
+                crate::editor::i18n::tr(locale, "Load from another scene"),
                 "",
                 crate::editor::theme::OUTLINE_SECONDARY,
             ) {
@@ -179,8 +175,8 @@ pub(super) fn asset_section(
 
             // Un acordeón por categoría: el botón carga directamente en ella,
             // sin pedir la categoría en una modal intermedia.
-            for (category, id, cat_icon, title_es, title_en) in MODEL_CATEGORIES {
-                let cat_title = crate::editor::i18n::tr(locale, title_es, title_en);
+            for (category, id, cat_icon, _, title_en) in MODEL_CATEGORIES {
+                let cat_title = crate::editor::i18n::tr(locale, title_en);
                 sub_at(ui, open_model_category, id, cat_icon, cat_title, |ui| {
                     if widgets::wide_button_click_sized(
                         ui,
@@ -245,10 +241,7 @@ fn asset_rows(
     actions: &mut Vec<LeftAction>,
 ) {
     if list.is_empty() {
-        widgets::tiny(
-            ui,
-            crate::editor::i18n::tr(locale, "Sin recursos cargados", "No assets loaded"),
-        );
+        widgets::tiny(ui, crate::editor::i18n::tr(locale, "No assets loaded"));
         return;
     }
 
@@ -287,11 +280,7 @@ fn asset_rows(
                                 .truncate(),
                         )
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text(crate::editor::i18n::tr(
-                            locale,
-                            "Ver detalle de la fuente",
-                            "View font details",
-                        ))
+                        .on_hover_text(crate::editor::i18n::tr(locale, "View font details"))
                     } else {
                         ui.add_sized([name_width, 18.0], egui::Label::new(name).truncate())
                     };
@@ -304,7 +293,6 @@ fn asset_rows(
                             let _ = ui.add(egui::Spinner::new().size(14.0)).on_hover_text(
                                 crate::editor::i18n::tr(
                                     locale,
-                                    "Cargando modelo… espera antes de usarlo",
                                     "Loading model… wait before using it",
                                 ),
                             );
@@ -317,7 +305,6 @@ fn asset_rows(
                                     crate::editor::theme::DANGER,
                                     crate::editor::i18n::tr(
                                         locale,
-                                        "Espera a que el modelo termine de cargar",
                                         "Wait until the model finishes loading",
                                     ),
                                 );
@@ -328,7 +315,7 @@ fn asset_rows(
                                 icons::TRASH,
                                 18.0,
                                 crate::editor::theme::DANGER,
-                                crate::editor::i18n::tr(locale, "Quitar recurso", "Remove asset"),
+                                crate::editor::i18n::tr(locale, "Remove asset"),
                             ) {
                                 actions.push(LeftAction::OpenRemoveAsset {
                                     kind,
@@ -342,11 +329,7 @@ fn asset_rows(
                                     icons::GLOBE,
                                     18.0,
                                     crate::editor::theme::INFO,
-                                    crate::editor::i18n::tr(
-                                        locale,
-                                        "Globalizar modelo",
-                                        "Globalize model",
-                                    ),
+                                    crate::editor::i18n::tr(locale, "Globalize model"),
                                 )
                             {
                                 actions.push(LeftAction::GlobalizeModel {
@@ -367,11 +350,11 @@ fn asset_rows(
 
 pub(super) fn import_label(kind: AssetKind, locale: Locale) -> &'static str {
     match kind {
-        AssetKind::Model => crate::editor::i18n::tr(locale, "Cargar modelo", "Load model"),
-        AssetKind::Sprite => crate::editor::i18n::tr(locale, "Cargar sprite", "Load sprite"),
-        AssetKind::Sound => crate::editor::i18n::tr(locale, "Cargar sonido", "Load sound"),
-        AssetKind::Font => crate::editor::i18n::tr(locale, "Cargar fuente", "Load font"),
-        AssetKind::HudImage => crate::editor::i18n::tr(locale, "Cargar imagen", "Load image"),
-        AssetKind::Background => crate::editor::i18n::tr(locale, "Cargar fondo", "Load background"),
+        AssetKind::Model => crate::editor::i18n::tr(locale, "Load model"),
+        AssetKind::Sprite => crate::editor::i18n::tr(locale, "Load sprite"),
+        AssetKind::Sound => crate::editor::i18n::tr(locale, "Load sound"),
+        AssetKind::Font => crate::editor::i18n::tr(locale, "Load font"),
+        AssetKind::HudImage => crate::editor::i18n::tr(locale, "Load image"),
+        AssetKind::Background => crate::editor::i18n::tr(locale, "Load background"),
     }
 }

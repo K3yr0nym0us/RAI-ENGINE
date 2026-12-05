@@ -20,35 +20,25 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .inner_margin(egui::Margin::same(16))
         .show(ui, |ui| {
             let draft = &mut app.left_sidebar.tooltip_draft;
-            field(ui, tr(locale, "Nombre", "Name"), &mut draft.name);
+            field(ui, tr(locale, "Name"), &mut draft.name);
 
             // Activación y uso único comparten línea, mitad para cada una.
             ui.columns(2, |columns| {
                 columns[0].add_space(6.0);
                 columns[0].label(
-                    egui::RichText::new(tr(locale, "Modo de activación", "Activation mode"))
+                    egui::RichText::new(tr(locale, "Activation mode"))
                         .size(11.0)
                         .color(theme::TEXT_MUTED),
                 );
                 // Reserva la misma altura que el label de la izquierda.
                 columns[1].label(egui::RichText::new(" ").size(11.0));
                 columns[0].horizontal(|ui| {
-                    ui.radio_value(
-                        &mut draft.trigger,
-                        "press".to_string(),
-                        tr(locale, "Pulsar", "Press"),
-                    );
-                    ui.radio_value(
-                        &mut draft.trigger,
-                        "hold".to_string(),
-                        tr(locale, "Mantener", "Hold"),
-                    );
+                    ui.radio_value(&mut draft.trigger, "press".to_string(), tr(locale, "Press"));
+                    ui.radio_value(&mut draft.trigger, "hold".to_string(), tr(locale, "Hold"));
                 });
-                let once =
-                    columns[1].checkbox(&mut draft.once, tr(locale, "Solo una vez", "Only once"));
+                let once = columns[1].checkbox(&mut draft.once, tr(locale, "Only once"));
                 once.on_hover_text(tr(
                     locale,
-                    "Tras usarse una vez, la entidad ya no responde en esta sesión.",
                     "After one use, the entity no longer responds in this session.",
                 ));
             });
@@ -65,28 +55,28 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 let top = egui::Layout::top_down(egui::Align::Min);
 
                 ui.allocate_ui_with_layout(egui::vec2(key_w, ROW_H), top, |ui| {
-                    key_field(ui, tr(locale, "Tecla", "Key"), &mut draft.key);
+                    key_field(ui, tr(locale, "Key"), &mut draft.key);
                 });
 
                 ui.allocate_ui_with_layout(egui::vec2(action_w, ROW_H), top, |ui| {
                     ui.add_space(6.0);
                     ui.label(
-                        egui::RichText::new(tr(locale, "Tipo de acción", "Action type"))
+                        egui::RichText::new(tr(locale, "Action type"))
                             .size(11.0)
                             .color(theme::TEXT_MUTED),
                     );
                     egui::ComboBox::from_id_salt("tooltip_action")
                         .width(ui.available_width())
                         .selected_text(match draft.action.as_str() {
-                            "animation" => tr(locale, "Animación", "Animation"),
-                            "node" => tr(locale, "Nodos", "Nodes"),
-                            _ => tr(locale, "Script Rhai", "Rhai script"),
+                            "animation" => tr(locale, "Animation"),
+                            "node" => tr(locale, "Nodes"),
+                            _ => tr(locale, "Rhai script"),
                         })
                         .show_ui(ui, |ui| {
                             for (value, label) in [
-                                ("script", tr(locale, "Script Rhai", "Rhai script")),
-                                ("animation", tr(locale, "Animación", "Animation")),
-                                ("node", tr(locale, "Nodos", "Nodes")),
+                                ("script", tr(locale, "Rhai script")),
+                                ("animation", tr(locale, "Animation")),
+                                ("node", tr(locale, "Nodes")),
                             ] {
                                 ui.selectable_value(&mut draft.action, value.to_string(), label);
                             }
@@ -101,30 +91,30 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     third.add_space(6.0);
                     if is_animation {
                         third.label(
-                            egui::RichText::new(tr(locale, "ID de animación", "Animation ID"))
+                            egui::RichText::new(tr(locale, "Animation ID"))
                                 .size(11.0)
                                 .color(theme::TEXT_MUTED),
                         );
                         third.add(
                             egui::TextEdit::singleline(&mut draft.animation_id)
                                 .desired_width(f32::INFINITY)
-                                .hint_text(tr(locale, "ID de animación", "Animation ID")),
+                                .hint_text(tr(locale, "Animation ID")),
                         );
                     } else if is_script || is_node {
                         third.label(
                             egui::RichText::new(if is_script {
-                                tr(locale, "Script", "Script")
+                                tr(locale, "Script")
                             } else {
-                                tr(locale, "Nodo", "Node")
+                                tr(locale, "Node")
                             })
                             .size(11.0)
                             .color(theme::TEXT_MUTED),
                         );
                         if !has_ref {
                             let label = if is_script {
-                                tr(locale, "Cargar script", "Load script")
+                                tr(locale, "Load script")
                             } else {
-                                tr(locale, "Crear nodo", "Create node")
+                                tr(locale, "Create node")
                             };
                             if widgets::modal_button(
                                 third,
@@ -170,7 +160,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                                     icons::TRASH,
                                                     18.0,
                                                     theme::DANGER,
-                                                    tr(locale, "Quitar", "Remove"),
+                                                    tr(locale, "Remove"),
                                                 ) {
                                                     app.left_sidebar
                                                         .pending_remove_tooltip_script = true;
@@ -180,7 +170,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                                     icons::PENCIL,
                                                     18.0,
                                                     theme::INFO,
-                                                    tr(locale, "Editar", "Edit"),
+                                                    tr(locale, "Edit"),
                                                 ) {
                                                     if is_script {
                                                         app.left_sidebar.tooltip_script_editor =
@@ -205,26 +195,23 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.columns(2, |columns| {
                 field(
                     &mut columns[0],
-                    tr(locale, "Distancia de spawn min", "Spawn distance min"),
+                    tr(locale, "Spawn distance min"),
                     &mut draft.max_distance,
                 );
                 field(
                     &mut columns[1],
-                    tr(locale, "Distancia de spawn max", "Spawn distance max"),
+                    tr(locale, "Spawn distance max"),
                     &mut draft.tooltip_distance,
                 );
             });
 
-            section_label(ui, tr(locale, "Aura de resaltado", "Highlight aura"));
+            section_label(ui, tr(locale, "Highlight aura"));
             ui.columns(2, |columns| {
-                columns[0].checkbox(
-                    &mut draft.highlight,
-                    tr(locale, "Resaltar entidad", "Highlight entity"),
-                );
+                columns[0].checkbox(&mut draft.highlight, tr(locale, "Highlight entity"));
                 columns[1].horizontal(|ui| {
                     ui.add_space(6.0);
                     ui.label(
-                        egui::RichText::new(tr(locale, "Highlight color", "Highlight color"))
+                        egui::RichText::new(tr(locale, "Highlight color"))
                             .size(11.0)
                             .color(theme::TEXT_MUTED),
                     );
@@ -239,7 +226,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             if widgets::modal_button_bold(
                 ui,
                 icons::FLOPPY_DISK,
-                tr(locale, "Actualizar tooltip", "Update tooltip"),
+                tr(locale, "Update tooltip"),
                 widgets::ModalButtonStyle::Primary,
                 ui.available_width(),
                 can_save,

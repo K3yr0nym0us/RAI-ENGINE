@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::editor::ui::sidebar_left::QuickBuildDeleteDraft;
 
 use crate::editor::app::EditorApp;
-use crate::editor::i18n::tr;
+use crate::editor::i18n::{t_ctx, tr};
 use crate::editor::theme;
 
 use super::widgets;
@@ -283,9 +283,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         )
         .show(ui, |ui| {
             let tabs = [
-                tr(locale, "Personaje", "Character"),
-                tr(locale, "Entorno", "Environment"),
-                tr(locale, "Objetos", "Objects"),
+                tr(locale, "Character"),
+                t_ctx(locale, "Environment", "world"),
+                tr(locale, "Objects"),
             ];
             ui.horizontal(|ui| {
                 for (index, label) in tabs.iter().enumerate() {
@@ -303,14 +303,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .collect();
             if filtered.is_empty() {
                 ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "No hay blueprints en esta categoría",
-                        "No blueprints in this category",
-                    ))
-                    .size(13.0)
-                    .italics()
-                    .color(theme::TEXT_MUTED),
+                    RichText::new(tr(locale, "No blueprints in this category"))
+                        .size(13.0)
+                        .italics()
+                        .color(theme::TEXT_MUTED),
                 );
                 return;
             }
@@ -318,7 +314,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.label(
                 RichText::new(tr(
                     locale,
-                    "Selecciona un blueprint para activar el modo construcción rápida.",
                     "Select a blueprint to activate quick build mode.",
                 ))
                 .size(13.0)
@@ -370,7 +365,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             )
             .show(ui.ctx(), |ui| {
                 ui.label(
-                    RichText::new(tr(locale, "Eliminar blueprint", "Delete blueprint"))
+                    RichText::new(tr(locale, "Delete blueprint"))
                         .size(15.0)
                         .strong()
                         .color(theme::TEXT),
@@ -378,11 +373,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "Esta acción eliminará el blueprint",
-                            "This action will delete the blueprint",
-                        ))
+                        RichText::new(tr(locale, "This action will delete the blueprint"))
                         .size(13.0)
                         .color(theme::TEXT),
                     );
@@ -392,17 +383,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if count > 0 {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new(tr(locale, "Hay", "There are"))
+                            RichText::new(tr(locale, "There are"))
                                 .size(13.0)
                                 .color(theme::TEXT),
                         );
                         ui.label(RichText::new(count.to_string()).size(13.0).strong().color(theme::TEXT));
                         ui.label(
-                            RichText::new(tr(
-                                locale,
-                                "entidades basadas en este blueprint. ¿Qué quieres hacer con ellas?",
-                                "entities based on this blueprint. What do you want to do with them?",
-                            ))
+                            RichText::new(tr(locale, "entities based on this blueprint. What do you want to do with them?"))
                             .size(13.0)
                             .color(theme::TEXT),
                         );
@@ -410,7 +397,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui.add_space(12.0);
                     let delete_all_label = format!(
                         "{} ({})",
-                        tr(locale, "Eliminar todas las entidades", "Delete all entities"),
+                        tr(locale, "Delete all entities"),
                         count
                     );
                     if widgets::modal_button(
@@ -427,11 +414,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::ARROW_RIGHT,
-                        tr(
-                            locale,
-                            "Convertir en entidades independientes",
-                            "Convert to standalone entities",
-                        ),
+                        tr(locale, "Convert to standalone entities"),
                         widgets::ModalButtonStyle::Primary,
                         220.0,
                         true,
@@ -440,7 +423,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     }
                 } else {
                     ui.label(
-                        RichText::new(tr(locale, "No se puede deshacer.", "Cannot be undone."))
+                        RichText::new(tr(locale, "Cannot be undone."))
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
@@ -448,7 +431,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::TRASH,
-                        tr(locale, "Eliminar", "Delete"),
+                        tr(locale, "Delete"),
                         widgets::ModalButtonStyle::Danger,
                         110.0,
                         true,
@@ -460,7 +443,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if widgets::modal_button(
                     ui,
                     icons::X,
-                    tr(locale, "Cancelar", "Cancel"),
+                    tr(locale, "Cancel"),
                     widgets::ModalButtonStyle::Secondary,
                     100.0,
                     true,
@@ -525,7 +508,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.placement_hint = Some(
             tr(
                 locale,
-                "Mueve el cursor sobre el mundo y haz clic para colocar la entidad",
                 "Move the cursor over the world and click to place the entity",
             )
             .to_string(),

@@ -11,7 +11,7 @@ use egui_phosphor::regular as icons;
 use serde_json::json;
 
 use crate::editor::cli::Locale;
-use crate::editor::i18n::tr;
+use crate::editor::i18n::{t_ctx, tr};
 use crate::editor::theme;
 use crate::editor::ui::number_draft::NumberDraft;
 use crate::editor::ui::widgets;
@@ -867,7 +867,7 @@ pub(super) fn particles_body(
     locale: Locale,
     actions: &mut Vec<WorldAction>,
 ) {
-    widgets::caption(ui, tr(locale, "Clima", "Weather"));
+    widgets::caption(ui, tr(locale, "Weather"));
     ui.add_space(2.0);
 
     // Dropdown del clima (el "dropdown" pedido del sidebar derecho).
@@ -875,18 +875,18 @@ pub(super) fn particles_body(
         .weather
         .and_then(|wire| WEATHER_OPTIONS.iter().find(|option| option.0 == wire));
     let label = current
-        .map(|option| tr(locale, option.1, option.2))
-        .unwrap_or_else(|| tr(locale, "Ninguno", "None"));
+        .map(|option| tr(locale, option.2))
+        .unwrap_or_else(|| tr(locale, "None"));
     let mut next_weather = state.weather;
     egui::ComboBox::from_id_salt("particles_weather_combo")
         .width(ui.available_width())
         .selected_text(RichText::new(label).size(12.5).color(theme::TEXT))
         .show_ui(ui, |ui| {
-            for (wire, es, en) in WEATHER_OPTIONS {
+            for (wire, _, en) in WEATHER_OPTIONS {
                 ui.selectable_value(
                     &mut next_weather,
                     Some(wire),
-                    RichText::new(tr(locale, es, en)).size(12.5),
+                    RichText::new(tr(locale, en)).size(12.5),
                 );
             }
         });
@@ -903,7 +903,7 @@ pub(super) fn particles_body(
     // Intensidad 1–10: densidad de lluvia/nieve (capacidad+tasa) o espesor de niebla.
     widgets::label_value(
         ui,
-        tr(locale, "Intensidad", "Intensity"),
+        tr(locale, "Intensity"),
         &format!("{:.0}", state.weather_intensity),
     );
     if widgets::range_slider(
@@ -931,11 +931,11 @@ pub(super) fn particles_body(
         ui.add_space(2.0);
         widgets::label_value(
             ui,
-            tr(locale, "Dirección de caída", "Fall direction"),
+            tr(locale, "Fall direction"),
             match state.weather_wind {
-                x if x < -0.05 => tr(locale, "Izquierda", "Left"),
-                x if x > 0.05 => tr(locale, "Derecha", "Right"),
-                _ => tr(locale, "Recta", "Straight"),
+                x if x < -0.05 => tr(locale, "Left"),
+                x if x > 0.05 => tr(locale, "Right"),
+                _ => tr(locale, "Straight"),
             },
         );
         let mut next_wind = state.weather_wind;
@@ -943,9 +943,9 @@ pub(super) fn particles_body(
             .width(ui.available_width())
             .selected_text(
                 RichText::new(match state.weather_wind {
-                    x if x < -0.05 => tr(locale, "Izquierda", "Left"),
-                    x if x > 0.05 => tr(locale, "Derecha", "Right"),
-                    _ => tr(locale, "Recta", "Straight"),
+                    x if x < -0.05 => tr(locale, "Left"),
+                    x if x > 0.05 => tr(locale, "Right"),
+                    _ => tr(locale, "Straight"),
                 })
                 .size(12.5)
                 .color(theme::TEXT),
@@ -954,17 +954,17 @@ pub(super) fn particles_body(
                 ui.selectable_value(
                     &mut next_wind,
                     0.0,
-                    RichText::new(tr(locale, "Recta", "Straight")).size(12.5),
+                    RichText::new(tr(locale, "Straight")).size(12.5),
                 );
                 ui.selectable_value(
                     &mut next_wind,
                     -4.0,
-                    RichText::new(tr(locale, "Izquierda", "Left")).size(12.5),
+                    RichText::new(tr(locale, "Left")).size(12.5),
                 );
                 ui.selectable_value(
                     &mut next_wind,
                     4.0,
-                    RichText::new(tr(locale, "Derecha", "Right")).size(12.5),
+                    RichText::new(tr(locale, "Right")).size(12.5),
                 );
             });
         if next_wind != state.weather_wind {
@@ -980,7 +980,7 @@ pub(super) fn particles_body(
         ui.add_space(2.0);
         widgets::label_value(
             ui,
-            tr(locale, "Velocidad de caída", "Fall speed"),
+            tr(locale, "Fall speed"),
             &format!("×{:.1}", state.weather_fall),
         );
         if widgets::range_slider(
@@ -1001,19 +1001,15 @@ pub(super) fn particles_body(
     }
 
     ui.add_space(4.0);
-    widgets::caption(ui, tr(locale, "Emisores de escena", "Scene emitters"));
+    widgets::caption(ui, tr(locale, "Scene emitters"));
     ui.add_space(2.0);
 
     if widgets::wide_button_click_sized(
         ui,
         ui.available_width(),
         icons::PLUS,
-        tr(locale, "Añadir emisor", "Add emitter"),
-        tr(
-            locale,
-            "Abrir el editor de emisores",
-            "Open the emitter editor",
-        ),
+        tr(locale, "Add emitter"),
+        tr(locale, "Open the emitter editor"),
         theme::OUTLINE_SECONDARY,
     ) {
         state.modal = Some(EmitterRow::new_draft("fire"));
@@ -1028,7 +1024,7 @@ pub(super) fn particles_body(
         let material_label = MATERIAL_OPTIONS
             .iter()
             .find(|(wire, _, _)| *wire == row.material)
-            .map(|option| tr(locale, option.1, option.2))
+            .map(|option| tr(locale, option.2))
             .unwrap_or(row.material);
         let number = numbers
             .entry(row.material)
@@ -1057,7 +1053,7 @@ pub(super) fn particles_body(
                             icons::TRASH,
                             18.0,
                             theme::DANGER,
-                            tr(locale, "Eliminar", "Remove"),
+                            t_ctx(locale, "Remove", "emitter"),
                         ) {
                             if row.material == "liquid_cube" {
                                 actions.push(WorldAction::RemoveWaterSource(row.id));
@@ -1070,7 +1066,7 @@ pub(super) fn particles_body(
                             icons::COPY,
                             18.0,
                             theme::INFO,
-                            tr(locale, "Copiar id", "Copy id"),
+                            tr(locale, "Copy id"),
                         ) {
                             ui.ctx().copy_text(row.id.to_string());
                         }
@@ -1079,7 +1075,7 @@ pub(super) fn particles_body(
                             icons::PENCIL,
                             18.0,
                             theme::WARNING,
-                            tr(locale, "Editar", "Edit"),
+                            tr(locale, "Edit"),
                         ) {
                             let mut draft = row.clone();
                             draft.pin_inapplicable_fields();
@@ -1091,10 +1087,7 @@ pub(super) fn particles_body(
             });
     }
     if state.emitters.is_empty() {
-        widgets::tiny(
-            ui,
-            tr(locale, "Sin emisores de escena.", "No scene emitters."),
-        );
+        widgets::tiny(ui, tr(locale, "No scene emitters."));
     }
 }
 

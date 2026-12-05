@@ -1,6 +1,10 @@
-//! Textos del editor egui (es/en).
+//! Textos del editor egui resueltos con los catálogos compartidos de UI.
+//!
+//! La clave es el texto fuente en inglés; las traducciones viven en
+//! `assets/i18n/ui/<locale>.json`.
 
 use crate::editor::cli::Locale;
+pub use rer_engine_ui::i18n::{t as tr, t_ctx};
 
 pub struct Text {
     pub window_title: &'static str,
@@ -20,48 +24,28 @@ pub struct Text {
     pub empty_log: &'static str,
 }
 
-pub fn tr(locale: Locale, es: &'static str, en: &'static str) -> &'static str {
-    match locale {
-        Locale::Es => es,
-        Locale::En => en,
-    }
-}
-
 pub fn text(locale: Locale) -> Text {
-    match locale {
-        Locale::Es => Text {
-            window_title: "RER-ENGINE — Editor (egui)",
-            loading_engine: "Cargando motor…",
-            engine_error: "No se pudo iniciar el motor",
-            play_game: "Jugar partida",
-            debug: "Depurar",
-            debug_hint: "Muestra colisiones y ayudas de edición, también en juego",
-            save: "Guardar",
-            save_project: "Guardar proyecto",
-            auto_on: "Auto (on)",
-            auto_off: "Auto (off)",
-            saving_project: "Guardando proyecto…",
-            save_timeout: "Guardado cancelado: el motor no entregó el snapshot",
-            save_unavailable: "El motor aún no está listo",
-            save_first: "Guarda primero para activar el auto guardado",
-            empty_log: "Sin eventos aún…",
-        },
-        Locale::En => Text {
-            window_title: "RER-ENGINE — Editor (egui)",
-            loading_engine: "Loading engine…",
-            engine_error: "The engine could not start",
-            play_game: "Play game",
-            debug: "Debug",
-            debug_hint: "Show colliders and editor helpers, also during play",
-            save: "Save",
-            save_project: "Save project",
-            auto_on: "Auto (on)",
-            auto_off: "Auto (off)",
-            saving_project: "Saving project…",
-            save_timeout: "Save cancelled: the engine did not deliver the snapshot",
-            save_unavailable: "The engine is not ready yet",
-            save_first: "Save first to enable autosave",
-            empty_log: "No events yet…",
-        },
+    Text {
+        window_title: tr(locale, "RER-ENGINE — Editor (egui)"),
+        loading_engine: tr(locale, "Loading engine…"),
+        engine_error: tr(locale, "The engine could not start"),
+        play_game: tr(locale, "Play game"),
+        debug: tr(locale, "Debug"),
+        debug_hint: tr(
+            locale,
+            "Show colliders and editor helpers, also during play",
+        ),
+        save: tr(locale, "Save"),
+        save_project: tr(locale, "Save project"),
+        auto_on: tr(locale, "Auto (on)"),
+        auto_off: tr(locale, "Auto (off)"),
+        saving_project: tr(locale, "Saving project…"),
+        save_timeout: tr(
+            locale,
+            "Save cancelled: the engine did not deliver the snapshot",
+        ),
+        save_unavailable: tr(locale, "The engine is not ready yet"),
+        save_first: tr(locale, "Save first to enable autosave"),
+        empty_log: tr(locale, "No events yet…"),
     }
 }

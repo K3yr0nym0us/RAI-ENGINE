@@ -179,7 +179,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 RichText::new(format!(
                     "{}  {}",
                     icons::TEXT_AA,
-                    tr(locale, "Detalle de la fuente", "Font details")
+                    tr(locale, "Font details")
                 ))
                 .size(15.0)
                 .strong()
@@ -194,7 +194,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
             );
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(tr(locale, "Ruta:", "Path:"))
+                    RichText::new(tr(locale, "Path:"))
                         .size(11.0)
                         .color(theme::TEXT_MUTED),
                 );
@@ -209,14 +209,10 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
 
             widgets::caption(
                 ui,
-                tr(locale, "Fuente primaria del HUD", "Primary HUD font"),
+                tr(locale, "Primary HUD font"),
             );
             ui.label(
-                RichText::new(tr(
-                    locale,
-                    "Los nuevos textos HUD creados con esta fuente la usan como fuente primaria.",
-                    "New HUD text created with this font uses it as the primary font.",
-                ))
+                RichText::new(tr(locale, "New HUD text created with this font uses it as the primary font."))
                 .size(12.0)
                 .color(theme::TEXT),
             );
@@ -224,39 +220,27 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
 
             widgets::caption(
                 ui,
-                tr(locale, "Fallback automático integrado", "Built-in automatic fallback"),
+                tr(locale, "Built-in automatic fallback"),
             );
             ui.label(
                 RichText::new(BUILTIN_FALLBACKS.join(" · "))
                     .size(12.0)
                     .color(theme::INFO),
             );
-            widgets::hint(ui, tr(
-                locale,
-                "Si falta un glifo en la fuente primaria, el HUD usa el fallback integrado. Una fuente personalizada no tiene por qué cubrir todos estos scripts.",
-                "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
-            ));
+            widgets::hint(ui, tr(locale, "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts."));
             ui.add_space(8.0);
 
             widgets::caption(
                 ui,
-                tr(locale, "Muestra de la fuente primaria", "Primary font preview"),
+                tr(locale, "Primary font preview"),
             );
-            widgets::hint(ui, tr(
-                locale,
-                "Esta muestra usa la fuente seleccionada como primaria. En el HUD, el fallback integrado se aplica automáticamente cuando falta un glifo.",
-                "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing.",
-            ));
+            widgets::hint(ui, tr(locale, "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing."));
             if let Some(error) = preview_error {
                 let warning = ui.label(
                     RichText::new(format!(
                         "{}  {}",
                         icons::WARNING,
-                        tr(
-                            locale,
-                            "No se pudo cargar la fuente para la muestra; se usa la fuente por defecto.",
-                            "Could not load the font for the preview; using the default font.",
-                        )
+                        tr(locale, "Could not load the font for the preview; using the default font.")
                     ))
                     .size(11.0)
                     .color(theme::WARNING),
@@ -303,11 +287,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 ui.add_space(8.0);
                 widgets::note(
                     ui,
-                    tr(
-                        locale,
-                        "Crea una pantalla HUD en Interfaz de usuario para usar esta fuente en un texto nuevo.",
-                        "Create a HUD screen under User interface to use this font in new text.",
-                    ),
+                    tr(locale, "Create a HUD screen under User interface to use this font in new text."),
                 );
             }
             ui.add_space(12.0);
@@ -315,7 +295,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 if widgets::modal_button(
                     ui,
                     icons::X,
-                    tr(locale, "Cerrar", "Close"),
+                    tr(locale, "Close"),
                     widgets::ModalButtonStyle::Secondary,
                     100.0,
                     true,
@@ -325,7 +305,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 if widgets::modal_button(
                     ui,
                     icons::TEXT_AA,
-                    tr(locale, "Usar en HUD", "Use in HUD"),
+                    tr(locale, "Use in HUD"),
                     widgets::ModalButtonStyle::Primary,
                     140.0,
                     has_hud,
@@ -342,14 +322,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         app.left_sidebar.font_details = None;
         clear_font_preview(ctx, &mut app.left_sidebar);
         if !hud_editor::open_add_text_with_font(app, &asset.path) {
-            app.push_log(
-                tr(
-                    locale,
-                    "No se pudo abrir el selector de fuente del HUD.",
-                    "Could not open the HUD font selector.",
-                ),
-                true,
-            );
+            app.push_log(tr(locale, "Could not open the HUD font selector."), true);
         }
     }
 }

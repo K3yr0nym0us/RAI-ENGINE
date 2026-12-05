@@ -104,7 +104,7 @@ flow: |
 lifecycle:
   spawn:
     binary: rer_engine_editor
-    args: '[--project-type <2D|3D>] [--save-path <ruta>] [--locale <en|es>] [--electron-host]'
+    args: '[--project-type <2D|3D>] [--save-path <ruta>] [--locale <BCP-47>] [--electron-host]'
     note: |
       El editor construye el motor in-process; no hay overlay ni proceso de motor separado.
       El launcher no envía --game-style ni --extract-dir; el editor los acepta solo para uso standalone/debug.
@@ -248,11 +248,12 @@ i18n_contract:
     Cambiar idioma o locale de formato reconstruye el overlay HUD. En 3D además
     limpia la caché del prompt de interacción. Ver docs/I18N_AND_TEXT.md.
   editor_locale: |
-    --locale en|es es el idioma inicial de la interfaz del editor. El editor envía
-    set_language al motor al adjuntarlo; i18n.defaultLanguage del .save se aplica al
-    cargar el proyecto. El selector del footer actualiza la interfaz ES/EN y
+    --locale <BCP-47> es el idioma inicial de la interfaz del editor (en, es, de,
+    pt-BR, zh-Hans, ja; se persiste en settings.json). El editor envía set_language
+    al motor al adjuntarlo; i18n.defaultLanguage del .save se aplica al cargar el
+    proyecto. El selector del footer actualiza la interfaz y
     project_state.i18n.default_language. locale_changed sincroniza el idioma activo;
-    otros idiomas se guardan sin cambiar la interfaz ES/EN del editor.
+    un idioma sin catálogo de UI se guarda sin cambiar la interfaz.
 
 event_categories:
   lifecycle:

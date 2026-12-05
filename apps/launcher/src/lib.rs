@@ -31,7 +31,7 @@ pub(crate) enum UserEvent {
 pub fn run() -> i32 {
     let default_locale = rer_engine_core::preferences::load_locale()
         .map(|value| Locale::parse(&value))
-        .unwrap_or(Locale::En);
+        .unwrap_or_default();
     let cli = Cli::parse_from_with_default(std::env::args(), default_locale);
 
     let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {

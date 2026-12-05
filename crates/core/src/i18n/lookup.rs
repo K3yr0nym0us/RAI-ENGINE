@@ -63,6 +63,19 @@ impl CatalogSet {
         }
     }
 
+    /// Returns the raw text template for `id`, without formatting or allocation.
+    ///
+    /// Uses the same per-message locale fallback as [`Self::lookup_source`]:
+    /// the requested locale first, then the configured fallback language. This
+    /// is intended for callers that already keep the source literal and only
+    /// need the translated text.
+    #[must_use]
+    pub fn text(&self, requested_locale: &LocaleId, id: &TextId) -> Option<&str> {
+        self.find_message(requested_locale, id)
+            .or_else(|| self.find_message(&self.fallback_language, id))
+            .and_then(|(_, entry)| entry.template.text.as_deref())
+    }
+
     fn find_message<'a>(
         &'a self,
         requested_locale: &LocaleId,

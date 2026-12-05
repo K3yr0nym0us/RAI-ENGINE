@@ -19,15 +19,11 @@ pub(super) fn workspace_3d(
     locale: Locale,
     actions: &mut Vec<WorldAction>,
 ) {
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(locale, "Límites del mundo (m)", "World bounds (m)"),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "World bounds (m)"));
     widgets::hint(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Cada cara crece hacia fuera; la cara opuesta se queda fija.",
             "Each face grows outward; the opposite side stays put.",
         ),
     );
@@ -68,35 +64,11 @@ pub(super) fn workspace_3d(
             });
         };
 
-    field(
-        ui,
-        0,
-        1,
-        crate::editor::i18n::tr(locale, "Norte", "North"),
-        north,
-    );
-    field(
-        ui,
-        1,
-        0,
-        crate::editor::i18n::tr(locale, "Oeste", "West"),
-        west,
-    );
+    field(ui, 0, 1, crate::editor::i18n::tr(locale, "North"), north);
+    field(ui, 1, 0, crate::editor::i18n::tr(locale, "West"), west);
     draw_compass_cross(ui, cell(1, 1));
-    field(
-        ui,
-        1,
-        2,
-        crate::editor::i18n::tr(locale, "Este", "East"),
-        east,
-    );
-    field(
-        ui,
-        2,
-        1,
-        crate::editor::i18n::tr(locale, "Sur", "South"),
-        south,
-    );
+    field(ui, 1, 2, crate::editor::i18n::tr(locale, "East"), east);
+    field(ui, 2, 1, crate::editor::i18n::tr(locale, "South"), south);
 
     // Las celdas se posicionan a mano: se reserva el bloque completo para que
     // el total quede debajo y no dentro de la rosa.
@@ -162,7 +134,7 @@ pub(super) fn workspace_2d(
     ui.columns(2, |columns| {
         let label_width = columns[0].available_width();
         columns[0].label(
-            RichText::new(crate::editor::i18n::tr(locale, "Ancho (u)", "Width (u)"))
+            RichText::new(crate::editor::i18n::tr(locale, "Width (u)"))
                 .size(11.5)
                 .color(crate::editor::theme::TEXT_MUTED),
         );
@@ -172,7 +144,7 @@ pub(super) fn workspace_2d(
 
         let label_height = columns[1].available_width();
         columns[1].label(
-            RichText::new(crate::editor::i18n::tr(locale, "Alto (u)", "Height (u)"))
+            RichText::new(crate::editor::i18n::tr(locale, "Height (u)"))
                 .size(11.5)
                 .color(crate::editor::theme::TEXT_MUTED),
         );
@@ -201,11 +173,7 @@ pub(super) fn background_body(
     if backgrounds.is_empty() {
         widgets::note(
             ui,
-            crate::editor::i18n::tr(
-                locale,
-                "Carga un fondo en Recursos para poder aplicarlo.",
-                "Load a background in Resources to apply it.",
-            ),
+            crate::editor::i18n::tr(locale, "Load a background in Resources to apply it."),
         );
         return;
     }
@@ -228,7 +196,7 @@ pub(super) fn background_body(
             ui,
             width,
             icons::TRASH,
-            crate::editor::i18n::tr(locale, "Quitar fondo", "Clear background"),
+            crate::editor::i18n::tr(locale, "Clear background"),
             hint,
             crate::editor::theme::DANGER,
         )

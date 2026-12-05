@@ -22,41 +22,29 @@ pub(super) fn tools_body(
         (
             Some("draw_collider"),
             icons::WALL,
-            crate::editor::i18n::tr(locale, "Crear", "Create"),
-            crate::editor::i18n::tr(locale, "Muro", "Wall"),
-            crate::editor::i18n::tr(locale, "Colisionador", "Collider"),
+            crate::editor::i18n::tr(locale, "Create"),
+            crate::editor::i18n::tr(locale, "Wall"),
+            crate::editor::i18n::tr(locale, "Collider"),
             crate::editor::theme::INFO,
-            crate::editor::i18n::tr(
-                locale,
-                "Activar herramienta de colisionador",
-                "Activate collider drawing tool",
-            ),
+            crate::editor::i18n::tr(locale, "Activate collider drawing tool"),
         ),
         (
             Some("draw_execution_area"),
             icons::CODE_BLOCK,
-            crate::editor::i18n::tr(locale, "Crear", "Create"),
+            crate::editor::i18n::tr(locale, "Create"),
             "Trigger",
-            crate::editor::i18n::tr(locale, "Área de ejecución", "Execution area"),
+            crate::editor::i18n::tr(locale, "Execution area"),
             crate::editor::theme::DANGER,
-            crate::editor::i18n::tr(
-                locale,
-                "Activar herramienta de área de ejecución",
-                "Activate execution area tool",
-            ),
+            crate::editor::i18n::tr(locale, "Activate execution area tool"),
         ),
         (
             Some("quick_build"),
             icons::WRENCH,
-            crate::editor::i18n::tr(locale, "Construcción", "Construction"),
-            crate::editor::i18n::tr(locale, "Rápida", "Quick"),
-            crate::editor::i18n::tr(locale, "Quick build", "Quick build"),
+            crate::editor::i18n::tr(locale, "Construction"),
+            crate::editor::i18n::tr(locale, "Quick"),
+            crate::editor::i18n::tr(locale, "Quick build"),
             crate::editor::theme::WARNING,
-            crate::editor::i18n::tr(
-                locale,
-                "Construcción rápida con blueprint",
-                "Quick build from blueprint",
-            ),
+            crate::editor::i18n::tr(locale, "Quick build from blueprint"),
         ),
     ];
 
@@ -66,13 +54,9 @@ pub(super) fn tools_body(
             icons::TREE_STRUCTURE,
             "Socket",
             "Config",
-            crate::editor::i18n::tr(locale, "Sockets", "Sockets"),
+            crate::editor::i18n::tr(locale, "Sockets"),
             crate::editor::theme::ACCENT,
-            crate::editor::i18n::tr(
-                locale,
-                "Abrir configuración de sockets",
-                "Open socket configuration",
-            ),
+            crate::editor::i18n::tr(locale, "Open socket configuration"),
         ));
     }
 
@@ -139,7 +123,6 @@ pub(super) fn tools_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Colisionador y trigger: activa y haz clic en el viewport. Quick build: elige un blueprint. Los sockets se configuran en esta ventana.",
             "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window.",
         ),
     );

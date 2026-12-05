@@ -14,7 +14,6 @@ pub(super) fn grid_body(
             ui,
             crate::editor::i18n::tr(
                 locale,
-                "El tamaño de celda alinea el checker del suelo y el snap (Ctrl).",
                 "Cell size aligns ground checker and object placement snap (Ctrl).",
             ),
         );
@@ -30,7 +29,7 @@ pub(super) fn grid_body(
                 ui,
                 icon,
                 &mut visible,
-                crate::editor::i18n::tr(locale, "Mostrar/ocultar rejilla", "Show/hide grid"),
+                crate::editor::i18n::tr(locale, "Show/hide grid"),
             ) {
                 actions.push(WorldAction::SetGridVisible(visible));
             }
@@ -40,13 +39,9 @@ pub(super) fn grid_body(
     let mut commit_cell = false;
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(crate::editor::i18n::tr(
-                locale,
-                "Tamaño de celda",
-                "Cell size",
-            ))
-            .size(12.0)
-            .color(crate::editor::theme::TEXT_MUTED),
+            RichText::new(crate::editor::i18n::tr(locale, "Cell size"))
+                .size(12.0)
+                .color(crate::editor::theme::TEXT_MUTED),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -60,7 +55,7 @@ pub(super) fn grid_body(
                 ui,
                 icon,
                 &mut lock_state,
-                crate::editor::i18n::tr(locale, "Bloquear tamaño de rejilla", "Lock grid size"),
+                crate::editor::i18n::tr(locale, "Lock grid size"),
             ) {
                 *locked = lock_state;
             }

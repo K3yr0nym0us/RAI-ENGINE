@@ -9,7 +9,7 @@ pub(super) fn fps_body(
     locale: Locale,
     actions: &mut Vec<WorldAction>,
 ) {
-    let unlimited = crate::editor::i18n::tr(locale, "Sin límites", "Unlimited");
+    let unlimited = crate::editor::i18n::tr(locale, "Unlimited");
     let monitor_cap = monitor_max_fps.max(1);
     let mut options: Vec<(u32, String)> = [30u32, 60, 120, 144, 240]
         .into_iter()
@@ -35,7 +35,7 @@ pub(super) fn fps_body(
         if widgets::small_icon_button_click(
             ui,
             icons::CHECK,
-            crate::editor::i18n::tr(locale, "Aplicar límite de FPS", "Apply FPS limit"),
+            crate::editor::i18n::tr(locale, "Apply FPS limit"),
         ) {
             actions.push(WorldAction::SetTargetFps(*selection));
             *dirty = false;
@@ -51,7 +51,7 @@ pub(super) fn fps_body(
         ui,
         &format!(
             "{} {}",
-            crate::editor::i18n::tr(locale, "Actual:", "Current:"),
+            crate::editor::i18n::tr(locale, "Current:"),
             current
         ),
     );

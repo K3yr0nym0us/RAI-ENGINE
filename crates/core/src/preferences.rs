@@ -15,7 +15,7 @@ pub fn settings_path() -> PathBuf {
     crate::platform::user_data_dir().join(SETTINGS_FILE)
 }
 
-/// Returns the persisted UI locale (`en` or `es`) when present and valid.
+/// Returns the persisted UI locale as a normalized BCP-47 tag when valid.
 pub fn load_locale() -> Option<String> {
     let text = fs::read_to_string(settings_path()).ok()?;
     let value: Value = serde_json::from_str(&text).ok()?;
@@ -24,9 +24,7 @@ pub fn load_locale() -> Option<String> {
 
 /// Persists the UI locale, preserving any other keys in the settings file.
 pub fn save_locale(locale: &str) -> Result<(), String> {
-    if !is_supported_locale(locale) {
-        return Err(format!("unsupported locale: {locale}"));
-    }
+    let locale = normalize_locale(locale).ok_or_else(|| format!("unsupported locale: {locale}"))?;
     let path = settings_path();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -35,18 +33,20 @@ pub fn save_locale(locale: &str) -> Result<(), String> {
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .unwrap_or_else(|| json!({}));
-    let merged = with_locale(existing, locale);
+    let merged = with_locale(existing, &locale);
     let text = serde_json::to_string_pretty(&merged).map_err(|error| error.to_string())?;
     fs::write(&path, text).map_err(|error| error.to_string())
 }
 
-fn is_supported_locale(locale: &str) -> bool {
-    matches!(locale, "en" | "es")
+fn normalize_locale(locale: &str) -> Option<String> {
+    crate::i18n::LocaleId::parse(locale)
+        .ok()
+        .map(|id| id.to_string())
 }
 
 fn locale_from_value(value: &Value) -> Option<String> {
     let locale = value.get(LOCALE_KEY)?.as_str()?;
-    is_supported_locale(locale).then(|| locale.to_string())
+    normalize_locale(locale)
 }
 
 fn with_locale(mut value: Value, locale: &str) -> Value {
@@ -65,7 +65,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reads_supported_locales_only() {
+    fn reads_valid_locales_and_normalizes_them() {
         assert_eq!(
             locale_from_value(&json!({ "locale": "en" })),
             Some("en".to_string())
@@ -74,7 +74,18 @@ mod tests {
             locale_from_value(&json!({ "locale": "es" })),
             Some("es".to_string())
         );
-        assert_eq!(locale_from_value(&json!({ "locale": "fr" })), None);
+        assert_eq!(
+            locale_from_value(&json!({ "locale": "pt_BR" })),
+            Some("pt-BR".to_string())
+        );
+        assert_eq!(
+            locale_from_value(&json!({ "locale": "zh-hans" })),
+            Some("zh-Hans".to_string())
+        );
+        assert_eq!(
+            locale_from_value(&json!({ "locale": "not a locale" })),
+            None
+        );
         assert_eq!(locale_from_value(&json!({})), None);
     }
 

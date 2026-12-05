@@ -25,8 +25,8 @@ use super::particles_config_modal::particle_properties_fields;
 use super::scene_script_modal::{RER_THEME, rhai_syntax};
 use super::widgets;
 
-fn t(locale: Locale, es: &'static str, en: &'static str) -> String {
-    tr(locale, es, en).to_string()
+fn t(locale: Locale, en: &'static str) -> String {
+    tr(locale, en).to_string()
 }
 
 fn muted(text: &str, size: f32) -> RichText {
@@ -276,14 +276,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     );
                 } else {
                     ui.label(
-                        RichText::new(t(
-                            locale,
-                            "Haz clic en un objeto para verlo",
-                            "Click on an object to view it",
-                        ))
-                        .size(12.0)
-                        .italics()
-                        .color(theme::TEXT_MUTED),
+                        RichText::new(t(locale, "Click on an object to view it"))
+                            .size(12.0)
+                            .italics()
+                            .color(theme::TEXT_MUTED),
                     );
                 }
             });
@@ -352,11 +348,7 @@ fn multi_selection(
 ) {
     let count = state.multi_ids.len();
     ui.label(body(
-        &format!(
-            "{} {}",
-            count,
-            t(locale, "entidades seleccionadas", "entities selected")
-        ),
+        &format!("{} {}", count, t(locale, "entities selected")),
         12.0,
     ));
     ui.add_space(10.0);
@@ -365,17 +357,13 @@ fn multi_selection(
 
     if state.is_3d && state.multi_already_merged {
         ui.label(
-            RichText::new(t(
-                locale,
-                "Entidades ya fusionadas",
-                "Entities already merged",
-            ))
-            .size(12.0)
-            .italics()
-            .color(theme::TEXT_MUTED),
+            RichText::new(t(locale, "Entities already merged"))
+                .size(12.0)
+                .italics()
+                .color(theme::TEXT_MUTED),
         );
     } else if state.is_3d {
-        let label = t(locale, "Fusionar entidades", "Merge entities");
+        let label = t(locale, "Merge entities");
         if outline_button(
             ui,
             icons::LINK,
@@ -388,7 +376,7 @@ fn multi_selection(
         }
     }
     ui.add_space(6.0);
-    let label = format!("{} ({})", t(locale, "Eliminar", "Delete"), count);
+    let label = format!("{} ({})", t(locale, "Delete"), count);
     if outline_button(
         ui,
         icons::TRASH,
@@ -398,25 +386,13 @@ fn multi_selection(
         Some(ui.available_width()),
     ) {
         state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-            title: t(locale, "Confirmar acción", "Confirm action"),
+            title: t(locale, "Confirm action"),
             message: format!(
                 "{} {count} \n\n{}",
-                t(
-                    locale,
-                    "¿Seguro que quieres eliminar",
-                    "Are you sure you want to delete"
-                ),
-                t(
-                    locale,
-                    "Esta acción no se puede deshacer.",
-                    "This action cannot be undone."
-                )
+                t(locale, "Are you sure you want to delete"),
+                t(locale, "This action cannot be undone.")
             ),
-            confirm_label: format!(
-                "{} {}",
-                t(locale, "Sí,", "Yes,"),
-                t(locale, "eliminar", "delete")
-            ),
+            confirm_label: format!("{} {}", t(locale, "Yes,"), t(locale, "delete")),
             action: ConfirmAction::RemoveMultiple(state.multi_ids.clone()),
         });
     }
@@ -467,7 +443,7 @@ fn toolbar(
                 ui,
                 icons::CHECK_SQUARE,
                 theme::INFO,
-                &t(locale, "Guardar cambios", "Save changes"),
+                &t(locale, "Save changes"),
                 can_save,
             ) {
                 let old = state
@@ -480,13 +456,7 @@ fn toolbar(
                 }
                 state.editing_name = false;
             }
-        } else if icon_button(
-            ui,
-            icons::PENCIL,
-            theme::WARNING,
-            &t(locale, "Editar", "Edit"),
-            true,
-        ) {
+        } else if icon_button(ui, icons::PENCIL, theme::WARNING, &t(locale, "Edit"), true) {
             state.editing_name = true;
         }
 
@@ -494,9 +464,9 @@ fn toolbar(
             .copied_until
             .is_some_and(|until| until > std::time::Instant::now());
         let copy_tip = if copied {
-            t(locale, "ID de entidad copiado", "Entity ID copied")
+            t(locale, "Entity ID copied")
         } else {
-            t(locale, "Copiar ID de entidad", "Copy entity ID")
+            t(locale, "Copy entity ID")
         };
         if icon_button(
             ui,
@@ -517,34 +487,16 @@ fn toolbar(
         }
 
         if !state.is_player
-            && icon_button(
-                ui,
-                icons::TRASH,
-                theme::DANGER,
-                &t(locale, "Eliminar", "Delete"),
-                true,
-            )
+            && icon_button(ui, icons::TRASH, theme::DANGER, &t(locale, "Delete"), true)
         {
             state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                title: t(locale, "Confirmar acción", "Confirm action"),
+                title: t(locale, "Confirm action"),
                 message: format!(
                     "{}\n\n{}",
-                    t(
-                        locale,
-                        "¿Seguro que quieres eliminar esta entidad?",
-                        "Are you sure you want to delete this entity?"
-                    ),
-                    t(
-                        locale,
-                        "Esta acción no se puede deshacer.",
-                        "This action cannot be undone."
-                    )
+                    t(locale, "Are you sure you want to delete this entity?"),
+                    t(locale, "This action cannot be undone.")
                 ),
-                confirm_label: format!(
-                    "{} {}",
-                    t(locale, "Sí,", "Yes,"),
-                    t(locale, "eliminar", "delete")
-                ),
+                confirm_label: format!("{} {}", t(locale, "Yes,"), t(locale, "delete")),
                 action: ConfirmAction::RemoveEntity(id),
             });
         }
@@ -670,7 +622,7 @@ fn model_actions(
             ui.available_width()
         };
         if show_replace {
-            let label = t(locale, "Reemplazar modelo", "Replace model");
+            let label = t(locale, "Replace model");
             if outline_button(ui, icons::CUBE, &label, theme::INFO, true, Some(half)) {
                 // Cada entidad solo ofrece modelos de su propia categoría.
                 let intent = if state.is_player || state.is_character {
@@ -693,14 +645,10 @@ fn model_actions(
         }
         if state.is_from_blueprint {
             let tooltip = match state.linked_blueprint_name.as_deref() {
-                Some(name) => format!(
-                    "{}: {}",
-                    t(locale, "Basado en blueprint", "Based on blueprint"),
-                    name
-                ),
-                None => t(locale, "Basado en blueprint", "Based on blueprint"),
+                Some(name) => format!("{}: {}", t(locale, "Based on blueprint"), name),
+                None => t(locale, "Based on blueprint"),
             };
-            let label = t(locale, "Basado en blueprint", "Based on blueprint");
+            let label = t(locale, "Based on blueprint");
             let _ = outline_button(
                 ui,
                 icons::SQUARE,
@@ -711,7 +659,7 @@ fn model_actions(
             );
             ui.label(RichText::new("").size(1.0)).on_hover_text(tooltip);
         } else {
-            let label = t(locale, "Convertir a Blueprint", "Convert to Blueprint");
+            let label = t(locale, "Convert to Blueprint");
             if outline_button(
                 ui,
                 icons::SQUARE,
@@ -721,17 +669,13 @@ fn model_actions(
                 Some(action_width),
             ) {
                 state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                    title: t(locale, "Convertir a Blueprint", "Convert to Blueprint"),
+                    title: t(locale, "Convert to Blueprint"),
                     message: format!(
                         "{} {}?",
-                        t(
-                            locale,
-                            "¿Convertir la entidad en una blueprint reutilizable?",
-                            "Convert this entity into a reusable blueprint?"
-                        ),
+                        t(locale, "Convert this entity into a reusable blueprint?"),
                         state.entity.as_ref().map(|e| e.name.as_str()).unwrap_or("")
                     ),
-                    confirm_label: t(locale, "Confirmar", "Confirm"),
+                    confirm_label: t(locale, "Confirm"),
                     action: ConfirmAction::ConvertToBlueprint(id),
                 });
             }
@@ -782,10 +726,10 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .inner_margin(egui::Margin::same(12)),
         )
         .show(ui, |ui| {
-            section_label(ui, &t(locale, "Modelo actual:", "Current model:"));
+            section_label(ui, &t(locale, "Current model:"));
             ui.label(body(&picker.current_label, 12.0));
             ui.add_space(8.0);
-            section_label(ui, &t(locale, "Nuevo modelo", "New model"));
+            section_label(ui, &t(locale, "New model"));
 
             let selected_label = picker
                 .selected
@@ -838,11 +782,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             if widgets::modal_button(
                 ui,
                 icons::CUBE,
-                &t(
-                    locale,
-                    "Reemplazar con este modelo",
-                    "Replace with this model",
-                ),
+                &t(locale, "Replace with this model"),
                 widgets::ModalButtonStyle::Primary,
                 ui.available_width(),
                 picker.selected.is_some(),
@@ -901,20 +841,17 @@ fn physics(
                     "cmd": "set_physics", "id": id, "enabled": checked, "body_type": "static"
                 }));
             }
-            ui.label(body(&t(locale, "Con colisión", "With collision"), 12.0));
+            ui.label(body(&t(locale, "With collision"), 12.0));
         });
     } else if state.is_player {
         ui.horizontal(|ui| {
             let mut checked = true;
             ui.add_enabled(false, egui::Checkbox::new(&mut checked, ""));
-            ui.label(body(&t(locale, "Activar física", "Enable physics"), 12.0));
+            ui.label(body(&t(locale, "Enable physics"), 12.0));
         });
         ui.add_enabled(
             false,
-            egui::Label::new(body(
-                &t(locale, "Dinámico (gravedad)", "Dynamic (gravity)"),
-                12.0,
-            )),
+            egui::Label::new(body(&t(locale, "Dynamic (gravity)"), 12.0)),
         );
     } else {
         let mut checked = physics_enabled;
@@ -929,7 +866,7 @@ fn physics(
                     "cmd": "set_physics", "id": id, "enabled": checked, "body_type": body_type
                 }));
             }
-            ui.label(body(&t(locale, "Activar física", "Enable physics"), 12.0));
+            ui.label(body(&t(locale, "Enable physics"), 12.0));
         });
         if physics_enabled {
             let mut selected = physics_type.as_str();
@@ -938,18 +875,9 @@ fn physics(
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     for (value, label) in [
-                        (
-                            "dynamic",
-                            t(locale, "Dinámico (gravedad)", "Dynamic (gravity)"),
-                        ),
-                        (
-                            "static",
-                            t(locale, "Estático (no se mueve)", "Static (does not move)"),
-                        ),
-                        (
-                            "kinematic",
-                            t(locale, "Cinemático (por código)", "Kinematic (by code)"),
-                        ),
+                        ("dynamic", t(locale, "Dynamic (gravity)")),
+                        ("static", t(locale, "Static (does not move)")),
+                        ("kinematic", t(locale, "Kinematic (by code)")),
                     ] {
                         if ui.selectable_label(selected == value, label).clicked() {
                             selected = value;
@@ -963,7 +891,7 @@ fn physics(
     }
 
     ui.add_space(6.0);
-    section_label(ui, &t(locale, "Dureza", "Hardness"));
+    section_label(ui, &t(locale, "Hardness"));
     let mut hardness = state.hardness_draft.clone();
     if number_field(ui, &mut hardness, ui.available_width()).lost_focus() {
         state.hardness_draft = hardness;
@@ -973,11 +901,7 @@ fn physics(
         state.hardness_draft = hardness;
     }
     ui.label(muted(
-        &t(
-            locale,
-            "0 = los proyectiles ignoran esta entidad",
-            "0 = projectiles ignore this entity",
-        ),
+        &t(locale, "0 = projectiles ignore this entity"),
         12.0,
     ));
 }
@@ -1028,14 +952,14 @@ fn tabs(
     let labels: Vec<String> = tabs
         .iter()
         .map(|tab| match tab {
-            PropTab::Transform => t(locale, "Transformaciones", "Transformations"),
-            PropTab::Particles => t(locale, "Partículas", "Particles"),
-            PropTab::Physics => t(locale, "Física", "Physics"),
-            PropTab::Animations => t(locale, "Animaciones", "Animations"),
-            PropTab::Scripting => t(locale, "Programar entidad", "Program entity"),
-            PropTab::Bones => t(locale, "Huesos", "Bones"),
-            PropTab::Projectile => t(locale, "Proyectil", "Projectile"),
-            PropTab::Interaction => t(locale, "Interacción", "Interaction"),
+            PropTab::Transform => t(locale, "Transformations"),
+            PropTab::Particles => t(locale, "Particles"),
+            PropTab::Physics => t(locale, "Physics"),
+            PropTab::Animations => t(locale, "Animations"),
+            PropTab::Scripting => t(locale, "Program entity"),
+            PropTab::Bones => t(locale, "Bones"),
+            PropTab::Projectile => t(locale, "Projectile"),
+            PropTab::Interaction => t(locale, "Interaction"),
         })
         .collect();
     // Ancho que necesitan las pestañas en una sola fila; la ventana lo usa para
@@ -1091,7 +1015,7 @@ fn particles_tab(
     let material = crate::editor::ui::sidebar_right::particles::MATERIAL_OPTIONS
         .iter()
         .find(|(wire, _, _)| *wire == draft.material)
-        .map(|option| tr(locale, option.1, option.2))
+        .map(|option| tr(locale, option.2))
         .unwrap_or_else(|| draft.material);
     section_label(ui, material);
     ui.add_space(6.0);
@@ -1103,7 +1027,7 @@ fn particles_tab(
             if widgets::modal_button(
                 ui,
                 icons::CHECK,
-                &t(locale, "Aplicar", "Apply"),
+                &t(locale, "Apply"),
                 widgets::ModalButtonStyle::Primary,
                 ui.available_width(),
                 true,
@@ -1136,7 +1060,7 @@ fn transform_tab(
     let is_play_character =
         state.is_player && !state.is_collider && !state.is_execution_area && !is_2d;
 
-    section_label(ui, &t(locale, "Posición", "Position"));
+    section_label(ui, &t(locale, "Position"));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
         let w = axis_width(ui, 3);
@@ -1195,10 +1119,7 @@ fn transform_tab(
     // Los emisores no tienen rotación: se omite por completo en partículas.
     if !is_editor_camera && !is_particle {
         if is_2d {
-            section_label(
-                ui,
-                &t(locale, "Rotación (cuaternión)", "Rotation (quaternion)"),
-            );
+            section_label(ui, &t(locale, "Rotation (quaternion)"));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                 let w = axis_width(ui, 4);
@@ -1221,7 +1142,7 @@ fn transform_tab(
                 }
             });
         } else {
-            section_label(ui, &t(locale, "Rotación (grados)", "Rotation (degrees)"));
+            section_label(ui, &t(locale, "Rotation (degrees)"));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                 let w = axis_width(ui, 3);
@@ -1262,11 +1183,11 @@ fn transform_tab(
         ui.add_space(8.0);
 
         ui.horizontal(|ui| {
-            section_label(ui, &t(locale, "Escala", "Scale"));
+            section_label(ui, &t(locale, "Scale"));
             let lock_tip = if state.lock_proportions {
-                t(locale, "Bloquear proporciones", "Lock proportions")
+                t(locale, "Lock proportions")
             } else {
-                t(locale, "Mantener proporciones", "Keep proportions")
+                t(locale, "Keep proportions")
             };
             if icon_button(
                 ui,
@@ -1363,11 +1284,7 @@ fn animations_tab(
         .map(|e| e.animations.clone())
         .unwrap_or_default();
     if !is_3d {
-        let label = format!(
-            "{} {}",
-            icons::PLUS,
-            t(locale, "Nueva animación", "New animation")
-        );
+        let label = format!("{} {}", icons::PLUS, t(locale, "New animation"));
         if outline_button(
             ui,
             "",
@@ -1381,13 +1298,9 @@ fn animations_tab(
         ui.add_space(6.0);
         if animations.is_empty() {
             ui.label(
-                RichText::new(t(
-                    locale,
-                    "Sin animaciones. Añade una para empezar.",
-                    "No animations. Add a new one to start.",
-                ))
-                .size(12.0)
-                .color(theme::TEXT_MUTED),
+                RichText::new(t(locale, "No animations. Add a new one to start."))
+                    .size(12.0)
+                    .color(theme::TEXT_MUTED),
             );
             return;
         }
@@ -1409,21 +1322,21 @@ fn animations_tab(
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !is_3d
-                        && icon_button(ui, icons::TRASH, theme::DANGER, &t(locale, "Eliminar animación", "Delete animation"), true)
+                        && icon_button(ui, icons::TRASH, theme::DANGER, &t(locale, "Delete animation"), true)
                     {
                         state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                            title: t(locale, "Confirmar acción", "Confirm action"),
+                            title: t(locale, "Confirm action"),
                             message: format!(
                                 "{} {}?",
-                                t(locale, "¿Seguro que quieres eliminar la animación", "Are you sure you want to delete the animation"),
+                                t(locale, "Are you sure you want to delete the animation"),
                                 anim.name
                             ),
-                            confirm_label: t(locale, "Sí, eliminar", "Yes, delete"),
+                            confirm_label: t(locale, "Yes, delete"),
                             action: ConfirmAction::DeleteAnimation(index),
                         });
                     }
                     if !is_3d
-                        && icon_button(ui, icons::PENCIL, theme::WARNING, &t(locale, "Editar animación", "Edit animation"), can_play)
+                        && icon_button(ui, icons::PENCIL, theme::WARNING, &t(locale, "Edit animation"), can_play)
                     {
                         open_nested("editAnimation", state, commands);
                     }
@@ -1465,11 +1378,7 @@ fn animations_tab(
                 if ui
                     .checkbox(
                         &mut root_motion,
-                        t(
-                            locale,
-                            "Esta animación controla el movimiento",
-                            "This animation controls movement",
-                        ),
+                        t(locale, "This animation controls movement"),
                     )
                     .clicked()
                 {
@@ -1499,11 +1408,7 @@ fn scripting_tab(
 ) {
     let id = state.entity.as_ref().map(|e| e.id).unwrap_or(0);
     ui.add_space(4.0);
-    let label = format!(
-        "{} {}",
-        icons::NETWORK,
-        t(locale, "Lógica de entidad (nodos)", "Entity logic (nodes)")
-    );
+    let label = format!("{} {}", icons::NETWORK, t(locale, "Entity logic (nodes)"));
     if outline_button(
         ui,
         "",
@@ -1515,11 +1420,7 @@ fn scripting_tab(
         open_nested("visualScripting", state, commands);
     }
     ui.add_space(6.0);
-    let label = format!(
-        "{} {}",
-        icons::FILE_CODE,
-        t(locale, "Nuevo script (Rhai)", "New script (Rhai)")
-    );
+    let label = format!("{} {}", icons::FILE_CODE, t(locale, "New script (Rhai)"));
     if outline_button(
         ui,
         "",
@@ -1533,10 +1434,7 @@ fn scripting_tab(
     ui.add_space(8.0);
 
     if state.scripts.is_empty() {
-        ui.label(muted(
-            &t(locale, "No hay scripts asociados.", "No scripts attached."),
-            12.0,
-        ));
+        ui.label(muted(&t(locale, "No scripts attached."), 12.0));
         return;
     }
     for script in state.scripts.clone() {
@@ -1561,21 +1459,17 @@ fn scripting_tab(
                         ui,
                         icons::TRASH,
                         theme::DANGER,
-                        &t(locale, "Eliminar script", "Remove script"),
+                        &t(locale, "Remove script"),
                         true,
                     ) {
                         state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                            title: t(locale, "Confirmar acción", "Confirm action"),
+                            title: t(locale, "Confirm action"),
                             message: format!(
                                 "{} {}?",
-                                t(
-                                    locale,
-                                    "¿Seguro que quieres eliminar el script",
-                                    "Delete script confirm"
-                                ),
+                                t(locale, "Delete script confirm"),
                                 script.name
                             ),
-                            confirm_label: t(locale, "Sí, eliminar", "Yes, delete"),
+                            confirm_label: t(locale, "Yes, delete"),
                             action: ConfirmAction::DeleteScript(script.name.clone()),
                         });
                     }
@@ -1583,7 +1477,7 @@ fn scripting_tab(
                         ui,
                         icons::PENCIL,
                         theme::INFO,
-                        &t(locale, "Editar script", "Edit script"),
+                        &t(locale, "Edit script"),
                         true,
                     ) {
                         state.nested = Some(NativeNested::ScriptEditor {
@@ -1610,7 +1504,7 @@ fn bones_tab(
     if outline_button(
         ui,
         icons::CROSSHAIR,
-        &t(locale, "Seleccionar hueso", "Select bone"),
+        &t(locale, "Select bone"),
         theme::INFO,
         true,
         Some(ui.available_width()),
@@ -1622,7 +1516,6 @@ fn bones_tab(
     ui.label(muted(
         &t(
             locale,
-            "Haz clic en un hueso del viewport para asignarle física.",
             "Click a bone in the viewport to assign bone physics.",
         ),
         12.0,
@@ -1646,7 +1539,7 @@ fn interaction_tab(
             changed = true;
         }
         let label = ui
-            .label(body(&t(locale, "Interactuable", "Interactable"), 12.0))
+            .label(body(&t(locale, "Interactable"), 12.0))
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         if label.clicked() {
             enabled = !enabled;
@@ -1661,7 +1554,7 @@ fn interaction_tab(
 
     // Tooltip con nombre creado en el SidebarLeft. Solo se puede elegir cuando
     // la entidad es interactuable; si no, el select queda deshabilitado en «—».
-    section_label(ui, &t(locale, "Tooltip", "Tooltip"));
+    section_label(ui, &t(locale, "Tooltip"));
     let tooltip_name = |selected: &str| {
         tooltips
             .iter()
@@ -1723,11 +1616,7 @@ fn interaction_tab(
                         .color(theme::INFO),
                 );
                 ui.label(muted(
-                    &t(
-                        locale,
-                        "Crea y edita los tooltips en el acordeón «Tooltips de interacción» del panel izquierdo.",
-                        "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar.",
-                    ),
+                    &t(locale, "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar."),
                     11.0,
                 ));
             });
@@ -1762,7 +1651,7 @@ fn projectile_tab(
 
     if field(
         ui,
-        t(locale, "Velocidad (m/s)", "Speed (m/s)"),
+        t(locale, "Speed (m/s)"),
         &mut state.speed_draft,
         ui.available_width(),
     )
@@ -1772,7 +1661,7 @@ fn projectile_tab(
     }
     if field(
         ui,
-        t(locale, "Duración (s)", "Lifetime (s)"),
+        t(locale, "Lifetime (s)"),
         &mut state.lifetime_draft,
         ui.available_width(),
     )
@@ -1790,17 +1679,14 @@ fn projectile_tab(
             }
             cfg = commit_projectile(state, &mut cfg, id, commands, Some(affected));
         }
-        ui.label(body(
-            &t(locale, "Afectado por gravedad", "Affected by gravity"),
-            12.0,
-        ));
+        ui.label(body(&t(locale, "Affected by gravity"), 12.0));
     });
     state.affected_by_gravity_draft = affected;
 
     if affected
         && field(
             ui,
-            t(locale, "Escala de gravedad", "Gravity scale"),
+            t(locale, "Gravity scale"),
             &mut state.gravity_draft,
             ui.available_width(),
         )
@@ -1809,7 +1695,7 @@ fn projectile_tab(
         commit_projectile(state, &mut cfg, id, commands, None);
     }
     if is_3d {
-        section_label(ui, &t(locale, "Socket de boca", "Muzzle socket"));
+        section_label(ui, &t(locale, "Muzzle socket"));
         if number_field(ui, &mut state.muzzle_draft, ui.available_width()).lost_focus() {
             commit_projectile(state, &mut cfg, id, commands, None);
         }
@@ -1822,16 +1708,13 @@ fn projectile_tab(
             state.align_draft = align;
             cfg = commit_projectile(state, &mut cfg, id, commands, None);
         }
-        ui.label(body(
-            &t(locale, "Alinear a la velocidad", "Align to velocity"),
-            12.0,
-        ));
+        ui.label(body(&t(locale, "Align to velocity"), 12.0));
     });
     state.align_draft = align;
 
     if field(
         ui,
-        t(locale, "Dureza", "Hardness"),
+        t(locale, "Hardness"),
         &mut state.projectile_hardness_draft,
         ui.available_width(),
     )
@@ -1841,7 +1724,7 @@ fn projectile_tab(
     }
     if field(
         ui,
-        t(locale, "Rebotes máximos", "Max bounces"),
+        t(locale, "Max bounces"),
         &mut state.max_bounces_draft,
         ui.available_width(),
     )
@@ -1851,11 +1734,7 @@ fn projectile_tab(
     }
     if field(
         ui,
-        t(
-            locale,
-            "Pérdida de velocidad al impactar (0–1)",
-            "Hit speed loss (0–1)",
-        ),
+        t(locale, "Hit speed loss (0–1)"),
         &mut state.bounce_loss_draft,
         ui.available_width(),
     )
@@ -1866,17 +1745,9 @@ fn projectile_tab(
 
     ui.add_space(8.0);
     let label = if is_3d {
-        t(
-            locale,
-            "Prueba de disparo (hacia -Z)",
-            "Test fire (forward -Z)",
-        )
+        t(locale, "Test fire (forward -Z)")
     } else {
-        t(
-            locale,
-            "Prueba de disparo (hacia +X)",
-            "Test fire (forward +X)",
-        )
+        t(locale, "Test fire (forward +X)")
     };
     if outline_button(
         ui,
@@ -1899,11 +1770,7 @@ fn projectile_tab(
     }
     ui.add_space(6.0);
     ui.label(muted(
-        &t(
-            locale,
-            "Editor o Play. Origen: socket de boca en from_id / arma adjunta. Impactos generan despawn + projectile_hit.",
-            "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit.",
-        ),
+        &t(locale, "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit."),
         12.0,
     ));
 }
@@ -2054,17 +1921,17 @@ fn nested_dialog(
         NativeNested::ScriptEditor { name, .. } => (
             "entity_props_script_editor",
             if name.is_empty() {
-                t(locale, "Nuevo script (Rhai)", "New script (Rhai)")
+                t(locale, "New script (Rhai)")
             } else {
-                format!("{}: {name}", t(locale, "Editar script", "Edit script"))
+                format!("{}: {name}", t(locale, "Edit script"))
             },
         ),
         NativeNested::Animation { index, .. } => (
             "entity_props_animation_editor",
             if index.is_some() {
-                t(locale, "Editar animación", "Edit animation")
+                t(locale, "Edit animation")
             } else {
-                t(locale, "Nueva animación", "New animation")
+                t(locale, "New animation")
             },
         ),
         NativeNested::VisualScript => unreachable!(),
@@ -2096,7 +1963,7 @@ fn nested_dialog(
                     ui.add(
                         egui::TextEdit::singleline(name)
                             .desired_width(f32::INFINITY)
-                            .hint_text(t(locale, "Nombre del script", "Script name")),
+                            .hint_text(t(locale, "Script name")),
                     );
                     ui.add_space(6.0);
                     CodeEditor::default()
@@ -2134,18 +2001,18 @@ fn nested_dialog(
                         });
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(muted(&t(locale, "Nombre", "Name"), 12.0));
+                        ui.label(muted(&t(locale, "Name"), 12.0));
                         ui.add(egui::TextEdit::singleline(name).desired_width(180.0));
                     });
                     ui.horizontal(|ui| {
-                        ui.label(muted(&t(locale, "FPS", "FPS"), 12.0));
+                        ui.label(muted(&t(locale, "FPS"), 12.0));
                         ui.add(egui::DragValue::new(fps).range(1..=60));
-                        ui.toggle_value(loop_, t(locale, "Bucle", "Loop"));
+                        ui.toggle_value(loop_, t(locale, "Loop"));
                     });
                     ui.horizontal(|ui| {
-                        ui.label(muted(&t(locale, "Columnas", "Columns"), 12.0));
+                        ui.label(muted(&t(locale, "Columns"), 12.0));
                         ui.add(egui::DragValue::new(columns).range(1..=32));
-                        ui.label(muted(&t(locale, "Filas", "Rows"), 12.0));
+                        ui.label(muted(&t(locale, "Rows"), 12.0));
                         ui.add(egui::DragValue::new(rows).range(1..=32));
                     });
                     save = !name.trim().is_empty() && !sprite.is_empty();
@@ -2158,7 +2025,7 @@ fn nested_dialog(
                     if widgets::modal_button(
                         ui,
                         icons::FLOPPY_DISK,
-                        &t(locale, "Guardar", "Save"),
+                        &t(locale, "Save"),
                         widgets::ModalButtonStyle::Primary,
                         100.0,
                         save,
@@ -2169,7 +2036,7 @@ fn nested_dialog(
                     if widgets::modal_button(
                         ui,
                         icons::X,
-                        &t(locale, "Cancelar", "Cancel"),
+                        &t(locale, "Cancel"),
                         widgets::ModalButtonStyle::Secondary,
                         100.0,
                         true,
@@ -2288,7 +2155,7 @@ fn confirm_dialog(
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let cancel = t(locale, "Cancelar", "Cancel");
+                    let cancel = t(locale, "Cancel");
                     let confirm = dialog.confirm_label.clone();
                     if outline_button(ui, "", &confirm, theme::DANGER, true, None) {
                         confirmed = true;

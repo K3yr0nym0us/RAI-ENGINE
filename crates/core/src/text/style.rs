@@ -15,7 +15,7 @@ pub enum FontFamily {
     Arabic,
     /// Noto Sans Hebrew.
     Hebrew,
-    /// Noto Sans SC, incluyendo su eje variable de peso.
+    /// Noto Sans SC (caras Medium y Bold), fallback CJK/Han.
     SimplifiedChinese,
     /// Fira Mono.
     Monospace,

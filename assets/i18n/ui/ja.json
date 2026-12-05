@@ -1,0 +1,6039 @@
+{
+  "locale": "ja",
+  "namespace": "ui",
+  "entries": [
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "[ESC] to exit play mode"
+      },
+      "source": "[ESC] to exit play mode",
+      "template": {
+        "text": "[ESC] でプレイモードを終了します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "0 = projectiles ignore this entity"
+      },
+      "source": "0 = projectiles ignore this entity",
+      "template": {
+        "text": "0 = 発射物はこのエンティティを無視します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "1. Select an entity in the viewport (this window stays on top)."
+      },
+      "source": "1. Select an entity in the viewport (this window stays on top).",
+      "template": {
+        "text": "1. ビューポートでエンティティを選択します (このウィンドウは上部に表示されたままになります)。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2. Add a socket, set its name and pick the bone in the viewport."
+      },
+      "source": "2. Add a socket, set its name and pick the bone in the viewport.",
+      "template": {
+        "text": "2. ソケットを追加し、その名前を設定して、ビューポートでボーンを選択します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "24h cycle in milliseconds (day)"
+      },
+      "source": "24h cycle in milliseconds (day)",
+      "template": {
+        "text": "24 時間サイクル (ミリ秒) (日)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "24h cycle in milliseconds (night)"
+      },
+      "source": "24h cycle in milliseconds (night)",
+      "template": {
+        "text": "ミリ秒単位の 24 時間サイクル (夜間)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D frame generation AI"
+      },
+      "source": "2D frame generation AI",
+      "template": {
+        "text": "2Dフレーム生成AI"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D Project"
+      },
+      "source": "2D Project",
+      "template": {
+        "text": "2Dプロジェクト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene"
+      },
+      "source": "2D scene",
+      "template": {
+        "text": "2Dシーン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene management is not available yet."
+      },
+      "source": "2D scene management is not available yet.",
+      "template": {
+        "text": "2D シーン管理はまだ利用できません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene: sprites, backgrounds, camera and drawing"
+      },
+      "source": "2D scene: sprites, backgrounds, camera and drawing",
+      "template": {
+        "text": "2D シーン: スプライト、背景、カメラ、描画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3. In Link sockets, pick a socket and click the child entity."
+      },
+      "source": "3. In Link sockets, pick a socket and click the child entity.",
+      "template": {
+        "text": "3. [ソケットのリンク] でソケットを選択し、子エンティティをクリックします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D Project"
+      },
+      "source": "3D Project",
+      "template": {
+        "text": "3Dプロジェクト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D scene"
+      },
+      "source": "3D scene",
+      "template": {
+        "text": "3Dシーン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D scene: models, lights, shadows, reflections and render"
+      },
+      "source": "3D scene: models, lights, shadows, reflections and render",
+      "template": {
+        "text": "3D シーン: モデル、ライト、シャドウ、反射、レンダリング"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Action type"
+      },
+      "source": "Action type",
+      "template": {
+        "text": "アクションの種類"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate collider drawing tool"
+      },
+      "source": "Activate collider drawing tool",
+      "template": {
+        "text": "コライダー描画ツールをアクティブにする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate execution area tool"
+      },
+      "source": "Activate execution area tool",
+      "template": {
+        "text": "実行領域ツールをアクティブにする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activation mode"
+      },
+      "source": "Activation mode",
+      "template": {
+        "text": "アクティベーションモード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active in play"
+      },
+      "source": "Active in play",
+      "template": {
+        "text": "遊びでも活躍"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add"
+      },
+      "source": "Add",
+      "template": {
+        "text": "追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a player to the scene to configure its controls."
+      },
+      "source": "Add a player to the scene to configure its controls.",
+      "template": {
+        "text": "プレーヤーをシーンに追加して、そのコントロールを構成します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add emitter"
+      },
+      "source": "Add emitter",
+      "template": {
+        "text": "エミッタの追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add environment"
+      },
+      "source": "Add environment",
+      "template": {
+        "text": "環境の追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add image"
+      },
+      "source": "Add image",
+      "template": {
+        "text": "画像を追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add model"
+      },
+      "source": "Add model",
+      "template": {
+        "text": "モデルの追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add node"
+      },
+      "source": "Add node",
+      "template": {
+        "text": "ノードの追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add object"
+      },
+      "source": "Add object",
+      "template": {
+        "text": "オブジェクトの追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add projectile"
+      },
+      "source": "Add projectile",
+      "template": {
+        "text": "発射体の追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add Socket"
+      },
+      "source": "Add Socket",
+      "template": {
+        "text": "ソケットの追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add text"
+      },
+      "source": "Add text",
+      "template": {
+        "text": "テキストを追加する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Affected by gravity"
+      },
+      "source": "Affected by gravity",
+      "template": {
+        "text": "重力の影響を受ける"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "After one use, the entity no longer responds in this session."
+      },
+      "source": "After one use, the entity no longer responds in this session.",
+      "template": {
+        "text": "1 回使用すると、エンティティはこのセッションで応答しなくなります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Align to velocity"
+      },
+      "source": "Align to velocity",
+      "template": {
+        "text": "速度に合わせる"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept."
+      },
+      "source": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept.",
+      "template": {
+        "text": "シーン内のすべての DEMO 要素 (壁、立方体、物理ボール、プローブ、マテリアル テスト、ラベル付きのパーティクル行、およびツールチップ付きのインタラクション行) が削除されます。地面、太陽、プレーヤー、カメラが保管されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All scene entities"
+      },
+      "source": "All scene entities",
+      "template": {
+        "text": "すべてのシーン エンティティ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ambient light"
+      },
+      "source": "Ambient light",
+      "template": {
+        "text": "環境光"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animals"
+      },
+      "source": "Animals",
+      "template": {
+        "text": "動物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animation"
+      },
+      "source": "Animation",
+      "template": {
+        "text": "アニメーション"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animation ID"
+      },
+      "source": "Animation ID",
+      "template": {
+        "text": "アニメーションID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animations"
+      },
+      "source": "Animations",
+      "template": {
+        "text": "アニメーション"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Applies the downloaded update and restarts RER-ENGINE."
+      },
+      "source": "Applies the downloaded update and restarts RER-ENGINE.",
+      "template": {
+        "text": "ダウンロードしたアップデートを適用して RER-ENGINE を再起動します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Apply"
+      },
+      "source": "Apply",
+      "template": {
+        "text": "適用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Apply FPS limit"
+      },
+      "source": "Apply FPS limit",
+      "template": {
+        "text": "FPS制限を適用する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete"
+      },
+      "source": "Are you sure you want to delete",
+      "template": {
+        "text": "削除してもよろしいですか"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the animation"
+      },
+      "source": "Are you sure you want to delete the animation",
+      "template": {
+        "text": "アニメーションを削除してもよろしいですか"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the asset"
+      },
+      "source": "Are you sure you want to delete the asset",
+      "template": {
+        "text": "アセットを削除してもよろしいですか"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the tooltip"
+      },
+      "source": "Are you sure you want to delete the tooltip",
+      "template": {
+        "text": "ツールチップを削除してもよろしいですか"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the UI screen"
+      },
+      "source": "Are you sure you want to delete the UI screen",
+      "template": {
+        "text": "UI画面を削除してもよろしいですか"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete this entity?"
+      },
+      "source": "Are you sure you want to delete this entity?",
+      "template": {
+        "text": "このエンティティを削除してもよろしいですか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to remove the script"
+      },
+      "source": "Are you sure you want to remove the script",
+      "template": {
+        "text": "スクリプトを削除してもよろしいですか"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arena"
+      },
+      "source": "Arena",
+      "template": {
+        "text": "アリーナ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assets"
+      },
+      "source": "Assets",
+      "template": {
+        "text": "資産"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign"
+      },
+      "source": "Assign",
+      "template": {
+        "text": "割り当てる"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign texture"
+      },
+      "source": "Assign texture",
+      "template": {
+        "text": "テクスチャの割り当て"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "assignments"
+      },
+      "source": "assignments",
+      "template": {
+        "text": "割り当て"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Auto (off)"
+      },
+      "source": "Auto (off)",
+      "template": {
+        "text": "自動（オフ）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Auto (on)"
+      },
+      "source": "Auto (on)",
+      "template": {
+        "text": "自動（オン）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Automatic (first free model)"
+      },
+      "source": "Automatic (first free model)",
+      "template": {
+        "text": "自動 (最初の無料モデル)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Backgrounds"
+      },
+      "source": "Backgrounds",
+      "template": {
+        "text": "背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Based on blueprint"
+      },
+      "source": "Based on blueprint",
+      "template": {
+        "text": "設計図に基づいて"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Biome limit reached for this world size"
+      },
+      "source": "Biome limit reached for this world size",
+      "template": {
+        "text": "この世界サイズではバイオームの制限に達しました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Biomes"
+      },
+      "source": "Biomes",
+      "template": {
+        "text": "バイオーム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blend"
+      },
+      "source": "Blend",
+      "template": {
+        "text": "ブレンド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bodies, collisions and triggers"
+      },
+      "source": "Bodies, collisions and triggers",
+      "template": {
+        "text": "ボディ、衝突、トリガー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bone"
+      },
+      "source": "Bone",
+      "template": {
+        "text": "骨"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bones"
+      },
+      "source": "Bones",
+      "template": {
+        "text": "骨"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Built-in automatic fallback"
+      },
+      "source": "Built-in automatic fallback",
+      "template": {
+        "text": "組み込みの自動フォールバック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Button"
+      },
+      "source": "Button",
+      "template": {
+        "text": "ボタン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Buttons"
+      },
+      "source": "Buttons",
+      "template": {
+        "text": "ボタン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera"
+      },
+      "source": "Camera",
+      "template": {
+        "text": "カメラ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera type"
+      },
+      "source": "Camera type",
+      "template": {
+        "text": "カメラの種類"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel"
+      },
+      "source": "Cancel",
+      "template": {
+        "text": "キャンセル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel drawing"
+      },
+      "source": "Cancel drawing",
+      "template": {
+        "text": "描画をキャンセルする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cannot be undone."
+      },
+      "source": "Cannot be undone.",
+      "template": {
+        "text": "元に戻すことはできません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cannot delete"
+      },
+      "source": "Cannot delete",
+      "template": {
+        "text": "削除できません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Caves"
+      },
+      "source": "Caves",
+      "template": {
+        "text": "洞窟"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cell size"
+      },
+      "source": "Cell size",
+      "template": {
+        "text": "セルサイズ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+      },
+      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "template": {
+        "text": "セル サイズは地面チェッカーとオブジェクト配置スナップに合わせます(Ctrl)。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes are saved with the project and apply in game mode."
+      },
+      "source": "Changes are saved with the project and apply in game mode.",
+      "template": {
+        "text": "変更はプロジェクトとともに保存され、ゲーム モードに適用されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Character"
+      },
+      "source": "Character",
+      "template": {
+        "text": "キャラクター"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Characters"
+      },
+      "source": "Characters",
+      "template": {
+        "text": "キャラクター"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Checking for updates…"
+      },
+      "source": "Checking for updates…",
+      "template": {
+        "text": "アップデートをチェック中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear"
+      },
+      "source": "Clear",
+      "template": {
+        "text": "クリア"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear background"
+      },
+      "source": "Clear background",
+      "template": {
+        "text": "クリアな背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear scene"
+      },
+      "source": "Clear scene",
+      "template": {
+        "text": "クリアシーン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click a bone in the viewport to assign bone physics."
+      },
+      "source": "Click a bone in the viewport to assign bone physics.",
+      "template": {
+        "text": "ビューポート内のボーンをクリックして、ボーンの物理を割り当てます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click a bone in the viewport to assign it."
+      },
+      "source": "Click a bone in the viewport to assign it.",
+      "template": {
+        "text": "ビューポート内のボーンをクリックして割り当てます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click on an object to view it"
+      },
+      "source": "Click on an object to view it",
+      "template": {
+        "text": "オブジェクトをクリックして表示します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look"
+      },
+      "source": "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look",
+      "template": {
+        "text": "エンジンウィンドウをクリック・[WASD]移動・[スペース]上・[C]下・右マウスルック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the object in the viewport to link it to"
+      },
+      "source": "Click the object in the viewport to link it to",
+      "template": {
+        "text": "ビューポート内のオブジェクトをクリックしてリンクします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels."
+      },
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
+      "template": {
+        "text": "クリックしてポイントを追加します。最初の点をもう一度クリックして終了します (最低 3 回)。 Ctrl を押したままにしてグリッドにスナップします。 Esc でキャンセルします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to copy snippet to clipboard"
+      },
+      "source": "Click to copy snippet to clipboard",
+      "template": {
+        "text": "クリックしてスニペットをクリップボードにコピーします"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cliffs"
+      },
+      "source": "Cliffs",
+      "template": {
+        "text": "崖"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clip (m)"
+      },
+      "source": "Clip (m)",
+      "template": {
+        "text": "クリップ(m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Close"
+      },
+      "source": "Close",
+      "template": {
+        "text": "閉じる"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cluster size"
+      },
+      "source": "Cluster size",
+      "template": {
+        "text": "クラスターサイズ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clusters"
+      },
+      "source": "Clusters",
+      "template": {
+        "text": "クラスター"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collider"
+      },
+      "source": "Collider",
+      "template": {
+        "text": "コライダー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window."
+      },
+      "source": "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window.",
+      "template": {
+        "text": "コライダーとトリガー: ビューポート内でアクティブにしてクリックします。クイックビルド: ブループリントを選択します。ソケットはこのウィンドウで設定されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Columns"
+      },
+      "source": "Columns",
+      "template": {
+        "text": "コラム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Coming soon"
+      },
+      "source": "Coming soon",
+      "template": {
+        "text": "近日公開"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure gamepads"
+      },
+      "source": "Configure gamepads",
+      "template": {
+        "text": "ゲームパッドを構成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure keyboard + mouse"
+      },
+      "source": "Configure keyboard + mouse",
+      "template": {
+        "text": "キーボード+マウスの設定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure player gamepads"
+      },
+      "source": "Configure player gamepads",
+      "template": {
+        "text": "プレーヤーのゲームパッドを構成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure player keyboard and mouse"
+      },
+      "source": "Configure player keyboard and mouse",
+      "template": {
+        "text": "プレーヤーのキーボードとマウスを設定する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm"
+      },
+      "source": "Confirm",
+      "template": {
+        "text": "確認"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm action"
+      },
+      "source": "Confirm action",
+      "template": {
+        "text": "アクションの確認"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm deletion"
+      },
+      "source": "Confirm deletion",
+      "template": {
+        "text": "削除の確認"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connect"
+      },
+      "source": "Connect",
+      "template": {
+        "text": "接続する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connect OpenCode account"
+      },
+      "source": "Connect OpenCode account",
+      "template": {
+        "text": "OpenCode アカウントに接続する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connected"
+      },
+      "source": "Connected",
+      "template": {
+        "text": "接続済み"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Construction"
+      },
+      "source": "Construction",
+      "template": {
+        "text": "工事"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls"
+      },
+      "source": "Controls",
+      "template": {
+        "text": "コントロール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls: Gamepads"
+      },
+      "source": "Controls: Gamepads",
+      "template": {
+        "text": "コントロール: ゲームパッド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls: Keyboard + Mouse"
+      },
+      "source": "Controls: Keyboard + Mouse",
+      "template": {
+        "text": "コントロール: キーボード + マウス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert this entity into a reusable blueprint?"
+      },
+      "source": "Convert this entity into a reusable blueprint?",
+      "template": {
+        "text": "このエンティティを再利用可能なブループリントに変換しますか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert to Blueprint"
+      },
+      "source": "Convert to Blueprint",
+      "template": {
+        "text": "ブループリントに変換"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert to standalone entities"
+      },
+      "source": "Convert to standalone entities",
+      "template": {
+        "text": "スタンドアロン エンティティに変換する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy entity ID"
+      },
+      "source": "Copy entity ID",
+      "template": {
+        "text": "エンティティIDをコピー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy id"
+      },
+      "source": "Copy id",
+      "template": {
+        "text": "IDをコピーする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy logs"
+      },
+      "source": "Copy logs",
+      "template": {
+        "text": "ログをコピーする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not download the update"
+      },
+      "source": "Could not download the update",
+      "template": {
+        "text": "アップデートをダウンロードできませんでした"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not load the font for the preview; using the default font."
+      },
+      "source": "Could not load the font for the preview; using the default font.",
+      "template": {
+        "text": "プレビュー用のフォントをロードできませんでした。デフォルトのフォントを使用します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not open the HUD font selector."
+      },
+      "source": "Could not open the HUD font selector.",
+      "template": {
+        "text": "HUD フォント セレクターを開けませんでした。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Count"
+      },
+      "source": "Count",
+      "template": {
+        "text": "カウント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create"
+      },
+      "source": "Create",
+      "template": {
+        "text": "作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create 2D experiences, ideal for puzzle or platformer games."
+      },
+      "source": "Create 2D experiences, ideal for puzzle or platformer games.",
+      "template": {
+        "text": "パズル ゲームやプラットフォーマー ゲームに最適な 2D エクスペリエンスを作成します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a HUD screen under User interface to use this font in new text."
+      },
+      "source": "Create a HUD screen under User interface to use this font in new text.",
+      "template": {
+        "text": "新しいテキストでこのフォントを使用するには、ユーザー インターフェイスの下に HUD 画面を作成します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new HUD screen"
+      },
+      "source": "Create a new HUD screen",
+      "template": {
+        "text": "新しいHUD画面を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new UI menu"
+      },
+      "source": "Create a new UI menu",
+      "template": {
+        "text": "新しい UI メニューを作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create an empty 3D scene"
+      },
+      "source": "Create an empty 3D scene",
+      "template": {
+        "text": "空の 3D シーンを作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar."
+      },
+      "source": "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar.",
+      "template": {
+        "text": "左側のサイドバーの「インタラクション ツールチップ」アコーディオンでツールチップを作成および編集します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create animal"
+      },
+      "source": "Create animal",
+      "template": {
+        "text": "動物を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create animal from model"
+      },
+      "source": "Create animal from model",
+      "template": {
+        "text": "モデルから動物を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create character"
+      },
+      "source": "Create character",
+      "template": {
+        "text": "キャラクターの作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create character from model"
+      },
+      "source": "Create character from model",
+      "template": {
+        "text": "モデルからキャラクターを作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create creature"
+      },
+      "source": "Create creature",
+      "template": {
+        "text": "生き物を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create creature from model"
+      },
+      "source": "Create creature from model",
+      "template": {
+        "text": "モデルから生き物を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create entity"
+      },
+      "source": "Create entity",
+      "template": {
+        "text": "エンティティの作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create environment from model"
+      },
+      "source": "Create environment from model",
+      "template": {
+        "text": "モデルから環境を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create new scene"
+      },
+      "source": "Create new scene",
+      "template": {
+        "text": "新しいシーンを作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create node"
+      },
+      "source": "Create node",
+      "template": {
+        "text": "ノードの作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create object from model"
+      },
+      "source": "Create object from model",
+      "template": {
+        "text": "モデルからオブジェクトを作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create projectile from model"
+      },
+      "source": "Create projectile from model",
+      "template": {
+        "text": "モデルから発射体を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create scene"
+      },
+      "source": "Create scene",
+      "template": {
+        "text": "シーンの作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create screen"
+      },
+      "source": "Create screen",
+      "template": {
+        "text": "作成画面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create sockets"
+      },
+      "source": "Create sockets",
+      "template": {
+        "text": "ソケットの作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create the entity from the selected sprite"
+      },
+      "source": "Create the entity from the selected sprite",
+      "template": {
+        "text": "選択したスプライトからエンティティを作成します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create the projectile from the selected sprite"
+      },
+      "source": "Create the projectile from the selected sprite",
+      "template": {
+        "text": "選択したスプライトから発射体を作成します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create tooltip"
+      },
+      "source": "Create tooltip",
+      "template": {
+        "text": "ツールチップの作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create weapon"
+      },
+      "source": "Create weapon",
+      "template": {
+        "text": "武器を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create weapon from model"
+      },
+      "source": "Create weapon from model",
+      "template": {
+        "text": "モデルから武器を作成する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Creatures"
+      },
+      "source": "Creatures",
+      "template": {
+        "text": "クリーチャー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current model:"
+      },
+      "source": "Current model:",
+      "template": {
+        "text": "現在のモデル:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current:"
+      },
+      "source": "Current:",
+      "template": {
+        "text": "現在："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Day/night cycle"
+      },
+      "source": "Day/night cycle",
+      "template": {
+        "text": "昼夜のサイクル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug"
+      },
+      "source": "Debug",
+      "template": {
+        "text": "デバッグ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug: metrics, selection, play and internal events (noisy)"
+      },
+      "source": "Debug: metrics, selection, play and internal events (noisy)",
+      "template": {
+        "text": "デバッグ: メトリクス、選択、再生、内部イベント (ノイズが多い)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "delete"
+      },
+      "source": "delete",
+      "template": {
+        "text": "消去"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete"
+      },
+      "source": "Delete",
+      "template": {
+        "text": "削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete all entities"
+      },
+      "source": "Delete all entities",
+      "template": {
+        "text": "すべてのエンティティを削除する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete animation"
+      },
+      "source": "Delete animation",
+      "template": {
+        "text": "アニメーションの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete asset"
+      },
+      "source": "Delete asset",
+      "template": {
+        "text": "アセットの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete blueprint"
+      },
+      "source": "Delete blueprint",
+      "template": {
+        "text": "ブループリントの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete element"
+      },
+      "source": "Delete element",
+      "template": {
+        "text": "要素の削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete plugin"
+      },
+      "source": "Delete plugin",
+      "template": {
+        "text": "プラグインの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete scene"
+      },
+      "source": "Delete scene",
+      "template": {
+        "text": "シーンの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete screen"
+      },
+      "source": "Delete screen",
+      "template": {
+        "text": "削除画面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete script confirm"
+      },
+      "source": "Delete script confirm",
+      "template": {
+        "text": "スクリプト削除の確認"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete this element?"
+      },
+      "source": "Delete this element?",
+      "template": {
+        "text": "この要素を削除しますか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete tooltip"
+      },
+      "source": "Delete tooltip",
+      "template": {
+        "text": "ツールチップの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Density %"
+      },
+      "source": "Density %",
+      "template": {
+        "text": "密度 ％"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Desert"
+      },
+      "source": "Desert",
+      "template": {
+        "text": "砂漠"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Detailed camera controls for this mode are not available yet."
+      },
+      "source": "Detailed camera controls for this mode are not available yet.",
+      "template": {
+        "text": "このモードの詳細なカメラ制御はまだ利用できません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Disconnect"
+      },
+      "source": "Disconnect",
+      "template": {
+        "text": "切断する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute blueprints"
+      },
+      "source": "Distribute blueprints",
+      "template": {
+        "text": "設計図を配布する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints…"
+      },
+      "source": "Distributing blueprints…",
+      "template": {
+        "text": "ブループリントを配布中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Do you want to save your progress before exiting?"
+      },
+      "source": "Do you want to save your progress before exiting?",
+      "template": {
+        "text": "終了する前に進行状況を保存しますか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid."
+      },
+      "source": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
+      "template": {
+        "text": "編集するには、ビューポート内のテキスト ボックスをダブルクリックします。バックスペースで文字を削除します。 Ctrl キーを押しながらドラッグすると、グリッドにスナップします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading OpenCode…"
+      },
+      "source": "Downloading OpenCode…",
+      "template": {
+        "text": "OpenCode をダウンロード中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading update…"
+      },
+      "source": "Downloading update…",
+      "template": {
+        "text": "アップデートをダウンロード中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading…"
+      },
+      "source": "Downloading…",
+      "template": {
+        "text": "ダウンロード中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dynamic (gravity)"
+      },
+      "source": "Dynamic (gravity)",
+      "template": {
+        "text": "ダイナミック（重力）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Each face grows outward; the opposite side stays put."
+      },
+      "source": "Each face grows outward; the opposite side stays put.",
+      "template": {
+        "text": "それぞれの顔は外側に向かって成長します。反対側はそのままです。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "East"
+      },
+      "source": "East",
+      "template": {
+        "text": "東"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit"
+      },
+      "source": "Edit",
+      "template": {
+        "text": "編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit animation"
+      },
+      "source": "Edit animation",
+      "template": {
+        "text": "アニメーションの編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit HUD"
+      },
+      "source": "Edit HUD",
+      "template": {
+        "text": "HUD を編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit name"
+      },
+      "source": "Edit name",
+      "template": {
+        "text": "名前の編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit script"
+      },
+      "source": "Edit script",
+      "template": {
+        "text": "スクリプトの編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit tooltip"
+      },
+      "source": "Edit tooltip",
+      "template": {
+        "text": "ツールチップの編集"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit tooltip script"
+      },
+      "source": "Edit tooltip script",
+      "template": {
+        "text": "ツールチップスクリプトを編集する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor"
+      },
+      "source": "Editor",
+      "template": {
+        "text": "エディタ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor camera"
+      },
+      "source": "Editor camera",
+      "template": {
+        "text": "編集者のカメラ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit."
+      },
+      "source": "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit.",
+      "template": {
+        "text": "エディターまたはプレイ。起源: from_id の銃口ソケット / 付属の武器。 despawn + projectile_hit をヒットします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor scenes, entities and actions"
+      },
+      "source": "Editor scenes, entities and actions",
+      "template": {
+        "text": "エディターのシーン、エンティティ、およびアクション"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "effective"
+      },
+      "source": "effective",
+      "template": {
+        "text": "効果的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty image"
+      },
+      "source": "Empty image",
+      "template": {
+        "text": "空の画像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty text"
+      },
+      "source": "Empty text",
+      "template": {
+        "text": "空のテキスト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable"
+      },
+      "source": "Enable",
+      "template": {
+        "text": "有効にする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable physics"
+      },
+      "source": "Enable physics",
+      "template": {
+        "text": "物理を有効にする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable the biome to adjust its share"
+      },
+      "source": "Enable the biome to adjust its share",
+      "template": {
+        "text": "バイオームがそのシェアを調整できるようにする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enabled"
+      },
+      "source": "Enabled",
+      "template": {
+        "text": "有効"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enabled biomes always add up to 100% of the world, at least {n}% each"
+      },
+      "source": "Enabled biomes always add up to 100% of the world, at least {n}% each",
+      "template": {
+        "text": "有効なバイオームは常に世界の 100% を合計し、それぞれ少なくとも {n}% になります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine"
+      },
+      "source": "Engine",
+      "template": {
+        "text": "エンジン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine start, stop and errors"
+      },
+      "source": "Engine start, stop and errors",
+      "template": {
+        "text": "エンジンの始動、停止とエラー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities already merged"
+      },
+      "source": "Entities already merged",
+      "template": {
+        "text": "エンティティはすでにマージされています"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities based on this blueprint. What do you want to do with them?"
+      },
+      "source": "entities based on this blueprint. What do you want to do with them?",
+      "template": {
+        "text": "このブループリントに基づいてエンティティを作成します。彼らと何をしたいですか?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities selected"
+      },
+      "source": "entities selected",
+      "template": {
+        "text": "選択されたエンティティ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity"
+      },
+      "source": "Entity",
+      "template": {
+        "text": "実在物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity ID copied"
+      },
+      "source": "Entity ID copied",
+      "template": {
+        "text": "エンティティIDがコピーされました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity ids (optional)"
+      },
+      "source": "Entity ids (optional)",
+      "template": {
+        "text": "エンティティ ID (オプション)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity logic"
+      },
+      "source": "Entity logic",
+      "template": {
+        "text": "エンティティロジック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity logic (nodes)"
+      },
+      "source": "Entity logic (nodes)",
+      "template": {
+        "text": "エンティティロジック（ノード）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity properties"
+      },
+      "source": "Entity properties",
+      "template": {
+        "text": "エンティティのプロパティ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity variables"
+      },
+      "source": "Entity variables",
+      "template": {
+        "text": "エンティティ変数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment"
+      },
+      "source": "Environment",
+      "template": {
+        "text": "環境"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment & particles"
+      },
+      "source": "Environment & particles",
+      "template": {
+        "text": "環境と粒子"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Execution area"
+      },
+      "source": "Execution area",
+      "template": {
+        "text": "処刑場"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Existing project"
+      },
+      "source": "Existing project",
+      "template": {
+        "text": "既存のプロジェクト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit RER-ENGINE"
+      },
+      "source": "Exit RER-ENGINE",
+      "template": {
+        "text": "RER-ENGINE を終了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit without saving"
+      },
+      "source": "Exit without saving",
+      "template": {
+        "text": "保存せずに終了する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "F. Range (m)"
+      },
+      "source": "F. Range (m)",
+      "template": {
+        "text": "F. 範囲 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fall direction"
+      },
+      "source": "Fall direction",
+      "template": {
+        "text": "落下方向"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fall speed"
+      },
+      "source": "Fall speed",
+      "template": {
+        "text": "フォールスピード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fire"
+      },
+      "source": "Fire",
+      "template": {
+        "text": "火"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fog"
+      },
+      "source": "Fog",
+      "template": {
+        "text": "霧"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font details"
+      },
+      "source": "Font details",
+      "template": {
+        "text": "フォントの詳細"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fonts"
+      },
+      "source": "Fonts",
+      "template": {
+        "text": "フォント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest"
+      },
+      "source": "Forest",
+      "template": {
+        "text": "森"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FOV (°)"
+      },
+      "source": "FOV (°)",
+      "template": {
+        "text": "視野角 (°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FPS"
+      },
+      "source": "FPS",
+      "template": {
+        "text": "FPS"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FPS limit"
+      },
+      "source": "FPS limit",
+      "template": {
+        "text": "FPS制限"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free models"
+      },
+      "source": "Free models",
+      "template": {
+        "text": "無料モデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gamepads"
+      },
+      "source": "Gamepads",
+      "template": {
+        "text": "ゲームパッド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generate world and distribute blueprints"
+      },
+      "source": "Generate world and distribute blueprints",
+      "template": {
+        "text": "ワールドを生成してブループリントを配布する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world…"
+      },
+      "source": "Generating world…",
+      "template": {
+        "text": "世界を生成中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generation cancelled"
+      },
+      "source": "Generation cancelled",
+      "template": {
+        "text": "生成がキャンセルされました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB texture tier"
+      },
+      "source": "GLB texture tier",
+      "template": {
+        "text": "GLB テクスチャ層"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB textures"
+      },
+      "source": "GLB textures",
+      "template": {
+        "text": "GLB テクスチャ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Globalize"
+      },
+      "source": "Globalize",
+      "template": {
+        "text": "グローバル化"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Globalize model"
+      },
+      "source": "Globalize model",
+      "template": {
+        "text": "グローバル化モデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Graphics texture tier"
+      },
+      "source": "Graphics texture tier",
+      "template": {
+        "text": "グラフィックテクスチャ層"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grassland"
+      },
+      "source": "Grassland",
+      "template": {
+        "text": "草原"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravity"
+      },
+      "source": "Gravity",
+      "template": {
+        "text": "重力"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravity scale"
+      },
+      "source": "Gravity scale",
+      "template": {
+        "text": "重力スケール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grid"
+      },
+      "source": "Grid",
+      "template": {
+        "text": "グリッド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hardness"
+      },
+      "source": "Hardness",
+      "template": {
+        "text": "硬度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height (u)"
+      },
+      "source": "Height (u)",
+      "template": {
+        "text": "高さ (u)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "High"
+      },
+      "source": "High",
+      "template": {
+        "text": "高"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Higher tiers improve GLB texture sharpness at the cost of VRAM."
+      },
+      "source": "Higher tiers improve GLB texture sharpness at the cost of VRAM.",
+      "template": {
+        "text": "階層が高くなると、VRAM を犠牲にして GLB テクスチャの鮮明さが向上します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight aura"
+      },
+      "source": "Highlight aura",
+      "template": {
+        "text": "ハイライトオーラ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight color"
+      },
+      "source": "Highlight color",
+      "template": {
+        "text": "ハイライトカラー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight entity"
+      },
+      "source": "Highlight entity",
+      "template": {
+        "text": "エンティティを強調表示する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hills"
+      },
+      "source": "Hills",
+      "template": {
+        "text": "ヒルズ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hit speed loss (0–1)"
+      },
+      "source": "Hit speed loss (0–1)",
+      "template": {
+        "text": "打撃速度の低下 (0–1)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hold"
+      },
+      "source": "Hold",
+      "template": {
+        "text": "長押し"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hold [Ctrl] to snap to grid"
+      },
+      "source": "Hold [Ctrl] to snap to grid",
+      "template": {
+        "text": "[Ctrl]を押したままグリッドにスナップします"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Host"
+      },
+      "source": "Host",
+      "template": {
+        "text": "ホスト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "HUD name"
+      },
+      "source": "HUD name",
+      "template": {
+        "text": "HUD名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ideal for complex projects such as shooters, open worlds and immersive experiences."
+      },
+      "source": "Ideal for complex projects such as shooters, open worlds and immersive experiences.",
+      "template": {
+        "text": "シューティング、オープンワールド、没入型体験などの複雑なプロジェクトに最適です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts."
+      },
+      "source": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
+      "template": {
+        "text": "プライマリ フォントにグリフがない場合、HUD は組み込みのフォールバックを使用します。カスタム フォントは、必ずしもこれらのスクリプトをすべてカバーしているわけではありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "画像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Images"
+      },
+      "source": "Images",
+      "template": {
+        "text": "画像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Insert reflection probe"
+      },
+      "source": "Insert reflection probe",
+      "template": {
+        "text": "反射プローブを挿入します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install"
+      },
+      "source": "Install",
+      "template": {
+        "text": "インストール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install the World Generator plugin first"
+      },
+      "source": "Install the World Generator plugin first",
+      "template": {
+        "text": "まずWorld Generatorプラグインをインストールしてください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Installing…"
+      },
+      "source": "Installing…",
+      "template": {
+        "text": "インストール中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Intensity"
+      },
+      "source": "Intensity",
+      "template": {
+        "text": "強度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interactable"
+      },
+      "source": "Interactable",
+      "template": {
+        "text": "インタラクション可能"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction"
+      },
+      "source": "Interaction",
+      "template": {
+        "text": "交流"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction tooltip"
+      },
+      "source": "Interaction tooltip",
+      "template": {
+        "text": "インタラクションツールチップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction tooltips"
+      },
+      "source": "Interaction tooltips",
+      "template": {
+        "text": "インタラクションツールチップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keep proportions"
+      },
+      "source": "Keep proportions",
+      "template": {
+        "text": "比率を保つ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Key"
+      },
+      "source": "Key",
+      "template": {
+        "text": "鍵"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Key presses during play (very noisy)"
+      },
+      "source": "Key presses during play (very noisy)",
+      "template": {
+        "text": "プレイ中にキーを押す（非常にうるさい）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keyboard + mouse"
+      },
+      "source": "Keyboard + mouse",
+      "template": {
+        "text": "キーボード+マウス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Kinematic (by code)"
+      },
+      "source": "Kinematic (by code)",
+      "template": {
+        "text": "キネマティック (コードによる)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lakes"
+      },
+      "source": "Lakes",
+      "template": {
+        "text": "湖"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left"
+      },
+      "source": "Left",
+      "template": {
+        "text": "左"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Less"
+      },
+      "source": "Less",
+      "template": {
+        "text": "少ない"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lifetime (s)"
+      },
+      "source": "Lifetime (s)",
+      "template": {
+        "text": "生涯"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Light intensity"
+      },
+      "source": "Light intensity",
+      "template": {
+        "text": "光の強さ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Link object"
+      },
+      "source": "Link object",
+      "template": {
+        "text": "リンクオブジェクト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Link sockets"
+      },
+      "source": "Link sockets",
+      "template": {
+        "text": "リンクソケット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Liquid color"
+      },
+      "source": "Liquid color",
+      "template": {
+        "text": "液体の色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Liquid cube"
+      },
+      "source": "Liquid cube",
+      "template": {
+        "text": "液体立方体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load a background in Resources to apply it."
+      },
+      "source": "Load a background in Resources to apply it.",
+      "template": {
+        "text": "Resources に背景をロードして適用します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load a previously saved project from a .save file."
+      },
+      "source": "Load a previously saved project from a .save file.",
+      "template": {
+        "text": "以前に保存したプロジェクトを .save ファイルからロードします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load assets first in “Resources”."
+      },
+      "source": "Load assets first in “Resources”.",
+      "template": {
+        "text": "最初に「リソース」でアセットをロードします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load background"
+      },
+      "source": "Load background",
+      "template": {
+        "text": "バックグラウンドをロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load font"
+      },
+      "source": "Load font",
+      "template": {
+        "text": "フォントをロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load from another scene"
+      },
+      "source": "Load from another scene",
+      "template": {
+        "text": "別のシーンからロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load image"
+      },
+      "source": "Load image",
+      "template": {
+        "text": "画像の読み込み"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load model"
+      },
+      "source": "Load model",
+      "template": {
+        "text": "モデルを読み込む"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load scene"
+      },
+      "source": "Load scene",
+      "template": {
+        "text": "シーンをロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load script"
+      },
+      "source": "Load script",
+      "template": {
+        "text": "スクリプトをロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load sound"
+      },
+      "source": "Load sound",
+      "template": {
+        "text": "サウンドをロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load sprite"
+      },
+      "source": "Load sprite",
+      "template": {
+        "text": "スプライトをロードする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loaded assets and internal lists (noisy)"
+      },
+      "source": "Loaded assets and internal lists (noisy)",
+      "template": {
+        "text": "ロードされたアセットと内部リスト (ノイズが多い)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading"
+      },
+      "source": "Loading",
+      "template": {
+        "text": "読み込み中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading engine…"
+      },
+      "source": "Loading engine…",
+      "template": {
+        "text": "エンジンをロード中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading model… wait before using it"
+      },
+      "source": "Loading model… wait before using it",
+      "template": {
+        "text": "モデルを読み込み中…使用する前にお待ちください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading scenes..."
+      },
+      "source": "Loading scenes...",
+      "template": {
+        "text": "シーンを読み込み中..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock element (cannot move in viewport)"
+      },
+      "source": "Lock element (cannot move in viewport)",
+      "template": {
+        "text": "要素をロックする(ビューポート内で移動できません)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock grid size"
+      },
+      "source": "Lock grid size",
+      "template": {
+        "text": "グリッドサイズをロックする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock proportions"
+      },
+      "source": "Lock proportions",
+      "template": {
+        "text": "プロポーションをロックする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "LOD 1 distance"
+      },
+      "source": "LOD 1 distance",
+      "template": {
+        "text": "LOD1距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "LOD 2 distance"
+      },
+      "source": "LOD 2 distance",
+      "template": {
+        "text": "LOD2距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Log filters"
+      },
+      "source": "Log filters",
+      "template": {
+        "text": "ログフィルター"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Longer distance = sharp textures further away."
+      },
+      "source": "Longer distance = sharp textures further away.",
+      "template": {
+        "text": "距離が長い = 鮮明なテクスチャが遠くにあります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loop"
+      },
+      "source": "Loop",
+      "template": {
+        "text": "ループ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loop variable: entity_id"
+      },
+      "source": "Loop variable: entity_id",
+      "template": {
+        "text": "ループ変数:entity_id"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low"
+      },
+      "source": "Low",
+      "template": {
+        "text": "低"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max altitude (m)"
+      },
+      "source": "Max altitude (m)",
+      "template": {
+        "text": "最大高度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max bounces"
+      },
+      "source": "Max bounces",
+      "template": {
+        "text": "最大バウンス数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max instances"
+      },
+      "source": "Max instances",
+      "template": {
+        "text": "最大インスタンス数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max scale %"
+      },
+      "source": "Max scale %",
+      "template": {
+        "text": "最大スケール %"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max slope (°)"
+      },
+      "source": "Max slope (°)",
+      "template": {
+        "text": "最大傾き(°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Medium"
+      },
+      "source": "Medium",
+      "template": {
+        "text": "中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu name"
+      },
+      "source": "Menu name",
+      "template": {
+        "text": "メニュー名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merge entities"
+      },
+      "source": "Merge entities",
+      "template": {
+        "text": "エンティティの結合"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meshes with fewer than 2048 vertices do not generate LOD variants."
+      },
+      "source": "Meshes with fewer than 2048 vertices do not generate LOD variants.",
+      "template": {
+        "text": "頂点数が 2048 未満のメッシュでは LOD バリアントが生成されません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min altitude (m)"
+      },
+      "source": "Min altitude (m)",
+      "template": {
+        "text": "最小高度 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min distance (m)"
+      },
+      "source": "Min distance (m)",
+      "template": {
+        "text": "最小距離 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min scale %"
+      },
+      "source": "Min scale %",
+      "template": {
+        "text": "最小スケール %"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "モデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model and connection"
+      },
+      "source": "Model and connection",
+      "template": {
+        "text": "モデルと接続"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model LOD"
+      },
+      "source": "Model LOD",
+      "template": {
+        "text": "モデルLOD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Models"
+      },
+      "source": "Models",
+      "template": {
+        "text": "モデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "More"
+      },
+      "source": "More",
+      "template": {
+        "text": "もっと"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "More samples smooth edges at the cost of performance."
+      },
+      "source": "More samples smooth edges at the cost of performance.",
+      "template": {
+        "text": "サンプル数を増やすと、パフォーマンスが犠牲になりますが、エッジが滑らかになります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mountains"
+      },
+      "source": "Mountains",
+      "template": {
+        "text": "山"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the cursor and click in the world to place the emitter"
+      },
+      "source": "Move the cursor and click in the world to place the emitter",
+      "template": {
+        "text": "カーソルを移動してワールド内をクリックしてエミッタを配置します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the cursor over the world and click to place the entity"
+      },
+      "source": "Move the cursor over the world and click to place the entity",
+      "template": {
+        "text": "カーソルをワールド上に移動し、クリックしてエンティティを配置します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the sun gizmo in the viewport. These values tune brightness."
+      },
+      "source": "Move the sun gizmo in the viewport. These values tune brightness.",
+      "template": {
+        "text": "ビューポート内で太陽ギズモを移動します。これらの値は明るさを調整します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "MSAA tier"
+      },
+      "source": "MSAA tier",
+      "template": {
+        "text": "MSAA 層"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Muzzle socket"
+      },
+      "source": "Muzzle socket",
+      "template": {
+        "text": "マズルソケット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Name"
+      },
+      "source": "Name",
+      "template": {
+        "text": "名前"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New animation"
+      },
+      "source": "New animation",
+      "template": {
+        "text": "新しいアニメーション"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New HUD"
+      },
+      "source": "New HUD",
+      "template": {
+        "text": "新しい HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New HUD text created with this font uses it as the primary font."
+      },
+      "source": "New HUD text created with this font uses it as the primary font.",
+      "template": {
+        "text": "このフォントを使用して作成された新しい HUD テキストは、それをプライマリ フォントとして使用します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New model"
+      },
+      "source": "New model",
+      "template": {
+        "text": "新型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New name"
+      },
+      "source": "New name",
+      "template": {
+        "text": "新しい名前"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New random seed"
+      },
+      "source": "New random seed",
+      "template": {
+        "text": "新しいランダムシード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script (Rhai)"
+      },
+      "source": "New script (Rhai)",
+      "template": {
+        "text": "新規スクリプト (Rhai)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New UI"
+      },
+      "source": "New UI",
+      "template": {
+        "text": "新しいUI"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New UI screen"
+      },
+      "source": "New UI screen",
+      "template": {
+        "text": "新しいUI画面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No animations for this entity"
+      },
+      "source": "No animations for this entity",
+      "template": {
+        "text": "このエンティティにはアニメーションがありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No animations. Add a new one to start."
+      },
+      "source": "No animations. Add a new one to start.",
+      "template": {
+        "text": "アニメーションはありません。新しいものを追加して開始します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No assets available."
+      },
+      "source": "No assets available.",
+      "template": {
+        "text": "利用可能な資産がありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No assets loaded"
+      },
+      "source": "No assets loaded",
+      "template": {
+        "text": "アセットがロードされていません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No bindings"
+      },
+      "source": "No bindings",
+      "template": {
+        "text": "バインディングなし"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No blueprints in this category"
+      },
+      "source": "No blueprints in this category",
+      "template": {
+        "text": "このカテゴリにはブループリントがありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No bone selected"
+      },
+      "source": "No bone selected",
+      "template": {
+        "text": "ボーンが選択されていません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No engine scenes yet."
+      },
+      "source": "No engine scenes yet.",
+      "template": {
+        "text": "エンジンシーンはまだありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No events yet…"
+      },
+      "source": "No events yet…",
+      "template": {
+        "text": "まだイベントはありません…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No free models available. Connect your OpenCode account."
+      },
+      "source": "No free models available. Connect your OpenCode account.",
+      "template": {
+        "text": "無料モデルはありません。 OpenCode アカウントを接続します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No image elements on this screen."
+      },
+      "source": "No image elements on this screen.",
+      "template": {
+        "text": "この画面には画像要素はありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No images available."
+      },
+      "source": "No images available.",
+      "template": {
+        "text": "利用できる画像はありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No linked objects"
+      },
+      "source": "No linked objects",
+      "template": {
+        "text": "リンクされたオブジェクトはありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in the project yet"
+      },
+      "source": "No models in the project yet",
+      "template": {
+        "text": "プロジェクトにはまだモデルがありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No MSAA (1×)"
+      },
+      "source": "No MSAA (1×)",
+      "template": {
+        "text": "MSAAなし (1×)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No objects on this screen."
+      },
+      "source": "No objects on this screen.",
+      "template": {
+        "text": "この画面にはオブジェクトがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No per-scene resources found yet. Save the project to write scene resources into the .save."
+      },
+      "source": "No per-scene resources found yet. Save the project to write scene resources into the .save.",
+      "template": {
+        "text": "シーンごとのリソースがまだ見つかりません。プロジェクトを保存して、シーン リソースを .save に書き込みます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No player in the scene yet."
+      },
+      "source": "No player in the scene yet.",
+      "template": {
+        "text": "シーンにはまだプレーヤーがいません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scene emitters."
+      },
+      "source": "No scene emitters.",
+      "template": {
+        "text": "シーン エミッタはありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scripts attached."
+      },
+      "source": "No scripts attached.",
+      "template": {
+        "text": "スクリプトは添付されていません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No sockets on this entity. Use Create Sockets first."
+      },
+      "source": "No sockets on this entity. Use Create Sockets first.",
+      "template": {
+        "text": "このエンティティにはソケットがありません。最初に「ソケットの作成」を使用します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No SSAA (1×)"
+      },
+      "source": "No SSAA (1×)",
+      "template": {
+        "text": "SSAAなし (1×)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No text elements on this screen."
+      },
+      "source": "No text elements on this screen.",
+      "template": {
+        "text": "この画面にはテキスト要素はありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No tooltips yet"
+      },
+      "source": "No tooltips yet",
+      "template": {
+        "text": "ツールチップはまだありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No variables available"
+      },
+      "source": "No variables available",
+      "template": {
+        "text": "使用可能な変数はありません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node"
+      },
+      "source": "Node",
+      "template": {
+        "text": "ノード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Nodes"
+      },
+      "source": "Nodes",
+      "template": {
+        "text": "ノード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "None"
+      },
+      "source": "None",
+      "template": {
+        "text": "なし"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "North"
+      },
+      "source": "North",
+      "template": {
+        "text": "北"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Object"
+      },
+      "source": "Object",
+      "template": {
+        "text": "物体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Objects"
+      },
+      "source": "Objects",
+      "template": {
+        "text": "オブジェクト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Off"
+      },
+      "source": "Off",
+      "template": {
+        "text": "オフ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "On"
+      },
+      "source": "On",
+      "template": {
+        "text": "オン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only once"
+      },
+      "source": "Only once",
+      "template": {
+        "text": "一度だけ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only the current scene has per-scene models."
+      },
+      "source": "Only the current scene has per-scene models.",
+      "template": {
+        "text": "現在のシーンのみにシーンごとのモデルがあります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OPEN"
+      },
+      "source": "OPEN",
+      "template": {
+        "text": "開ける"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open project"
+      },
+      "source": "Open project",
+      "template": {
+        "text": "プロジェクトを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open socket configuration"
+      },
+      "source": "Open socket configuration",
+      "template": {
+        "text": "オープンソケット構成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the emitter editor"
+      },
+      "source": "Open the emitter editor",
+      "template": {
+        "text": "エミッタエディタを開きます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the plugins catalog"
+      },
+      "source": "Open the plugins catalog",
+      "template": {
+        "text": "プラグインカタログを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the scene script editor"
+      },
+      "source": "Open the scene script editor",
+      "template": {
+        "text": "シーンスクリプトエディタを開きます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the tooltip form"
+      },
+      "source": "Open the tooltip form",
+      "template": {
+        "text": "ツールチップフォームを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the user guide"
+      },
+      "source": "Open the user guide",
+      "template": {
+        "text": "ユーザーガイドを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the visual logic editor"
+      },
+      "source": "Open the visual logic editor",
+      "template": {
+        "text": "ビジュアルロジックエディターを開く"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode Go models"
+      },
+      "source": "OpenCode Go models",
+      "template": {
+        "text": "OpenCode Go モデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode Go token"
+      },
+      "source": "OpenCode Go token",
+      "template": {
+        "text": "OpenCode Go トークン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Particle emitter editor"
+      },
+      "source": "Particle emitter editor",
+      "template": {
+        "text": "パーティクル エミッタ エディタ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Particles"
+      },
+      "source": "Particles",
+      "template": {
+        "text": "パーティクル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste your OpenCode Go API key"
+      },
+      "source": "Paste your OpenCode Go API key",
+      "template": {
+        "text": "OpenCode Go API キーを貼り付けます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Path:"
+      },
+      "source": "Path:",
+      "template": {
+        "text": "パス："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Physics"
+      },
+      "source": "Physics",
+      "template": {
+        "text": "物理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pick a model from another scene: it becomes global and usable in every scene."
+      },
+      "source": "Pick a model from another scene: it becomes global and usable in every scene.",
+      "template": {
+        "text": "別のシーンからモデルを選択します。モデルはグローバルになり、あらゆるシーンで使用できるようになります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pick from Animations panel or select here"
+      },
+      "source": "Pick from Animations panel or select here",
+      "template": {
+        "text": "アニメーションパネルから選択するか、ここから選択してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Place a probe at the viewport center"
+      },
+      "source": "Place a probe at the viewport center",
+      "template": {
+        "text": "ビューポートの中心にプローブを配置します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Place in world"
+      },
+      "source": "Place in world",
+      "template": {
+        "text": "世界の場所"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plains"
+      },
+      "source": "Plains",
+      "template": {
+        "text": "平原"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play game"
+      },
+      "source": "Play game",
+      "template": {
+        "text": "ゲームを開始"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play keys"
+      },
+      "source": "Play keys",
+      "template": {
+        "text": "キーを再生する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Player controls"
+      },
+      "source": "Player controls",
+      "template": {
+        "text": "プレーヤーのコントロール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Player UI"
+      },
+      "source": "Player UI",
+      "template": {
+        "text": "プレーヤーの UI"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plugins"
+      },
+      "source": "Plugins",
+      "template": {
+        "text": "プラグイン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Position"
+      },
+      "source": "Position",
+      "template": {
+        "text": "位置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing assistant workspace…"
+      },
+      "source": "Preparing assistant workspace…",
+      "template": {
+        "text": "アシスタント ワークスペースを準備しています…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing download…"
+      },
+      "source": "Preparing download…",
+      "template": {
+        "text": "ダウンロードを準備しています…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Press"
+      },
+      "source": "Press",
+      "template": {
+        "text": "押す"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Primary font preview"
+      },
+      "source": "Primary font preview",
+      "template": {
+        "text": "プライマリフォントのプレビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Primary HUD font"
+      },
+      "source": "Primary HUD font",
+      "template": {
+        "text": "プライマリ HUD フォント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Program entity"
+      },
+      "source": "Program entity",
+      "template": {
+        "text": "プログラム主体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Programming"
+      },
+      "source": "Programming",
+      "template": {
+        "text": "プログラミング"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project and scene loading progress"
+      },
+      "source": "Project and scene loading progress",
+      "template": {
+        "text": "プロジェクトとシーンの読み込みの進行状況"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project camera mode (read-only)"
+      },
+      "source": "Project camera mode (read-only)",
+      "template": {
+        "text": "プロジェクトカメラモード (読み取り専用)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projectile"
+      },
+      "source": "Projectile",
+      "template": {
+        "text": "発射物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projectiles"
+      },
+      "source": "Projectiles",
+      "template": {
+        "text": "発射物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Publication pending"
+      },
+      "source": "Publication pending",
+      "template": {
+        "text": "出版保留中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick"
+      },
+      "source": "Quick",
+      "template": {
+        "text": "素早い"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick build"
+      },
+      "source": "Quick build",
+      "template": {
+        "text": "クイックビルド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick build from blueprint"
+      },
+      "source": "Quick build from blueprint",
+      "template": {
+        "text": "ブループリントからのクイックビルド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rain"
+      },
+      "source": "Rain",
+      "template": {
+        "text": "雨"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Random rotation"
+      },
+      "source": "Random rotation",
+      "template": {
+        "text": "ランダムな回転"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection debug view"
+      },
+      "source": "Reflection debug view",
+      "template": {
+        "text": "リフレクションデバッグビュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection probes in the render"
+      },
+      "source": "Reflection probes in the render",
+      "template": {
+        "text": "レンダリング内のリフレクションプローブ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection tier"
+      },
+      "source": "Reflection tier",
+      "template": {
+        "text": "リフレクション層"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflections"
+      },
+      "source": "Reflections",
+      "template": {
+        "text": "反射"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove asset"
+      },
+      "source": "Remove asset",
+      "template": {
+        "text": "アセットの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove model"
+      },
+      "source": "Remove model",
+      "template": {
+        "text": "モデルの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove node"
+      },
+      "source": "Remove node",
+      "template": {
+        "text": "ノードの削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove script"
+      },
+      "source": "Remove script",
+      "template": {
+        "text": "スクリプトを削除する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras"
+      },
+      "source": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
+      "template": {
+        "text": "DEMO 要素 (パーティクルとインタラクションの行とそのツールチップ) を削除します。地面、プレーヤー、カメラを維持する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename"
+      },
+      "source": "Rename",
+      "template": {
+        "text": "名前の変更"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename UI"
+      },
+      "source": "Rename UI",
+      "template": {
+        "text": "UIの名前を変更する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename UI menu"
+      },
+      "source": "Rename UI menu",
+      "template": {
+        "text": "UIメニューの名前を変更"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace current world"
+      },
+      "source": "Replace current world",
+      "template": {
+        "text": "現在の世界を置き換える"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace model"
+      },
+      "source": "Replace model",
+      "template": {
+        "text": "モデルを置き換える"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace with this model"
+      },
+      "source": "Replace with this model",
+      "template": {
+        "text": "このモデルに置き換えます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "requested"
+      },
+      "source": "requested",
+      "template": {
+        "text": "要求された"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RER-AI local assistant"
+      },
+      "source": "RER-AI local assistant",
+      "template": {
+        "text": "RER-AI ローカル アシスタント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RER-ENGINE — Editor (egui)"
+      },
+      "source": "RER-ENGINE — Editor (egui)",
+      "template": {
+        "text": "RER-ENGINE — Editor (egui)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Resources"
+      },
+      "source": "Resources",
+      "template": {
+        "text": "リソース"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restart to update to"
+      },
+      "source": "Restart to update to",
+      "template": {
+        "text": "更新するには再起動してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rhai script"
+      },
+      "source": "Rhai script",
+      "template": {
+        "text": "Rhai スクリプト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Right"
+      },
+      "source": "Right",
+      "template": {
+        "text": "右"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Right click to drag · Mouse wheel Zoom"
+      },
+      "source": "Right click to drag · Mouse wheel Zoom",
+      "template": {
+        "text": "右クリックしてドラッグ・マウスホイール ズーム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the East"
+      },
+      "source": "Rises in the East",
+      "template": {
+        "text": "東から昇る"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the North"
+      },
+      "source": "Rises in the North",
+      "template": {
+        "text": "北から昇る"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the South"
+      },
+      "source": "Rises in the South",
+      "template": {
+        "text": "南から昇る"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the West"
+      },
+      "source": "Rises in the West",
+      "template": {
+        "text": "西から昇る"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rivers"
+      },
+      "source": "Rivers",
+      "template": {
+        "text": "河川"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rotation (degrees)"
+      },
+      "source": "Rotation (degrees)",
+      "template": {
+        "text": "回転 (度)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rotation (quaternion)"
+      },
+      "source": "Rotation (quaternion)",
+      "template": {
+        "text": "回転（クォータニオン）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rows"
+      },
+      "source": "Rows",
+      "template": {
+        "text": "行"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RTX"
+      },
+      "source": "RTX",
+      "template": {
+        "text": "RTX"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RTX reflection tier (resolution, rays, bounces, denoise)"
+      },
+      "source": "RTX reflection tier (resolution, rays, bounces, denoise)",
+      "template": {
+        "text": "RTX 反射層 (解像度、レイ、バウンス、ノイズ除去)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run plugin"
+      },
+      "source": "Run plugin",
+      "template": {
+        "text": "プラグインの実行"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "samples"
+      },
+      "source": "samples",
+      "template": {
+        "text": "サンプル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save"
+      },
+      "source": "Save",
+      "template": {
+        "text": "保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and apply"
+      },
+      "source": "Save and apply",
+      "template": {
+        "text": "保存して適用する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and exit"
+      },
+      "source": "Save and exit",
+      "template": {
+        "text": "保存して終了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save cancelled: the engine did not deliver the snapshot"
+      },
+      "source": "Save cancelled: the engine did not deliver the snapshot",
+      "template": {
+        "text": "保存がキャンセルされました: エンジンはスナップショットを配信しませんでした"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save changes"
+      },
+      "source": "Save changes",
+      "template": {
+        "text": "変更を保存する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save first to enable autosave"
+      },
+      "source": "Save first to enable autosave",
+      "template": {
+        "text": "自動保存を有効にするには、最初に保存してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save project"
+      },
+      "source": "Save project",
+      "template": {
+        "text": "プロジェクトの保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save script"
+      },
+      "source": "Save script",
+      "template": {
+        "text": "スクリプトの保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Saving project…"
+      },
+      "source": "Saving project…",
+      "template": {
+        "text": "プロジェクトを保存中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scale"
+      },
+      "source": "Scale",
+      "template": {
+        "text": "スケール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns…"
+      },
+      "source": "Scanning columns…",
+      "template": {
+        "text": "列をスキャン中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene emitters"
+      },
+      "source": "Scene emitters",
+      "template": {
+        "text": "シーンエミッタ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene logic"
+      },
+      "source": "Scene logic",
+      "template": {
+        "text": "シーンロジック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene logic (nodes)"
+      },
+      "source": "Scene logic (nodes)",
+      "template": {
+        "text": "シーンロジック(ノード)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene name"
+      },
+      "source": "Scene name",
+      "template": {
+        "text": "シーン名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene references"
+      },
+      "source": "Scene references",
+      "template": {
+        "text": "シーン参照"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene script"
+      },
+      "source": "Scene script",
+      "template": {
+        "text": "シーンスクリプト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scenes"
+      },
+      "source": "Scenes",
+      "template": {
+        "text": "シーン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Screen name"
+      },
+      "source": "Screen name",
+      "template": {
+        "text": "ハンドルネーム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script"
+      },
+      "source": "Script",
+      "template": {
+        "text": "スクリプト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script name"
+      },
+      "source": "Script name",
+      "template": {
+        "text": "スクリプト名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Seed"
+      },
+      "source": "Seed",
+      "template": {
+        "text": "シード"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select a blueprint to activate quick build mode."
+      },
+      "source": "Select a blueprint to activate quick build mode.",
+      "template": {
+        "text": "ブループリントを選択してクイック ビルド モードをアクティブにします。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select bone"
+      },
+      "source": "Select bone",
+      "template": {
+        "text": "ボーンを選択してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model…"
+      },
+      "source": "Select model…",
+      "template": {
+        "text": "モデルを選択してください…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SELECT PROJECT TYPE"
+      },
+      "source": "SELECT PROJECT TYPE",
+      "template": {
+        "text": "プロジェクトの種類を選択してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select the world background image"
+      },
+      "source": "Select the world background image",
+      "template": {
+        "text": "ワールドの背景画像を選択してください"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected character"
+      },
+      "source": "Selected character",
+      "template": {
+        "text": "選択したキャラクター"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow darkness"
+      },
+      "source": "Shadow darkness",
+      "template": {
+        "text": "影の闇"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow tier"
+      },
+      "source": "Shadow tier",
+      "template": {
+        "text": "シャドウ層"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow tier sets resolution and softness."
+      },
+      "source": "Shadow tier sets resolution and softness.",
+      "template": {
+        "text": "シャドウ層は解像度と柔らかさを設定します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadows"
+      },
+      "source": "Shadows",
+      "template": {
+        "text": "影"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sharp"
+      },
+      "source": "Sharp",
+      "template": {
+        "text": "シャープ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show colliders and editor helpers, also during play"
+      },
+      "source": "Show colliders and editor helpers, also during play",
+      "template": {
+        "text": "プレイ中にもコライダーとエディターヘルパーを表示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show/hide grid"
+      },
+      "source": "Show/hide grid",
+      "template": {
+        "text": "グリッドの表示/非表示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size settings"
+      },
+      "source": "Size settings",
+      "template": {
+        "text": "サイズ設定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Smoke"
+      },
+      "source": "Smoke",
+      "template": {
+        "text": "煙"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Smooth"
+      },
+      "source": "Smooth",
+      "template": {
+        "text": "スムーズ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow"
+      },
+      "source": "Snow",
+      "template": {
+        "text": "雪"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket configuration"
+      },
+      "source": "Socket configuration",
+      "template": {
+        "text": "ソケットの構成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket name"
+      },
+      "source": "Socket name",
+      "template": {
+        "text": "ソケット名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket workflow"
+      },
+      "source": "Socket workflow",
+      "template": {
+        "text": "ソケットのワークフロー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sockets"
+      },
+      "source": "Sockets",
+      "template": {
+        "text": "ソケット"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sounds"
+      },
+      "source": "Sounds",
+      "template": {
+        "text": "音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "South"
+      },
+      "source": "South",
+      "template": {
+        "text": "南"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn distance max"
+      },
+      "source": "Spawn distance max",
+      "template": {
+        "text": "最大スポーン距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn distance min"
+      },
+      "source": "Spawn distance min",
+      "template": {
+        "text": "最小スポーン距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn the entity in the scene using the selected model"
+      },
+      "source": "Spawn the entity in the scene using the selected model",
+      "template": {
+        "text": "選択したモデルを使用してシーン内にエンティティを生成します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed (m/s)"
+      },
+      "source": "Speed (m/s)",
+      "template": {
+        "text": "速度(m/s)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sprites"
+      },
+      "source": "Sprites",
+      "template": {
+        "text": "スプライト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSAA tier"
+      },
+      "source": "SSAA tier",
+      "template": {
+        "text": "SSAA 層"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSR"
+      },
+      "source": "SSR",
+      "template": {
+        "text": "SSR"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSR reflection tier (Off disables SSR and composite)"
+      },
+      "source": "SSR reflection tier (Off disables SSR and composite)",
+      "template": {
+        "text": "SSR 反射層 (オフでは SSR と複合が無効になります)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Static (does not move)"
+      },
+      "source": "Static (does not move)",
+      "template": {
+        "text": "静的（動かない）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop"
+      },
+      "source": "Stop",
+      "template": {
+        "text": "停止"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Straight"
+      },
+      "source": "Straight",
+      "template": {
+        "text": "真っ直ぐ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun and lighting"
+      },
+      "source": "Sun and lighting",
+      "template": {
+        "text": "太陽と照明"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun orientation"
+      },
+      "source": "Sun orientation",
+      "template": {
+        "text": "太陽の向き"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun position"
+      },
+      "source": "Sun position",
+      "template": {
+        "text": "太陽の位置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance."
+      },
+      "source": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance.",
+      "template": {
+        "text": "シーンをスーパーサンプリングし、プレゼンテーション時にダウンサンプリングします。パフォーマンスは犠牲になりますが、エッジはより滑らかになります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Swaps GLB meshes for simplified versions as they get far from the camera."
+      },
+      "source": "Swaps GLB meshes for simplified versions as they get far from the camera.",
+      "template": {
+        "text": "カメラから遠ざかるにつれて、GLB メッシュを簡略化されたバージョンに交換します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Switch"
+      },
+      "source": "Switch",
+      "template": {
+        "text": "スイッチ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Switch scene"
+      },
+      "source": "Switch scene",
+      "template": {
+        "text": "シーンを切り替える"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "TAA"
+      },
+      "source": "TAA",
+      "template": {
+        "text": "TAA"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Temporal antialiasing smooths edges and stabilizes shadows across frames."
+      },
+      "source": "Temporal antialiasing smooths edges and stabilizes shadows across frames.",
+      "template": {
+        "text": "時間的アンチエイリアシングによりエッジが滑らかになり、フレーム全体のシャドウが安定します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain configuration"
+      },
+      "source": "Terrain configuration",
+      "template": {
+        "text": "地形構成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain elements"
+      },
+      "source": "Terrain elements",
+      "template": {
+        "text": "地形要素"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Test fire (forward -Z)"
+      },
+      "source": "Test fire (forward -Z)",
+      "template": {
+        "text": "テスト射撃（前方-Z）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Test fire (forward +X)"
+      },
+      "source": "Test fire (forward +X)",
+      "template": {
+        "text": "テスト射撃（前方+X）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text"
+      },
+      "source": "Text",
+      "template": {
+        "text": "文章"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture detail distance"
+      },
+      "source": "Texture detail distance",
+      "template": {
+        "text": "テクスチャディテール距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The current scene state is kept and the target scene is loaded."
+      },
+      "source": "The current scene state is kept and the target scene is loaded.",
+      "template": {
+        "text": "現在のシーンの状態が保持され、ターゲットのシーンがロードされます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine could not start"
+      },
+      "source": "The engine could not start",
+      "template": {
+        "text": "エンジンが始動できなかった"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready yet"
+      },
+      "source": "The engine is not ready yet",
+      "template": {
+        "text": "エンジンはまだ準備ができていません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The GPU does not support the requested tier; the engine uses a lower one."
+      },
+      "source": "The GPU does not support the requested tier; the engine uses a lower one.",
+      "template": {
+        "text": "GPU は要求された層をサポートしていません。エンジンは低いものを使用しています。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The launcher will retry automatically in a few minutes."
+      },
+      "source": "The launcher will retry automatically in a few minutes.",
+      "template": {
+        "text": "ランチャーは数分後に自動的に再試行します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The Linux artifact is not published yet."
+      },
+      "source": "The Linux artifact is not published yet.",
+      "template": {
+        "text": "Linux アーティファクトはまだ公開されていません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene."
+      },
+      "source": "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene.",
+      "template": {
+        "text": "モデルはグローバル ライブラリに移動します。モデルはこのシーンには属さず、すべてのシーンの一致するカテゴリに表示されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE."
+      },
+      "source": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE.",
+      "template": {
+        "text": "トークンは、RER-ENGINE ではなく、分離された OpenCode プロファイルに保存されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There are"
+      },
+      "source": "There are",
+      "template": {
+        "text": "がある"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There must be at least one scene to keep the editor in a valid state."
+      },
+      "source": "There must be at least one scene to keep the editor in a valid state.",
+      "template": {
+        "text": "エディタを有効な状態に保つには、少なくとも 1 つのシーンが必要です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action cannot be undone."
+      },
+      "source": "This action cannot be undone.",
+      "template": {
+        "text": "この操作は元に戻すことができません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action will delete the blueprint"
+      },
+      "source": "This action will delete the blueprint",
+      "template": {
+        "text": "このアクションによりブループリントが削除されます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action will delete the selected scene."
+      },
+      "source": "This action will delete the selected scene.",
+      "template": {
+        "text": "この操作により、選択したシーンが削除されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This animation controls movement"
+      },
+      "source": "This animation controls movement",
+      "template": {
+        "text": "このアニメーションは動きを制御します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing."
+      },
+      "source": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing.",
+      "template": {
+        "text": "このプレビューでは、選択したフォントがプライマリ フォントとして使用されます。 HUD では、グリフが欠落している場合、組み込みのフォールバックが自動的に適用されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This size fits up to {n} biomes"
+      },
+      "source": "This size fits up to {n} biomes",
+      "template": {
+        "text": "このサイズは最大 {n} 個のバイオームに適合します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tools"
+      },
+      "source": "Tools",
+      "template": {
+        "text": "ツール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tooltip"
+      },
+      "source": "Tooltip",
+      "template": {
+        "text": "ツールチップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transformations"
+      },
+      "source": "Transformations",
+      "template": {
+        "text": "変換"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "UI Menu"
+      },
+      "source": "UI Menu",
+      "template": {
+        "text": "UIメニュー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Undo with Ctrl+Z restores the entities one by one."
+      },
+      "source": "Undo with Ctrl+Z restores the entities one by one.",
+      "template": {
+        "text": "Ctrl+Z で元に戻すと、エンティティが 1 つずつ復元されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Uninstall"
+      },
+      "source": "Uninstall",
+      "template": {
+        "text": "アンインストール"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlimited"
+      },
+      "source": "Unlimited",
+      "template": {
+        "text": "無制限"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlink"
+      },
+      "source": "Unlink",
+      "template": {
+        "text": "リンクを解除する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlock element"
+      },
+      "source": "Unlock element",
+      "template": {
+        "text": "要素のロックを解除する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unsaved changes will be lost."
+      },
+      "source": "Unsaved changes will be lost.",
+      "template": {
+        "text": "保存されていない変更は失われます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Update tooltip"
+      },
+      "source": "Update tooltip",
+      "template": {
+        "text": "ツールチップを更新する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Usage metrics"
+      },
+      "source": "Usage metrics",
+      "template": {
+        "text": "使用状況メトリクス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Usage metrics over the engine viewport"
+      },
+      "source": "Usage metrics over the engine viewport",
+      "template": {
+        "text": "エンジン ビューポート上の使用状況メトリクス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use in HUD"
+      },
+      "source": "Use in HUD",
+      "template": {
+        "text": "HUD で使用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "User guide"
+      },
+      "source": "User guide",
+      "template": {
+        "text": "ユーザーガイド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "User interface"
+      },
+      "source": "User interface",
+      "template": {
+        "text": "ユーザーインターフェース"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Valleys"
+      },
+      "source": "Valleys",
+      "template": {
+        "text": "谷"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "View font details"
+      },
+      "source": "View font details",
+      "template": {
+        "text": "フォントの詳細を表示する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Volcanic"
+      },
+      "source": "Volcanic",
+      "template": {
+        "text": "火山性"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Voxel size (m)"
+      },
+      "source": "Voxel size (m)",
+      "template": {
+        "text": "ボクセルサイズ (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan"
+      },
+      "source": "Vulkan",
+      "template": {
+        "text": "Vulkan"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan: validation, device, pipelines and allocations (noisy)"
+      },
+      "source": "Vulkan: validation, device, pipelines and allocations (noisy)",
+      "template": {
+        "text": "Vulkan: 検証、デバイス、パイプライン、割り当て (ノイズが多い)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wait until the model finishes loading"
+      },
+      "source": "Wait until the model finishes loading",
+      "template": {
+        "text": "モデルの読み込みが完了するまで待ちます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wall"
+      },
+      "source": "Wall",
+      "template": {
+        "text": "壁"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water"
+      },
+      "source": "Water",
+      "template": {
+        "text": "水"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waterfalls"
+      },
+      "source": "Waterfalls",
+      "template": {
+        "text": "滝"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapons"
+      },
+      "source": "Weapons",
+      "template": {
+        "text": "武器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weather"
+      },
+      "source": "Weather",
+      "template": {
+        "text": "天気"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "West"
+      },
+      "source": "West",
+      "template": {
+        "text": "西"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (u)"
+      },
+      "source": "Width (u)",
+      "template": {
+        "text": "幅 (u)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "With collision"
+      },
+      "source": "With collision",
+      "template": {
+        "text": "衝突あり"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "With only one biome enabled the share is fixed"
+      },
+      "source": "With only one biome enabled the share is fixed",
+      "template": {
+        "text": "有効なバイオームが 1 つだけの場合、共有は固定されます"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Workspace"
+      },
+      "source": "Workspace",
+      "template": {
+        "text": "ワークスペース"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World background"
+      },
+      "source": "World background",
+      "template": {
+        "text": "世界の背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World bounds (m)"
+      },
+      "source": "World bounds (m)",
+      "template": {
+        "text": "世界の境界 (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World cleared"
+      },
+      "source": "World cleared",
+      "template": {
+        "text": "ワールドクリア"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World generation and worldgen plugin"
+      },
+      "source": "World generation and worldgen plugin",
+      "template": {
+        "text": "World 生成と worldgen プラグイン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World generation failed"
+      },
+      "source": "World generation failed",
+      "template": {
+        "text": "ワールド生成に失敗しました"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World Generator"
+      },
+      "source": "World Generator",
+      "template": {
+        "text": "ワールドジェネレーター"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World ready"
+      },
+      "source": "World ready",
+      "template": {
+        "text": "ワールドレディ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "WORLD SETTINGS"
+      },
+      "source": "WORLD SETTINGS",
+      "template": {
+        "text": "世界設定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World size (m)"
+      },
+      "source": "World size (m)",
+      "template": {
+        "text": "世界サイズ(m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen"
+      },
+      "source": "Worldgen",
+      "template": {
+        "text": "ワールドジェン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yaw (°)"
+      },
+      "source": "Yaw (°)",
+      "template": {
+        "text": "ヨー (°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes,"
+      },
+      "source": "Yes,",
+      "template": {
+        "text": "はい、"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, delete"
+      },
+      "source": "Yes, delete",
+      "template": {
+        "text": "はい、削除します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, Delete"
+      },
+      "source": "Yes, Delete",
+      "template": {
+        "text": "はい、削除します"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You cannot delete this scene because it is the only one in the project."
+      },
+      "source": "You cannot delete this scene because it is the only one in the project.",
+      "template": {
+        "text": "このシーンはプロジェクト内で唯一のシーンであるため、削除できません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Zoom"
+      },
+      "source": "Zoom",
+      "template": {
+        "text": "ズーム"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment",
+        "context": "world"
+      },
+      "source": "Environment",
+      "template": {
+        "text": "環境"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove",
+        "context": "emitter"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Off",
+        "context": "taa"
+      },
+      "source": "Off",
+      "template": {
+        "text": "オフ"
+      }
+    }
+  ]
+}

@@ -178,7 +178,6 @@ fn control_summary(player: &Value) -> Option<ControlSummary> {
 fn placement_hint_text(locale: crate::editor::cli::Locale) -> &'static str {
     crate::editor::i18n::tr(
         locale,
-        "Mueve el cursor sobre el mundo y haz click para colocar la entidad",
         "Move the cursor over the world and click to place the entity",
     )
 }
@@ -219,18 +218,13 @@ impl EditorApp {
                 };
                 self.project_state.i18n.default_language = language.clone();
 
-                // El editor solo tiene textos ES/EN. Un idioma de catálogo como
-                // árabe o chino se conserva en el proyecto sin falsear la UI.
-                let editor_locale = match language.language() {
-                    "es" => Some(crate::editor::cli::Locale::Es),
-                    "en" => Some(crate::editor::cli::Locale::En),
-                    _ => None,
-                };
-                if let Some(editor_locale) = editor_locale
+                // Solo se cambia la interfaz cuando existe un catálogo de UI para
+                // ese idioma; el resto se conserva en el proyecto sin falsear la UI.
+                if let Some(editor_locale) = crate::editor::cli::Locale::from_locale_id(&language)
                     && editor_locale != self.cli.locale
                 {
                     self.cli.locale = editor_locale;
-                    editor_locale.save();
+                    crate::editor::cli::save_locale(editor_locale);
                 }
             }
             "stopped" => {
@@ -644,7 +638,7 @@ mod tests {
             "epoch": 1,
         }));
         assert_eq!(app.project_state.i18n.default_language.to_string(), "es-MX");
-        assert_eq!(app.cli.locale, crate::editor::cli::Locale::Es);
+        assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("es"));
 
         app.handle_engine_event(&json!({
             "event": "locale_changed",
@@ -653,7 +647,7 @@ mod tests {
             "epoch": 2,
         }));
         assert_eq!(app.project_state.i18n.default_language.to_string(), "ar");
-        assert_eq!(app.cli.locale, crate::editor::cli::Locale::Es);
+        assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("es"));
 
         app.handle_engine_event(&json!({
             "event": "locale_changed",
@@ -662,7 +656,7 @@ mod tests {
             "epoch": 3,
         }));
         assert_eq!(app.project_state.i18n.default_language.to_string(), "en-US");
-        assert_eq!(app.cli.locale, crate::editor::cli::Locale::En);
+        assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("en"));
     }
 
     #[test]

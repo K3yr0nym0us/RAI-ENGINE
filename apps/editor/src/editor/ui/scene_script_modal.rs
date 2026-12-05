@@ -61,8 +61,8 @@ pub(crate) fn rhai_syntax() -> Syntax {
 
 /// Script inicial con comentarios y callbacks, espejo de `getDefaultSceneScript`.
 fn default_script(locale: Locale) -> &'static str {
-    match locale {
-        Locale::Es => {
+    match locale.as_str() {
+        "es" => {
             "// Script Rhai de escena (Level Blueprint)\n\
 // Callbacks disponibles:\n\
 //   on_scene_start()  → al iniciar play en esta escena\n\
@@ -78,7 +78,7 @@ fn on_scene_start() {\n\
 fn on_scene_tick(dt) {\n\
 }\n"
         }
-        Locale::En => {
+        _ => {
             "// Scene Rhai script (Level Blueprint)\n\
 // Available callbacks:\n\
 //   on_scene_start()  → when play starts in this scene\n\
@@ -165,7 +165,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             if widgets::modal_button(
                 ui,
                 icons::FLOPPY_DISK,
-                tr(locale, "Guardar script", "Save script"),
+                tr(locale, "Save script"),
                 widgets::ModalButtonStyle::Primary,
                 120.0,
                 true,

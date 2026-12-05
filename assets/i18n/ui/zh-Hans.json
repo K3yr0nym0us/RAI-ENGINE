@@ -1,0 +1,6039 @@
+{
+  "locale": "zh-Hans",
+  "namespace": "ui",
+  "entries": [
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "[ESC] to exit play mode"
+      },
+      "source": "[ESC] to exit play mode",
+      "template": {
+        "text": "[ESC] 退出播放模式"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "0 = projectiles ignore this entity"
+      },
+      "source": "0 = projectiles ignore this entity",
+      "template": {
+        "text": "0 = 射弹忽略该实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "1. Select an entity in the viewport (this window stays on top)."
+      },
+      "source": "1. Select an entity in the viewport (this window stays on top).",
+      "template": {
+        "text": "1. 在视口中选择一个实体（此窗口位于顶部）。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2. Add a socket, set its name and pick the bone in the viewport."
+      },
+      "source": "2. Add a socket, set its name and pick the bone in the viewport.",
+      "template": {
+        "text": "2. 添加一个套接字，设置其名称并在视口中选取骨骼。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "24h cycle in milliseconds (day)"
+      },
+      "source": "24h cycle in milliseconds (day)",
+      "template": {
+        "text": "24 小时周期，以毫秒为单位（天）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "24h cycle in milliseconds (night)"
+      },
+      "source": "24h cycle in milliseconds (night)",
+      "template": {
+        "text": "24 小时周期（以毫秒为单位）（夜间）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D frame generation AI"
+      },
+      "source": "2D frame generation AI",
+      "template": {
+        "text": "2D 帧生成 AI"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D Project"
+      },
+      "source": "2D Project",
+      "template": {
+        "text": "二维项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene"
+      },
+      "source": "2D scene",
+      "template": {
+        "text": "2D场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene management is not available yet."
+      },
+      "source": "2D scene management is not available yet.",
+      "template": {
+        "text": "2D 场景管理尚不可用。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene: sprites, backgrounds, camera and drawing"
+      },
+      "source": "2D scene: sprites, backgrounds, camera and drawing",
+      "template": {
+        "text": "2D 场景：精灵、背景、相机和绘图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3. In Link sockets, pick a socket and click the child entity."
+      },
+      "source": "3. In Link sockets, pick a socket and click the child entity.",
+      "template": {
+        "text": "3. 在链接套接字中，选择一个套接字并单击子实体。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D Project"
+      },
+      "source": "3D Project",
+      "template": {
+        "text": "3D项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D scene"
+      },
+      "source": "3D scene",
+      "template": {
+        "text": "3D场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D scene: models, lights, shadows, reflections and render"
+      },
+      "source": "3D scene: models, lights, shadows, reflections and render",
+      "template": {
+        "text": "3D 场景：模型、灯光、阴影、反射和渲染"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Action type"
+      },
+      "source": "Action type",
+      "template": {
+        "text": "动作类型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate collider drawing tool"
+      },
+      "source": "Activate collider drawing tool",
+      "template": {
+        "text": "激活碰撞绘图工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate execution area tool"
+      },
+      "source": "Activate execution area tool",
+      "template": {
+        "text": "激活执行区工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activation mode"
+      },
+      "source": "Activation mode",
+      "template": {
+        "text": "激活方式"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active in play"
+      },
+      "source": "Active in play",
+      "template": {
+        "text": "积极参与游戏"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add"
+      },
+      "source": "Add",
+      "template": {
+        "text": "添加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a player to the scene to configure its controls."
+      },
+      "source": "Add a player to the scene to configure its controls.",
+      "template": {
+        "text": "将播放器添加到场景中以配置其控件。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add emitter"
+      },
+      "source": "Add emitter",
+      "template": {
+        "text": "添加发射器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add environment"
+      },
+      "source": "Add environment",
+      "template": {
+        "text": "添加环境"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add image"
+      },
+      "source": "Add image",
+      "template": {
+        "text": "添加图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add model"
+      },
+      "source": "Add model",
+      "template": {
+        "text": "添加型号"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add node"
+      },
+      "source": "Add node",
+      "template": {
+        "text": "添加节点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add object"
+      },
+      "source": "Add object",
+      "template": {
+        "text": "添加对象"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add projectile"
+      },
+      "source": "Add projectile",
+      "template": {
+        "text": "添加弹丸"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add Socket"
+      },
+      "source": "Add Socket",
+      "template": {
+        "text": "添加插座"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add text"
+      },
+      "source": "Add text",
+      "template": {
+        "text": "添加文字"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Affected by gravity"
+      },
+      "source": "Affected by gravity",
+      "template": {
+        "text": "受重力影响"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "After one use, the entity no longer responds in this session."
+      },
+      "source": "After one use, the entity no longer responds in this session.",
+      "template": {
+        "text": "使用一次后，该实体不再在此会话中响应。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Align to velocity"
+      },
+      "source": "Align to velocity",
+      "template": {
+        "text": "与速度对齐"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept."
+      },
+      "source": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept.",
+      "template": {
+        "text": "场景中的所有 DEMO 元素都将被删除（墙壁、立方体、物理球、探针、材料测试、带有标签的粒子行以及带有工具提示的交互行）。保留地面、太阳、玩家和摄像机。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All scene entities"
+      },
+      "source": "All scene entities",
+      "template": {
+        "text": "所有场景实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ambient light"
+      },
+      "source": "Ambient light",
+      "template": {
+        "text": "环境光"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animals"
+      },
+      "source": "Animals",
+      "template": {
+        "text": "动物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animation"
+      },
+      "source": "Animation",
+      "template": {
+        "text": "动画片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animation ID"
+      },
+      "source": "Animation ID",
+      "template": {
+        "text": "动画ID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animations"
+      },
+      "source": "Animations",
+      "template": {
+        "text": "动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Applies the downloaded update and restarts RER-ENGINE."
+      },
+      "source": "Applies the downloaded update and restarts RER-ENGINE.",
+      "template": {
+        "text": "应用已下载的更新并重启 RER-ENGINE。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Apply"
+      },
+      "source": "Apply",
+      "template": {
+        "text": "应用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Apply FPS limit"
+      },
+      "source": "Apply FPS limit",
+      "template": {
+        "text": "应用 FPS 限制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete"
+      },
+      "source": "Are you sure you want to delete",
+      "template": {
+        "text": "您确定要删除吗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the animation"
+      },
+      "source": "Are you sure you want to delete the animation",
+      "template": {
+        "text": "您确定要删除动画吗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the asset"
+      },
+      "source": "Are you sure you want to delete the asset",
+      "template": {
+        "text": "您确定要删除该资产吗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the tooltip"
+      },
+      "source": "Are you sure you want to delete the tooltip",
+      "template": {
+        "text": "您确定要删除工具提示吗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the UI screen"
+      },
+      "source": "Are you sure you want to delete the UI screen",
+      "template": {
+        "text": "您确定要删除 UI 屏幕吗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete this entity?"
+      },
+      "source": "Are you sure you want to delete this entity?",
+      "template": {
+        "text": "您确定要删除该实体吗？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to remove the script"
+      },
+      "source": "Are you sure you want to remove the script",
+      "template": {
+        "text": "您确定要删除该脚本吗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arena"
+      },
+      "source": "Arena",
+      "template": {
+        "text": "竞技场"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assets"
+      },
+      "source": "Assets",
+      "template": {
+        "text": "资产"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign"
+      },
+      "source": "Assign",
+      "template": {
+        "text": "分配"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign texture"
+      },
+      "source": "Assign texture",
+      "template": {
+        "text": "指定纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "assignments"
+      },
+      "source": "assignments",
+      "template": {
+        "text": "作业"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Auto (off)"
+      },
+      "source": "Auto (off)",
+      "template": {
+        "text": "自动（关闭）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Auto (on)"
+      },
+      "source": "Auto (on)",
+      "template": {
+        "text": "自动（开）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Automatic (first free model)"
+      },
+      "source": "Automatic (first free model)",
+      "template": {
+        "text": "自动（第一个免费型号）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Backgrounds"
+      },
+      "source": "Backgrounds",
+      "template": {
+        "text": "背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Based on blueprint"
+      },
+      "source": "Based on blueprint",
+      "template": {
+        "text": "基于蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Biome limit reached for this world size"
+      },
+      "source": "Biome limit reached for this world size",
+      "template": {
+        "text": "已达到该世界大小的生物群系极限"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Biomes"
+      },
+      "source": "Biomes",
+      "template": {
+        "text": "生物群落"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blend"
+      },
+      "source": "Blend",
+      "template": {
+        "text": "混合"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bodies, collisions and triggers"
+      },
+      "source": "Bodies, collisions and triggers",
+      "template": {
+        "text": "身体、碰撞和触发器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bone"
+      },
+      "source": "Bone",
+      "template": {
+        "text": "骨"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bones"
+      },
+      "source": "Bones",
+      "template": {
+        "text": "骨头"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Built-in automatic fallback"
+      },
+      "source": "Built-in automatic fallback",
+      "template": {
+        "text": "内置自动回退"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Button"
+      },
+      "source": "Button",
+      "template": {
+        "text": "按钮"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Buttons"
+      },
+      "source": "Buttons",
+      "template": {
+        "text": "按钮"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera"
+      },
+      "source": "Camera",
+      "template": {
+        "text": "相机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera type"
+      },
+      "source": "Camera type",
+      "template": {
+        "text": "相机类型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel"
+      },
+      "source": "Cancel",
+      "template": {
+        "text": "取消"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel drawing"
+      },
+      "source": "Cancel drawing",
+      "template": {
+        "text": "取消绘图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cannot be undone."
+      },
+      "source": "Cannot be undone.",
+      "template": {
+        "text": "无法撤消。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cannot delete"
+      },
+      "source": "Cannot delete",
+      "template": {
+        "text": "无法删除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Caves"
+      },
+      "source": "Caves",
+      "template": {
+        "text": "洞穴"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cell size"
+      },
+      "source": "Cell size",
+      "template": {
+        "text": "细胞尺寸"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+      },
+      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "template": {
+        "text": "单元格大小对齐地面检查器和对象放置捕捉 (Ctrl)。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes are saved with the project and apply in game mode."
+      },
+      "source": "Changes are saved with the project and apply in game mode.",
+      "template": {
+        "text": "更改将与项目一起保存并应用于游戏模式。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Character"
+      },
+      "source": "Character",
+      "template": {
+        "text": "特点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Characters"
+      },
+      "source": "Characters",
+      "template": {
+        "text": "角色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Checking for updates…"
+      },
+      "source": "Checking for updates…",
+      "template": {
+        "text": "正在检查更新..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear"
+      },
+      "source": "Clear",
+      "template": {
+        "text": "清除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear background"
+      },
+      "source": "Clear background",
+      "template": {
+        "text": "清晰的背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear scene"
+      },
+      "source": "Clear scene",
+      "template": {
+        "text": "清晰的场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click a bone in the viewport to assign bone physics."
+      },
+      "source": "Click a bone in the viewport to assign bone physics.",
+      "template": {
+        "text": "单击视口中的骨骼以指定骨骼物理场。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click a bone in the viewport to assign it."
+      },
+      "source": "Click a bone in the viewport to assign it.",
+      "template": {
+        "text": "单击视口中的骨骼以对其进行分配。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click on an object to view it"
+      },
+      "source": "Click on an object to view it",
+      "template": {
+        "text": "单击一个对象即可查看它"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look"
+      },
+      "source": "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look",
+      "template": {
+        "text": "单击引擎窗口·[WASD]移动·[空格]向上·[C]向下·鼠标右键查看"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the object in the viewport to link it to"
+      },
+      "source": "Click the object in the viewport to link it to",
+      "template": {
+        "text": "单击视口中的对象将其链接到"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels."
+      },
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
+      "template": {
+        "text": "点击添加积分；再次单击第一个点即可完成（分钟 3）。按住 Ctrl 可以捕捉到网格。 Esc 取消。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to copy snippet to clipboard"
+      },
+      "source": "Click to copy snippet to clipboard",
+      "template": {
+        "text": "单击将片段复制到剪贴板"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cliffs"
+      },
+      "source": "Cliffs",
+      "template": {
+        "text": "悬崖"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clip (m)"
+      },
+      "source": "Clip (m)",
+      "template": {
+        "text": "夹子（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Close"
+      },
+      "source": "Close",
+      "template": {
+        "text": "关闭"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cluster size"
+      },
+      "source": "Cluster size",
+      "template": {
+        "text": "簇大小"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clusters"
+      },
+      "source": "Clusters",
+      "template": {
+        "text": "集群"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collider"
+      },
+      "source": "Collider",
+      "template": {
+        "text": "对撞机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window."
+      },
+      "source": "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window.",
+      "template": {
+        "text": "碰撞器和触发器：激活并在视口中单击。快速构建：选择一个蓝图。套接字在此窗口中配置。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Columns"
+      },
+      "source": "Columns",
+      "template": {
+        "text": "专栏"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Coming soon"
+      },
+      "source": "Coming soon",
+      "template": {
+        "text": "即将推出"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure gamepads"
+      },
+      "source": "Configure gamepads",
+      "template": {
+        "text": "配置游戏手柄"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure keyboard + mouse"
+      },
+      "source": "Configure keyboard + mouse",
+      "template": {
+        "text": "配置键盘+鼠标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure player gamepads"
+      },
+      "source": "Configure player gamepads",
+      "template": {
+        "text": "配置玩家游戏手柄"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure player keyboard and mouse"
+      },
+      "source": "Configure player keyboard and mouse",
+      "template": {
+        "text": "配置播放器键盘和鼠标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm"
+      },
+      "source": "Confirm",
+      "template": {
+        "text": "确认"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm action"
+      },
+      "source": "Confirm action",
+      "template": {
+        "text": "确认动作"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm deletion"
+      },
+      "source": "Confirm deletion",
+      "template": {
+        "text": "确认删除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connect"
+      },
+      "source": "Connect",
+      "template": {
+        "text": "连接"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connect OpenCode account"
+      },
+      "source": "Connect OpenCode account",
+      "template": {
+        "text": "连接 OpenCode 帐户"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connected"
+      },
+      "source": "Connected",
+      "template": {
+        "text": "已连接"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Construction"
+      },
+      "source": "Construction",
+      "template": {
+        "text": "建造"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls"
+      },
+      "source": "Controls",
+      "template": {
+        "text": "控制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls: Gamepads"
+      },
+      "source": "Controls: Gamepads",
+      "template": {
+        "text": "控制：游戏手柄"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls: Keyboard + Mouse"
+      },
+      "source": "Controls: Keyboard + Mouse",
+      "template": {
+        "text": "控制：键盘+鼠标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert this entity into a reusable blueprint?"
+      },
+      "source": "Convert this entity into a reusable blueprint?",
+      "template": {
+        "text": "将这个实体转换成可重用的蓝图？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert to Blueprint"
+      },
+      "source": "Convert to Blueprint",
+      "template": {
+        "text": "转换为蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert to standalone entities"
+      },
+      "source": "Convert to standalone entities",
+      "template": {
+        "text": "转换为独立实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy entity ID"
+      },
+      "source": "Copy entity ID",
+      "template": {
+        "text": "复制实体 ID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy id"
+      },
+      "source": "Copy id",
+      "template": {
+        "text": "复制 ID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy logs"
+      },
+      "source": "Copy logs",
+      "template": {
+        "text": "复制日志"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not download the update"
+      },
+      "source": "Could not download the update",
+      "template": {
+        "text": "无法下载更新"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not load the font for the preview; using the default font."
+      },
+      "source": "Could not load the font for the preview; using the default font.",
+      "template": {
+        "text": "无法加载预览字体；使用默认字体。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not open the HUD font selector."
+      },
+      "source": "Could not open the HUD font selector.",
+      "template": {
+        "text": "无法打开 HUD 字体选择器。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Count"
+      },
+      "source": "Count",
+      "template": {
+        "text": "数数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create"
+      },
+      "source": "Create",
+      "template": {
+        "text": "创造"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create 2D experiences, ideal for puzzle or platformer games."
+      },
+      "source": "Create 2D experiences, ideal for puzzle or platformer games.",
+      "template": {
+        "text": "创建 2D 体验，非常适合益智游戏或平台游戏。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a HUD screen under User interface to use this font in new text."
+      },
+      "source": "Create a HUD screen under User interface to use this font in new text.",
+      "template": {
+        "text": "在用户界面下创建一个 HUD 屏幕，以在新文本中使用此字体。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new HUD screen"
+      },
+      "source": "Create a new HUD screen",
+      "template": {
+        "text": "创建新的 HUD 屏幕"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new UI menu"
+      },
+      "source": "Create a new UI menu",
+      "template": {
+        "text": "创建新的 UI 菜单"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create an empty 3D scene"
+      },
+      "source": "Create an empty 3D scene",
+      "template": {
+        "text": "创建一个空的 3D 场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar."
+      },
+      "source": "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar.",
+      "template": {
+        "text": "在左侧边栏的“交互工具提示”折叠面板中创建和编辑工具提示。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create animal"
+      },
+      "source": "Create animal",
+      "template": {
+        "text": "创建动物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create animal from model"
+      },
+      "source": "Create animal from model",
+      "template": {
+        "text": "从模型创建动物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create character"
+      },
+      "source": "Create character",
+      "template": {
+        "text": "创建角色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create character from model"
+      },
+      "source": "Create character from model",
+      "template": {
+        "text": "从模型创建角色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create creature"
+      },
+      "source": "Create creature",
+      "template": {
+        "text": "创建生物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create creature from model"
+      },
+      "source": "Create creature from model",
+      "template": {
+        "text": "从模型创建生物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create entity"
+      },
+      "source": "Create entity",
+      "template": {
+        "text": "创建实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create environment from model"
+      },
+      "source": "Create environment from model",
+      "template": {
+        "text": "从模型创建环境"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create new scene"
+      },
+      "source": "Create new scene",
+      "template": {
+        "text": "创建新场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create node"
+      },
+      "source": "Create node",
+      "template": {
+        "text": "创建节点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create object from model"
+      },
+      "source": "Create object from model",
+      "template": {
+        "text": "从模型创建对象"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create projectile from model"
+      },
+      "source": "Create projectile from model",
+      "template": {
+        "text": "从模型创建射弹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create scene"
+      },
+      "source": "Create scene",
+      "template": {
+        "text": "创建场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create screen"
+      },
+      "source": "Create screen",
+      "template": {
+        "text": "创建屏幕"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create sockets"
+      },
+      "source": "Create sockets",
+      "template": {
+        "text": "创建套接字"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create the entity from the selected sprite"
+      },
+      "source": "Create the entity from the selected sprite",
+      "template": {
+        "text": "从选定的精灵创建实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create the projectile from the selected sprite"
+      },
+      "source": "Create the projectile from the selected sprite",
+      "template": {
+        "text": "从选定的精灵创建射弹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create tooltip"
+      },
+      "source": "Create tooltip",
+      "template": {
+        "text": "创建工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create weapon"
+      },
+      "source": "Create weapon",
+      "template": {
+        "text": "创造武器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create weapon from model"
+      },
+      "source": "Create weapon from model",
+      "template": {
+        "text": "从模型创建武器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Creatures"
+      },
+      "source": "Creatures",
+      "template": {
+        "text": "生物"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current model:"
+      },
+      "source": "Current model:",
+      "template": {
+        "text": "当前型号："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current:"
+      },
+      "source": "Current:",
+      "template": {
+        "text": "当前的："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Day/night cycle"
+      },
+      "source": "Day/night cycle",
+      "template": {
+        "text": "昼/夜循环"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug"
+      },
+      "source": "Debug",
+      "template": {
+        "text": "调试"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug: metrics, selection, play and internal events (noisy)"
+      },
+      "source": "Debug: metrics, selection, play and internal events (noisy)",
+      "template": {
+        "text": "调试：指标、选择、播放和内部事件（嘈杂）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "delete"
+      },
+      "source": "delete",
+      "template": {
+        "text": "删除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete"
+      },
+      "source": "Delete",
+      "template": {
+        "text": "删除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete all entities"
+      },
+      "source": "Delete all entities",
+      "template": {
+        "text": "删除所有实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete animation"
+      },
+      "source": "Delete animation",
+      "template": {
+        "text": "删除动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete asset"
+      },
+      "source": "Delete asset",
+      "template": {
+        "text": "删除资产"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete blueprint"
+      },
+      "source": "Delete blueprint",
+      "template": {
+        "text": "删除蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete element"
+      },
+      "source": "Delete element",
+      "template": {
+        "text": "删除元素"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete plugin"
+      },
+      "source": "Delete plugin",
+      "template": {
+        "text": "删除插件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete scene"
+      },
+      "source": "Delete scene",
+      "template": {
+        "text": "删除场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete screen"
+      },
+      "source": "Delete screen",
+      "template": {
+        "text": "删除屏幕"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete script confirm"
+      },
+      "source": "Delete script confirm",
+      "template": {
+        "text": "删除脚本确认"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete this element?"
+      },
+      "source": "Delete this element?",
+      "template": {
+        "text": "删除这个元素？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete tooltip"
+      },
+      "source": "Delete tooltip",
+      "template": {
+        "text": "删除工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Density %"
+      },
+      "source": "Density %",
+      "template": {
+        "text": "密度 ％"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Desert"
+      },
+      "source": "Desert",
+      "template": {
+        "text": "沙漠"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Detailed camera controls for this mode are not available yet."
+      },
+      "source": "Detailed camera controls for this mode are not available yet.",
+      "template": {
+        "text": "此模式的详细相机控制尚不可用。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Disconnect"
+      },
+      "source": "Disconnect",
+      "template": {
+        "text": "断开"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute blueprints"
+      },
+      "source": "Distribute blueprints",
+      "template": {
+        "text": "分发蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints…"
+      },
+      "source": "Distributing blueprints…",
+      "template": {
+        "text": "分发蓝图..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Do you want to save your progress before exiting?"
+      },
+      "source": "Do you want to save your progress before exiting?",
+      "template": {
+        "text": "您想在退出前保存进度吗？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid."
+      },
+      "source": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
+      "template": {
+        "text": "双击视口中的文本框进行编辑。退格键删除字符。按住 Ctrl 的同时拖动以捕捉到网格。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading OpenCode…"
+      },
+      "source": "Downloading OpenCode…",
+      "template": {
+        "text": "正在下载开放代码..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading update…"
+      },
+      "source": "Downloading update…",
+      "template": {
+        "text": "正在下载更新..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading…"
+      },
+      "source": "Downloading…",
+      "template": {
+        "text": "正在下载..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dynamic (gravity)"
+      },
+      "source": "Dynamic (gravity)",
+      "template": {
+        "text": "动态（重力）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Each face grows outward; the opposite side stays put."
+      },
+      "source": "Each face grows outward; the opposite side stays put.",
+      "template": {
+        "text": "每张脸都向外生长；另一侧保持原状。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "East"
+      },
+      "source": "East",
+      "template": {
+        "text": "东方"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit"
+      },
+      "source": "Edit",
+      "template": {
+        "text": "编辑"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit animation"
+      },
+      "source": "Edit animation",
+      "template": {
+        "text": "编辑动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit HUD"
+      },
+      "source": "Edit HUD",
+      "template": {
+        "text": "编辑 HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit name"
+      },
+      "source": "Edit name",
+      "template": {
+        "text": "编辑姓名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit script"
+      },
+      "source": "Edit script",
+      "template": {
+        "text": "编辑脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit tooltip"
+      },
+      "source": "Edit tooltip",
+      "template": {
+        "text": "编辑工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit tooltip script"
+      },
+      "source": "Edit tooltip script",
+      "template": {
+        "text": "编辑工具提示脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor"
+      },
+      "source": "Editor",
+      "template": {
+        "text": "编辑"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor camera"
+      },
+      "source": "Editor camera",
+      "template": {
+        "text": "编辑相机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit."
+      },
+      "source": "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit.",
+      "template": {
+        "text": "编辑器或播放。来源：from_id /附加武器上的枪口插槽。击中 despawn + 弹丸命中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor scenes, entities and actions"
+      },
+      "source": "Editor scenes, entities and actions",
+      "template": {
+        "text": "编辑场景、实体和动作"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "effective"
+      },
+      "source": "effective",
+      "template": {
+        "text": "有效的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty image"
+      },
+      "source": "Empty image",
+      "template": {
+        "text": "空图像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty text"
+      },
+      "source": "Empty text",
+      "template": {
+        "text": "空文本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable"
+      },
+      "source": "Enable",
+      "template": {
+        "text": "使能够"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable physics"
+      },
+      "source": "Enable physics",
+      "template": {
+        "text": "启用物理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable the biome to adjust its share"
+      },
+      "source": "Enable the biome to adjust its share",
+      "template": {
+        "text": "使生物群系能够调整其份额"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enabled"
+      },
+      "source": "Enabled",
+      "template": {
+        "text": "启用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enabled biomes always add up to 100% of the world, at least {n}% each"
+      },
+      "source": "Enabled biomes always add up to 100% of the world, at least {n}% each",
+      "template": {
+        "text": "启用的生物群落加起来总是达到世界的 100%，每个生物群落至少为 {n}%"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine"
+      },
+      "source": "Engine",
+      "template": {
+        "text": "引擎"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine start, stop and errors"
+      },
+      "source": "Engine start, stop and errors",
+      "template": {
+        "text": "发动机启动、停止和错误"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities already merged"
+      },
+      "source": "Entities already merged",
+      "template": {
+        "text": "实体已合并"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities based on this blueprint. What do you want to do with them?"
+      },
+      "source": "entities based on this blueprint. What do you want to do with them?",
+      "template": {
+        "text": "基于此蓝图的实体。你想对他们做什么？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities selected"
+      },
+      "source": "entities selected",
+      "template": {
+        "text": "选定的实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity"
+      },
+      "source": "Entity",
+      "template": {
+        "text": "实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity ID copied"
+      },
+      "source": "Entity ID copied",
+      "template": {
+        "text": "实体 ID 已复制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity ids (optional)"
+      },
+      "source": "Entity ids (optional)",
+      "template": {
+        "text": "实体 ID（可选）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity logic"
+      },
+      "source": "Entity logic",
+      "template": {
+        "text": "实体逻辑"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity logic (nodes)"
+      },
+      "source": "Entity logic (nodes)",
+      "template": {
+        "text": "实体逻辑（节点）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity properties"
+      },
+      "source": "Entity properties",
+      "template": {
+        "text": "实体属性"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity variables"
+      },
+      "source": "Entity variables",
+      "template": {
+        "text": "实体变量"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment"
+      },
+      "source": "Environment",
+      "template": {
+        "text": "环境"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment & particles"
+      },
+      "source": "Environment & particles",
+      "template": {
+        "text": "环境与颗粒"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Execution area"
+      },
+      "source": "Execution area",
+      "template": {
+        "text": "执行区"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Existing project"
+      },
+      "source": "Existing project",
+      "template": {
+        "text": "现有项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit RER-ENGINE"
+      },
+      "source": "Exit RER-ENGINE",
+      "template": {
+        "text": "退出 RER-ENGINE"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit without saving"
+      },
+      "source": "Exit without saving",
+      "template": {
+        "text": "退出而不保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "F. Range (m)"
+      },
+      "source": "F. Range (m)",
+      "template": {
+        "text": "F. 射程（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fall direction"
+      },
+      "source": "Fall direction",
+      "template": {
+        "text": "坠落方向"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fall speed"
+      },
+      "source": "Fall speed",
+      "template": {
+        "text": "下降速度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fire"
+      },
+      "source": "Fire",
+      "template": {
+        "text": "火"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fog"
+      },
+      "source": "Fog",
+      "template": {
+        "text": "多雾路段"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font details"
+      },
+      "source": "Font details",
+      "template": {
+        "text": "字体详细信息"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fonts"
+      },
+      "source": "Fonts",
+      "template": {
+        "text": "字体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest"
+      },
+      "source": "Forest",
+      "template": {
+        "text": "森林"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FOV (°)"
+      },
+      "source": "FOV (°)",
+      "template": {
+        "text": "视场角（°）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FPS"
+      },
+      "source": "FPS",
+      "template": {
+        "text": "FPS"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FPS limit"
+      },
+      "source": "FPS limit",
+      "template": {
+        "text": "帧率限制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free models"
+      },
+      "source": "Free models",
+      "template": {
+        "text": "免费模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gamepads"
+      },
+      "source": "Gamepads",
+      "template": {
+        "text": "游戏手柄"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generate world and distribute blueprints"
+      },
+      "source": "Generate world and distribute blueprints",
+      "template": {
+        "text": "生成世界并分发蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world…"
+      },
+      "source": "Generating world…",
+      "template": {
+        "text": "生成世界..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generation cancelled"
+      },
+      "source": "Generation cancelled",
+      "template": {
+        "text": "一代取消"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB texture tier"
+      },
+      "source": "GLB texture tier",
+      "template": {
+        "text": "GLB 纹理层"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB textures"
+      },
+      "source": "GLB textures",
+      "template": {
+        "text": "GLB 纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Globalize"
+      },
+      "source": "Globalize",
+      "template": {
+        "text": "全球化"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Globalize model"
+      },
+      "source": "Globalize model",
+      "template": {
+        "text": "全球化模式"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Graphics texture tier"
+      },
+      "source": "Graphics texture tier",
+      "template": {
+        "text": "图形纹理层"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grassland"
+      },
+      "source": "Grassland",
+      "template": {
+        "text": "草原"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravity"
+      },
+      "source": "Gravity",
+      "template": {
+        "text": "重力"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravity scale"
+      },
+      "source": "Gravity scale",
+      "template": {
+        "text": "重力秤"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grid"
+      },
+      "source": "Grid",
+      "template": {
+        "text": "网格"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hardness"
+      },
+      "source": "Hardness",
+      "template": {
+        "text": "硬度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height (u)"
+      },
+      "source": "Height (u)",
+      "template": {
+        "text": "高度（u）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "High"
+      },
+      "source": "High",
+      "template": {
+        "text": "高"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Higher tiers improve GLB texture sharpness at the cost of VRAM."
+      },
+      "source": "Higher tiers improve GLB texture sharpness at the cost of VRAM.",
+      "template": {
+        "text": "更高的层可以提高 GLB 纹理清晰度，但会牺牲 VRAM 的成本。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight aura"
+      },
+      "source": "Highlight aura",
+      "template": {
+        "text": "凸显气场"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight color"
+      },
+      "source": "Highlight color",
+      "template": {
+        "text": "突出显示颜色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight entity"
+      },
+      "source": "Highlight entity",
+      "template": {
+        "text": "突出显示实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hills"
+      },
+      "source": "Hills",
+      "template": {
+        "text": "丘陵"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hit speed loss (0–1)"
+      },
+      "source": "Hit speed loss (0–1)",
+      "template": {
+        "text": "命中速度损失 (0–1)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hold"
+      },
+      "source": "Hold",
+      "template": {
+        "text": "长按"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hold [Ctrl] to snap to grid"
+      },
+      "source": "Hold [Ctrl] to snap to grid",
+      "template": {
+        "text": "按住 [Ctrl] 捕捉到网格"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Host"
+      },
+      "source": "Host",
+      "template": {
+        "text": "主持人"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "HUD name"
+      },
+      "source": "HUD name",
+      "template": {
+        "text": "HUD 名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ideal for complex projects such as shooters, open worlds and immersive experiences."
+      },
+      "source": "Ideal for complex projects such as shooters, open worlds and immersive experiences.",
+      "template": {
+        "text": "非常适合射击游戏、开放世界和沉浸式体验等复杂项目。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts."
+      },
+      "source": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
+      "template": {
+        "text": "如果主要字体缺少字形，HUD 将使用内置后备。自定义字体不一定涵盖所有这些脚本。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "图像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Images"
+      },
+      "source": "Images",
+      "template": {
+        "text": "图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Insert reflection probe"
+      },
+      "source": "Insert reflection probe",
+      "template": {
+        "text": "插入反射探头"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install"
+      },
+      "source": "Install",
+      "template": {
+        "text": "安装"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install the World Generator plugin first"
+      },
+      "source": "Install the World Generator plugin first",
+      "template": {
+        "text": "首先安装世界生成器插件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Installing…"
+      },
+      "source": "Installing…",
+      "template": {
+        "text": "正在安装..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Intensity"
+      },
+      "source": "Intensity",
+      "template": {
+        "text": "强度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interactable"
+      },
+      "source": "Interactable",
+      "template": {
+        "text": "可互动"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction"
+      },
+      "source": "Interaction",
+      "template": {
+        "text": "相互作用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction tooltip"
+      },
+      "source": "Interaction tooltip",
+      "template": {
+        "text": "交互工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction tooltips"
+      },
+      "source": "Interaction tooltips",
+      "template": {
+        "text": "交互工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keep proportions"
+      },
+      "source": "Keep proportions",
+      "template": {
+        "text": "保持比例"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Key"
+      },
+      "source": "Key",
+      "template": {
+        "text": "钥匙"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Key presses during play (very noisy)"
+      },
+      "source": "Key presses during play (very noisy)",
+      "template": {
+        "text": "播放期间按键（非常吵）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keyboard + mouse"
+      },
+      "source": "Keyboard + mouse",
+      "template": {
+        "text": "键盘+鼠标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Kinematic (by code)"
+      },
+      "source": "Kinematic (by code)",
+      "template": {
+        "text": "运动学（通过代码）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lakes"
+      },
+      "source": "Lakes",
+      "template": {
+        "text": "湖泊"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left"
+      },
+      "source": "Left",
+      "template": {
+        "text": "左边"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Less"
+      },
+      "source": "Less",
+      "template": {
+        "text": "较少的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lifetime (s)"
+      },
+      "source": "Lifetime (s)",
+      "template": {
+        "text": "寿命（秒）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Light intensity"
+      },
+      "source": "Light intensity",
+      "template": {
+        "text": "光照强度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Link object"
+      },
+      "source": "Link object",
+      "template": {
+        "text": "链接对象"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Link sockets"
+      },
+      "source": "Link sockets",
+      "template": {
+        "text": "连接插座"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Liquid color"
+      },
+      "source": "Liquid color",
+      "template": {
+        "text": "液体颜色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Liquid cube"
+      },
+      "source": "Liquid cube",
+      "template": {
+        "text": "液体立方体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load a background in Resources to apply it."
+      },
+      "source": "Load a background in Resources to apply it.",
+      "template": {
+        "text": "在资源中加载背景以应用它。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load a previously saved project from a .save file."
+      },
+      "source": "Load a previously saved project from a .save file.",
+      "template": {
+        "text": "从 .save 文件加载以前保存的项目。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load assets first in “Resources”."
+      },
+      "source": "Load assets first in “Resources”.",
+      "template": {
+        "text": "首先在“资源”中加载资源。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load background"
+      },
+      "source": "Load background",
+      "template": {
+        "text": "加载背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load font"
+      },
+      "source": "Load font",
+      "template": {
+        "text": "加载字体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load from another scene"
+      },
+      "source": "Load from another scene",
+      "template": {
+        "text": "从另一个场景加载"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load image"
+      },
+      "source": "Load image",
+      "template": {
+        "text": "加载图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load model"
+      },
+      "source": "Load model",
+      "template": {
+        "text": "加载模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load scene"
+      },
+      "source": "Load scene",
+      "template": {
+        "text": "加载场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load script"
+      },
+      "source": "Load script",
+      "template": {
+        "text": "加载脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load sound"
+      },
+      "source": "Load sound",
+      "template": {
+        "text": "加载声音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load sprite"
+      },
+      "source": "Load sprite",
+      "template": {
+        "text": "加载精灵"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loaded assets and internal lists (noisy)"
+      },
+      "source": "Loaded assets and internal lists (noisy)",
+      "template": {
+        "text": "加载的资产和内部列表（有噪音）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading"
+      },
+      "source": "Loading",
+      "template": {
+        "text": "加载中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading engine…"
+      },
+      "source": "Loading engine…",
+      "template": {
+        "text": "正在加载引擎..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading model… wait before using it"
+      },
+      "source": "Loading model… wait before using it",
+      "template": {
+        "text": "正在加载模型...使用前请稍候"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading scenes..."
+      },
+      "source": "Loading scenes...",
+      "template": {
+        "text": "加载场景..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock element (cannot move in viewport)"
+      },
+      "source": "Lock element (cannot move in viewport)",
+      "template": {
+        "text": "锁定元素（无法在视口中移动）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock grid size"
+      },
+      "source": "Lock grid size",
+      "template": {
+        "text": "锁定网格尺寸"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock proportions"
+      },
+      "source": "Lock proportions",
+      "template": {
+        "text": "锁定比例"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "LOD 1 distance"
+      },
+      "source": "LOD 1 distance",
+      "template": {
+        "text": "LOD 1 距离"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "LOD 2 distance"
+      },
+      "source": "LOD 2 distance",
+      "template": {
+        "text": "LOD 2 距离"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Log filters"
+      },
+      "source": "Log filters",
+      "template": {
+        "text": "日志过滤器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Longer distance = sharp textures further away."
+      },
+      "source": "Longer distance = sharp textures further away.",
+      "template": {
+        "text": "更长的距离=更远的清晰纹理。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loop"
+      },
+      "source": "Loop",
+      "template": {
+        "text": "环形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loop variable: entity_id"
+      },
+      "source": "Loop variable: entity_id",
+      "template": {
+        "text": "循环变量：entity_id"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low"
+      },
+      "source": "Low",
+      "template": {
+        "text": "低"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max altitude (m)"
+      },
+      "source": "Max altitude (m)",
+      "template": {
+        "text": "最大海拔高度（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max bounces"
+      },
+      "source": "Max bounces",
+      "template": {
+        "text": "最大跳出次数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max instances"
+      },
+      "source": "Max instances",
+      "template": {
+        "text": "最大实例数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max scale %"
+      },
+      "source": "Max scale %",
+      "template": {
+        "text": "最大比例%"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max slope (°)"
+      },
+      "source": "Max slope (°)",
+      "template": {
+        "text": "最大坡度（°）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Medium"
+      },
+      "source": "Medium",
+      "template": {
+        "text": "中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu name"
+      },
+      "source": "Menu name",
+      "template": {
+        "text": "菜单名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merge entities"
+      },
+      "source": "Merge entities",
+      "template": {
+        "text": "合并实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meshes with fewer than 2048 vertices do not generate LOD variants."
+      },
+      "source": "Meshes with fewer than 2048 vertices do not generate LOD variants.",
+      "template": {
+        "text": "顶点数少于 2048 个的网格不会生成 LOD 变体。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min altitude (m)"
+      },
+      "source": "Min altitude (m)",
+      "template": {
+        "text": "最低海拔（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min distance (m)"
+      },
+      "source": "Min distance (m)",
+      "template": {
+        "text": "最短距离（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min scale %"
+      },
+      "source": "Min scale %",
+      "template": {
+        "text": "最小比例%"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model and connection"
+      },
+      "source": "Model and connection",
+      "template": {
+        "text": "型号及连接方式"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model LOD"
+      },
+      "source": "Model LOD",
+      "template": {
+        "text": "模型细节层次"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Models"
+      },
+      "source": "Models",
+      "template": {
+        "text": "型号"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "More"
+      },
+      "source": "More",
+      "template": {
+        "text": "更多的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "More samples smooth edges at the cost of performance."
+      },
+      "source": "More samples smooth edges at the cost of performance.",
+      "template": {
+        "text": "更多样本会平滑边缘，但会牺牲性能。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mountains"
+      },
+      "source": "Mountains",
+      "template": {
+        "text": "山脉"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the cursor and click in the world to place the emitter"
+      },
+      "source": "Move the cursor and click in the world to place the emitter",
+      "template": {
+        "text": "移动光标并在世界中单击以放置发射器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the cursor over the world and click to place the entity"
+      },
+      "source": "Move the cursor over the world and click to place the entity",
+      "template": {
+        "text": "将光标移到世界上并单击以放置实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the sun gizmo in the viewport. These values tune brightness."
+      },
+      "source": "Move the sun gizmo in the viewport. These values tune brightness.",
+      "template": {
+        "text": "在视口中移动太阳小控件。这些值调整亮度。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "MSAA tier"
+      },
+      "source": "MSAA tier",
+      "template": {
+        "text": "MSAA 级别"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Muzzle socket"
+      },
+      "source": "Muzzle socket",
+      "template": {
+        "text": "枪口插座"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Name"
+      },
+      "source": "Name",
+      "template": {
+        "text": "名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New animation"
+      },
+      "source": "New animation",
+      "template": {
+        "text": "新动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New HUD"
+      },
+      "source": "New HUD",
+      "template": {
+        "text": "新建 HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New HUD text created with this font uses it as the primary font."
+      },
+      "source": "New HUD text created with this font uses it as the primary font.",
+      "template": {
+        "text": "使用此字体创建的新 HUD 文本将其用作主要字体。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New model"
+      },
+      "source": "New model",
+      "template": {
+        "text": "新型号"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New name"
+      },
+      "source": "New name",
+      "template": {
+        "text": "新名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New random seed"
+      },
+      "source": "New random seed",
+      "template": {
+        "text": "新的随机种子"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script (Rhai)"
+      },
+      "source": "New script (Rhai)",
+      "template": {
+        "text": "新建脚本 (Rhai)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New UI"
+      },
+      "source": "New UI",
+      "template": {
+        "text": "新用户界面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New UI screen"
+      },
+      "source": "New UI screen",
+      "template": {
+        "text": "新的用户界面屏幕"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No animations for this entity"
+      },
+      "source": "No animations for this entity",
+      "template": {
+        "text": "该实体没有动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No animations. Add a new one to start."
+      },
+      "source": "No animations. Add a new one to start.",
+      "template": {
+        "text": "没有动画。添加一个新的开始。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No assets available."
+      },
+      "source": "No assets available.",
+      "template": {
+        "text": "没有可用资产。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No assets loaded"
+      },
+      "source": "No assets loaded",
+      "template": {
+        "text": "未加载资源"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No bindings"
+      },
+      "source": "No bindings",
+      "template": {
+        "text": "无绑定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No blueprints in this category"
+      },
+      "source": "No blueprints in this category",
+      "template": {
+        "text": "该类别没有蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No bone selected"
+      },
+      "source": "No bone selected",
+      "template": {
+        "text": "未选择骨骼"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No engine scenes yet."
+      },
+      "source": "No engine scenes yet.",
+      "template": {
+        "text": "还没有引擎场景。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No events yet…"
+      },
+      "source": "No events yet…",
+      "template": {
+        "text": "还没有活动..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No free models available. Connect your OpenCode account."
+      },
+      "source": "No free models available. Connect your OpenCode account.",
+      "template": {
+        "text": "没有可用的免费模型。连接您的 OpenCode 帐户。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No image elements on this screen."
+      },
+      "source": "No image elements on this screen.",
+      "template": {
+        "text": "此屏幕上没有图像元素。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No images available."
+      },
+      "source": "No images available.",
+      "template": {
+        "text": "没有可用的图像。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No linked objects"
+      },
+      "source": "No linked objects",
+      "template": {
+        "text": "没有链接的对象"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in the project yet"
+      },
+      "source": "No models in the project yet",
+      "template": {
+        "text": "项目中还没有模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No MSAA (1×)"
+      },
+      "source": "No MSAA (1×)",
+      "template": {
+        "text": "无 MSAA (1×)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No objects on this screen."
+      },
+      "source": "No objects on this screen.",
+      "template": {
+        "text": "此屏幕上没有对象。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No per-scene resources found yet. Save the project to write scene resources into the .save."
+      },
+      "source": "No per-scene resources found yet. Save the project to write scene resources into the .save.",
+      "template": {
+        "text": "尚未找到每个场景的资源。保存工程，将场景资源写入.save。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No player in the scene yet."
+      },
+      "source": "No player in the scene yet.",
+      "template": {
+        "text": "场景中还没有玩家。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scene emitters."
+      },
+      "source": "No scene emitters.",
+      "template": {
+        "text": "没有场景发射器。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scripts attached."
+      },
+      "source": "No scripts attached.",
+      "template": {
+        "text": "没有附加脚本。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No sockets on this entity. Use Create Sockets first."
+      },
+      "source": "No sockets on this entity. Use Create Sockets first.",
+      "template": {
+        "text": "该实体上没有套接字。首先使用创建套接字。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No SSAA (1×)"
+      },
+      "source": "No SSAA (1×)",
+      "template": {
+        "text": "无 SSAA (1×)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No text elements on this screen."
+      },
+      "source": "No text elements on this screen.",
+      "template": {
+        "text": "此屏幕上没有文本元素。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No tooltips yet"
+      },
+      "source": "No tooltips yet",
+      "template": {
+        "text": "还没有工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No variables available"
+      },
+      "source": "No variables available",
+      "template": {
+        "text": "没有可用变量"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node"
+      },
+      "source": "Node",
+      "template": {
+        "text": "节点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Nodes"
+      },
+      "source": "Nodes",
+      "template": {
+        "text": "节点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "None"
+      },
+      "source": "None",
+      "template": {
+        "text": "无"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "North"
+      },
+      "source": "North",
+      "template": {
+        "text": "北"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Object"
+      },
+      "source": "Object",
+      "template": {
+        "text": "目的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Objects"
+      },
+      "source": "Objects",
+      "template": {
+        "text": "对象"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Off"
+      },
+      "source": "Off",
+      "template": {
+        "text": "关"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "On"
+      },
+      "source": "On",
+      "template": {
+        "text": "开"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only once"
+      },
+      "source": "Only once",
+      "template": {
+        "text": "仅一次"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only the current scene has per-scene models."
+      },
+      "source": "Only the current scene has per-scene models.",
+      "template": {
+        "text": "只有当前场景具有每个场景的模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OPEN"
+      },
+      "source": "OPEN",
+      "template": {
+        "text": "打开"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open project"
+      },
+      "source": "Open project",
+      "template": {
+        "text": "打开项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open socket configuration"
+      },
+      "source": "Open socket configuration",
+      "template": {
+        "text": "打开套接字配置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the emitter editor"
+      },
+      "source": "Open the emitter editor",
+      "template": {
+        "text": "打开发射器编辑器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the plugins catalog"
+      },
+      "source": "Open the plugins catalog",
+      "template": {
+        "text": "打开插件目录"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the scene script editor"
+      },
+      "source": "Open the scene script editor",
+      "template": {
+        "text": "打开场景脚本编辑器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the tooltip form"
+      },
+      "source": "Open the tooltip form",
+      "template": {
+        "text": "打开工具提示表单"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the user guide"
+      },
+      "source": "Open the user guide",
+      "template": {
+        "text": "打开用户指南"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the visual logic editor"
+      },
+      "source": "Open the visual logic editor",
+      "template": {
+        "text": "打开可视化逻辑编辑器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode Go models"
+      },
+      "source": "OpenCode Go models",
+      "template": {
+        "text": "OpenCode Go 模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode Go token"
+      },
+      "source": "OpenCode Go token",
+      "template": {
+        "text": "OpenCode Go 代币"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Particle emitter editor"
+      },
+      "source": "Particle emitter editor",
+      "template": {
+        "text": "粒子发射器编辑器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Particles"
+      },
+      "source": "Particles",
+      "template": {
+        "text": "粒子"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste your OpenCode Go API key"
+      },
+      "source": "Paste your OpenCode Go API key",
+      "template": {
+        "text": "粘贴您的 OpenCode Go API 密钥"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Path:"
+      },
+      "source": "Path:",
+      "template": {
+        "text": "小路："
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Physics"
+      },
+      "source": "Physics",
+      "template": {
+        "text": "物理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pick a model from another scene: it becomes global and usable in every scene."
+      },
+      "source": "Pick a model from another scene: it becomes global and usable in every scene.",
+      "template": {
+        "text": "从另一个场景中选择一个模型：它变得全局并且可在每个场景中使用。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pick from Animations panel or select here"
+      },
+      "source": "Pick from Animations panel or select here",
+      "template": {
+        "text": "从动画面板中选择或在此处选择"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Place a probe at the viewport center"
+      },
+      "source": "Place a probe at the viewport center",
+      "template": {
+        "text": "将探针放置在视口中心"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Place in world"
+      },
+      "source": "Place in world",
+      "template": {
+        "text": "在世界上的位置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plains"
+      },
+      "source": "Plains",
+      "template": {
+        "text": "平原"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play game"
+      },
+      "source": "Play game",
+      "template": {
+        "text": "开始游戏"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play keys"
+      },
+      "source": "Play keys",
+      "template": {
+        "text": "弹奏键"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Player controls"
+      },
+      "source": "Player controls",
+      "template": {
+        "text": "玩家控制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Player UI"
+      },
+      "source": "Player UI",
+      "template": {
+        "text": "玩家界面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plugins"
+      },
+      "source": "Plugins",
+      "template": {
+        "text": "插件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Position"
+      },
+      "source": "Position",
+      "template": {
+        "text": "位置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing assistant workspace…"
+      },
+      "source": "Preparing assistant workspace…",
+      "template": {
+        "text": "准备助理工作区..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing download…"
+      },
+      "source": "Preparing download…",
+      "template": {
+        "text": "正在准备下载..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Press"
+      },
+      "source": "Press",
+      "template": {
+        "text": "按下"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Primary font preview"
+      },
+      "source": "Primary font preview",
+      "template": {
+        "text": "主要字体预览"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Primary HUD font"
+      },
+      "source": "Primary HUD font",
+      "template": {
+        "text": "主要 HUD 字体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Program entity"
+      },
+      "source": "Program entity",
+      "template": {
+        "text": "程序实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Programming"
+      },
+      "source": "Programming",
+      "template": {
+        "text": "编程"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project and scene loading progress"
+      },
+      "source": "Project and scene loading progress",
+      "template": {
+        "text": "项目和场景加载进度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project camera mode (read-only)"
+      },
+      "source": "Project camera mode (read-only)",
+      "template": {
+        "text": "投影相机模式（只读）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projectile"
+      },
+      "source": "Projectile",
+      "template": {
+        "text": "弹丸"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projectiles"
+      },
+      "source": "Projectiles",
+      "template": {
+        "text": "射弹"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Publication pending"
+      },
+      "source": "Publication pending",
+      "template": {
+        "text": "待发表"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick"
+      },
+      "source": "Quick",
+      "template": {
+        "text": "快的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick build"
+      },
+      "source": "Quick build",
+      "template": {
+        "text": "快速构建"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick build from blueprint"
+      },
+      "source": "Quick build from blueprint",
+      "template": {
+        "text": "从蓝图快速构建"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rain"
+      },
+      "source": "Rain",
+      "template": {
+        "text": "雨"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Random rotation"
+      },
+      "source": "Random rotation",
+      "template": {
+        "text": "随机轮换"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection debug view"
+      },
+      "source": "Reflection debug view",
+      "template": {
+        "text": "反射调试视图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection probes in the render"
+      },
+      "source": "Reflection probes in the render",
+      "template": {
+        "text": "渲染中的反射探针"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection tier"
+      },
+      "source": "Reflection tier",
+      "template": {
+        "text": "反射层"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflections"
+      },
+      "source": "Reflections",
+      "template": {
+        "text": "反射"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "移除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove asset"
+      },
+      "source": "Remove asset",
+      "template": {
+        "text": "删除资产"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove model"
+      },
+      "source": "Remove model",
+      "template": {
+        "text": "删除模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove node"
+      },
+      "source": "Remove node",
+      "template": {
+        "text": "删除节点"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove script"
+      },
+      "source": "Remove script",
+      "template": {
+        "text": "删除脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras"
+      },
+      "source": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
+      "template": {
+        "text": "删除 DEMO 元素（粒子和交互行及其工具提示）；保持地面、球员和摄像机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename"
+      },
+      "source": "Rename",
+      "template": {
+        "text": "重命名"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename UI"
+      },
+      "source": "Rename UI",
+      "template": {
+        "text": "重命名用户界面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename UI menu"
+      },
+      "source": "Rename UI menu",
+      "template": {
+        "text": "重命名 UI 菜单"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace current world"
+      },
+      "source": "Replace current world",
+      "template": {
+        "text": "替换当前世界"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace model"
+      },
+      "source": "Replace model",
+      "template": {
+        "text": "更换型号"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace with this model"
+      },
+      "source": "Replace with this model",
+      "template": {
+        "text": "更换为该型号"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "requested"
+      },
+      "source": "requested",
+      "template": {
+        "text": "要求的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RER-AI local assistant"
+      },
+      "source": "RER-AI local assistant",
+      "template": {
+        "text": "RER-AI本地助手"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RER-ENGINE — Editor (egui)"
+      },
+      "source": "RER-ENGINE — Editor (egui)",
+      "template": {
+        "text": "RER-ENGINE — Editor (egui)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Resources"
+      },
+      "source": "Resources",
+      "template": {
+        "text": "资源"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restart to update to"
+      },
+      "source": "Restart to update to",
+      "template": {
+        "text": "重启即可更新到"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rhai script"
+      },
+      "source": "Rhai script",
+      "template": {
+        "text": "Rhai 脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Right"
+      },
+      "source": "Right",
+      "template": {
+        "text": "正确的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Right click to drag · Mouse wheel Zoom"
+      },
+      "source": "Right click to drag · Mouse wheel Zoom",
+      "template": {
+        "text": "右键拖动·鼠标滚轮缩放"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the East"
+      },
+      "source": "Rises in the East",
+      "template": {
+        "text": "从东方升起"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the North"
+      },
+      "source": "Rises in the North",
+      "template": {
+        "text": "从北方升起"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the South"
+      },
+      "source": "Rises in the South",
+      "template": {
+        "text": "从南方升起"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the West"
+      },
+      "source": "Rises in the West",
+      "template": {
+        "text": "从西方升起"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rivers"
+      },
+      "source": "Rivers",
+      "template": {
+        "text": "河流"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rotation (degrees)"
+      },
+      "source": "Rotation (degrees)",
+      "template": {
+        "text": "旋转（度）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rotation (quaternion)"
+      },
+      "source": "Rotation (quaternion)",
+      "template": {
+        "text": "旋转（四元数）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rows"
+      },
+      "source": "Rows",
+      "template": {
+        "text": "行数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RTX"
+      },
+      "source": "RTX",
+      "template": {
+        "text": "RTX"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RTX reflection tier (resolution, rays, bounces, denoise)"
+      },
+      "source": "RTX reflection tier (resolution, rays, bounces, denoise)",
+      "template": {
+        "text": "RTX 反射层（分辨率、光线、反射、降噪）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run plugin"
+      },
+      "source": "Run plugin",
+      "template": {
+        "text": "运行插件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "samples"
+      },
+      "source": "samples",
+      "template": {
+        "text": "样品"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save"
+      },
+      "source": "Save",
+      "template": {
+        "text": "保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and apply"
+      },
+      "source": "Save and apply",
+      "template": {
+        "text": "保存并应用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and exit"
+      },
+      "source": "Save and exit",
+      "template": {
+        "text": "保存并退出"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save cancelled: the engine did not deliver the snapshot"
+      },
+      "source": "Save cancelled: the engine did not deliver the snapshot",
+      "template": {
+        "text": "保存已取消：引擎未发送快照"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save changes"
+      },
+      "source": "Save changes",
+      "template": {
+        "text": "保存更改"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save first to enable autosave"
+      },
+      "source": "Save first to enable autosave",
+      "template": {
+        "text": "首先保存以启用自动保存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save project"
+      },
+      "source": "Save project",
+      "template": {
+        "text": "保存项目"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save script"
+      },
+      "source": "Save script",
+      "template": {
+        "text": "保存脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Saving project…"
+      },
+      "source": "Saving project…",
+      "template": {
+        "text": "正在保存项目..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scale"
+      },
+      "source": "Scale",
+      "template": {
+        "text": "缩放"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns…"
+      },
+      "source": "Scanning columns…",
+      "template": {
+        "text": "扫描列..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene emitters"
+      },
+      "source": "Scene emitters",
+      "template": {
+        "text": "场景发射器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene logic"
+      },
+      "source": "Scene logic",
+      "template": {
+        "text": "场景逻辑"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene logic (nodes)"
+      },
+      "source": "Scene logic (nodes)",
+      "template": {
+        "text": "场景逻辑（节点）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene name"
+      },
+      "source": "Scene name",
+      "template": {
+        "text": "场景名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene references"
+      },
+      "source": "Scene references",
+      "template": {
+        "text": "场景参考"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene script"
+      },
+      "source": "Scene script",
+      "template": {
+        "text": "场景脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scenes"
+      },
+      "source": "Scenes",
+      "template": {
+        "text": "场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Screen name"
+      },
+      "source": "Screen name",
+      "template": {
+        "text": "屏幕名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script"
+      },
+      "source": "Script",
+      "template": {
+        "text": "脚本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script name"
+      },
+      "source": "Script name",
+      "template": {
+        "text": "脚本名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Seed"
+      },
+      "source": "Seed",
+      "template": {
+        "text": "种子"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select a blueprint to activate quick build mode."
+      },
+      "source": "Select a blueprint to activate quick build mode.",
+      "template": {
+        "text": "选择一个蓝图以激活快速构建模式。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select bone"
+      },
+      "source": "Select bone",
+      "template": {
+        "text": "选择骨骼"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model…"
+      },
+      "source": "Select model…",
+      "template": {
+        "text": "选择型号..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SELECT PROJECT TYPE"
+      },
+      "source": "SELECT PROJECT TYPE",
+      "template": {
+        "text": "选择项目类型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select the world background image"
+      },
+      "source": "Select the world background image",
+      "template": {
+        "text": "选择世界背景图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected character"
+      },
+      "source": "Selected character",
+      "template": {
+        "text": "选定的角色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow darkness"
+      },
+      "source": "Shadow darkness",
+      "template": {
+        "text": "阴影黑暗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow tier"
+      },
+      "source": "Shadow tier",
+      "template": {
+        "text": "暗影层"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow tier sets resolution and softness."
+      },
+      "source": "Shadow tier sets resolution and softness.",
+      "template": {
+        "text": "阴影层设置分辨率和柔和度。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadows"
+      },
+      "source": "Shadows",
+      "template": {
+        "text": "阴影"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sharp"
+      },
+      "source": "Sharp",
+      "template": {
+        "text": "锋利的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show colliders and editor helpers, also during play"
+      },
+      "source": "Show colliders and editor helpers, also during play",
+      "template": {
+        "text": "在游戏过程中也显示碰撞器和编辑器助手"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show/hide grid"
+      },
+      "source": "Show/hide grid",
+      "template": {
+        "text": "显示/隐藏网格"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size settings"
+      },
+      "source": "Size settings",
+      "template": {
+        "text": "尺寸设置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Smoke"
+      },
+      "source": "Smoke",
+      "template": {
+        "text": "抽烟"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Smooth"
+      },
+      "source": "Smooth",
+      "template": {
+        "text": "光滑的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow"
+      },
+      "source": "Snow",
+      "template": {
+        "text": "雪"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket configuration"
+      },
+      "source": "Socket configuration",
+      "template": {
+        "text": "插座配置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket name"
+      },
+      "source": "Socket name",
+      "template": {
+        "text": "插座名称"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket workflow"
+      },
+      "source": "Socket workflow",
+      "template": {
+        "text": "套接字工作流程"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sockets"
+      },
+      "source": "Sockets",
+      "template": {
+        "text": "插槽"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sounds"
+      },
+      "source": "Sounds",
+      "template": {
+        "text": "声音"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "South"
+      },
+      "source": "South",
+      "template": {
+        "text": "南"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn distance max"
+      },
+      "source": "Spawn distance max",
+      "template": {
+        "text": "最大生成距离"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn distance min"
+      },
+      "source": "Spawn distance min",
+      "template": {
+        "text": "最小生成距离"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn the entity in the scene using the selected model"
+      },
+      "source": "Spawn the entity in the scene using the selected model",
+      "template": {
+        "text": "使用选定的模型在场景中生成实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed (m/s)"
+      },
+      "source": "Speed (m/s)",
+      "template": {
+        "text": "速度（米/秒）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sprites"
+      },
+      "source": "Sprites",
+      "template": {
+        "text": "精灵"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSAA tier"
+      },
+      "source": "SSAA tier",
+      "template": {
+        "text": "SSAA 级别"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSR"
+      },
+      "source": "SSR",
+      "template": {
+        "text": "SSR"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSR reflection tier (Off disables SSR and composite)"
+      },
+      "source": "SSR reflection tier (Off disables SSR and composite)",
+      "template": {
+        "text": "SSR 反射层（关闭禁用 SSR 和复合）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Static (does not move)"
+      },
+      "source": "Static (does not move)",
+      "template": {
+        "text": "静态（不动）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop"
+      },
+      "source": "Stop",
+      "template": {
+        "text": "停止"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Straight"
+      },
+      "source": "Straight",
+      "template": {
+        "text": "直的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun and lighting"
+      },
+      "source": "Sun and lighting",
+      "template": {
+        "text": "阳光和灯光"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun orientation"
+      },
+      "source": "Sun orientation",
+      "template": {
+        "text": "太阳方位"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun position"
+      },
+      "source": "Sun position",
+      "template": {
+        "text": "太阳位置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance."
+      },
+      "source": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance.",
+      "template": {
+        "text": "在呈现时对场景进行超级采样并进行下采样：以牺牲性能为代价实现更平滑的边缘。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Swaps GLB meshes for simplified versions as they get far from the camera."
+      },
+      "source": "Swaps GLB meshes for simplified versions as they get far from the camera.",
+      "template": {
+        "text": "当 GLB 网格远离相机时，将其替换为简化版本。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Switch"
+      },
+      "source": "Switch",
+      "template": {
+        "text": "转变"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Switch scene"
+      },
+      "source": "Switch scene",
+      "template": {
+        "text": "切换场景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "TAA"
+      },
+      "source": "TAA",
+      "template": {
+        "text": "TAA"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Temporal antialiasing smooths edges and stabilizes shadows across frames."
+      },
+      "source": "Temporal antialiasing smooths edges and stabilizes shadows across frames.",
+      "template": {
+        "text": "时间抗锯齿可平滑边缘并稳定帧间的阴影。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain configuration"
+      },
+      "source": "Terrain configuration",
+      "template": {
+        "text": "地形配置"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain elements"
+      },
+      "source": "Terrain elements",
+      "template": {
+        "text": "地形元素"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Test fire (forward -Z)"
+      },
+      "source": "Test fire (forward -Z)",
+      "template": {
+        "text": "试射（向前-Z）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Test fire (forward +X)"
+      },
+      "source": "Test fire (forward +X)",
+      "template": {
+        "text": "试射（向前+X）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text"
+      },
+      "source": "Text",
+      "template": {
+        "text": "文本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture detail distance"
+      },
+      "source": "Texture detail distance",
+      "template": {
+        "text": "纹理细节距离"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The current scene state is kept and the target scene is loaded."
+      },
+      "source": "The current scene state is kept and the target scene is loaded.",
+      "template": {
+        "text": "保留当前场景状态并加载目标场景。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine could not start"
+      },
+      "source": "The engine could not start",
+      "template": {
+        "text": "发动机无法启动"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready yet"
+      },
+      "source": "The engine is not ready yet",
+      "template": {
+        "text": "引擎还没有准备好"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The GPU does not support the requested tier; the engine uses a lower one."
+      },
+      "source": "The GPU does not support the requested tier; the engine uses a lower one.",
+      "template": {
+        "text": "GPU不支持请求的层；发动机使用较低的发动机。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The launcher will retry automatically in a few minutes."
+      },
+      "source": "The launcher will retry automatically in a few minutes.",
+      "template": {
+        "text": "启动器将在几分钟后自动重试。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The Linux artifact is not published yet."
+      },
+      "source": "The Linux artifact is not published yet.",
+      "template": {
+        "text": "Linux 工件尚未发布。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene."
+      },
+      "source": "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene.",
+      "template": {
+        "text": "模型移至全局库：它将不再属于该场景，并将出现在每个场景的匹配类别中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE."
+      },
+      "source": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE.",
+      "template": {
+        "text": "令牌存储在隔离的 OpenCode 配置文件中，而不是存储在 RER-ENGINE 中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There are"
+      },
+      "source": "There are",
+      "template": {
+        "text": "有"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There must be at least one scene to keep the editor in a valid state."
+      },
+      "source": "There must be at least one scene to keep the editor in a valid state.",
+      "template": {
+        "text": "必须至少有一个场景才能使编辑器保持有效状态。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action cannot be undone."
+      },
+      "source": "This action cannot be undone.",
+      "template": {
+        "text": "此操作无法撤消。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action will delete the blueprint"
+      },
+      "source": "This action will delete the blueprint",
+      "template": {
+        "text": "此操作将删除蓝图"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action will delete the selected scene."
+      },
+      "source": "This action will delete the selected scene.",
+      "template": {
+        "text": "此操作将删除选定的场景。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This animation controls movement"
+      },
+      "source": "This animation controls movement",
+      "template": {
+        "text": "该动画控制运动"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing."
+      },
+      "source": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing.",
+      "template": {
+        "text": "此预览使用选定的字体作为主要字体。在 HUD 中，当字形丢失时，会自动应用内置后备。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This size fits up to {n} biomes"
+      },
+      "source": "This size fits up to {n} biomes",
+      "template": {
+        "text": "此尺寸最多适合 {n} 个生物群落"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tools"
+      },
+      "source": "Tools",
+      "template": {
+        "text": "工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tooltip"
+      },
+      "source": "Tooltip",
+      "template": {
+        "text": "提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transformations"
+      },
+      "source": "Transformations",
+      "template": {
+        "text": "转换"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "UI Menu"
+      },
+      "source": "UI Menu",
+      "template": {
+        "text": "用户界面菜单"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Undo with Ctrl+Z restores the entities one by one."
+      },
+      "source": "Undo with Ctrl+Z restores the entities one by one.",
+      "template": {
+        "text": "使用 Ctrl+Z 撤消可将实体一一恢复。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Uninstall"
+      },
+      "source": "Uninstall",
+      "template": {
+        "text": "卸载"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlimited"
+      },
+      "source": "Unlimited",
+      "template": {
+        "text": "无限"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlink"
+      },
+      "source": "Unlink",
+      "template": {
+        "text": "取消链接"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlock element"
+      },
+      "source": "Unlock element",
+      "template": {
+        "text": "解锁元素"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unsaved changes will be lost."
+      },
+      "source": "Unsaved changes will be lost.",
+      "template": {
+        "text": "未保存的更改将会丢失。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Update tooltip"
+      },
+      "source": "Update tooltip",
+      "template": {
+        "text": "更新工具提示"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Usage metrics"
+      },
+      "source": "Usage metrics",
+      "template": {
+        "text": "使用指标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Usage metrics over the engine viewport"
+      },
+      "source": "Usage metrics over the engine viewport",
+      "template": {
+        "text": "引擎视口的使用指标"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use in HUD"
+      },
+      "source": "Use in HUD",
+      "template": {
+        "text": "在 HUD 中使用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "User guide"
+      },
+      "source": "User guide",
+      "template": {
+        "text": "用户指南"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "User interface"
+      },
+      "source": "User interface",
+      "template": {
+        "text": "用户界面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Valleys"
+      },
+      "source": "Valleys",
+      "template": {
+        "text": "山谷"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "View font details"
+      },
+      "source": "View font details",
+      "template": {
+        "text": "查看字体详细信息"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Volcanic"
+      },
+      "source": "Volcanic",
+      "template": {
+        "text": "火山"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Voxel size (m)"
+      },
+      "source": "Voxel size (m)",
+      "template": {
+        "text": "体素尺寸（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan"
+      },
+      "source": "Vulkan",
+      "template": {
+        "text": "Vulkan"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan: validation, device, pipelines and allocations (noisy)"
+      },
+      "source": "Vulkan: validation, device, pipelines and allocations (noisy)",
+      "template": {
+        "text": "Vulkan：验证、设备、管道和分配（嘈杂）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wait until the model finishes loading"
+      },
+      "source": "Wait until the model finishes loading",
+      "template": {
+        "text": "等待模型加载完成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wall"
+      },
+      "source": "Wall",
+      "template": {
+        "text": "墙"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water"
+      },
+      "source": "Water",
+      "template": {
+        "text": "水"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waterfalls"
+      },
+      "source": "Waterfalls",
+      "template": {
+        "text": "瀑布"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapons"
+      },
+      "source": "Weapons",
+      "template": {
+        "text": "武器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weather"
+      },
+      "source": "Weather",
+      "template": {
+        "text": "天气"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "West"
+      },
+      "source": "West",
+      "template": {
+        "text": "西方"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (u)"
+      },
+      "source": "Width (u)",
+      "template": {
+        "text": "宽度（u）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "With collision"
+      },
+      "source": "With collision",
+      "template": {
+        "text": "有碰撞"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "With only one biome enabled the share is fixed"
+      },
+      "source": "With only one biome enabled the share is fixed",
+      "template": {
+        "text": "仅启用一种生物群落时，份额是固定的"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Workspace"
+      },
+      "source": "Workspace",
+      "template": {
+        "text": "工作空间"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World background"
+      },
+      "source": "World background",
+      "template": {
+        "text": "世界背景"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World bounds (m)"
+      },
+      "source": "World bounds (m)",
+      "template": {
+        "text": "世界范围（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World cleared"
+      },
+      "source": "World cleared",
+      "template": {
+        "text": "世界已清零"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World generation and worldgen plugin"
+      },
+      "source": "World generation and worldgen plugin",
+      "template": {
+        "text": "世界生成和 worldgen 插件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World generation failed"
+      },
+      "source": "World generation failed",
+      "template": {
+        "text": "世界生成失败"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World Generator"
+      },
+      "source": "World Generator",
+      "template": {
+        "text": "世界生成器"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World ready"
+      },
+      "source": "World ready",
+      "template": {
+        "text": "世界准备好了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "WORLD SETTINGS"
+      },
+      "source": "WORLD SETTINGS",
+      "template": {
+        "text": "世界设定"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World size (m)"
+      },
+      "source": "World size (m)",
+      "template": {
+        "text": "世界尺寸（米）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen"
+      },
+      "source": "Worldgen",
+      "template": {
+        "text": "世界生成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yaw (°)"
+      },
+      "source": "Yaw (°)",
+      "template": {
+        "text": "偏航角 (°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes,"
+      },
+      "source": "Yes,",
+      "template": {
+        "text": "是的，"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, delete"
+      },
+      "source": "Yes, delete",
+      "template": {
+        "text": "是的，删除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, Delete"
+      },
+      "source": "Yes, Delete",
+      "template": {
+        "text": "是的，删除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You cannot delete this scene because it is the only one in the project."
+      },
+      "source": "You cannot delete this scene because it is the only one in the project.",
+      "template": {
+        "text": "您无法删除该场景，因为它是项目中唯一的场景。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Zoom"
+      },
+      "source": "Zoom",
+      "template": {
+        "text": "飞涨"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment",
+        "context": "world"
+      },
+      "source": "Environment",
+      "template": {
+        "text": "环境"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove",
+        "context": "emitter"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "移除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Off",
+        "context": "taa"
+      },
+      "source": "Off",
+      "template": {
+        "text": "关"
+      }
+    }
+  ]
+}

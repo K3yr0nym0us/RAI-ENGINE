@@ -34,32 +34,86 @@ pub struct I18nRuntime {
     config: I18nConfig,
 }
 
-const BUILT_IN_GAME_MESSAGES: &[(&str, &str, &str)] = &[
-    ("interaction.press", "Press", "Pulsa"),
-    ("interaction.hold", "Hold", "Mantén"),
-    ("interaction.to_interact", "To interact", "Para interactuar"),
+type BuiltInMessage = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+const BUILT_IN_GAME_MESSAGES: &[BuiltInMessage] = &[
+    (
+        "interaction.press",
+        "Press",
+        &[
+            ("es", "Pulsa"),
+            ("de", "Drücken"),
+            ("pt-BR", "Pressionar"),
+            ("zh-Hans", "按下"),
+            ("ja", "押す"),
+        ],
+    ),
+    (
+        "interaction.hold",
+        "Hold",
+        &[
+            ("es", "Mantén"),
+            ("de", "Halten"),
+            ("pt-BR", "Segurar"),
+            ("zh-Hans", "长按"),
+            ("ja", "長押し"),
+        ],
+    ),
+    (
+        "interaction.to_interact",
+        "To interact",
+        &[
+            ("es", "Para interactuar"),
+            ("de", "Zum Interagieren"),
+            ("pt-BR", "Para interagir"),
+            ("zh-Hans", "交互"),
+            ("ja", "操作するには"),
+        ],
+    ),
 ];
 
 fn built_in_catalogs() -> Vec<Catalog> {
-    let mut english = Catalog::new(LocaleId::parse("en").expect("built-in locale"), "game");
-    let mut spanish = Catalog::new(LocaleId::parse("es").expect("built-in locale"), "game");
-    for &(key, source, translated) in BUILT_IN_GAME_MESSAGES {
-        english.insert(
-            key,
-            CatalogEntry {
-                source: source.to_owned(),
-                template: MessageTemplate::text(source),
-            },
-        );
-        spanish.insert(
-            key,
-            CatalogEntry {
-                source: source.to_owned(),
-                template: MessageTemplate::text(translated),
-            },
-        );
+    let mut catalogs = [
+        ("en", "en"),
+        ("es", "es"),
+        ("de", "de"),
+        ("pt-BR", "pt-BR"),
+        ("pt", "pt"),
+        ("zh-Hans", "zh-Hans"),
+        ("zh", "zh"),
+        ("ja", "ja"),
+    ]
+    .into_iter()
+    .map(|(name, _)| Catalog::new(LocaleId::parse(name).expect("built-in locale"), "game"))
+    .collect::<Vec<_>>();
+
+    for &(key, source, translations) in BUILT_IN_GAME_MESSAGES {
+        for catalog in &mut catalogs {
+            let locale = catalog.locale.to_string();
+            let language = catalog.locale.language();
+            let template = translations
+                .iter()
+                .find(|(candidate, _)| *candidate == locale)
+                .or_else(|| {
+                    translations
+                        .iter()
+                        .find(|(candidate, _)| candidate.split('-').next() == Some(language))
+                })
+                .map_or(source, |(_, translated)| *translated);
+            catalog.insert(
+                key,
+                CatalogEntry {
+                    source: source.to_owned(),
+                    template: MessageTemplate::text(template),
+                },
+            );
+        }
     }
-    vec![english, spanish]
+    catalogs
 }
 
 /// Adds built-ins at lower precedence than project catalogs.
@@ -580,6 +634,29 @@ mod tests {
         assert!(!resolved.stale);
 
         std::fs::remove_dir_all(dir).expect("remove runtime test directory");
+    }
+
+    #[test]
+    fn built_in_game_messages_cover_the_embedded_languages() {
+        let mut runtime = I18nRuntime::new();
+        for (language, expected) in [
+            ("de", "Drücken"),
+            ("pt", "Pressionar"),
+            ("pt-BR", "Pressionar"),
+            ("zh", "按下"),
+            ("zh-Hans", "按下"),
+            ("ja", "押す"),
+        ] {
+            runtime.set_language(locale(language));
+            assert_eq!(
+                runtime
+                    .resolve(&localized("interaction.press", "Press"))
+                    .expect("resolve built-in message")
+                    .display,
+                expected,
+                "{language}"
+            );
+        }
     }
 
     #[test]

@@ -12,14 +12,13 @@ pub(super) fn lighting_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Mueve el gizmo del sol en el viewport. Estos valores ajustan el brillo.",
             "Move the sun gizmo in the viewport. These values tune brightness.",
         ),
     );
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Luz ambiental", "Ambient light"),
+        crate::editor::i18n::tr(locale, "Ambient light"),
         &format!("{:.2}", world.light_ambient),
     );
     let mut ambient = world.light_ambient;
@@ -46,7 +45,7 @@ pub(super) fn lighting_body(
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Intensidad de luz", "Light intensity"),
+        crate::editor::i18n::tr(locale, "Light intensity"),
         &format!("{:.2}", world.light_intensity),
     );
     let mut intensity = world.light_intensity;
@@ -79,7 +78,7 @@ pub(super) fn lighting_body(
     if ui
         .checkbox(
             &mut cycle,
-            crate::editor::i18n::tr(locale, "Ciclo día/noche", "Day/night cycle"),
+            crate::editor::i18n::tr(locale, "Day/night cycle"),
         )
         .changed()
     {
@@ -105,27 +104,23 @@ pub(super) fn lighting_body(
     let current_label = CARDINALS
         .iter()
         .find(|(wire, _, _)| *wire == world.sun_rise_cardinal)
-        .map(|(_, es, en)| crate::editor::i18n::tr(locale, es, en))
+        .map(|(_, _, en)| crate::editor::i18n::tr(locale, en))
         .unwrap_or("Este");
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(crate::editor::i18n::tr(
-                locale,
-                "Orientación del sol",
-                "Sun orientation",
-            ))
-            .size(11.0)
-            .color(crate::editor::theme::TEXT_MUTED),
+            RichText::new(crate::editor::i18n::tr(locale, "Sun orientation"))
+                .size(11.0)
+                .color(crate::editor::theme::TEXT_MUTED),
         );
         let mut next = world.sun_rise_cardinal;
         egui::ComboBox::from_id_salt("sun_rise_cardinal_combo")
             .selected_text(RichText::new(current_label).size(12.0))
             .show_ui(ui, |ui| {
-                for (wire, es, en) in CARDINALS {
+                for (wire, _, en) in CARDINALS {
                     ui.selectable_value(
                         &mut next,
                         wire,
-                        RichText::new(crate::editor::i18n::tr(locale, es, en)).size(12.0),
+                        RichText::new(crate::editor::i18n::tr(locale, en)).size(12.0),
                     );
                 }
             });
@@ -177,12 +172,7 @@ pub(super) fn lighting_body(
     };
     cycle_field(
         ui,
-        crate::editor::i18n::tr(
-            locale,
-            "Ciclo de 24hrs en milisegundos (día)",
-            "24h cycle in milliseconds (day)",
-        )
-        .to_string(),
+        crate::editor::i18n::tr(locale, "24h cycle in milliseconds (day)").to_string(),
         sun_cycle_day,
         world.sun_cycle_day,
         actions,
@@ -190,12 +180,7 @@ pub(super) fn lighting_body(
     );
     cycle_field(
         ui,
-        crate::editor::i18n::tr(
-            locale,
-            "Ciclo de 24hrs en milisegundos (noche)",
-            "24h cycle in milliseconds (night)",
-        )
-        .to_string(),
+        crate::editor::i18n::tr(locale, "24h cycle in milliseconds (night)").to_string(),
         sun_cycle_night,
         world.sun_cycle_night,
         actions,
@@ -207,7 +192,7 @@ pub(super) fn lighting_body(
     let mut phase = world.sun_cycle_phase;
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Posición del sol", "Sun position"),
+        crate::editor::i18n::tr(locale, "Sun position"),
         &format!("{:.0}%", phase * 100.0),
     );
     if widgets::range_slider(

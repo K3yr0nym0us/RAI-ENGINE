@@ -75,12 +75,13 @@ text_runtime:
     - Inter Regular + Inter Bold (familia Inter 18pt)
     - Noto Sans Arabic
     - Noto Sans Hebrew
-    - Noto Sans SC
+    - Noto Sans SC Medium + Bold (instancias estáticas wght=500/700)
+    - Noto Sans JP Medium + Bold (instancias estáticas wght=500/700)
     - Fira Mono
   fallback: |
     La fuente de proyecto es primaria. Si falta un glifo, se usa el fallback integrado
-    por script (Inter, Noto Arabic, Noto Hebrew, Noto Sans SC, Fira Mono), sin consultar
-    fuentes del sistema operativo.
+    por script (Inter, Noto Arabic, Noto Hebrew, Noto Sans JP para ja, Noto Sans SC para
+    Han, Fira Mono), sin consultar fuentes del sistema operativo.
   shaping_locale: |
     Los textos localizados usan activeLanguage. Los literales usan und para elegir el
     fallback por contenido. Cambiar el locale conserva las caras y limpia las cachés de

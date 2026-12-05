@@ -26,7 +26,7 @@ use egui_phosphor::regular as icons;
 **Forbidden in new views:** `ui.button`, `egui::Button`, `Checkbox`, `Slider`, `CollapsingHeader`, `ui.heading`, ad-hoc `Color32::from_rgb`, nested `egui::Window`. If a control is missing, add it in `crates/ui/src/widgets.rs` and export from `components`; no inline lookalikes.
 
 - Native extra window: `editor/modal_window.rs` (`NativeModal`). Viewport overlay: `egui::Modal` (see `clear_scene_modal.rs`).
-- English identifiers; UI strings via `tr(locale, "es", "en")`. Do not restyle existing views unless requested.
+- English identifiers; UI strings via `tr(locale, "English source")` backed by `assets/i18n/ui/<locale>.json`. Do not restyle existing views unless requested.
 
 ## Guardrails
 - No TypeScript mirrors: all types and state live in Rust.

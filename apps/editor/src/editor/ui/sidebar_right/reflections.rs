@@ -16,7 +16,6 @@ pub(super) fn reflections_body(
         ui.label(
             RichText::new(crate::editor::i18n::tr(
                 locale,
-                "La GPU no soporta el tier pedido; el motor usa un nivel menor.",
                 "The GPU does not support the requested tier; the engine uses a lower one.",
             ))
             .size(10.0)
@@ -32,13 +31,12 @@ pub(super) fn reflections_body(
         ui,
         locale,
         actions,
-        crate::editor::i18n::tr(locale, "SSR", "SSR"),
+        crate::editor::i18n::tr(locale, "SSR"),
         ssr_active,
         world.reflection_tier,
         "ssr",
         crate::editor::i18n::tr(
             locale,
-            "Nivel de reflejos SSR (Off desactiva SSR y composición)",
             "SSR reflection tier (Off disables SSR and composite)",
         ),
     );
@@ -49,13 +47,12 @@ pub(super) fn reflections_body(
         ui,
         locale,
         actions,
-        crate::editor::i18n::tr(locale, "RTX", "RTX"),
+        crate::editor::i18n::tr(locale, "RTX"),
         rt_active,
         world.rt_tier,
         "rt",
         crate::editor::i18n::tr(
             locale,
-            "Nivel de reflejos RTX (resolución, rayos, rebotes, denoise)",
             "RTX reflection tier (resolution, rays, bounces, denoise)",
         ),
     );
@@ -65,11 +62,7 @@ pub(super) fn reflections_body(
     if widgets::switch_value(
         ui,
         &mut probes,
-        crate::editor::i18n::tr(
-            locale,
-            "Reflection probes en el render",
-            "Reflection probes in the render",
-        ),
+        crate::editor::i18n::tr(locale, "Reflection probes in the render"),
     ) {
         actions.push(WorldAction::SetReflectionProbes(probes));
     }
@@ -78,26 +71,15 @@ pub(super) fn reflections_body(
         ui,
         ui.available_width(),
         "",
-        crate::editor::i18n::tr(
-            locale,
-            "Insertar sonda de reflexión",
-            "Insert reflection probe",
-        ),
-        crate::editor::i18n::tr(
-            locale,
-            "Coloca una sonda en el centro del viewport",
-            "Place a probe at the viewport center",
-        ),
+        crate::editor::i18n::tr(locale, "Insert reflection probe"),
+        crate::editor::i18n::tr(locale, "Place a probe at the viewport center"),
         crate::editor::theme::INFO,
     ) {
         actions.push(WorldAction::SpawnReflectionProbe);
     }
     ui.add_space(4.0);
 
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(locale, "Vista de depuración", "Reflection debug view"),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Reflection debug view"));
     let mut view = world.reflection_debug_view;
     let width = ui.available_width();
     if widgets::combo_text(
@@ -133,11 +115,7 @@ fn reflection_section(
                 .color(crate::editor::theme::TEXT_MUTED),
         );
         let mut enabled = active;
-        if widgets::switch_value(
-            ui,
-            &mut enabled,
-            crate::editor::i18n::tr(locale, "Activar", "Enable"),
-        ) {
+        if widgets::switch_value(ui, &mut enabled, crate::editor::i18n::tr(locale, "Enable")) {
             // El switch SIEMPRE arranca en Low. Solo un botón de tier explícito puede
             // activar el sistema en otro nivel (esa ruta empuja el tier antes que el modo).
             if enabled {

@@ -448,7 +448,7 @@ pub(crate) fn validate(doc: &GraphDocument) -> Vec<String> {
 /// Traduce los mensajes de validación para la UI nativa.
 pub(crate) fn localize_issue(issue: &str, locale: crate::editor::cli::Locale) -> String {
     use crate::editor::cli::Locale;
-    if locale == Locale::En {
+    if locale != Locale::parse("es") {
         return issue.to_string();
     }
     if issue == "Cycle detected in execution flow" {

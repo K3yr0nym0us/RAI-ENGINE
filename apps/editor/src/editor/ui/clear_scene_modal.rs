@@ -38,29 +38,21 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
             ui.set_width(380.0);
 
             ui.label(
-                RichText::new(tr(locale, "Limpiar escena", "Clear scene"))
+                RichText::new(tr(locale, "Clear scene"))
                     .size(15.0)
                     .strong()
                     .color(theme::TEXT),
             );
             ui.add_space(8.0);
             ui.label(
-                RichText::new(tr(
-                    locale,
-                    "Se eliminarán todos los elementos DEMO de la escena (muros, cubos, esfera de física, sondas, las pruebas de materiales, la fila de partículas con sus letreros y la fila de interacción con sus tooltips). El suelo, el sol, el jugador y las cámaras se conservan.",
-                    "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept.",
-                ))
+                RichText::new(tr(locale, "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept."))
                 .size(13.0)
                 .color(theme::TEXT),
             );
             ui.add_space(10.0);
             widgets::tiny(
                 ui,
-                tr(
-                    locale,
-                    "Se puede deshacer con Ctrl+Z entidad por entidad.",
-                    "Undo with Ctrl+Z restores the entities one by one.",
-                ),
+                tr(locale, "Undo with Ctrl+Z restores the entities one by one."),
             );
             ui.add_space(10.0);
             ui.separator();
@@ -71,7 +63,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::TRASH,
-                        tr(locale, "Limpiar", "Clear"),
+                        tr(locale, "Clear"),
                         widgets::ModalButtonStyle::Danger,
                         110.0,
                         true,
@@ -82,7 +74,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::X,
-                        tr(locale, "Cancelar", "Cancel"),
+                        tr(locale, "Cancel"),
                         widgets::ModalButtonStyle::Secondary,
                         100.0,
                         true,

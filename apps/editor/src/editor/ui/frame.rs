@@ -124,11 +124,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 
             // Modo play: muestra el aviso «Esc para salir / Esc to exit».
             if !app.engine_loading && app.engine_error.is_none() && app.preview_playing {
-                let esc_hint = crate::editor::i18n::tr(
-                    app.cli.locale,
-                    "[ESC] para salir del modo juego",
-                    "[ESC] to exit play mode",
-                );
+                let esc_hint = crate::editor::i18n::tr(app.cli.locale, "[ESC] to exit play mode");
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::LEFT_CENTER,
@@ -206,24 +202,15 @@ fn navigation_hint(is_3d: bool, locale: Locale) -> &'static str {
     if is_3d {
         crate::editor::i18n::tr(
             locale,
-            "Clic en la ventana del motor · [WASD] mover · [Espacio] subir · [C] bajar · Botón derecho mirar",
             "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look",
         )
     } else {
-        crate::editor::i18n::tr(
-            locale,
-            "Clic derecho para arrastrar · Rueda del mouse Zoom",
-            "Right click to drag · Mouse wheel Zoom",
-        )
+        crate::editor::i18n::tr(locale, "Right click to drag · Mouse wheel Zoom")
     }
 }
 
 fn snap_hint_text(locale: Locale) -> &'static str {
-    crate::editor::i18n::tr(
-        locale,
-        "Mantén [Ctrl] para autoajustar a la cuadrícula",
-        "Hold [Ctrl] to snap to grid",
-    )
+    crate::editor::i18n::tr(locale, "Hold [Ctrl] to snap to grid")
 }
 
 #[cfg(test)]
@@ -259,23 +246,26 @@ mod tests {
     #[test]
     fn snap_hint_is_text_in_both_locales() {
         assert_eq!(
-            snap_hint_text(Locale::Es),
+            snap_hint_text(Locale::parse("es")),
             "Mantén [Ctrl] para autoajustar a la cuadrícula",
         );
-        assert_eq!(snap_hint_text(Locale::En), "Hold [Ctrl] to snap to grid");
+        assert_eq!(
+            snap_hint_text(Locale::parse("en")),
+            "Hold [Ctrl] to snap to grid"
+        );
     }
 
     #[test]
     fn navigation_hint_matches_the_open_engine() {
         assert_eq!(
-            navigation_hint(false, Locale::Es),
+            navigation_hint(false, Locale::parse("es")),
             "Clic derecho para arrastrar · Rueda del mouse Zoom",
         );
         assert_eq!(
-            navigation_hint(false, Locale::En),
+            navigation_hint(false, Locale::parse("en")),
             "Right click to drag · Mouse wheel Zoom",
         );
-        assert!(navigation_hint(true, Locale::Es).contains("[WASD]"));
-        assert!(navigation_hint(true, Locale::En).contains("Right mouse look"));
+        assert!(navigation_hint(true, Locale::parse("es")).contains("[WASD]"));
+        assert!(navigation_hint(true, Locale::parse("en")).contains("Right mouse look"));
     }
 }

@@ -6,10 +6,7 @@ pub(super) fn controls_body(
     controls: Option<&ControlSummary>,
     actions: &mut Vec<LeftAction>,
 ) {
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(locale, "Controles del jugador", "Player controls"),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Player controls"));
 
     let enabled = controls.is_some();
     if let Some(controls) = controls {
@@ -18,12 +15,12 @@ pub(super) fn controls_body(
         }
         widgets::label_value(
             ui,
-            crate::editor::i18n::tr(locale, "Teclado + ratón", "Keyboard + mouse"),
+            crate::editor::i18n::tr(locale, "Keyboard + mouse"),
             &format_controls(&controls.keyboard, locale),
         );
         widgets::label_value(
             ui,
-            crate::editor::i18n::tr(locale, "Mandos", "Gamepads"),
+            crate::editor::i18n::tr(locale, "Gamepads"),
             &format_controls(&controls.gamepad, locale),
         );
     } else {
@@ -31,7 +28,6 @@ pub(super) fn controls_body(
             ui,
             crate::editor::i18n::tr(
                 locale,
-                "Añade un jugador a la escena para configurar sus controles.",
                 "Add a player to the scene to configure its controls.",
             ),
         );
@@ -42,15 +38,11 @@ pub(super) fn controls_body(
     let gamepad_count = controls.map_or(0, |controls| controls.gamepad.len());
     let keyboard_label = format!(
         "{}  ({keyboard_count})",
-        crate::editor::i18n::tr(
-            locale,
-            "Configurar teclado + ratón",
-            "Configure keyboard + mouse"
-        )
+        crate::editor::i18n::tr(locale, "Configure keyboard + mouse")
     );
     let gamepad_label = format!(
         "{}  ({gamepad_count})",
-        crate::editor::i18n::tr(locale, "Configurar mandos", "Configure gamepads")
+        crate::editor::i18n::tr(locale, "Configure gamepads")
     );
 
     ui.add_enabled_ui(enabled, |ui| {
@@ -59,11 +51,7 @@ pub(super) fn controls_body(
             width,
             icons::KEYBOARD,
             &keyboard_label,
-            crate::editor::i18n::tr(
-                locale,
-                "Configura teclado y ratón del jugador",
-                "Configure player keyboard and mouse",
-            ),
+            crate::editor::i18n::tr(locale, "Configure player keyboard and mouse"),
             crate::editor::theme::INFO,
         ) {
             actions.push(LeftAction::OpenControlBindings("keyboard_mouse"));
@@ -74,11 +62,7 @@ pub(super) fn controls_body(
             width,
             icons::GAME_CONTROLLER,
             &gamepad_label,
-            crate::editor::i18n::tr(
-                locale,
-                "Configura mandos del jugador",
-                "Configure player gamepads",
-            ),
+            crate::editor::i18n::tr(locale, "Configure player gamepads"),
             crate::editor::theme::WARNING,
         ) {
             actions.push(LeftAction::OpenControlBindings("gamepad"));
@@ -89,7 +73,6 @@ pub(super) fn controls_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Los cambios se guardan en el proyecto y se aplican en modo juego.",
             "Changes are saved with the project and apply in game mode.",
         ),
     );
@@ -97,7 +80,7 @@ pub(super) fn controls_body(
 
 pub(super) fn format_controls(keys: &[String], locale: Locale) -> String {
     if keys.is_empty() {
-        crate::editor::i18n::tr(locale, "Sin bindings", "No bindings").to_string()
+        crate::editor::i18n::tr(locale, "No bindings").to_string()
     } else {
         keys.join(", ")
     }

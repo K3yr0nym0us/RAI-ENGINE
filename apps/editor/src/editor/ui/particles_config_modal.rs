@@ -61,11 +61,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         .show(ctx, |ui| {
             ui.set_width(430.0);
             ui.label(
-                RichText::new(tr(
-                    locale,
-                    "Editor de emisor de partículas",
-                    "Particle emitter editor",
-                ))
+                RichText::new(tr(locale, "Particle emitter editor"))
                 .size(15.0)
                 .strong()
                 .color(theme::TEXT),
@@ -97,7 +93,6 @@ pub(crate) fn particle_properties_fields(
         slider_row(
             ui,
             locale,
-            "Tamaño de celda (m)",
             "Cell size (m)",
             &mut draft.cell_size,
             ranges.cell_size,
@@ -108,36 +103,18 @@ pub(crate) fn particle_properties_fields(
             slider_row(
                 ui,
                 locale,
-                "Emisión (part/s)",
                 "Emission (part/s)",
                 &mut draft.rate,
                 ranges.rate,
                 100.0,
             );
         }
-        slider_row(
-            ui,
-            locale,
-            "Tamaño (m)",
-            "Size (m)",
-            &mut draft.size,
-            ranges.size,
-            0.3,
-        );
-        slider_row(
-            ui,
-            locale,
-            "Vida (s)",
-            "Life (s)",
-            &mut draft.life,
-            ranges.life,
-            3.0,
-        );
+        slider_row(ui, locale, "Size (m)", &mut draft.size, ranges.size, 0.3);
+        slider_row(ui, locale, "Life (s)", &mut draft.life, ranges.life, 3.0);
         if mask.gravity {
             slider_row(
                 ui,
                 locale,
-                "Gravedad (m/s²)",
                 "Gravity (m/s²)",
                 &mut draft.gravity,
                 ranges.gravity,
@@ -145,21 +122,12 @@ pub(crate) fn particle_properties_fields(
             );
         }
         if mask.drag {
-            slider_row(
-                ui,
-                locale,
-                "Arrastre",
-                "Drag",
-                &mut draft.drag,
-                ranges.drag,
-                0.5,
-            );
+            slider_row(ui, locale, "Drag", &mut draft.drag, ranges.drag, 0.5);
         }
         if mask.turbulence {
             slider_row(
                 ui,
                 locale,
-                "Turbulencia",
                 "Turbulence",
                 &mut draft.turbulence,
                 ranges.turbulence,
@@ -172,7 +140,6 @@ pub(crate) fn particle_properties_fields(
             slider_row(
                 ui,
                 locale,
-                "Tensión superficial",
                 "Surface tension",
                 &mut draft.cohesion,
                 ranges.cohesion,
@@ -182,7 +149,6 @@ pub(crate) fn particle_properties_fields(
             slider_row(
                 ui,
                 locale,
-                "Cohesión",
                 "Cohesion",
                 &mut draft.cohesion,
                 ranges.cohesion,
@@ -195,7 +161,6 @@ pub(crate) fn particle_properties_fields(
             slider_row(
                 ui,
                 locale,
-                "Viento X (m/s)",
                 "Wind X (m/s)",
                 &mut draft.wind[0],
                 ranges.wind,
@@ -204,7 +169,6 @@ pub(crate) fn particle_properties_fields(
             slider_row(
                 ui,
                 locale,
-                "Viento Z (m/s)",
                 "Wind Z (m/s)",
                 &mut draft.wind[1],
                 ranges.wind,
@@ -216,19 +180,13 @@ pub(crate) fn particle_properties_fields(
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 if mask.ground_collision {
-                    checkbox_tr(
-                        ui,
-                        locale,
-                        "Colisión suelo",
-                        "Ground collision",
-                        &mut draft.ground_collision,
-                    );
+                    checkbox_tr(ui, locale, "Ground collision", &mut draft.ground_collision);
                 }
                 if mask.accumulate {
-                    checkbox_tr(ui, locale, "Acumular", "Accumulate", &mut draft.accumulate);
+                    checkbox_tr(ui, locale, "Accumulate", &mut draft.accumulate);
                 }
                 if mask.splash {
-                    checkbox_tr(ui, locale, "Salpicar", "Splash", &mut draft.splash);
+                    checkbox_tr(ui, locale, "Splash", &mut draft.splash);
                 }
             });
         }
@@ -237,7 +195,6 @@ pub(crate) fn particle_properties_fields(
         slider_row(
             ui,
             locale,
-            "Viscosidad",
             "Viscosity",
             &mut draft.viscosity,
             ranges.viscosity,
@@ -249,7 +206,7 @@ pub(crate) fn particle_properties_fields(
     if mask.color {
         ui.add_space(3.0);
         ui.horizontal(|ui| {
-            ui.label(tr(locale, "Liquid color", "Liquid color"));
+            ui.label(tr(locale, "Liquid color"));
             ui.color_edit_button_rgb(&mut draft.color);
         });
     }
@@ -272,7 +229,7 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
     ui.set_width(ui.available_width());
     // Material: solo se elige en la alta nueva (editar mantiene el del emisor).
     if is_new {
-        ui.label(field_label(locale, "Material", "Material"));
+        ui.label(field_label(locale, "Material"));
         egui::ComboBox::from_id_salt("particles_material_combo")
             .width(ui.available_width())
             .selected_text(
@@ -280,19 +237,15 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
                     MATERIAL_OPTIONS
                         .iter()
                         .find(|(wire, _, _)| *wire == draft.material)
-                        .map(|option| tr(locale, option.1, option.2))
+                        .map(|option| tr(locale, option.2))
                         .unwrap_or(draft.material),
                 )
                 .size(12.5),
             )
             .show_ui(ui, |ui| {
                 let mut next = draft.material;
-                for (wire, es, en) in MATERIAL_OPTIONS {
-                    ui.selectable_value(
-                        &mut next,
-                        wire,
-                        RichText::new(tr(locale, es, en)).size(12.5),
-                    );
+                for (wire, _, en) in MATERIAL_OPTIONS {
+                    ui.selectable_value(&mut next, wire, RichText::new(tr(locale, en)).size(12.5));
                 }
                 if next != draft.material {
                     // Cambiar material recarga el preset del sidebar.
@@ -305,7 +258,7 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
         let material = MATERIAL_OPTIONS
             .iter()
             .find(|(wire, _, _)| *wire == draft.material)
-            .map(|option| tr(locale, option.1, option.2))
+            .map(|option| tr(locale, option.2))
             .unwrap_or(draft.material);
         widgets::tiny(ui, material);
     }
@@ -324,7 +277,7 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if widgets::modal_button(
                     ui,
                     icons::CHECK,
-                    tr(locale, "Aplicar", "Apply"),
+                    tr(locale, "Apply"),
                     widgets::ModalButtonStyle::Primary,
                     half,
                     true,
@@ -334,7 +287,7 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if widgets::modal_button(
                     ui,
                     icons::X,
-                    tr(locale, "Cancelar", "Cancel"),
+                    tr(locale, "Cancel"),
                     widgets::ModalButtonStyle::Secondary,
                     half,
                     true,
@@ -343,9 +296,9 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
                 }
             } else {
                 let confirm_label = if is_3d {
-                    tr(locale, "Posicionar en el mundo", "Place in world")
+                    tr(locale, "Place in world")
                 } else {
-                    tr(locale, "Confirmar", "Confirm")
+                    tr(locale, "Confirm")
                 };
                 let confirm_icon = if is_3d {
                     icons::CROSSHAIR
@@ -365,7 +318,7 @@ fn show_body(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if widgets::modal_button(
                     ui,
                     icons::X,
-                    tr(locale, "Cancelar", "Cancel"),
+                    tr(locale, "Cancel"),
                     widgets::ModalButtonStyle::Secondary,
                     half,
                     true,
@@ -456,7 +409,6 @@ fn apply_properties(app: &mut EditorApp, draft: &EmitterRow) {
 fn slider_row(
     ui: &mut egui::Ui,
     locale: Locale,
-    es: &'static str,
     en: &'static str,
     draft: &mut NumberDraft,
     range: FieldRange,
@@ -472,7 +424,7 @@ fn slider_row(
     ui.horizontal(|ui| {
         ui.add_sized(
             [SLIDER_LABEL_WIDTH, 18.0],
-            egui::Label::new(field_label(locale, es, en)).truncate(),
+            egui::Label::new(field_label(locale, en)).truncate(),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
@@ -498,19 +450,14 @@ fn slider_row(
 fn checkbox_tr(
     ui: &mut egui::Ui,
     locale: crate::editor::cli::Locale,
-    es: &'static str,
     en: &'static str,
     value: &mut bool,
 ) {
-    ui.checkbox(value, RichText::new(tr(locale, es, en)).size(12.0));
+    ui.checkbox(value, RichText::new(tr(locale, en)).size(12.0));
 }
 
-fn field_label(
-    locale: crate::editor::cli::Locale,
-    es: &'static str,
-    en: &'static str,
-) -> egui::RichText {
-    RichText::new(tr(locale, es, en))
+fn field_label(locale: crate::editor::cli::Locale, en: &'static str) -> egui::RichText {
+    RichText::new(tr(locale, en))
         .size(11.5)
         .color(theme::TEXT_MUTED)
 }

@@ -58,7 +58,7 @@ pub struct TextSystem {
 }
 
 impl TextSystem {
-    /// Crea el sistema con locale determinista `en-US` y las seis fuentes.
+    /// Crea el sistema con locale determinista `en-US` y las nueve fuentes.
     #[must_use]
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();

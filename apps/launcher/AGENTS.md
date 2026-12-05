@@ -6,7 +6,7 @@
 - It hosts Velopack: `VelopackApp::build().run()` is the first line of `main()` and updates are checked/downloaded on a background thread.
 
 ## Contract
-- Args: `--locale <en|es>` is an optional manual override for the UI.
+- Args: `--locale <BCP-47>` is an optional manual override for the UI.
 - Editor launch: `rer_engine_editor` next to the launcher executable, or `RER_EDITOR_PATH`.
   - New project: `--project-type <2D|3D> --confirm-exit`.
   - Saved project: `--save-path <absolute path> --confirm-exit`.
@@ -17,6 +17,8 @@
 ## Locale
 - The launcher and editor share `rer_engine_core::preferences` (`settings.json` in the user data dir).
 - Both read it at startup and write it when the user changes the language.
+- UI strings are catalog-driven: `assets/i18n/ui/<locale>.json`, namespace `ui`, English source as key. Supported: `en`, `es`, `de`, `pt-BR`, `zh-Hans`, `ja`.
+- Do not hardcode bilingual `match locale` arms for new strings; add the English source to every UI catalog.
 
 ## Updates
 - Source: `GITHUB_REPO` in `updater.rs` (public GitHub Releases). Stable channel, no token.

@@ -25,13 +25,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "¿Seguro que quieres eliminar el tooltip",
-                        "Are you sure you want to delete the tooltip",
-                    ))
-                    .size(13.0)
-                    .color(theme::TEXT),
+                    RichText::new(tr(locale, "Are you sure you want to delete the tooltip"))
+                        .size(13.0)
+                        .color(theme::TEXT),
                 );
                 ui.label(RichText::new(&name).size(13.0).strong().color(theme::TEXT));
             });
@@ -41,7 +37,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             if widgets::modal_button(
                 ui,
                 icons::TRASH,
-                tr(locale, "Eliminar", "Delete"),
+                tr(locale, "Delete"),
                 widgets::ModalButtonStyle::Danger,
                 ui.available_width(),
                 true,

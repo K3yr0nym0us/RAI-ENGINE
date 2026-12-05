@@ -313,7 +313,7 @@ impl ModalWindow {
             dynamic_size: uses_dynamic_size(kind),
             base_width: width,
             kind,
-            locale: Locale::En,
+            locale: Locale::parse("en"),
             occluded: false,
         })
     }

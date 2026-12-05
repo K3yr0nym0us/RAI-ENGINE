@@ -10,14 +10,10 @@ pub(super) fn ssaa_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Supermuestrea la escena y la reduce al presentar: bordes más suaves a costa de rendimiento.",
             "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance.",
         ),
     );
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(locale, "Nivel SSAA", "SSAA tier"),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "SSAA tier"));
 
     if let Some(index) = tier_choice(
         ui,
@@ -25,29 +21,29 @@ pub(super) fn ssaa_body(
         &SsaaTier::ALL,
         world.ssaa_tier,
         SsaaTier::as_str,
-        crate::editor::i18n::tr(locale, "Nivel SSAA", "SSAA tier"),
+        crate::editor::i18n::tr(locale, "SSAA tier"),
     ) {
         actions.push(WorldAction::SetSsaaTier(SsaaTier::ALL[index]));
     }
 
     let desired = world.ssaa_tier.desired_scale();
     let effective = if world.ssaa_tier == SsaaTier::Low {
-        crate::editor::i18n::tr(locale, "Sin SSAA (1×)", "No SSAA (1×)").to_string()
+        crate::editor::i18n::tr(locale, "No SSAA (1×)").to_string()
     } else if world.ssaa_scale + 0.005 < desired {
         format!(
             "{:.2}× {} ({:.2}× {})",
             world.ssaa_scale,
-            crate::editor::i18n::tr(locale, "efectivo", "effective"),
+            crate::editor::i18n::tr(locale, "effective"),
             desired,
-            crate::editor::i18n::tr(locale, "pedido", "requested")
+            crate::editor::i18n::tr(locale, "requested")
         )
     } else {
         format!(
             "{:.2}× {} · {} {}",
             world.ssaa_scale,
-            crate::editor::i18n::tr(locale, "efectivo", "effective"),
+            crate::editor::i18n::tr(locale, "effective"),
             world.ssaa_tier.desired_samples(),
-            crate::editor::i18n::tr(locale, "muestras", "samples")
+            crate::editor::i18n::tr(locale, "samples")
         )
     };
     widgets::hint(ui, &effective);

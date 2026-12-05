@@ -19,10 +19,11 @@ editor_window:
     como selector de proyecto y host de modales; no hay ventana overlay.
   spawn_args: |
     rer_engine_editor --project-type <2D|3D> [--game-style <estilo>]
-      [--save-path <ruta>] [--extract-dir <ruta>] [--locale <en|es>] [--electron-host]
+      [--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--electron-host]
   locale: |
-    `--locale en|es` selecciona el idioma de la interfaz del editor y se envía al
-    motor como `set_language` al adjuntarlo. Los catálogos del proyecto se configuran
+    `--locale <BCP-47>` selecciona el idioma de la interfaz del editor (en, es, de,
+    pt-BR, zh-Hans, ja) y se envía al motor como `set_language` al adjuntarlo. Los
+    catálogos del proyecto se configuran
     aparte mediante `i18n.defaultLanguage`, `fallbackLanguage` y `catalogPaths`.
   editor_control:
     note: "La confirmación de salida ya es una ventana nativa (editor/ui/exit_confirm_modal.rs); exit_request eliminado."

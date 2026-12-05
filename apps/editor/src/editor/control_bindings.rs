@@ -231,16 +231,16 @@ pub fn set_binding(
 /// Plantillo inicial, espejo de `getDefaultControlScript` del renderer.
 pub fn default_script(locale: Locale, control_key: &str, is_3d: bool) -> String {
     if control_key == "MOUSE_LEFT" {
-        return match (locale, is_3d) {
-            (Locale::Es, true) => MOUSE_LEFT_3D_ES.to_string(),
-            (Locale::Es, false) => MOUSE_LEFT_2D_ES.to_string(),
-            (Locale::En, true) => MOUSE_LEFT_3D_EN.to_string(),
-            (Locale::En, false) => MOUSE_LEFT_2D_EN.to_string(),
+        return match (locale.as_str(), is_3d) {
+            ("es", true) => MOUSE_LEFT_3D_ES.to_string(),
+            ("es", false) => MOUSE_LEFT_2D_ES.to_string(),
+            (_, true) => MOUSE_LEFT_3D_EN.to_string(),
+            (_, false) => MOUSE_LEFT_2D_EN.to_string(),
         };
     }
-    match locale {
-        Locale::Es => CONTROL_SCRIPT_ES.to_string(),
-        Locale::En => CONTROL_SCRIPT_EN.to_string(),
+    match locale.as_str() {
+        "es" => CONTROL_SCRIPT_ES.to_string(),
+        _ => CONTROL_SCRIPT_EN.to_string(),
     }
 }
 

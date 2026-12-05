@@ -37,18 +37,14 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
             ui.set_width(380.0);
 
             ui.label(
-                RichText::new(tr(locale, "Globalizar modelo", "Globalize model"))
+                RichText::new(tr(locale, "Globalize model"))
                     .size(15.0)
                     .strong()
                     .color(theme::TEXT),
             );
             ui.add_space(8.0);
             ui.label(
-                RichText::new(tr(
-                    locale,
-                    "El modelo pasará a la biblioteca global: dejará de pertenecer a esta escena y aparecerá en la categoría correspondiente de todas las escenas.",
-                    "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene.",
-                ))
+                RichText::new(tr(locale, "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene."))
                 .size(13.0)
                 .color(theme::TEXT),
             );
@@ -63,7 +59,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::GLOBE,
-                        tr(locale, "Globalizar", "Globalize"),
+                        tr(locale, "Globalize"),
                         widgets::ModalButtonStyle::Primary,
                         110.0,
                         true,
@@ -74,7 +70,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::X,
-                        tr(locale, "Cancelar", "Cancel"),
+                        tr(locale, "Cancel"),
                         widgets::ModalButtonStyle::Secondary,
                         100.0,
                         true,

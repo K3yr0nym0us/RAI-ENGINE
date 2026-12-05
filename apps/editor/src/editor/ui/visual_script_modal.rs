@@ -30,7 +30,7 @@ const SNARL_ID: &str = "rer_visual_script_snarl";
 /// Dibuja la modal en su ventana nativa.
 pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
-    let tr_text = |es: &'static str, en: &'static str| tr(locale, es, en);
+    let tr_text = |en: &'static str| tr(locale, en);
 
     // El snapshot de React puede llegar después de abrir la ventana.
     if !app.visual_script.loaded {
@@ -77,9 +77,9 @@ pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
         .show(ui, |ui| {
             // React: `Entity: <name> (id X)` / `Scene: <name> (id X)`.
             let (label, id) = if context == GraphContext::Entity {
-                (tr_text("Entidad", "Entity"), entity_id)
+                (tr_text("Entity"), entity_id)
             } else {
-                (tr_text("Escena", "Scene"), scene_id)
+                (tr_text("Scene"), scene_id)
             };
             if scene_id > 0 || entity_id > 0 {
                 ui.horizontal(|ui| {
@@ -409,9 +409,9 @@ fn variables_panel(
     selected: Option<&str>,
 ) {
     let title = if context == GraphContext::Entity {
-        tr(locale, "Variables de entidad", "Entity variables")
+        tr(locale, "Entity variables")
     } else {
-        tr(locale, "Referencias de escena", "Scene references")
+        tr(locale, "Scene references")
     };
     ui.label(
         RichText::new(title)
@@ -427,13 +427,9 @@ fn variables_panel(
         .show(ui, |ui| {
             if groups.is_empty() {
                 ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "No hay variables disponibles",
-                        "No variables available",
-                    ))
-                    .size(12.0)
-                    .color(Color32::from_rgb(0x9a, 0xa8, 0xbc)),
+                    RichText::new(tr(locale, "No variables available"))
+                        .size(12.0)
+                        .color(Color32::from_rgb(0x9a, 0xa8, 0xbc)),
                 );
             }
             for group in groups {
@@ -522,11 +518,7 @@ fn variable_list(
             tooltip.push_str(&item.detail);
         }
         tooltip.push('\n');
-        tooltip.push_str(tr(
-            locale,
-            "Clic para copiar a portapapeles",
-            "Click to copy snippet to clipboard",
-        ));
+        tooltip.push_str(tr(locale, "Click to copy snippet to clipboard"));
         let response = response.on_hover_text(tooltip);
         if response.clicked()
             && let Some(copy) = &item.copy
@@ -567,7 +559,7 @@ fn inspector(
             let data = &mut doc.graph[node].data;
             let field = |ui: &mut Ui, label: &'static str, value: &mut String| {
                 ui.label(
-                    RichText::new(tr(locale, label, label))
+                    RichText::new(tr(locale, label))
                         .size(12.0)
                         .color(theme::TEXT_MUTED),
                 );
@@ -583,7 +575,7 @@ fn inspector(
                 NodeKind::If => field(ui, "Condition (Rhai)", &mut data.expression),
                 NodeKind::ForRepeat => {
                     ui.label(
-                        RichText::new(tr(locale, "Cantidad", "Count"))
+                        RichText::new(tr(locale, "Count"))
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
@@ -601,13 +593,9 @@ fn inspector(
                 }
                 NodeKind::ForEachEntity => {
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "Ids de entidad (opcional)",
-                            "Entity ids (optional)",
-                        ))
-                        .size(12.0)
-                        .color(theme::TEXT_MUTED),
+                        RichText::new(tr(locale, "Entity ids (optional)"))
+                            .size(12.0)
+                            .color(theme::TEXT_MUTED),
                     );
                     let mut ids = data
                         .entity_ids
@@ -618,11 +606,7 @@ fn inspector(
                     if ui
                         .add(
                             egui::TextEdit::singleline(&mut ids)
-                                .hint_text(tr(
-                                    locale,
-                                    "Todas las entidades de la escena",
-                                    "All scene entities",
-                                ))
+                                .hint_text(tr(locale, "All scene entities"))
                                 .desired_width(f32::INFINITY)
                                 .font(FontId::proportional(12.5)),
                         )
@@ -636,13 +620,9 @@ fn inspector(
                     }
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "Variable de bucle: entity_id",
-                            "Loop variable: entity_id",
-                        ))
-                        .size(11.0)
-                        .color(theme::TEXT_MUTED),
+                        RichText::new(tr(locale, "Loop variable: entity_id"))
+                            .size(11.0)
+                            .color(theme::TEXT_MUTED),
                     );
                 }
                 NodeKind::SetScale => {
@@ -662,7 +642,7 @@ fn inspector(
                 }
                 NodeKind::SetReflectionTier => {
                     ui.label(
-                        RichText::new(tr(locale, "Nivel de reflexión", "Reflection tier"))
+                        RichText::new(tr(locale, "Reflection tier"))
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
@@ -672,10 +652,10 @@ fn inspector(
                         .width(ui.available_width())
                         .show_ui(ui, |ui| {
                             for (value, label) in [
-                                ("off", tr(locale, "Desactivado", "Off")),
-                                ("low", tr(locale, "Bajo", "Low")),
-                                ("medium", tr(locale, "Medio", "Medium")),
-                                ("high", tr(locale, "Alto", "High")),
+                                ("off", tr(locale, "Off")),
+                                ("low", tr(locale, "Low")),
+                                ("medium", tr(locale, "Medium")),
+                                ("high", tr(locale, "High")),
                             ] {
                                 ui.selectable_value(&mut tier, value.to_string(), label);
                             }
@@ -684,7 +664,7 @@ fn inspector(
                 }
                 NodeKind::PlayAnimation => {
                     ui.label(
-                        RichText::new(tr(locale, "Entidad", "Entity"))
+                        RichText::new(tr(locale, "Entity"))
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
@@ -722,7 +702,7 @@ fn inspector(
                     }
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new(tr(locale, "Animación", "Animation"))
+                        RichText::new(tr(locale, "Animation"))
                             .size(12.0)
                             .color(theme::TEXT_MUTED),
                     );
@@ -731,13 +711,9 @@ fn inspector(
                     );
                     if names.is_empty() {
                         ui.label(
-                            RichText::new(tr(
-                                locale,
-                                "Sin animaciones para esta entidad",
-                                "No animations for this entity",
-                            ))
-                            .size(12.0)
-                            .color(theme::TEXT_MUTED),
+                            RichText::new(tr(locale, "No animations for this entity"))
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED),
                         );
                     } else {
                         let mut animation = data.animation_name.clone();
@@ -753,13 +729,9 @@ fn inspector(
                     }
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "Elige en el panel Animaciones o aquí",
-                            "Pick from Animations panel or select here",
-                        ))
-                        .size(11.0)
-                        .color(theme::TEXT_MUTED),
+                        RichText::new(tr(locale, "Pick from Animations panel or select here"))
+                            .size(11.0)
+                            .color(theme::TEXT_MUTED),
                     );
                 }
                 _ => {}
@@ -769,11 +741,7 @@ fn inspector(
 
 /// Botón "Guardar y aplicar" (la X de la ventana hace las veces de Cancelar).
 fn widgets_save_button(ui: &mut Ui, locale: Locale) -> bool {
-    let label = format!(
-        "{}  {}",
-        icons::FLOPPY_DISK,
-        tr(locale, "Guardar y aplicar", "Save and apply")
-    );
+    let label = format!("{}  {}", icons::FLOPPY_DISK, tr(locale, "Save and apply"));
     let font = FontId::proportional(13.0);
     let width = ui
         .painter()

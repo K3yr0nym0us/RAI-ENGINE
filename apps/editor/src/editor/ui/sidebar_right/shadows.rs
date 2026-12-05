@@ -8,16 +8,9 @@ pub(super) fn shadows_body(
 ) {
     widgets::hint(
         ui,
-        crate::editor::i18n::tr(
-            locale,
-            "El nivel de sombras define resolución y suavizado.",
-            "Shadow tier sets resolution and softness.",
-        ),
+        crate::editor::i18n::tr(locale, "Shadow tier sets resolution and softness."),
     );
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(locale, "Nivel de sombras", "Shadow tier"),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Shadow tier"));
 
     if let Some(index) = tier_choice(
         ui,
@@ -25,14 +18,14 @@ pub(super) fn shadows_body(
         &ShadowTier::ALL,
         world.shadow_tier,
         ShadowTier::as_str,
-        crate::editor::i18n::tr(locale, "Nivel de sombras", "Shadow tier"),
+        crate::editor::i18n::tr(locale, "Shadow tier"),
     ) {
         actions.push(WorldAction::SetShadowTier(ShadowTier::ALL[index]));
     }
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Oscuridad de sombra", "Shadow darkness"),
+        crate::editor::i18n::tr(locale, "Shadow darkness"),
         &format!("{:.3}", world.shadow_darkness),
     );
     let mut darkness = world.shadow_darkness;

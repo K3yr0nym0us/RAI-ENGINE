@@ -2,15 +2,9 @@
 
 use crate::i18n::Locale;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Cli {
     pub locale: Locale,
-}
-
-impl Default for Cli {
-    fn default() -> Self {
-        Self { locale: Locale::En }
-    }
 }
 
 impl Cli {
@@ -19,7 +13,7 @@ impl Cli {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        Self::parse_from_with_default(args, Locale::En)
+        Self::parse_from_with_default(args, Locale::default())
     }
 
     /// `--locale` overrides `default_locale`; the latter comes from persisted
@@ -59,13 +53,16 @@ mod tests {
     #[test]
     fn uses_the_persisted_default_locale_until_the_flag_overrides_it() {
         assert_eq!(
-            Cli::parse_from_with_default(["rer_engine_launcher"], Locale::Es).locale,
-            Locale::Es
+            Cli::parse_from_with_default(["rer_engine_launcher"], Locale::parse("es")).locale,
+            Locale::parse("es")
         );
         assert_eq!(
-            Cli::parse_from_with_default(["rer_engine_launcher", "--locale", "en"], Locale::Es)
-                .locale,
-            Locale::En
+            Cli::parse_from_with_default(
+                ["rer_engine_launcher", "--locale", "en"],
+                Locale::parse("es")
+            )
+            .locale,
+            Locale::default()
         );
     }
 
@@ -73,11 +70,11 @@ mod tests {
     fn reads_separated_and_inline_locale() {
         assert_eq!(
             Cli::parse_from(["rer_engine_launcher", "--locale", "es"]).locale,
-            Locale::Es
+            Locale::parse("es")
         );
         assert_eq!(
             Cli::parse_from(["rer_engine_launcher", "--locale=es"]).locale,
-            Locale::Es
+            Locale::parse("es")
         );
     }
 
@@ -85,11 +82,11 @@ mod tests {
     fn ignores_unknown_values() {
         assert_eq!(
             Cli::parse_from(["rer_engine_launcher", "--unknown", "es"]).locale,
-            Locale::En
+            Locale::default()
         );
         assert_eq!(
             Cli::parse_from(["rer_engine_launcher", "--locale"]).locale,
-            Locale::En
+            Locale::default()
         );
     }
 }

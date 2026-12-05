@@ -23,10 +23,10 @@ fn element_label(element: &HudElement, locale: Locale) -> String {
         .map_or(element.label.as_str(), |text| text.source_text());
     if label.trim().is_empty() {
         match element.kind {
-            HudElementKind::Text => tr(locale, "Empty text", "Empty text").to_string(),
-            HudElementKind::Button => tr(locale, "Button", "Button").to_string(),
-            HudElementKind::Image => tr(locale, "Empty image", "Empty image").to_string(),
-            HudElementKind::Object => format!("{} #{}", tr(locale, "Object", "Object"), element.id),
+            HudElementKind::Text => tr(locale, "Empty text").to_string(),
+            HudElementKind::Button => tr(locale, "Button").to_string(),
+            HudElementKind::Image => tr(locale, "Empty image").to_string(),
+            HudElementKind::Object => format!("{} #{}", tr(locale, "Object"), element.id),
         }
     } else {
         label.to_string()
@@ -95,7 +95,7 @@ fn element_row(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
                     if ui_kit::solid_icon_button_click(
                         ui,
                         icons::TRASH,
-                        tr(locale, "Delete element", "Delete element"),
+                        tr(locale, "Delete element"),
                         theme::DANGER,
                         true,
                     ) {
@@ -117,13 +117,9 @@ fn element_row(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
                             icons::LOCK_OPEN
                         },
                         if locked {
-                            tr(locale, "Unlock element", "Unlock element")
+                            tr(locale, "Unlock element")
                         } else {
-                            tr(
-                                locale,
-                                "Lock element (cannot move in viewport)",
-                                "Lock element (cannot move in viewport)",
-                            )
+                            tr(locale, "Lock element (cannot move in viewport)")
                         },
                     ) {
                         locked = !locked;
@@ -138,7 +134,7 @@ fn element_row(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
                     if ui_kit::small_icon_button_click(
                         ui,
                         icons::IMAGE,
-                        tr(locale, "Assign texture", "Assign texture"),
+                        tr(locale, "Assign texture"),
                     ) {
                         open_texture_picker(app, element);
                     }
@@ -279,14 +275,7 @@ fn asset_selector(ui: &mut egui::Ui, app: &mut EditorApp, is_font: bool) {
         *field = selected.clone().unwrap_or_default();
     }
     if options.is_empty() {
-        ui_kit::hint(
-            ui,
-            tr(
-                locale,
-                "No hay recursos disponibles.",
-                "No assets available.",
-            ),
-        );
+        ui_kit::hint(ui, tr(locale, "No assets available."));
     }
     let has_selection = !field.is_empty();
     ui.add_space(10.0);
@@ -294,7 +283,7 @@ fn asset_selector(ui: &mut egui::Ui, app: &mut EditorApp, is_font: bool) {
         if ui_kit::modal_button(
             ui,
             icons::CHECK,
-            tr(locale, "Add", "Add"),
+            tr(locale, "Add"),
             ui_kit::ModalButtonStyle::Primary,
             100.0,
             has_selection,
@@ -309,7 +298,7 @@ fn asset_selector(ui: &mut egui::Ui, app: &mut EditorApp, is_font: bool) {
         if ui_kit::modal_button(
             ui,
             icons::X,
-            tr(locale, "Cancelar", "Cancel"),
+            tr(locale, "Cancel"),
             ui_kit::ModalButtonStyle::Secondary,
             100.0,
             true,
@@ -329,21 +318,14 @@ fn texture_selector(ui: &mut egui::Ui, app: &mut EditorApp, element_id: u32) {
         app.hud_editor.image_draft = selected.clone().unwrap_or_default();
     }
     if options.is_empty() {
-        ui_kit::hint(
-            ui,
-            tr(
-                locale,
-                "No hay imágenes disponibles.",
-                "No images available.",
-            ),
-        );
+        ui_kit::hint(ui, tr(locale, "No images available."));
     }
     ui.add_space(10.0);
     dialog_actions(ui, |ui| {
         if ui_kit::modal_button(
             ui,
             icons::CHECK,
-            tr(locale, "Assign", "Assign"),
+            tr(locale, "Assign"),
             ui_kit::ModalButtonStyle::Primary,
             100.0,
             !app.hud_editor.image_draft.is_empty(),
@@ -355,7 +337,7 @@ fn texture_selector(ui: &mut egui::Ui, app: &mut EditorApp, element_id: u32) {
         if ui_kit::modal_button(
             ui,
             icons::X,
-            tr(locale, "Cancelar", "Cancel"),
+            tr(locale, "Cancel"),
             ui_kit::ModalButtonStyle::Secondary,
             100.0,
             true,
@@ -371,24 +353,15 @@ fn nested_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
         return;
     };
     let (id, title) = match &nested {
-        HudNested::SelectFont => (
-            "hud_select_font",
-            tr(locale, "Add text", "Add text").to_string(),
-        ),
-        HudNested::AddImage => (
-            "hud_add_image",
-            tr(locale, "Add image", "Add image").to_string(),
-        ),
+        HudNested::SelectFont => ("hud_select_font", tr(locale, "Add text").to_string()),
+        HudNested::AddImage => ("hud_add_image", tr(locale, "Add image").to_string()),
         HudNested::AssignTexture(_) => (
             "hud_assign_texture",
-            tr(locale, "Assign texture", "Assign texture").to_string(),
+            tr(locale, "Assign texture").to_string(),
         ),
         HudNested::ConfirmDelete(_, _, label) => (
             "hud_confirm_delete",
-            format!(
-                "{}: {label}",
-                tr(locale, "Confirm deletion", "Confirm deletion")
-            ),
+            format!("{}: {label}", tr(locale, "Confirm deletion")),
         ),
     };
     let modal = egui::Modal::new(egui::Id::new(id))
@@ -411,16 +384,13 @@ fn nested_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
                 HudNested::ConfirmDelete(kind, element_id, _) => {
                     let kind = *kind;
                     let element_id = *element_id;
-                    ui_kit::body_text(
-                        ui,
-                        tr(locale, "¿Eliminar este elemento?", "Delete this element?"),
-                    );
+                    ui_kit::body_text(ui, tr(locale, "Delete this element?"));
                     ui.add_space(12.0);
                     dialog_actions(ui, |ui| {
                         if ui_kit::modal_button(
                             ui,
                             icons::TRASH,
-                            tr(locale, "Eliminar", "Delete"),
+                            tr(locale, "Delete"),
                             ui_kit::ModalButtonStyle::Danger,
                             110.0,
                             true,
@@ -437,7 +407,7 @@ fn nested_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
                         if ui_kit::modal_button(
                             ui,
                             icons::X,
-                            tr(locale, "Cancelar", "Cancel"),
+                            tr(locale, "Cancel"),
                             ui_kit::ModalButtonStyle::Secondary,
                             100.0,
                             true,
@@ -475,28 +445,15 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             .or_insert_with(Vec::new)
             .push(element);
     }
-    let empty_text = tr(
-        locale,
-        "No text elements on this screen.",
-        "No text elements on this screen.",
-    );
-    let empty_image = tr(
-        locale,
-        "No image elements on this screen.",
-        "No image elements on this screen.",
-    );
+    let empty_text = tr(locale, "No text elements on this screen.");
+    let empty_image = tr(locale, "No image elements on this screen.");
     let empty_object = if app.hud_editor.object_draw_active {
         tr(
             locale,
             "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
-            "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
         )
     } else {
-        tr(
-            locale,
-            "No objects on this screen.",
-            "No objects on this screen.",
-        )
+        tr(locale, "No objects on this screen.")
     };
 
     let mut content_height = 0.0;
@@ -509,7 +466,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             .auto_shrink([true, true])
             .max_height(scroll_limit)
             .show_viewport(ui, |ui, _viewport| {
-                ui_kit::caption(ui, tr(locale, "HUD name", "HUD name"));
+                ui_kit::caption(ui, tr(locale, "HUD name"));
                 ui.horizontal(|ui| {
                     let buttons_width = 68.0;
                     let field_width =
@@ -520,7 +477,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         ui,
                         field_width,
                         &mut name_draft,
-                        tr(locale, "HUD name", "HUD name"),
+                        tr(locale, "HUD name"),
                     );
                     app.hud_editor.name_draft = name_draft;
                     if response.changed() {
@@ -530,14 +487,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         if ui_kit::small_icon_button_click(
                             ui,
                             icons::PENCIL,
-                            tr(locale, "Edit name", "Edit name"),
+                            tr(locale, "Edit name"),
                         ) {
                             app.hud_editor.editing_name = true;
                         }
                     } else if ui_kit::small_icon_button_click(
                         ui,
                         icons::CHECK,
-                        tr(locale, "Save changes", "Save changes"),
+                        tr(locale, "Save changes"),
                     ) {
                         let name = app.hud_editor.name_draft.clone();
                         hud_editor::rename(app, &name);
@@ -559,8 +516,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     app,
                     0,
                     icons::TEXT_AA,
-                    tr(locale, "Text", "Text"),
-                    tr(locale, "Add text", "Add text"),
+                    tr(locale, "Text"),
+                    tr(locale, "Add text"),
                     empty_text,
                     groups.remove(&HudElementKind::Text).unwrap_or_default(),
                     Some(add_text),
@@ -573,7 +530,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         app,
                         1,
                         icons::CURSOR_CLICK,
-                        tr(locale, "Buttons", "Buttons"),
+                        tr(locale, "Buttons"),
                         "",
                         "",
                         buttons,
@@ -586,11 +543,11 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     app,
                     2,
                     icons::SQUARE,
-                    tr(locale, "Object", "Object"),
+                    tr(locale, "Object"),
                     if app.hud_editor.object_draw_active {
-                        tr(locale, "Cancel drawing", "Cancel drawing")
+                        tr(locale, "Cancel drawing")
                     } else {
-                        tr(locale, "Add object", "Add object")
+                        tr(locale, "Add object")
                     },
                     empty_object,
                     groups.remove(&HudElementKind::Object).unwrap_or_default(),
@@ -601,8 +558,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     app,
                     3,
                     icons::IMAGE,
-                    tr(locale, "Image", "Image"),
-                    tr(locale, "Add image", "Add image"),
+                    tr(locale, "Image"),
+                    tr(locale, "Add image"),
                     empty_image,
                     groups.remove(&HudElementKind::Image).unwrap_or_default(),
                     Some(add_image),
@@ -610,11 +567,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
                 ui_kit::hint(
                     ui,
-                    tr(
-                        locale,
-                        "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
-                        "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
-                    ),
+                    tr(locale, "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid."),
                 );
             });
         let scroll_height = scroll.content_size.y;
@@ -626,7 +579,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         if ui_kit::modal_button(
             ui,
             icons::FLOPPY_DISK,
-            tr(locale, "Guardar", "Save"),
+            tr(locale, "Save"),
             ui_kit::ModalButtonStyle::Primary,
             save_width,
             true,

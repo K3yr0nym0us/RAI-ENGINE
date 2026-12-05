@@ -36,7 +36,7 @@
 //! | Tarjeta de herramienta | [`tool_card_click`] | `egui::Button` grande |
 //! | Aviso sobre el viewport | [`viewport_notification`] | `egui::Window` flotante |
 //! | Aviso flotante animado | [`floating_toast`] + [`ToastKind`] | `ui.label` de estado |
-//! | Idioma | [`language_button`] | botón genérico |
+//! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Color | `crate::editor::theme::*` | `Color32::from_rgb` nuevo |
 //! | Icono | `egui_phosphor::regular` | emoji, FontAwesome, `egui::include_image` |
 //!

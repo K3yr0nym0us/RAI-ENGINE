@@ -24,13 +24,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut confirm = false;
 
     ui_kit::modal_panel(ui, |ui| {
-        ui_kit::caption(ui, tr(locale, "Nombre de la pantalla", "Screen name"));
+        ui_kit::caption(ui, tr(locale, "Screen name"));
         ui.add_space(4.0);
-        ui_kit::text_field(
-            ui,
-            &mut draft.name,
-            tr(locale, "Nombre de la pantalla", "Screen name"),
-        );
+        ui_kit::text_field(ui, &mut draft.name, tr(locale, "Screen name"));
         ui.add_space(10.0);
         ui.separator();
         ui.add_space(8.0);
@@ -41,7 +37,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if ui_kit::modal_button(
                     ui,
                     icons::PLUS,
-                    tr(locale, "Crear pantalla", "Create screen"),
+                    tr(locale, "Create screen"),
                     ModalButtonStyle::Primary,
                     140.0,
                     can_create,

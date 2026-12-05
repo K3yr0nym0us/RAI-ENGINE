@@ -188,8 +188,18 @@ Las ecuaciones del solver de fluidos
   `assets/fonts/FiraMono-LICENSE.txt`.
 - **Origen de Noto Sans SC:** descargado del repositorio Google Fonts:
   `https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf`.
-  Se distribuye localmente como `NotoSansSC-Variable.ttf`, junto con su licencia
+  Se generan dos instancias estáticas, `NotoSansSC-Medium.ttf` (`wght=500`) y
+  `NotoSansSC-Bold.ttf` (`wght=700`), porque egui no aplica el eje variable y
+  usaría la instancia Thin (`wght=100`) por defecto. La licencia se conserva en
   `NotoSansSC-OFL.txt`, obtenida de
   `https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt`.
 - **Licencia de Noto Sans SC:** SIL Open Font License 1.1 — Copyright 2014-2021
+  Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+- **Origen de Noto Sans JP:** descargado del repositorio Google Fonts:
+  `https://raw.githubusercontent.com/google/fonts/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf`.
+  Se generan dos instancias estáticas, `NotoSansJP-Medium.ttf` (`wght=500`) y
+  `NotoSansJP-Bold.ttf` (`wght=700`), por el mismo motivo. La licencia se conserva
+  en `NotoSansJP-OFL.txt`, obtenida de
+  `https://raw.githubusercontent.com/google/fonts/main/ofl/notosansjp/OFL.txt`.
+- **Licencia de Noto Sans JP:** SIL Open Font License 1.1 — Copyright 2014-2021
   Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.

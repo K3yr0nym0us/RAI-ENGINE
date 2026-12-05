@@ -4,24 +4,30 @@ use unicode_script::Script;
 
 use crate::embedded_fonts;
 
-/// Una de las seis fuentes incluidas en el binario del motor.
+/// Una de las nueve fuentes incluidas en el binario del motor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FontSource {
     InterRegular,
     InterBold,
     NotoArabic,
     NotoHebrew,
-    NotoSansSC,
+    NotoSansSCMedium,
+    NotoSansSCBold,
+    NotoSansJPMedium,
+    NotoSansJPBold,
     FiraMono,
 }
 
 impl FontSource {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::InterRegular,
         Self::InterBold,
         Self::NotoArabic,
         Self::NotoHebrew,
-        Self::NotoSansSC,
+        Self::NotoSansSCMedium,
+        Self::NotoSansSCBold,
+        Self::NotoSansJPMedium,
+        Self::NotoSansJPBold,
         Self::FiraMono,
     ];
 
@@ -31,7 +37,8 @@ impl FontSource {
             Self::InterRegular | Self::InterBold => "Inter 18pt",
             Self::NotoArabic => "Noto Sans Arabic",
             Self::NotoHebrew => "Noto Sans Hebrew",
-            Self::NotoSansSC => "Noto Sans SC",
+            Self::NotoSansSCMedium | Self::NotoSansSCBold => "Noto Sans SC",
+            Self::NotoSansJPMedium | Self::NotoSansJPBold => "Noto Sans JP",
             Self::FiraMono => "Fira Mono",
         }
     }
@@ -43,7 +50,10 @@ impl FontSource {
             Self::InterBold => embedded_fonts::INTER_BOLD,
             Self::NotoArabic => embedded_fonts::NOTO_SANS_ARABIC,
             Self::NotoHebrew => embedded_fonts::NOTO_SANS_HEBREW,
-            Self::NotoSansSC => embedded_fonts::NOTO_SANS_SC,
+            Self::NotoSansSCMedium => embedded_fonts::NOTO_SANS_SC_MEDIUM,
+            Self::NotoSansSCBold => embedded_fonts::NOTO_SANS_SC_BOLD,
+            Self::NotoSansJPMedium => embedded_fonts::NOTO_SANS_JP_MEDIUM,
+            Self::NotoSansJPBold => embedded_fonts::NOTO_SANS_JP_BOLD,
             Self::FiraMono => embedded_fonts::FIRA_MONO,
         }
     }
@@ -76,6 +86,7 @@ impl Fallback for EmbeddedFallback {
         &[
             "Inter 18pt",
             "Noto Sans SC",
+            "Noto Sans JP",
             "Noto Sans Hebrew",
             "Noto Sans Arabic",
             "Fira Mono",
@@ -86,13 +97,15 @@ impl Fallback for EmbeddedFallback {
         &[]
     }
 
-    fn script_fallback(&self, script: Script, _locale: &str) -> &[&'static str] {
+    fn script_fallback(&self, script: Script, locale: &str) -> &[&'static str] {
         match script {
             Script::Arabic => &["Noto Sans Arabic", "Inter 18pt"],
             Script::Hebrew => &["Noto Sans Hebrew", "Inter 18pt"],
-            Script::Han | Script::Hiragana | Script::Katakana | Script::Hangul => {
-                &["Noto Sans SC", "Inter 18pt"]
+            Script::Han if locale.starts_with("ja") => {
+                &["Noto Sans JP", "Noto Sans SC", "Inter 18pt"]
             }
+            Script::Han | Script::Hangul => &["Noto Sans SC", "Noto Sans JP", "Inter 18pt"],
+            Script::Hiragana | Script::Katakana => &["Noto Sans JP", "Inter 18pt"],
             _ => &["Inter 18pt", "Fira Mono"],
         }
     }

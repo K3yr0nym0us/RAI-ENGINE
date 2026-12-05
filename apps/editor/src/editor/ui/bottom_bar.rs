@@ -118,7 +118,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         // el cursor de mano por sí solos, hay que pedirlo explícitamente.
         response
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tr(app.cli.locale, "Copiar logs", "Copy logs"));
+            .on_hover_text(tr(app.cli.locale, "Copy logs"));
         if clicked {
             ui.ctx().copy_text(console_text(app));
         }
@@ -139,8 +139,8 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     let is_3d = app.cli.context.is_3d();
 
-    let title = tr(locale, "Filtros de log", "Log filters");
-    let metrics = tr(locale, "Métricas de uso", "Usage metrics");
+    let title = tr(locale, "Log filters");
+    let metrics = tr(locale, "Usage metrics");
     // `.strong()` no funciona aquí: el tema registra la negrita como familia
     // propia (`rer-bold`), no como estilo Bold de la familia proporcional.
     let title_font = bold_font(12.0);
@@ -269,11 +269,7 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                             .size(10.5)
                             .color(crate::editor::theme::TEXT_MUTED),
                     )
-                    .on_hover_text(tr(
-                        locale,
-                        "Métricas de uso sobre el viewport del motor",
-                        "Usage metrics over the engine viewport",
-                    ));
+                    .on_hover_text(tr(locale, "Usage metrics over the engine viewport"));
                 if response.changed() {
                     app.show_metrics = show_metrics;
                 }
@@ -323,77 +319,42 @@ fn layer_visible(is_3d: bool, layer: LogLayer) -> bool {
 
 fn layer_label(locale: crate::editor::cli::Locale, layer: LogLayer) -> &'static str {
     match layer {
-        LogLayer::Engine => tr(locale, "Motor", "Engine"),
-        LogLayer::Editor => tr(locale, "Editor", "Editor"),
-        LogLayer::Loading => tr(locale, "Carga", "Loading"),
-        LogLayer::World3d => tr(locale, "Escena 3D", "3D scene"),
-        LogLayer::World2d => tr(locale, "Escena 2D", "2D scene"),
-        LogLayer::Physics => tr(locale, "Física", "Physics"),
-        LogLayer::Worldgen => tr(locale, "Generación", "Worldgen"),
-        LogLayer::Assets => tr(locale, "Recursos", "Assets"),
-        LogLayer::Runtime => tr(locale, "Depuración", "Debug"),
-        LogLayer::Vulkan => tr(locale, "Vulkan", "Vulkan"),
-        LogLayer::PlayKeys => tr(locale, "Teclas", "Play keys"),
+        LogLayer::Engine => tr(locale, "Engine"),
+        LogLayer::Editor => tr(locale, "Editor"),
+        LogLayer::Loading => tr(locale, "Loading"),
+        LogLayer::World3d => tr(locale, "3D scene"),
+        LogLayer::World2d => tr(locale, "2D scene"),
+        LogLayer::Physics => tr(locale, "Physics"),
+        LogLayer::Worldgen => tr(locale, "Worldgen"),
+        LogLayer::Assets => tr(locale, "Assets"),
+        LogLayer::Runtime => tr(locale, "Debug"),
+        LogLayer::Vulkan => tr(locale, "Vulkan"),
+        LogLayer::PlayKeys => tr(locale, "Play keys"),
     }
 }
 
 fn layer_hint(locale: crate::editor::cli::Locale, layer: LogLayer) -> &'static str {
     match layer {
-        LogLayer::Engine => tr(
-            locale,
-            "Arranque, parada y errores del motor",
-            "Engine start, stop and errors",
-        ),
-        LogLayer::Editor => tr(
-            locale,
-            "Escenas, entidades y acciones del editor",
-            "Editor scenes, entities and actions",
-        ),
-        LogLayer::Loading => tr(
-            locale,
-            "Progreso de carga de proyecto y escena",
-            "Project and scene loading progress",
-        ),
+        LogLayer::Engine => tr(locale, "Engine start, stop and errors"),
+        LogLayer::Editor => tr(locale, "Editor scenes, entities and actions"),
+        LogLayer::Loading => tr(locale, "Project and scene loading progress"),
         LogLayer::World3d => tr(
             locale,
-            "Escena 3D: modelos, luces, sombras, reflejos y render",
             "3D scene: models, lights, shadows, reflections and render",
         ),
-        LogLayer::World2d => tr(
-            locale,
-            "Escena 2D: sprites, fondos, cámara y dibujo",
-            "2D scene: sprites, backgrounds, camera and drawing",
-        ),
-        LogLayer::Physics => tr(
-            locale,
-            "Cuerpos, colisiones y triggers",
-            "Bodies, collisions and triggers",
-        ),
-        LogLayer::Worldgen => tr(
-            locale,
-            "Generación de mundo y plugin worldgen",
-            "World generation and worldgen plugin",
-        ),
-        LogLayer::Assets => tr(
-            locale,
-            "Recursos cargados y listas internas (ruidoso)",
-            "Loaded assets and internal lists (noisy)",
-        ),
+        LogLayer::World2d => tr(locale, "2D scene: sprites, backgrounds, camera and drawing"),
+        LogLayer::Physics => tr(locale, "Bodies, collisions and triggers"),
+        LogLayer::Worldgen => tr(locale, "World generation and worldgen plugin"),
+        LogLayer::Assets => tr(locale, "Loaded assets and internal lists (noisy)"),
         LogLayer::Runtime => tr(
             locale,
-            "Depuración: métricas, selección, play y eventos internos (ruidoso)",
             "Debug: metrics, selection, play and internal events (noisy)",
         ),
         LogLayer::Vulkan => tr(
             locale,
-            "Vulkan: validación, dispositivo, pipelines y asignaciones (ruidoso)",
             "Vulkan: validation, device, pipelines and allocations (noisy)",
         ),
-        LogLayer::PlayKeys => tr(
-            locale,
-            "Pulsaciones de teclado en play (muy ruidoso)",
-            "Key presses during play (very noisy)",
-        ),
+        LogLayer::PlayKeys => tr(locale, "Key presses during play (very noisy)"),
     }
 }
 

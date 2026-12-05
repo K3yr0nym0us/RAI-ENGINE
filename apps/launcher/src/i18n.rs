@@ -1,183 +1,107 @@
-//! Launcher strings (English source, Spanish translation).
+//! Launcher strings resolved through the shared UI catalogs.
+//!
+//! The key is the English source text; translations live in
+//! `assets/i18n/ui/<locale>.json`.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Locale {
-    En,
-    Es,
-}
+pub use rer_engine_ui::i18n::Locale;
 
-impl Locale {
-    pub fn parse(value: &str) -> Self {
-        if value.trim().eq_ignore_ascii_case("es") {
-            Self::Es
-        } else {
-            Self::En
-        }
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::Es => "es",
-        }
-    }
-
-    pub const fn toggle(self) -> Self {
-        match self {
-            Self::En => Self::Es,
-            Self::Es => Self::En,
-        }
-    }
+fn tr(locale: Locale, key: &'static str) -> &'static str {
+    rer_engine_ui::i18n::t(locale, key)
 }
 
 /// Footer technologies.
 pub const FOOTER_TEXT: &str = "Rust · Vulkan · Ash";
 
-pub const fn select_project_title(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "SELECT PROJECT TYPE",
-        Locale::Es => "SELECCIONA EL TIPO DE PROYECTO",
-    }
+pub fn select_project_title(locale: Locale) -> &'static str {
+    tr(locale, "SELECT PROJECT TYPE")
 }
 
-pub const fn open_badge(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "OPEN",
-        Locale::Es => "ABRIR",
-    }
+pub fn open_badge(locale: Locale) -> &'static str {
+    tr(locale, "OPEN")
 }
 
-pub const fn open_title(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Existing project",
-        Locale::Es => "Proyecto existente",
-    }
+pub fn open_title(locale: Locale) -> &'static str {
+    tr(locale, "Existing project")
 }
 
-pub const fn open_description(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Load a previously saved project from a .save file.",
-        Locale::Es => "Carga un proyecto guardado anteriormente desde un archivo .save.",
-    }
+pub fn open_description(locale: Locale) -> &'static str {
+    tr(locale, "Load a previously saved project from a .save file.")
 }
 
-pub const fn two_d_title(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "2D Project",
-        Locale::Es => "Proyecto 2D",
-    }
+pub fn two_d_title(locale: Locale) -> &'static str {
+    tr(locale, "2D Project")
 }
 
-pub const fn two_d_description(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Create 2D experiences, ideal for puzzle or platformer games.",
-        Locale::Es => "Crea experiencias 2D, ideal para juegos de puzzles o plataformas.",
-    }
+pub fn two_d_description(locale: Locale) -> &'static str {
+    tr(
+        locale,
+        "Create 2D experiences, ideal for puzzle or platformer games.",
+    )
 }
 
-pub const fn three_d_title(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "3D Project",
-        Locale::Es => "Proyecto 3D",
-    }
+pub fn three_d_title(locale: Locale) -> &'static str {
+    tr(locale, "3D Project")
 }
 
-pub const fn three_d_description(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => {
-            "Ideal for complex projects such as shooters, open worlds and immersive experiences."
-        }
-        Locale::Es => {
-            "Ideal para proyectos complejos tipo shooters, mundos abiertos y experiencias inmersivas."
-        }
-    }
+pub fn three_d_description(locale: Locale) -> &'static str {
+    tr(
+        locale,
+        "Ideal for complex projects such as shooters, open worlds and immersive experiences.",
+    )
 }
 
-/// Code shown on the toggle: the language the user can switch to.
-pub const fn toggle_label(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "ES",
-        Locale::Es => "EN",
-    }
+pub fn open_dialog_title(locale: Locale) -> &'static str {
+    tr(locale, "Open project")
 }
 
-pub const fn toggle_tooltip(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Switch to Spanish",
-        Locale::Es => "Cambiar a inglés",
-    }
-}
-
-pub const fn open_dialog_title(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Open project",
-        Locale::Es => "Abrir proyecto",
-    }
-}
-
-pub const fn update_checking(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Checking for updates…",
-        Locale::Es => "Buscando actualizaciones…",
-    }
+pub fn update_checking(locale: Locale) -> &'static str {
+    tr(locale, "Checking for updates…")
 }
 
 pub fn update_downloading(locale: Locale, percent: u8) -> String {
-    match locale {
-        Locale::En => format!("Downloading update… {percent}%"),
-        Locale::Es => format!("Descargando actualización… {percent}%"),
-    }
+    format!("{} {percent}%", tr(locale, "Downloading update…"))
 }
 
 pub fn update_ready(locale: Locale, version: &str) -> String {
-    match locale {
-        Locale::En => format!("Restart to update to v{version}"),
-        Locale::Es => format!("Reiniciar para actualizar a v{version}"),
-    }
+    format!("{} v{version}", tr(locale, "Restart to update to"))
 }
 
-pub const fn update_failed(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Could not download the update",
-        Locale::Es => "No se pudo descargar la actualización",
-    }
+pub fn update_failed(locale: Locale) -> &'static str {
+    tr(locale, "Could not download the update")
 }
 
-pub const fn update_restart_tooltip(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "Applies the downloaded update and restarts RER-ENGINE.",
-        Locale::Es => "Aplica la actualización descargada y reinicia RER-ENGINE.",
-    }
+pub fn update_restart_tooltip(locale: Locale) -> &'static str {
+    tr(
+        locale,
+        "Applies the downloaded update and restarts RER-ENGINE.",
+    )
 }
 
-pub const fn update_failed_tooltip(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "The launcher will retry automatically in a few minutes.",
-        Locale::Es => "El launcher volverá a intentarlo automáticamente en unos minutos.",
-    }
+pub fn update_failed_tooltip(locale: Locale) -> &'static str {
+    tr(
+        locale,
+        "The launcher will retry automatically in a few minutes.",
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Locale;
+    use super::*;
 
     #[test]
     fn parses_supported_locales() {
-        assert_eq!(Locale::parse("es"), Locale::Es);
-        assert_eq!(Locale::parse("ES"), Locale::Es);
-        assert_eq!(Locale::parse("en"), Locale::En);
-        assert_eq!(Locale::parse("fr"), Locale::En);
-        assert_eq!(Locale::parse(""), Locale::En);
-    }
-
-    #[test]
-    fn toggle_switches_between_both_locales() {
-        assert_eq!(Locale::En.toggle(), Locale::Es);
-        assert_eq!(Locale::Es.toggle(), Locale::En);
+        assert_eq!(Locale::parse("es"), Locale::parse("es"));
+        assert_eq!(Locale::parse("ES"), Locale::parse("es"));
+        assert_eq!(Locale::parse("en"), Locale::parse("en"));
+        assert_eq!(Locale::parse("fr"), Locale::default());
+        assert_eq!(Locale::parse(""), Locale::default());
+        assert_eq!(Locale::parse("de-AT"), Locale::parse("de"));
+        assert_eq!(Locale::parse("pt"), Locale::parse("pt-BR"));
+        assert_eq!(Locale::parse("ja-JP"), Locale::parse("ja"));
     }
 
     #[test]
     fn footer_mentions_the_technologies() {
-        assert_eq!(super::FOOTER_TEXT, "Rust · Vulkan · Ash");
+        assert_eq!(FOOTER_TEXT, "Rust · Vulkan · Ash");
     }
 }

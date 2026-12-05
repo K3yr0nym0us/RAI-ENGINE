@@ -37,7 +37,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
             ui.set_width(380.0);
 
             ui.label(
-                RichText::new(tr(locale, "Cambiar de escena", "Switch scene"))
+                RichText::new(tr(locale, "Switch scene"))
                     .size(15.0)
                     .strong()
                     .color(theme::TEXT),
@@ -46,7 +46,6 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
             ui.label(
                 RichText::new(tr(
                     locale,
-                    "Se conservará el estado de la escena actual y se cargará la escena destino.",
                     "The current scene state is kept and the target scene is loaded.",
                 ))
                 .size(13.0)
@@ -63,7 +62,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::ARROW_RIGHT,
-                        tr(locale, "Cambiar", "Switch"),
+                        tr(locale, "Switch"),
                         widgets::ModalButtonStyle::Primary,
                         110.0,
                         true,
@@ -74,7 +73,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::X,
-                        tr(locale, "Cancelar", "Cancel"),
+                        tr(locale, "Cancel"),
                         widgets::ModalButtonStyle::Secondary,
                         100.0,
                         true,

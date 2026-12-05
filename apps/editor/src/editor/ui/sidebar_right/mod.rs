@@ -171,14 +171,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui.add_space(6.0);
                     ui.vertical_centered(|ui| {
                         ui.label(
-                            RichText::new(crate::editor::i18n::tr(
-                                locale,
-                                "CONFIGURACIÓN DEL MUNDO",
-                                "WORLD SETTINGS",
-                            ))
-                            .size(14.0)
-                            .strong()
-                            .color(crate::editor::theme::TEXT_MUTED),
+                            RichText::new(crate::editor::i18n::tr(locale, "WORLD SETTINGS"))
+                                .size(14.0)
+                                .strong()
+                                .color(crate::editor::theme::TEXT_MUTED),
                         );
                     });
                     ui.add_space(6.0);
@@ -219,7 +215,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         open,
                         "world_workspace",
                         icons::FRAME_CORNERS,
-                        crate::editor::i18n::tr(locale, "Espacio de trabajo", "Workspace"),
+                        crate::editor::i18n::tr(locale, "Workspace"),
                         enabled,
                         |ui| {
                             if context.is_3d() {
@@ -245,7 +241,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_background",
                             icons::IMAGE,
-                            crate::editor::i18n::tr(locale, "Fondo del mundo", "World background"),
+                            crate::editor::i18n::tr(locale, "World background"),
                             enabled,
                             |ui| {
                                 background_body(
@@ -253,7 +249,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     locale,
                                     crate::editor::i18n::tr(
                                         locale,
-                                        "Selecciona la imagen de fondo del mundo",
                                         "Select the world background image",
                                     ),
                                     &backgrounds,
@@ -269,7 +264,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         open,
                         "world_grid",
                         icons::GRID_FOUR,
-                        crate::editor::i18n::tr(locale, "Rejilla", "Grid"),
+                        crate::editor::i18n::tr(locale, "Grid"),
                         enabled,
                         |ui| {
                             grid_body(
@@ -290,11 +285,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_lighting",
                             icons::SUN,
-                            crate::editor::i18n::tr(
-                                locale,
-                                "Sol e iluminación",
-                                "Sun and lighting",
-                            ),
+                            crate::editor::i18n::tr(locale, "Sun and lighting"),
                             enabled,
                             |ui| {
                                 lighting_body(
@@ -312,7 +303,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_textures",
                             icons::IMAGE,
-                            crate::editor::i18n::tr(locale, "Texturas GLB", "GLB textures"),
+                            crate::editor::i18n::tr(locale, "GLB textures"),
                             enabled,
                             |ui| textures_body(ui, world, locale, &mut actions),
                         );
@@ -321,7 +312,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_reflections",
                             icons::SPARKLE,
-                            crate::editor::i18n::tr(locale, "Reflejos", "Reflections"),
+                            crate::editor::i18n::tr(locale, "Reflections"),
                             enabled,
                             |ui| reflections_body(ui, world, locale, &mut actions),
                         );
@@ -330,7 +321,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_shadows",
                             icons::MOON,
-                            crate::editor::i18n::tr(locale, "Sombras", "Shadows"),
+                            crate::editor::i18n::tr(locale, "Shadows"),
                             enabled,
                             |ui| shadows_body(ui, world, locale, &mut actions),
                         );
@@ -369,11 +360,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_particles",
                             icons::SPARKLE,
-                            crate::editor::i18n::tr(
-                                locale,
-                                "Entorno y partículas",
-                                "Environment & particles",
-                            ),
+                            crate::editor::i18n::tr(locale, "Environment & particles"),
                             enabled,
                             |ui| particles_body(ui, particles, locale, &mut actions),
                         );
@@ -384,7 +371,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         open,
                         "world_gravity",
                         icons::ARROW_CIRCLE_DOWN,
-                        crate::editor::i18n::tr(locale, "Gravedad", "Gravity"),
+                        crate::editor::i18n::tr(locale, "Gravity"),
                         enabled,
                         |ui| gravity_body(ui, world, locale, &mut actions),
                     );
@@ -393,7 +380,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         open,
                         "world_fps",
                         icons::SPEEDOMETER,
-                        crate::editor::i18n::tr(locale, "Límite de FPS", "FPS limit"),
+                        crate::editor::i18n::tr(locale, "FPS limit"),
                         enabled,
                         |ui| {
                             fps_body(
@@ -729,8 +716,8 @@ mod tests {
 
     #[test]
     fn tier_labels_follow_locale() {
-        assert_eq!(tier_label(Locale::Es, "low"), "Bajo");
-        assert_eq!(tier_label(Locale::En, "low"), "Low");
-        assert_eq!(tier_label(Locale::Es, "ultra"), "Ultra");
+        assert_eq!(tier_label(Locale::parse("es"), "low"), "Bajo");
+        assert_eq!(tier_label(Locale::parse("en"), "low"), "Low");
+        assert_eq!(tier_label(Locale::parse("es"), "ultra"), "Ultra");
     }
 }

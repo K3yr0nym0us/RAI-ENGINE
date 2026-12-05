@@ -56,8 +56,20 @@ pub fn show(
         .rect_filled(screen, CornerRadius::ZERO, theme::BACKGROUND);
 
     let mut action = None;
-    if language_toggle(ui, screen, locale) {
-        *locale = locale.toggle();
+    let language_rect = Rect::from_min_size(
+        pos2(
+            screen.right() - theme::TOGGLE_RIGHT - 150.0,
+            screen.top() + theme::TOGGLE_TOP,
+        ),
+        vec2(150.0, theme::TOGGLE_HEIGHT),
+    );
+    let mut chosen = None;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(language_rect), |ui| {
+        chosen = rer_engine_ui::widgets::language_combo(ui, language_rect.width(), *locale);
+    });
+    if let Some(next) = chosen {
+        *locale = next;
+        theme::set_font_language(ui.ctx(), next);
         if let Err(error) = rer_engine_core::preferences::save_locale(locale.as_str()) {
             eprintln!("[launcher] no se pudo guardar el idioma: {error}");
         }
@@ -402,74 +414,6 @@ fn draw_card(ui: &mut egui::Ui, rect: Rect, id: Id, content: &CardContent) -> bo
     paint_centered_block(&painter, center_x, y, &description);
 
     response.clicked()
-}
-
-fn language_toggle(ui: &mut egui::Ui, screen: Rect, locale: &Locale) -> bool {
-    let label = i18n::toggle_label(*locale);
-    let galley = single_line(
-        ui,
-        label,
-        bold(theme::TOGGLE_FONT_SIZE),
-        theme::TOGGLE_TEXT,
-        theme::TOGGLE_LETTER_SPACING,
-        14.0,
-    );
-    let width = galley.size().x + 2.0 * theme::TOGGLE_PADDING_X + 2.0;
-    let rect = Rect::from_min_size(
-        pos2(
-            screen.right() - theme::TOGGLE_RIGHT - width,
-            screen.top() + theme::TOGGLE_TOP,
-        ),
-        vec2(width, theme::TOGGLE_HEIGHT),
-    );
-    let response = ui
-        .interact(rect, Id::new("launcher-locale-toggle"), Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand);
-    let hovered = response.hovered();
-    let text_color = if hovered {
-        theme::TOGGLE_TEXT_HOVER
-    } else {
-        theme::TOGGLE_TEXT
-    };
-    let border = if hovered {
-        theme::TOGGLE_BORDER_HOVER
-    } else {
-        theme::BORDER
-    };
-    let painter = ui.painter();
-    painter.rect(
-        rect,
-        CornerRadius::same(6),
-        theme::TOGGLE_BG,
-        Stroke::new(1.0, border),
-        StrokeKind::Inside,
-    );
-
-    let mut job = LayoutJob::default();
-    job.append(
-        label,
-        0.0,
-        TextFormat {
-            font_id: bold(theme::TOGGLE_FONT_SIZE),
-            color: text_color,
-            extra_letter_spacing: theme::TOGGLE_LETTER_SPACING,
-            line_height: Some(14.0),
-            ..Default::default()
-        },
-    );
-    let galley = painter.layout_job(job);
-    painter.galley(
-        pos2(
-            rect.center().x - galley.size().x * 0.5,
-            rect.center().y - galley.size().y * 0.5 + 1.0,
-        ),
-        galley,
-        text_color,
-    );
-
-    response
-        .on_hover_text(i18n::toggle_tooltip(*locale))
-        .clicked()
 }
 
 fn draw_icon(
@@ -819,7 +763,7 @@ mod tests {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let galley = wrapped(
                 ui,
-                i18n::open_description(Locale::En),
+                i18n::open_description(Locale::default()),
                 FontId::new(theme::CARD_DESC_FONT_SIZE, FontFamily::Proportional),
                 theme::MUTED,
                 theme::CARD_WIDTH - 2.0 * theme::CARD_PADDING_X,

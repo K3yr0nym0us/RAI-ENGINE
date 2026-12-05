@@ -294,12 +294,8 @@ pub(crate) fn body(
         ui,
         width,
         icons::PLUS,
-        tr(locale, "Crear tooltip", "Create tooltip"),
-        tr(
-            locale,
-            "Abre el formulario del tooltip",
-            "Open the tooltip form",
-        ),
+        tr(locale, "Create tooltip"),
+        tr(locale, "Open the tooltip form"),
         theme::ACCENT,
     ) {
         actions.push(LeftAction::OpenTooltipModal(Box::new(None)));
@@ -307,7 +303,7 @@ pub(crate) fn body(
     ui.add_space(6.0);
 
     if tooltips.is_empty() {
-        widgets::tiny(ui, tr(locale, "Sin tooltips", "No tooltips yet"));
+        widgets::tiny(ui, tr(locale, "No tooltips yet"));
         return;
     }
 
@@ -341,7 +337,7 @@ pub(crate) fn body(
                             icons::TRASH,
                             18.0,
                             theme::DANGER,
-                            tr(locale, "Borrar tooltip", "Delete tooltip"),
+                            tr(locale, "Delete tooltip"),
                         ) {
                             actions.push(LeftAction::DeleteInteractionTooltip {
                                 id: id.clone(),
@@ -353,7 +349,7 @@ pub(crate) fn body(
                             icons::PENCIL,
                             18.0,
                             theme::INFO,
-                            tr(locale, "Editar tooltip", "Edit tooltip"),
+                            tr(locale, "Edit tooltip"),
                         ) {
                             actions.push(LeftAction::OpenTooltipModal(Box::new(Some(
                                 TooltipDraft::from_value(tooltip),

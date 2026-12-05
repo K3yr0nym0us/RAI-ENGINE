@@ -8,7 +8,7 @@ pub(super) fn gravity_body(
 ) {
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Gravedad", "Gravity"),
+        crate::editor::i18n::tr(locale, "Gravity"),
         &format!("{:.2} u/s²", world.gravity),
     );
     let mut gravity = world.gravity;

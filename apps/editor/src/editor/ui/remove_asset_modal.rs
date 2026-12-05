@@ -32,7 +32,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .inner_margin(egui::Margin::same(16))
         .show(ui, |ui| {
             ui.label(
-                RichText::new(tr(locale, "Eliminar recurso", "Delete asset"))
+                RichText::new(tr(locale, "Delete asset"))
                     .size(15.0)
                     .strong()
                     .color(theme::TEXT),
@@ -40,26 +40,18 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "¿Seguro que quieres eliminar el recurso",
-                        "Are you sure you want to delete the asset",
-                    ))
-                    .size(13.0)
-                    .color(theme::TEXT),
+                    RichText::new(tr(locale, "Are you sure you want to delete the asset"))
+                        .size(13.0)
+                        .color(theme::TEXT),
                 );
                 ui.label(RichText::new(&name).size(13.0).strong().color(theme::TEXT));
                 ui.label(RichText::new("?").size(13.0).color(theme::TEXT));
             });
             ui.add_space(6.0);
             ui.label(
-                RichText::new(tr(
-                    locale,
-                    "Esta acción no se puede deshacer.",
-                    "This action cannot be undone.",
-                ))
-                .size(12.0)
-                .color(theme::DANGER),
+                RichText::new(tr(locale, "This action cannot be undone."))
+                    .size(12.0)
+                    .color(theme::DANGER),
             );
             ui.add_space(10.0);
             ui.separator();
@@ -70,7 +62,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::TRASH,
-                        tr(locale, "Sí, eliminar", "Yes, Delete"),
+                        tr(locale, "Yes, Delete"),
                         widgets::ModalButtonStyle::Danger,
                         140.0,
                         true,

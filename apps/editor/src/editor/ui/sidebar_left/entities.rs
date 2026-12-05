@@ -40,19 +40,19 @@ pub(super) fn entities_body(
         (
             EntityKind::Character,
             icons::USER,
-            crate::editor::i18n::tr(locale, "Personajes", "Characters"),
+            crate::editor::i18n::tr(locale, "Characters"),
             crate::editor::theme::SUCCESS,
         ),
         (
             EntityKind::Environment,
             icons::TREE,
-            crate::editor::i18n::tr(locale, "Escenario", "Environment"),
+            crate::editor::i18n::tr(locale, "Environment"),
             crate::editor::theme::INFO,
         ),
         (
             EntityKind::Object,
             icons::CUBE,
-            crate::editor::i18n::tr(locale, "Objetos", "Objects"),
+            crate::editor::i18n::tr(locale, "Objects"),
             crate::editor::theme::WARNING,
         ),
     ];
@@ -60,26 +60,26 @@ pub(super) fn entities_body(
         kinds.push((
             EntityKind::Weapon,
             icons::SHIELD,
-            crate::editor::i18n::tr(locale, "Armas", "Weapons"),
+            crate::editor::i18n::tr(locale, "Weapons"),
             crate::editor::theme::DANGER,
         ));
         kinds.push((
             EntityKind::Animal,
             icons::PAW_PRINT,
-            crate::editor::i18n::tr(locale, "Animales", "Animals"),
+            crate::editor::i18n::tr(locale, "Animals"),
             crate::editor::theme::SUCCESS,
         ));
         kinds.push((
             EntityKind::Creature,
             icons::ALIEN,
-            crate::editor::i18n::tr(locale, "Criaturas", "Creatures"),
+            crate::editor::i18n::tr(locale, "Creatures"),
             crate::editor::theme::WARNING,
         ));
     }
     kinds.push((
         EntityKind::Projectile,
         icons::CIRCLE,
-        crate::editor::i18n::tr(locale, "Proyectiles", "Projectiles"),
+        crate::editor::i18n::tr(locale, "Projectiles"),
         crate::editor::theme::INFO,
     ));
 
@@ -140,11 +140,7 @@ pub(super) fn entity_section(
         if list.is_empty() {
             widgets::note(
                 ui,
-                crate::editor::i18n::tr(
-                    locale,
-                    "Carga recursos primero en «Recursos».",
-                    "Load assets first in “Resources”.",
-                ),
+                crate::editor::i18n::tr(locale, "Load assets first in “Resources”."),
             );
             return;
         }
@@ -185,59 +181,27 @@ pub(super) fn create_label(
 ) -> &'static str {
     if context.is_3d() {
         match kind {
-            EntityKind::Character => crate::editor::i18n::tr(
-                locale,
-                "Crear personaje desde modelo",
-                "Create character from model",
-            ),
-            EntityKind::Environment => crate::editor::i18n::tr(
-                locale,
-                "Crear escenario desde modelo",
-                "Create environment from model",
-            ),
-            EntityKind::Object => crate::editor::i18n::tr(
-                locale,
-                "Crear objeto desde modelo",
-                "Create object from model",
-            ),
-            EntityKind::Weapon => crate::editor::i18n::tr(
-                locale,
-                "Crear arma desde modelo",
-                "Create weapon from model",
-            ),
-            EntityKind::Projectile => crate::editor::i18n::tr(
-                locale,
-                "Crear proyectil desde modelo",
-                "Create projectile from model",
-            ),
-            EntityKind::Animal => crate::editor::i18n::tr(
-                locale,
-                "Crear animal desde modelo",
-                "Create animal from model",
-            ),
-            EntityKind::Creature => crate::editor::i18n::tr(
-                locale,
-                "Crear criatura desde modelo",
-                "Create creature from model",
-            ),
+            EntityKind::Character => crate::editor::i18n::tr(locale, "Create character from model"),
+            EntityKind::Environment => {
+                crate::editor::i18n::tr(locale, "Create environment from model")
+            }
+            EntityKind::Object => crate::editor::i18n::tr(locale, "Create object from model"),
+            EntityKind::Weapon => crate::editor::i18n::tr(locale, "Create weapon from model"),
+            EntityKind::Projectile => {
+                crate::editor::i18n::tr(locale, "Create projectile from model")
+            }
+            EntityKind::Animal => crate::editor::i18n::tr(locale, "Create animal from model"),
+            EntityKind::Creature => crate::editor::i18n::tr(locale, "Create creature from model"),
         }
     } else {
         match kind {
-            EntityKind::Character => {
-                crate::editor::i18n::tr(locale, "Crear personaje", "Create character")
-            }
-            EntityKind::Environment => {
-                crate::editor::i18n::tr(locale, "Añadir escenario", "Add environment")
-            }
-            EntityKind::Object => crate::editor::i18n::tr(locale, "Añadir objeto", "Add object"),
-            EntityKind::Weapon => crate::editor::i18n::tr(locale, "Crear arma", "Create weapon"),
-            EntityKind::Projectile => {
-                crate::editor::i18n::tr(locale, "Añadir proyectil", "Add projectile")
-            }
-            EntityKind::Animal => crate::editor::i18n::tr(locale, "Crear animal", "Create animal"),
-            EntityKind::Creature => {
-                crate::editor::i18n::tr(locale, "Crear criatura", "Create creature")
-            }
+            EntityKind::Character => crate::editor::i18n::tr(locale, "Create character"),
+            EntityKind::Environment => crate::editor::i18n::tr(locale, "Add environment"),
+            EntityKind::Object => crate::editor::i18n::tr(locale, "Add object"),
+            EntityKind::Weapon => crate::editor::i18n::tr(locale, "Create weapon"),
+            EntityKind::Projectile => crate::editor::i18n::tr(locale, "Add projectile"),
+            EntityKind::Animal => crate::editor::i18n::tr(locale, "Create animal"),
+            EntityKind::Creature => crate::editor::i18n::tr(locale, "Create creature"),
         }
     }
 }
@@ -246,21 +210,14 @@ fn create_tooltip(kind: EntityKind, context: ProjectContext, locale: Locale) -> 
     if context.is_3d() {
         return crate::editor::i18n::tr(
             locale,
-            "Crea la entidad en la escena con el modelo seleccionado",
             "Spawn the entity in the scene using the selected model",
         );
     }
     match kind {
-        EntityKind::Projectile => crate::editor::i18n::tr(
-            locale,
-            "Crea el proyectil con el sprite seleccionado",
-            "Create the projectile from the selected sprite",
-        ),
-        _ => crate::editor::i18n::tr(
-            locale,
-            "Crea la entidad con el sprite seleccionado",
-            "Create the entity from the selected sprite",
-        ),
+        EntityKind::Projectile => {
+            crate::editor::i18n::tr(locale, "Create the projectile from the selected sprite")
+        }
+        _ => crate::editor::i18n::tr(locale, "Create the entity from the selected sprite"),
     }
 }
 

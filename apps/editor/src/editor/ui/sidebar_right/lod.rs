@@ -10,7 +10,6 @@ pub(super) fn lod_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Cambia las mallas GLB por versiones simplificadas al alejarse de la cámara.",
             "Swaps GLB meshes for simplified versions as they get far from the camera.",
         ),
     );
@@ -19,7 +18,7 @@ pub(super) fn lod_body(
     if widgets::switch_value(
         ui,
         &mut enabled,
-        crate::editor::i18n::tr(locale, "LOD de modelos", "Model LOD"),
+        crate::editor::i18n::tr(locale, "Model LOD"),
     ) {
         actions.push(WorldAction::SetModelLod {
             enabled: Some(enabled),
@@ -30,7 +29,7 @@ pub(super) fn lod_body(
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Distancia LOD 1", "LOD 1 distance"),
+        crate::editor::i18n::tr(locale, "LOD 1 distance"),
         &format!("{:.0} m", world.model_lod1_distance),
     );
     let mut lod1 = world.model_lod1_distance;
@@ -51,7 +50,7 @@ pub(super) fn lod_body(
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Distancia LOD 2", "LOD 2 distance"),
+        crate::editor::i18n::tr(locale, "LOD 2 distance"),
         &format!("{:.0} m", world.model_lod2_distance),
     );
     let mut lod2 = world.model_lod2_distance;
@@ -74,7 +73,6 @@ pub(super) fn lod_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Mallas con menos de 2048 vértices no generan variantes LOD.",
             "Meshes with fewer than 2048 vertices do not generate LOD variants.",
         ),
     );

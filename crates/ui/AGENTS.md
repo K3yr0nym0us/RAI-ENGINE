@@ -1,7 +1,7 @@
 # AGENTS.md — `rer-engine-ui` (`crates/ui/`)
 
 ## Role
-- egui UI shared by editor and launcher: theme/palette, widgets, accordion, numeric drafts and egui texture upload.
+- egui UI shared by editor and launcher: theme/palette, widgets, accordion, numeric drafts, egui texture upload and the embedded UI catalogs (`i18n`).
 - Depends on `rer-engine-core` (embedded fonts) and `rer-engine-vulkan` (GPU upload).
 
 ## Rules

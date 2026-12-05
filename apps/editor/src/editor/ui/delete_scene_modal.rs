@@ -29,7 +29,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui,
                 tr(
                     locale,
-                    "No puedes eliminar esta escena porque es la única del proyecto.",
                     "You cannot delete this scene because it is the only one in the project.",
                 ),
             );
@@ -38,7 +37,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui,
                 tr(
                     locale,
-                    "Debe existir al menos una escena para mantener el editor en un estado válido.",
                     "There must be at least one scene to keep the editor in a valid state.",
                 ),
             );
@@ -47,11 +45,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
         ui_kit::body_text(
             ui,
-            tr(
-                locale,
-                "Esta acción eliminará la escena seleccionada.",
-                "This action will delete the selected scene.",
-            ),
+            tr(locale, "This action will delete the selected scene."),
         );
         ui.add_space(10.0);
         ui.separator();
@@ -62,7 +56,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if ui_kit::modal_button(
                     ui,
                     icons::TRASH,
-                    tr(locale, "Eliminar", "Delete"),
+                    tr(locale, "Delete"),
                     ModalButtonStyle::Danger,
                     110.0,
                     true,

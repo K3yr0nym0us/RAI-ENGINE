@@ -60,18 +60,14 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
             ui.set_width(380.0);
 
             ui.label(
-                RichText::new(tr(locale, "Cargar desde otra escena", "Load from another scene"))
+                RichText::new(tr(locale, "Load from another scene"))
                     .size(15.0)
                     .strong()
                     .color(theme::TEXT),
             );
             widgets::hint(
                 ui,
-                tr(
-                    locale,
-                    "Elige un modelo de otra escena: pasará a ser global y podrá usarse en todas.",
-                    "Pick a model from another scene: it becomes global and usable in every scene.",
-                ),
+                tr(locale, "Pick a model from another scene: it becomes global and usable in every scene."),
             );
             ui.add_space(10.0);
 
@@ -79,17 +75,9 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                 widgets::note(
                     ui,
                     if has_scene_models {
-                        tr(
-                            locale,
-                            "Solo la escena actual tiene modelos por escena.",
-                            "Only the current scene has per-scene models.",
-                        )
+                        tr(locale, "Only the current scene has per-scene models.")
                     } else {
-                        tr(
-                            locale,
-                            "Aún no hay recursos por escena. Guarda el proyecto para escribir los recursos de escena en el .save.",
-                            "No per-scene resources found yet. Save the project to write scene resources into the .save.",
-                        )
+                        tr(locale, "No per-scene resources found yet. Save the project to write scene resources into the .save.")
                     },
                 );
             } else {
@@ -132,7 +120,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::X,
-                        tr(locale, "Cerrar", "Close"),
+                        tr(locale, "Close"),
                         widgets::ModalButtonStyle::Secondary,
                         100.0,
                         true,

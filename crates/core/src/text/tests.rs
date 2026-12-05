@@ -158,7 +158,7 @@ fn cjk_falls_back_to_a_distinct_embedded_font() {
     let noto = text
         .loaded_fonts()
         .iter()
-        .find(|font| font.source == FontSource::NotoSansSC)
+        .find(|font| font.source == FontSource::NotoSansSCMedium)
         .expect("Noto SC loaded");
     assert_eq!(han.font_id, noto.id);
 }
@@ -238,7 +238,7 @@ fn custom_project_font_is_primary_and_keeps_builtin_fallback() {
     let noto = text
         .loaded_fonts()
         .iter()
-        .find(|font| font.source == FontSource::NotoSansSC)
+        .find(|font| font.source == FontSource::NotoSansSCMedium)
         .expect("Noto SC loaded");
 
     assert_eq!(latin.font_id, custom_id);
@@ -266,7 +266,7 @@ fn custom_font_aliases_reject_reserved_builtin_names() {
             .expect_err("reserved custom alias");
         assert!(error.contains("reserved"), "{error}");
     }
-    assert_eq!(text.loaded_fonts().len(), 6);
+    assert_eq!(text.loaded_fonts().len(), FontSource::ALL.len());
 }
 
 #[test]
@@ -506,8 +506,11 @@ fn set_locale_normalizes_and_rejects_invalid_values() {
 fn locale_change_preserves_embedded_font_ids() {
     let mut text = TextSystem::new();
     let before: Vec<_> = text.loaded_fonts().iter().map(|font| font.id).collect();
-    assert_eq!(text.loaded_fonts().len(), 6);
-    assert_eq!(before.iter().collect::<BTreeSet<_>>().len(), 6);
+    assert_eq!(text.loaded_fonts().len(), FontSource::ALL.len());
+    assert_eq!(
+        before.iter().collect::<BTreeSet<_>>().len(),
+        FontSource::ALL.len()
+    );
 
     text.set_locale("ar");
     assert_eq!(text.locale(), "ar");

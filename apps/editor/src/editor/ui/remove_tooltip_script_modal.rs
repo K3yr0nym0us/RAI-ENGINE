@@ -21,12 +21,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "¿Seguro que quieres quitar el script",
-                        "Are you sure you want to remove the script",
-                    ))
-                    .color(theme::TEXT),
+                    RichText::new(tr(locale, "Are you sure you want to remove the script"))
+                        .color(theme::TEXT),
                 );
                 ui.label(
                     RichText::new(&name)
@@ -41,7 +37,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             if widgets::modal_button(
                 ui,
                 icons::TRASH,
-                tr(locale, "Quitar", "Remove"),
+                tr(locale, "Remove"),
                 widgets::ModalButtonStyle::Danger,
                 ui.available_width(),
                 true,

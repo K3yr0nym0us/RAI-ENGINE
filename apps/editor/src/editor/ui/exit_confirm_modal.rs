@@ -30,25 +30,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     .color(theme::WARNING),
             );
             ui.add_space(8.0);
-            ui_kit::modal_title(ui, tr(locale, "Salir de RER-ENGINE", "Exit RER-ENGINE"));
+            ui_kit::modal_title(ui, tr(locale, "Exit RER-ENGINE"));
             ui.add_space(8.0);
             ui_kit::body_text(
                 ui,
-                tr(
-                    locale,
-                    "¿Quieres guardar tu progreso antes de salir?",
-                    "Do you want to save your progress before exiting?",
-                ),
+                tr(locale, "Do you want to save your progress before exiting?"),
             );
             ui.add_space(4.0);
-            ui_kit::note(
-                ui,
-                tr(
-                    locale,
-                    "Los cambios sin guardar se perderán.",
-                    "Unsaved changes will be lost.",
-                ),
-            );
+            ui_kit::note(ui, tr(locale, "Unsaved changes will be lost."));
         });
         ui.add_space(14.0);
         ui.separator();
@@ -59,7 +48,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         if ui_kit::modal_button(
             ui,
             icons::FLOPPY_DISK,
-            tr(locale, "Guardar y salir", "Save and exit"),
+            tr(locale, "Save and exit"),
             ModalButtonStyle::Primary,
             width,
             true,
@@ -70,7 +59,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         if ui_kit::modal_button(
             ui,
             icons::SIGN_OUT,
-            tr(locale, "Salir sin guardar", "Exit without saving"),
+            tr(locale, "Exit without saving"),
             ModalButtonStyle::Danger,
             width,
             true,

@@ -23,8 +23,19 @@ pub const NOTO_SANS_ARABIC: &[u8] = include_bytes!("../../../assets/fonts/NotoSa
 /// Noto Sans Hebrew para shaping avanzado y texto mixto LTR/RTL.
 pub const NOTO_SANS_HEBREW: &[u8] = include_bytes!("../../../assets/fonts/NotoSansHebrew.ttf");
 
-/// Noto Sans SC variable como fallback CJK/Han.
-pub const NOTO_SANS_SC: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC-Variable.ttf");
+/// Noto Sans SC Medium (instancia estática `wght=500`) como fallback CJK/Han.
+pub const NOTO_SANS_SC_MEDIUM: &[u8] =
+    include_bytes!("../../../assets/fonts/NotoSansSC-Medium.ttf");
+
+/// Noto Sans SC Bold (instancia estática `wght=700`) para texto CJK en negrita.
+pub const NOTO_SANS_SC_BOLD: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC-Bold.ttf");
+
+/// Noto Sans JP Medium (instancia estática `wght=500`) para kana y Han japonés.
+pub const NOTO_SANS_JP_MEDIUM: &[u8] =
+    include_bytes!("../../../assets/fonts/NotoSansJP-Medium.ttf");
+
+/// Noto Sans JP Bold (instancia estática `wght=700`) para kana y Han japonés.
+pub const NOTO_SANS_JP_BOLD: &[u8] = include_bytes!("../../../assets/fonts/NotoSansJP-Bold.ttf");
 
 /// Fira Mono para código y ligaduras tipográficas.
 pub const FIRA_MONO: &[u8] = include_bytes!("../../../assets/fonts/FiraMono-Medium.ttf");

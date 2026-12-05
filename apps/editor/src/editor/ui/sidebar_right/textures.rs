@@ -10,18 +10,10 @@ pub(super) fn textures_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "El nivel alto mejora la nitidez de las texturas GLB a costa de VRAM.",
             "Higher tiers improve GLB texture sharpness at the cost of VRAM.",
         ),
     );
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(
-            locale,
-            "Nivel de texturas gráficas",
-            "Graphics texture tier",
-        ),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Graphics texture tier"));
 
     if let Some(index) = tier_choice(
         ui,
@@ -29,7 +21,7 @@ pub(super) fn textures_body(
         &TextureTier::ALL,
         world.graphics_texture_tier,
         TextureTier::as_str,
-        crate::editor::i18n::tr(locale, "Nivel de texturas GLB", "GLB texture tier"),
+        crate::editor::i18n::tr(locale, "GLB texture tier"),
     ) {
         actions.push(WorldAction::SetTextureTier(TextureTier::ALL[index]));
     }
@@ -37,7 +29,7 @@ pub(super) fn textures_body(
 
     widgets::label_value(
         ui,
-        crate::editor::i18n::tr(locale, "Distancia de detalle", "Texture detail distance"),
+        crate::editor::i18n::tr(locale, "Texture detail distance"),
         &format!("{:.0} m", world.texture_detail_distance),
     );
     let mut distance = world.texture_detail_distance;
@@ -53,10 +45,6 @@ pub(super) fn textures_body(
     }
     widgets::tiny(
         ui,
-        crate::editor::i18n::tr(
-            locale,
-            "Más distancia = texturas nítidas más lejos.",
-            "Longer distance = sharp textures further away.",
-        ),
+        crate::editor::i18n::tr(locale, "Longer distance = sharp textures further away."),
     );
 }

@@ -4,33 +4,12 @@ use std::path::PathBuf;
 
 use crate::editor::context::{ProjectContext, ProjectType};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Locale {
-    En,
-    Es,
-}
+pub use rer_engine_ui::i18n::Locale;
 
-impl Locale {
-    pub fn parse(value: &str) -> Self {
-        if value.trim().eq_ignore_ascii_case("es") {
-            Self::Es
-        } else {
-            Self::En
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::Es => "es",
-        }
-    }
-
-    /// Persists the locale for the launcher and the next editor session.
-    pub fn save(self) {
-        if let Err(error) = rer_engine_core::preferences::save_locale(self.as_str()) {
-            log::warn!("[editor] no se pudo guardar el idioma: {error}");
-        }
+/// Persists the locale for the launcher and the next editor session.
+pub fn save_locale(locale: Locale) {
+    if let Err(error) = rer_engine_core::preferences::save_locale(locale.as_str()) {
+        log::warn!("[editor] no se pudo guardar el idioma: {error}");
     }
 }
 
@@ -53,7 +32,7 @@ impl Default for Cli {
             context: ProjectContext::new(ProjectType::ThreeD, None),
             save_path: None,
             extract_dir: None,
-            locale: Locale::En,
+            locale: Locale::default(),
             confirm_exit: false,
             temp_extract_dir: None,
         }
@@ -71,7 +50,7 @@ impl Cli {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        Self::parse_from_with_default(args, Locale::En)
+        Self::parse_from_with_default(args, Locale::default())
     }
 
     /// Like [`Self::parse_from`], but `default_locale` applies when `--locale`
@@ -174,7 +153,7 @@ impl Cli {
 
     pub fn usage() -> &'static str {
         "rer_engine_editor [--project-type <2D|3D>] [--game-style <estilo>] \
-[--save-path <ruta>] [--extract-dir <ruta>] [--locale <en|es>] [--confirm-exit]\n\
+[--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]\n\
 Con solo --save-path, el editor extrae el archivo y decide 2D/3D desde su manifest."
     }
 }
@@ -223,7 +202,7 @@ mod tests {
         assert!(!cli.context.game_style_adjusted);
         assert_eq!(cli.save_path.as_deref(), Some("C:/projects/game.save"));
         assert_eq!(cli.extract_dir.as_deref(), Some("C:/tmp/game"));
-        assert_eq!(cli.locale, Locale::Es);
+        assert_eq!(cli.locale, Locale::parse("es"));
     }
 
     #[test]
@@ -234,11 +213,14 @@ mod tests {
 
     #[test]
     fn uses_the_persisted_default_locale_until_the_flag_overrides_it() {
-        let cli = Cli::parse_from_with_default(["rer_engine_editor"], Locale::Es);
-        assert_eq!(cli.locale, Locale::Es);
+        let cli = Cli::parse_from_with_default(["rer_engine_editor"], Locale::parse("es"));
+        assert_eq!(cli.locale, Locale::parse("es"));
 
-        let cli = Cli::parse_from_with_default(["rer_engine_editor", "--locale", "en"], Locale::Es);
-        assert_eq!(cli.locale, Locale::En);
+        let cli = Cli::parse_from_with_default(
+            ["rer_engine_editor", "--locale", "en"],
+            Locale::parse("es"),
+        );
+        assert_eq!(cli.locale, Locale::parse("en"));
     }
 
     #[test]
@@ -253,7 +235,7 @@ mod tests {
         ]);
 
         assert_eq!(cli.context.project_type, ProjectType::ThreeD);
-        assert_eq!(cli.locale, Locale::Es);
+        assert_eq!(cli.locale, Locale::parse("es"));
     }
 
     #[test]
@@ -289,9 +271,13 @@ mod tests {
 
     #[test]
     fn locale_is_english_by_default() {
-        assert_eq!(Locale::parse("en"), Locale::En);
-        assert_eq!(Locale::parse("ES"), Locale::Es);
-        assert_eq!(Locale::parse("fr"), Locale::En);
+        assert_eq!(Locale::parse("en"), Locale::default());
+        assert_eq!(Locale::parse("ES"), Locale::parse("es"));
+        assert_eq!(Locale::parse("fr"), Locale::default());
+        assert_eq!(Locale::parse("de-AT"), Locale::parse("de"));
+        assert_eq!(Locale::parse("pt"), Locale::parse("pt-BR"));
+        assert_eq!(Locale::parse("zh-CN"), Locale::parse("zh-Hans"));
+        assert_eq!(Locale::parse("ja"), Locale::parse("ja"));
     }
 
     #[test]

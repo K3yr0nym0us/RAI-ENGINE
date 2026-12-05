@@ -99,37 +99,23 @@ impl NodeKind {
     /// Etiqueta bilingüe (las claves i18n de React se traducen aquí igual que
     /// en el resto de ventanas nativas).
     pub(crate) fn label(self, locale: crate::editor::cli::Locale) -> &'static str {
-        use crate::editor::cli::Locale;
-        match (self, locale) {
-            (Self::SceneBegin, Locale::Es) => "Inicio de escena",
-            (Self::SceneBegin, _) => "Scene start",
-            (Self::Tick, Locale::Es) => "Cada frame",
-            (Self::Tick, _) => "Each frame",
-            (Self::EntityStart, Locale::Es) => "Al iniciar",
-            (Self::EntityStart, _) => "On start",
-            (Self::EntityUpdate, Locale::Es) => "Cada frame",
-            (Self::EntityUpdate, _) => "Each frame",
-            (Self::Sequence, Locale::Es) => "Secuencia",
-            (Self::Sequence, _) => "Sequence",
-            (Self::If, Locale::Es) => "Bifurcación (if)",
-            (Self::If, _) => "Branch (if)",
-            (Self::ForRepeat, Locale::Es) => "Repetir N veces",
-            (Self::ForRepeat, _) => "Repeat N times",
-            (Self::ForEachEntity, Locale::Es) => "Para cada entidad",
-            (Self::ForEachEntity, _) => "For each entity",
-            (Self::Log, Locale::Es) => "Imprimir",
-            (Self::Log, _) => "Print",
-            (Self::PlayAnimation, Locale::Es) => "Reproducir animación",
-            (Self::PlayAnimation, _) => "Play animation",
-            (Self::SetScale, Locale::Es) => "Escalar",
-            (Self::SetScale, _) => "Set scale",
-            (Self::MoveTo, Locale::Es) => "Teletransportar",
-            (Self::MoveTo, _) => "Teleport to",
-            (Self::Translate, Locale::Es) => "Trasladar",
-            (Self::Translate, _) => "Translate",
-            (Self::SetReflectionTier, Locale::Es) => "Nivel de reflexión",
-            (Self::SetReflectionTier, _) => "Set reflection tier",
-        }
+        let en = match self {
+            Self::SceneBegin => "Scene start",
+            Self::Tick => "Each frame",
+            Self::EntityStart => "On start",
+            Self::EntityUpdate => "Each frame",
+            Self::Sequence => "Sequence",
+            Self::If => "Branch (if)",
+            Self::ForRepeat => "Repeat N times",
+            Self::ForEachEntity => "For each entity",
+            Self::Log => "Print",
+            Self::PlayAnimation => "Play animation",
+            Self::SetScale => "Set scale",
+            Self::MoveTo => "Teleport to",
+            Self::Translate => "Translate",
+            Self::SetReflectionTier => "Set reflection tier",
+        };
+        crate::editor::i18n::tr(locale, en)
     }
 
     pub(crate) fn category(self) -> NodeCategory {
@@ -376,23 +362,16 @@ impl Pin {
     }
 
     pub(crate) fn tooltip(self, locale: crate::editor::cli::Locale) -> &'static str {
-        use crate::editor::cli::Locale;
-        match (self, locale) {
-            (Self::ExecIn, Locale::Es) => "Entrada de ejecución",
-            (Self::Exec, Locale::Es) => "Salida de ejecución",
-            (Self::Then0, Locale::Es) => "Entonces 0",
-            (Self::Then1, Locale::Es) => "Entonces 1",
-            (Self::ThenTrue, Locale::Es) => "Verdadero",
-            (Self::ThenFalse, Locale::Es) => "Falso",
-            (Self::LoopBody, Locale::Es) => "Cuerpo del bucle",
-            (Self::ExecIn, _) => "Execution input",
-            (Self::Exec, _) => "Execution output",
-            (Self::Then0, _) => "Then 0",
-            (Self::Then1, _) => "Then 1",
-            (Self::ThenTrue, _) => "Then true",
-            (Self::ThenFalse, _) => "Then false",
-            (Self::LoopBody, _) => "Loop body",
-        }
+        let en = match self {
+            Self::ExecIn => "Execution input",
+            Self::Exec => "Execution output",
+            Self::Then0 => "Then 0",
+            Self::Then1 => "Then 1",
+            Self::ThenTrue => "Then true",
+            Self::ThenFalse => "Then false",
+            Self::LoopBody => "Loop body",
+        };
+        crate::editor::i18n::tr(locale, en)
     }
 }
 
@@ -414,12 +393,8 @@ pub(crate) fn pin_layout(kind: NodeKind) -> (Vec<Pin>, Vec<Pin>) {
 
 /// Texto del cuerpo del nodo (el `<div className="px-2 py-2 small">` de React).
 pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale) -> String {
-    use crate::editor::cli::Locale;
     let d = &node.data;
-    let tr = |es: &'static str, en: &'static str| match locale {
-        Locale::Es => es,
-        Locale::En => en,
-    };
+    let tr = |en: &'static str| crate::editor::i18n::tr(locale, en);
     match node.kind {
         NodeKind::Log => d.message.clone(),
         NodeKind::PlayAnimation => {
@@ -432,7 +407,7 @@ pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale
                 "{}{}",
                 prefix,
                 if d.animation_name.is_empty() {
-                    tr("Seleccionar animación", "Select animation").to_string()
+                    tr("Select animation").to_string()
                 } else {
                     d.animation_name.clone()
                 }
@@ -441,7 +416,7 @@ pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale
         NodeKind::SetScale => format!("{}, {}", d.scale_x, d.scale_y),
         NodeKind::MoveTo => format!("{}, {}", d.x, d.y),
         NodeKind::Translate => format!("Δ {}, {}", d.dx, d.dy),
-        NodeKind::Sequence => tr("Entonces 0 → Entonces 1", "Then 0 → Then 1").to_string(),
+        NodeKind::Sequence => tr("Then 0 → Then 1").to_string(),
         NodeKind::If => {
             if d.expression.is_empty() {
                 "true".to_string()
@@ -449,15 +424,15 @@ pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale
                 d.expression.clone()
             }
         }
-        NodeKind::ForRepeat => format!("{}: {}", tr("Cantidad", "Count"), d.count),
+        NodeKind::ForRepeat => format!("{}: {}", tr("Count"), d.count),
         NodeKind::ForEachEntity => {
             if d.entity_ids.is_empty() {
-                tr("Todas las entidades de la escena", "All scene entities").to_string()
+                tr("All scene entities").to_string()
             } else {
-                format!("{} {}", d.entity_ids.len(), tr("entidades", "entities"))
+                format!("{} {}", d.entity_ids.len(), tr("entities"))
             }
         }
-        kind if kind.is_event() => tr("Evento", "Event").to_string(),
+        kind if kind.is_event() => tr("Event").to_string(),
         _ => String::new(),
     }
 }
@@ -963,11 +938,7 @@ pub(crate) fn variable_groups(
     app: &crate::editor::app::EditorApp,
     locale: crate::editor::cli::Locale,
 ) -> Vec<VariableGroup> {
-    use crate::editor::cli::Locale;
-    let tr = |es: &'static str, en: &'static str| match locale {
-        Locale::Es => es,
-        Locale::En => en,
-    };
+    let tr = |en: &'static str| crate::editor::i18n::tr(locale, en);
     let entities = scene_entities(app);
     let mut groups = Vec::new();
 
@@ -976,11 +947,11 @@ pub(crate) fn variable_groups(
         let mut other = Vec::new();
         if let Some(id) = app.visual_script.entity_id {
             let mut item = VariableItem::new(
-                format!("{} (id {id})", tr("Esta entidad", "This entity")),
+                format!("{} (id {id})", tr("This entity")),
                 format!("entity.id == {id}"),
             )
             .with_detail(app.visual_script.entity_name.clone());
-            item.label = tr("Esta entidad", "This entity").to_string();
+            item.label = tr("This entity").to_string();
             other.push(item);
         }
         transform.push(VariableItem::new("entity.x", "entity.x"));
@@ -1003,23 +974,19 @@ pub(crate) fn variable_groups(
         if !transform.is_empty() {
             groups.push(VariableGroup::new(
                 "entity-var-transform",
-                tr("Transformación", "Transform"),
+                tr("Transform"),
                 transform,
             ));
         }
         if !animations.is_empty() {
             groups.push(VariableGroup::new(
                 "entity-var-animations",
-                tr("Animaciones", "Animations"),
+                tr("Animations"),
                 animations,
             ));
         }
         if !other.is_empty() {
-            groups.push(VariableGroup::new(
-                "entity-var-other",
-                tr("Otros", "Others"),
-                other,
-            ));
+            groups.push(VariableGroup::new("entity-var-other", tr("Others"), other));
         }
         return groups;
     }
@@ -1029,20 +996,14 @@ pub(crate) fn variable_groups(
     if !entities.is_empty() {
         let ids: Vec<String> = entities.iter().map(|e| e.id.to_string()).collect();
         globals.push(
-            VariableItem::new(
-                tr("Todos los ids de entidad (lista)", "All entity ids (list)"),
-                format!("[{}]", ids.join(", ")),
-            )
-            .with_detail(tr("Todos los ids de entidad", "All entity ids")),
+            VariableItem::new(tr("All entity ids (list)"), format!("[{}]", ids.join(", ")))
+                .with_detail(tr("All entity ids")),
         );
     }
-    globals.push(
-        VariableItem::new(tr("Delta time (segundos)", "Delta time (seconds)"), "dt")
-            .with_detail("dt"),
-    );
+    globals.push(VariableItem::new(tr("Delta time (seconds)"), "dt").with_detail("dt"));
     groups.push(VariableGroup::new(
         "scene-globals",
-        tr("Lógica de escena", "Scene logic"),
+        tr("Scene logic"),
         globals,
     ));
 
@@ -1085,13 +1046,13 @@ pub(crate) fn variable_groups(
 
     let mut environment = VariableGroup::new(
         "entity-environment",
-        tr("Entorno", "Environment"),
+        crate::editor::i18n::t_ctx(locale, "Environment", "world"),
         Vec::new(),
     );
     if !base_env.is_empty() {
         environment.nested.push(VariableGroup::new(
             "env-base",
-            tr("Entorno base", "Base environment"),
+            tr("Base environment"),
             rows(&base_env),
         ));
     }
@@ -1122,12 +1083,12 @@ pub(crate) fn variable_groups(
     if !characters.is_empty() {
         groups.push(VariableGroup::new(
             "entity-character",
-            tr("Personajes", "Characters"),
+            tr("Characters"),
             rows(&characters),
         ));
     }
     if let Some(player) = player {
-        let mut group = VariableGroup::new("entity-player", tr("Jugador", "Player"), Vec::new());
+        let mut group = VariableGroup::new("entity-player", tr("Player"), Vec::new());
         group.copy_id = Some(player.id);
         let animations: Vec<VariableItem> = player
             .animations
@@ -1139,15 +1100,14 @@ pub(crate) fn variable_groups(
             })
             .collect();
         if animations.is_empty() {
-            group.items.push(VariableItem::new(
-                tr("Sin animaciones en la escena", "No animations in scene"),
-                "",
-            ));
+            group
+                .items
+                .push(VariableItem::new(tr("No animations in scene"), ""));
             group.items[0].copy = None;
         } else {
             group.nested.push(VariableGroup::new(
                 "player-animations",
-                tr("Animaciones", "Animations"),
+                tr("Animations"),
                 animations,
             ));
         }
@@ -1156,7 +1116,7 @@ pub(crate) fn variable_groups(
     if !objects.is_empty() {
         groups.push(VariableGroup::new(
             "entity-object",
-            tr("Objetos", "Objects"),
+            tr("Objects"),
             rows(&objects),
         ));
     }

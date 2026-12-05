@@ -351,7 +351,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.cli.locale = next;
         app.project_state.i18n.default_language =
             next.as_str().parse().expect("editor locale must be valid");
-        next.save();
+        crate::editor::cli::save_locale(next);
+        crate::editor::theme::set_font_language(ui.ctx(), next);
         app.send_engine(json!({
             "cmd": "set_language",
             "language": next.as_str(),
@@ -371,7 +372,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::Scenes,
                         icons::STACK,
-                        crate::editor::i18n::tr(locale, "Escenas", "Scenes"),
+                        crate::editor::i18n::tr(locale, "Scenes"),
                         |ui, state| scenes_body(ui, state, &scenes, context, locale, &mut actions),
                     );
                     section(
@@ -379,7 +380,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::Camera,
                         icons::VIDEO_CAMERA,
-                        crate::editor::i18n::tr(locale, "Cámara", "Camera"),
+                        crate::editor::i18n::tr(locale, "Camera"),
                         |ui, state| {
                             camera_body(
                                 ui,
@@ -398,7 +399,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::Resources,
                         icons::PACKAGE,
-                        crate::editor::i18n::tr(locale, "Recursos", "Resources"),
+                        crate::editor::i18n::tr(locale, "Resources"),
                         |ui, state| {
                             resources_body(
                                 ui,
@@ -416,7 +417,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::Entities,
                         icons::USERS,
-                        crate::editor::i18n::tr(locale, "Crear entidad", "Create entity"),
+                        crate::editor::i18n::tr(locale, "Create entity"),
                         |ui, state| {
                             entities_body(
                                 ui,
@@ -434,7 +435,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::UserInterface,
                         icons::BROWSER,
-                        crate::editor::i18n::tr(locale, "Interfaz de usuario", "User interface"),
+                        crate::editor::i18n::tr(locale, "User interface"),
                         |ui, state| ui_body(ui, state, &ui_screens, locale, &mut actions),
                     );
                     section(
@@ -442,7 +443,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::Tools,
                         icons::WRENCH,
-                        crate::editor::i18n::tr(locale, "Herramientas", "Tools"),
+                        crate::editor::i18n::tr(locale, "Tools"),
                         |ui, state| {
                             tools_body(
                                 ui,
@@ -459,7 +460,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::Controls,
                         icons::GAME_CONTROLLER,
-                        crate::editor::i18n::tr(locale, "Controles", "Controls"),
+                        crate::editor::i18n::tr(locale, "Controls"),
                         |ui, _state| controls_body(ui, locale, controls.as_ref(), &mut actions),
                     );
                     section(
@@ -467,11 +468,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         Section::InteractionTooltips,
                         icons::CHAT,
-                        crate::editor::i18n::tr(
-                            locale,
-                            "Tooltips de interacción",
-                            "Interaction tooltips",
-                        ),
+                        crate::editor::i18n::tr(locale, "Interaction tooltips"),
                         |ui, state| {
                             interaction_tooltips::body(
                                 ui,
@@ -882,7 +879,6 @@ fn create_entity(app: &mut EditorApp, kind: EntityKind, asset: String) {
         app.placement_hint = Some(
             crate::editor::i18n::tr(
                 app.cli.locale,
-                "Mueve el cursor sobre el mundo y haz click para colocar la entidad",
                 "Move the cursor over the world and click to place the entity",
             )
             .to_string(),
@@ -922,12 +918,8 @@ fn footer(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) -> O
         ui,
         width,
         icons::PUZZLE_PIECE,
-        crate::editor::i18n::tr(locale, "Plugins", "Plugins"),
-        crate::editor::i18n::tr(
-            locale,
-            "Abrir catálogo de plugins",
-            "Open the plugins catalog",
-        ),
+        crate::editor::i18n::tr(locale, "Plugins"),
+        crate::editor::i18n::tr(locale, "Open the plugins catalog"),
         crate::editor::theme::OUTLINE_SECONDARY,
     ) {
         actions.push(LeftAction::OpenPlugins);
@@ -938,7 +930,7 @@ fn footer(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) -> O
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
 
-        let language_width = 38.0;
+        let language_width = 120.0;
         let gap = 8.0;
         let guide_width = (ui.available_width() - language_width - gap).max(0.0);
 
@@ -946,28 +938,15 @@ fn footer(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) -> O
             ui,
             guide_width,
             icons::INFO,
-            crate::editor::i18n::tr(locale, "Guia de usuario", "User guide"),
-            crate::editor::i18n::tr(locale, "Abrir la guía de usuario", "Open the user guide"),
+            crate::editor::i18n::tr(locale, "User guide"),
+            crate::editor::i18n::tr(locale, "Open the user guide"),
             crate::editor::theme::INFO,
         ) {
             actions.push(LeftAction::OpenLegacyWindow("user_guide"));
         }
         ui.add_space(gap);
 
-        let label = if locale == Locale::En { "ES" } else { "EN" };
-        let tooltip = if locale == Locale::En {
-            "Switch to Spanish"
-        } else {
-            "Cambiar a inglés"
-        };
-
-        if widgets::language_button(ui, language_width, label, tooltip) {
-            next = Some(if locale == Locale::En {
-                Locale::Es
-            } else {
-                Locale::En
-            });
-        }
+        next = widgets::language_combo(ui, language_width, locale);
     });
 
     next

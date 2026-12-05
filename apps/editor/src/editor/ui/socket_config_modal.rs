@@ -92,7 +92,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.label(
                     RichText::new(format!(
                         "{}: ",
-                        tr(locale, "Personaje seleccionado", "Selected character")
+                        tr(locale, "Selected character")
                     ))
                     .size(12.0)
                     .color(theme::TEXT_MUTED),
@@ -107,7 +107,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     let badge = format!(
                         "{} {}",
                         sockets.len(),
-                        tr(locale, "asignaciones", "assignments")
+                        tr(locale, "assignments")
                     );
                     let font = egui::FontId::proportional(11.0);
                     let width = ui.painter().layout_no_wrap(badge.clone(), font.clone(), theme::TEXT).size().x + 12.0;
@@ -135,14 +135,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.horizontal(|ui| {
                 if widgets::modal_tab(
                     ui,
-                    &format!("{} {}", icons::CUBE, tr(locale, "Crear sockets", "Create sockets")),
+                    &format!("{} {}", icons::CUBE, tr(locale, "Create sockets")),
                     !tab,
                 ) {
                     tab = false;
                 }
                 if widgets::modal_tab(
                     ui,
-                    &format!("{} {}", icons::LINK, tr(locale, "Vincular sockets", "Link sockets")),
+                    &format!("{} {}", icons::LINK, tr(locale, "Link sockets")),
                     tab,
                 ) {
                     tab = true;
@@ -157,7 +157,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui,
                     ui.available_width(),
                     icons::PLUS,
-                    tr(locale, "Añadir socket", "Add Socket"),
+                    tr(locale, "Add Socket"),
                     "",
                     theme::INFO,
                 ) {
@@ -168,20 +168,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 if form_open {
                     bordered(ui, |ui| {
                         ui.label(
-                            RichText::new(tr(locale, "Nombre", "Name"))
+                            RichText::new(tr(locale, "Name"))
                                 .size(12.0)
                                 .color(theme::TEXT_MUTED),
                         );
                         ui.add(
                             egui::TextEdit::singleline(&mut name_draft)
                                 .desired_width(f32::INFINITY)
-                                .hint_text(tr(locale, "Nombre del socket", "Socket name")),
+                                .hint_text(tr(locale, "Socket name")),
                         );
                         ui.add_space(6.0);
 
                         // El hueso es de solo lectura; se elige en el viewport.
                         ui.label(
-                            RichText::new(tr(locale, "Hueso", "Bone"))
+                            RichText::new(tr(locale, "Bone"))
                                 .size(12.0)
                                 .color(theme::TEXT_MUTED),
                         );
@@ -195,7 +195,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             .show(ui, |ui| {
                                 ui.label(
                                     RichText::new(if bone.is_empty() {
-                                        tr(locale, "Ningún hueso seleccionado", "No bone selected")
+                                        tr(locale, "No bone selected")
                                     } else {
                                         &bone
                                     })
@@ -213,11 +213,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             icons::CROSSHAIR,
                             tr(
                                 locale,
-                                if bone_pick_active {
-                                    "Cancelar selección de hueso"
-                                } else {
-                                    "Seleccionar hueso"
-                                },
                                 if bone_pick_active {
                                     "Cancel bone selection"
                                 } else {
@@ -239,11 +234,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         }
                         if bone_pick_active {
                             ui.label(
-                                RichText::new(tr(
-                                    locale,
-                                    "Haz clic en un hueso del viewport para asignarlo.",
-                                    "Click a bone in the viewport to assign it.",
-                                ))
+                                RichText::new(tr(locale, "Click a bone in the viewport to assign it."))
                                 .size(12.0)
                                 .color(theme::WARNING),
                             );
@@ -252,7 +243,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         if widgets::modal_button(
                             ui,
                             icons::FLOPPY_DISK,
-                            tr(locale, "Guardar", "Save"),
+                            tr(locale, "Save"),
                             widgets::ModalButtonStyle::Primary,
                             100.0,
                             !name_draft.trim().is_empty() && !bone.is_empty(),
@@ -293,7 +284,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 if widgets::small_icon_button_click(
                                     ui,
                                     icons::TRASH,
-                                    tr(locale, "Eliminar", "Remove"),
+                                    tr(locale, "Remove"),
                                 ) {
                                     commands.push(json!({
                                         "cmd": "remove_entity_socket",
@@ -304,7 +295,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 if widgets::small_icon_button_click(
                                     ui,
                                     icons::PENCIL,
-                                    tr(locale, "Editar", "Edit"),
+                                    tr(locale, "Edit"),
                                 ) {
                                     name_draft = socket.name.clone();
                                     selected_bone = Some(socket.bone_name.clone());
@@ -318,7 +309,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 }
             } else {
                 ui.label(
-                    RichText::new(format!("{}: ", tr(locale, "Host", "Host")))
+                    RichText::new(format!("{}: ", tr(locale, "Host")))
                         .size(12.0)
                         .color(theme::TEXT_MUTED),
                 );
@@ -339,11 +330,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    RichText::new(tr(
-                                        locale,
-                                        "Haz clic en el objeto del viewport para vincularlo a",
-                                        "Click the object in the viewport to link it to",
-                                    ))
+                                    RichText::new(tr(locale, "Click the object in the viewport to link it to"))
                                     .size(12.0)
                                     .color(theme::TEXT),
                                 );
@@ -353,7 +340,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 if widgets::small_icon_button_click(
                                     ui,
                                     icons::X,
-                                    tr(locale, "Cancelar", "Cancel"),
+                                    tr(locale, "Cancel"),
                                 ) {
                                     app.socket_config.pending_link_socket = None;
                                 }
@@ -364,11 +351,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 
                 if sockets.is_empty() {
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "No hay sockets en esta entidad. Usa Crear sockets primero.",
-                            "No sockets on this entity. Use Create Sockets first.",
-                        ))
+                        RichText::new(tr(locale, "No sockets on this entity. Use Create Sockets first."))
                         .size(12.0)
                         .color(theme::TEXT_MUTED),
                     );
@@ -396,7 +379,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     ui,
                                     110.0,
                                     icons::LINK,
-                                    tr(locale, "Vincular objeto", "Link object"),
+                                    tr(locale, "Link object"),
                                     "",
                                     theme::INFO,
                                 ) {
@@ -426,7 +409,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         ui.add_space(4.0);
                         if linked.is_empty() {
                             ui.label(
-                                RichText::new(tr(locale, "Sin objetos vinculados", "No linked objects"))
+                                RichText::new(tr(locale, "No linked objects"))
                                     .size(12.0)
                                     .color(theme::TEXT_MUTED),
                             );
@@ -437,7 +420,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                     if widgets::small_icon_button_click(
                                         ui,
                                         icons::LINK_BREAK,
-                                        tr(locale, "Desvincular", "Unlink"),
+                                        tr(locale, "Unlink"),
                                     )
                                         && let Ok(id) = child_id.parse::<u64>() {
                                             commands.push(json!({
@@ -466,7 +449,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(icons::INFO).size(14.0).color(theme::INFO));
                         ui.label(
-                            RichText::new(tr(locale, "Flujo de sockets", "Socket workflow"))
+                            RichText::new(tr(locale, "Socket workflow"))
                                 .size(12.0)
                                 .strong()
                                 .color(theme::INFO),
@@ -474,29 +457,17 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     });
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "1. Selecciona una entidad en el viewport (esta ventana se queda encima).",
-                            "1. Select an entity in the viewport (this window stays on top).",
-                        ))
+                        RichText::new(tr(locale, "1. Select an entity in the viewport (this window stays on top)."))
                         .size(12.0)
                         .color(theme::TEXT),
                     );
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "2. Añade un socket, escribe el nombre y elige el hueso en el viewport.",
-                            "2. Add a socket, set its name and pick the bone in the viewport.",
-                        ))
+                        RichText::new(tr(locale, "2. Add a socket, set its name and pick the bone in the viewport."))
                         .size(12.0)
                         .color(theme::TEXT),
                     );
                     ui.label(
-                        RichText::new(tr(
-                            locale,
-                            "3. En Vincular sockets, elige un socket y haz clic en la entidad hija.",
-                            "3. In Link sockets, pick a socket and click the child entity.",
-                        ))
+                        RichText::new(tr(locale, "3. In Link sockets, pick a socket and click the child entity."))
                         .size(12.0)
                         .color(theme::TEXT),
                     );

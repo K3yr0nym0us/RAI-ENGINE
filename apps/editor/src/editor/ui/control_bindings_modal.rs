@@ -285,7 +285,7 @@ fn script_editor_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.add(
                 egui::TextEdit::singleline(&mut draft.name)
                     .desired_width(f32::INFINITY)
-                    .hint_text(tr(locale, "Nombre del script", "Script name")),
+                    .hint_text(tr(locale, "Script name")),
             );
             ui.add_space(8.0);
 
@@ -306,7 +306,7 @@ fn script_editor_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::FLOPPY_DISK,
-                        tr(locale, "Guardar script", "Save script"),
+                        tr(locale, "Save script"),
                         widgets::ModalButtonStyle::Primary,
                         130.0,
                         !draft.name.trim().is_empty(),
@@ -317,7 +317,7 @@ fn script_editor_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
                     if widgets::modal_button(
                         ui,
                         icons::X,
-                        tr(locale, "Cancelar", "Cancel"),
+                        tr(locale, "Cancel"),
                         widgets::ModalButtonStyle::Secondary,
                         100.0,
                         true,

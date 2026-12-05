@@ -38,7 +38,13 @@ La raíz de `manifest.json` no tiene campos `version` ni `language`. La configur
 - Los locales se validan y normalizan como BCP-47. El valor por defecto de una configuración nueva es `en` para ambos idiomas y una lista vacía de catálogos.
 - Un manifiesto que todavía contenga `version` o `language` en la raíz se rechaza al abrir o empaquetar.
 
-El `--locale en|es` del launcher/editor es el idioma inicial de la interfaz del editor. También se envía como `set_language` al adjuntar el motor; al cargar un `.save`, `i18n.defaultLanguage` del proyecto restablece el idioma de catálogos. El selector del footer del editor cambia la interfaz ES/EN y actualiza `i18n.defaultLanguage`; un idioma de catálogo distinto de ES/EN recibido por `locale_changed` se conserva en el proyecto sin inventar una traducción de la interfaz.
+El `--locale <BCP-47>` del launcher/editor es el idioma inicial de la interfaz del editor y se persiste en `settings.json`. Los idiomas embebidos son `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`; sus textos viven en `assets/i18n/ui/<locale>.json` (namespace `ui`, clave = texto fuente en inglés) y usan el mismo contrato `Catalog`/`LocaleId` que los catálogos del proyecto. También se envía como `set_language` al adjuntar el motor; al cargar un `.save`, `i18n.defaultLanguage` del proyecto restablece el idioma de catálogos. El selector del footer del editor cambia la interfaz y actualiza `i18n.defaultLanguage`; un idioma de catálogo sin catálogo de UI se conserva en el proyecto sin cambiar la interfaz.
+
+### Catálogos de la interfaz
+
+`crates/ui/src/i18n.rs` embebe los catálogos con `include_str!` y construye un `CatalogSet` una sola vez. La clave de cada entrada es el texto fuente en inglés; el `source` coincide con la clave y `template.text` aporta la traducción. Los mensajes contextuales (mismo inglés con distinta traducción) usan `TextId::context` y se resuelven con `t_ctx`.
+
+El launcher y el editor comparten `Locale` y `t`/`t_ctx`. Las variantes regionales se resuelven por idioma (`de-AT` → `de`, `pt-PT` → `pt-BR`, `zh-CN` → `zh-Hans`); `zh-Hant` no se mapea a Hans y cae a inglés. Al cambiar de idioma se reinstala el orden de fallback CJK de egui: Noto Sans JP primero para `ja`, Noto Sans SC para el resto.
 
 ## Catálogos JSON
 
@@ -127,15 +133,16 @@ Ver [Player_UI_Model.yaml](./yaml/editor/Player_UI_Model.yaml).
 
 ## `cosmic-text` y `TextSystem`
 
-El texto runtime del HUD se conforma y rasteriza con `cosmic-text` a través de `TextSystem`. El sistema carga seis caras embebidas y no consulta directorios de fuentes del sistema operativo:
+El texto runtime del HUD se conforma y rasteriza con `cosmic-text` a través de `TextSystem`. El sistema carga nueve caras embebidas y no consulta directorios de fuentes del sistema operativo:
 
 - Inter Regular e Inter Bold, familia canónica `Inter 18pt`.
 - Noto Sans Arabic.
 - Noto Sans Hebrew.
-- Noto Sans SC.
+- Noto Sans SC Medium y Noto Sans SC Bold.
+- Noto Sans JP Medium y Noto Sans JP Bold.
 - Fira Mono.
 
-Una fuente de proyecto registrada desde Recursos actúa como primaria. Si no cubre un glifo, el fallback integrado selecciona por script: Inter como base, Noto Arabic/Hebrew para sus scripts, Noto Sans SC para Han y Fira Mono para monospace. Los literales usan locale de shaping `und` para que el fallback se elija por contenido; los localizados usan el idioma activo.
+Las caras CJK son instancias estáticas (`wght=500` y `wght=700`) generadas desde los TTF variables de Google Fonts; así egui, que no aplica ejes variables, no usa la instancia Thin por defecto. Una fuente de proyecto registrada desde Recursos actúa como primaria. Si no cubre un glifo, el fallback integrado selecciona por script: Inter como base, Noto Arabic/Hebrew para sus scripts, Noto Sans JP para kana y Han cuando el locale es `ja`, Noto Sans SC para el resto de Han y Fira Mono para monospace. Los literales usan locale de shaping `und` para que el fallback se elija por contenido; los localizados usan el idioma activo.
 
 Cambiar el locale de shaping conserva la base de fuentes y los IDs de las caras, y descarta las cachés de shaping/rasterizado para evitar claves obsoletas.
 

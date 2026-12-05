@@ -350,6 +350,7 @@ impl LauncherWindow {
 
         let egui_ctx = egui::Context::default();
         theme::apply(&egui_ctx);
+        theme::set_font_language(&egui_ctx, locale);
         let egui_state = egui_winit::State::new(
             egui_ctx.clone(),
             egui::ViewportId::ROOT,

@@ -1,0 +1,6039 @@
+{
+  "locale": "de",
+  "namespace": "ui",
+  "entries": [
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "[ESC] to exit play mode"
+      },
+      "source": "[ESC] to exit play mode",
+      "template": {
+        "text": "[ESC], um den Wiedergabemodus zu verlassen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "0 = projectiles ignore this entity"
+      },
+      "source": "0 = projectiles ignore this entity",
+      "template": {
+        "text": "0 = Projektile ignorieren diese Entität"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "1. Select an entity in the viewport (this window stays on top)."
+      },
+      "source": "1. Select an entity in the viewport (this window stays on top).",
+      "template": {
+        "text": "1. Wählen Sie ein Element im Ansichtsfenster aus (dieses Fenster bleibt oben)."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2. Add a socket, set its name and pick the bone in the viewport."
+      },
+      "source": "2. Add a socket, set its name and pick the bone in the viewport.",
+      "template": {
+        "text": "2. Fügen Sie einen Sockel hinzu, legen Sie seinen Namen fest und wählen Sie den Knochen im Ansichtsfenster aus."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "24h cycle in milliseconds (day)"
+      },
+      "source": "24h cycle in milliseconds (day)",
+      "template": {
+        "text": "24h-Zyklus in Millisekunden (Tag)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "24h cycle in milliseconds (night)"
+      },
+      "source": "24h cycle in milliseconds (night)",
+      "template": {
+        "text": "24h-Zyklus in Millisekunden (Nacht)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D frame generation AI"
+      },
+      "source": "2D frame generation AI",
+      "template": {
+        "text": "2D-Frame-Generierung KI"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D Project"
+      },
+      "source": "2D Project",
+      "template": {
+        "text": "2D-Projekt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene"
+      },
+      "source": "2D scene",
+      "template": {
+        "text": "2D-Szene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene management is not available yet."
+      },
+      "source": "2D scene management is not available yet.",
+      "template": {
+        "text": "2D-Szenenverwaltung ist noch nicht verfügbar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "2D scene: sprites, backgrounds, camera and drawing"
+      },
+      "source": "2D scene: sprites, backgrounds, camera and drawing",
+      "template": {
+        "text": "2D-Szene: Sprites, Hintergründe, Kamera und Zeichnung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3. In Link sockets, pick a socket and click the child entity."
+      },
+      "source": "3. In Link sockets, pick a socket and click the child entity.",
+      "template": {
+        "text": "3. Wählen Sie unter „Sockets verknüpfen“ einen Socket aus und klicken Sie auf die untergeordnete Entität."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D Project"
+      },
+      "source": "3D Project",
+      "template": {
+        "text": "3D-Projekt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D scene"
+      },
+      "source": "3D scene",
+      "template": {
+        "text": "3D-Szene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "3D scene: models, lights, shadows, reflections and render"
+      },
+      "source": "3D scene: models, lights, shadows, reflections and render",
+      "template": {
+        "text": "3D-Szene: Modelle, Lichter, Schatten, Reflexionen und Rendering"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Action type"
+      },
+      "source": "Action type",
+      "template": {
+        "text": "Aktionstyp"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate collider drawing tool"
+      },
+      "source": "Activate collider drawing tool",
+      "template": {
+        "text": "Aktivieren Sie das Collider-Zeichenwerkzeug"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate execution area tool"
+      },
+      "source": "Activate execution area tool",
+      "template": {
+        "text": "Aktivieren Sie das Ausführungsbereichstool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activation mode"
+      },
+      "source": "Activation mode",
+      "template": {
+        "text": "Aktivierungsmodus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active in play"
+      },
+      "source": "Active in play",
+      "template": {
+        "text": "Aktiv im Spiel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add"
+      },
+      "source": "Add",
+      "template": {
+        "text": "Hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a player to the scene to configure its controls."
+      },
+      "source": "Add a player to the scene to configure its controls.",
+      "template": {
+        "text": "Fügen Sie der Szene einen Player hinzu, um ihre Steuerelemente zu konfigurieren."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add emitter"
+      },
+      "source": "Add emitter",
+      "template": {
+        "text": "Emitter hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add environment"
+      },
+      "source": "Add environment",
+      "template": {
+        "text": "Umgebung hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add image"
+      },
+      "source": "Add image",
+      "template": {
+        "text": "Bild hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add model"
+      },
+      "source": "Add model",
+      "template": {
+        "text": "Modell hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add node"
+      },
+      "source": "Add node",
+      "template": {
+        "text": "Knoten hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add object"
+      },
+      "source": "Add object",
+      "template": {
+        "text": "Objekt hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add projectile"
+      },
+      "source": "Add projectile",
+      "template": {
+        "text": "Projektil hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add Socket"
+      },
+      "source": "Add Socket",
+      "template": {
+        "text": "Socket hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add text"
+      },
+      "source": "Add text",
+      "template": {
+        "text": "Text hinzufügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Affected by gravity"
+      },
+      "source": "Affected by gravity",
+      "template": {
+        "text": "Von der Schwerkraft beeinflusst"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "After one use, the entity no longer responds in this session."
+      },
+      "source": "After one use, the entity no longer responds in this session.",
+      "template": {
+        "text": "Nach einmaliger Verwendung reagiert die Entität in dieser Sitzung nicht mehr."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Align to velocity"
+      },
+      "source": "Align to velocity",
+      "template": {
+        "text": "An Geschwindigkeit anpassen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept."
+      },
+      "source": "All DEMO elements in the scene will be removed (walls, cubes, physics ball, probes, the material tests, the particle row with its labels and the interaction row with its tooltips). The ground, sun, player and cameras are kept.",
+      "template": {
+        "text": "Alle DEMO-Elemente in der Szene werden entfernt (Wände, Würfel, Physikball, Sonden, die Materialtests, die Partikelreihe mit ihren Beschriftungen und die Interaktionsreihe mit ihren Tooltips). Der Boden, die Sonne, der Spieler und die Kameras bleiben erhalten."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All scene entities"
+      },
+      "source": "All scene entities",
+      "template": {
+        "text": "Alle Szenenelemente"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ambient light"
+      },
+      "source": "Ambient light",
+      "template": {
+        "text": "Umgebungslicht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animals"
+      },
+      "source": "Animals",
+      "template": {
+        "text": "Tiere"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animation"
+      },
+      "source": "Animation",
+      "template": {
+        "text": "Animation"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animation ID"
+      },
+      "source": "Animation ID",
+      "template": {
+        "text": "Animations-ID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animations"
+      },
+      "source": "Animations",
+      "template": {
+        "text": "Animationen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Applies the downloaded update and restarts RER-ENGINE."
+      },
+      "source": "Applies the downloaded update and restarts RER-ENGINE.",
+      "template": {
+        "text": "Wendet das heruntergeladene Update an und startet RER-ENGINE neu."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Apply"
+      },
+      "source": "Apply",
+      "template": {
+        "text": "Anwenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Apply FPS limit"
+      },
+      "source": "Apply FPS limit",
+      "template": {
+        "text": "FPS-Limit anwenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete"
+      },
+      "source": "Are you sure you want to delete",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie löschen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the animation"
+      },
+      "source": "Are you sure you want to delete the animation",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie die Animation löschen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the asset"
+      },
+      "source": "Are you sure you want to delete the asset",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie das Asset löschen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the tooltip"
+      },
+      "source": "Are you sure you want to delete the tooltip",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie den Tooltip löschen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete the UI screen"
+      },
+      "source": "Are you sure you want to delete the UI screen",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie den UI-Bildschirm löschen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to delete this entity?"
+      },
+      "source": "Are you sure you want to delete this entity?",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie diese Entität löschen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Are you sure you want to remove the script"
+      },
+      "source": "Are you sure you want to remove the script",
+      "template": {
+        "text": "Sind Sie sicher, dass Sie das Skript entfernen möchten?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arena"
+      },
+      "source": "Arena",
+      "template": {
+        "text": "Arena"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assets"
+      },
+      "source": "Assets",
+      "template": {
+        "text": "Vermögenswerte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign"
+      },
+      "source": "Assign",
+      "template": {
+        "text": "Zuordnen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assign texture"
+      },
+      "source": "Assign texture",
+      "template": {
+        "text": "Textur zuweisen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "assignments"
+      },
+      "source": "assignments",
+      "template": {
+        "text": "Aufgaben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Auto (off)"
+      },
+      "source": "Auto (off)",
+      "template": {
+        "text": "Automatisch (aus)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Auto (on)"
+      },
+      "source": "Auto (on)",
+      "template": {
+        "text": "Automatisch (ein)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Automatic (first free model)"
+      },
+      "source": "Automatic (first free model)",
+      "template": {
+        "text": "Automatisch (erstes kostenloses Modell)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Backgrounds"
+      },
+      "source": "Backgrounds",
+      "template": {
+        "text": "Hintergründe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Based on blueprint"
+      },
+      "source": "Based on blueprint",
+      "template": {
+        "text": "Basierend auf Blaupause"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Biome limit reached for this world size"
+      },
+      "source": "Biome limit reached for this world size",
+      "template": {
+        "text": "Biom-Grenze für diese Weltgröße erreicht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Biomes"
+      },
+      "source": "Biomes",
+      "template": {
+        "text": "Biome"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blend"
+      },
+      "source": "Blend",
+      "template": {
+        "text": "Mischung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bodies, collisions and triggers"
+      },
+      "source": "Bodies, collisions and triggers",
+      "template": {
+        "text": "Körper, Kollisionen und Auslöser"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bone"
+      },
+      "source": "Bone",
+      "template": {
+        "text": "Knochen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Bones"
+      },
+      "source": "Bones",
+      "template": {
+        "text": "Knochen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Built-in automatic fallback"
+      },
+      "source": "Built-in automatic fallback",
+      "template": {
+        "text": "Integrierter automatischer Fallback"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Button"
+      },
+      "source": "Button",
+      "template": {
+        "text": "Taste"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Buttons"
+      },
+      "source": "Buttons",
+      "template": {
+        "text": "Knöpfe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera"
+      },
+      "source": "Camera",
+      "template": {
+        "text": "Kamera"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera type"
+      },
+      "source": "Camera type",
+      "template": {
+        "text": "Kameratyp"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel"
+      },
+      "source": "Cancel",
+      "template": {
+        "text": "Abbrechen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel drawing"
+      },
+      "source": "Cancel drawing",
+      "template": {
+        "text": "Zeichnung abbrechen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cannot be undone."
+      },
+      "source": "Cannot be undone.",
+      "template": {
+        "text": "Kann nicht rückgängig gemacht werden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cannot delete"
+      },
+      "source": "Cannot delete",
+      "template": {
+        "text": "Kann nicht gelöscht werden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Caves"
+      },
+      "source": "Caves",
+      "template": {
+        "text": "Höhlen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cell size"
+      },
+      "source": "Cell size",
+      "template": {
+        "text": "Zellgröße"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cell size aligns ground checker and object placement snap (Ctrl)."
+      },
+      "source": "Cell size aligns ground checker and object placement snap (Ctrl).",
+      "template": {
+        "text": "Die Zellengröße richtet den Bodenprüfer und den Objektplatzierungsfang aus (Strg)."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Changes are saved with the project and apply in game mode."
+      },
+      "source": "Changes are saved with the project and apply in game mode.",
+      "template": {
+        "text": "Änderungen werden mit dem Projekt gespeichert und im Spielemodus übernommen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Character"
+      },
+      "source": "Character",
+      "template": {
+        "text": "Charakter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Characters"
+      },
+      "source": "Characters",
+      "template": {
+        "text": "Charaktere"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Checking for updates…"
+      },
+      "source": "Checking for updates…",
+      "template": {
+        "text": "Suche nach Updates…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear"
+      },
+      "source": "Clear",
+      "template": {
+        "text": "Klar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear background"
+      },
+      "source": "Clear background",
+      "template": {
+        "text": "Klarer Hintergrund"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear scene"
+      },
+      "source": "Clear scene",
+      "template": {
+        "text": "Klare Szene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click a bone in the viewport to assign bone physics."
+      },
+      "source": "Click a bone in the viewport to assign bone physics.",
+      "template": {
+        "text": "Klicken Sie im Ansichtsfenster auf einen Knochen, um die Knochenphysik zuzuweisen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click a bone in the viewport to assign it."
+      },
+      "source": "Click a bone in the viewport to assign it.",
+      "template": {
+        "text": "Klicken Sie im Ansichtsfenster auf einen Bone, um ihn zuzuweisen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click on an object to view it"
+      },
+      "source": "Click on an object to view it",
+      "template": {
+        "text": "Klicken Sie auf ein Objekt, um es anzuzeigen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look"
+      },
+      "source": "Click the engine window · [WASD] move · [Space] up · [C] down · Right mouse look",
+      "template": {
+        "text": "Klicken Sie auf das Engine-Fenster · [WASD] bewegen · [Leertaste] nach oben · [C] nach unten · Blick mit der rechten Maustaste"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the object in the viewport to link it to"
+      },
+      "source": "Click the object in the viewport to link it to",
+      "template": {
+        "text": "Klicken Sie im Ansichtsfenster auf das Objekt, mit dem Sie es verknüpfen möchten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels."
+      },
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
+      "template": {
+        "text": "Klicken Sie, um Punkte hinzuzufügen. Klicken Sie erneut auf den ersten Punkt, um den Vorgang abzuschließen (min. 3). Halten Sie die Strg-Taste gedrückt, um am Raster auszurichten. Esc bricht ab."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click to copy snippet to clipboard"
+      },
+      "source": "Click to copy snippet to clipboard",
+      "template": {
+        "text": "Klicken Sie, um den Ausschnitt in die Zwischenablage zu kopieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cliffs"
+      },
+      "source": "Cliffs",
+      "template": {
+        "text": "Klippen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clip (m)"
+      },
+      "source": "Clip (m)",
+      "template": {
+        "text": "Clip (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Close"
+      },
+      "source": "Close",
+      "template": {
+        "text": "Schließen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cluster size"
+      },
+      "source": "Cluster size",
+      "template": {
+        "text": "Clustergröße"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clusters"
+      },
+      "source": "Clusters",
+      "template": {
+        "text": "Cluster"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collider"
+      },
+      "source": "Collider",
+      "template": {
+        "text": "Collider"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window."
+      },
+      "source": "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window.",
+      "template": {
+        "text": "Collider und Trigger: aktivieren und in das Ansichtsfenster klicken. Schneller Aufbau: Wählen Sie einen Bauplan. In diesem Fenster werden Sockets konfiguriert."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Columns"
+      },
+      "source": "Columns",
+      "template": {
+        "text": "Spalten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Coming soon"
+      },
+      "source": "Coming soon",
+      "template": {
+        "text": "Kommt bald"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure gamepads"
+      },
+      "source": "Configure gamepads",
+      "template": {
+        "text": "Gamepads konfigurieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure keyboard + mouse"
+      },
+      "source": "Configure keyboard + mouse",
+      "template": {
+        "text": "Tastatur + Maus konfigurieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure player gamepads"
+      },
+      "source": "Configure player gamepads",
+      "template": {
+        "text": "Konfigurieren Sie Spieler-Gamepads"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Configure player keyboard and mouse"
+      },
+      "source": "Configure player keyboard and mouse",
+      "template": {
+        "text": "Konfigurieren Sie die Tastatur und Maus des Players"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm"
+      },
+      "source": "Confirm",
+      "template": {
+        "text": "Bestätigen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm action"
+      },
+      "source": "Confirm action",
+      "template": {
+        "text": "Aktion bestätigen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Confirm deletion"
+      },
+      "source": "Confirm deletion",
+      "template": {
+        "text": "Bestätigen Sie den Löschvorgang"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connect"
+      },
+      "source": "Connect",
+      "template": {
+        "text": "Verbinden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connect OpenCode account"
+      },
+      "source": "Connect OpenCode account",
+      "template": {
+        "text": "OpenCode-Konto verbinden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Connected"
+      },
+      "source": "Connected",
+      "template": {
+        "text": "Verbunden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Construction"
+      },
+      "source": "Construction",
+      "template": {
+        "text": "Konstruktion"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls"
+      },
+      "source": "Controls",
+      "template": {
+        "text": "Kontrollen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls: Gamepads"
+      },
+      "source": "Controls: Gamepads",
+      "template": {
+        "text": "Steuerung: Gamepads"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Controls: Keyboard + Mouse"
+      },
+      "source": "Controls: Keyboard + Mouse",
+      "template": {
+        "text": "Steuerung: Tastatur + Maus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert this entity into a reusable blueprint?"
+      },
+      "source": "Convert this entity into a reusable blueprint?",
+      "template": {
+        "text": "Diese Entität in einen wiederverwendbaren Entwurf umwandeln?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert to Blueprint"
+      },
+      "source": "Convert to Blueprint",
+      "template": {
+        "text": "In Blueprint konvertieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Convert to standalone entities"
+      },
+      "source": "Convert to standalone entities",
+      "template": {
+        "text": "Konvertieren Sie in eigenständige Einheiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy entity ID"
+      },
+      "source": "Copy entity ID",
+      "template": {
+        "text": "Entitäts-ID kopieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy id"
+      },
+      "source": "Copy id",
+      "template": {
+        "text": "ID kopieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy logs"
+      },
+      "source": "Copy logs",
+      "template": {
+        "text": "Protokolle kopieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not download the update"
+      },
+      "source": "Could not download the update",
+      "template": {
+        "text": "Das Update konnte nicht heruntergeladen werden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not load the font for the preview; using the default font."
+      },
+      "source": "Could not load the font for the preview; using the default font.",
+      "template": {
+        "text": "Die Schriftart für die Vorschau konnte nicht geladen werden. Verwenden der Standardschriftart."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not open the HUD font selector."
+      },
+      "source": "Could not open the HUD font selector.",
+      "template": {
+        "text": "Die HUD-Schriftartauswahl konnte nicht geöffnet werden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Count"
+      },
+      "source": "Count",
+      "template": {
+        "text": "Zählen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create"
+      },
+      "source": "Create",
+      "template": {
+        "text": "Erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create 2D experiences, ideal for puzzle or platformer games."
+      },
+      "source": "Create 2D experiences, ideal for puzzle or platformer games.",
+      "template": {
+        "text": "Erstellen Sie 2D-Erlebnisse, ideal für Puzzle- oder Plattformspiele."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a HUD screen under User interface to use this font in new text."
+      },
+      "source": "Create a HUD screen under User interface to use this font in new text.",
+      "template": {
+        "text": "Erstellen Sie unter Benutzeroberfläche einen HUD-Bildschirm, um diese Schriftart in neuem Text zu verwenden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new HUD screen"
+      },
+      "source": "Create a new HUD screen",
+      "template": {
+        "text": "Erstellen Sie einen neuen HUD-Bildschirm"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new UI menu"
+      },
+      "source": "Create a new UI menu",
+      "template": {
+        "text": "Erstellen Sie ein neues UI-Menü"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create an empty 3D scene"
+      },
+      "source": "Create an empty 3D scene",
+      "template": {
+        "text": "Erstellen Sie eine leere 3D-Szene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar."
+      },
+      "source": "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar.",
+      "template": {
+        "text": "Erstellen und bearbeiten Sie Tooltips im Akkordeon „Interaktions-Tooltips“ der linken Seitenleiste."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create animal"
+      },
+      "source": "Create animal",
+      "template": {
+        "text": "Tier erschaffen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create animal from model"
+      },
+      "source": "Create animal from model",
+      "template": {
+        "text": "Tier aus Modell erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create character"
+      },
+      "source": "Create character",
+      "template": {
+        "text": "Charakter erschaffen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create character from model"
+      },
+      "source": "Create character from model",
+      "template": {
+        "text": "Charakter aus Modell erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create creature"
+      },
+      "source": "Create creature",
+      "template": {
+        "text": "Kreatur erschaffen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create creature from model"
+      },
+      "source": "Create creature from model",
+      "template": {
+        "text": "Erstelle eine Kreatur aus einem Modell"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create entity"
+      },
+      "source": "Create entity",
+      "template": {
+        "text": "Entität erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create environment from model"
+      },
+      "source": "Create environment from model",
+      "template": {
+        "text": "Umgebung aus Modell erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create new scene"
+      },
+      "source": "Create new scene",
+      "template": {
+        "text": "Neue Szene erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create node"
+      },
+      "source": "Create node",
+      "template": {
+        "text": "Knoten erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create object from model"
+      },
+      "source": "Create object from model",
+      "template": {
+        "text": "Objekt aus Modell erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create projectile from model"
+      },
+      "source": "Create projectile from model",
+      "template": {
+        "text": "Projektil aus Modell erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create scene"
+      },
+      "source": "Create scene",
+      "template": {
+        "text": "Szene erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create screen"
+      },
+      "source": "Create screen",
+      "template": {
+        "text": "Bildschirm erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create sockets"
+      },
+      "source": "Create sockets",
+      "template": {
+        "text": "Erstellen Sie Sockets"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create the entity from the selected sprite"
+      },
+      "source": "Create the entity from the selected sprite",
+      "template": {
+        "text": "Erstellen Sie die Entität aus dem ausgewählten Sprite"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create the projectile from the selected sprite"
+      },
+      "source": "Create the projectile from the selected sprite",
+      "template": {
+        "text": "Erstelle das Projektil aus dem ausgewählten Sprite"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create tooltip"
+      },
+      "source": "Create tooltip",
+      "template": {
+        "text": "Tooltip erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create weapon"
+      },
+      "source": "Create weapon",
+      "template": {
+        "text": "Waffe herstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create weapon from model"
+      },
+      "source": "Create weapon from model",
+      "template": {
+        "text": "Waffe aus Modell erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Creatures"
+      },
+      "source": "Creatures",
+      "template": {
+        "text": "Kreaturen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current model:"
+      },
+      "source": "Current model:",
+      "template": {
+        "text": "Aktuelles Modell:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current:"
+      },
+      "source": "Current:",
+      "template": {
+        "text": "Aktuell:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Day/night cycle"
+      },
+      "source": "Day/night cycle",
+      "template": {
+        "text": "Tag/Nacht-Zyklus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug"
+      },
+      "source": "Debug",
+      "template": {
+        "text": "Debuggen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Debug: metrics, selection, play and internal events (noisy)"
+      },
+      "source": "Debug: metrics, selection, play and internal events (noisy)",
+      "template": {
+        "text": "Debug: Metriken, Auswahl, Spiel und interne Ereignisse (verrauscht)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "delete"
+      },
+      "source": "delete",
+      "template": {
+        "text": "löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete"
+      },
+      "source": "Delete",
+      "template": {
+        "text": "Löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete all entities"
+      },
+      "source": "Delete all entities",
+      "template": {
+        "text": "Alle Entitäten löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete animation"
+      },
+      "source": "Delete animation",
+      "template": {
+        "text": "Animation löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete asset"
+      },
+      "source": "Delete asset",
+      "template": {
+        "text": "Asset löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete blueprint"
+      },
+      "source": "Delete blueprint",
+      "template": {
+        "text": "Blaupause löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete element"
+      },
+      "source": "Delete element",
+      "template": {
+        "text": "Element löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete plugin"
+      },
+      "source": "Delete plugin",
+      "template": {
+        "text": "Plugin löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete scene"
+      },
+      "source": "Delete scene",
+      "template": {
+        "text": "Szene löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete screen"
+      },
+      "source": "Delete screen",
+      "template": {
+        "text": "Bildschirm löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete script confirm"
+      },
+      "source": "Delete script confirm",
+      "template": {
+        "text": "Skript löschen bestätigen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete this element?"
+      },
+      "source": "Delete this element?",
+      "template": {
+        "text": "Dieses Element löschen?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete tooltip"
+      },
+      "source": "Delete tooltip",
+      "template": {
+        "text": "Tooltip löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Density %"
+      },
+      "source": "Density %",
+      "template": {
+        "text": "Dichte %"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Desert"
+      },
+      "source": "Desert",
+      "template": {
+        "text": "Wüste"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Detailed camera controls for this mode are not available yet."
+      },
+      "source": "Detailed camera controls for this mode are not available yet.",
+      "template": {
+        "text": "Detaillierte Kamerasteuerungen für diesen Modus sind noch nicht verfügbar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Disconnect"
+      },
+      "source": "Disconnect",
+      "template": {
+        "text": "Trennen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distribute blueprints"
+      },
+      "source": "Distribute blueprints",
+      "template": {
+        "text": "Blaupausen verteilen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distributing blueprints…"
+      },
+      "source": "Distributing blueprints…",
+      "template": {
+        "text": "Blaupausen verteilen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Do you want to save your progress before exiting?"
+      },
+      "source": "Do you want to save your progress before exiting?",
+      "template": {
+        "text": "Möchten Sie Ihren Fortschritt vor dem Beenden speichern?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid."
+      },
+      "source": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
+      "template": {
+        "text": "Doppelklicken Sie zum Bearbeiten auf ein Textfeld im Ansichtsfenster. Die Rücktaste entfernt Zeichen. Halten Sie beim Ziehen die Strg-Taste gedrückt, um das Raster auszurichten."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading OpenCode…"
+      },
+      "source": "Downloading OpenCode…",
+      "template": {
+        "text": "OpenCode wird heruntergeladen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading update…"
+      },
+      "source": "Downloading update…",
+      "template": {
+        "text": "Update wird heruntergeladen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Downloading…"
+      },
+      "source": "Downloading…",
+      "template": {
+        "text": "Herunterladen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dynamic (gravity)"
+      },
+      "source": "Dynamic (gravity)",
+      "template": {
+        "text": "Dynamisch (Schwerkraft)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Each face grows outward; the opposite side stays put."
+      },
+      "source": "Each face grows outward; the opposite side stays put.",
+      "template": {
+        "text": "Jedes Gesicht wächst nach außen; die Gegenseite bleibt stehen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "East"
+      },
+      "source": "East",
+      "template": {
+        "text": "Ost"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit"
+      },
+      "source": "Edit",
+      "template": {
+        "text": "Bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit animation"
+      },
+      "source": "Edit animation",
+      "template": {
+        "text": "Animation bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit HUD"
+      },
+      "source": "Edit HUD",
+      "template": {
+        "text": "HUD bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit name"
+      },
+      "source": "Edit name",
+      "template": {
+        "text": "Namen bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit script"
+      },
+      "source": "Edit script",
+      "template": {
+        "text": "Skript bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit tooltip"
+      },
+      "source": "Edit tooltip",
+      "template": {
+        "text": "Tooltip bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Edit tooltip script"
+      },
+      "source": "Edit tooltip script",
+      "template": {
+        "text": "Tooltip-Skript bearbeiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor"
+      },
+      "source": "Editor",
+      "template": {
+        "text": "Editor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor camera"
+      },
+      "source": "Editor camera",
+      "template": {
+        "text": "Editor-Kamera"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit."
+      },
+      "source": "Editor or Play. Origin: muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit.",
+      "template": {
+        "text": "Editor oder Play. Herkunft: Mündungssockel auf from_id / angehängte Waffe. Treffer despawn + projectile_hit."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Editor scenes, entities and actions"
+      },
+      "source": "Editor scenes, entities and actions",
+      "template": {
+        "text": "Editorszenen, Entitäten und Aktionen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "effective"
+      },
+      "source": "effective",
+      "template": {
+        "text": "wirksam"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty image"
+      },
+      "source": "Empty image",
+      "template": {
+        "text": "Leeres Bild"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Empty text"
+      },
+      "source": "Empty text",
+      "template": {
+        "text": "Leerer Text"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable"
+      },
+      "source": "Enable",
+      "template": {
+        "text": "Aktivieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable physics"
+      },
+      "source": "Enable physics",
+      "template": {
+        "text": "Physik aktivieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enable the biome to adjust its share"
+      },
+      "source": "Enable the biome to adjust its share",
+      "template": {
+        "text": "Ermöglichen Sie dem Biom, seinen Anteil anzupassen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enabled"
+      },
+      "source": "Enabled",
+      "template": {
+        "text": "Ermöglicht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enabled biomes always add up to 100% of the world, at least {n}% each"
+      },
+      "source": "Enabled biomes always add up to 100% of the world, at least {n}% each",
+      "template": {
+        "text": "Aktivierte Biome machen immer 100 % der Welt aus, jeweils mindestens {n} %"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine"
+      },
+      "source": "Engine",
+      "template": {
+        "text": "Motor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Engine start, stop and errors"
+      },
+      "source": "Engine start, stop and errors",
+      "template": {
+        "text": "Motorstart, -stopp und Fehler"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities already merged"
+      },
+      "source": "Entities already merged",
+      "template": {
+        "text": "Bereits zusammengelegte Einheiten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities based on this blueprint. What do you want to do with them?"
+      },
+      "source": "entities based on this blueprint. What do you want to do with them?",
+      "template": {
+        "text": "Entitäten, die auf dieser Blaupause basieren. Was möchtest du mit ihnen machen?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities selected"
+      },
+      "source": "entities selected",
+      "template": {
+        "text": "Entitäten ausgewählt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity"
+      },
+      "source": "Entity",
+      "template": {
+        "text": "Juristische Person"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity ID copied"
+      },
+      "source": "Entity ID copied",
+      "template": {
+        "text": "Entitäts-ID kopiert"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity ids (optional)"
+      },
+      "source": "Entity ids (optional)",
+      "template": {
+        "text": "Entitäts-IDs (optional)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity logic"
+      },
+      "source": "Entity logic",
+      "template": {
+        "text": "Entitätslogik"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity logic (nodes)"
+      },
+      "source": "Entity logic (nodes)",
+      "template": {
+        "text": "Entitätslogik (Knoten)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity properties"
+      },
+      "source": "Entity properties",
+      "template": {
+        "text": "Entitätseigenschaften"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entity variables"
+      },
+      "source": "Entity variables",
+      "template": {
+        "text": "Entitätsvariablen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment"
+      },
+      "source": "Environment",
+      "template": {
+        "text": "Umgebung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment & particles"
+      },
+      "source": "Environment & particles",
+      "template": {
+        "text": "Umwelt & Partikel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Execution area"
+      },
+      "source": "Execution area",
+      "template": {
+        "text": "Hinrichtungsbereich"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Existing project"
+      },
+      "source": "Existing project",
+      "template": {
+        "text": "Bestehendes Projekt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit RER-ENGINE"
+      },
+      "source": "Exit RER-ENGINE",
+      "template": {
+        "text": "RER-ENGINE beenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit without saving"
+      },
+      "source": "Exit without saving",
+      "template": {
+        "text": "Ohne Speichern beenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "F. Range (m)"
+      },
+      "source": "F. Range (m)",
+      "template": {
+        "text": "F. Reichweite (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fall direction"
+      },
+      "source": "Fall direction",
+      "template": {
+        "text": "Fallrichtung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fall speed"
+      },
+      "source": "Fall speed",
+      "template": {
+        "text": "Fallgeschwindigkeit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fire"
+      },
+      "source": "Fire",
+      "template": {
+        "text": "Feuer"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fog"
+      },
+      "source": "Fog",
+      "template": {
+        "text": "Nebel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font details"
+      },
+      "source": "Font details",
+      "template": {
+        "text": "Details zur Schriftart"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fonts"
+      },
+      "source": "Fonts",
+      "template": {
+        "text": "Schriftarten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Forest"
+      },
+      "source": "Forest",
+      "template": {
+        "text": "Wald"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FOV (°)"
+      },
+      "source": "FOV (°)",
+      "template": {
+        "text": "Sichtfeld (°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FPS"
+      },
+      "source": "FPS",
+      "template": {
+        "text": "FPS"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "FPS limit"
+      },
+      "source": "FPS limit",
+      "template": {
+        "text": "FPS-Limit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free models"
+      },
+      "source": "Free models",
+      "template": {
+        "text": "Kostenlose Modelle"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gamepads"
+      },
+      "source": "Gamepads",
+      "template": {
+        "text": "Gamepads"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generate world and distribute blueprints"
+      },
+      "source": "Generate world and distribute blueprints",
+      "template": {
+        "text": "Erstelle eine Welt und verteile Blaupausen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generating world…"
+      },
+      "source": "Generating world…",
+      "template": {
+        "text": "Welt erzeugen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generation cancelled"
+      },
+      "source": "Generation cancelled",
+      "template": {
+        "text": "Generation abgebrochen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB texture tier"
+      },
+      "source": "GLB texture tier",
+      "template": {
+        "text": "GLB-Texturstufe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "GLB textures"
+      },
+      "source": "GLB textures",
+      "template": {
+        "text": "GLB-Texturen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Globalize"
+      },
+      "source": "Globalize",
+      "template": {
+        "text": "Globalisieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Globalize model"
+      },
+      "source": "Globalize model",
+      "template": {
+        "text": "Modell globalisieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Graphics texture tier"
+      },
+      "source": "Graphics texture tier",
+      "template": {
+        "text": "Grafiktexturebene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grassland"
+      },
+      "source": "Grassland",
+      "template": {
+        "text": "Wiese"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravity"
+      },
+      "source": "Gravity",
+      "template": {
+        "text": "Schwerkraft"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Gravity scale"
+      },
+      "source": "Gravity scale",
+      "template": {
+        "text": "Schwerkraftskala"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Grid"
+      },
+      "source": "Grid",
+      "template": {
+        "text": "Raster"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hardness"
+      },
+      "source": "Hardness",
+      "template": {
+        "text": "Härte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height (u)"
+      },
+      "source": "Height (u)",
+      "template": {
+        "text": "Höhe (u)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "High"
+      },
+      "source": "High",
+      "template": {
+        "text": "Hoch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Higher tiers improve GLB texture sharpness at the cost of VRAM."
+      },
+      "source": "Higher tiers improve GLB texture sharpness at the cost of VRAM.",
+      "template": {
+        "text": "Höhere Stufen verbessern die Schärfe der GLB-Textur auf Kosten von VRAM."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight aura"
+      },
+      "source": "Highlight aura",
+      "template": {
+        "text": "Aura hervorheben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight color"
+      },
+      "source": "Highlight color",
+      "template": {
+        "text": "Farbe hervorheben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Highlight entity"
+      },
+      "source": "Highlight entity",
+      "template": {
+        "text": "Entität hervorheben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hills"
+      },
+      "source": "Hills",
+      "template": {
+        "text": "Hügel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hit speed loss (0–1)"
+      },
+      "source": "Hit speed loss (0–1)",
+      "template": {
+        "text": "Verlust der Treffergeschwindigkeit (0–1)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hold"
+      },
+      "source": "Hold",
+      "template": {
+        "text": "Halten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hold [Ctrl] to snap to grid"
+      },
+      "source": "Hold [Ctrl] to snap to grid",
+      "template": {
+        "text": "Halten Sie die [Strg]-Taste gedrückt, um am Raster auszurichten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Host"
+      },
+      "source": "Host",
+      "template": {
+        "text": "Gastgeber"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "HUD name"
+      },
+      "source": "HUD name",
+      "template": {
+        "text": "HUD-Name"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ideal for complex projects such as shooters, open worlds and immersive experiences."
+      },
+      "source": "Ideal for complex projects such as shooters, open worlds and immersive experiences.",
+      "template": {
+        "text": "Ideal für komplexe Projekte wie Shooter, offene Welten und immersive Erlebnisse."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts."
+      },
+      "source": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
+      "template": {
+        "text": "Wenn in der primären Schriftart ein Glyph fehlt, verwendet das HUD den integrierten Fallback. Eine benutzerdefinierte Schriftart deckt nicht unbedingt alle dieser Skripte ab."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "Bild"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Images"
+      },
+      "source": "Images",
+      "template": {
+        "text": "Bilder"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Insert reflection probe"
+      },
+      "source": "Insert reflection probe",
+      "template": {
+        "text": "Reflexionssonde einsetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install"
+      },
+      "source": "Install",
+      "template": {
+        "text": "Installieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install the World Generator plugin first"
+      },
+      "source": "Install the World Generator plugin first",
+      "template": {
+        "text": "Installieren Sie zuerst das World Generator-Plugin"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Installing…"
+      },
+      "source": "Installing…",
+      "template": {
+        "text": "Installieren…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Intensity"
+      },
+      "source": "Intensity",
+      "template": {
+        "text": "Intensität"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interactable"
+      },
+      "source": "Interactable",
+      "template": {
+        "text": "Interagierbar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction"
+      },
+      "source": "Interaction",
+      "template": {
+        "text": "Interaktion"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction tooltip"
+      },
+      "source": "Interaction tooltip",
+      "template": {
+        "text": "Interaktions-Tooltip"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Interaction tooltips"
+      },
+      "source": "Interaction tooltips",
+      "template": {
+        "text": "Interaktions-Tooltips"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keep proportions"
+      },
+      "source": "Keep proportions",
+      "template": {
+        "text": "Behalten Sie die Proportionen bei"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Key"
+      },
+      "source": "Key",
+      "template": {
+        "text": "Schlüssel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Key presses during play (very noisy)"
+      },
+      "source": "Key presses during play (very noisy)",
+      "template": {
+        "text": "Tastendrücke während des Spielens (sehr laut)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Keyboard + mouse"
+      },
+      "source": "Keyboard + mouse",
+      "template": {
+        "text": "Tastatur + Maus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Kinematic (by code)"
+      },
+      "source": "Kinematic (by code)",
+      "template": {
+        "text": "Kinematisch (nach Code)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lakes"
+      },
+      "source": "Lakes",
+      "template": {
+        "text": "Seen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left"
+      },
+      "source": "Left",
+      "template": {
+        "text": "Links"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Less"
+      },
+      "source": "Less",
+      "template": {
+        "text": "Weniger"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lifetime (s)"
+      },
+      "source": "Lifetime (s)",
+      "template": {
+        "text": "Lebensdauer(n)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Light intensity"
+      },
+      "source": "Light intensity",
+      "template": {
+        "text": "Lichtintensität"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Link object"
+      },
+      "source": "Link object",
+      "template": {
+        "text": "Objekt verknüpfen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Link sockets"
+      },
+      "source": "Link sockets",
+      "template": {
+        "text": "Link-Sockets"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Liquid color"
+      },
+      "source": "Liquid color",
+      "template": {
+        "text": "Flüssige Farbe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Liquid cube"
+      },
+      "source": "Liquid cube",
+      "template": {
+        "text": "Flüssiger Würfel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load a background in Resources to apply it."
+      },
+      "source": "Load a background in Resources to apply it.",
+      "template": {
+        "text": "Laden Sie einen Hintergrund in Ressourcen, um ihn anzuwenden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load a previously saved project from a .save file."
+      },
+      "source": "Load a previously saved project from a .save file.",
+      "template": {
+        "text": "Laden Sie ein zuvor gespeichertes Projekt aus einer .save-Datei."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load assets first in “Resources”."
+      },
+      "source": "Load assets first in “Resources”.",
+      "template": {
+        "text": "Laden Sie Assets zuerst unter „Ressourcen“."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load background"
+      },
+      "source": "Load background",
+      "template": {
+        "text": "Hintergrund laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load font"
+      },
+      "source": "Load font",
+      "template": {
+        "text": "Schriftart laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load from another scene"
+      },
+      "source": "Load from another scene",
+      "template": {
+        "text": "Aus einer anderen Szene laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load image"
+      },
+      "source": "Load image",
+      "template": {
+        "text": "Bild laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load model"
+      },
+      "source": "Load model",
+      "template": {
+        "text": "Modell laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load scene"
+      },
+      "source": "Load scene",
+      "template": {
+        "text": "Szene laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load script"
+      },
+      "source": "Load script",
+      "template": {
+        "text": "Skript laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load sound"
+      },
+      "source": "Load sound",
+      "template": {
+        "text": "Ton laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Load sprite"
+      },
+      "source": "Load sprite",
+      "template": {
+        "text": "Sprite laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loaded assets and internal lists (noisy)"
+      },
+      "source": "Loaded assets and internal lists (noisy)",
+      "template": {
+        "text": "Geladene Assets und interne Listen (verrauscht)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading"
+      },
+      "source": "Loading",
+      "template": {
+        "text": "Laden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading engine…"
+      },
+      "source": "Loading engine…",
+      "template": {
+        "text": "Motor wird geladen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading model… wait before using it"
+      },
+      "source": "Loading model… wait before using it",
+      "template": {
+        "text": "Modell wird geladen. Warten Sie, bevor Sie es verwenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading scenes..."
+      },
+      "source": "Loading scenes...",
+      "template": {
+        "text": "Szenen werden geladen..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock element (cannot move in viewport)"
+      },
+      "source": "Lock element (cannot move in viewport)",
+      "template": {
+        "text": "Element sperren (kann im Ansichtsfenster nicht verschoben werden)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock grid size"
+      },
+      "source": "Lock grid size",
+      "template": {
+        "text": "Rastergröße sperren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock proportions"
+      },
+      "source": "Lock proportions",
+      "template": {
+        "text": "Proportionen sperren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "LOD 1 distance"
+      },
+      "source": "LOD 1 distance",
+      "template": {
+        "text": "LOD 1-Entfernung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "LOD 2 distance"
+      },
+      "source": "LOD 2 distance",
+      "template": {
+        "text": "LOD 2-Entfernung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Log filters"
+      },
+      "source": "Log filters",
+      "template": {
+        "text": "Protokollfilter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Longer distance = sharp textures further away."
+      },
+      "source": "Longer distance = sharp textures further away.",
+      "template": {
+        "text": "Größere Distanz = scharfe Texturen weiter entfernt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loop"
+      },
+      "source": "Loop",
+      "template": {
+        "text": "Schleife"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loop variable: entity_id"
+      },
+      "source": "Loop variable: entity_id",
+      "template": {
+        "text": "Schleifenvariable: entity_id"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Low"
+      },
+      "source": "Low",
+      "template": {
+        "text": "Niedrig"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max altitude (m)"
+      },
+      "source": "Max altitude (m)",
+      "template": {
+        "text": "Maximale Höhe (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max bounces"
+      },
+      "source": "Max bounces",
+      "template": {
+        "text": "Max hüpft"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max instances"
+      },
+      "source": "Max instances",
+      "template": {
+        "text": "Max. Instanzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max scale %"
+      },
+      "source": "Max scale %",
+      "template": {
+        "text": "Max. Skalierung %"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max slope (°)"
+      },
+      "source": "Max slope (°)",
+      "template": {
+        "text": "Max. Neigung (°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Medium"
+      },
+      "source": "Medium",
+      "template": {
+        "text": "Mittel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Menu name"
+      },
+      "source": "Menu name",
+      "template": {
+        "text": "Menüname"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merge entities"
+      },
+      "source": "Merge entities",
+      "template": {
+        "text": "Entitäten zusammenführen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Meshes with fewer than 2048 vertices do not generate LOD variants."
+      },
+      "source": "Meshes with fewer than 2048 vertices do not generate LOD variants.",
+      "template": {
+        "text": "Netze mit weniger als 2048 Eckpunkten generieren keine LOD-Varianten."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min altitude (m)"
+      },
+      "source": "Min altitude (m)",
+      "template": {
+        "text": "Mindesthöhe (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min distance (m)"
+      },
+      "source": "Min distance (m)",
+      "template": {
+        "text": "Mindestabstand (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Min scale %"
+      },
+      "source": "Min scale %",
+      "template": {
+        "text": "Min. Skalierung %"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model"
+      },
+      "source": "Model",
+      "template": {
+        "text": "Modell"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model and connection"
+      },
+      "source": "Model and connection",
+      "template": {
+        "text": "Modell und Verbindung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Model LOD"
+      },
+      "source": "Model LOD",
+      "template": {
+        "text": "Modell LOD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Models"
+      },
+      "source": "Models",
+      "template": {
+        "text": "Modelle"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "More"
+      },
+      "source": "More",
+      "template": {
+        "text": "Mehr"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "More samples smooth edges at the cost of performance."
+      },
+      "source": "More samples smooth edges at the cost of performance.",
+      "template": {
+        "text": "Mehr Samples glätten Kanten auf Kosten der Leistung."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mountains"
+      },
+      "source": "Mountains",
+      "template": {
+        "text": "Gebirge"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the cursor and click in the world to place the emitter"
+      },
+      "source": "Move the cursor and click in the world to place the emitter",
+      "template": {
+        "text": "Bewegen Sie den Cursor und klicken Sie in die Welt, um den Emitter zu platzieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the cursor over the world and click to place the entity"
+      },
+      "source": "Move the cursor over the world and click to place the entity",
+      "template": {
+        "text": "Bewegen Sie den Cursor über die Welt und klicken Sie, um das Objekt zu platzieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Move the sun gizmo in the viewport. These values tune brightness."
+      },
+      "source": "Move the sun gizmo in the viewport. These values tune brightness.",
+      "template": {
+        "text": "Verschieben Sie das Sonnen-Gizmo im Ansichtsfenster. Diese Werte stimmen die Helligkeit ab."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "MSAA tier"
+      },
+      "source": "MSAA tier",
+      "template": {
+        "text": "MSAA-Stufe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Muzzle socket"
+      },
+      "source": "Muzzle socket",
+      "template": {
+        "text": "Mündungssteckdose"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Name"
+      },
+      "source": "Name",
+      "template": {
+        "text": "Name"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New animation"
+      },
+      "source": "New animation",
+      "template": {
+        "text": "Neue Animation"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New HUD"
+      },
+      "source": "New HUD",
+      "template": {
+        "text": "Neues HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New HUD text created with this font uses it as the primary font."
+      },
+      "source": "New HUD text created with this font uses it as the primary font.",
+      "template": {
+        "text": "Neuer HUD-Text, der mit dieser Schriftart erstellt wurde, verwendet sie als primäre Schriftart."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New model"
+      },
+      "source": "New model",
+      "template": {
+        "text": "Neues Modell"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New name"
+      },
+      "source": "New name",
+      "template": {
+        "text": "Neuer Name"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New random seed"
+      },
+      "source": "New random seed",
+      "template": {
+        "text": "Neuer zufälliger Samen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New script (Rhai)"
+      },
+      "source": "New script (Rhai)",
+      "template": {
+        "text": "Neues Skript (Rhai)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New UI"
+      },
+      "source": "New UI",
+      "template": {
+        "text": "Neue Benutzeroberfläche"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New UI screen"
+      },
+      "source": "New UI screen",
+      "template": {
+        "text": "Neuer UI-Bildschirm"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No animations for this entity"
+      },
+      "source": "No animations for this entity",
+      "template": {
+        "text": "Keine Animationen für diese Entität"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No animations. Add a new one to start."
+      },
+      "source": "No animations. Add a new one to start.",
+      "template": {
+        "text": "Keine Animationen. Fügen Sie zum Starten ein neues hinzu."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No assets available."
+      },
+      "source": "No assets available.",
+      "template": {
+        "text": "Keine Vermögenswerte verfügbar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No assets loaded"
+      },
+      "source": "No assets loaded",
+      "template": {
+        "text": "Keine Assets geladen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No bindings"
+      },
+      "source": "No bindings",
+      "template": {
+        "text": "Keine Bindungen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No blueprints in this category"
+      },
+      "source": "No blueprints in this category",
+      "template": {
+        "text": "Keine Blaupausen in dieser Kategorie"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No bone selected"
+      },
+      "source": "No bone selected",
+      "template": {
+        "text": "Kein Knochen ausgewählt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No engine scenes yet."
+      },
+      "source": "No engine scenes yet.",
+      "template": {
+        "text": "Noch keine Motorszenen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No events yet…"
+      },
+      "source": "No events yet…",
+      "template": {
+        "text": "Noch keine Veranstaltungen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No free models available. Connect your OpenCode account."
+      },
+      "source": "No free models available. Connect your OpenCode account.",
+      "template": {
+        "text": "Keine kostenlosen Modelle verfügbar. Verbinden Sie Ihr OpenCode-Konto."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No image elements on this screen."
+      },
+      "source": "No image elements on this screen.",
+      "template": {
+        "text": "Auf diesem Bildschirm sind keine Bildelemente vorhanden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No images available."
+      },
+      "source": "No images available.",
+      "template": {
+        "text": "Keine Bilder verfügbar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No linked objects"
+      },
+      "source": "No linked objects",
+      "template": {
+        "text": "Keine verknüpften Objekte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in the project yet"
+      },
+      "source": "No models in the project yet",
+      "template": {
+        "text": "Noch keine Modelle im Projekt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No MSAA (1×)"
+      },
+      "source": "No MSAA (1×)",
+      "template": {
+        "text": "Kein MSAA (1×)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No objects on this screen."
+      },
+      "source": "No objects on this screen.",
+      "template": {
+        "text": "Auf diesem Bildschirm befinden sich keine Objekte."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No per-scene resources found yet. Save the project to write scene resources into the .save."
+      },
+      "source": "No per-scene resources found yet. Save the project to write scene resources into the .save.",
+      "template": {
+        "text": "Es wurden noch keine Ressourcen pro Szene gefunden. Speichern Sie das Projekt, um Szenenressourcen in die .save-Datei zu schreiben."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No player in the scene yet."
+      },
+      "source": "No player in the scene yet.",
+      "template": {
+        "text": "Noch kein Spieler in der Szene."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scene emitters."
+      },
+      "source": "No scene emitters.",
+      "template": {
+        "text": "Keine Szenenemitter."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No scripts attached."
+      },
+      "source": "No scripts attached.",
+      "template": {
+        "text": "Keine Skripte angehängt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No sockets on this entity. Use Create Sockets first."
+      },
+      "source": "No sockets on this entity. Use Create Sockets first.",
+      "template": {
+        "text": "Keine Sockets für diese Entität. Verwenden Sie zuerst „Sockets erstellen“."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No SSAA (1×)"
+      },
+      "source": "No SSAA (1×)",
+      "template": {
+        "text": "Kein SSAA (1×)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No text elements on this screen."
+      },
+      "source": "No text elements on this screen.",
+      "template": {
+        "text": "Auf diesem Bildschirm sind keine Textelemente vorhanden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No tooltips yet"
+      },
+      "source": "No tooltips yet",
+      "template": {
+        "text": "Noch keine Tooltips"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No variables available"
+      },
+      "source": "No variables available",
+      "template": {
+        "text": "Keine Variablen verfügbar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Node"
+      },
+      "source": "Node",
+      "template": {
+        "text": "Knoten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Nodes"
+      },
+      "source": "Nodes",
+      "template": {
+        "text": "Knoten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "None"
+      },
+      "source": "None",
+      "template": {
+        "text": "Keine"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "North"
+      },
+      "source": "North",
+      "template": {
+        "text": "Norden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Object"
+      },
+      "source": "Object",
+      "template": {
+        "text": "Objekt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Objects"
+      },
+      "source": "Objects",
+      "template": {
+        "text": "Objekte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Off"
+      },
+      "source": "Off",
+      "template": {
+        "text": "Aus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "On"
+      },
+      "source": "On",
+      "template": {
+        "text": "An"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only once"
+      },
+      "source": "Only once",
+      "template": {
+        "text": "Nur einmal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only the current scene has per-scene models."
+      },
+      "source": "Only the current scene has per-scene models.",
+      "template": {
+        "text": "Nur die aktuelle Szene verfügt über szenenspezifische Modelle."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OPEN"
+      },
+      "source": "OPEN",
+      "template": {
+        "text": "OFFEN"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open project"
+      },
+      "source": "Open project",
+      "template": {
+        "text": "Projekt öffnen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open socket configuration"
+      },
+      "source": "Open socket configuration",
+      "template": {
+        "text": "Offene Socket-Konfiguration"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the emitter editor"
+      },
+      "source": "Open the emitter editor",
+      "template": {
+        "text": "Öffnen Sie den Emitter-Editor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the plugins catalog"
+      },
+      "source": "Open the plugins catalog",
+      "template": {
+        "text": "Öffnen Sie den Plugin-Katalog"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the scene script editor"
+      },
+      "source": "Open the scene script editor",
+      "template": {
+        "text": "Öffnen Sie den Szenenskript-Editor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the tooltip form"
+      },
+      "source": "Open the tooltip form",
+      "template": {
+        "text": "Öffnen Sie das Tooltip-Formular"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the user guide"
+      },
+      "source": "Open the user guide",
+      "template": {
+        "text": "Öffnen Sie das Benutzerhandbuch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the visual logic editor"
+      },
+      "source": "Open the visual logic editor",
+      "template": {
+        "text": "Öffnen Sie den visuellen Logikeditor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode Go models"
+      },
+      "source": "OpenCode Go models",
+      "template": {
+        "text": "OpenCode Go-Modelle"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode Go token"
+      },
+      "source": "OpenCode Go token",
+      "template": {
+        "text": "OpenCode Go-Token"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Particle emitter editor"
+      },
+      "source": "Particle emitter editor",
+      "template": {
+        "text": "Partikelemitter-Editor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Particles"
+      },
+      "source": "Particles",
+      "template": {
+        "text": "Partikel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste your OpenCode Go API key"
+      },
+      "source": "Paste your OpenCode Go API key",
+      "template": {
+        "text": "Fügen Sie Ihren OpenCode Go-API-Schlüssel ein"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Path:"
+      },
+      "source": "Path:",
+      "template": {
+        "text": "Weg:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Physics"
+      },
+      "source": "Physics",
+      "template": {
+        "text": "Physik"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pick a model from another scene: it becomes global and usable in every scene."
+      },
+      "source": "Pick a model from another scene: it becomes global and usable in every scene.",
+      "template": {
+        "text": "Wählen Sie ein Modell aus einer anderen Szene: Es wird global und in jeder Szene verwendbar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pick from Animations panel or select here"
+      },
+      "source": "Pick from Animations panel or select here",
+      "template": {
+        "text": "Wählen Sie im Bedienfeld „Animationen“ oder hier aus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Place a probe at the viewport center"
+      },
+      "source": "Place a probe at the viewport center",
+      "template": {
+        "text": "Platzieren Sie eine Sonde in der Mitte des Ansichtsfensters"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Place in world"
+      },
+      "source": "Place in world",
+      "template": {
+        "text": "Platz in der Welt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plains"
+      },
+      "source": "Plains",
+      "template": {
+        "text": "Ebenen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play game"
+      },
+      "source": "Play game",
+      "template": {
+        "text": "Spiel starten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Play keys"
+      },
+      "source": "Play keys",
+      "template": {
+        "text": "Spieltasten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Player controls"
+      },
+      "source": "Player controls",
+      "template": {
+        "text": "Spielerkontrollen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Player UI"
+      },
+      "source": "Player UI",
+      "template": {
+        "text": "Spieler-Benutzeroberfläche"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Plugins"
+      },
+      "source": "Plugins",
+      "template": {
+        "text": "Plugins"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Position"
+      },
+      "source": "Position",
+      "template": {
+        "text": "Position"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing assistant workspace…"
+      },
+      "source": "Preparing assistant workspace…",
+      "template": {
+        "text": "Assistentenarbeitsplatz vorbereiten…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing download…"
+      },
+      "source": "Preparing download…",
+      "template": {
+        "text": "Download wird vorbereitet…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Press"
+      },
+      "source": "Press",
+      "template": {
+        "text": "Drücken"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Primary font preview"
+      },
+      "source": "Primary font preview",
+      "template": {
+        "text": "Vorschau der primären Schriftart"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Primary HUD font"
+      },
+      "source": "Primary HUD font",
+      "template": {
+        "text": "Primäre HUD-Schriftart"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Program entity"
+      },
+      "source": "Program entity",
+      "template": {
+        "text": "Programmeinheit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Programming"
+      },
+      "source": "Programming",
+      "template": {
+        "text": "Programmierung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project and scene loading progress"
+      },
+      "source": "Project and scene loading progress",
+      "template": {
+        "text": "Fortschritt beim Laden von Projekten und Szenen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Project camera mode (read-only)"
+      },
+      "source": "Project camera mode (read-only)",
+      "template": {
+        "text": "Projektkameramodus (schreibgeschützt)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projectile"
+      },
+      "source": "Projectile",
+      "template": {
+        "text": "Projektil"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Projectiles"
+      },
+      "source": "Projectiles",
+      "template": {
+        "text": "Projektile"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Publication pending"
+      },
+      "source": "Publication pending",
+      "template": {
+        "text": "Veröffentlichung steht noch aus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick"
+      },
+      "source": "Quick",
+      "template": {
+        "text": "Schnell"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick build"
+      },
+      "source": "Quick build",
+      "template": {
+        "text": "Schneller Aufbau"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Quick build from blueprint"
+      },
+      "source": "Quick build from blueprint",
+      "template": {
+        "text": "Schneller Aufbau nach Bauplan"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rain"
+      },
+      "source": "Rain",
+      "template": {
+        "text": "Regen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Random rotation"
+      },
+      "source": "Random rotation",
+      "template": {
+        "text": "Zufällige Rotation"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection debug view"
+      },
+      "source": "Reflection debug view",
+      "template": {
+        "text": "Reflection-Debug-Ansicht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection probes in the render"
+      },
+      "source": "Reflection probes in the render",
+      "template": {
+        "text": "Reflexionssonden im Putz"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflection tier"
+      },
+      "source": "Reflection tier",
+      "template": {
+        "text": "Reflexionsebene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reflections"
+      },
+      "source": "Reflections",
+      "template": {
+        "text": "Reflexionen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "Entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove asset"
+      },
+      "source": "Remove asset",
+      "template": {
+        "text": "Asset entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove model"
+      },
+      "source": "Remove model",
+      "template": {
+        "text": "Modell entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove node"
+      },
+      "source": "Remove node",
+      "template": {
+        "text": "Knoten entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove script"
+      },
+      "source": "Remove script",
+      "template": {
+        "text": "Skript entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras"
+      },
+      "source": "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
+      "template": {
+        "text": "Entfernt DEMO-Elemente (Partikel- und Interaktionszeilen mit ihren Tooltips); Hält Boden, Spieler und Kameras"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename"
+      },
+      "source": "Rename",
+      "template": {
+        "text": "Umbenennen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename UI"
+      },
+      "source": "Rename UI",
+      "template": {
+        "text": "Benutzeroberfläche umbenennen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rename UI menu"
+      },
+      "source": "Rename UI menu",
+      "template": {
+        "text": "Benennen Sie das UI-Menü um"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace current world"
+      },
+      "source": "Replace current world",
+      "template": {
+        "text": "Ersetzen Sie die aktuelle Welt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace model"
+      },
+      "source": "Replace model",
+      "template": {
+        "text": "Modell ersetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Replace with this model"
+      },
+      "source": "Replace with this model",
+      "template": {
+        "text": "Durch dieses Modell ersetzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "requested"
+      },
+      "source": "requested",
+      "template": {
+        "text": "angefordert"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RER-AI local assistant"
+      },
+      "source": "RER-AI local assistant",
+      "template": {
+        "text": "Lokaler RER-AI-Assistent"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RER-ENGINE — Editor (egui)"
+      },
+      "source": "RER-ENGINE — Editor (egui)",
+      "template": {
+        "text": "RER-ENGINE — Editor (egui)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Resources"
+      },
+      "source": "Resources",
+      "template": {
+        "text": "Ressourcen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Restart to update to"
+      },
+      "source": "Restart to update to",
+      "template": {
+        "text": "Starten Sie neu, um zu aktualisieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rhai script"
+      },
+      "source": "Rhai script",
+      "template": {
+        "text": "Rhai-Skript"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Right"
+      },
+      "source": "Right",
+      "template": {
+        "text": "Rechts"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Right click to drag · Mouse wheel Zoom"
+      },
+      "source": "Right click to drag · Mouse wheel Zoom",
+      "template": {
+        "text": "Rechtsklick zum Ziehen · Mausrad-Zoom"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the East"
+      },
+      "source": "Rises in the East",
+      "template": {
+        "text": "Geht im Osten auf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the North"
+      },
+      "source": "Rises in the North",
+      "template": {
+        "text": "Geht im Norden auf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the South"
+      },
+      "source": "Rises in the South",
+      "template": {
+        "text": "Geht im Süden auf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rises in the West"
+      },
+      "source": "Rises in the West",
+      "template": {
+        "text": "Geht im Westen auf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rivers"
+      },
+      "source": "Rivers",
+      "template": {
+        "text": "Flüsse"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rotation (degrees)"
+      },
+      "source": "Rotation (degrees)",
+      "template": {
+        "text": "Drehung (Grad)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rotation (quaternion)"
+      },
+      "source": "Rotation (quaternion)",
+      "template": {
+        "text": "Rotation (Quaternion)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rows"
+      },
+      "source": "Rows",
+      "template": {
+        "text": "Reihen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RTX"
+      },
+      "source": "RTX",
+      "template": {
+        "text": "RTX"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RTX reflection tier (resolution, rays, bounces, denoise)"
+      },
+      "source": "RTX reflection tier (resolution, rays, bounces, denoise)",
+      "template": {
+        "text": "RTX-Reflexionsstufe (Auflösung, Strahlen, Bounces, Rauschunterdrückung)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run plugin"
+      },
+      "source": "Run plugin",
+      "template": {
+        "text": "Plugin ausführen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "samples"
+      },
+      "source": "samples",
+      "template": {
+        "text": "Proben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save"
+      },
+      "source": "Save",
+      "template": {
+        "text": "Speichern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and apply"
+      },
+      "source": "Save and apply",
+      "template": {
+        "text": "Speichern und bewerben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save and exit"
+      },
+      "source": "Save and exit",
+      "template": {
+        "text": "Speichern und beenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save cancelled: the engine did not deliver the snapshot"
+      },
+      "source": "Save cancelled: the engine did not deliver the snapshot",
+      "template": {
+        "text": "Speichern abgebrochen: Die Engine hat den Snapshot nicht übermittelt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save changes"
+      },
+      "source": "Save changes",
+      "template": {
+        "text": "Änderungen speichern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save first to enable autosave"
+      },
+      "source": "Save first to enable autosave",
+      "template": {
+        "text": "Speichern Sie zuerst, um die automatische Speicherung zu aktivieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save project"
+      },
+      "source": "Save project",
+      "template": {
+        "text": "Projekt speichern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Save script"
+      },
+      "source": "Save script",
+      "template": {
+        "text": "Skript speichern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Saving project…"
+      },
+      "source": "Saving project…",
+      "template": {
+        "text": "Projekt wird gespeichert…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scale"
+      },
+      "source": "Scale",
+      "template": {
+        "text": "Skalierung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scanning columns…"
+      },
+      "source": "Scanning columns…",
+      "template": {
+        "text": "Spalten scannen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene emitters"
+      },
+      "source": "Scene emitters",
+      "template": {
+        "text": "Szenenemitter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene logic"
+      },
+      "source": "Scene logic",
+      "template": {
+        "text": "Szenenlogik"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene logic (nodes)"
+      },
+      "source": "Scene logic (nodes)",
+      "template": {
+        "text": "Szenenlogik (Knoten)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene name"
+      },
+      "source": "Scene name",
+      "template": {
+        "text": "Szenenname"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene references"
+      },
+      "source": "Scene references",
+      "template": {
+        "text": "Szenenreferenzen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scene script"
+      },
+      "source": "Scene script",
+      "template": {
+        "text": "Szenenskript"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scenes"
+      },
+      "source": "Scenes",
+      "template": {
+        "text": "Szenen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Screen name"
+      },
+      "source": "Screen name",
+      "template": {
+        "text": "Künstlername"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script"
+      },
+      "source": "Script",
+      "template": {
+        "text": "Skript"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Script name"
+      },
+      "source": "Script name",
+      "template": {
+        "text": "Skriptname"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Seed"
+      },
+      "source": "Seed",
+      "template": {
+        "text": "Samen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select a blueprint to activate quick build mode."
+      },
+      "source": "Select a blueprint to activate quick build mode.",
+      "template": {
+        "text": "Wählen Sie einen Bauplan aus, um den Schnellbaumodus zu aktivieren."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select bone"
+      },
+      "source": "Select bone",
+      "template": {
+        "text": "Knochen auswählen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model…"
+      },
+      "source": "Select model…",
+      "template": {
+        "text": "Modell auswählen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SELECT PROJECT TYPE"
+      },
+      "source": "SELECT PROJECT TYPE",
+      "template": {
+        "text": "PROJEKTTYP WÄHLEN"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select the world background image"
+      },
+      "source": "Select the world background image",
+      "template": {
+        "text": "Wählen Sie das Hintergrundbild der Welt aus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected character"
+      },
+      "source": "Selected character",
+      "template": {
+        "text": "Ausgewählter Charakter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow darkness"
+      },
+      "source": "Shadow darkness",
+      "template": {
+        "text": "Schattendunkelheit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow tier"
+      },
+      "source": "Shadow tier",
+      "template": {
+        "text": "Schattenstufe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadow tier sets resolution and softness."
+      },
+      "source": "Shadow tier sets resolution and softness.",
+      "template": {
+        "text": "Die Schattenstufe legt Auflösung und Weichheit fest."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shadows"
+      },
+      "source": "Shadows",
+      "template": {
+        "text": "Schatten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sharp"
+      },
+      "source": "Sharp",
+      "template": {
+        "text": "Scharf"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show colliders and editor helpers, also during play"
+      },
+      "source": "Show colliders and editor helpers, also during play",
+      "template": {
+        "text": "Collider und Editor-Helfer anzeigen, auch während des Spiels"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show/hide grid"
+      },
+      "source": "Show/hide grid",
+      "template": {
+        "text": "Raster ein-/ausblenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size settings"
+      },
+      "source": "Size settings",
+      "template": {
+        "text": "Größeneinstellungen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Smoke"
+      },
+      "source": "Smoke",
+      "template": {
+        "text": "Rauch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Smooth"
+      },
+      "source": "Smooth",
+      "template": {
+        "text": "Glatt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Snow"
+      },
+      "source": "Snow",
+      "template": {
+        "text": "Schnee"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket configuration"
+      },
+      "source": "Socket configuration",
+      "template": {
+        "text": "Socket-Konfiguration"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket name"
+      },
+      "source": "Socket name",
+      "template": {
+        "text": "Socket-Name"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Socket workflow"
+      },
+      "source": "Socket workflow",
+      "template": {
+        "text": "Socket-Workflow"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sockets"
+      },
+      "source": "Sockets",
+      "template": {
+        "text": "Sockets"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sounds"
+      },
+      "source": "Sounds",
+      "template": {
+        "text": "Klingt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "South"
+      },
+      "source": "South",
+      "template": {
+        "text": "Süden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn distance max"
+      },
+      "source": "Spawn distance max",
+      "template": {
+        "text": "Spawn-Entfernung max"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn distance min"
+      },
+      "source": "Spawn distance min",
+      "template": {
+        "text": "Spawn-Entfernung min"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Spawn the entity in the scene using the selected model"
+      },
+      "source": "Spawn the entity in the scene using the selected model",
+      "template": {
+        "text": "Erzeugen Sie die Entität mithilfe des ausgewählten Modells in der Szene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed (m/s)"
+      },
+      "source": "Speed (m/s)",
+      "template": {
+        "text": "Geschwindigkeit (m/s)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sprites"
+      },
+      "source": "Sprites",
+      "template": {
+        "text": "Sprites"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSAA tier"
+      },
+      "source": "SSAA tier",
+      "template": {
+        "text": "SSAA-Stufe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSR"
+      },
+      "source": "SSR",
+      "template": {
+        "text": "SSR"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "SSR reflection tier (Off disables SSR and composite)"
+      },
+      "source": "SSR reflection tier (Off disables SSR and composite)",
+      "template": {
+        "text": "SSR-Reflexionsstufe (Aus deaktiviert SSR und Composite)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Static (does not move)"
+      },
+      "source": "Static (does not move)",
+      "template": {
+        "text": "Statisch (bewegt sich nicht)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop"
+      },
+      "source": "Stop",
+      "template": {
+        "text": "Stoppen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Straight"
+      },
+      "source": "Straight",
+      "template": {
+        "text": "Gerade"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun and lighting"
+      },
+      "source": "Sun and lighting",
+      "template": {
+        "text": "Sonne und Beleuchtung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun orientation"
+      },
+      "source": "Sun orientation",
+      "template": {
+        "text": "Sonnenorientierung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sun position"
+      },
+      "source": "Sun position",
+      "template": {
+        "text": "Sonnenstand"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance."
+      },
+      "source": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance.",
+      "template": {
+        "text": "Supersampling der Szene und Downsampling bei der Präsentation: glattere Kanten auf Kosten der Leistung."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Swaps GLB meshes for simplified versions as they get far from the camera."
+      },
+      "source": "Swaps GLB meshes for simplified versions as they get far from the camera.",
+      "template": {
+        "text": "Tauscht GLB-Netze gegen vereinfachte Versionen aus, wenn sie sich von der Kamera entfernen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Switch"
+      },
+      "source": "Switch",
+      "template": {
+        "text": "Schalten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Switch scene"
+      },
+      "source": "Switch scene",
+      "template": {
+        "text": "Szene wechseln"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "TAA"
+      },
+      "source": "TAA",
+      "template": {
+        "text": "TAA"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Temporal antialiasing smooths edges and stabilizes shadows across frames."
+      },
+      "source": "Temporal antialiasing smooths edges and stabilizes shadows across frames.",
+      "template": {
+        "text": "Zeitliches Antialiasing glättet Kanten und stabilisiert Schatten über Frames hinweg."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain configuration"
+      },
+      "source": "Terrain configuration",
+      "template": {
+        "text": "Geländekonfiguration"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain elements"
+      },
+      "source": "Terrain elements",
+      "template": {
+        "text": "Geländeelemente"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Test fire (forward -Z)"
+      },
+      "source": "Test fire (forward -Z)",
+      "template": {
+        "text": "Testfeuer (vorwärts -Z)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Test fire (forward +X)"
+      },
+      "source": "Test fire (forward +X)",
+      "template": {
+        "text": "Testfeuer (vorwärts +X)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text"
+      },
+      "source": "Text",
+      "template": {
+        "text": "Text"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture detail distance"
+      },
+      "source": "Texture detail distance",
+      "template": {
+        "text": "Texturdetailabstand"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The current scene state is kept and the target scene is loaded."
+      },
+      "source": "The current scene state is kept and the target scene is loaded.",
+      "template": {
+        "text": "Der aktuelle Szenenstatus bleibt erhalten und die Zielszene wird geladen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine could not start"
+      },
+      "source": "The engine could not start",
+      "template": {
+        "text": "Der Motor konnte nicht starten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready yet"
+      },
+      "source": "The engine is not ready yet",
+      "template": {
+        "text": "Der Motor ist noch nicht fertig"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The GPU does not support the requested tier; the engine uses a lower one."
+      },
+      "source": "The GPU does not support the requested tier; the engine uses a lower one.",
+      "template": {
+        "text": "Die GPU unterstützt die angeforderte Stufe nicht. Der Motor verwendet einen niedrigeren."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The launcher will retry automatically in a few minutes."
+      },
+      "source": "The launcher will retry automatically in a few minutes.",
+      "template": {
+        "text": "Der Launcher versucht es in einigen Minuten automatisch erneut."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The Linux artifact is not published yet."
+      },
+      "source": "The Linux artifact is not published yet.",
+      "template": {
+        "text": "Das Linux-Artefakt ist noch nicht veröffentlicht."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene."
+      },
+      "source": "The model moves to the global library: it will no longer belong to this scene and will appear in the matching category in every scene.",
+      "template": {
+        "text": "Das Modell wird in die globale Bibliothek verschoben: Es gehört nicht mehr zu dieser Szene und erscheint in jeder Szene in der entsprechenden Kategorie."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE."
+      },
+      "source": "The token is stored in the isolated OpenCode profile, never in RER-ENGINE.",
+      "template": {
+        "text": "Das Token wird im isolierten OpenCode-Profil gespeichert, niemals in RER-ENGINE."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There are"
+      },
+      "source": "There are",
+      "template": {
+        "text": "Es gibt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "There must be at least one scene to keep the editor in a valid state."
+      },
+      "source": "There must be at least one scene to keep the editor in a valid state.",
+      "template": {
+        "text": "Es muss mindestens eine Szene vorhanden sein, um den Editor in einem gültigen Zustand zu halten."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action cannot be undone."
+      },
+      "source": "This action cannot be undone.",
+      "template": {
+        "text": "Diese Aktion kann nicht rückgängig gemacht werden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action will delete the blueprint"
+      },
+      "source": "This action will delete the blueprint",
+      "template": {
+        "text": "Durch diese Aktion wird der Blueprint gelöscht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action will delete the selected scene."
+      },
+      "source": "This action will delete the selected scene.",
+      "template": {
+        "text": "Durch diese Aktion wird die ausgewählte Szene gelöscht."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This animation controls movement"
+      },
+      "source": "This animation controls movement",
+      "template": {
+        "text": "Diese Animation steuert die Bewegung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing."
+      },
+      "source": "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing.",
+      "template": {
+        "text": "Diese Vorschau verwendet die ausgewählte Schriftart als primäre Schriftart. Im HUD wird der integrierte Fallback automatisch angewendet, wenn ein Glyph fehlt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This size fits up to {n} biomes"
+      },
+      "source": "This size fits up to {n} biomes",
+      "template": {
+        "text": "Diese Größe passt für bis zu {n} Biome"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tools"
+      },
+      "source": "Tools",
+      "template": {
+        "text": "Werkzeuge"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tooltip"
+      },
+      "source": "Tooltip",
+      "template": {
+        "text": "Tooltip"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transformations"
+      },
+      "source": "Transformations",
+      "template": {
+        "text": "Transformationen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "UI Menu"
+      },
+      "source": "UI Menu",
+      "template": {
+        "text": "UI-Menü"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Undo with Ctrl+Z restores the entities one by one."
+      },
+      "source": "Undo with Ctrl+Z restores the entities one by one.",
+      "template": {
+        "text": "Durch Rückgängigmachen mit Strg+Z werden die Elemente einzeln wiederhergestellt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Uninstall"
+      },
+      "source": "Uninstall",
+      "template": {
+        "text": "Deinstallieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlimited"
+      },
+      "source": "Unlimited",
+      "template": {
+        "text": "Unbegrenzt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlink"
+      },
+      "source": "Unlink",
+      "template": {
+        "text": "Verknüpfung aufheben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlock element"
+      },
+      "source": "Unlock element",
+      "template": {
+        "text": "Element entsperren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unsaved changes will be lost."
+      },
+      "source": "Unsaved changes will be lost.",
+      "template": {
+        "text": "Nicht gespeicherte Änderungen gehen verloren."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Update tooltip"
+      },
+      "source": "Update tooltip",
+      "template": {
+        "text": "Tooltip aktualisieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Usage metrics"
+      },
+      "source": "Usage metrics",
+      "template": {
+        "text": "Nutzungsmetriken"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Usage metrics over the engine viewport"
+      },
+      "source": "Usage metrics over the engine viewport",
+      "template": {
+        "text": "Nutzungsmetriken im Engine-Ansichtsfenster"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Use in HUD"
+      },
+      "source": "Use in HUD",
+      "template": {
+        "text": "Im HUD verwenden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "User guide"
+      },
+      "source": "User guide",
+      "template": {
+        "text": "Benutzerhandbuch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "User interface"
+      },
+      "source": "User interface",
+      "template": {
+        "text": "Benutzeroberfläche"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Valleys"
+      },
+      "source": "Valleys",
+      "template": {
+        "text": "Täler"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "View font details"
+      },
+      "source": "View font details",
+      "template": {
+        "text": "Schriftartdetails anzeigen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Volcanic"
+      },
+      "source": "Volcanic",
+      "template": {
+        "text": "Vulkanisch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Voxel size (m)"
+      },
+      "source": "Voxel size (m)",
+      "template": {
+        "text": "Voxelgröße (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan"
+      },
+      "source": "Vulkan",
+      "template": {
+        "text": "Vulkan"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vulkan: validation, device, pipelines and allocations (noisy)"
+      },
+      "source": "Vulkan: validation, device, pipelines and allocations (noisy)",
+      "template": {
+        "text": "Vulkan: Validierung, Gerät, Pipelines und Zuweisungen (verrauscht)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wait until the model finishes loading"
+      },
+      "source": "Wait until the model finishes loading",
+      "template": {
+        "text": "Warten Sie, bis das Modell vollständig geladen ist"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Wall"
+      },
+      "source": "Wall",
+      "template": {
+        "text": "Wand"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water"
+      },
+      "source": "Water",
+      "template": {
+        "text": "Wasser"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waterfalls"
+      },
+      "source": "Waterfalls",
+      "template": {
+        "text": "Wasserfälle"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapons"
+      },
+      "source": "Weapons",
+      "template": {
+        "text": "Waffen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weather"
+      },
+      "source": "Weather",
+      "template": {
+        "text": "Wetter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "West"
+      },
+      "source": "West",
+      "template": {
+        "text": "Westen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width (u)"
+      },
+      "source": "Width (u)",
+      "template": {
+        "text": "Breite (u)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "With collision"
+      },
+      "source": "With collision",
+      "template": {
+        "text": "Mit Kollision"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "With only one biome enabled the share is fixed"
+      },
+      "source": "With only one biome enabled the share is fixed",
+      "template": {
+        "text": "Wenn nur ein Biom aktiviert ist, ist die Freigabe festgelegt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Workspace"
+      },
+      "source": "Workspace",
+      "template": {
+        "text": "Arbeitsbereich"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World background"
+      },
+      "source": "World background",
+      "template": {
+        "text": "Welthintergrund"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World bounds (m)"
+      },
+      "source": "World bounds (m)",
+      "template": {
+        "text": "Weltgrenzen (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World cleared"
+      },
+      "source": "World cleared",
+      "template": {
+        "text": "Welt gelöscht"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World generation and worldgen plugin"
+      },
+      "source": "World generation and worldgen plugin",
+      "template": {
+        "text": "Weltgeneration und Worldgen-Plugin"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World generation failed"
+      },
+      "source": "World generation failed",
+      "template": {
+        "text": "Die Weltgeneration ist gescheitert"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World Generator"
+      },
+      "source": "World Generator",
+      "template": {
+        "text": "Weltgenerator"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World ready"
+      },
+      "source": "World ready",
+      "template": {
+        "text": "Weltbereit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "WORLD SETTINGS"
+      },
+      "source": "WORLD SETTINGS",
+      "template": {
+        "text": "WELTEINSTELLUNGEN"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World size (m)"
+      },
+      "source": "World size (m)",
+      "template": {
+        "text": "Weltgröße (m)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Worldgen"
+      },
+      "source": "Worldgen",
+      "template": {
+        "text": "Weltgen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yaw (°)"
+      },
+      "source": "Yaw (°)",
+      "template": {
+        "text": "Gier (°)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes,"
+      },
+      "source": "Yes,",
+      "template": {
+        "text": "Ja,"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, delete"
+      },
+      "source": "Yes, delete",
+      "template": {
+        "text": "Ja, löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, Delete"
+      },
+      "source": "Yes, Delete",
+      "template": {
+        "text": "Ja, löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You cannot delete this scene because it is the only one in the project."
+      },
+      "source": "You cannot delete this scene because it is the only one in the project.",
+      "template": {
+        "text": "Sie können diese Szene nicht löschen, da es die einzige im Projekt ist."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Zoom"
+      },
+      "source": "Zoom",
+      "template": {
+        "text": "Zoom"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Environment",
+        "context": "world"
+      },
+      "source": "Environment",
+      "template": {
+        "text": "Umgebung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove",
+        "context": "emitter"
+      },
+      "source": "Remove",
+      "template": {
+        "text": "Entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Off",
+        "context": "taa"
+      },
+      "source": "Off",
+      "template": {
+        "text": "Aus"
+      }
+    }
+  ]
+}

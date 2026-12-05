@@ -11,18 +11,11 @@ pub(super) fn camera_body(
     actions: &mut Vec<LeftAction>,
 ) {
     if context.is_3d() {
-        widgets::caption(
-            ui,
-            crate::editor::i18n::tr(locale, "Tipo de cámara", "Camera type"),
-        );
+        widgets::caption(ui, crate::editor::i18n::tr(locale, "Camera type"));
         widgets::select_placeholder(
             ui,
             context.game_style.as_str(),
-            crate::editor::i18n::tr(
-                locale,
-                "Modo de cámara del proyecto (solo lectura)",
-                "Project camera mode (read-only)",
-            ),
+            crate::editor::i18n::tr(locale, "Project camera mode (read-only)"),
         );
         ui.add_space(4.0);
 
@@ -31,7 +24,6 @@ pub(super) fn camera_body(
                 ui,
                 crate::editor::i18n::tr(
                     locale,
-                    "Los controles detallados para este modo aún no están disponibles.",
                     "Detailed camera controls for this mode are not available yet.",
                 ),
             );
@@ -41,22 +33,14 @@ pub(super) fn camera_body(
         let Some(view) = play_view else {
             widgets::note(
                 ui,
-                crate::editor::i18n::tr(
-                    locale,
-                    "Aún no hay jugador en la escena.",
-                    "No player in the scene yet.",
-                ),
+                crate::editor::i18n::tr(locale, "No player in the scene yet."),
             );
             return;
         };
         if view.player_id.is_none() {
             widgets::note(
                 ui,
-                crate::editor::i18n::tr(
-                    locale,
-                    "Aún no hay jugador en la escena.",
-                    "No player in the scene yet.",
-                ),
+                crate::editor::i18n::tr(locale, "No player in the scene yet."),
             );
             return;
         }
@@ -69,7 +53,7 @@ pub(super) fn camera_body(
         state.cam3_frustum.sync(view.frustum_distance);
         state.cam3_clip.sync(view.camera_clip_radius);
 
-        widgets::caption(ui, crate::editor::i18n::tr(locale, "Cámara", "Camera"));
+        widgets::caption(ui, crate::editor::i18n::tr(locale, "Camera"));
         let mut axis = None;
         ui.add_enabled_ui(ready, |ui| {
             ui.columns(3, |columns| {
@@ -103,10 +87,10 @@ pub(super) fn camera_body(
         ui.add_enabled_ui(ready, |ui| {
             ui.columns(4, |columns| {
                 let labels = [
-                    crate::editor::i18n::tr(locale, "Yaw (°)", "Yaw (°)"),
-                    crate::editor::i18n::tr(locale, "FOV (°)", "FOV (°)"),
-                    crate::editor::i18n::tr(locale, "Rango F. (m)", "F. Range (m)"),
-                    crate::editor::i18n::tr(locale, "Recorte (m)", "Clip (m)"),
+                    crate::editor::i18n::tr(locale, "Yaw (°)"),
+                    crate::editor::i18n::tr(locale, "FOV (°)"),
+                    crate::editor::i18n::tr(locale, "F. Range (m)"),
+                    crate::editor::i18n::tr(locale, "Clip (m)"),
                 ];
                 let drafts = [
                     &mut state.cam3_yaw,
@@ -158,10 +142,7 @@ pub(super) fn camera_body(
     state.cam_y.sync(camera.y);
     state.cam_zoom.sync(camera.half_h);
 
-    widgets::caption(
-        ui,
-        crate::editor::i18n::tr(locale, "Cámara del editor", "Editor camera"),
-    );
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Editor camera"));
     let mut commit = false;
     ui.columns(3, |columns| {
         let width = columns[0].available_width();
@@ -186,7 +167,7 @@ pub(super) fn camera_body(
 
         let width = columns[2].available_width();
         columns[2].label(
-            RichText::new(crate::editor::i18n::tr(locale, "Zoom", "Zoom"))
+            RichText::new(crate::editor::i18n::tr(locale, "Zoom"))
                 .size(11.5)
                 .color(crate::editor::theme::TEXT_MUTED),
         );

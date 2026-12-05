@@ -17,10 +17,10 @@ pub(super) fn tier_choice<T: Copy + PartialEq, F: Fn(T) -> &'static str>(
 
 pub(super) fn tier_label(locale: Locale, key: &'static str) -> &'static str {
     match key {
-        "off" => crate::editor::i18n::tr(locale, "Off", "Off"),
-        "low" => crate::editor::i18n::tr(locale, "Bajo", "Low"),
-        "medium" => crate::editor::i18n::tr(locale, "Medio", "Medium"),
-        "high" => crate::editor::i18n::tr(locale, "Alto", "High"),
+        "off" => crate::editor::i18n::tr(locale, "Off"),
+        "low" => crate::editor::i18n::tr(locale, "Low"),
+        "medium" => crate::editor::i18n::tr(locale, "Medium"),
+        "high" => crate::editor::i18n::tr(locale, "High"),
         "ultra" => "Ultra",
         _ => key,
     }

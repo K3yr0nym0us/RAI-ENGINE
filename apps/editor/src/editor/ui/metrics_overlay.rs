@@ -56,7 +56,7 @@ pub(crate) fn show(
     ui.painter().text(
         egui::pos2(rect.center().x, rect.top() + PAD + HEADER_H * 0.5),
         egui::Align2::CENTER_CENTER,
-        tr(locale, "Métricas de uso", "Usage metrics"),
+        tr(locale, "Usage metrics"),
         header_font,
         theme::TEXT_MUTED,
     );

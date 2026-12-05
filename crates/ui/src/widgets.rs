@@ -201,6 +201,24 @@ pub fn select_placeholder_sized(ui: &mut egui::Ui, width: f32, value: &str, hint
     response.on_hover_text(hint);
 }
 
+/// Selector compacto del idioma de la interfaz. Devuelve el idioma elegido.
+pub fn language_combo(
+    ui: &mut egui::Ui,
+    width: f32,
+    selected: crate::i18n::Locale,
+) -> Option<crate::i18n::Locale> {
+    let mut next = selected;
+    egui::ComboBox::from_id_salt("ui-language-combo")
+        .width(width)
+        .selected_text(selected.native_name())
+        .show_ui(ui, |ui| {
+            for locale in crate::i18n::Locale::all() {
+                ui.selectable_value(&mut next, locale, locale.native_name());
+            }
+        });
+    (next != selected).then_some(next)
+}
+
 /// Botón compacto del idioma (muestra el idioma al que se cambiaría).
 pub fn language_button(ui: &mut egui::Ui, width: f32, label: &str, tooltip: &str) -> bool {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), Sense::click());

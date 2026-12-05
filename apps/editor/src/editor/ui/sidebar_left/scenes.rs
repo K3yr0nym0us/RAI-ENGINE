@@ -13,19 +13,15 @@ pub(super) fn scenes_body(
         state,
         "scenes_programming",
         icons::CODE,
-        crate::editor::i18n::tr(locale, "Programación", "Programming"),
+        crate::editor::i18n::tr(locale, "Programming"),
         |ui| {
             let width = ui.available_width();
             if widgets::wide_button_click_sized(
                 ui,
                 width,
                 icons::FILE_CODE,
-                crate::editor::i18n::tr(locale, "Script de escena", "Scene script"),
-                crate::editor::i18n::tr(
-                    locale,
-                    "Abre el editor de script de escena",
-                    "Open the scene script editor",
-                ),
+                crate::editor::i18n::tr(locale, "Scene script"),
+                crate::editor::i18n::tr(locale, "Open the scene script editor"),
                 crate::editor::theme::WARNING,
             ) {
                 actions.push(LeftAction::OpenLegacyWindow("scene_script"));
@@ -34,12 +30,8 @@ pub(super) fn scenes_body(
                 ui,
                 width,
                 icons::GRAPH,
-                crate::editor::i18n::tr(locale, "Lógica de escena (nodos)", "Scene logic (nodes)"),
-                crate::editor::i18n::tr(
-                    locale,
-                    "Abre el editor visual de lógica",
-                    "Open the visual logic editor",
-                ),
+                crate::editor::i18n::tr(locale, "Scene logic (nodes)"),
+                crate::editor::i18n::tr(locale, "Open the visual logic editor"),
                 crate::editor::theme::INFO,
             ) {
                 actions.push(LeftAction::OpenLegacyWindow("scene_visual_script"));
@@ -50,11 +42,7 @@ pub(super) fn scenes_body(
     if !context.is_3d() {
         widgets::note(
             ui,
-            crate::editor::i18n::tr(
-                locale,
-                "La gestión de escenas 2D aún no está disponible.",
-                "2D scene management is not available yet.",
-            ),
+            crate::editor::i18n::tr(locale, "2D scene management is not available yet."),
         );
         return;
     }
@@ -65,10 +53,9 @@ pub(super) fn scenes_body(
             ui,
             clear_width,
             icons::BROOM,
-            crate::editor::i18n::tr(locale, "Limpiar escena", "Clear scene"),
+            crate::editor::i18n::tr(locale, "Clear scene"),
             crate::editor::i18n::tr(
                 locale,
-                "Elimina los elementos DEMO (filas de partículas e interacción, con sus tooltips); conserva suelo, jugador y cámaras",
                 "Removes DEMO elements (particle and interaction rows, with their tooltips); keeps ground, player and cameras",
             ),
             crate::editor::theme::DANGER,
@@ -84,12 +71,8 @@ pub(super) fn scenes_body(
             ui,
             create_width,
             icons::PLUS,
-            crate::editor::i18n::tr(locale, "Crear nueva escena", "Create new scene"),
-            crate::editor::i18n::tr(
-                locale,
-                "Crea una escena 3D vacía",
-                "Create an empty 3D scene",
-            ),
+            crate::editor::i18n::tr(locale, "Create new scene"),
+            crate::editor::i18n::tr(locale, "Create an empty 3D scene"),
             crate::editor::theme::OUTLINE_SECONDARY,
         )
     {
@@ -101,27 +84,16 @@ pub(super) fn scenes_body(
         ui.vertical_centered(|ui| {
             ui.add(egui::Spinner::new().size(16.0));
             ui.label(
-                RichText::new(crate::editor::i18n::tr(
-                    locale,
-                    "Cargando escenas…",
-                    "Loading scenes...",
-                ))
-                .size(12.0)
-                .color(crate::editor::theme::TEXT_MUTED),
+                RichText::new(crate::editor::i18n::tr(locale, "Loading scenes..."))
+                    .size(12.0)
+                    .color(crate::editor::theme::TEXT_MUTED),
             );
         });
         return;
     }
 
     if scenes.scenes.is_empty() {
-        widgets::note(
-            ui,
-            crate::editor::i18n::tr(
-                locale,
-                "Sin escenas del motor todavía.",
-                "No engine scenes yet.",
-            ),
-        );
+        widgets::note(ui, crate::editor::i18n::tr(locale, "No engine scenes yet."));
         return;
     }
 
@@ -167,7 +139,7 @@ pub(super) fn scenes_body(
                                 icons::TRASH,
                                 20.0,
                                 crate::editor::theme::DANGER,
-                                crate::editor::i18n::tr(locale, "Eliminar escena", "Delete scene"),
+                                crate::editor::i18n::tr(locale, "Delete scene"),
                             )
                         {
                             actions.push(LeftAction::OpenDeleteScene(scene.id));
@@ -181,7 +153,7 @@ pub(super) fn scenes_body(
                                     icons::SIGN_IN,
                                     20.0,
                                     crate::editor::theme::INFO,
-                                    crate::editor::i18n::tr(locale, "Cargar escena", "Load scene"),
+                                    crate::editor::i18n::tr(locale, "Load scene"),
                                 )
                             {
                                 actions.push(LeftAction::SwitchScene(scene.id));
