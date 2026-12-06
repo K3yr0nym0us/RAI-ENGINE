@@ -878,13 +878,6 @@ fn create_entity(app: &mut EditorApp, kind: EntityKind, asset: String) {
             )
             .to_string(),
         );
-        app.push_log(
-            format!(
-                "[Entidad] Mueve el cursor y haz click para colocar {:?}…",
-                kind
-            ),
-            false,
-        );
         return;
     }
     let command = match kind {

@@ -658,7 +658,6 @@ impl State {
                                     preview_src_rect,
                                 );
                             }
-                            log::info!("Herramienta activa: construcción rápida");
                         }
                         _ => log::warn!("Herramienta desconocida: {}", tool),
                     }

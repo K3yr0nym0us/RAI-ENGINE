@@ -211,22 +211,6 @@ pub fn build_bake_input(
 
 pub fn bake_to_raiasset(raiasset_path: &Path, input: &BakeInput) -> Result<(), String> {
     write_raiasset_atomic(raiasset_path, input).map_err(|e| e.to_string())?;
-    let size = std::fs::metadata(raiasset_path)
-        .map(|m| m.len())
-        .unwrap_or(0);
-    let skinned = input.skinned_parts.as_ref().map(|p| p.len()).unwrap_or(0);
-    let play = input.play_parts.as_ref().map(|p| p.len()).unwrap_or(0);
-    log::info!(
-        "[RAIASSET_BAKE] {} | {} bytes tex={} mat={} parts=e{}/p{}/s{} clips={}",
-        raiasset_path.display(),
-        size,
-        input.textures.len(),
-        input.materials.len(),
-        input.editor_parts.len(),
-        play,
-        skinned,
-        input.clips.len(),
-    );
     Ok(())
 }
 
