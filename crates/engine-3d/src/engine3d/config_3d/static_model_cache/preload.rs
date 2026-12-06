@@ -162,16 +162,28 @@ impl State {
             .insert(model_id.to_string(), material_texture_chunk_map(&file));
     }
 
-    /// Capa GPU para un material bakeado en `.raiasset` (clave `{model_id}::mat{N}`).
-    pub fn ensure_imported_material_texture_layer(
+    /// Capas GPU de los materiales bakeados en `.raiasset` (clave
+    /// `{model_id}::mat{N}`). Carga el CPU una sola vez por modelo: con texturas
+    /// 2K/4K, cargarlo por material era decodificar todo el asset N veces.
+    pub fn ensure_imported_material_texture_layers(
         &mut self,
         model_id: &str,
-        material_index: u32,
-    ) -> Option<crate::engine3d::texture::TextureLayer> {
-        let tex_cache_key = format!("{model_id}::mat{material_index}");
-        if let Some(&layer) = self.texture_path_layers.get(&tex_cache_key) {
-            return Some(layer);
+        material_indices: &[u32],
+    ) -> Option<HashMap<u32, crate::engine3d::texture::TextureLayer>> {
+        let mut out = HashMap::new();
+        let mut missing: Vec<(u32, String)> = Vec::new();
+        for &material_index in material_indices {
+            let tex_cache_key = format!("{model_id}::mat{material_index}");
+            if let Some(&layer) = self.texture_path_layers.get(&tex_cache_key) {
+                out.insert(material_index, layer);
+            } else if !missing.iter().any(|(mi, _)| *mi == material_index) {
+                missing.push((material_index, tex_cache_key));
+            }
         }
+        if missing.is_empty() {
+            return Some(out);
+        }
+
         let entry = self.imported_model_registry.get(model_id)?;
         if entry.state != rai_engine_core::assets::AssetState::Ready {
             return None;
@@ -179,29 +191,34 @@ impl State {
         let loaded = load_raiasset_cpu(&entry.raiasset_path).ok()?;
         self.raiasset_material_tex
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
-        let tex_part = loaded
-            .editor_parts
-            .iter()
-            .find(|p| p.material_index == material_index)?;
-        let tex = std::sync::Arc::clone(&tex_part.texture);
-        let mip0 = tex.effective_rgba();
-        let layer = if let Some(mips) = &tex.layer_mips {
-            let layer = self
-                .texture_array
-                .pack_prepared_mips(&self.vulkan, mips)
-                .unwrap();
-            if layer >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1 {
-                send_event(&EngineEvent::TextureArrayExhausted {
-                    max_layers: crate::engine3d::texture::TextureArray::MAX_LAYERS,
-                });
-            }
-            self.texture_path_layers
-                .insert(tex_cache_key.clone(), layer);
-            layer
-        } else {
-            self.pack_texture_layer(Some(&tex_cache_key), mip0, tex.width, tex.height)
-        };
-        Some(layer)
+        for (material_index, tex_cache_key) in missing {
+            let Some(tex_part) = loaded
+                .editor_parts
+                .iter()
+                .find(|p| p.material_index == material_index)
+            else {
+                continue;
+            };
+            let tex = std::sync::Arc::clone(&tex_part.texture);
+            let mip0 = tex.effective_rgba();
+            let layer = if let Some(mips) = &tex.layer_mips {
+                let layer = self.pack_mip_chain_layer(mips);
+                if layer >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1 {
+                    send_event(&EngineEvent::TextureArrayExhausted {
+                        max_layers: crate::engine3d::texture::TextureArray::MAX_LAYERS,
+                    });
+                }
+                if layer != self.fallback_layer {
+                    self.texture_path_layers
+                        .insert(tex_cache_key.clone(), layer);
+                }
+                layer
+            } else {
+                self.pack_texture_layer(Some(&tex_cache_key), mip0, tex.width, tex.height)
+            };
+            out.insert(material_index, layer);
+        }
+        Some(out)
     }
 
     pub fn upload_texture_for_cpu_part(
@@ -216,22 +233,26 @@ impl State {
             let layer = if let Some(&cached) = self.texture_path_layers.get(&tex_cache_key) {
                 cached
             } else {
-                let layer = self
-                    .texture_array
-                    .pack_prepared_mips(&self.vulkan, mips)
-                    .unwrap();
+                let layer = self.pack_mip_chain_layer(mips);
                 if layer >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1 {
                     send_event(&EngineEvent::TextureArrayExhausted {
                         max_layers: crate::engine3d::texture::TextureArray::MAX_LAYERS,
                     });
                 }
-                self.texture_path_layers
-                    .insert(tex_cache_key.clone(), layer);
+                if layer != self.fallback_layer {
+                    self.texture_path_layers
+                        .insert(tex_cache_key.clone(), layer);
+                }
                 layer
             };
             self.tex_layers.push(layer);
-            self.tex_layer_albedo
-                .push(crate::engine3d::texture::rgba_mip0_average_linear(&mips[0]));
+            if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
+                self.hi_res_tex_indices.insert(tex_idx);
+            }
+            let albedo_mip = crate::engine3d::texture::albedo_sample_mip(mips)
+                .map(crate::engine3d::texture::rgba_mip0_average_linear)
+                .unwrap_or([0.75, 0.75, 0.75]);
+            self.tex_layer_albedo.push(albedo_mip);
         } else {
             self.pack_texture_layer(
                 Some(&tex_cache_key),

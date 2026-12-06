@@ -29,14 +29,25 @@ principle:
     assignments por tier definen qué image_index usar en play según calidad gráfica.
 
 graphics_tiers:
-  - id: low
-    aliases: [bajo]
-  - id: medium
-    aliases: [medio]
-  - id: high
-    aliases: [alto]
-  - id: ultra
-    aliases: []
+  # Tope de resolución de origen global: aplica a todas las texturas del motor 3D
+  # (GLB embebido, .raiasset horneado, terreno del worldgen y procedurales). El
+  # sidebar derecho lo expone en el acordeón «Calidad de texturas».
+  scope: |
+    low = 512, medium = 1024, high = 2048, ultra = 4096 (lado mayor en píxeles).
+    El motor reduce cada textura a ese tope antes de subirla al array GPU; el
+    terreno del worldgen se re-sube al cambiar el tier en caliente. El tier
+    inicial es siempre low: subirlo es una decisión manual del usuario.
+    Las texturas importadas conservan su resolución de origen (hasta 4096) y el
+    tier elige el array/mip en carga.
+  tiers:
+    - id: low
+      aliases: [bajo]
+    - id: medium
+      aliases: [medio]
+    - id: high
+      aliases: [alto]
+    - id: ultra
+      aliases: []
 
 state_per_entity:
   preview_tier: TextureGraphicsTier

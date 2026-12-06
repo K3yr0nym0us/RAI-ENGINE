@@ -11,7 +11,7 @@ use crate::engine3d::config_3d::model_asset::{
     MaterialTextureCpu, ModelAsset, SkinnedMeshData, SkinnedMeshPart, empty_rgba_placeholder,
 };
 use crate::engine3d::mesh::{SkinnedVertex, Vertex};
-use crate::engine3d::texture::layer_mip_chain_valid_for_array;
+use crate::engine3d::texture::layer_mip_chain_base_side;
 
 use super::model_asset_blob::{deserialize_animation_clip, deserialize_skeleton};
 
@@ -67,11 +67,11 @@ fn rtex_to_material_texture(
         .find(|c| c.chunk_type == ChunkType::Texture && c.chunk_index == texture_chunk_index)
         .expect("texture chunk missing");
     let rtex = file.read_texture(entry).expect("rtex read");
-    if layer_mip_chain_valid_for_array(&rtex.mips) {
+    if let Some(side) = layer_mip_chain_base_side(&rtex.mips) {
         Arc::new(MaterialTextureCpu {
             rgba: empty_rgba_placeholder(),
-            width: rtex.width,
-            height: rtex.height,
+            width: side,
+            height: side,
             layer_mips: Some(Arc::new(rtex.mips)),
         })
     } else {

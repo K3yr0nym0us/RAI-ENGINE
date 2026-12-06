@@ -1,4 +1,5 @@
-//! Texturas embebidas GLB: tier global, selección por tope de resolución y LOD por distancia.
+//! Tier global de texturas: selección de variantes GLB por tope de resolución,
+//! LOD por distancia y reparto del tope a todos los arrays de texturas.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -164,12 +165,15 @@ impl State {
             return;
         }
         self.graphics_texture_tier = tier;
+        self.apply_texture_source_cap();
         self.script_engine
             .sync_graphics_texture_tier_readback(tier.wire());
         send_event(&EngineEvent::GraphicsTextureTierChanged {
             tier: tier.wire().to_string(),
         });
         self.refresh_all_entity_textures();
+        // El terreno del worldgen vive en capas fijas: se re-sube en el acto.
+        self.repack_terrain_materials();
     }
 
     pub fn set_texture_detail_near_m(&mut self, distance_m: f32) {
@@ -234,11 +238,21 @@ impl State {
             None
         };
 
+        // Un solo `load_raiasset_cpu` para todos los materiales del modelo.
+        let imported_layers = if imported_ready {
+            let indices: Vec<u32> = asset.parts.iter().map(|p| p.material_index).collect();
+            self.ensure_imported_material_texture_layers(&cache_key_base, &indices)
+        } else {
+            None
+        };
+
         let mut layer_updates: Vec<(usize, crate::engine3d::texture::TextureLayer)> =
             Vec::with_capacity(asset.parts.len());
         for (pi, part) in asset.parts.iter().enumerate() {
             let layer = if imported_ready {
-                self.ensure_imported_material_texture_layer(&cache_key_base, part.material_index)
+                imported_layers
+                    .as_ref()
+                    .and_then(|layers| layers.get(&part.material_index).copied())
             } else if is_gltf_source {
                 catalog
                     .as_ref()
@@ -294,8 +308,12 @@ impl State {
         if let Some(idx) = self.tex_layers.iter().position(|&l| l == layer) {
             return idx;
         }
+        let idx = self.tex_layers.len();
         self.tex_layers.push(layer);
-        self.tex_layers.len() - 1
+        if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
+            self.hi_res_tex_indices.insert(idx);
+        }
+        idx
     }
 
     fn resolve_gltf_material_texture_layer_for_cap(
@@ -360,9 +378,11 @@ pub fn apply_graphics_settings_from_world_wire(
 ) {
     if let Some(t) = tier.and_then(TextureGraphicsTier::from_wire) {
         state.graphics_texture_tier = t;
+        state.apply_texture_source_cap();
         state
             .script_engine
             .sync_graphics_texture_tier_readback(t.wire());
+        state.repack_terrain_materials();
     }
     if let Some(d) = detail_distance_m {
         state.texture_detail_near_m = d.clamp(1.0, 500.0);

@@ -49,9 +49,9 @@ pub struct CpuModelMeshPart {
     pub ior: f32,
 }
 
-/// Mip-chain 1024² por material (fuentes sin mips en import).
+/// Mip-chain a la resolución de origen (hasta `MODEL_TEXTURE_SIZE`) por material.
+/// Así una textura 2K/4K horneada llega intacta al tier que la pida.
 pub fn prepare_cpu_parts_textures_for_gpu(parts: &mut [CpuModelMeshPart]) {
-    let tex_size = crate::engine3d::texture::TextureArray::TEXTURE_SIZE;
     let mut shared_by_material: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
     for part in parts.iter_mut() {
         if part
@@ -72,12 +72,56 @@ pub fn prepare_cpu_parts_textures_for_gpu(parts: &mut [CpuModelMeshPart]) {
                 );
                 Arc::new(MaterialTextureCpu {
                     rgba: empty_rgba_placeholder(),
-                    width: tex_size,
-                    height: tex_size,
+                    width: chain.side,
+                    height: chain.side,
                     layer_mips: Some(Arc::new(chain.mips)),
                 })
             });
         part.texture = Arc::clone(shared);
+    }
+}
+
+/// Textura `baseColor` a resolución completa (hasta `MODEL_TEXTURE_SIZE`) de un
+/// material glTF. Los `material_textures` del import usan la variante más
+/// pequeña; el bake y la carga directa necesitan la imagen real.
+pub fn full_res_gltf_material_texture(
+    file: &model_asset::GltfFile,
+    material_index: u32,
+) -> Option<Arc<MaterialTextureCpu>> {
+    let material = file.doc.materials().nth(material_index as usize)?;
+    let image_index = material
+        .pbr_metallic_roughness()
+        .base_color_texture()
+        .map(|info| info.texture().source().index())?;
+    let base = Path::new(&file.path).parent();
+    let data = crate::engine3d::config_3d::gltf_texture_load::decode_gltf_image_at_index(
+        &file.doc,
+        &file.buffers,
+        base,
+        image_index,
+    )
+    .ok()?;
+    let (rgba, width, height) = model_asset::gltf_image_data_to_rgba(&data);
+    let chain = crate::engine3d::texture::build_layer_mip_chain_timed(rgba, width, height);
+    Some(Arc::new(MaterialTextureCpu {
+        rgba: empty_rgba_placeholder(),
+        width: chain.side,
+        height: chain.side,
+        layer_mips: Some(Arc::new(chain.mips)),
+    }))
+}
+
+/// Sustituye las texturas 1K del import por la imagen `baseColor` real de cada
+/// material (bake `.raiasset` y carga directa con 2K/4K).
+pub fn upgrade_gltf_part_textures(file: &model_asset::GltfFile, parts: &mut [CpuModelMeshPart]) {
+    let mut by_material: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
+    for part in parts.iter_mut() {
+        let material_index = part.material_index;
+        let fallback = Arc::clone(&part.texture);
+        let upgraded = by_material.entry(material_index).or_insert_with(|| {
+            full_res_gltf_material_texture(file, material_index).unwrap_or(fallback)
+        });
+        part.texture = Arc::clone(upgraded);
     }
 }
 
@@ -323,18 +367,18 @@ pub fn preload_model_cpu_bundle(
             } else {
                 None
             };
-            let parts = gltf_cpu_parts(file.as_ref(), anim_asset.as_deref(), None)?;
+            let mut parts = gltf_cpu_parts(file.as_ref(), anim_asset.as_deref(), None)?;
+            upgrade_gltf_part_textures(file.as_ref(), &mut parts);
             let play_parts = if options.warm_play_character {
                 let play_extent =
                     crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT;
                 let play_asset = anim_asset.as_ref().and_then(|_| {
                     model_asset::load_model_asset_from_gltf(file.as_ref(), Some(play_extent))
                 });
-                Some(gltf_cpu_parts(
-                    file.as_ref(),
-                    play_asset.as_deref(),
-                    Some(play_extent),
-                )?)
+                let mut play =
+                    gltf_cpu_parts(file.as_ref(), play_asset.as_deref(), Some(play_extent))?;
+                upgrade_gltf_part_textures(file.as_ref(), &mut play);
+                Some(play)
             } else {
                 None
             };
@@ -590,9 +634,13 @@ pub fn load_gltf_preview_from_file(
         vertices.extend(prim.vertices);
         indices.extend(prim.indices.iter().map(|i| i + base));
         if tex_w <= 1 && prim.texture.width > 1 {
-            rgba = prim.texture.effective_rgba().to_vec();
-            tex_w = prim.texture.width;
-            tex_h = prim.texture.height;
+            // Vista previa: la textura real del material a resolución completa
+            // para que el modelo suelto respete el tier global.
+            let texture = full_res_gltf_material_texture(file, prim.material_index)
+                .unwrap_or_else(|| Arc::clone(&prim.texture));
+            rgba = texture.effective_rgba().to_vec();
+            tex_w = texture.width;
+            tex_h = texture.height;
         }
     }
 
@@ -682,14 +730,19 @@ fn load_gltf(
     }
 
     let mut meshes = Vec::with_capacity(prims.len());
+    let mut texture_cache: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
     for p in prims {
+        let texture = texture_cache.entry(p.material_index).or_insert_with(|| {
+            full_res_gltf_material_texture(file.as_ref(), p.material_index)
+                .unwrap_or_else(|| Arc::clone(&p.texture))
+        });
         let forward_xz = estimate_mesh_forward_xz(&p.vertices);
         let local_bounds = vertex_local_bounds(&p.vertices);
         meshes.push(LoadedModelMesh {
             mesh: upload(gpu, &p.vertices, &p.indices, "gltf-mesh", None),
-            rgba: p.texture.effective_rgba().to_vec(),
-            width: p.texture.width,
-            height: p.texture.height,
+            rgba: texture.effective_rgba().to_vec(),
+            width: texture.width,
+            height: texture.height,
             forward_xz,
             local_bounds,
         });

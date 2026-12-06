@@ -425,6 +425,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Applies to all engine textures: models, assets and generated worlds."
+      },
+      "source": "Applies to all engine textures: models, assets and generated worlds.",
+      "template": {
+        "text": "Aplica-se a todas as texturas do motor: modelos, assets e mundos gerados."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Apply"
       },
       "source": "Apply",
@@ -2395,26 +2405,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "GLB texture tier"
-      },
-      "source": "GLB texture tier",
-      "template": {
-        "text": "Camada de textura GLB"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "GLB textures"
-      },
-      "source": "GLB textures",
-      "template": {
-        "text": "Texturas GLB"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Globalize"
       },
       "source": "Globalize",
@@ -2440,16 +2430,6 @@
       "source": "Got it",
       "template": {
         "text": "Entendi"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Graphics texture tier"
-      },
-      "source": "Graphics texture tier",
-      "template": {
-        "text": "Camada de textura gráfica"
       }
     },
     {
@@ -2520,16 +2500,6 @@
       "source": "High",
       "template": {
         "text": "Alto"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Higher tiers improve GLB texture sharpness at the cost of VRAM."
-      },
-      "source": "Higher tiers improve GLB texture sharpness at the cost of VRAM.",
-      "template": {
-        "text": "Camadas mais altas melhoram a nitidez da textura GLB ao custo da VRAM."
       }
     },
     {
@@ -4485,6 +4455,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Resolution tier"
+      },
+      "source": "Resolution tier",
+      "template": {
+        "text": "Nível de resolução"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Resources"
       },
       "source": "Resources",
@@ -5370,6 +5350,26 @@
       "source": "Texture detail distance",
       "template": {
         "text": "Distância do detalhe da textura"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture quality"
+      },
+      "source": "Texture quality",
+      "template": {
+        "text": "Qualidade de texturas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture quality tier"
+      },
+      "source": "Texture quality tier",
+      "template": {
+        "text": "Nível de qualidade de texturas"
       }
     },
     {

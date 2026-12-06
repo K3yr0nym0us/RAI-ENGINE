@@ -48,10 +48,15 @@ impl State {
         let ssaa_scale = ssaa_tier.desired_scale();
         let identity_vp = glam::Mat4::IDENTITY.to_cols_array_2d();
 
+        let default_texture_tier =
+            crate::engine3d::config_3d::texture_graphics::DEFAULT_TEXTURE_GRAPHICS_TIER;
         let mut texture_array =
             crate::engine3d::texture::TextureArray::new(&vulkan).map_err(|error| GpuInitError {
                 message: error.to_string(),
             })?;
+        // El tier global arranca aplicado: cualquier textura que entre antes del
+        // primer ajuste del editor ya respeta el tope por defecto.
+        texture_array.set_max_source_dim(default_texture_tier.max_dimension());
         let fallback_layer = crate::engine3d::texture::TextureArray::fallback_layer();
 
         let checker_pixels = {
@@ -354,8 +359,7 @@ impl State {
             autosave_last_tick: Instant::now(),
             save_registry: EntitySaveRegistry::new(),
             target_fps: 0,
-            graphics_texture_tier:
-                crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier::Medium,
+            graphics_texture_tier: default_texture_tier,
             reflection_tier:
                 crate::engine3d::config_3d::reflection_graphics::DEFAULT_REFLECTION_TIER,
             reflection_mode: crate::engine3d::config_3d::reflection_graphics::ReflectionMode::Off,

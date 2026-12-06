@@ -303,7 +303,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             open,
                             "world_textures",
                             icons::IMAGE,
-                            crate::editor::i18n::tr(locale, "GLB textures"),
+                            crate::editor::i18n::tr(locale, "Texture quality"),
                             enabled,
                             |ui| textures_body(ui, world, locale, &mut actions),
                         );

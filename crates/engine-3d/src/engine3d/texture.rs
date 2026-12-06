@@ -29,6 +29,8 @@ pub fn untag_layer(layer: u32) -> u32 {
 /// Resultado de resize + mips en CPU (precarga de modelos).
 pub struct LayerMipChain {
     pub mips: Vec<Vec<u8>>,
+    /// Lado de la base (potencia de 2, ≤ `MODEL_TEXTURE_SIZE`).
+    pub side: u32,
 }
 
 /// Array GPU `texture_2d_array`: una capa por material, UV [0,1] en el mesh.
@@ -39,6 +41,9 @@ pub struct TextureArray {
     height: u32,
     max_layers: u32,
     next_layer: u32,
+    /// Tope global de resolución de origen (`TextureGraphicsTier`). Toda textura
+    /// que entra al array se reduce a este lado como máximo antes del resize.
+    max_source_dim: u32,
 }
 
 impl TextureArray {
@@ -76,6 +81,7 @@ impl TextureArray {
             height: size,
             max_layers: initial_layers,
             next_layer: 0,
+            max_source_dim: u32::MAX,
         };
         array.reset(gpu)?;
         Ok(array)
@@ -83,6 +89,17 @@ impl TextureArray {
 
     pub fn fallback_layer() -> TextureLayer {
         0
+    }
+
+    /// Fija el tope de resolución de origen del tier global. Las capas ya
+    /// empaquetadas conservan su contenido; se aplica a los siguientes
+    /// `pack`/`pack_prepared_mips`/`reupload_layer`.
+    pub fn set_max_source_dim(&mut self, max_source_dim: u32) {
+        self.max_source_dim = max_source_dim.max(1);
+    }
+
+    pub fn max_source_dim(&self) -> u32 {
+        self.max_source_dim
     }
 
     pub fn reset(&mut self, gpu: &SharedGpu) -> Result<(), VulkanError> {
@@ -101,8 +118,10 @@ impl TextureArray {
         w: u32,
         h: u32,
     ) -> Result<TextureLayer, VulkanError> {
+        // Tope del tier global antes de inflar al lado del array.
+        let (rgba, w, h) = clamp_rgba_to_max_source_dim(rgba.to_vec(), w, h, self.max_source_dim);
         // Solo el mip 0 se genera en CPU; el resto lo produce la GPU con blits.
-        let base = resize_rgba_vec_to_layer(rgba.to_vec(), w, h, self.width, self.height);
+        let base = resize_rgba_vec_to_layer(rgba, w, h, self.width, self.height);
         self.upload_layer_from_mips(gpu, &[base])
     }
 
@@ -119,13 +138,37 @@ impl TextureArray {
                 mips.len()
             );
         }
-        let mip0 = mips
-            .first()
+        // El tier global elige el mip más grande que no supere el tope; el array
+        // fija el lado final. Así el 512/1024 del tier se aplica también a las
+        // texturas horneadas (.raiasset), que ya traen su cadena de mips.
+        let source = select_mip_for_cap(mips, self.max_source_dim)
             .cloned()
             .unwrap_or_else(|| vec![255, 255, 255, 255]);
-        let (w, h) = infer_base_dimensions_from_mip0(&mip0);
-        let base = resize_rgba_vec_to_layer(mip0, w, h, self.width, self.height);
+        let (w, h) = infer_base_dimensions_from_mip0(&source);
+        let base = resize_rgba_vec_to_layer(source, w, h, self.width, self.height);
         self.upload_layer_from_mips(gpu, &[base])
+    }
+
+    /// Re-sube una capa existente desde su origen RGBA (cambio de tier en
+    /// caliente). Conserva el índice de capa para no invalidar `tex_idx`.
+    pub fn reupload_layer(
+        &self,
+        gpu: &SharedGpu,
+        layer: TextureLayer,
+        rgba: &[u8],
+        w: u32,
+        h: u32,
+    ) -> Result<(), VulkanError> {
+        if layer == 0 || layer >= self.next_layer {
+            return Err(VulkanError::new(format!(
+                "capa {layer} fuera de las empaquetadas (next={})",
+                self.next_layer
+            )));
+        }
+        let (rgba, w, h) = clamp_rgba_to_max_source_dim(rgba.to_vec(), w, h, self.max_source_dim);
+        let base = resize_rgba_vec_to_layer(rgba, w, h, self.width, self.height);
+        gpu.upload_rgba_mips(&self.image, layer, &[(self.width, self.height, &base)])?;
+        record_mip_chain(gpu, &self.image, layer)
     }
 
     /// Copia un tile RGBA en una capa ya empaquetada (mip 0). El shader de
@@ -431,23 +474,70 @@ fn record_mip_chain(
     })
 }
 
-pub fn layer_mip_chain_valid_for_array(mips: &[Vec<u8>]) -> bool {
-    let tex_size = TextureArray::TEXTURE_SIZE;
-    let expected_levels = mip_level_count(tex_size) as usize;
-    if mips.len() != expected_levels {
-        return false;
+/// Valida una cadena de mips cuadrada de cualquier lado (≤ `MODEL_TEXTURE_SIZE`)
+/// y devuelve el lado de la base.
+pub fn layer_mip_chain_base_side(mips: &[Vec<u8>]) -> Option<u32> {
+    let mip0 = mips.first()?;
+    let pixels = mip0.len() / 4;
+    if pixels == 0 {
+        return None;
     }
-    let mut w = tex_size;
-    let mut h = tex_size;
+    let side = (pixels as f64).sqrt().round() as u32;
+    if side == 0
+        || (side as usize) * (side as usize) != pixels
+        || side > MODEL_TEXTURE_SIZE
+        || mips.len() != mip_level_count(side) as usize
+    {
+        return None;
+    }
+    let mut current = side;
     for mip in mips {
-        let expected = (w as usize) * (h as usize) * 4;
-        if mip.len() != expected {
-            return false;
+        if mip.len() != (current as usize) * (current as usize) * 4 {
+            return None;
         }
-        w = (w / 2).max(1);
-        h = (h / 2).max(1);
+        current = (current / 2).max(1);
     }
-    true
+    Some(side)
+}
+
+pub fn layer_mip_chain_valid_for_array(mips: &[Vec<u8>]) -> bool {
+    layer_mip_chain_base_side(mips).is_some()
+}
+
+/// Reduce un RGBA para que su lado mayor no supere `max_dim` (aspecto intacto).
+pub fn clamp_rgba_to_max_source_dim(
+    rgba: Vec<u8>,
+    w: u32,
+    h: u32,
+    max_dim: u32,
+) -> (Vec<u8>, u32, u32) {
+    let max_dim = max_dim.max(1);
+    let longest = w.max(h);
+    if longest <= max_dim || w == 0 || h == 0 {
+        return (rgba, w, h);
+    }
+    let scale = max_dim as f32 / longest as f32;
+    let nw = ((w as f32 * scale).round() as u32).max(1);
+    let nh = ((h as f32 * scale).round() as u32).max(1);
+    let out = image::RgbaImage::from_raw(w, h, rgba)
+        .map(|img| {
+            image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Triangle).into_raw()
+        })
+        .unwrap_or_else(|| vec![255; (nw as usize * nh as usize * 4).max(4)]);
+    (out, nw, nh)
+}
+
+/// Mip más grande cuya resolución no supera `cap`; el último si todos la superan.
+fn select_mip_for_cap(mips: &[Vec<u8>], cap: u32) -> Option<&Vec<u8>> {
+    let mut fallback = None;
+    for mip in mips {
+        let (w, h) = infer_base_dimensions_from_mip0(mip);
+        fallback = Some(mip);
+        if w.max(h) <= cap.max(1) {
+            return Some(mip);
+        }
+    }
+    fallback
 }
 
 fn infer_base_dimensions_from_mip0(mip0: &[u8]) -> (u32, u32) {
@@ -477,13 +567,11 @@ fn array_geometry(size: u32) -> (vk::Extent2D, u32) {
 }
 
 /// Siguiente capacidad del array (potencias de 2, tope duro `MAX_LAYERS`).
+/// Duplica siempre: el array 4K arranca en 4 capas y saltar directo a 256
+/// reservaría ~20 GiB de VRAM.
 fn next_capacity(current: u32) -> u32 {
-    match current {
-        32 => 64,
-        64 => 128,
-        128 => 256,
-        _ => TextureArray::MAX_LAYERS,
-    }
+    let next = current.saturating_mul(2).max(2);
+    next.min(TextureArray::MAX_LAYERS)
 }
 
 fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, th: u32) -> Vec<u8> {
@@ -498,13 +586,21 @@ fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, th: u32) -> 
     vec![255; expected]
 }
 
-/// Resize a 1024² + mips (toma ownership del buffer RGBA).
+/// Resize a la resolución de origen (cuadrada, hasta `MODEL_TEXTURE_SIZE`) + mips.
+/// Conserva 2K/4K para que el tier global pueda elegir el mip al subir a GPU.
 pub fn build_layer_mip_chain_timed(rgba: Vec<u8>, w: u32, h: u32) -> LayerMipChain {
-    let tw = TextureArray::TEXTURE_SIZE;
-    let th = TextureArray::TEXTURE_SIZE;
-    let base = resize_rgba_vec_to_layer(rgba, w, h, tw, th);
-    let mips = generate_mip_chain_owned(base, tw, th);
-    LayerMipChain { mips }
+    let side = w.max(h).clamp(1, MODEL_TEXTURE_SIZE);
+    let base = resize_rgba_vec_to_layer(rgba, w, h, side, side);
+    let mips = generate_mip_chain_owned(base, side, side);
+    LayerMipChain { mips, side }
+}
+
+/// Mip con lado ≤ 256 (o el último) para estimar el albedo medio sin recorrer 4K.
+pub fn albedo_sample_mip(mips: &[Vec<u8>]) -> Option<&[u8]> {
+    mips.iter()
+        .find(|mip| (mip.len() / 4) <= 256 * 256)
+        .or_else(|| mips.last())
+        .map(Vec::as_slice)
 }
 
 fn solid_white_rgba(size: u32) -> Vec<u8> {
@@ -546,6 +642,50 @@ mod tests {
         assert_eq!(next_capacity(TextureArray::INITIAL_LAYERS), 64);
         assert_eq!(next_capacity(64), 128);
         assert_eq!(next_capacity(128), TextureArray::MAX_LAYERS);
+        // Array 4K: nunca salta de 4 directo a 256 (≈20 GiB de VRAM).
+        assert_eq!(next_capacity(4), 8);
+        assert_eq!(next_capacity(8), 16);
+        assert_eq!(next_capacity(16), 32);
+    }
+
+    #[test]
+    fn layer_mip_chain_accepts_any_power_of_two_side() {
+        for side in [64u32, 512, 1024, 2048, MODEL_TEXTURE_SIZE] {
+            let mips = generate_mip_chain_owned(solid_white_rgba(side), side, side);
+            assert_eq!(layer_mip_chain_base_side(&mips), Some(side));
+            assert!(layer_mip_chain_valid_for_array(&mips));
+        }
+    }
+
+    #[test]
+    fn layer_mip_chain_rejects_incomplete_chains() {
+        let mut mips = generate_mip_chain_owned(solid_white_rgba(256), 256, 256);
+        assert_eq!(layer_mip_chain_base_side(&mips), Some(256));
+        mips.pop();
+        assert_eq!(layer_mip_chain_base_side(&mips), None);
+        // Mip intermedio con tamaño incorrecto.
+        let mut broken = generate_mip_chain_owned(solid_white_rgba(256), 256, 256);
+        broken[2].push(0);
+        assert_eq!(layer_mip_chain_base_side(&broken), None);
+    }
+
+    #[test]
+    fn build_layer_mip_chain_preserves_native_side_up_to_4k() {
+        let chain = build_layer_mip_chain_timed(vec![255u8; 2048 * 2048 * 4], 2048, 2048);
+        assert_eq!(chain.side, 2048);
+        assert_eq!(chain.mips[0].len(), 2048 * 2048 * 4);
+        // Una fuente pequeña no se infla.
+        let small = build_layer_mip_chain_timed(vec![255u8; 64 * 64 * 4], 64, 64);
+        assert_eq!(small.side, 64);
+    }
+
+    #[test]
+    fn albedo_sample_mip_avoids_walking_the_full_4k_mip() {
+        let mips = generate_mip_chain_owned(solid_white_rgba(4096), 4096, 4096);
+        let sample = albedo_sample_mip(&mips).expect("mip para albedo");
+        let pixels = sample.len() / 4;
+        let side = (pixels as f64).sqrt() as u32;
+        assert!(side <= 256, "lado {side} > 256");
     }
 
     #[test]
@@ -600,6 +740,47 @@ mod tests {
         assert!(
             untag_layer(tagged) < TextureArray::MAX_LAYERS,
             "la capa desenmascarada debe seguir siendo un índice Vulkan válido"
+        );
+    }
+
+    #[test]
+    fn clamp_rgba_keeps_small_textures_untouched() {
+        let rgba = vec![7u8; 64 * 32 * 4];
+        let (out, w, h) = clamp_rgba_to_max_source_dim(rgba.clone(), 64, 32, 1024);
+        assert_eq!((w, h), (64, 32));
+        assert_eq!(out, rgba);
+    }
+
+    #[test]
+    fn clamp_rgba_scales_the_longest_side_to_the_cap() {
+        let rgba = vec![255u8; 2048 * 1024 * 4];
+        let (out, w, h) = clamp_rgba_to_max_source_dim(rgba, 2048, 1024, 512);
+        assert_eq!((w, h), (512, 256));
+        assert_eq!(out.len(), (512 * 256 * 4) as usize);
+    }
+
+    #[test]
+    fn select_mip_for_cap_picks_the_largest_mip_under_the_cap() {
+        let mips = vec![
+            vec![0u8; 1024 * 1024 * 4],
+            vec![0u8; 512 * 512 * 4],
+            vec![0u8; 256 * 256 * 4],
+        ];
+        assert_eq!(
+            select_mip_for_cap(&mips, 2048).map(Vec::len),
+            Some(1024 * 1024 * 4)
+        );
+        assert_eq!(
+            select_mip_for_cap(&mips, 1024).map(Vec::len),
+            Some(1024 * 1024 * 4)
+        );
+        assert_eq!(
+            select_mip_for_cap(&mips, 512).map(Vec::len),
+            Some(512 * 512 * 4)
+        );
+        assert_eq!(
+            select_mip_for_cap(&mips, 128).map(Vec::len),
+            Some(256 * 256 * 4)
         );
     }
 

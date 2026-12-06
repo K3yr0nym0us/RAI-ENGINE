@@ -145,7 +145,7 @@ impl ScriptApiContext {
         Self {
             cmds: Arc::new(Mutex::new(Vec::new())),
             player_ui_active_screen: Arc::new(Mutex::new(None)),
-            graphics_texture_tier: Arc::new(Mutex::new("medium".to_string())),
+            graphics_texture_tier: Arc::new(Mutex::new("low".to_string())),
             reflection_tier: Arc::new(Mutex::new("off".to_string())),
             control_binding_key: Arc::new(Mutex::new(String::new())),
             play_input: Arc::new(Mutex::new(PlayScriptInput::default())),

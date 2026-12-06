@@ -1,4 +1,5 @@
-//! Nivel gráfico global de texturas GLB y LOD por distancia a cámara.
+//! Nivel gráfico global de texturas (modelos GLB, `.raiasset`, terreno del
+//! worldgen y cualquier otra textura del motor) y LOD por distancia a cámara.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum TextureGraphicsTier {
@@ -8,6 +9,10 @@ pub enum TextureGraphicsTier {
     High,
     Ultra,
 }
+
+/// Tier con el que arranca el motor sin ajuste guardado: siempre el más bajo.
+/// Subirlo es una decisión manual del usuario.
+pub const DEFAULT_TEXTURE_GRAPHICS_TIER: TextureGraphicsTier = TextureGraphicsTier::Low;
 
 impl TextureGraphicsTier {
     pub fn from_wire(s: &str) -> Option<Self> {

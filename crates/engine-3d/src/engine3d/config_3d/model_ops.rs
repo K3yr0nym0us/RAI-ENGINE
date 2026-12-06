@@ -508,11 +508,8 @@ impl State {
             let mesh_idx = self.meshes.len();
             let tex_idx = self.tex_layers.len();
             self.meshes.push(part.mesh);
-            let layer = self
-                .texture_array
-                .pack(&self.vulkan, &part.rgba, part.width, part.height)
-                .unwrap();
-            self.tex_layers.push(layer);
+            // Misma puerta que el resto de texturas: tier global y array 4K.
+            self.pack_texture_layer(None, &part.rgba, part.width, part.height);
             uploaded_parts.push(StaticModelPart {
                 mesh_idx,
                 tex_idx,

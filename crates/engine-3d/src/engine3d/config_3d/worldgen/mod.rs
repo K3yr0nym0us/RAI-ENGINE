@@ -1356,6 +1356,38 @@ impl super::super::engine::State {
         self.worldgen.material_base = Some(layers[0]);
     }
 
+    /// Re-sube las fotos de terreno al cambiar el tier global. Reutiliza las
+    /// capas del atlas (`material_base`) para no invalidar `tex_idx` ni agotar
+    /// `tex_layers`.
+    pub fn repack_terrain_materials(&mut self) {
+        let Some(base) = self.worldgen.material_base else {
+            return;
+        };
+        let Some(dir) = terrain_material_dir(self.worldgen.library_path.as_deref()) else {
+            return;
+        };
+        for (index, name) in TERRAIN_MATERIAL_FILES.iter().enumerate() {
+            let Ok(image) = image::open(dir.join(name)) else {
+                continue;
+            };
+            let rgba = image.to_rgba8();
+            let (width, height) = rgba.dimensions();
+            if let Err(error) = self.texture_array.reupload_layer(
+                &self.vulkan,
+                base + index as u32,
+                rgba.as_raw(),
+                width,
+                height,
+            ) {
+                log::warn!("[worldgen] no se pudo re-aplicar el tier a {name}: {error}");
+            }
+        }
+        log::info!(
+            "[worldgen] texturas de terreno re-aplicadas al tier {:?}",
+            self.graphics_texture_tier
+        );
+    }
+
     /// Reserva una capa verde entre el checker y Grass para que no sean vecinas.
     fn pack_terrain_isolation_layer(&mut self) -> bool {
         const PAD: [u8; 4] = [79, 133, 61, 255];

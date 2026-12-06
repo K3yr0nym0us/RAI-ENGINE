@@ -28,10 +28,11 @@ impl TextureTier {
 
     pub fn parse(value: &str) -> Self {
         match value.trim().to_lowercase().as_str() {
-            "low" => Self::Low,
-            "high" => Self::High,
+            "medium" | "medio" => Self::Medium,
+            "high" | "alto" => Self::High,
             "ultra" => Self::Ultra,
-            _ => Self::Medium,
+            // Ausente o ilegible: se arranca en el tier más bajo.
+            _ => Self::Low,
         }
     }
 }
@@ -317,7 +318,7 @@ impl Default for WorldSettings {
             sun_cycle_night:
                 rai_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
             sun_cycle_phase: 0.0,
-            graphics_texture_tier: TextureTier::Medium,
+            graphics_texture_tier: TextureTier::Low,
             texture_detail_distance: 10.0,
             reflection_tier: ReflectionTier::Off,
             reflection_tier_effective: None,

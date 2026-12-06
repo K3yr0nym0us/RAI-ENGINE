@@ -10,10 +10,10 @@ pub(super) fn textures_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Higher tiers improve GLB texture sharpness at the cost of VRAM.",
+            "Applies to all engine textures: models, assets and generated worlds.",
         ),
     );
-    widgets::caption(ui, crate::editor::i18n::tr(locale, "Graphics texture tier"));
+    widgets::caption(ui, crate::editor::i18n::tr(locale, "Resolution tier"));
 
     if let Some(index) = tier_choice(
         ui,
@@ -21,7 +21,7 @@ pub(super) fn textures_body(
         &TextureTier::ALL,
         world.graphics_texture_tier,
         TextureTier::as_str,
-        crate::editor::i18n::tr(locale, "GLB texture tier"),
+        crate::editor::i18n::tr(locale, "Texture quality tier"),
     ) {
         actions.push(WorldAction::SetTextureTier(TextureTier::ALL[index]));
     }

@@ -21,13 +21,13 @@ pub fn shared_white_material_texture() -> Arc<MaterialTextureCpu> {
         .clone()
 }
 
-/// Decodifica albedos por material y genera mip chain 1024² una vez (modo editor).
+/// Decodifica albedos por material y genera su cadena de mips a la resolución
+/// de origen (hasta `MODEL_TEXTURE_SIZE`) una sola vez.
 pub fn build_material_textures_with_mips(
     _doc: &gltf::Document,
     albedos: &HashMap<usize, gltf::image::Data>,
     _model_path: Option<&str>,
 ) -> HashMap<u32, Arc<MaterialTextureCpu>> {
-    let tex_size = crate::engine3d::texture::TextureArray::TEXTURE_SIZE;
     let mut material_indices: Vec<usize> = albedos.keys().copied().collect();
     material_indices.sort_unstable();
 
@@ -40,8 +40,8 @@ pub fn build_material_textures_with_mips(
             let chain = crate::engine3d::texture::build_layer_mip_chain_timed(rgba_vec, w, h);
             let tex = Arc::new(MaterialTextureCpu {
                 rgba: empty_rgba_placeholder(),
-                width: tex_size,
-                height: tex_size,
+                width: chain.side,
+                height: chain.side,
                 layer_mips: Some(Arc::new(chain.mips)),
             });
             (mi as u32, tex)
