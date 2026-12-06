@@ -140,11 +140,16 @@ collision_by_entity_type:
       callback: on_trigger_enter(trigger, actor)
     Collider_3d:
       tool: draw_collider (plane_tools; plano orientado)
-      motor: Quad semitransparente + caja Rapier fina (PLANE_TOOL_PHYSICS_DEPTH)
+      motor: Quad + caja Rapier fina (PLANE_TOOL_PHYSICS_DEPTH)
+      render: |
+        Quad de dos caras con la normal orientada a la cámara y alpha plano en
+        ambas caras (PLANE_WALL_VISUAL_ALPHA=0.55, render_kind 0.25). El shader
+        ignora el Fresnel de cristal y el alpha de la textura para el muro.
       path: "[Colisionador]"
     ExecutionArea_3d:
       tool: draw_execution_area (plane_tools)
       motor: Trigger plano 3D (execution_areas_3d.rs)
+      render: Mismo quad plano que Collider_3d (alpha 0.55, idéntico por ambas caras)
       path: "[ExecutionArea]"
 
 tools:
@@ -158,6 +163,10 @@ tools:
     ipc: set_active_tool con la misma tool string
     rotate: Q/E en viewport (polling OS); preview semitransparente
     defaults: DEFAULT_PLANE_WIDTH=4, DEFAULT_PLANE_HEIGHT=3
+    render: |
+      El preview (ghost) y el muro colocado comparten PLANE_WALL_RENDER_KIND:
+      alpha plano, sin Fresnel, con la normal orientada a la cámara. Así ambas
+      caras del plano se ven con la misma transparencia.
 
 # ---------------------------------------------------------------------------
 # 2D — detalles de implementación

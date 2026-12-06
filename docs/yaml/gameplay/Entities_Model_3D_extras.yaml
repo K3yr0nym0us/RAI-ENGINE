@@ -51,6 +51,7 @@ collision_by_entity_type:
       motor: AABB de la malla cargada (+ physics_type si aplica)
     - entity: "[Colisionador] / [ExecutionArea]"
       motor: Muro/trigger plano 3D (herramientas Tools); collider estático o solo visual
+      render: Quad semitransparente con alpha plano 0.55 e idéntico en ambas caras
 
 internal_runtime_only:
   - concept: EntitySaveMeta.path / visual_model_path

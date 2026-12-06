@@ -13,8 +13,9 @@ use crate::engine3d::ipc::{EngineEvent, send_event};
 const GHOST_ALPHA: f32 = 0.38;
 /// Velocidad de giro al mantener Q/E (grados/segundo).
 const PLANE_TOOL_ROTATE_SPEED_DEG: f32 = 90.0;
-/// Alpha de muros/triggers colocados (semistransparentes en escena).
-pub const PLANE_WALL_VISUAL_ALPHA: f32 = 0.38;
+/// Alpha de muros/triggers colocados: opacidad plana e idéntica en ambas caras
+/// (el shader no aplica Fresnel ni el alpha de la textura a los muros).
+pub const PLANE_WALL_VISUAL_ALPHA: f32 = 0.55;
 /// Iluminación normal pero sin recibir sombras (shader: 0.25 ≤ render_kind < 0.5).
 pub const PLANE_WALL_RENDER_KIND: f32 = 0.25;
 /// Grosor de colisión Rapier (invisible; el mesh es un quad sin volumen).
@@ -417,6 +418,8 @@ impl State {
         let hi_res = self.hi_res_tex_indices.contains(&mc.tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
         inst.flag_pad[1] = GHOST_ALPHA;
+        // Mismo tratamiento que el muro colocado: alpha plano en ambas caras.
+        inst.flag_pad[2] = PLANE_WALL_RENDER_KIND;
         Some((mc.mesh_idx, inst, hi_res))
     }
 
