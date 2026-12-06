@@ -134,7 +134,6 @@ events:
   - reflection_raytracing_changed
   - reflection_probes_changed
   - reflection_debug_view_changed
-  - model_loaded  # lo emite el spawn de una sonda
 
 removed_events:
   - reflection_tier_effective  # sigue declarado en IPC, pero el motor Ash no lo envía

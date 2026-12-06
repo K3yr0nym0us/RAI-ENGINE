@@ -49,6 +49,7 @@ fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, text: &Text) {
         app.preview_playing,
         crate::editor::theme::PLAY_BG,
     ) {
+        rai_engine_vulkan::gpu::reset_validation_stats();
         app.send_engine(json!({ "cmd": "set_preview_playing", "playing": true }));
         app.preview_playing = true;
     }

@@ -11,26 +11,6 @@ use crate::engine3d::ipc::{EngineEvent, send_event, send_load_progress};
 use crate::engine3d::scripting::{ScriptEngine, ScriptEngineProfile};
 
 impl State {
-    pub fn send_model_loaded_event(&self, id: crate::engine3d::ecs::EntityId, name: &str) {
-        let (position, scale) = match self.world.get::<Transform>(id) {
-            Some(t) => (Some(t.position.to_array()), Some(t.scale.to_array())),
-            None => (None, None),
-        };
-        send_event(&EngineEvent::ModelLoaded {
-            id,
-            name: Some(name.to_string()),
-            position,
-            scale,
-            rotation: None,
-            path: None,
-            kind: None,
-            blueprint_id: None,
-            physics_enabled: None,
-            physics_type: None,
-            entity_category: None,
-        });
-    }
-
     pub fn register_entity_blueprint_id(&mut self, id: EntityId, blueprint_id: String) {
         self.entity_blueprint_ids.insert(id, blueprint_id);
     }
@@ -266,7 +246,6 @@ impl State {
                 entity_category: None,
             },
         );
-        self.send_model_loaded_event(plane_id, "Ground");
     }
 
     /// Quita el suelo checker (malla y semiespacio). Lo pide el generador al terminar
@@ -353,18 +332,16 @@ impl State {
         send_load_progress("Cargando plantilla 3D…", None, None);
         log::info!("Cargando plantilla 3D por defecto");
         self.reset_runtime_scene_3d();
-        send_load_progress("Insertando suelo (Ground)", None, None);
+        send_load_progress("Insertando elementos de demostración", None, None);
         self.ensure_ground_plane();
 
         // Pista de obstáculos (parkour) rotada 90°: muro norte (z=14.4) y
         // laterales este/oeste (x=±6.75). Falta el frontal: se quita el muro
         // de z=5.4 para que el jugador, desde el centro mirando al norte
         // (yaw -π/2 → +Z), vea la pista sin obstrucción.
-        send_load_progress("Insertando Paredes (3)", None, None);
         self.spawn_parkour_wall("ParkourWall · Norte", [0.0, 2.0, 14.4], [13.5, 4.0, 1.2]);
         self.spawn_parkour_wall("ParkourWall · Oeste", [-6.75, 2.0, 10.5], [1.2, 4.0, 9.0]);
         self.spawn_parkour_wall("ParkourWall · Este", [6.75, 2.0, 10.5], [1.2, 4.0, 9.0]);
-        send_load_progress("Insertando Cilindros (3)", None, None);
         self.spawn_parkour_cylinder("ParkourCylinder · 1", [3.25, 0.75, 8.0], [1.5, 1.5, 1.5]);
         self.spawn_parkour_cylinder("ParkourCylinder · 2", [0.25, 1.25, 11.4], [2.0, 2.5, 2.0]);
         self.spawn_parkour_cylinder("ParkourCylinder · 3", [-4.25, 2.5, 9.9], [1.8, 5.0, 1.8]);
@@ -893,7 +870,6 @@ impl State {
                 entity_category: Some("object".to_string()),
             },
         );
-        self.send_model_loaded_event(id, &label);
         self.push_remove_entity_undo(id);
         id
     }
@@ -932,7 +908,6 @@ impl State {
                 entity_category: Some("environment".to_string()),
             },
         );
-        self.send_model_loaded_event(id, &label);
         self.push_remove_entity_undo(id);
         id
     }
@@ -974,7 +949,6 @@ impl State {
                 entity_category: None,
             },
         );
-        self.send_model_loaded_event(id, &label);
         self.push_remove_entity_undo(id);
         id
     }

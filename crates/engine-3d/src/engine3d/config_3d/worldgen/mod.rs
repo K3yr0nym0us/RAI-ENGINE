@@ -111,6 +111,7 @@ impl super::super::engine::State {
                 }
             }
             Err(message) => {
+                let message = format!("«{path}»: {message}");
                 self.worldgen.library = None;
                 self.worldgen.last_error = Some(message.clone());
                 self.worldgen_set_status(WorldgenStatus::LibraryError);

@@ -398,7 +398,7 @@ impl State {
     }
 
     /// Recoloca el icono fuera de la caja, sin salir de la esfera de cielo.
-    /// Conserva la dirección. No emite `ModelLoaded` para no mover la cámara.
+    /// Conserva la dirección sin alterar la cámara.
     pub fn keep_sun_inside_sky(&mut self) {
         let Some(id) = self.sun_entity else {
             return;
@@ -463,10 +463,6 @@ impl State {
                 t.scale = Vec3::splat(1.0);
             }
             self.sync_directional_light_from_sun();
-            let label = self
-                .entity_display_name(id)
-                .unwrap_or_else(|| rai_engine_core::editor_defaults::entity_label::SUN.to_string());
-            self.send_model_loaded_event(id, &label);
         } else {
             self.spawn_sun("", pos.to_array(), [1.0, 1.0, 1.0]);
         }
@@ -721,7 +717,6 @@ impl State {
                 t.scale = Vec3::splat(s);
             }
             self.sync_directional_light_from_sun();
-            self.send_model_loaded_event(id, &label);
             return;
         }
 
@@ -744,7 +739,6 @@ impl State {
                 entity_category: None,
             },
         );
-        self.send_model_loaded_event(id, &label);
     }
 
     pub fn ensure_default_sun(&mut self) {
@@ -792,9 +786,6 @@ impl State {
         scale: [f32; 3],
         physics_type: &str,
     ) -> EntityId {
-        use crate::engine3d::ipc::EngineEvent;
-        use crate::engine3d::ipc::send_event;
-
         let label = self.resolve_entity_display_name(
             name,
             rai_engine_core::editor_defaults::entity_label::BALL,
@@ -827,19 +818,6 @@ impl State {
                 entity_category: Some("object".to_string()),
             },
         );
-        send_event(&EngineEvent::ModelLoaded {
-            id,
-            name: Some(label.clone()),
-            position: Some(position),
-            scale: Some([radius * 2.0; 3]),
-            rotation: Some([0.0, 0.0, 0.0, 1.0]),
-            path: Some("[Ball]".to_string()),
-            kind: Some("model".to_string()),
-            blueprint_id: None,
-            physics_enabled: Some(true),
-            physics_type: Some(physics_type.to_string()),
-            entity_category: Some("object".to_string()),
-        });
         log::info!(
             "Pelota física «{label}» en [{:.1}, {:.1}, {:.1}]",
             position[0],
@@ -856,9 +834,6 @@ impl State {
         position: [f32; 3],
         influence_radius_m: f32,
     ) -> EntityId {
-        use crate::engine3d::ipc::EngineEvent;
-        use crate::engine3d::ipc::send_event;
-
         let label = self.resolve_entity_display_name(
             name,
             rai_engine_core::editor_defaults::entity_label::REFLECTION_PROBE,
@@ -882,19 +857,6 @@ impl State {
             },
         );
         self.allocate_probe_slot(id);
-        send_event(&EngineEvent::ModelLoaded {
-            id,
-            name: Some(label.clone()),
-            position: Some(position),
-            scale: Some([influence * 2.0; 3]),
-            rotation: Some([0.0, 0.0, 0.0, 1.0]),
-            path: Some("[ReflectionProbe]".to_string()),
-            kind: Some("model".to_string()),
-            blueprint_id: None,
-            physics_enabled: Some(false),
-            physics_type: None,
-            entity_category: Some("object".to_string()),
-        });
         log::info!(
             "Sonda de reflejo «{label}» radio={influence:.1}m en [{:.1}, {:.1}, {:.1}]",
             position[0],

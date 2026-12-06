@@ -30,29 +30,6 @@ pub enum EngineEvent {
     Error {
         message: String,
     },
-    ModelLoaded {
-        id: u32,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        position: Option<[f32; 3]>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        scale: Option<[f32; 3]>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        rotation: Option<[f32; 4]>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        path: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        kind: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        blueprint_id: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        physics_enabled: Option<bool>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        physics_type: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        entity_category: Option<String>,
-    },
     /// Mesh visual de una entidad reemplazado por otro archivo 3D.
     EntityModelReplaced {
         id: u32,

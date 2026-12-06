@@ -251,6 +251,8 @@ pub struct State {
     process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler,
     metrics_last_emit: Instant,
     metrics_frame_count: u32,
+    /// Entidades ya avisadas por un transform NaN/Inf (se limpia al corregirse).
+    invalid_transform_warned: HashSet<EntityId>,
     last_draw_calls: u32,
     /// FPS suavizados en caliente para el overlay del editor (sin esperar al evento 1 Hz).
     live_fps: f32,

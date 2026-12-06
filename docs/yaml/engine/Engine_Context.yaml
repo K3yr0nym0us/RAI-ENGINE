@@ -43,7 +43,7 @@ critical_refs:
   playCharacterViewRef: vista play character agregada (pies + yaw/pitch/fov); solo cámara first-person en 3D
   blueprintsRef: lista de blueprints en memoria
   modelsRef: biblioteca Resources 3D
-  pendingRestoresRef: cola de restauración tras model_loaded
+  pendingRestoresRef: cola de restauración tras crear entidades
   sceneImportInProgressRef: bloquea UI durante burst load
   pendingEventsRef: promesas sendAsync (waitEvent)
 

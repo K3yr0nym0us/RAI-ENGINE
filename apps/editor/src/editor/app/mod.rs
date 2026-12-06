@@ -57,6 +57,8 @@ pub struct EditorApp {
     pub log: Vec<LogEntry>,
     /// Capas de log activas (consola inferior + stderr del motor).
     pub log_layers: rai_engine_core::logging::LogLayers,
+    /// Nivel del selector de la consola; `Debug` revela también `Runtime`/teclas.
+    pub log_verbosity: rai_engine_core::logging::LogVerbosity,
     /// Validación de Vulkan aplicada en esta sesión. El check «Vulkan» guarda la
     /// preferencia para el próximo arranque; no puede cambiarla en caliente.
     pub vulkan_validation_active: bool,
@@ -182,6 +184,7 @@ impl EditorApp {
             save_error: None,
             log: Vec::new(),
             log_layers,
+            log_verbosity: rai_engine_core::logging::verbosity(),
             vulkan_validation_active: vulkan_validation,
             vulkan_restart_notice: false,
             metrics: None,
@@ -338,21 +341,25 @@ mod tests {
     }
 
     #[test]
-    fn high_frequency_events_stay_silent_with_runtime_layer() {
+    fn high_frequency_events_stay_silent_with_debug_level() {
         let mut app = test_app();
-        app.log_layers
-            .set(rai_engine_core::logging::LogLayer::Runtime, true);
+        app.log_verbosity = rai_engine_core::logging::LogVerbosity::Debug;
         app.log_engine_event(&json!({ "event": "debug_metrics", "fps": 60 }));
         app.log_engine_event(&json!({ "event": "entity_hovered", "id": 1 }));
         app.log_engine_event(&json!({ "event": "autosave_tick" }));
+        app.log_engine_event(&json!({
+            "event": "model_clips_ready",
+            "id": 1,
+            "path": "model",
+            "clips": [{ "name": "Walk", "duration_s": 1.0, "fps": 30.0 }]
+        }));
         assert!(app.log.is_empty());
     }
 
     #[test]
     fn entity_selected_logs_once_until_the_id_changes() {
         let mut app = test_app();
-        app.log_layers
-            .set(rai_engine_core::logging::LogLayer::Runtime, true);
+        app.log_verbosity = rai_engine_core::logging::LogVerbosity::Debug;
         let selected = json!({
             "event": "entity_selected",
             "id": 12,
@@ -381,14 +388,15 @@ mod tests {
     }
 
     #[test]
-    fn asset_events_need_the_assets_layer() {
+    fn asset_events_are_logged_without_the_assets_layer() {
         let mut app = test_app();
-        app.log_engine_event(&json!({ "event": "model_loaded", "name": "Tree" }));
-        assert!(app.log.is_empty());
-        app.log_layers
-            .set(rai_engine_core::logging::LogLayer::Assets, true);
-        app.log_engine_event(&json!({ "event": "model_loaded", "name": "Tree" }));
+        app.log_engine_event(&json!({
+            "event": "sprite_loaded",
+            "name": "hero",
+            "path": "hero.png"
+        }));
         assert_eq!(app.log.len(), 1);
+        assert_eq!(app.log[0].text, "[Recursos] «hero» cargado");
     }
 
     #[test]
@@ -429,8 +437,186 @@ mod tests {
         }));
         assert_eq!(
             app.log[0].text,
-            "[Escenas] Registro inicializado — activa «Scene-01» (1 escena/s: «Scene-01»)"
+            "[Escenas] Registro inicializado — activa «Scene-01»"
         );
+    }
+
+    #[test]
+    fn scene_boot_lists_the_scenes_only_when_there_are_several() {
+        let mut app = test_app();
+        app.log_engine_event(&json!({
+            "event": "editor_scenes_updated",
+            "active_scene_id": 2,
+            "scenes": [
+                { "id": 1, "name": "Scene-01" },
+                { "id": 2, "name": "Scene-02" }
+            ],
+            "update_reason": "boot"
+        }));
+        assert_eq!(
+            app.log[0].text,
+            "[Escenas] Registro inicializado — activa «Scene-02» (2 escena/s: «Scene-01», «Scene-02»)"
+        );
+    }
+
+    #[test]
+    fn model_asset_events_are_summarized_instead_of_dumped_as_json() {
+        let mut app = test_app();
+        app.log_engine_event(&json!({ "event": "models_list", "models": [] }));
+        app.log_engine_event(&json!({ "event": "model_split_analysis", "parts": [] }));
+        app.log_engine_event(&json!({
+            "event": "model_asset_importing",
+            "name": "male_base_mesh"
+        }));
+        assert!(app.log.is_empty());
+
+        app.log_engine_event(&json!({
+            "event": "model_asset_loaded",
+            "name": "male_base_mesh",
+            "path": "model_male_base_mesh_affd02"
+        }));
+        assert_eq!(app.log[0].text, "[Recursos] «male_base_mesh» cargado");
+
+        app.log_engine_event(&json!({
+            "event": "model_asset_load_failed",
+            "path": "model_x",
+            "message": "modelo vacío"
+        }));
+        assert_eq!(
+            app.log[1].text,
+            "[Recursos] No se pudo cargar «model_x»: modelo vacío"
+        );
+        assert!(app.log[1].is_error);
+    }
+
+    #[test]
+    fn projectile_hits_are_logged_without_config_json() {
+        let mut app = test_app();
+        app.log_layers
+            .set(rai_engine_core::logging::LogLayer::Physics, true);
+        app.log_engine_event(&json!({
+            "event": "projectile_config_changed",
+            "id": 1
+        }));
+        assert!(app.log.is_empty());
+
+        app.log_engine_event(&json!({
+            "event": "projectile_hit",
+            "projectile_id": 7,
+            "hit_entity_id": 42,
+            "position": [0.0, 0.5, 1.0],
+            "bounced": false
+        }));
+        assert_eq!(
+            app.log[0].text,
+            "[Física] Proyectil 7 impactó en la entidad 42"
+        );
+
+        app.log_engine_event(&json!({
+            "event": "projectile_hit",
+            "projectile_id": 8,
+            "position": [0.0, 0.0, 0.0],
+            "bounced": true
+        }));
+        assert_eq!(app.log[1].text, "[Física] Proyectil 8 rebotó en el entorno");
+    }
+
+    #[test]
+    fn physics_toggle_is_logged_with_entity_and_body() {
+        let mut app = test_app();
+        app.log_layers
+            .set(rai_engine_core::logging::LogLayer::Physics, true);
+        app.log_engine_event(&json!({
+            "event": "physics_changed",
+            "entity_id": 12,
+            "enabled": true,
+            "body_type": "dynamic"
+        }));
+        assert_eq!(
+            app.log[0].text,
+            "[Física] Física activada en la entidad 12 (dynamic)"
+        );
+
+        app.log_engine_event(&json!({
+            "event": "physics_changed",
+            "entity_id": 12,
+            "enabled": false,
+            "body_type": ""
+        }));
+        assert_eq!(
+            app.log[1].text,
+            "[Física] Física desactivada en la entidad 12"
+        );
+    }
+
+    #[test]
+    fn failed_asset_loads_are_reported_as_recursos_errors() {
+        let mut app = test_app();
+        app.log_engine_event(&json!({
+            "event": "asset_load_failed",
+            "kind": "sprite",
+            "name": "hero",
+            "path": "hero.png",
+            "message": "PNG corrupto"
+        }));
+        assert_eq!(
+            app.log[0].text,
+            "[Recursos] No se pudo cargar sprite «hero»: PNG corrupto"
+        );
+        assert!(app.log[0].is_error);
+    }
+
+    #[test]
+    fn validation_summary_only_reports_messages() {
+        assert!(
+            super::logs::validation_summary(rai_engine_vulkan::gpu::ValidationStats::default())
+                .is_none()
+        );
+        let stats = rai_engine_vulkan::gpu::ValidationStats {
+            warnings: 2,
+            errors: 1,
+        };
+        assert_eq!(
+            super::logs::validation_summary(stats).unwrap(),
+            "[Vulkan] Validación en el play: 2 aviso(s), 1 error(es)"
+        );
+    }
+
+    #[test]
+    fn character_loaded_logs_only_the_editor_camera() {
+        let mut app = test_app();
+        app.log_engine_event(&json!({
+            "event": "character_loaded",
+            "id": 1,
+            "path": "[Player]"
+        }));
+        assert!(app.log.is_empty());
+
+        app.log_engine_event(&json!({
+            "event": "character_loaded",
+            "id": 2,
+            "path": "[EditorCamera]"
+        }));
+        assert_eq!(app.log[0].text, "[Carga] Cámara del editor cargada");
+    }
+
+    #[test]
+    fn play_character_view_logs_the_camera_once() {
+        let mut app = test_app();
+        let view = json!({
+            "event": "play_character_view_changed",
+            "player_id": 5,
+            "camera_eye_position": [0.0, 1.6, 0.0],
+            "fps_camera_yaw": 0.0,
+            "fov_y": 1.0,
+            "frustum_distance": 5.0,
+            "camera_clip_radius": 0.2
+        });
+        app.log_engine_event(&view);
+        app.handle_engine_event(&view);
+        app.log_engine_event(&view);
+        assert_eq!(app.log.len(), 1);
+        assert_eq!(app.log[0].text, "[Carga] Cámara del player cargada");
     }
 
     #[test]

@@ -613,9 +613,7 @@ impl App {
                 state.resize(size);
             }
             Err(SurfacePresentError::SkipFrame) => {}
-            Err(SurfacePresentError::Validation) => {
-                log::warn!("render validation error");
-            }
+            Err(SurfacePresentError::Validation) => {}
         }
     }
 }
@@ -1552,7 +1550,6 @@ impl App {
                 }
                 WindowEvent::Focused(focused) => {
                     state.engine_window_focused = focused;
-                    plane_tool_rotate_dbg::log_focus(focused);
                     if !focused {
                         self.keyboard_mouse_pressed.clear();
                         self.gamepad_pressed.clear();

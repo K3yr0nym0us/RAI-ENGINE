@@ -32,6 +32,31 @@ use super::select::{
 /// recursos por slot (uniformes, instancias); exponerlo evita que cada motor duplique el `2`.
 pub const FRAMES_IN_FLIGHT: usize = 2;
 
+static VALIDATION_WARNINGS: AtomicUsize = AtomicUsize::new(0);
+static VALIDATION_ERRORS: AtomicUsize = AtomicUsize::new(0);
+
+/// Mensajes de `VK_EXT_debug_utils` contados desde el último reset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ValidationStats {
+    pub warnings: usize,
+    pub errors: usize,
+}
+
+/// Contadores actuales de la validación (solo si está activa).
+#[must_use]
+pub fn validation_stats() -> ValidationStats {
+    ValidationStats {
+        warnings: VALIDATION_WARNINGS.load(Ordering::Relaxed),
+        errors: VALIDATION_ERRORS.load(Ordering::Relaxed),
+    }
+}
+
+/// Reinicia los contadores (el editor lo hace al empezar a jugar).
+pub fn reset_validation_stats() {
+    VALIDATION_WARNINGS.store(0, Ordering::Relaxed);
+    VALIDATION_ERRORS.store(0, Ordering::Relaxed);
+}
+
 /// Nombre de la capa de validación de Khronos (Vulkan SDK).
 const VALIDATION_LAYER_NAME: &str = "VK_LAYER_KHRONOS_validation";
 const VALIDATION_LAYER: &std::ffi::CStr = c"VK_LAYER_KHRONOS_validation";

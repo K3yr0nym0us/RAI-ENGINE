@@ -183,13 +183,13 @@ fn sidebar_divider(ui: &mut egui::Ui, left: bool) {
     );
 }
 
-/// Altura inicial de la consola: 25 % del alto disponible, con un mínimo de 120 px.
+/// Altura inicial de la consola: 30 % del alto disponible, con un mínimo de 120 px.
 const MIN_CONSOLE_HEIGHT: f32 = 120.0;
 /// Hueco mínimo que se reserva para el viewport del motor al arrastrar el divisor.
 const MIN_VIEWPORT_HEIGHT: f32 = 160.0;
 
 fn console_height(full_height: f32) -> f32 {
-    (full_height * 0.25).max(MIN_CONSOLE_HEIGHT)
+    (full_height * 0.30).max(MIN_CONSOLE_HEIGHT)
 }
 
 /// Tope de la consola para que el viewport nunca quede demasiado pequeño.
@@ -218,14 +218,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn console_is_a_quarter_of_the_height() {
-        assert_eq!(console_height(800.0), 200.0);
-        assert_eq!(console_height(1080.0), 270.0);
+    fn console_is_thirty_percent_of_the_height() {
+        assert!((console_height(800.0) - 240.0).abs() < 0.01);
+        assert!((console_height(1080.0) - 324.0).abs() < 0.01);
     }
 
     #[test]
     fn console_never_goes_below_the_minimum() {
-        assert_eq!(console_height(400.0), 120.0);
+        assert_eq!(console_height(300.0), 120.0);
         assert_eq!(console_height(0.0), 120.0);
     }
 

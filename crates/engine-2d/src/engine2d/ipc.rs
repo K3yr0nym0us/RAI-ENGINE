@@ -689,6 +689,13 @@ pub enum EngineEvent {
     BackgroundAssetRemoved {
         path: String,
     },
+    /// Un recurso no se pudo leer/decodificar (sprite, fuente, imagen HUD).
+    AssetLoadFailed {
+        kind: String,
+        name: String,
+        path: String,
+        message: String,
+    },
     /// Emitido como respuesta a GetBackgroundsList: lista de fondos disponibles.
     BackgroundsList {
         backgrounds: Vec<BackgroundInfo>,

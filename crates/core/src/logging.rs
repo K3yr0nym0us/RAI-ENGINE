@@ -10,7 +10,7 @@
 //! `RAI_LOG_LAYERS` (p. ej. `engine,world3d,physics` o `all`).
 
 use std::io::Write;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
@@ -31,8 +31,8 @@ pub enum LogLayer {
     World2d = 4,
     /// Cuerpos, colisiones y triggers.
     Physics = 5,
-    /// Generación de mundo y plugin worldgen.
-    Worldgen = 6,
+    /// Logs de plugins: generación de mundo y plugins instalados.
+    Plugins = 6,
     /// Carga de assets y listas internas (ruidoso).
     Assets = 7,
     /// Métricas, selección, play y eventos internos (ruidoso).
@@ -51,10 +51,10 @@ impl LogLayer {
         Self::World3d,
         Self::World2d,
         Self::Physics,
-        Self::Worldgen,
         Self::Assets,
         Self::Runtime,
         Self::Vulkan,
+        Self::Plugins,
         Self::PlayKeys,
     ];
 
@@ -73,11 +73,29 @@ impl LogLayer {
             Self::World3d => "3d",
             Self::World2d => "2d",
             Self::Physics => "physics",
-            Self::Worldgen => "worldgen",
+            Self::Plugins => "plugins",
             Self::Assets => "assets",
             Self::Runtime => "runtime",
             Self::Vulkan => "vulkan",
             Self::PlayKeys => "play_keys",
+        }
+    }
+
+    /// Etiqueta corta con la que la consola prefija las líneas de esta capa.
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::Engine => "Motor",
+            Self::Editor => "Editor",
+            Self::Loading => "Carga",
+            Self::World3d => "3D",
+            Self::World2d => "2D",
+            Self::Physics => "Física",
+            Self::Plugins => "Plugins",
+            Self::Assets => "Assets",
+            Self::Runtime => "Runtime",
+            Self::Vulkan => "Vulkan",
+            Self::PlayKeys => "Teclas",
         }
     }
 
@@ -90,12 +108,57 @@ impl LogLayer {
             "3d" | "world3d" | "engine3d" => Some(Self::World3d),
             "2d" | "world2d" | "engine2d" => Some(Self::World2d),
             "physics" | "fisica" | "física" => Some(Self::Physics),
-            "worldgen" | "world-gen" => Some(Self::Worldgen),
+            "plugins" | "plugin" | "worldgen" | "world-gen" => Some(Self::Plugins),
             "assets" => Some(Self::Assets),
             "runtime" | "ruido" => Some(Self::Runtime),
             "vulkan" | "gpu" => Some(Self::Vulkan),
             "play_keys" | "teclas" => Some(Self::PlayKeys),
             _ => None,
+        }
+    }
+}
+
+/// Nivel máximo de detalle que llega a la consola.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LogVerbosity {
+    /// Info, avisos y errores.
+    #[default]
+    Info = 0,
+    /// Añade `debug!`.
+    Debug = 1,
+    /// Añade `trace!` (máxima verbosidad).
+    Trace = 2,
+}
+
+impl LogVerbosity {
+    /// Clave estable para persistencia y combo de la consola.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Debug => "debug",
+            Self::Trace => "trace",
+        }
+    }
+
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.trim().to_ascii_lowercase().as_str() {
+            "info" => Some(Self::Info),
+            "debug" => Some(Self::Debug),
+            "trace" => Some(Self::Trace),
+            _ => None,
+        }
+    }
+
+    /// Nivel más verboso que se muestra.
+    #[must_use]
+    pub const fn max_level(self) -> Level {
+        match self {
+            Self::Info => Level::Info,
+            Self::Debug => Level::Debug,
+            Self::Trace => Level::Trace,
         }
     }
 }
@@ -106,10 +169,11 @@ pub struct LogLayers(u32);
 
 impl LogLayers {
     const ALL_MASK: u32 = (1 << LogLayer::ALL.len()) - 1;
-    /// Arranque por defecto: solo el núcleo, el editor y la escena activa.
-    /// Carga, física, worldgen, recursos, debug y Vulkan arrancan apagados.
+    /// Arranque por defecto: núcleo, editor, carga y escena activa.
+    /// Física, plugins, recursos, debug y Vulkan arrancan apagados.
     pub const DEFAULT_MASK: u32 = LogLayer::Engine.bit()
         | LogLayer::Editor.bit()
+        | LogLayer::Loading.bit()
         | LogLayer::World3d.bit()
         | LogLayer::World2d.bit();
 
@@ -147,7 +211,7 @@ impl LogLayers {
         self
     }
 
-    /// `all`, `none`, o lista separada por comas (`3d,physics,worldgen`).
+    /// `all`, `none`, o lista separada por comas (`3d,physics,plugins`).
     #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         let mut layers = Self::none();
@@ -187,6 +251,7 @@ impl Default for LogLayers {
 }
 
 static LAYERS: AtomicU32 = AtomicU32::new(LogLayers::DEFAULT_MASK);
+static VERBOSITY: AtomicU8 = AtomicU8::new(LogVerbosity::Info as u8);
 static INIT: Once = Once::new();
 static LOGGER: EngineLogger = EngineLogger;
 
@@ -195,6 +260,8 @@ static LOGGER: EngineLogger = EngineLogger;
 pub struct LogLine {
     pub level: Level,
     pub module: String,
+    /// Etiqueta corta de la consola (`Vulkan`, `Motor`, …), sin el módulo entero.
+    pub tag: String,
     pub text: String,
 }
 
@@ -209,6 +276,19 @@ pub fn set_sink(sink: Option<LogSink>) {
     }
 }
 
+/// Capa activa para una línea: `play_keys` y `runtime` (Debug) no tienen check
+/// propio y solo se muestran con nivel Debug/Trace; `assets` no tiene check y
+/// se registra siempre; el resto depende de su checkbox.
+fn layer_allows(layer: LogLayer, layers: LogLayers, verbosity: LogVerbosity) -> bool {
+    if matches!(layer, LogLayer::PlayKeys | LogLayer::Runtime) {
+        verbosity.max_level() >= Level::Debug
+    } else if layer == LogLayer::Assets {
+        true
+    } else {
+        layers.contains(layer)
+    }
+}
+
 struct EngineLogger;
 
 impl Log for EngineLogger {
@@ -218,8 +298,11 @@ impl Log for EngineLogger {
         if metadata.level() == Level::Error {
             return true;
         }
+        if metadata.level() > verbosity().max_level() {
+            return false;
+        }
         match layer_for_target(metadata.target()) {
-            Some(layer) => layers().contains(layer),
+            Some(layer) => layer_allows(layer, layers(), verbosity()),
             None => metadata.level() <= Level::Warn,
         }
     }
@@ -236,10 +319,21 @@ impl Log for EngineLogger {
         if !self.enabled(record.metadata()) {
             return;
         }
+        // `egui-ash-renderer` registra cada textura y descriptor set con
+        // `trace!`/`debug!`: spam interno de una dependencia, no de nuestro
+        // Vulkan. Sus avisos reales sí pasan.
+        if record.target().starts_with("egui_ash_renderer") && record.level() >= Level::Info {
+            return;
+        }
+        let module = record.module_path().unwrap_or(record.target()).to_owned();
+        let tag = tag_for_module(&module).to_owned();
+        let raw = record.args().to_string();
+        let text = strip_tag_prefix(&tag, &raw).to_owned();
         let line = LogLine {
             level: record.level(),
-            module: record.module_path().unwrap_or(record.target()).to_owned(),
-            text: record.args().to_string(),
+            tag,
+            module,
+            text,
         };
         let sink = SINK.lock().ok().and_then(|current| current.clone());
         if let Some(sink) = sink {
@@ -248,7 +342,7 @@ impl Log for EngineLogger {
         }
         let stderr = std::io::stderr();
         let mut handle = stderr.lock();
-        let _ = writeln!(handle, "[{}] {}", line.module, line.text);
+        let _ = writeln!(handle, "[{}] {}", line.tag, line.text);
     }
 
     fn flush(&self) {
@@ -281,6 +375,24 @@ pub fn set_layer(layer: LogLayer, enabled: bool) {
     set_layers(current);
 }
 
+/// Nivel máximo de detalle que se emite a la consola.
+#[must_use]
+pub fn verbosity() -> LogVerbosity {
+    let value = VERBOSITY.load(Ordering::Relaxed);
+    if value == LogVerbosity::Trace as u8 {
+        LogVerbosity::Trace
+    } else if value == LogVerbosity::Debug as u8 {
+        LogVerbosity::Debug
+    } else {
+        LogVerbosity::Info
+    }
+}
+
+/// Ajusta cuánto detalle (`info`, `debug`, `trace`) llega a la consola.
+pub fn set_verbosity(level: LogVerbosity) {
+    VERBOSITY.store(level as u8, Ordering::Relaxed);
+}
+
 /// WSLg/xpra pueden anunciar monitores virtuales de `0mm`; winit ya usa escala
 /// 1.0 en ese caso. Silenciamos solo ese aviso concreto, no otros errores de X11.
 #[cfg(target_os = "linux")]
@@ -294,8 +406,8 @@ fn layer_for_target(target: &str) -> Option<LogLayer> {
     if target.contains("play_keys") {
         return Some(LogLayer::PlayKeys);
     }
-    if target.contains("worldgen") {
-        return Some(LogLayer::Worldgen);
+    if target.contains("worldgen") || target.contains("plugin") {
+        return Some(LogLayer::Plugins);
     }
     if target.contains("physics") {
         return Some(LogLayer::Physics);
@@ -334,20 +446,50 @@ fn layer_for_target(target: &str) -> Option<LogLayer> {
     None
 }
 
+/// Etiqueta corta de una línea: la de su capa (`[Vulkan]`, `[Motor]`, …) o, si
+/// el módulo no pertenece a ninguna, el crate de origen (`winit`, `ash`, …).
+#[must_use]
+pub fn tag_for_module(module: &str) -> &str {
+    match layer_for_target(module) {
+        Some(layer) => layer.tag(),
+        None => module.split("::").next().unwrap_or(module),
+    }
+}
+
+/// Quita el `[etiqueta]` inicial del mensaje cuando repite la etiqueta de la
+/// capa (`[vulkan-validación] …` → `…`) para no duplicarla en la consola.
+fn strip_tag_prefix<'a>(tag: &str, text: &'a str) -> &'a str {
+    let Some(rest) = text.strip_prefix('[') else {
+        return text;
+    };
+    let Some((inner, rest)) = rest.split_once("] ") else {
+        return text;
+    };
+    let same = inner.eq_ignore_ascii_case(tag);
+    // Variantes del tipo `vulkan-validación` o `vulkan_message`.
+    let variant = inner
+        .get(..tag.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(tag))
+        && inner
+            .get(tag.len()..)
+            .is_some_and(|suffix| suffix.starts_with('-') || suffix.starts_with('_'));
+    if same || variant { rest } else { text }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn default_layers_only_include_core_editor_and_scene() {
+    fn default_layers_include_core_editor_loading_and_scene() {
         let layers = LogLayers::default();
         assert!(layers.contains(LogLayer::Engine));
         assert!(layers.contains(LogLayer::Editor));
         assert!(layers.contains(LogLayer::World3d));
         assert!(layers.contains(LogLayer::World2d));
-        assert!(!layers.contains(LogLayer::Loading));
+        assert!(layers.contains(LogLayer::Loading));
         assert!(!layers.contains(LogLayer::Physics));
-        assert!(!layers.contains(LogLayer::Worldgen));
+        assert!(!layers.contains(LogLayer::Plugins));
         assert!(!layers.contains(LogLayer::Assets));
         assert!(!layers.contains(LogLayer::Runtime));
         assert!(!layers.contains(LogLayer::Vulkan));
@@ -359,7 +501,7 @@ mod tests {
         let layers = LogLayers::parse("motor,3d,world-gen,ruido").unwrap();
         assert!(layers.contains(LogLayer::Engine));
         assert!(layers.contains(LogLayer::World3d));
-        assert!(layers.contains(LogLayer::Worldgen));
+        assert!(layers.contains(LogLayer::Plugins));
         assert!(layers.contains(LogLayer::Runtime));
         assert!(!layers.contains(LogLayer::World2d));
 
@@ -399,7 +541,11 @@ mod tests {
         );
         assert_eq!(
             layer_for_target("rai_engine::engine3d::config_3d::worldgen::mod"),
-            Some(LogLayer::Worldgen)
+            Some(LogLayer::Plugins)
+        );
+        assert_eq!(
+            layer_for_target("rai_plugin_host::install::release"),
+            Some(LogLayer::Plugins)
         );
         assert_eq!(
             layer_for_target("rai_engine::engine2d::config_2d"),
@@ -420,5 +566,88 @@ mod tests {
         assert_eq!(layer_for_target("play_keys"), Some(LogLayer::PlayKeys));
         assert_eq!(LogLayer::Vulkan.key(), "vulkan");
         assert_eq!(LogLayer::PlayKeys.key(), "play_keys");
+    }
+
+    #[test]
+    fn verbosity_keys_roundtrip_and_order_by_detail() {
+        assert_eq!(LogVerbosity::default(), LogVerbosity::Info);
+        assert_eq!(LogVerbosity::Info.key(), "info");
+        assert_eq!(LogVerbosity::from_key(" DEBUG "), Some(LogVerbosity::Debug));
+        assert_eq!(LogVerbosity::from_key("trace"), Some(LogVerbosity::Trace));
+        assert_eq!(LogVerbosity::from_key("warn"), None);
+        assert!(LogVerbosity::Info.max_level() < LogVerbosity::Debug.max_level());
+        assert!(LogVerbosity::Debug.max_level() < LogVerbosity::Trace.max_level());
+    }
+
+    #[test]
+    fn play_keys_and_runtime_follow_the_level_instead_of_a_checkbox() {
+        assert!(layer_allows(
+            LogLayer::PlayKeys,
+            LogLayers::none(),
+            LogVerbosity::Debug
+        ));
+        assert!(layer_allows(
+            LogLayer::PlayKeys,
+            LogLayers::none(),
+            LogVerbosity::Trace
+        ));
+        assert!(!layer_allows(
+            LogLayer::PlayKeys,
+            LogLayers::all(),
+            LogVerbosity::Info
+        ));
+        assert!(layer_allows(
+            LogLayer::Runtime,
+            LogLayers::none(),
+            LogVerbosity::Debug
+        ));
+        assert!(!layer_allows(
+            LogLayer::Runtime,
+            LogLayers::all(),
+            LogVerbosity::Info
+        ));
+        assert!(layer_allows(
+            LogLayer::Assets,
+            LogLayers::all(),
+            LogVerbosity::Info
+        ));
+        // Sin checkbox: los recursos se registran siempre.
+        assert!(layer_allows(
+            LogLayer::Assets,
+            LogLayers::none(),
+            LogVerbosity::Trace
+        ));
+    }
+
+    #[test]
+    fn console_tags_are_short_and_reuse_the_layer_name() {
+        assert_eq!(LogLayer::Vulkan.tag(), "Vulkan");
+        assert_eq!(LogLayer::Engine.tag(), "Motor");
+        assert_eq!(
+            tag_for_module("egui_ash_renderer::renderer::vulkan"),
+            "Vulkan"
+        );
+        assert_eq!(tag_for_module("rai_engine_core::scripting::api"), "Motor");
+        assert_eq!(tag_for_module("winit::platform_impl::windows"), "winit");
+    }
+
+    #[test]
+    fn messages_do_not_repeat_the_console_tag() {
+        assert_eq!(
+            strip_tag_prefix("Vulkan", "[vulkan] no se pudo liberar un buffer"),
+            "no se pudo liberar un buffer"
+        );
+        assert_eq!(
+            strip_tag_prefix("Vulkan", "[vulkan-validación] capa ACTIVADA"),
+            "capa ACTIVADA"
+        );
+        assert_eq!(
+            strip_tag_prefix("Editor", "[save] script omitido"),
+            "[save] script omitido"
+        );
+        assert_eq!(
+            strip_tag_prefix("Vulkan", "sin etiqueta inicial"),
+            "sin etiqueta inicial"
+        );
     }
 }

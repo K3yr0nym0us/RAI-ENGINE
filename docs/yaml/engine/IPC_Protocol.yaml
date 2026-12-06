@@ -270,7 +270,7 @@ event_categories:
     - sprite_loaded / sprites_list
     - sound_loaded / sounds_list
     - font_loaded / fonts_list
-    - model_loaded / models_list
+    - models_list
     - hud_image_loaded / hud_images_list
   project:
     - project_loaded_2d

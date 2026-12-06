@@ -68,17 +68,6 @@ pub fn log_winit_key(key: PhysicalKey, text: Option<&str>, pressed: bool, repeat
     );
 }
 
-pub fn log_focus(focused: bool) {
-    log::info!(
-        "[plane_rot] FOCUS engine_window_focused={focused} \
-         (la rotación usa polling OS global; no depende del foco winit)",
-    );
-}
-
-pub fn log_clear(reason: &str) {
-    log::info!("[plane_rot] CLEAR estado interno ← {reason}");
-}
-
 fn fmt_vk(p: &VkOsProbe) -> String {
     format!(
         "async↓={} async∆={} kbd↓={}",

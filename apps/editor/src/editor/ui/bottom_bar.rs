@@ -5,13 +5,20 @@
 //! para ajustar la verbosidad en caliente.
 
 use egui::{Align, Layout, Rect, RichText, TextStyle, WidgetText};
-use rai_engine_core::logging::LogLayer;
+use rai_engine_core::logging::{LogLayer, LogVerbosity};
 
 use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
+use crate::editor::ui::components as ui_kit;
 
 /// Bootstrap `small` sobre base 14 px (0.875em).
 const LOG_FONT_SIZE: f32 = 12.5;
+
+/// Ancho del combo de nivel de la consola.
+const LOG_LEVEL_WIDTH: f32 = 62.0;
+
+/// Niveles del combo, de menor a mayor verbosidad.
+const LOG_LEVELS: [(&str, &str); 3] = [("info", "Info"), ("debug", "Debug"), ("trace", "Trace")];
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let text = app.text();
@@ -71,6 +78,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             for line in buf.as_str().split_inclusive('\n') {
                                 let color = if line.starts_with("[ERROR] ") {
                                     crate::editor::theme::DANGER
+                                } else if line.starts_with("[WARN] ") {
+                                    crate::editor::theme::WARNING
                                 } else {
                                     crate::editor::theme::SUCCESS
                                 };
@@ -166,7 +175,9 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui,
                 WidgetText::from(RichText::new(title).font(title_font.clone())),
                 TextStyle::Body,
-            ) + 8.0;
+            ) + 8.0
+                + LOG_LEVEL_WIDTH
+                + 8.0;
             let metrics_w = text_width(
                 ui,
                 WidgetText::from(RichText::new(metrics).size(10.5)),
@@ -239,7 +250,8 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
             let content_h = checks_child.min_rect().height().max(strip.height());
             drop(checks_child);
 
-            // Título a la izquierda, con fuente algo mayor y en negrita.
+            // Título a la izquierda, con fuente algo mayor en negrita, y el
+            // selector de nivel justo al lado.
             {
                 let mut child = ui.new_child(
                     egui::UiBuilder::new()
@@ -254,6 +266,19 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .font(title_font)
                         .color(crate::editor::theme::TEXT_MUTED),
                 );
+                child.add_space(8.0);
+                let mut level_key = app.log_verbosity.key();
+                if ui_kit::combo_text(
+                    &mut child,
+                    "log-verbosity",
+                    LOG_LEVEL_WIDTH,
+                    &LOG_LEVELS,
+                    &mut level_key,
+                ) && let Some(level) = LogVerbosity::from_key(level_key)
+                {
+                    app.log_verbosity = level;
+                    rai_engine_core::logging::set_verbosity(level);
+                }
             }
 
             // Check de métricas en el extremo derecho (donde estaba el botón de copia).
@@ -313,11 +338,14 @@ fn text_width(ui: &egui::Ui, text: WidgetText, fallback: TextStyle) -> f32 {
     .x
 }
 
-/// El check de escena corresponde solo al motor activo.
+/// El check de escena corresponde solo al motor activo. `Debug` (`Runtime`),
+/// `Play keys` y `Assets` no tienen check: los dos primeros dependen del nivel y
+/// los recursos se registran siempre.
 fn layer_visible(is_3d: bool, layer: LogLayer) -> bool {
     match layer {
         LogLayer::World3d => is_3d,
         LogLayer::World2d => !is_3d,
+        LogLayer::Runtime | LogLayer::PlayKeys | LogLayer::Assets => false,
         _ => true,
     }
 }
@@ -330,7 +358,7 @@ fn layer_label(locale: crate::editor::cli::Locale, layer: LogLayer) -> &'static 
         LogLayer::World3d => tr(locale, "3D scene"),
         LogLayer::World2d => tr(locale, "2D scene"),
         LogLayer::Physics => tr(locale, "Physics"),
-        LogLayer::Worldgen => tr(locale, "Worldgen"),
+        LogLayer::Plugins => tr(locale, "Plugins"),
         LogLayer::Assets => tr(locale, "Assets"),
         LogLayer::Runtime => tr(locale, "Debug"),
         LogLayer::Vulkan => tr(locale, "Vulkan"),
@@ -349,7 +377,10 @@ fn layer_hint(locale: crate::editor::cli::Locale, layer: LogLayer) -> &'static s
         ),
         LogLayer::World2d => tr(locale, "2D scene: sprites, backgrounds, camera and drawing"),
         LogLayer::Physics => tr(locale, "Bodies, collisions and triggers"),
-        LogLayer::Worldgen => tr(locale, "World generation and worldgen plugin"),
+        LogLayer::Plugins => tr(
+            locale,
+            "Plugin logs: world generation and installed plugins",
+        ),
         LogLayer::Assets => tr(locale, "Loaded assets and internal lists (noisy)"),
         LogLayer::Runtime => tr(
             locale,
@@ -375,6 +406,14 @@ mod tests {
         assert!(!layer_visible(false, LogLayer::World3d));
         assert!(layer_visible(true, LogLayer::Engine));
         assert!(layer_visible(false, LogLayer::Editor));
+        // Sin check: las teclas y el antiguo «Debug» dependen del nivel; los
+        // recursos se registran siempre.
+        assert!(!layer_visible(true, LogLayer::PlayKeys));
+        assert!(!layer_visible(false, LogLayer::PlayKeys));
+        assert!(!layer_visible(true, LogLayer::Runtime));
+        assert!(!layer_visible(false, LogLayer::Runtime));
+        assert!(!layer_visible(true, LogLayer::Assets));
+        assert!(!layer_visible(false, LogLayer::Assets));
     }
 
     #[test]

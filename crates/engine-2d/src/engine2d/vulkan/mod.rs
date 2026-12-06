@@ -122,21 +122,35 @@ impl Vulkan2d {
             Ok(frame) => frame,
             Err(FrameAcquire::Outdated) => return Err(SurfacePresentError::Reconfigure),
             Err(FrameAcquire::Skip) => return Err(SurfacePresentError::SkipFrame),
-            // Sin más información recuperable: el bucle del motor trata Validation como "siguiente
-            // frame".
-            Err(FrameAcquire::Fail(_)) => return Err(SurfacePresentError::Validation),
+            Err(FrameAcquire::Fail(error)) => {
+                log::error!(
+                    "no se pudo adquirir el frame 2D: {}",
+                    error.message.lines().next().unwrap_or(&error.message)
+                );
+                return Err(SurfacePresentError::Validation);
+            }
         };
         let mut renderer = self.lock();
-        renderer
-            .render(&frame, input)
-            .map_err(|_| SurfacePresentError::Validation)?;
+        renderer.render(&frame, input).map_err(|error| {
+            log::error!(
+                "no se pudo grabar el frame 2D: {}",
+                error.message.lines().next().unwrap_or(&error.message)
+            );
+            SurfacePresentError::Validation
+        })?;
         drop(renderer);
         self.gpu
             .submit_and_present(&frame)
             .map_err(|error| match error {
                 FrameAcquire::Outdated => SurfacePresentError::Reconfigure,
                 FrameAcquire::Skip => SurfacePresentError::SkipFrame,
-                FrameAcquire::Fail(_) => SurfacePresentError::Validation,
+                FrameAcquire::Fail(error) => {
+                    log::error!(
+                        "no se pudo presentar el frame 2D: {}",
+                        error.message.lines().next().unwrap_or(&error.message)
+                    );
+                    SurfacePresentError::Validation
+                }
             })
     }
 
@@ -150,8 +164,12 @@ impl Vulkan2d {
         input: FrameInput<'_>,
     ) -> Result<(), SurfacePresentError> {
         let mut renderer = self.lock();
-        renderer
-            .render_into(frame, input)
-            .map_err(|_| SurfacePresentError::Validation)
+        renderer.render_into(frame, input).map_err(|error| {
+            log::error!(
+                "no se pudo grabar el frame 2D del editor: {}",
+                error.message.lines().next().unwrap_or(&error.message)
+            );
+            SurfacePresentError::Validation
+        })
     }
 }

@@ -399,6 +399,8 @@ pub struct State {
     pub process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler,
     pub metrics_last_emit: Instant,
     pub metrics_frame_count: u32,
+    /// Entidades ya avisadas por un transform NaN/Inf (se limpia al corregirse).
+    pub invalid_transform_warned: std::collections::HashSet<crate::engine3d::ecs::EntityId>,
     pub last_draw_calls: u32,
     /// FPS suavizados en caliente para el overlay del editor (sin esperar al evento 1 Hz).
     pub live_fps: f32,

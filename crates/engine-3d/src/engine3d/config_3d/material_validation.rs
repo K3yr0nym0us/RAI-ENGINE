@@ -251,19 +251,6 @@ fn spawn_particle_demo_label(state: &mut State, text: &str, accent: [f32; 3], or
             entity_category: Some("object".to_string()),
         },
     );
-    send_event(&EngineEvent::ModelLoaded {
-        id,
-        name: Some(name),
-        position: Some(position.to_array()),
-        scale: Some(scale.to_array()),
-        rotation: Some([rotation.x, rotation.y, rotation.z, rotation.w]),
-        path: Some(PARTICLE_DEMO_LABEL_PATH.to_string()),
-        kind: Some("model".to_string()),
-        blueprint_id: None,
-        physics_enabled: Some(false),
-        physics_type: None,
-        entity_category: Some("object".to_string()),
-    });
 }
 
 fn particle_demo_labels_current(
@@ -370,19 +357,7 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
                 entity_category: Some("object".to_string()),
             },
         );
-        send_event(&EngineEvent::ModelLoaded {
-            id,
-            name: Some(name),
-            position: Some([x, SPHERE_Y, SPHERE_Z]),
-            scale: Some([SPHERE_RADIUS * 2.0; 3]),
-            rotation: Some([0.0, 0.0, 0.0, 1.0]),
-            path: Some(MATERIAL_COMPARISON_PATH.to_string()),
-            kind: Some("model".to_string()),
-            blueprint_id: None,
-            physics_enabled: Some(false),
-            physics_type: None,
-            entity_category: Some("object".to_string()),
-        });
+        state.scenario_entities.push(id);
 
         // ── Letrero ──
         let label_name = format!("MatCompLabel · {}", preset.label);
@@ -419,19 +394,6 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
                 entity_category: Some("object".to_string()),
             },
         );
-        send_event(&EngineEvent::ModelLoaded {
-            id: label_id,
-            name: Some(label_name),
-            position: Some([x, LABEL_Y, SPHERE_Z]),
-            scale: Some([LABEL_W, LABEL_H, 1.0]),
-            rotation: Some([0.0, 0.0, 0.0, 1.0]),
-            path: Some(MATERIAL_COMPARISON_PATH.to_string()),
-            kind: Some("model".to_string()),
-            blueprint_id: None,
-            physics_enabled: Some(false),
-            physics_type: None,
-            entity_category: Some("object".to_string()),
-        });
 
         // ── Cuadro plano en el suelo ──
         let quad_name = format!("MatCompQuad · {}", preset.label);
@@ -463,19 +425,6 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
                 entity_category: Some("object".to_string()),
             },
         );
-        send_event(&EngineEvent::ModelLoaded {
-            id: quad_id,
-            name: Some(quad_name),
-            position: Some([x, 0.03, MAT_COMP_QUAD_Z]),
-            scale: Some([MAT_COMP_QUAD_X_WIDTH, MAT_COMP_QUAD_Z_LENGTH, 1.0]),
-            rotation: Some([0.0, 0.0, 0.0, 1.0]),
-            path: Some(MATERIAL_COMPARISON_PATH.to_string()),
-            kind: Some("model".to_string()),
-            blueprint_id: None,
-            physics_enabled: Some(false),
-            physics_type: None,
-            entity_category: Some("object".to_string()),
-        });
 
         // ── Pared divisoria ──
         if i + 1 < MAT_VAL_ROW_COUNT {

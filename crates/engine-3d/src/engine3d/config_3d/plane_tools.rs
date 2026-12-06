@@ -222,7 +222,6 @@ impl State {
     pub fn clear_plane_tool_rotate_held(&mut self) {
         self.plane_tool_rotate_left = false;
         self.plane_tool_rotate_right = false;
-        plane_tool_rotate_dbg::log_clear("clear_plane_tool_rotate_held()");
     }
 
     pub fn apply_plane_tool_held_rotation(&mut self) {

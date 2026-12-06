@@ -71,6 +71,12 @@ use self::batches::*;
 use self::frustum::*;
 use self::rt::*;
 use self::skinned::*;
+
+/// Primera línea de un error Vulkan (el resto son sugerencias multilínea).
+fn first_line(message: &str) -> &str {
+    message.lines().next().unwrap_or(message)
+}
+
 impl State {
     /// Reconfigura el swapchain de Ash al nuevo tamaño del viewport.
     pub fn resize(&mut self, new_size: PhysicalSize<u32>) {
@@ -79,7 +85,10 @@ impl State {
         }
         self.size = new_size;
         if let Err(e) = self.vulkan.resize(new_size.width, new_size.height) {
-            log::warn!("[resize] no se pudo reconfigurar el swapchain: {e}");
+            log::warn!(
+                "[resize] no se pudo reconfigurar el swapchain: {}",
+                first_line(&e.message)
+            );
         }
     }
 
@@ -128,14 +137,28 @@ impl State {
             Ok(frame) => frame,
             Err(FrameAcquire::Outdated) => return Err(Reconfigure),
             Err(FrameAcquire::Skip) => return Err(SkipFrame),
-            Err(FrameAcquire::Fail(_e)) => return Err(Validation),
+            Err(FrameAcquire::Fail(error)) => {
+                log::error!(
+                    "no se pudo adquirir el frame: {}",
+                    first_line(&error.message)
+                );
+                return Err(Validation);
+            }
         };
         self.render_into(&frame)?;
         self.finish_present(&frame);
-        self.vulkan.submit_and_present(&frame).map_err(|e| match e {
-            FrameAcquire::Outdated | FrameAcquire::Skip => Reconfigure,
-            FrameAcquire::Fail(_e) => Validation,
-        })
+        self.vulkan
+            .submit_and_present(&frame)
+            .map_err(|error| match error {
+                FrameAcquire::Outdated | FrameAcquire::Skip => Reconfigure,
+                FrameAcquire::Fail(error) => {
+                    log::error!(
+                        "no se pudo presentar el frame: {}",
+                        first_line(&error.message)
+                    );
+                    Validation
+                }
+            })
     }
 
     /// Reparte el frustum en cascadas y calcula la matriz luz·proyección de cada capa.
@@ -1165,7 +1188,10 @@ impl State {
             .as_mut()
             .expect("FrameRenderer no inicializado")
             .record(frame, &input)
-            .map_err(|_e| Validation)?;
+            .map_err(|error| {
+                log::error!("no se pudo grabar el frame: {}", first_line(&error.message));
+                Validation
+            })?;
         Ok(())
     }
 

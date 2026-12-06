@@ -99,9 +99,6 @@ events:
   load_progress:
     payload: mensaje + step_ms / total_ms opcionales
     ui: panel consola [Carga]
-  model_loaded:
-    fields: kind (model | character), entity_category
-    note: el editor nativo clasifica la entidad sin pendingSpawnKindRef
 
 spawn_character:
   from: Characters accordion / load_model con kind=character

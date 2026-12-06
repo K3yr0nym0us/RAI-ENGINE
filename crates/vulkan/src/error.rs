@@ -22,7 +22,22 @@ impl fmt::Display for VulkanError {
 
 impl std::error::Error for VulkanError {}
 
+/// Fallos que dejan la GPU inutilizable y deben verse siempre.
+fn is_critical_gpu_failure(result: ash::vk::Result) -> bool {
+    matches!(
+        result,
+        ash::vk::Result::ERROR_DEVICE_LOST
+            | ash::vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+            | ash::vk::Result::ERROR_OUT_OF_HOST_MEMORY
+    )
+}
+
 pub fn vk_error(action: &str, result: ash::vk::Result) -> VulkanError {
+    // Solo los fallos críticos se registran aquí: el resto ya los reporta el
+    // motor con contexto (evento de error o frame), sin duplicar líneas.
+    if is_critical_gpu_failure(result) {
+        log::error!("Fallo crítico de GPU al {action}: {result:?}");
+    }
     VulkanError::new(format!(
         "No se pudo {action} (Vulkan {result:?}).\n\n\
          Sugerencias:\n\

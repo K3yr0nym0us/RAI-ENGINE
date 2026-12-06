@@ -1259,17 +1259,21 @@ impl State {
                                 });
                             }
                             Err(e) => {
-                                log::error!("[sprite] error decodificando {}: {}", path, e);
-                                send_event(&EngineEvent::Error {
-                                    message: format!("Error al decodificar sprite: {e}"),
+                                send_event(&EngineEvent::AssetLoadFailed {
+                                    kind: "sprite".to_string(),
+                                    name,
+                                    path,
+                                    message: e,
                                 });
                             }
                         }
                     }
                     Err(e) => {
-                        log::error!("[sprite] error leyendo {}: {}", path, e);
-                        send_event(&EngineEvent::Error {
-                            message: format!("No se pudo leer el sprite: {e}"),
+                        send_event(&EngineEvent::AssetLoadFailed {
+                            kind: "sprite".to_string(),
+                            name,
+                            path,
+                            message: e.to_string(),
                         });
                     }
                 }
@@ -1336,9 +1340,11 @@ impl State {
                         });
                     }
                     Err(e) => {
-                        log::error!("[font] error cargando {}: {}", path, e);
-                        send_event(&EngineEvent::Error {
-                            message: format!("Error al cargar fuente: {e}"),
+                        send_event(&EngineEvent::AssetLoadFailed {
+                            kind: "fuente".to_string(),
+                            name,
+                            path,
+                            message: e,
                         });
                     }
                 }
@@ -1383,9 +1389,11 @@ impl State {
                         });
                     }
                     Err(e) => {
-                        log::error!("[hud-image] error cargando {}: {}", path, e);
-                        send_event(&EngineEvent::Error {
-                            message: format!("Error al cargar imagen HUD: {e}"),
+                        send_event(&EngineEvent::AssetLoadFailed {
+                            kind: "imagen HUD".to_string(),
+                            name,
+                            path,
+                            message: e,
                         });
                     }
                 }

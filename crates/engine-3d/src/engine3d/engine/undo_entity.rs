@@ -119,17 +119,11 @@ impl State {
     }
 
     fn emit_entity_restored_event(&self, snapshot: &EntityUndoSnapshot) {
-        let id = snapshot.id;
-        match snapshot.save_meta.kind.as_str() {
-            "character" => {
-                send_event(&EngineEvent::CharacterLoaded {
-                    id,
-                    path: snapshot.save_meta.path.clone(),
-                });
-            }
-            _ => {
-                self.send_model_loaded_event(id, &snapshot.name);
-            }
+        if snapshot.save_meta.kind == "character" {
+            send_event(&EngineEvent::CharacterLoaded {
+                id: snapshot.id,
+                path: snapshot.save_meta.path.clone(),
+            });
         }
     }
 }

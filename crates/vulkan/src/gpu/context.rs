@@ -21,6 +21,18 @@ pub(super) fn serialise_frames() -> bool {
         .unwrap_or(false)
 }
 
+/// Aviso de *best practices* que se ignora a propósito.
+///
+/// El forward 3D compila `forward.frag` con las 5 salidas del G-buffer, pero los
+/// tiers sin SSR/RT/TAA desactivan esos adjuntos (`GbufferMask`). La spec dice
+/// que esas escrituras se descartan; el validador solo avisa de que son
+/// «unused» en cada draw. No es un VUID ni un fallo real.
+const SHADER_OUTPUT_NOT_CONSUMED: &str = "Undefined-Value-ShaderOutputNotConsumed-DynamicRendering";
+
+fn is_ignored_validation_message(message_id_name: &str) -> bool {
+    message_id_name == SHADER_OUTPUT_NOT_CONSUMED
+}
+
 /// FFI: callback de `VK_EXT_debug_utils`. Solo lee `p_message` (C string del validation layer).
 unsafe extern "system" fn vk_debug_callback(
     severity: vk::DebugUtilsMessageSeverityFlagsEXT,
@@ -30,6 +42,14 @@ unsafe extern "system" fn vk_debug_callback(
 ) -> vk::Bool32 {
     if data.is_null() {
         return vk::FALSE;
+    }
+    if is_ignored_validation_message(&unsafe { cstr_lossy((*data).p_message_id_name) }) {
+        return vk::FALSE;
+    }
+    if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
+        VALIDATION_ERRORS.fetch_add(1, Ordering::Relaxed);
+    } else if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::WARNING) {
+        VALIDATION_WARNINGS.fetch_add(1, Ordering::Relaxed);
     }
     // La especificación garantiza `p_message` válido durante la llamada.
     let message = unsafe { std::ffi::CStr::from_ptr((*data).p_message) };
@@ -583,5 +603,21 @@ impl SharedGpu {
                 limits: props.limits,
             }),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_only_the_masked_gbuffer_output_warning() {
+        assert!(is_ignored_validation_message(
+            "Undefined-Value-ShaderOutputNotConsumed-DynamicRendering"
+        ));
+        assert!(!is_ignored_validation_message(
+            "Undefined-Value-ShaderInputNotConsumed-DynamicRendering"
+        ));
+        assert!(!is_ignored_validation_message(""));
     }
 }

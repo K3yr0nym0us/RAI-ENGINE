@@ -829,9 +829,7 @@ impl App {
                         state.resize(size);
                     }
                     Err(SurfacePresentError::SkipFrame) => {}
-                    Err(SurfacePresentError::Validation) => {
-                        log::warn!("render validation error");
-                    }
+                    Err(SurfacePresentError::Validation) => {}
                 }
                 // NO llamar request_redraw() aquí: lo hace about_to_wait con WaitUntil.
                 // Hacerlo aquí + ControlFlow::Poll crea un busy loop que consume CPU al 100%.

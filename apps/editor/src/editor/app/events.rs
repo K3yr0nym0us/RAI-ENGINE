@@ -487,10 +487,14 @@ impl EditorApp {
                 self.pending_properties = None;
             }
             "preview_playing_changed" => {
-                self.preview_playing = event
+                let playing = event
                     .get("playing")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                if self.preview_playing && !playing {
+                    self.log_validation_summary();
+                }
+                self.preview_playing = playing;
             }
             "snap_hint_changed" => {
                 self.snap_hint_visible = event

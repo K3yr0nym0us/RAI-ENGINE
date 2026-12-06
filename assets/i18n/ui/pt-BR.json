@@ -5925,6 +5925,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Plugin logs: world generation and installed plugins"
+      },
+      "source": "Plugin logs: world generation and installed plugins",
+      "template": {
+        "text": "Logs de plugins: geração de mundo e plugins instalados"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "World generation failed"
       },
       "source": "World generation failed",

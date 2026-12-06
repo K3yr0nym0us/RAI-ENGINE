@@ -1390,6 +1390,7 @@ fn pipeline_layout(
     .map_err(|error| vk_msg("crear un pipeline layout", error))
 }
 
+#[track_caller]
 fn shader(
     device: &ash::Device,
     bytes: &[u8],
@@ -1404,7 +1405,19 @@ fn shader(
     let module = unsafe {
         device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words), None)
     }
-    .map_err(|error| vk_msg("crear un shader module", error))?;
+    .map_err(|error| {
+        // El SPIR-V va embebido: la ubicación Rust identifica el shader exacto.
+        let at = std::panic::Location::caller();
+        vk_msg(
+            &format!(
+                "crear un shader module ({}:{}, {} bytes)",
+                at.file(),
+                at.line(),
+                bytes.len()
+            ),
+            error,
+        )
+    })?;
     keep.push(module);
     Ok(module)
 }
@@ -1448,5 +1461,13 @@ fn write_sampled(
 }
 
 fn vk_msg(context: &str, error: vk::Result) -> VulkanError {
+    if matches!(
+        error,
+        vk::Result::ERROR_DEVICE_LOST
+            | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+            | vk::Result::ERROR_OUT_OF_HOST_MEMORY
+    ) {
+        log::error!("Fallo crítico de GPU al {context}: {error:?}");
+    }
     VulkanError::new(format!("{context}: {error:?}"))
 }

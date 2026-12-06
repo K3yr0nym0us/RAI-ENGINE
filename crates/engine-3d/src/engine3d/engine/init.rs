@@ -347,6 +347,7 @@ impl State {
             process_metrics_sampler: rai_engine_core::process_metrics::ProcessMetricsSampler::new(),
             metrics_last_emit: Instant::now(),
             metrics_frame_count: 0,
+            invalid_transform_warned: std::collections::HashSet::new(),
             last_draw_calls: 0,
             live_fps: 0.0,
             autosave_enabled: false,

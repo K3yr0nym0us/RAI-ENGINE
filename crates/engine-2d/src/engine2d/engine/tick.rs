@@ -48,6 +48,7 @@ impl State {
             });
             self.metrics_last_emit = now;
             self.metrics_frame_count = 0;
+            self.warn_invalid_transforms();
         }
         if self.autosave_enabled && now.duration_since(self.autosave_last_tick) >= AUTOSAVE_INTERVAL
         {
@@ -66,6 +67,39 @@ impl State {
             // por colisiones) para que update_animations() no restaure la posición original.
             self.sync_physics_anim_origins();
             self.update_execution_areas_2d();
+        }
+    }
+
+    /// Avisa una sola vez por entidad si la física dejó su transform en NaN/Inf.
+    fn warn_invalid_transforms(&mut self) {
+        let ids = self.world.entities().to_vec();
+        for id in ids {
+            let Some(transform) = self.world.get::<Transform>(id) else {
+                self.invalid_transform_warned.remove(&id);
+                continue;
+            };
+            let bad = if !transform.position.is_finite() {
+                Some("posición")
+            } else if !transform.rotation.is_finite() {
+                Some("rotación")
+            } else if !transform.scale.is_finite() {
+                Some("escala")
+            } else {
+                None
+            };
+            match bad {
+                Some(part) => {
+                    if self.invalid_transform_warned.insert(id) {
+                        log::warn!(
+                            target: "physics_transform",
+                            "transform no finito en la entidad {id} ({part})"
+                        );
+                    }
+                }
+                None => {
+                    self.invalid_transform_warned.remove(&id);
+                }
+            }
         }
     }
 

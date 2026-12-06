@@ -486,6 +486,7 @@ pub fn shadow_pipeline_layout(
     .map_err(|error| vk_error("crear el pipeline layout de sombras", error))
 }
 
+#[track_caller]
 pub fn shader(
     device: &ash::Device,
     bytes: &[u8],
@@ -500,7 +501,19 @@ pub fn shader(
     let module = unsafe {
         device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words), None)
     }
-    .map_err(|error| vk_error("crear un shader module", error))?;
+    .map_err(|error| {
+        // El SPIR-V va embebido: la ubicación Rust identifica el shader exacto.
+        let at = std::panic::Location::caller();
+        vk_error(
+            &format!(
+                "crear un shader module ({}:{}, {} bytes)",
+                at.file(),
+                at.line(),
+                bytes.len()
+            ),
+            error,
+        )
+    })?;
     keep.push(module);
     Ok(module)
 }

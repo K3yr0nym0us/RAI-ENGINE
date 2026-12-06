@@ -1504,7 +1504,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     let engine_label = if self.cli.context.is_3d() { "3D" } else { "2D" };
                     editor
                         .app
-                        .push_log(format!("[Editor] cargando motor {engine_label}…"), false);
+                        .push_log(format!("[Editor] Cargando motor {engine_label}…"), false);
                     if let Err(message) = editor.spawn_engine_loader(self.proxy.clone()) {
                         editor.fail_engine(message);
                     }
@@ -1572,13 +1572,11 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     editor
                         .app
                         .send_engine(crate::editor::ui::sidebar_left::sync_command(&editor.app));
-                    editor.app.push_log("[Editor] motor 3D listo", false);
                 }
             }
             UserEvent::Engine2dReady(state) => {
                 if let Some(editor) = self.editor.as_mut() {
                     editor.attach_engine2d(*state);
-                    editor.app.push_log("[Editor] motor 2D listo", false);
                 }
             }
             UserEvent::EngineFailed(message) => {
@@ -1867,9 +1865,17 @@ fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
     use rai_engine_core::logging::LogLine;
 
     rai_engine_core::logging::set_sink(Some(Arc::new(move |line: LogLine| {
+        // Los avisos no son errores: se marcan como `[WARN]` (amarillo) para no
+        // pintar en rojo, p. ej., los avisos benignos del validador de Vulkan.
+        let text = format!("[{}] {}", line.tag, line.text);
+        let text = if line.level == log::Level::Warn {
+            format!("[WARN] {text}")
+        } else {
+            text
+        };
         let _ = proxy.send_event(UserEvent::Log(LogEvent {
-            text: format!("[{}] {}", line.module, line.text),
-            is_error: line.level <= log::Level::Warn,
+            text,
+            is_error: line.level == log::Level::Error,
         }));
     })));
 }

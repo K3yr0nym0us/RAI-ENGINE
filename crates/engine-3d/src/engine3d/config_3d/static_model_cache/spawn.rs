@@ -193,19 +193,6 @@ impl State {
         if track_undo {
             self.push_remove_entity_undo(id);
         }
-        send_event(&EngineEvent::ModelLoaded {
-            id,
-            name: Some(entity_name.to_string()),
-            position: Some(position),
-            scale: Some(scale),
-            rotation: Some(rotation),
-            path: Some(key),
-            kind: Some(kind.to_string()),
-            blueprint_id,
-            physics_enabled: Some(physics_enabled),
-            physics_type: Some(physics_type.to_string()),
-            entity_category: resolved_category,
-        });
         id
     }
 

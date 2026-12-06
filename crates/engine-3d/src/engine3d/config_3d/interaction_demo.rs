@@ -9,7 +9,7 @@ use glam::{Quat, Vec3};
 use crate::engine3d::ecs::{Interactable, MeshComponent, NonSelectable, SurfacePbr, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::{EntitySaveMeta, entity_path_marker};
-use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
+use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon};
 
 /// Misma x que la fila de partículas, pero en el lado opuesto (pared oeste).
 pub const INTERACTION_DEMO_X: f32 = -14.5;
@@ -185,19 +185,6 @@ fn spawn_demo_label(state: &mut State, label: &str, accent: [f32; 3], z: f32) {
             entity_category: Some("object".to_string()),
         },
     );
-    send_event(&EngineEvent::ModelLoaded {
-        id,
-        name: Some(name),
-        position: Some(position.to_array()),
-        scale: Some(scale.to_array()),
-        rotation: Some([rotation.x, rotation.y, rotation.z, rotation.w]),
-        path: Some(INTERACTION_DEMO_LABEL_PATH.to_string()),
-        kind: Some("model".to_string()),
-        blueprint_id: None,
-        physics_enabled: Some(false),
-        physics_type: None,
-        entity_category: Some("object".to_string()),
-    });
 }
 
 /// Siembra (o repara) la fila demo de interacción de la plantilla 3D.
