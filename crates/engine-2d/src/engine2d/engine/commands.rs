@@ -413,7 +413,9 @@ impl State {
                 // runtime lo normaliza siempre hacia abajo para preservar semantica.
                 // Revisarlo cambiaria comportamiento de proyectos existentes.
                 self.physics_2d.set_gravity(-gravity.abs());
-                log::info!("[physics] Gravedad actualizada: -{:.2}", gravity.abs());
+                if !self.suppress_scene_setup_logs {
+                    log::info!("[physics] Gravedad actualizada: -{:.2}", gravity.abs());
+                }
             }
             EngineCommand::Common(EngineCommandCommon::SetGridVisible { visible }) => {
                 self.grid_config.visible = visible;
@@ -425,10 +427,12 @@ impl State {
             }
             EngineCommand::Common(EngineCommandCommon::SetTargetFps { fps }) => {
                 self.target_fps = if fps == 0 { 0 } else { fps.clamp(1, 1000) };
-                if self.target_fps == 0 {
-                    log::info!("[render] Límite de FPS actualizado: sin límite");
-                } else {
-                    log::info!("[render] Límite de FPS actualizado: {}", self.target_fps);
+                if !self.suppress_scene_setup_logs {
+                    if self.target_fps == 0 {
+                        log::info!("[render] Límite de FPS actualizado: sin límite");
+                    } else {
+                        log::info!("[render] Límite de FPS actualizado: {}", self.target_fps);
+                    }
                 }
             }
             EngineCommand::Common(EngineCommandCommon::SetPreviewPlaying { playing }) => {
@@ -690,7 +694,7 @@ impl State {
                 self.apply_redo();
             }
             EngineCommand::Common(EngineCommandCommon::SetLanguage { language }) => {
-                log::info!("[IPC] SetLanguage: {}", language);
+                log::info!("Idioma configurado: '{}'", language);
                 match LocaleId::parse(&language) {
                     Ok(language) => {
                         self.set_active_language(language);

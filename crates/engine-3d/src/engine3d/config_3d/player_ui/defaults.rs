@@ -50,8 +50,6 @@ impl State {
         self.player_ui_text_next_id = self
             .player_ui_text_next_id
             .max(DEFAULT_CROSSHAIR_V_OBJECT_ID.saturating_add(1));
-
-        log::info!("[player-ui] HUD 3D por defecto: pantalla + crosshair");
     }
 }
 

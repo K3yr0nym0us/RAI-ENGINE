@@ -221,10 +221,6 @@ impl State {
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
         }
-        log::info!(
-            "[player-ui] importados {} objetos HUD desde .save",
-            objects.len()
-        );
     }
 
     pub fn rebuild_player_ui_object_draw_overlay(&mut self) {

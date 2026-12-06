@@ -818,12 +818,6 @@ impl State {
                 entity_category: Some("object".to_string()),
             },
         );
-        log::info!(
-            "Pelota física «{label}» en [{:.1}, {:.1}, {:.1}]",
-            position[0],
-            position[1],
-            position[2]
-        );
         id
     }
 

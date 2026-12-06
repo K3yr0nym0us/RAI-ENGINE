@@ -98,10 +98,6 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
     // esqueleto y los clips: es la fuente de runtime.
     if let Some(raiasset_path) = bundled_raiasset_path().filter(|p| p.is_file()) {
         let source_key = normalize_source_key(raiasset_path.to_string_lossy().as_ref());
-        log::info!(
-            "Modelo base del jugador: .raiasset empaquetado {}",
-            raiasset_path.display()
-        );
         let id = register_bundled_entry(state, &source_key, raiasset_path.clone());
         state.enqueue_gpu_from_raiasset(&id, &raiasset_path, DEFAULT_PLAY_CHARACTER_NAME, true);
         return Some(id);
@@ -114,10 +110,7 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
     };
     let source_key = normalize_source_key(fbx_path.to_string_lossy().as_ref());
 
-    log::info!(
-        "Modelo base del jugador: importando FBX (sin .raiasset precocido) {}",
-        fbx_path.display()
-    );
+    log::info!("Modelo base del jugador: importando FBX (sin .raiasset precocido)");
     state.start_imported_model_pipeline(
         &source_key,
         DEFAULT_PLAY_CHARACTER_NAME,

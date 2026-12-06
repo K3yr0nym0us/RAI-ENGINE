@@ -165,9 +165,7 @@ impl State {
                         },
                     )
                     .collect();
-                let count = sprites.len();
                 send_event(&EngineEvent::SpritesList { sprites });
-                log::info!("[sprite] lista enviada: {} sprites", count);
             }
             EngineCommand::Common(EngineCommandCommon::LoadSound { path, name }) => {
                 self.sound_store.insert(path.clone(), name.clone());
@@ -193,9 +191,7 @@ impl State {
                         name: name.clone(),
                     })
                     .collect();
-                let count = sounds.len();
                 send_event(&EngineEvent::SoundsList { sounds });
-                log::info!("[sound] lista enviada: {} sonidos", count);
             }
             EngineCommand::Common(EngineCommandCommon::LoadFont { path, name }) => {
                 let loaded = crate::text::validate_font_file(&path)
@@ -240,9 +236,7 @@ impl State {
                         name: name.clone(),
                     })
                     .collect();
-                let count = fonts.len();
                 send_event(&EngineEvent::FontsList { fonts });
-                log::info!("[font] lista enviada: {} fuentes", count);
             }
             EngineCommand::Common(EngineCommandCommon::LoadHudImage { path, name }) => {
                 match crate::engine3d::hud_image_asset::validate_hud_image_file(&path) {
@@ -292,9 +286,7 @@ impl State {
                         height: meta.height_px,
                     })
                     .collect();
-                let count = images.len();
                 send_event(&EngineEvent::HudImagesList { images });
-                log::info!("[hud-image] lista enviada: {} imágenes", count);
             }
             EngineCommand::Common(EngineCommandCommon::LoadBackgroundAsset { path, name }) => {
                 self.background_store.insert(path.clone(), name.clone());
@@ -323,9 +315,7 @@ impl State {
                         name: name.clone(),
                     })
                     .collect();
-                let count = backgrounds.len();
                 send_event(&EngineEvent::BackgroundsList { backgrounds });
-                log::info!("[background] lista enviada: {} fondos", count);
             }
             other => return Some(other),
         }
@@ -366,9 +356,7 @@ impl State {
                 }
             })
             .collect();
-        let count = models.len();
         send_event(&EngineEvent::ModelsList { models });
-        log::info!("[model] lista enviada: {} modelos", count);
     }
 
     /// «Cargar desde otra escena» / «Globalizar»: referencia por `model_id` sin

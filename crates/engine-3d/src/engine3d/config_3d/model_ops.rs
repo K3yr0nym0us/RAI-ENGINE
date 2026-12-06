@@ -719,7 +719,6 @@ impl State {
             rotation,
             scale,
         });
-        log::info!("Modelo reemplazado en entidad {id}: {path}");
     }
 
     pub fn ray_intersects_aabb(

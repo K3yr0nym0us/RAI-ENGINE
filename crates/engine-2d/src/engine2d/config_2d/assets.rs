@@ -34,10 +34,6 @@ impl State {
 
         // Fondo oscuro azulado (estilo Hollow Knight)
         self.clear_color = [0.04, 0.04, 0.10, 1.0];
-
-        if !self.suppress_scene_setup_logs {
-            log::info!("Escena 2D cargada: plataformer vista lateral");
-        }
     }
 
     // ── Escenario PNG de fondo ────────────────────────────────────────────────

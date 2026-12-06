@@ -330,7 +330,6 @@ impl State {
     /// Plantilla 3D por defecto (proyecto nuevo): suelo checker y cámara play character a ras de editor.
     pub fn setup_default_3d_scene(&mut self) {
         send_load_progress("Cargando plantilla 3D…", None, None);
-        log::info!("Cargando plantilla 3D por defecto");
         self.reset_runtime_scene_3d();
         send_load_progress("Insertando elementos de demostración", None, None);
         self.ensure_ground_plane();
@@ -381,7 +380,6 @@ impl State {
         self.ensure_particle_demo_row();
 
         send_load_progress("Plantilla 3D lista", None, None);
-        log::info!("Plantilla 3D por defecto lista");
         let scene_name = rai_engine_core::editor_defaults::default_scene_name(1);
         self.editor_scenes_init_from_boot(&scene_name);
         send_event(&EngineEvent::Ready {

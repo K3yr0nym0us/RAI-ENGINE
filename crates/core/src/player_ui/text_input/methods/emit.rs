@@ -84,10 +84,6 @@ macro_rules! __rai_player_ui_text_emit {
             if self.player_ui_edit_active {
                 self.rebuild_player_ui_overlay();
             }
-            log::info!(
-                "[player-ui] importados {} cuadros de texto desde .save",
-                boxes.len()
-            );
         }
     };
 }

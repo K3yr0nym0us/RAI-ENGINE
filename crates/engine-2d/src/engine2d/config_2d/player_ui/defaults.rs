@@ -18,8 +18,6 @@ impl State {
             DEFAULT_2D_SCREEN_NAME.to_string(),
         );
         self.player_ui_active_player_screen_id = Some(DEFAULT_2D_SCREEN_ID.to_string());
-
-        log::info!("[player-ui] HUD 2D por defecto: pantalla «{DEFAULT_2D_SCREEN_NAME}»");
     }
 }
 

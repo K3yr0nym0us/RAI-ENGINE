@@ -280,7 +280,6 @@ pub fn ensure_interaction_demo(state: &mut State) {
         );
         spawn_demo_label(state, slot.label, slot.accent, z);
     }
-    log::info!("[interact-demo] fila de 5 interacciones sembrada en x={INTERACTION_DEMO_X}");
 }
 
 #[cfg(test)]

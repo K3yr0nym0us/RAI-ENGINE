@@ -776,10 +776,9 @@ pub fn apply_loaded_proyect_3d_with_scene(
     }
 
     let done_msg = format!(
-        "Carga terminada — escena «{}» ({} entidades, {} ms)",
+        "Carga terminada — escena «{}» ({} entidades)",
         view.sceneName,
-        view.entities.len(),
-        load_started_at.elapsed().as_millis()
+        view.entities.len()
     );
     log::info!("[load-pack] {done_msg}");
     send_load_progress(

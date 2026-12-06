@@ -55,7 +55,7 @@ impl State {
                 self.apply_redo();
             }
             EngineCommand::Common(EngineCommandCommon::SetLanguage { language }) => {
-                log::info!("[IPC] SetLanguage: {}", language);
+                log::info!("Idioma configurado: '{}'", language);
                 match LocaleId::parse(&language) {
                     Ok(language) => {
                         self.set_active_language(language);

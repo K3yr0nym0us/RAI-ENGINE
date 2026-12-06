@@ -556,11 +556,6 @@ impl State {
                     4,
                 ) {
                     Ok(array) => {
-                        log::info!(
-                            "[textura] array de modelos 4K creado ({}×{})",
-                            crate::engine3d::texture::MODEL_TEXTURE_SIZE,
-                            crate::engine3d::texture::MODEL_TEXTURE_SIZE
-                        );
                         self.model_texture_array = Some(array);
                     }
                     Err(error) => {

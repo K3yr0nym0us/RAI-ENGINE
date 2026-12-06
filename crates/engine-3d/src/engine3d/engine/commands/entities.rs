@@ -806,10 +806,6 @@ impl State {
                         self.world.insert(id, cfg);
                     }
                 }
-                log::info!(
-                    "[tooltip] registro sincronizado: {} definiciones",
-                    registry.len()
-                );
             }
             EngineCommand::Only3d(EngineCommand3dOnly::AddParticleEmitter {
                 material,

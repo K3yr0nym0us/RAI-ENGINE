@@ -181,10 +181,6 @@ impl State {
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
         }
-        log::info!(
-            "[player-ui] importados {} botones desde .save",
-            buttons.len()
-        );
     }
 }
 

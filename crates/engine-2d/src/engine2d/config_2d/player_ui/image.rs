@@ -128,10 +128,6 @@ impl State {
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
         }
-        log::info!(
-            "[player-ui] importadas {} imágenes HUD desde .save",
-            images.len()
-        );
     }
 }
 

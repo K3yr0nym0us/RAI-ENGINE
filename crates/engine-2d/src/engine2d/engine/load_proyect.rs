@@ -286,7 +286,6 @@ impl State {
                     ),
                     Err(_) => "Abriendo proyecto 2D…".to_string(),
                 };
-                log::info!("{open_msg}");
                 send_load_progress(&open_msg, None, None);
                 match apply_loaded_proyect_2d(
                     self,
@@ -299,10 +298,9 @@ impl State {
                         send_project_loaded_2d(self, &project, &view);
                         send_project_load_2d_complete_event();
                         let done_msg = format!(
-                            "Carga terminada — escena «{}» ({} entidades, {} ms)",
+                            "Carga terminada — escena «{}» ({} entidades)",
                             view.sceneName,
-                            view.entities.len(),
-                            load_started_at.elapsed().as_millis()
+                            view.entities.len()
                         );
                         log_load_step(load_started_at, &mut step_started, &done_msg);
                     }
@@ -944,7 +942,6 @@ fn import_player_ui_from_project(state: &mut State, project: &ProjectSaveData) {
 fn log_load_step(total: Instant, step: &mut Instant, message: &str) {
     let step_ms = step.elapsed().as_millis() as u64;
     let total_ms = total.elapsed().as_millis() as u64;
-    log::info!("{message} (+{step_ms} ms, total {total_ms} ms)");
     send_load_progress(message, Some(step_ms), Some(total_ms));
     *step = Instant::now();
 }
@@ -960,18 +957,13 @@ fn apply_loaded_proyect_2d(
     state.load_i18n_config(extract_dir, Some(&project.i18n))?;
 
     load_project_asset_stores(state, project);
-    log_load_step(
-        load_started_at,
-        step_started,
-        &format!(
-            "Bibliotecas registradas ({} sonidos, {} fuentes, {} fondos)",
-            project.sounds.len(),
-            project.fonts.len(),
-            project.backgrounds.len()
-        ),
-    );
+    // Sin línea propia: las bibliotecas forman parte de la carga del mundo.
+    *step_started = Instant::now();
 
     if !view.entities.is_empty() {
+        // Los elementos del mundo se cargan en bloque: una sola línea de
+        // progreso en vez de una por asset, escenario, colisionador o área.
+        send_load_progress("Cargando elementos de demostración", None, None);
         let payload = build_import_scene_payload(&view, &project.blueprints);
         state.import_scene(payload);
         log_load_step(
@@ -983,6 +975,8 @@ fn apply_loaded_proyect_2d(
         return Ok(view);
     }
 
+    // Proyecto vacío: el mundo se configura en bloque, sin logs por ajuste.
+    state.suppress_scene_setup_logs = true;
     state.handle_command(EngineCommand::Common(EngineCommandCommon::SetWorldSize {
         width: view.world.worldWidth,
         height: view.world.worldHeight,
@@ -1037,6 +1031,7 @@ fn apply_loaded_proyect_2d(
 
     import_player_ui_from_project(state, project);
 
+    state.suppress_scene_setup_logs = false;
     log_load_step(load_started_at, step_started, "Proyecto 2D vacío listo");
     Ok(view)
 }
@@ -1176,7 +1171,6 @@ impl State {
     pub fn emit_default_2d_boot_loaded(&mut self) {
         send_load_progress("Cargando plantilla 2D…", None, None);
         send_load_progress("Plantilla 2D lista", None, None);
-        log::info!("Plantilla 2D por defecto lista");
 
         let scene_name = rai_engine_core::editor_defaults::default_scene_name(1);
         let camera2d = self.camera_2d.as_ref().map(|c| ProjectLoaded2dCamera2d {
