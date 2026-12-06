@@ -8,8 +8,8 @@
 #   - docs/yaml/editor/Entity_Textures.yaml
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
 
-version: 3
-updated: 2026-11-21
+version: 4
+updated: 2026-12-06
 
 principle: |
   La modal es una ventana winit nativa independiente (NativeModal::EntityProperties).
@@ -43,6 +43,12 @@ state_EntityPropertiesState:
   drafts: nombre, posición/rotación/escala en texto, projectile, dureza
   animations: nombre, loop, embedded_in_model, frame_count, root_motion
   dialogs: confirmación, selector de modelo y submodales nativos
+  convert_blueprint: |
+    "Convertir en Blueprint" guarda un `ConvertBlueprintDraft` y abre la ventana
+    nativa `NativeModal::ConvertToBlueprint` (convert_blueprint_modal.rs).
+    El inspector se cierra mientras la confirmación está abierta y se reabre al
+    confirmar o cancelar. Al confirmar se guarda el blueprint y la entidad queda
+    como padre (`blueprintSource`/`sourceEntityId`).
 
 tabs:
   - transform
@@ -62,15 +68,17 @@ nested_modals:
 
 commands:
   - set_entity_name
-  - set_entity_transform
+  - set_transform
   - set_physics / set_animation / set_animation_root_motion / load_script
   - set_projectile_config / set_entity_hardness
-  - remove_entity / convert_to_blueprint
+  - remove_entity
 
 persistence:
   entity_meta: fuente de verdad en Rust; el manifest la inyecta al guardar
   scripts: se escriben en entity_meta[id].scripts y se envían con load_script
   root_motion: entity_meta[id].animations[n].root_motion (checkbox solo en clips 3D embebidos)
+  blueprint: entity_meta[id].blueprintId / blueprintSource / blueprintOverrides
+  inheritance: ver docs/yaml/gameplay/Blueprints_Model_3D.yaml (herencia viva)
 
 do_not:
   - Reintroducir EntityPropertiesModalBody o entityPropertiesAction

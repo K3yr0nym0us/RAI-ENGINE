@@ -13,13 +13,19 @@
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (convertToBlueprint, replaceModel)
 #   - docs/yaml/editor/MODAL_ELECTRON.yaml        (selector nativo de blueprints, migrado)
 #
-# Última revisión: noviembre 2026 (persistencia nativa del manifiesto)
+# Última revisión: diciembre 2026 (herencia viva nativa + pestañas por categoría)
 
 overview: |
   Una blueprint 3D es una plantilla con id estable (`bp_*` en editor, persistido en manifest).
-  Las instancias en escena guardan `blueprint_id` y heredan modelo, física, scripts y animaciones
-  de la plantilla. Posición es por instancia; escala y rotación del mesh son compartidas
-  (plantilla) salvo que se edite solo la instancia sin afectar plantilla.
+  La entidad que se convierte queda como padre (`sourceEntityId`). Las instancias en escena
+  guardan `blueprint_id` y leen los parámetros compartidos del blueprint: escala, rotación,
+  física, scripts, animaciones 3D (clip por defecto/root motion) y bindings de control.
+  La posición en el mundo nunca se hereda.
+  Cada instancia puede sobrescribir campos concretos (`blueprintOverrides`): si cambia su
+  tamaño solo se marca el override de escala de esa instancia; los demás campos siguen
+  leyendo al padre. Si cambia el padre, se propagan solo los campos no sobrescritos.
+  Los blueprints creados antes de esta revisión no tienen `sourceEntityId`: hay que
+  reconvertir la entidad para activar la herencia viva.
 
 # ---------------------------------------------------------------------------
 # Esquema manifest (`Blueprint3D`; tipo legacy del shell en src/shared-types/types.ts — no ampliar desde Rust)
@@ -29,22 +35,35 @@ schema:
   Blueprint3D:
     id: string                    # Obligatorio; estable entre sesiones (.save)
     name: string                  # Plantilla editable (p. ej. Environment_03)
-    category: environment | object | character | player
+    sourceEntityId: number        # Entidad padre que se convirtió; recibe los cambios del blueprint
+    category: environment | object | character | weapon | projectile | animal | creature
+    entity_category: string       # Categoría real usada al colocar (player, weapon, …)
     model: string                 # Clave de asset: model_id o ruta GLB/GLTF/FBX
     model_id: optional string     # Asset importado (`model_*`); clave canónica GPU / .raiasset
+    physics_enabled: optional bool
     physics_type: optional dynamic | static | kinematic
     colision: boolean             # Malla física on/off (default environment → on)
     animations: optional          # Clips embebidos o sprite (heredados por instancias)
+    default_animation: optional string       # Clip activo por defecto (3D)
+    root_motion_animations: optional [string] # Clips con root motion activo (3D)
     scripts: optional             # Rhai por entidad (heredados)
-    scale: optional               # Solo editor en memoria; plantilla compartida
-    rotation: optional            # Quaternion xyzw; plantilla compartida
+    control_bindings: optional    # Bindings del personaje (heredados)
+    scale: optional [x, y, z]     # Plantilla compartida (la posición NO)
+    rotation: optional [x, y, z, w] # Quaternion xyzw compartido
     kind_path_visualModelPath:    # Solo UI editor; no serializan en manifest 3D limpio
 
   instance_entity:
     blueprint_id: optional string # Si presente → instancia de blueprint
-    position: per_instance        # Siempre de la entidad en escena
-    rotation_scale: from_template # Heredados de blueprint al editar plantilla compartida
+    blueprintOverrides: optional {scale, rotation, physics, scripts, animations, controls}
+                                  # Campos que la instancia fijó por su cuenta
+    position: per_instance        # Siempre de la entidad en escena; nunca se hereda
+    rotation_scale: from_template # Heredados si la instancia no tiene override de ese campo
     model_model_id: from_blueprint # Al cargar .save el motor resuelve visual desde blueprint
+
+  entity_meta_editor:
+    blueprintId: string
+    blueprintSource: optional bool # true solo en la entidad padre
+    blueprintOverrides: optional object # overrides por campo de una instancia
 
 # ---------------------------------------------------------------------------
 # model_id y rutas de modelo (cambio 2026)
@@ -82,16 +101,24 @@ model_resolution:
 create:
   ui:
     - Seleccionar entidad 3D (no instancia de blueprint para reemplazar modelo libremente)
-    - Modal "Propiedades de la entidad" → "Convertir en Blueprint" → confirmar
+    - Modal "Propiedades de la entidad" → "Convertir en Blueprint"
+    - Confirmación en ventana nativa independiente (`NativeModal::ConvertToBlueprint`)
+  editor:
+    files:
+      - apps/editor/src/editor/ui/convert_blueprint_modal.rs
+      - apps/editor/src/editor/blueprint_inheritance.rs (sincronización)
+    steps:
+      - Copia categoría/modelo reales desde `entity_selected` (no solo entity_meta)
+      - Copia transform viva del inspector (scl_draft/rot_draft), física, scripts,
+        animaciones y control bindings
+      - blueprint.sourceEntityId = id; entityMeta[id].blueprintSource = true
+      - entityMeta[id].blueprintId = nuevo id
   motor:
-    - addBlueprint → register_blueprint IPC (solo si blueprintUsesModel3D)
-    - entityMetaRef[id].blueprintId = nuevo id
-  snapshot:
-    - Copia transform (scale, rotation), física, animaciones, scripts, visualModelPath
-    - Nombre plantilla: nextBlueprintTemplateName(category, existingNames)
+    - register_blueprint IPC opcional para el registro de colocación
   restrictions:
     - Instancias de blueprint: isFromBlueprint; "Reemplazar modelo" deshabilitado en instancia
     - Player [Player]: no se convierte en blueprint desde el mismo flujo de entidad jugador
+    - La posición de la entidad no se guarda en el blueprint
 
 # ---------------------------------------------------------------------------
 # Flujo editor: usar blueprint (construcción rápida)
@@ -100,14 +127,18 @@ create:
 quick_build:
   ui:
     - Herramientas → Construcción rápida → ventana nativa de blueprints → categoría → elegir plantilla
+    - Pestañas: Characters | Environment | Objects | Weapons | Animals | Creatures | Projectiles
     - Click en viewport coloca instancia (ghost semitransparente previo)
   native_editor:
     entry: tarjeta Construcción rápida del editor egui (Herramientas)
-    modal: MIGRADA a ventana nativa editor/ui/quick_build_modal.rs (open | toggle)
+    modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa 720 px)
     activation: |
       El editor nativo envía `set_active_tool quick_build_place` desde
       editor/ui/quick_build_modal.rs::placement_command con preview_blueprint,
-      escala, rotación y física; sin QuickBuildBridge ni React.
+      escala, rotación, física, scripts y flags de animación; sin QuickBuildBridge ni React.
+    tabs: |
+      Cada blueprint se agrupa por `category` real (7 pestañas). `category_of` lee
+      `entity_category`/`category` y normaliza player→character y scenario/ground→environment.
     toggle: |
       Con un blueprint activo, sidebar_left limpia app.quick_build_active y envía
       `set_active_tool` vacío directamente al motor.
@@ -117,7 +148,7 @@ quick_build:
     set_active_tool:
       tool: quick_build_place
       preview_path: resolveBlueprintCacheKey(blueprint, models)
-      preview_blueprint: buildBlueprintPlacementMeta(...)
+      preview_blueprint: buildBlueprintPlacementMeta(...) + scripts/default_animation/root_motion_animations
       preview_blueprint_id: blueprint.id
   motor:
     file: crates/engine-3d/src/engine3d/config_3d/quick_build.rs
@@ -126,11 +157,13 @@ quick_build:
       - Ghost con mesh del model_id / path
       - Ghost con RENDER_KIND_GHOST (alpha uniforme, sin Fresnel) y mallas ordenadas cerca→lejos
       - Colocación: spawn con blueprint_id, scripts/animaciones/física de plantilla
+      - apply_blueprint_instance_metadata aplica default animation y root motion
       - Nombre instancia incremental (Environment_05, Object_02, …)
       - Spawn usa transform_position_for_visual_center (centro mesh en punto de click)
   events:
     - quick_build_ghost_ready
-    - entity_spawned / restore con blueprint_id en meta
+    - entity_created { id, blueprint_id } → el editor registra la instancia y sus overrides
+    - entity_selected incluye blueprint_id, model_path, entity_category y entity_kind
 
 register_blueprint:
   cmd: register_blueprint
@@ -141,28 +174,47 @@ register_blueprint:
   purpose: enrich_blueprint_placement_meta en quick_build sin reenviar todo el manifest
 
 # ---------------------------------------------------------------------------
-# Propagación plantilla → instancias (editor Rust egui)
+# Propagación padre → instancias (editor Rust egui, herencia viva)
 # ---------------------------------------------------------------------------
 
 propagation:
   shared_fields:
-    - model / model_id (vía actualización blueprint + replace en instancias al cambiar plantilla)
-    - physics_type, colision, physics_enabled
-    - scripts, animations (incl. default animation, logical_w/h vía animation_logical_resolved)
-    - scale, rotation (plantilla; posición NO se propaga)
+    - scale, rotation (la posición NO se propaga nunca)
+    - physics_enabled, physics_type
+    - scripts
+    - animations 3D: clip por defecto + root_motion por clip
+    - control_bindings
   per_instance:
-    - position
+    - position (nunca se hereda)
+    - cualquier campo marcado en `blueprintOverrides`
   implementation:
-    file: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts
-    functions:
-      updateEntityAnimations: actualiza blueprint + todas las instancias
-      updateEntityScripts: idem
-      setEntityPhysics: idem
-      updateEntityTransform: si blueprintId y cambia scale/rotation → plantilla + todas las instancias
+    file: apps/editor/src/editor/blueprint_inheritance.rs
+    model: |
+      El padre es `blueprint.sourceEntityId` (o `entityMeta[id].blueprintSource`).
+      El editor escanea comandos antes de despacharlos (`process_commands`) y detecta
+      cambios de gizmo por `entity_selected`.
+      - Comando sobre el padre → actualiza el blueprint y propaga a instancias.
+      - Comando sobre una instancia → marca `blueprintOverrides.<campo>`; no toca el blueprint.
+      - La propagación omite el campo si la instancia lo tiene sobrescrito.
+      - Los comandos de propagación se despachan sin volver a escanearse
+        (`EditorApp::blueprint_sync_commands`).
+    commands_scanned:
+      - set_transform (scale, scale_axis, rotation, rotation_euler_degrees)
+      - set_physics
+      - load_script / unload_script
+      - set_animation / remove_animation / set_default_animation / set_animation_root_motion
+      - set_control_bindings
+    transform_source: |
+      La escala/rotación actual se lee de `scl_draft` / `rot_draft` del inspector cuando
+      la modal está abierta; si no, del evento `entity_selected` o del blueprint.
   load:
     file: load_proyect.rs → build_generic_pending_restore
     inherits: model, model_id, physics, colision, animations, scripts
     instance_only: transform.position (y scale/rotation guardados en entidad si difieren)
+  persistence:
+    - blueprint.sourceEntityId en project.blueprints[]
+    - entityMeta[id].blueprintOverrides → entities[].blueprintOverrides al guardar
+    - entityMeta[id].blueprintSource → entities[].blueprintSource al guardar
 
 # ---------------------------------------------------------------------------
 # Borrado de blueprint
@@ -174,7 +226,8 @@ delete:
   note: Logica recuperada de bluePrintModalActions.ts y portada a Rust. Sin IPC ni React.
   options:
     deleteWithEntities: removeEntity en todas las instancias con meta.blueprintId
-    deleteKeepEntities: quita blueprintId; conserva física/scripts/animaciones en cada entidad
+    deleteKeepEntities: quita blueprintId/blueprintOverrides/blueprintSource; conserva física/scripts/animaciones en cada entidad
+  source_note: El padre también queda desvinculado si se conserva como entidad independiente.
 
 # ---------------------------------------------------------------------------
 # Persistencia `.save`
@@ -183,13 +236,17 @@ delete:
 persistence:
   location: project.blueprints[] (raíz manifest; global al proyecto, no por escena)
   entities: entities[].blueprint_id en cada escena (scenes[].entities)
+  override_fields:
+    - entities[].blueprintOverrides (solo si la instancia difiere del padre)
+    - entities[].blueprintSource (solo en la entidad padre)
   merge_on_save:
     - Editor nativo: project_state.blueprints
-    - build_manifest: model_id + rewrite model → model_id
+    - build_manifest: model_id + rewrite model → model_id + blueprintOverrides/blueprintSource
   on_load:
     - El editor nativo reconstruye la lista desde project_loaded_3d
     - register_blueprint por cada entrada
     - Motor: burst precarga model_id requeridos por entidades + blueprints
+    - entity_meta recupera blueprintId, blueprintOverrides y blueprintSource
 
 # ---------------------------------------------------------------------------
 # Diferencias con blueprints 2D
@@ -210,9 +267,14 @@ differences_from_2d:
 
 key_files:
   types: src/shared-types/types.ts (Blueprint3D) # legado del shell; no ampliar desde Rust
-  modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa)
+  conversion_modal: apps/editor/src/editor/ui/convert_blueprint_modal.rs (NativeModal::ConvertToBlueprint)
+  inheritance: apps/editor/src/editor/blueprint_inheritance.rs (padre, overrides, propagación)
+  modal: apps/editor/src/editor/ui/quick_build_modal.rs (ventana nativa, 7 pestañas)
   note: El editor egui construye el comando de colocación y guarda los blueprints.
+  persistence: apps/editor/src/editor/save/manifest.rs (blueprint_id, overrides, source)
+  project_state: apps/editor/src/editor/project_state.rs (entity_meta desde manifest)
   motor_registry: crates/engine-3d/src/engine3d/engine/commands.rs (RegisterBlueprint)
   motor_placement: crates/engine-3d/src/engine3d/config_3d/quick_build.rs
+  motor_events: crates/engine-3d/src/engine3d/ipc/events.rs (EntityCreated, EntitySelected)
   motor_load: crates/engine-3d/src/engine3d/engine/load_proyect.rs
-  ipc_meta: crates/engine-3d/src/engine3d/ipc.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)
+  ipc_meta: crates/engine-3d/src/engine3d/ipc/types.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)
