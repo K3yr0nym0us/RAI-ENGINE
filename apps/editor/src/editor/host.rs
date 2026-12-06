@@ -713,6 +713,7 @@ impl EditorWindow {
             }
             NativeModal::UserGuide => tr(locale, "User guide").to_string(),
             NativeModal::QuickBuild => tr(locale, "Construction").to_string(),
+            NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
             NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
@@ -785,6 +786,8 @@ impl EditorWindow {
             Some(NativeModal::UserGuide)
         } else if self.app.left_sidebar.quick_build_open {
             Some(NativeModal::QuickBuild)
+        } else if self.app.model_split.open {
+            Some(NativeModal::ModelSplit)
         } else if self.app.left_sidebar.pending_remove_tooltip_script {
             Some(NativeModal::RemoveTooltipScript)
         } else if self.app.left_sidebar.tooltip_script_editor.is_some() {
@@ -888,6 +891,9 @@ impl EditorWindow {
                     }
                     NativeModal::QuickBuild => {
                         self.app.left_sidebar.quick_build_open = false;
+                    }
+                    NativeModal::ModelSplit => {
+                        self.app.cancel_model_split();
                     }
                     NativeModal::EntityProperties => {
                         self.app.entity_properties.open = false;
@@ -1257,6 +1263,9 @@ impl EditorApplication {
             }
             Some(NativeModal::QuickBuild) => {
                 editor.app.left_sidebar.quick_build_open = false;
+            }
+            Some(NativeModal::ModelSplit) => {
+                editor.app.cancel_model_split();
             }
             Some(NativeModal::EntityProperties) => {
                 editor.app.entity_properties.open = false;

@@ -810,6 +810,10 @@ fn import_asset(app: &mut EditorApp, kind: AssetKind) {
         .unwrap_or("recurso")
         .to_string();
 
+    if kind == AssetKind::Model {
+        app.request_model_import(path_text, name, None);
+        return;
+    }
     app.send_engine(json!({
         "cmd": kind.load_command(),
         "path": path_text,
@@ -833,16 +837,7 @@ fn import_model_category(app: &mut EditorApp, category: &'static str) {
         .and_then(|stem| stem.to_str())
         .unwrap_or("modelo")
         .to_string();
-    app.send_engine(json!({
-        "cmd": "load_model_asset",
-        "path": path_text,
-        "name": name,
-        "category": category,
-    }));
-    app.push_log(
-        format!("[Recursos] Importando «{name}» como {category}…"),
-        false,
-    );
+    app.request_model_import(path_text, name, Some(category.to_string()));
 }
 
 /// Comando para iniciar la colocación con ghost de una entidad nueva.

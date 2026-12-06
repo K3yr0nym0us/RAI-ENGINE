@@ -61,6 +61,16 @@ pub enum EngineCommand3dOnly {
         name: String,
         #[serde(default)]
         category: Option<String>,
+        /// Variantes detectadas: cada grupo se hornea como modelo independiente.
+        #[serde(default)]
+        groups: Option<Vec<crate::engine3d::ipc::ModelImportGroup>>,
+    },
+    /// Analiza un modelo estático y devuelve piezas/grupos candidatos.
+    AnalyzeModelAsset {
+        path: String,
+        name: Option<String>,
+        #[serde(default)]
+        category: Option<String>,
     },
     RemoveModelAsset {
         path: String,

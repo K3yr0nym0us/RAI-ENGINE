@@ -148,6 +148,36 @@ pub fn generate_model_id(display_name: &str, source_path: &str) -> String {
     format!("model_{slug}_{hash6}")
 }
 
+/// Clave de origen sintética de una variante (`<archivo>#v<hash>`). Permite
+/// registrar varias variantes del mismo archivo como modelos independientes.
+pub fn variant_source_key(source_path: &str, parts: &[u32]) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut ordered = parts.to_vec();
+    ordered.sort_unstable();
+    let mut hasher = DefaultHasher::new();
+    normalize_source_key(source_path).hash(&mut hasher);
+    ordered.hash(&mut hasher);
+    format!(
+        "{}#v{:06x}",
+        normalize_source_key(source_path),
+        hasher.finish() & 0x00FF_FFFF
+    )
+}
+
+/// `true` si la ruta es una variante sintética (`archivo.glb#v123abc`).
+pub fn is_model_variant_key(path: &str) -> bool {
+    let Some((base, variant)) = path.rsplit_once('#') else {
+        return false;
+    };
+    if variant.is_empty() {
+        return false;
+    }
+    let lower = base.to_ascii_lowercase();
+    lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx")
+}
+
 pub fn relative_raiasset_manifest_path(model_id: &str) -> String {
     format!("imported/models/{model_id}.raiasset")
 }
@@ -218,4 +248,30 @@ pub fn mirror_source_file(source_path: &Path) -> Option<PathBuf> {
     let dest = dir.join(name);
     std::fs::copy(source_path, &dest).ok()?;
     Some(dest)
+}
+
+#[cfg(test)]
+mod variant_key_tests {
+    use super::*;
+
+    #[test]
+    fn variant_keys_are_stable_across_part_order() {
+        let a = variant_source_key("C:/models/pack.glb", &[3, 1, 2]);
+        let b = variant_source_key("C:/models/pack.glb", &[1, 2, 3]);
+        assert_eq!(a, b);
+        assert!(is_model_variant_key(&a));
+    }
+
+    #[test]
+    fn different_groups_get_different_keys() {
+        let a = variant_source_key("C:/models/pack.glb", &[0, 1]);
+        let b = variant_source_key("C:/models/pack.glb", &[2, 3]);
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn plain_model_paths_are_not_variants() {
+        assert!(!is_model_variant_key("C:/models/pack.glb"));
+        assert!(!is_model_variant_key("model_pack_123"));
+    }
 }

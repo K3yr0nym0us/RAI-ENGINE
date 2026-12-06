@@ -93,7 +93,10 @@ fn infer_category_from_template(template_name: &str, category: Option<&str>) -> 
 }
 
 fn is_model_file_path(path: &str) -> bool {
-    path.starts_with("model_") || is_gltf_model_path(path) || is_fbx_model_path(path)
+    path.starts_with("model_")
+        || is_gltf_model_path(path)
+        || is_fbx_model_path(path)
+        || crate::engine3d::assets::registry::is_model_variant_key(path)
 }
 
 /// Categoría IPC para nombrado/físicas (manifest `environment` | `object` | `character`).

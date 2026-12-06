@@ -111,6 +111,8 @@ pub struct EditorApp {
     pub proxy: Option<EventLoopProxy<UserEvent>>,
     pub left_sidebar: SidebarLeftState,
     pub right_sidebar: SidebarRightState,
+    /// Importación de modelos con varias variantes internas.
+    pub model_split: crate::editor::model_split::ModelSplitState,
     /// Rectángulo central (en puntos) donde el motor dibuja la escena.
     pub viewport_rect: Option<egui::Rect>,
     /// Canal de comandos hacia el motor in-process (se drena en cada frame).
@@ -217,6 +219,7 @@ impl EditorApp {
             proxy: None,
             left_sidebar: SidebarLeftState::default(),
             right_sidebar: SidebarRightState::default(),
+            model_split: crate::editor::model_split::ModelSplitState::default(),
             viewport_rect: None,
             pending_engine: std::cell::RefCell::new(Vec::new()),
             engine_loading: false,

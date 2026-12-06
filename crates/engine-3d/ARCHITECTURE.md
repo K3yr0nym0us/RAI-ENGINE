@@ -319,6 +319,13 @@ Implementación front: `usePlaneToolPlacement`, `PlaneToolContext`, botones `Col
 - Los modelos skinned no usan `StaticModelParts`: los dibuja el pase de animación con todas sus piezas.
 - La **física estática** no usa el AABB visual: `ground_collision_bounds` guarda por modelo una huella XZ de los vértices cercanos a la base (15 % de altura, 0.25–2 m) con la altura completa. Un árbol colisiona por el tronco y no con un muro desde la copa hasta el suelo. Los cuerpos dinámicos conservan el AABB visual.
 
+### Variantes dentro de un archivo
+
+- `analyze_model_file` (GLB/GLTF estático) devuelve piezas con nombre, material, triángulos y AABB, y propone grupos: los nodos que parecen troncos/bases (apoyan en la base, ocupan ≥45 % de la altura y son más estrechos que el conjunto) actúan como anclas; el resto se asigna al ancla más cercana por centro. Sin anclas se agrupa por proximidad de AABB.
+- El editor muestra la modal `model_split_modal` solo si hay más de un grupo: nombre y categoría por variante, unir todo o una variante por pieza.
+- `load_model_asset` acepta `groups`; `start_split_import` lee el archivo una vez y hornea un `.raiasset` por grupo. Las variantes se registran con una clave sintética `<archivo>#v<hash>` (estable por conjunto de piezas) para poder reimportarlas y resolverlas como modelos normales.
+- GLB/GLTF skinned/animados y FBX se importan enteros: partir un esqueleto/clip no es seguro.
+
 ### IPC
 
 - Comandos del protocolo compartido que solo aplican al binario 2D: stub o `warn` en este crate (`config_compat`).

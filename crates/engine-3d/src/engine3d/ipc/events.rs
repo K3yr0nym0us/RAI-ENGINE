@@ -216,6 +216,20 @@ pub enum EngineEvent {
     SpritesList {
         sprites: Vec<SpriteInfo>,
     },
+    /// Análisis de un archivo para detectar variantes independientes.
+    ModelSplitAnalysis {
+        path: String,
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        category: Option<String>,
+        /// `false` para skinned/animados (se importan enteros).
+        static_model: bool,
+        parts: Vec<ModelSplitPart>,
+        /// Grupos sugeridos (índices de `parts`).
+        groups: Vec<Vec<u32>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// Bake `.raiasset` en curso (import en Resources).
     ModelAssetImporting {
         model_id: String,

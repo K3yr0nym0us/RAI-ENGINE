@@ -209,6 +209,9 @@ impl EditorApp {
             "error" => {
                 self.status = EditorStatus::Error;
             }
+            "model_split_analysis" => {
+                self.handle_model_split_analysis(event);
+            }
             "locale_changed" => {
                 let Some(raw_language) = event.get("activeLanguage").and_then(Value::as_str) else {
                     return;

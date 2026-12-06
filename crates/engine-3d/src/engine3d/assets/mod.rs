@@ -6,5 +6,6 @@ pub mod import;
 pub mod load;
 pub mod model_asset_blob;
 pub mod registry;
+pub mod split;
 
 pub use registry::{ImportedModelEntry, ImportedModelRegistry};

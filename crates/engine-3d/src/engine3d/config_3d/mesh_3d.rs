@@ -35,6 +35,7 @@ pub fn vertex_local_bounds(vertices: &[Vertex]) -> ([f32; 3], [f32; 3]) {
 }
 
 /// Malla parseada en CPU (sin upload GPU); usada por precarga en segundo plano.
+#[derive(Clone)]
 pub struct CpuModelMeshPart {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,

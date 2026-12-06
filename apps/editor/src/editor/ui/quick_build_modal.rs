@@ -266,7 +266,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .filter_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
                 .any(|path| {
                     let path = path.to_ascii_lowercase();
-                    path.ends_with(".glb") || path.ends_with(".gltf") || path.ends_with(".fbx")
+                    path.ends_with(".glb")
+                        || path.ends_with(".gltf")
+                        || path.ends_with(".fbx")
+                        // Modelos importados (`model_*`) y variantes (`archivo#v...`)
+                        // no terminan en extensión pero siguen siendo mallas 3D.
+                        || path.starts_with("model_")
+                        || path.contains("#v")
                 }),
             raw: value.clone(),
         })

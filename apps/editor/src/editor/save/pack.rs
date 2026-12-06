@@ -536,7 +536,9 @@ fn extension_of(path: &Path) -> String {
 }
 
 fn is_model_source(path: &str) -> bool {
-    let lower = path.to_lowercase();
+    // Las variantes usan `<archivo>.glb#v<hash>`; el origen sigue siendo modelo.
+    let base = path.split('#').next().unwrap_or(path);
+    let lower = base.to_lowercase();
     MODEL_SOURCE_EXTS
         .iter()
         .any(|extension| lower.ends_with(&format!(".{extension}")))
@@ -551,6 +553,7 @@ mod tests {
     fn detects_model_sources() {
         assert!(is_model_source("C:/models/hero.glb"));
         assert!(is_model_source("hero.GLTF"));
+        assert!(is_model_source("C:/models/pack.glb#v12ab34"));
         assert!(!is_model_source("C:/models/hero.raiasset"));
     }
 

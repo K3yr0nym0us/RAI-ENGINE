@@ -22,6 +22,18 @@ impl State {
         name: &str,
         category: Option<&str>,
     ) {
+        self.start_imported_model_pipeline_with_groups(source_path, name, category, None);
+    }
+
+    /// `groups = Some(..)` importa cada variante como un `.raiasset` propio.
+    /// `None` conserva el flujo normal de archivo completo.
+    pub fn start_imported_model_pipeline_with_groups(
+        &mut self,
+        source_path: &str,
+        name: &str,
+        category: Option<&str>,
+        groups: Option<Vec<crate::engine3d::ipc::ModelImportGroup>>,
+    ) {
         let key = self.model_path_key(source_path);
         let path_buf = PathBuf::from(&key);
         if !path_buf.is_file() {
@@ -40,6 +52,10 @@ impl State {
         let is_character = category.as_deref() == Some("character");
 
         let (size, mtime) = source_fingerprint(&path_buf);
+        if let Some(groups) = groups.filter(|groups| !groups.is_empty()) {
+            self.start_split_import(&key, name, category.as_deref(), groups, size, mtime);
+            return;
+        }
         if let Some(existing) = self
             .imported_model_registry
             .get_by_source_path(&key)
@@ -231,6 +247,188 @@ impl State {
             warm_play_character: is_character,
             play_character_parts: loaded.play_parts,
         });
+    }
+
+    /// Hornea cada grupo de variantes como modelo independiente reutilizando
+    /// una sola lectura del archivo fuente.
+    fn start_split_import(
+        &mut self,
+        source_key: &str,
+        base_name: &str,
+        default_category: Option<&str>,
+        groups: Vec<crate::engine3d::ipc::ModelImportGroup>,
+        size: u64,
+        mtime: u64,
+    ) {
+        struct SplitJob {
+            model_id: String,
+            category: Option<String>,
+            parts: Vec<u32>,
+            raiasset_path: PathBuf,
+        }
+
+        let mut jobs: Vec<SplitJob> = Vec::new();
+        for (index, group) in groups.into_iter().enumerate() {
+            let parts = group.parts;
+            if parts.is_empty() {
+                continue;
+            }
+            let variant_key =
+                crate::engine3d::assets::registry::variant_source_key(source_key, &parts);
+            let requested_name = group.name.trim();
+            let name = if requested_name.is_empty() {
+                format!("{base_name} {}", index + 1)
+            } else {
+                requested_name.to_string()
+            };
+            // Las variantes no llevan pose jugador (`play_parts`): no se permite
+            // registrarlas como `character`.
+            let category =
+                crate::engine3d::ipc::normalize_model_library_category(group.category.as_deref())
+                    .or_else(|| default_category.map(str::to_string))
+                    .filter(|category| category != "character");
+
+            if let Some(existing) = self
+                .imported_model_registry
+                .get_by_source_path(&variant_key)
+                .cloned()
+                && existing.state == AssetState::Ready
+                && existing.source_size == size
+                && existing.source_mtime_secs == mtime
+                && existing.importer_version >= current_importer_version()
+            {
+                self.model_store.insert(
+                    variant_key.clone(),
+                    crate::engine3d::ipc::ModelStoreEntry {
+                        name: existing.name.clone(),
+                        category: existing.category.clone(),
+                        model_id: Some(existing.model_id.clone()),
+                        raiasset_path: Some(existing.raiasset_path.to_string_lossy().into_owned()),
+                    },
+                );
+                self.enqueue_gpu_from_raiasset(
+                    &existing.model_id,
+                    &existing.raiasset_path,
+                    &existing.name,
+                    false,
+                );
+                continue;
+            }
+
+            let model_id = generate_model_id(&name, &variant_key);
+            let raiasset_path = raiasset_path_for_id(&model_id);
+            self.model_scene_ids
+                .insert(model_id.clone(), self.editor_scenes.active_scene_id);
+            self.imported_model_registry.insert(ImportedModelEntry {
+                model_id: model_id.clone(),
+                name: name.clone(),
+                category: category.clone(),
+                state: AssetState::Importing,
+                raiasset_path: raiasset_path.clone(),
+                source_path: variant_key.clone(),
+                source_size: size,
+                source_mtime_secs: mtime,
+                importer_version: 0,
+            });
+            self.model_store.insert(
+                variant_key.clone(),
+                crate::engine3d::ipc::ModelStoreEntry {
+                    name: name.clone(),
+                    category: category.clone(),
+                    model_id: Some(model_id.clone()),
+                    raiasset_path: None,
+                },
+            );
+            send_event(&EngineEvent::ModelAssetImporting {
+                model_id: model_id.clone(),
+                path: variant_key,
+                name: name.clone(),
+                category: category.clone(),
+            });
+            jobs.push(SplitJob {
+                model_id,
+                category,
+                parts,
+                raiasset_path,
+            });
+        }
+        if jobs.is_empty() {
+            return;
+        }
+        for job in &jobs {
+            self.model_preload_inflight.insert(job.model_id.clone());
+        }
+
+        let path_buf = PathBuf::from(source_key);
+        let tx = self.model_preload_tx.clone();
+        let thread_jobs: Vec<(String, Option<String>, Vec<u32>, PathBuf)> = jobs
+            .iter()
+            .map(|job| {
+                (
+                    job.model_id.clone(),
+                    job.category.clone(),
+                    job.parts.clone(),
+                    job.raiasset_path.clone(),
+                )
+            })
+            .collect();
+        let spawned = std::thread::Builder::new()
+            .name("model-split-import".to_string())
+            .spawn(move || {
+                let bundle =
+                    preload_model_cpu_bundle(&path_buf, ModelPreloadOptions::library(None));
+                let (full_parts, anim_asset, _play_parts) = match bundle {
+                    Ok(bundle) => bundle,
+                    Err(message) => {
+                        for (model_id, _, _, _) in &thread_jobs {
+                            let _ = tx.send(Err((model_id.clone(), message.clone())));
+                        }
+                        return;
+                    }
+                };
+                if anim_asset.is_some() {
+                    for (model_id, _, _, _) in &thread_jobs {
+                        let _ = tx.send(Err((
+                            model_id.clone(),
+                            "El modelo está animado; no se puede dividir en variantes".to_string(),
+                        )));
+                    }
+                    return;
+                }
+                for (model_id, category, part_indices, raiasset_path) in thread_jobs {
+                    let parts: Vec<_> = part_indices
+                        .iter()
+                        .filter_map(|&index| full_parts.get(index as usize).cloned())
+                        .collect();
+                    if parts.is_empty() {
+                        let _ = tx.send(Err((
+                            model_id,
+                            "La variante detectada no contiene geometría".to_string(),
+                        )));
+                        continue;
+                    }
+                    let input =
+                        build_bake_input(&path_buf, category.as_deref(), &parts, None, None);
+                    if let Err(error) = bake_to_raiasset(&raiasset_path, &input) {
+                        let _ = tx.send(Err((model_id, error)));
+                        continue;
+                    }
+                    let _ = tx.send(Ok(ModelPreloadCpuResult {
+                        path: model_id,
+                        parts,
+                        anim_asset: None,
+                        warm_play_character: false,
+                        play_character_parts: None,
+                    }));
+                }
+                let _ = super::registry::mirror_source_file(&path_buf);
+            });
+        if let Err(error) = spawned {
+            let message = format!("No se pudo iniciar la importación de variantes: {error}");
+            for job in jobs {
+                self.emit_model_asset_load_failed(&job.model_id, message.clone());
+            }
+        }
     }
 
     pub fn on_import_bake_finished(&mut self, model_id: &str, source_key: &str, name: &str) {

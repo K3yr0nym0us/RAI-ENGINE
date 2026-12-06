@@ -46,6 +46,8 @@ pub(crate) enum NativeModal {
     HudEditor,
     UserGuide,
     QuickBuild,
+    /// Varios modelos dentro de un mismo archivo: elegir agrupación/categoría.
+    ModelSplit,
     SocketConfig,
     SceneScript,
     SceneVisualScript,
@@ -79,6 +81,12 @@ const GUIDE_HEIGHT: f64 = 560.0;
 /// El selector de blueprints también usa tamaño fijo.
 const QUICKBUILD_WIDTH: f64 = 720.0;
 const QUICKBUILD_HEIGHT: f64 = 520.0;
+/// Variantes de un modelo: tabla de piezas + categorías por variante.
+const MODEL_SPLIT_WIDTH: f64 = 680.0;
+/// Alto inicial holgado para que el primer layout no recorte contenido; el
+/// alto real se mide y la ventana se ajusta cada frame.
+const MODEL_SPLIT_HEIGHT: f64 = 700.0;
+const MODEL_SPLIT_MIN_WIDTH: f64 = 560.0;
 /// El editor de sockets crece con su contenido (ancho base, sin alto fijo).
 const SOCKETS_WIDTH: f64 = 460.0;
 const SOCKETS_INITIAL_HEIGHT: f64 = 240.0;
@@ -110,7 +118,10 @@ const TOOLTIP_SCRIPT_HEIGHT: f64 = 560.0;
 fn uses_dynamic_size(kind: NativeModal) -> bool {
     matches!(
         kind,
-        NativeModal::SocketConfig | NativeModal::EntityProperties | NativeModal::HudEditor
+        NativeModal::SocketConfig
+            | NativeModal::EntityProperties
+            | NativeModal::HudEditor
+            | NativeModal::ModelSplit
     )
 }
 
@@ -123,6 +134,7 @@ fn dynamic_content_size(
     let content_height = match kind {
         NativeModal::EntityProperties => app.entity_properties.content_height,
         NativeModal::HudEditor => app.hud_editor.content_height,
+        NativeModal::ModelSplit => app.model_split.content_height,
         _ => app.socket_config.content_height,
     };
     let width = match kind {
@@ -177,6 +189,7 @@ impl ModalWindow {
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
             NativeModal::UserGuide => (GUIDE_WIDTH, GUIDE_HEIGHT),
             NativeModal::QuickBuild => (QUICKBUILD_WIDTH, QUICKBUILD_HEIGHT),
+            NativeModal::ModelSplit => (MODEL_SPLIT_WIDTH, MODEL_SPLIT_HEIGHT),
             NativeModal::SocketConfig => (SOCKETS_WIDTH, SOCKETS_INITIAL_HEIGHT),
             NativeModal::SceneScript => (SCRIPT_WIDTH, SCRIPT_HEIGHT),
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_WIDTH, VISUAL_SCRIPT_HEIGHT),
@@ -203,6 +216,7 @@ impl ModalWindow {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_MIN_WIDTH, VISUAL_SCRIPT_MIN_HEIGHT),
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, MIN_INNER_HEIGHT),
             NativeModal::ModelPicker => (MODEL_PICKER_MIN_WIDTH, MIN_INNER_HEIGHT),
+            NativeModal::ModelSplit => (MODEL_SPLIT_MIN_WIDTH, 360.0),
             NativeModal::HudEditor => (HUD_WIDTH, 220.0),
             _ => (320.0, MIN_INNER_HEIGHT),
         };
@@ -419,6 +433,9 @@ impl ModalWindow {
             NativeModal::UserGuide => crate::editor::ui::user_guide_modal::show_in_window(ui, app),
             NativeModal::QuickBuild => {
                 crate::editor::ui::quick_build_modal::show_in_window(ui, app)
+            }
+            NativeModal::ModelSplit => {
+                crate::editor::ui::model_split_modal::show_in_window(ui, app)
             }
             NativeModal::SocketConfig => {
                 crate::editor::ui::socket_config_modal::show_in_window(ui, app)

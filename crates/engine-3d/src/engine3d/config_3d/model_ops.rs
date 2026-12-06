@@ -142,7 +142,10 @@ impl State {
             return false;
         }
         let lower = path.to_ascii_lowercase();
-        lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx")
+        lower.ends_with(".glb")
+            || lower.ends_with(".gltf")
+            || lower.ends_with(".fbx")
+            || crate::engine3d::assets::registry::is_model_variant_key(path)
     }
 
     /// Recrea el collider Rapier alineado al AABB de la malla (posición + escala actuales).

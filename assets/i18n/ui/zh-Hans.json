@@ -6084,6 +6084,126 @@
       "template": {
         "text": "关"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import model variants"
+      },
+      "source": "Import model variants",
+      "template": {
+        "text": "Import model variants"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Several variants were detected in the file. Assign the same variant name to the parts that belong to the same model; each variant is imported as an independent resource."
+      },
+      "source": "Several variants were detected in the file. Assign the same variant name to the parts that belong to the same model; each variant is imported as an independent resource.",
+      "template": {
+        "text": "Several variants were detected in the file. Assign the same variant name to the parts that belong to the same model; each variant is imported as an independent resource."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Variant name"
+      },
+      "source": "Variant name",
+      "template": {
+        "text": "Variant name"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "One variant per part"
+      },
+      "source": "One variant per part",
+      "template": {
+        "text": "One variant per part"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merge all"
+      },
+      "source": "Merge all",
+      "template": {
+        "text": "Merge all"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import variants"
+      },
+      "source": "Import variants",
+      "template": {
+        "text": "Import variants"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import whole file"
+      },
+      "source": "Import whole file",
+      "template": {
+        "text": "Import whole file"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select at least one part"
+      },
+      "source": "Select at least one part",
+      "template": {
+        "text": "Select at least one part"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "parts"
+      },
+      "source": "parts",
+      "template": {
+        "text": "??"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapon"
+      },
+      "source": "Weapon",
+      "template": {
+        "text": "??"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animal"
+      },
+      "source": "Animal",
+      "template": {
+        "text": "??"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Creature"
+      },
+      "source": "Creature",
+      "template": {
+        "text": "??"
+      }
     }
   ]
 }

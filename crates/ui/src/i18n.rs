@@ -272,6 +272,10 @@ mod tests {
         assert_eq!(t(Locale::parse("pt-BR"), "Scenes"), "Cenas");
         assert_eq!(t(Locale::parse("zh-Hans"), "Scenes"), "场景");
         assert_eq!(t(Locale::parse("ja"), "Scenes"), "シーン");
+        assert_eq!(
+            t(Locale::parse("es"), "Import variants"),
+            "Importar variantes"
+        );
     }
 
     #[test]

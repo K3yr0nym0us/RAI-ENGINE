@@ -21,8 +21,55 @@ impl State {
                 path,
                 name,
                 category,
+                groups,
             }) => {
-                self.register_model_asset(&path, &name, category.as_deref());
+                if let Some(groups) = groups {
+                    self.start_imported_model_pipeline_with_groups(
+                        &path,
+                        &name,
+                        category.as_deref(),
+                        Some(groups),
+                    );
+                } else {
+                    self.register_model_asset(&path, &name, category.as_deref());
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::AnalyzeModelAsset {
+                path,
+                name,
+                category,
+            }) => {
+                let name = name
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| {
+                        std::path::Path::new(&path)
+                            .file_stem()
+                            .and_then(|stem| stem.to_str())
+                            .unwrap_or("model")
+                            .to_string()
+                    });
+                match crate::engine3d::assets::split::analyze_model_file(std::path::Path::new(
+                    &path,
+                )) {
+                    Ok(analysis) => send_event(&EngineEvent::ModelSplitAnalysis {
+                        path,
+                        name,
+                        category,
+                        static_model: analysis.is_static,
+                        parts: analysis.parts,
+                        groups: analysis.groups,
+                        error: None,
+                    }),
+                    Err(error) => send_event(&EngineEvent::ModelSplitAnalysis {
+                        path,
+                        name,
+                        category,
+                        static_model: false,
+                        parts: Vec::new(),
+                        groups: Vec::new(),
+                        error: Some(error),
+                    }),
+                }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::RemoveModelAsset { path }) => {
                 if let Some(removed) = self.remove_model_from_library(&path) {

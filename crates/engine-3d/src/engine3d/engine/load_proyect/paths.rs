@@ -113,7 +113,10 @@ pub fn resolve_asset_path(p: &str, extracted_dir: &Path) -> String {
     if p.is_empty() {
         return p.to_string();
     }
-    if entity_path_marker(p).is_some() || is_imported_model_id(p) {
+    if entity_path_marker(p).is_some()
+        || is_imported_model_id(p)
+        || crate::engine3d::assets::registry::is_model_variant_key(p)
+    {
         return p.to_string();
     }
     resolve_path(p, extracted_dir)

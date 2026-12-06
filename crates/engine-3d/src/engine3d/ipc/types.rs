@@ -649,6 +649,32 @@ pub struct ModelInfo {
     pub available_in_scene: bool,
 }
 
+/// Pieza de un modelo detectada para dividirlo en variantes independientes.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ModelSplitPart {
+    /// Índice de la primitiva en el orden de horneado (`editor_parts`).
+    pub index: u32,
+    /// Nombre visible (nodo o malla).
+    pub name: String,
+    /// Nombre del nodo glTF que la contiene.
+    pub node: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    pub triangles: u64,
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+/// Grupo solicitado al importar un modelo dividido en variantes.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ModelImportGroup {
+    pub name: String,
+    #[serde(default)]
+    pub category: Option<String>,
+    /// Índices de pieza devueltos por `model_split_analysis`.
+    pub parts: Vec<u32>,
+}
+
 /// Categorías válidas de biblioteca (`ModelCategory` en el renderer).
 pub fn normalize_model_library_category(raw: Option<&str>) -> Option<String> {
     let s = raw?.trim();

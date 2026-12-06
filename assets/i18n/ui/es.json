@@ -6084,6 +6084,126 @@
       "template": {
         "text": "Off"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import model variants"
+      },
+      "source": "Import model variants",
+      "template": {
+        "text": "Importar variantes del modelo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Several variants were detected in the file. Assign the same variant name to the parts that belong to the same model; each variant is imported as an independent resource."
+      },
+      "source": "Several variants were detected in the file. Assign the same variant name to the parts that belong to the same model; each variant is imported as an independent resource.",
+      "template": {
+        "text": "Se detectaron varias variantes en el archivo. Asigna el mismo nombre de variante a las piezas que forman el mismo modelo; cada variante se importa como recurso independiente."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Variant name"
+      },
+      "source": "Variant name",
+      "template": {
+        "text": "Nombre de variante"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "One variant per part"
+      },
+      "source": "One variant per part",
+      "template": {
+        "text": "Una variante por pieza"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merge all"
+      },
+      "source": "Merge all",
+      "template": {
+        "text": "Unir todo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import variants"
+      },
+      "source": "Import variants",
+      "template": {
+        "text": "Importar variantes"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import whole file"
+      },
+      "source": "Import whole file",
+      "template": {
+        "text": "Importar archivo completo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select at least one part"
+      },
+      "source": "Select at least one part",
+      "template": {
+        "text": "Selecciona al menos una pieza"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "parts"
+      },
+      "source": "parts",
+      "template": {
+        "text": "piezas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Weapon"
+      },
+      "source": "Weapon",
+      "template": {
+        "text": "Arma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Animal"
+      },
+      "source": "Animal",
+      "template": {
+        "text": "Animal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Creature"
+      },
+      "source": "Creature",
+      "template": {
+        "text": "Criatura"
+      }
     }
   ]
 }
