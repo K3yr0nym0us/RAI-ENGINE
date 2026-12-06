@@ -1,5 +1,6 @@
 //! Eventos que llegan al event loop del editor desde otros hilos.
 
+use rai_engine_core::logging::LogLayer;
 use serde_json::Value;
 
 /// Eventos internos del editor (motor y guardado).
@@ -28,8 +29,10 @@ pub enum UserEvent {
     PluginFinished(Value),
 }
 
-/// Versión editor de `rai_engine_core::logging::LogLine`, ya filtrada por capa.
+/// Versión editor de `rai_engine_core::logging::LogLine`, con su capa y nivel
+/// para poder filtrarla después desde el historial.
 pub struct LogEvent {
     pub text: String,
-    pub is_error: bool,
+    pub layer: LogLayer,
+    pub level: log::Level,
 }

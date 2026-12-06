@@ -1,16 +1,17 @@
 //! Logs compactos del motor: `[módulo] mensaje`.
 //!
-//! Sin editor se escriben en stderr. El editor instala un `set_sink` para que
-//! esas mismas líneas lleguen a su consola inferior en vez de ensuciar el
-//! terminal de Electron: el filtro dinámico por capas (`3D`, `Vulkan`, `Assets`,
-//! …) se aplica en ambos destinos. Los errores se emiten siempre; los avisos
-//! respetan su capa para poder silenciar, p. ej., la validación de Vulkan.
+//! Sin editor se escriben en stderr y se filtran al emitir por capa/nivel.
+//! El editor instala un `set_sink` y entonces se captura **todo** el historial:
+//! el filtro dinámico (`3D`, `Vulkan`, `Assets`, nivel `Info/Debug/Trace`, …) se
+//! aplica al pintar la consola, de modo que marcar o desmarcar un check vuelve
+//! a mostrar u ocultar líneas ya emitidas. Los errores nunca se silencian; los
+//! avisos respetan su capa para poder silenciar, p. ej., la validación de Vulkan.
 //!
 //! Para el motor sin editor se puede fijar el filtro inicial con
 //! `RAI_LOG_LAYERS` (p. ej. `engine,world3d,physics` o `all`).
 
 use std::io::Write;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
@@ -252,13 +253,18 @@ impl Default for LogLayers {
 
 static LAYERS: AtomicU32 = AtomicU32::new(LogLayers::DEFAULT_MASK);
 static VERBOSITY: AtomicU8 = AtomicU8::new(LogVerbosity::Info as u8);
+/// Con el editor conectado se captura todo el historial y el filtrado se hace
+/// al pintar la consola. Sin sink se mantiene el filtro al emitir (stderr).
+static CAPTURE_ALL: AtomicBool = AtomicBool::new(false);
 static INIT: Once = Once::new();
 static LOGGER: EngineLogger = EngineLogger;
 
-/// Línea ya filtrada que el editor muestra en su consola inferior.
+/// Línea ya emitida que el editor guarda en su historial.
 #[derive(Clone, Debug)]
 pub struct LogLine {
     pub level: Level,
+    /// Capa de la consola; `None` para dependencias externas.
+    pub layer: Option<LogLayer>,
     pub module: String,
     /// Etiqueta corta de la consola (`Vulkan`, `Motor`, …), sin el módulo entero.
     pub tag: String,
@@ -271,6 +277,7 @@ static SINK: Mutex<Option<LogSink>> = Mutex::new(None);
 /// Instala (o quita, con `None`) el destino de los logs. El editor lo usa para
 /// llevarlos a su consola en vez de al stderr del proceso Electron.
 pub fn set_sink(sink: Option<LogSink>) {
+    CAPTURE_ALL.store(sink.is_some(), Ordering::Relaxed);
     if let Ok(mut current) = SINK.lock() {
         *current = sink;
     }
@@ -293,11 +300,20 @@ struct EngineLogger;
 
 impl Log for EngineLogger {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        // Los errores nunca se silencian; los avisos sí respetan su capa (así se
-        // puede apagar la validación de Vulkan). Sin capa, solo avisos/errores.
+        // Los errores nunca se silencian.
         if metadata.level() == Level::Error {
             return true;
         }
+        // El editor captura todo el historial: el filtrado por capa y nivel se
+        // aplica al pintar la consola, no al emitir. Las dependencias externas
+        // siguen limitadas a avisos/errores para no inundar el historial.
+        if CAPTURE_ALL.load(Ordering::Relaxed) {
+            return match layer_for_target(metadata.target()) {
+                Some(_) => true,
+                None => metadata.level() <= Level::Warn,
+            };
+        }
+        // Sin editor (stderr) se mantiene el filtro al emitir.
         if metadata.level() > verbosity().max_level() {
             return false;
         }
@@ -326,11 +342,14 @@ impl Log for EngineLogger {
             return;
         }
         let module = record.module_path().unwrap_or(record.target()).to_owned();
-        let tag = tag_for_module(&module).to_owned();
+        // La capa y la etiqueta salen del `target` para respetar `target: "..."`.
+        let layer = layer_for_target(record.target());
+        let tag = tag_for_module(record.target()).to_owned();
         let raw = record.args().to_string();
         let text = strip_tag_prefix(&tag, &raw).to_owned();
         let line = LogLine {
             level: record.level(),
+            layer,
             tag,
             module,
             text,
@@ -415,7 +434,10 @@ fn layer_for_target(target: &str) -> Option<LogLayer> {
     if target.contains("load_proyect") || target.contains("load_project") {
         return Some(LogLayer::Loading);
     }
-    if target.contains("model_asset") || target.contains("static_model_cache") {
+    if target.contains("model_asset")
+        || target.contains("static_model_cache")
+        || target.contains("::assets::")
+    {
         return Some(LogLayer::Assets);
     }
     if target.contains("vulkan") {
@@ -431,13 +453,15 @@ fn layer_for_target(target: &str) -> Option<LogLayer> {
     {
         return Some(LogLayer::Runtime);
     }
-    if target.starts_with("rai_engine::engine3d") {
+    // Los crates reales se llaman `rai_engine_3d`/`rai_engine_2d`/`rai_engine_editor`;
+    // se aceptan también los nombres antiguos `rai_engine::...` por compatibilidad.
+    if target.starts_with("rai_engine_3d") || target.starts_with("rai_engine::engine3d") {
         return Some(LogLayer::World3d);
     }
-    if target.starts_with("rai_engine::engine2d") {
+    if target.starts_with("rai_engine_2d") || target.starts_with("rai_engine::engine2d") {
         return Some(LogLayer::World2d);
     }
-    if target.starts_with("rai_engine::editor") {
+    if target.starts_with("rai_engine_editor") || target.starts_with("rai_engine::editor") {
         return Some(LogLayer::Editor);
     }
     if target.starts_with("rai_engine_core") || target.starts_with("rai_engine::") {
@@ -535,6 +559,23 @@ mod tests {
 
     #[test]
     fn targets_map_to_the_right_layer() {
+        // Nombres reales de crate (hyphen → underscore).
+        assert_eq!(
+            layer_for_target("rai_engine_3d::engine3d::config_base"),
+            Some(LogLayer::World3d)
+        );
+        assert_eq!(
+            layer_for_target("rai_engine_2d::engine2d::engine::init"),
+            Some(LogLayer::World2d)
+        );
+        assert_eq!(
+            layer_for_target("rai_engine_editor::editor::host"),
+            Some(LogLayer::Editor)
+        );
+        assert_eq!(
+            layer_for_target("rai_engine_3d::engine3d::assets::bundled"),
+            Some(LogLayer::Assets)
+        );
         assert_eq!(
             layer_for_target("rai_engine::engine3d::config_3d::physics_3d"),
             Some(LogLayer::Physics)

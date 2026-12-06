@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
 use crate::editor::plugin_runtime as runtime;
-use rai_engine_core::logging::LogLayer;
 pub use rai_plugin_api::{CATALOG, PluginCatalogEntry};
 
 #[derive(Debug, Clone, Default)]
@@ -201,10 +200,7 @@ pub fn request_snapshot(app: &mut EditorApp) {
 
 /// Ejecuta una acción del modal 100 % en Rust (o en hilos propios del editor).
 pub fn action(app: &mut EditorApp, action: &str, args: Value) {
-    // Las acciones del catálogo son logs de plugins: dependen de su check.
-    if app.log_layers.contains(LogLayer::Plugins) {
-        app.push_log(format!("[Plugins] acción {action}"), false);
-    }
+    app.push_log(format!("[Plugins] acción {action}"), false);
     match action {
         "snapshot" => request_snapshot(app),
         "install" => {

@@ -1501,7 +1501,9 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 let pending = std::mem::take(&mut self.pending_logs);
                 if let Some(editor) = self.editor.as_mut() {
                     for entry in pending {
-                        editor.app.push_log(entry.text, entry.is_error);
+                        editor
+                            .app
+                            .push_log_line(entry.text, entry.level, entry.layer);
                     }
                 }
 
@@ -1607,7 +1609,9 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             }
             UserEvent::Log(entry) => {
                 if let Some(editor) = self.editor.as_mut() {
-                    editor.app.push_log(entry.text, entry.is_error);
+                    editor
+                        .app
+                        .push_log_line(entry.text, entry.level, entry.layer);
                     editor.window.request_redraw();
                 } else {
                     self.pending_logs.push(entry);
@@ -1884,7 +1888,10 @@ fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
         };
         let _ = proxy.send_event(UserEvent::Log(LogEvent {
             text,
-            is_error: line.level == log::Level::Error,
+            layer: line
+                .layer
+                .unwrap_or(rai_engine_core::logging::LogLayer::Engine),
+            level: line.level,
         }));
     })));
 }

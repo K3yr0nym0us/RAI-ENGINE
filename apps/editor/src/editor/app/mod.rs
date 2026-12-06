@@ -38,8 +38,11 @@ pub(crate) enum ExitAction {
     Cancel,
 }
 
-/// Máximo de líneas retenidas en la consola.
-pub const MAX_LOG_ENTRIES: usize = 200;
+/// Máximo de líneas visibles en la consola (la vista filtrada).
+pub const MAX_LOG_ENTRIES: usize = 1000;
+
+/// Máximo de líneas retenidas en el historial completo en segundo plano.
+pub const MAX_LOG_HISTORY: usize = 10_000;
 
 pub struct EditorApp {
     pub cli: Cli,
@@ -54,7 +57,14 @@ pub struct EditorApp {
     pub save_path: Option<PathBuf>,
     pub extract_dir: Option<PathBuf>,
     pub save_error: Option<String>,
+    /// Vista filtrada que pinta la consola.
     pub log: Vec<LogEntry>,
+    /// Historial completo en segundo plano; los checks solo filtran `log`.
+    pub log_history: Vec<LogEntry>,
+    /// Escenarios ya registrados en la carga actual (evita líneas repetidas).
+    pub logged_scenarios: std::collections::HashSet<String>,
+    /// Carga de escena/proyecto en curso: los elementos del mundo se resumen.
+    pub scene_loading: bool,
     /// Capas de log activas (consola inferior + stderr del motor).
     pub log_layers: rai_engine_core::logging::LogLayers,
     /// Nivel del selector de la consola; `Debug` revela también `Runtime`/teclas.
@@ -185,6 +195,9 @@ impl EditorApp {
             auto_save_enabled: false,
             save_error: None,
             log: Vec::new(),
+            log_history: Vec::new(),
+            logged_scenarios: std::collections::HashSet::new(),
+            scene_loading: false,
             log_layers,
             log_verbosity: rai_engine_core::logging::verbosity(),
             vulkan_validation_active: vulkan_validation,
@@ -335,6 +348,78 @@ mod tests {
     }
 
     #[test]
+    fn disabled_layers_stay_in_history_and_come_back_when_checked() {
+        let mut app = test_app();
+        // Física arranca apagada.
+        app.log_engine_event(&json!({
+            "event": "physics_changed",
+            "entity_id": 7,
+            "enabled": true
+        }));
+        assert!(app.log.is_empty());
+        assert_eq!(app.log_history.len(), 1);
+        assert_eq!(
+            app.log_history[0].layer,
+            rai_engine_core::logging::LogLayer::Physics
+        );
+
+        app.log_layers
+            .set(rai_engine_core::logging::LogLayer::Physics, true);
+        app.rebuild_log_view();
+        assert_eq!(app.log.len(), 1);
+        assert!(app.log[0].text.contains("Física activada"));
+
+        app.log_layers
+            .set(rai_engine_core::logging::LogLayer::Physics, false);
+        app.rebuild_log_view();
+        assert!(app.log.is_empty());
+        // Filtrar no borra el historial.
+        assert_eq!(app.log_history.len(), 1);
+    }
+
+    #[test]
+    fn verbosity_rebuilds_from_history_and_errors_ignore_filters() {
+        let mut app = test_app();
+        app.push_log_line(
+            "[Teclas] tecla 32",
+            log::Level::Debug,
+            rai_engine_core::logging::LogLayer::PlayKeys,
+        );
+        assert!(app.log.is_empty());
+        assert_eq!(app.log_history.len(), 1);
+
+        app.log_verbosity = rai_engine_core::logging::LogVerbosity::Debug;
+        app.rebuild_log_view();
+        assert_eq!(app.log.len(), 1);
+
+        app.log_layers
+            .set(rai_engine_core::logging::LogLayer::Engine, false);
+        app.push_log_line(
+            "[Motor] fallo crítico",
+            log::Level::Error,
+            rai_engine_core::logging::LogLayer::Engine,
+        );
+        // El error se muestra aunque su capa esté apagada.
+        assert_eq!(app.log.len(), 2);
+        assert!(app.log[1].is_error);
+    }
+
+    #[test]
+    fn editor_logs_infer_their_layer_from_the_tag() {
+        let mut app = test_app();
+        app.push_log("[Recursos] «hero» cargado", false);
+        assert_eq!(
+            app.log_history[0].layer,
+            rai_engine_core::logging::LogLayer::Assets
+        );
+        app.push_log("[Física] activada", false);
+        assert_eq!(
+            app.log_history[1].layer,
+            rai_engine_core::logging::LogLayer::Physics
+        );
+    }
+
+    #[test]
     fn noisy_events_are_ignored() {
         let mut app = test_app();
         app.log_engine_event(&json!({ "event": "debug_metrics", "fps": 60 }));
@@ -381,6 +466,112 @@ mod tests {
     }
 
     #[test]
+    fn load_2d_events_are_summarized_without_paths_and_duplicates() {
+        let mut app = test_app();
+        app.log_engine_event(&json!({
+            "event": "background_loaded",
+            "path": "C:/tmp/background.png"
+        }));
+        for id in [1, 2, 3] {
+            app.log_engine_event(&json!({
+                "event": "scenario_loaded",
+                "id": id,
+                "name": "Escenario_03",
+                "path": "C:/tmp/primer_plano.png",
+                "img_width": 1400,
+                "img_height": 110
+            }));
+        }
+        app.log_engine_event(&json!({
+            "event": "scenario_loaded",
+            "id": 4,
+            "name": "Escenario_02",
+            "path": "C:/tmp/pack.png",
+            "img_width": 1774,
+            "img_height": 887
+        }));
+        app.log_engine_event(&json!({
+            "event": "projectile_loaded",
+            "id": 5,
+            "path": "C:/tmp/projectile.png"
+        }));
+        assert_eq!(app.log.len(), 4);
+        assert_eq!(app.log[0].text, "[Recursos] Fondo cargado");
+        assert_eq!(app.log[1].text, "[2D] Escenario cargado «Escenario_03»");
+        assert_eq!(app.log[2].text, "[2D] Escenario cargado «Escenario_02»");
+        assert_eq!(app.log[3].text, "[2D] Proyectil cargado");
+        assert!(!app.log.iter().any(|entry| entry.text.contains("C:/tmp")));
+
+        // Una nueva carga vuelve a registrar los escenarios.
+        app.log_engine_event(&json!({ "event": "project_loaded_2d" }));
+        app.log_engine_event(&json!({
+            "event": "scenario_loaded",
+            "id": 6,
+            "name": "Escenario_03",
+            "path": "C:/tmp/primer_plano.png",
+            "img_width": 1400,
+            "img_height": 110
+        }));
+        assert_eq!(
+            app.log.last().map(|entry| entry.text.as_str()),
+            Some("[2D] Escenario cargado «Escenario_03»")
+        );
+    }
+
+    #[test]
+    fn world_elements_are_summarized_during_scene_load() {
+        let mut app = test_app();
+        app.log_engine_event(&json!({
+            "event": "load_progress",
+            "message": "Abriendo escena «Escena 1» (24 entidades)…"
+        }));
+        assert!(app.scene_loading);
+
+        app.log_engine_event(&json!({
+            "event": "sprite_loaded",
+            "name": "AtaqueEspada",
+            "path": "C:/tmp/attack.png"
+        }));
+        app.log_engine_event(&json!({
+            "event": "scenario_loaded",
+            "id": 1,
+            "name": "Escenario_03",
+            "path": "C:/tmp/scenario.png",
+            "img_width": 10,
+            "img_height": 10
+        }));
+        app.log_engine_event(&json!({ "event": "collider_created", "id": 2 }));
+        app.log_engine_event(&json!({
+            "event": "load_progress",
+            "message": "Cargando elementos de demostración"
+        }));
+
+        // Solo el progreso de carga y el resumen; ni assets ni entidades.
+        assert_eq!(app.log.len(), 2);
+        assert_eq!(
+            app.log[1].text,
+            "[Carga] Cargando elementos de demostración"
+        );
+
+        app.log_engine_event(&json!({
+            "event": "load_progress",
+            "message": "Carga terminada — escena «Escena 1» (24 entidades)"
+        }));
+        assert!(!app.scene_loading);
+
+        // Fuera de la carga, un asset manual vuelve a registrarse.
+        app.log_engine_event(&json!({
+            "event": "sprite_loaded",
+            "name": "Manual",
+            "path": "C:/tmp/manual.png"
+        }));
+        assert_eq!(
+            app.log.last().map(|entry| entry.text.as_str()),
+            Some("[Recursos] «Manual» cargado")
+        );
+    }
+
+    #[test]
     fn errors_are_always_logged_even_with_engine_layer_off() {
         let mut app = test_app();
         app.log_layers
@@ -418,7 +609,7 @@ mod tests {
             "step_ms": 10,
             "total_ms": 50
         }));
-        assert_eq!(app.log[1].text, "[Carga] cargando (+10 ms, total 50 ms)");
+        assert_eq!(app.log[1].text, "[Carga] cargando");
         assert!(!app.log[1].is_error);
     }
 

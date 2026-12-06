@@ -1,26 +1,69 @@
 use super::*;
 
-use rai_engine_core::logging::LogLayer;
+use rai_engine_core::logging::{LogLayer, LogLayers, LogVerbosity};
 
-/// Entrada de la consola inferior (espejo de `LogEntry` en React).
+/// Entrada del historial de la consola inferior.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogEntry {
     pub text: String,
     pub is_error: bool,
+    pub layer: LogLayer,
+    pub level: log::Level,
 }
 
-/// Errores que deben verse siempre, aunque su capa esté apagada.
-fn is_engine_error_event(name: &str) -> bool {
-    matches!(
-        name,
-        "error" | "world_gen_error" | "model_asset_load_failed" | "asset_load_failed"
-    )
+/// Capa de una línea generada por el editor según su prefijo `[Etiqueta]`.
+/// Mantiene el filtrado coherente con los eventos del motor sin tocar cada
+/// llamada a `push_log`.
+fn layer_for_text_tag(text: &str) -> LogLayer {
+    let tag = text
+        .strip_prefix('[')
+        .and_then(|rest| rest.split_once(']'))
+        .map(|(tag, _)| tag)
+        .unwrap_or("");
+    match tag {
+        "Motor" => LogLayer::Engine,
+        "Carga" => LogLayer::Loading,
+        "Física" | "Trigger" => LogLayer::Physics,
+        "Worldgen" | "Plugins" => LogLayer::Plugins,
+        "Recursos" => LogLayer::Assets,
+        "Vulkan" => LogLayer::Vulkan,
+        "3D" | "Reflejos" | "Sombras" | "MSAA" | "SSAA" | "Partículas" | "Agua" | "Rendimiento"
+        | "Texturas" => LogLayer::World3d,
+        "2D" | "Fondo" => LogLayer::World2d,
+        _ => LogLayer::Editor,
+    }
+}
+
+/// Recorta un buffer de logs conservando las entradas más recientes.
+fn trim_entries(entries: &mut Vec<LogEntry>, max: usize) {
+    if entries.len() > max {
+        let excess = entries.len() - max;
+        entries.drain(0..excess);
+    }
+}
+
+/// Una entrada es visible si su capa está marcada y su nivel entra en el
+/// selector. Los errores se muestran siempre.
+fn entry_visible(entry: &LogEntry, layers: LogLayers, verbosity: LogVerbosity) -> bool {
+    if entry.is_error {
+        return true;
+    }
+    if entry.level > verbosity.max_level() {
+        return false;
+    }
+    match entry.layer {
+        // Sin check propio: dependen del nivel del selector.
+        LogLayer::Runtime | LogLayer::PlayKeys => verbosity.max_level() >= log::Level::Debug,
+        // Sin check y siempre visibles, como hasta ahora.
+        LogLayer::Assets => true,
+        _ => layers.contains(entry.layer),
+    }
 }
 
 /// Capa a la que pertenece un evento del motor (consola inferior).
 fn engine_event_layer(name: &str) -> LogLayer {
     // Assets/lists primero: son los eventos más ruidosos y van apagados por defecto.
-    if name.ends_with("_loaded")
+    if (name.ends_with("_loaded") && name != "character_loaded")
         || name.ends_with("_list")
         || name.starts_with("model_asset_")
         || name.starts_with("atlas_")
@@ -31,8 +74,8 @@ fn engine_event_layer(name: &str) -> LogLayer {
     match name {
         "ready" | "stopped" | "error" | "pong" => LogLayer::Engine,
         "load_progress" => LogLayer::Loading,
-        // La primera vista del jugador se registra como paso de carga.
-        "play_character_view_changed" => LogLayer::Loading,
+        // La primera vista del jugador y la cámara del editor son pasos de carga.
+        "play_character_view_changed" | "character_loaded" => LogLayer::Loading,
         "world_gen_progress" | "world_gen_chunk_ready" => LogLayer::Plugins,
         "editor_scenes_updated"
         | "editor_scene_created"
@@ -85,6 +128,25 @@ fn engine_event_layer(name: &str) -> LogLayer {
         }
         _ => LogLayer::Runtime,
     }
+}
+
+/// Eventos de carga de elementos del mundo. Durante una carga de escena se
+/// resumen en una sola línea de progreso; fuera de ella se registran normal.
+fn is_world_load_event(name: &str) -> bool {
+    matches!(
+        name,
+        "sprite_loaded"
+            | "sound_loaded"
+            | "font_loaded"
+            | "hud_image_loaded"
+            | "background_asset_loaded"
+            | "model_asset_loaded"
+            | "background_loaded"
+            | "scenario_loaded"
+            | "projectile_loaded"
+            | "collider_created"
+            | "execution_area_created"
+    )
 }
 
 fn scene_list(scenes: &[Value]) -> String {
@@ -146,42 +208,81 @@ impl EditorApp {
         format_log_entries(&self.log)
     }
 
-    /// Capa activa para los eventos de la consola: `Runtime` (el antiguo check
-    /// «Debug») depende del nivel del selector; `Assets` no tiene check y se
-    /// registra siempre; el resto usa la máscara de capas.
-    fn log_layer_active(&self, layer: LogLayer) -> bool {
-        if layer == LogLayer::Runtime {
-            self.log_verbosity.max_level() >= log::Level::Debug
-        } else if layer == LogLayer::Assets {
-            true
-        } else {
-            self.log_layers.contains(layer)
-        }
-    }
-
     /// Vuelca el resumen de la validación de Vulkan del play y reinicia contadores.
     pub(crate) fn log_validation_summary(&mut self) {
         let stats = rai_engine_vulkan::gpu::validation_stats();
         if let Some(line) = validation_summary(stats) {
-            self.push_log(line, stats.errors > 0);
+            let is_error = stats.errors > 0;
+            let level = if is_error {
+                log::Level::Error
+            } else {
+                log::Level::Info
+            };
+            self.push_entry(line, is_error, LogLayer::Vulkan, level);
         }
         rai_engine_vulkan::gpu::reset_validation_stats();
     }
 
-    /// Añade una línea a la consola inferior (máx. 200, como React).
+    /// Añade una línea generada por el editor al historial y, si pasa el filtro,
+    /// a la consola visible. La capa se deduce del prefijo `[Etiqueta]`.
     pub fn push_log(&mut self, text: impl Into<String>, is_error: bool) {
         let text = text.into();
+        let layer = layer_for_text_tag(&text);
+        let level = if is_error {
+            log::Level::Error
+        } else {
+            log::Level::Info
+        };
+        self.push_entry(text, is_error, layer, level);
+    }
+
+    /// Añade una línea de `log::` con su capa y nivel reales.
+    pub fn push_log_line(&mut self, text: impl Into<String>, level: log::Level, layer: LogLayer) {
+        // Un error de carga no debe dejar la consola en modo resumen.
+        if level == log::Level::Error {
+            self.scene_loading = false;
+        }
+        let is_error = level == log::Level::Error;
+        self.push_entry(text.into(), is_error, layer, level);
+    }
+
+    /// Registra la entrada en el historial completo y refresca la vista si
+    /// cumple los filtros actuales.
+    fn push_entry(&mut self, text: String, is_error: bool, layer: LogLayer, level: log::Level) {
         if text.trim().is_empty() {
             return;
         }
-        self.log.push(LogEntry { text, is_error });
-        if self.log.len() > MAX_LOG_ENTRIES {
-            let excess = self.log.len() - MAX_LOG_ENTRIES;
-            self.log.drain(0..excess);
+        let entry = LogEntry {
+            text,
+            is_error,
+            layer,
+            level,
+        };
+        if entry_visible(&entry, self.log_layers, self.log_verbosity) {
+            self.log.push(entry.clone());
+            trim_entries(&mut self.log, MAX_LOG_ENTRIES);
         }
+        self.log_history.push(entry);
+        trim_entries(&mut self.log_history, MAX_LOG_HISTORY);
     }
 
-    /// Traduce un evento del motor a una línea legible de la consola.
+    /// Rehace la consola visible desde el historial completo aplicando los
+    /// checks y el nivel actuales. Se llama al cambiar cualquier filtro.
+    pub fn rebuild_log_view(&mut self) {
+        let layers = self.log_layers;
+        let verbosity = self.log_verbosity;
+        self.log = self
+            .log_history
+            .iter()
+            .filter(|entry| entry_visible(entry, layers, verbosity))
+            .cloned()
+            .collect();
+        trim_entries(&mut self.log, MAX_LOG_ENTRIES);
+    }
+
+    /// Traduce un evento del motor a una línea legible y la guarda en el
+    /// historial con su capa. El filtrado se aplica al pintar la consola, así
+    /// que marcar un check puede recuperar líneas ya emitidas.
     pub fn log_engine_event(&mut self, event: &Value) {
         let Some(name) = event.get("event").and_then(Value::as_str) else {
             return;
@@ -204,17 +305,21 @@ impl EditorApp {
         ) {
             return;
         }
-        // Los errores se muestran siempre; el resto depende de su capa.
-        if !is_engine_error_event(name) && !self.log_layer_active(engine_event_layer(name)) {
+        // Durante la carga de una escena, los elementos del mundo se resumen en
+        // «Cargando elementos de demostración»; solo el player loguea aparte.
+        if self.scene_loading && is_world_load_event(name) {
             return;
         }
+
+        let layer = engine_event_layer(name);
+        let mut lines: Vec<(String, bool)> = Vec::new();
 
         match name {
             "ready" => {
                 let gravity = event.get("gravity").and_then(Value::as_f64).unwrap_or(0.0);
-                self.push_log(format!("[Motor] listo (gravedad {gravity:.2})"), false);
+                lines.push((format!("[Motor] listo (gravedad {gravity:.2})"), false));
             }
-            "stopped" => self.push_log("[Motor] detenido", false),
+            "stopped" => lines.push(("[Motor] detenido".to_string(), false)),
             "entity_selected" => {
                 let id = event.get("id").and_then(Value::as_u64);
                 if self.selected_entity.as_ref().map(|entity| entity.id) == id {
@@ -225,20 +330,20 @@ impl EditorApp {
                     .and_then(Value::as_str)
                     .filter(|name| !name.is_empty())
                     .unwrap_or("entidad");
-                self.push_log(format!("[Selección] {label}"), false);
+                lines.push((format!("[Selección] {label}"), false));
             }
             "entity_deselected" => {
                 if self.selected_entity.is_none() {
                     return;
                 }
-                self.push_log("[Selección] ninguna", false);
+                lines.push(("[Selección] ninguna".to_string(), false));
             }
             "error" => {
                 let message = event
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("error del motor");
-                self.push_log(format!("[Error] {message}"), true);
+                lines.push((format!("[Error] {message}"), true));
             }
             "load_progress" => {
                 let message = event
@@ -249,33 +354,38 @@ impl EditorApp {
                 if message.is_empty() {
                     return;
                 }
-                let timing = match (
-                    event.get("step_ms").and_then(Value::as_u64),
-                    event.get("total_ms").and_then(Value::as_u64),
-                ) {
-                    (Some(step), Some(total)) => format!(" (+{step} ms, total {total} ms)"),
-                    _ => String::new(),
-                };
-                self.push_log(format!("[Carga] {message}{timing}"), false);
+                // La carga de escena resume los elementos del mundo en una línea.
+                if message.starts_with("Abriendo escena")
+                    || message.starts_with("Cargando plantilla")
+                    || message.starts_with("Abriendo proyecto")
+                {
+                    self.scene_loading = true;
+                } else if message.starts_with("Carga terminada")
+                    || message.starts_with("Plantilla 2D lista")
+                    || message.starts_with("Plantilla 3D lista")
+                {
+                    self.scene_loading = false;
+                }
+                lines.push((format!("[Carga] {message}"), false));
             }
             "world_gen_error" => {
                 let message = event
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("error del generador");
-                self.push_log(format!("[Worldgen] {message}"), true);
+                lines.push((format!("[Worldgen] {message}"), true));
             }
             "world_gen_completed" => {
                 let chunks = event.get("chunks").and_then(Value::as_u64).unwrap_or(0);
-                self.push_log(
+                lines.push((
                     format!("[Worldgen] generación completa ({chunks} chunks)"),
                     false,
-                );
+                ));
             }
             "world_gen_status" => {
                 let state = event.get("state").and_then(Value::as_str).unwrap_or("");
                 if !state.is_empty() {
-                    self.push_log(format!("[Worldgen] estado: {state}"), false);
+                    lines.push((format!("[Worldgen] estado: {state}"), false));
                 }
             }
             "world_gen_scatter_done" => {
@@ -284,10 +394,10 @@ impl EditorApp {
                     .and_then(Value::as_str)
                     .unwrap_or("?");
                 let count = event.get("count").and_then(Value::as_u64).unwrap_or(0);
-                self.push_log(
+                lines.push((
                     format!("[Worldgen] scatter «{blueprint}»: {count} instancia(s)"),
                     false,
-                );
+                ));
             }
             "entities_merged" => {
                 let parent = event.get("parent_id").and_then(Value::as_u64).unwrap_or(0);
@@ -296,18 +406,18 @@ impl EditorApp {
                     .and_then(Value::as_array)
                     .map(Vec::len)
                     .unwrap_or(0);
-                self.push_log(
+                lines.push((
                     format!("[Fusión] {count} entidad(es) vinculadas al padre {parent}"),
                     false,
-                );
+                ));
             }
             "entities_attachments_restored" => {
                 let count = event.get("count").and_then(Value::as_u64).unwrap_or(0);
                 if count > 0 {
-                    self.push_log(
+                    lines.push((
                         format!("[Fusión] {count} vínculo(s) restaurados al cargar escena"),
                         false,
-                    );
+                    ));
                 }
             }
             "play_character_view_changed" => {
@@ -316,16 +426,16 @@ impl EditorApp {
                 if self.play_view.is_none()
                     && event.get("player_id").and_then(Value::as_u64).is_some()
                 {
-                    self.push_log("[Carga] Cámara del player cargada", false);
+                    lines.push(("[Carga] Cámara del player cargada".to_string(), false));
                 }
             }
             "trigger_entered" => {
                 let trigger = event.get("trigger_id").and_then(Value::as_u64).unwrap_or(0);
                 let actor = event.get("actor_id").and_then(Value::as_u64).unwrap_or(0);
-                self.push_log(
+                lines.push((
                     format!("[Trigger] entidad {actor} entró en {trigger}"),
                     false,
-                );
+                ));
             }
             "physics_changed" => {
                 let id = event.get("entity_id").and_then(Value::as_u64).unwrap_or(0);
@@ -340,18 +450,43 @@ impl EditorApp {
                 } else {
                     format!("[Física] Física {state} en la entidad {id}")
                 };
-                self.push_log(body, false);
+                lines.push((body, false));
             }
             // La entidad de cámara se anuncia como `character_loaded`; el Player
             // y los personajes 2D ya se reflejan con otros eventos.
             "character_loaded" => {
                 if event.get("path").and_then(Value::as_str) == Some("[EditorCamera]") {
-                    self.push_log("[Carga] Cámara del editor cargada", false);
+                    lines.push(("[Carga] Cámara del editor cargada".to_string(), false));
                 }
             }
-            "collider_created" => self.push_log("[Editor] colisionador creado", false),
+            // Cargas 2D: mensaje corto, sin ruta ni datos internos del objeto.
+            "background_loaded" => {
+                lines.push(("[Recursos] Fondo cargado".to_string(), false));
+            }
+            "scenario_loaded" => {
+                let name = event
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty());
+                // Varias entidades pueden compartir el mismo escenario: se
+                // registra una sola vez por carga.
+                let key = name.unwrap_or("escenario").to_string();
+                if self.logged_scenarios.insert(key) {
+                    lines.push((
+                        match name {
+                            Some(name) => format!("[2D] Escenario cargado «{name}»"),
+                            None => "[2D] Escenario cargado".to_string(),
+                        },
+                        false,
+                    ));
+                }
+            }
+            "projectile_loaded" => {
+                lines.push(("[2D] Proyectil cargado".to_string(), false));
+            }
+            "collider_created" => lines.push(("[Editor] colisionador creado".to_string(), false)),
             "execution_area_created" => {
-                self.push_log("[Editor] área de ejecución creada", false);
+                lines.push(("[Editor] área de ejecución creada".to_string(), false));
             }
             "editor_scenes_updated" => {
                 let reason = event
@@ -392,7 +527,7 @@ impl EditorApp {
                     _ => None,
                 };
                 if let Some(line) = line {
-                    self.push_log(line, false);
+                    lines.push((line, false));
                 }
             }
             "editor_scene_created" => {
@@ -405,12 +540,14 @@ impl EditorApp {
                         .map(Vec::as_slice)
                         .unwrap_or(&[]),
                 );
-                self.push_log(
+                lines.push((
                     format!("[Escenas] Creada «{name}» (id={id}); lista: {list}"),
                     false,
-                );
+                ));
             }
             "editor_scene_switched" => {
+                // Nueva escena: sus escenarios vuelven a registrarse.
+                self.logged_scenarios.clear();
                 let active_id = event
                     .get("active_scene_id")
                     .and_then(Value::as_u64)
@@ -421,10 +558,10 @@ impl EditorApp {
                     .map(Vec::as_slice)
                     .unwrap_or(&[]);
                 let active_name = scene_name(scenes, active_id);
-                self.push_log(
+                lines.push((
                     format!("[Escenas] Escena activa {active_name} (id={active_id})"),
                     false,
-                );
+                ));
             }
             "editor_scene_switch_blocked" => {
                 let reason = event
@@ -444,10 +581,10 @@ impl EditorApp {
                 } else {
                     reason
                 };
-                self.push_log(
+                lines.push((
                     format!("[Escenas] Cambio bloqueado ({active} → {target}): {reason_label}"),
                     false,
-                );
+                ));
             }
             // Listas internas y análisis de variantes: la UI ya las consume y
             // volcar su JSON duplicaba en la consola lo mismo que muestran la
@@ -463,7 +600,7 @@ impl EditorApp {
             | "model_asset_imported" => {}
             "model_asset_preload_started" => {
                 let name = event_name(event).unwrap_or("modelo");
-                self.push_log(format!("[Recursos] Precargando «{name}»…"), false);
+                lines.push((format!("[Recursos] Precargando «{name}»…"), false));
             }
             "model_asset_loaded"
             | "sprite_loaded"
@@ -472,23 +609,23 @@ impl EditorApp {
             | "hud_image_loaded"
             | "background_asset_loaded" => {
                 let name = event_name(event).unwrap_or("recurso");
-                self.push_log(format!("[Recursos] «{name}» cargado"), false);
+                lines.push((format!("[Recursos] «{name}» cargado"), false));
             }
             "atlas_exhausted" => {
                 let size = event.get("atlas_size").and_then(Value::as_u64).unwrap_or(0);
                 let width = event.get("width").and_then(Value::as_u64).unwrap_or(0);
                 let height = event.get("height").and_then(Value::as_u64).unwrap_or(0);
-                self.push_log(
+                lines.push((
                     format!(
                         "[Recursos] Atlas de sprites lleno: {width}×{height} no cabe en {size} px"
                     ),
                     true,
-                );
+                ));
             }
             "model_asset_removed" => {
                 if let Some(path) = event.get("path").and_then(Value::as_str) {
                     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-                    self.push_log(format!("[Recursos] Modelo eliminado: {name}"), false);
+                    lines.push((format!("[Recursos] Modelo eliminado: {name}"), false));
                 }
             }
             "model_asset_load_failed" => {
@@ -502,10 +639,10 @@ impl EditorApp {
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("error de carga");
-                self.push_log(
+                lines.push((
                     format!("[Recursos] No se pudo cargar «{name}»: {message}"),
                     true,
-                );
+                ));
             }
             "asset_load_failed" => {
                 let kind = event
@@ -517,10 +654,15 @@ impl EditorApp {
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("error de carga");
-                self.push_log(
+                lines.push((
                     format!("[Recursos] No se pudo cargar {kind} «{name}»: {message}"),
                     true,
-                );
+                ));
+            }
+            // Nueva carga de proyecto: los escenarios vuelven a registrarse.
+            "project_loaded_2d" | "project_loaded_3d" | "project_load_3d_complete" => {
+                self.logged_scenarios.clear();
+                self.scene_loading = false;
             }
             // Cambios de configuración del proyectil: sincronización interna de
             // la UI, no un evento físico que merezca una línea.
@@ -541,7 +683,7 @@ impl EditorApp {
                     }
                     None => format!("[Física] Proyectil {projectile} {outcome} en el entorno"),
                 };
-                self.push_log(body, false);
+                lines.push((body, false));
             }
             _ => {
                 let json = event.to_string();
@@ -550,8 +692,17 @@ impl EditorApp {
                 } else {
                     json
                 };
-                self.push_log(format!("[{name}] {preview}"), false);
+                lines.push((format!("[{name}] {preview}"), false));
             }
+        }
+
+        for (text, is_error) in lines {
+            let level = if is_error {
+                log::Level::Error
+            } else {
+                log::Level::Info
+            };
+            self.push_entry(text, is_error, layer, level);
         }
     }
 }

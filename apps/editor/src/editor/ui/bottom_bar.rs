@@ -244,6 +244,8 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                         if layer == LogLayer::Vulkan {
                             app.set_vulkan_validation(enabled);
                         }
+                        // Rehace la consola desde el historial con el nuevo filtro.
+                        app.rebuild_log_view();
                     }
                 }
             });
@@ -278,6 +280,8 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                 {
                     app.log_verbosity = level;
                     rai_engine_core::logging::set_verbosity(level);
+                    // El selector también rehace la vista desde el historial.
+                    app.rebuild_log_view();
                 }
             }
 
@@ -423,10 +427,14 @@ mod tests {
             LogEntry {
                 text: "listo".into(),
                 is_error: false,
+                layer: LogLayer::Editor,
+                level: log::Level::Info,
             },
             LogEntry {
                 text: "fallo".into(),
                 is_error: true,
+                layer: LogLayer::Editor,
+                level: log::Level::Error,
             },
         ];
         let format = crate::editor::app::format_log_entries;
@@ -441,6 +449,8 @@ mod tests {
         let entries = [LogEntry {
             text: long.clone(),
             is_error: false,
+            layer: LogLayer::Editor,
+            level: log::Level::Info,
         }];
         let out = crate::editor::app::format_log_entries(&entries);
         assert!(
