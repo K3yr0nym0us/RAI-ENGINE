@@ -1,10 +1,11 @@
 //! HUD Player UI por defecto en proyectos 2D.
 
+use rai_engine_core::editor_defaults::player_ui::{
+    DEFAULT_2D_PLAYER_UI_SCREEN_ID, DEFAULT_2D_PLAYER_UI_SCREEN_NAME,
+};
+
 use crate::engine2d::engine::State;
 use crate::engine2d::ipc::PlayerUiScreenInfo;
-
-pub const DEFAULT_2D_SCREEN_ID: &str = "hud-01";
-pub const DEFAULT_2D_SCREEN_NAME: &str = "Player UI 01";
 
 impl State {
     /// Pantalla HUD vacía si el proyecto 2D aún no tiene Player UI (idempotente).
@@ -14,17 +15,17 @@ impl State {
         }
 
         self.player_ui_player_screen_names.insert(
-            DEFAULT_2D_SCREEN_ID.to_string(),
-            DEFAULT_2D_SCREEN_NAME.to_string(),
+            DEFAULT_2D_PLAYER_UI_SCREEN_ID.to_string(),
+            DEFAULT_2D_PLAYER_UI_SCREEN_NAME.to_string(),
         );
-        self.player_ui_active_player_screen_id = Some(DEFAULT_2D_SCREEN_ID.to_string());
+        self.player_ui_active_player_screen_id = Some(DEFAULT_2D_PLAYER_UI_SCREEN_ID.to_string());
     }
 }
 
 pub fn default_2d_project_ui_screens_info() -> Vec<PlayerUiScreenInfo> {
     vec![PlayerUiScreenInfo {
-        id: DEFAULT_2D_SCREEN_ID.to_string(),
-        name: DEFAULT_2D_SCREEN_NAME.to_string(),
+        id: DEFAULT_2D_PLAYER_UI_SCREEN_ID.to_string(),
+        name: DEFAULT_2D_PLAYER_UI_SCREEN_NAME.to_string(),
         active: true,
     }]
 }

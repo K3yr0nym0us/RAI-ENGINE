@@ -417,6 +417,7 @@ mod tests {
     #[test]
     fn font_selector_requires_a_hud_and_a_nonempty_path() {
         let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        app.ui_screens.player.clear();
         app.hud_editor.font_draft = "keep.ttf".to_owned();
 
         assert!(!open_add_text_with_font(&mut app, "fonts/project.ttf"));

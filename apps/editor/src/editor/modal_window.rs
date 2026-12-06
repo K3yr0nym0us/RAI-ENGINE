@@ -593,8 +593,9 @@ impl ModalWindow {
         Ok(())
     }
 
-    /// Ajusta la ventana al contenido y la centra sobre el editor. Las ventanas
-    /// dinámicas (sockets) se reajustan cada frame; las demás solo una vez.
+    /// Ajusta la ventana al contenido y la centra sobre el editor solo en el
+    /// primer ajuste. Las ventanas dinámicas (sockets) se reajustan cada frame
+    /// sin recentrarse; las demás solo una vez.
     fn fit_to_content(&mut self, app: &EditorApp) {
         if !self.fit_to_content && !self.dynamic_size {
             return;
@@ -639,6 +640,8 @@ impl ModalWindow {
         } else {
             width
         };
+        let first_fit = !self.fitted;
+        self.fitted = true;
         let current = self.window.inner_size();
         if (f64::from(current.width) / scale - width).abs() < 1.0
             && (f64::from(current.height) / scale - height).abs() < 1.0
@@ -650,10 +653,12 @@ impl ModalWindow {
             .window
             .request_inner_size(logical)
             .unwrap_or_else(|| logical.to_physical(scale));
-        if let Some(parent_pos) = self.parent_pos {
+        // Solo se centra en el primer ajuste (apertura). Si el contenido cambia
+        // después (dropdowns, grupos, campos), la ventana conserva su posición:
+        // recentrarla en cada cambio la hacía saltar al centro constantemente.
+        if first_fit && let Some(parent_pos) = self.parent_pos {
             set_centered_over_parent(&self.window, parent_pos, self.parent_outer, inner);
         }
-        self.fitted = true;
     }
 }
 

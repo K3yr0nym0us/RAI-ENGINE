@@ -19,7 +19,7 @@ use crate::editor::scenes::SceneList;
 use crate::editor::socket_config::SocketConfigState;
 use crate::editor::ui::sidebar_left::SidebarLeftState;
 use crate::editor::ui::sidebar_right::SidebarRightState;
-use crate::editor::ui_screens::UiScreenLists;
+use crate::editor::ui_screens::{UiScreenEntry, UiScreenLists};
 use crate::editor::user_event::UserEvent;
 use crate::editor::world::WorldSettings;
 
@@ -164,7 +164,28 @@ impl EditorApp {
         {
             project_state.interaction_tooltips = crate::editor::ui::sidebar_left::demo_tooltips();
         }
-        let ui_screens = UiScreenLists::from_state(&project_state);
+        let mut ui_screens = UiScreenLists::from_state(&project_state);
+        // Plantilla nueva (2D o 3D): el motor ya crea un HUD por defecto al
+        // arrancar, así que el catálogo del sidebar debe reflejarlo para poder
+        // editarlo o borrarlo.
+        if cli.save_path.is_none() && ui_screens.player.is_empty() {
+            let (id, name) = if cli.context.is_3d() {
+                (
+                    rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_ID,
+                    rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_NAME,
+                )
+            } else {
+                (
+                    rai_engine_core::editor_defaults::player_ui::DEFAULT_2D_PLAYER_UI_SCREEN_ID,
+                    rai_engine_core::editor_defaults::player_ui::DEFAULT_2D_PLAYER_UI_SCREEN_NAME,
+                )
+            };
+            ui_screens.player.push(UiScreenEntry {
+                id: id.to_string(),
+                name: name.to_string(),
+                active: true,
+            });
+        }
         let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
             .scenes
             .iter()
@@ -335,6 +356,38 @@ mod tests {
                 "demo_anim"
             ]
         );
+    }
+
+    #[test]
+    fn new_3d_project_seeds_default_crosshair_hud_screen() {
+        let app = test_app();
+        assert_eq!(app.ui_screens.player.len(), 1);
+        assert_eq!(
+            app.ui_screens.player[0].id,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_ID
+        );
+        assert_eq!(
+            app.ui_screens.player[0].name,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_NAME
+        );
+        assert!(app.ui_screens.player[0].active);
+        assert!(app.ui_screens.menu.is_empty());
+    }
+
+    #[test]
+    fn new_2d_project_seeds_default_hud_screen() {
+        let app = EditorApp::new(Cli::parse_from([
+            "rai_engine_editor",
+            "--project-type",
+            "2D",
+        ]));
+        assert_eq!(app.ui_screens.player.len(), 1);
+        assert_eq!(
+            app.ui_screens.player[0].id,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_2D_PLAYER_UI_SCREEN_ID
+        );
+        assert!(app.ui_screens.player[0].active);
+        assert!(app.ui_screens.menu.is_empty());
     }
 
     #[test]

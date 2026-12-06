@@ -21,10 +21,12 @@ pub mod entity_label {
     pub const CREATURE: &str = "Creature";
 }
 
-/// Player UI por defecto en plantillas 3D (cámara play character).
+/// Player UI por defecto en plantillas 2D y 3D.
 pub mod player_ui {
+    pub const DEFAULT_2D_PLAYER_UI_SCREEN_ID: &str = "hud-01";
+    pub const DEFAULT_2D_PLAYER_UI_SCREEN_NAME: &str = "Player UI 01";
     pub const DEFAULT_3D_PLAYER_UI_SCREEN_ID: &str = "player-hud-01";
-    pub const DEFAULT_3D_PLAYER_UI_SCREEN_NAME: &str = "Player UI 01";
+    pub const DEFAULT_3D_PLAYER_UI_SCREEN_NAME: &str = "crosshair";
     pub const DEFAULT_CROSSHAIR_H_OBJECT_ID: u32 = 1;
     pub const DEFAULT_CROSSHAIR_V_OBJECT_ID: u32 = 2;
 
