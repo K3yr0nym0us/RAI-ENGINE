@@ -520,4 +520,31 @@ mod tests {
         app.handle_engine_event(&json!({ "event": "entity_deselected" }));
         assert_eq!(app.selected_entity, None);
     }
+
+    #[test]
+    fn losing_entity_selection_closes_the_properties_modal() {
+        let mut app = test_app();
+        app.entity_properties.open = true;
+        app.entity_properties.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
+            title: String::new(),
+            message: String::new(),
+            confirm_label: String::new(),
+            action: crate::editor::entity_properties::ConfirmAction::RemoveEntity(1),
+        });
+
+        app.handle_engine_event(&json!({ "event": "entity_deselected" }));
+
+        assert!(!app.entity_properties.open);
+        assert!(app.entity_properties.confirm.is_none());
+    }
+
+    #[test]
+    fn stopping_the_engine_closes_the_properties_modal() {
+        let mut app = test_app();
+        app.entity_properties.open = true;
+
+        app.handle_engine_event(&json!({ "event": "stopped" }));
+
+        assert!(!app.entity_properties.open);
+    }
 }

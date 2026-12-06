@@ -236,6 +236,10 @@ impl EditorApp {
                 self.selected_entity = None;
                 self.play_view = None;
                 self.pending_properties = None;
+                self.entity_properties.open = false;
+                self.entity_properties.confirm = None;
+                self.entity_properties.model_picker = None;
+                self.entity_properties.reopen_after_model_picker = false;
             }
             "entity_selected" => {
                 self.selected_entity = SelectedEntity::from_event(event);
@@ -263,6 +267,15 @@ impl EditorApp {
             "entity_deselected" => {
                 self.selected_entity = None;
                 self.pending_properties = None;
+                // Sin entidad enfocada el inspector no tiene nada que mostrar:
+                // se cierra igual que con la X. El editor de partículas no
+                // depende de la selección, así que se conserva.
+                if self.entity_properties.particle_draft.is_none() {
+                    self.entity_properties.open = false;
+                    self.entity_properties.confirm = None;
+                    self.entity_properties.model_picker = None;
+                    self.entity_properties.reopen_after_model_picker = false;
+                }
             }
             // Tras un reemplazo el meta sigue con la ruta anterior: actualizarla
             // aquí para que el selector sepa cuál es el modelo actual.
