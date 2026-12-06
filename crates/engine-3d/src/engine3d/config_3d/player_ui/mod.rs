@@ -12,6 +12,7 @@ pub mod hud_props;
 pub mod hud_undo;
 pub mod image;
 pub mod image_render;
+pub mod menu;
 pub mod ndc_draw;
 pub mod object;
 pub mod screens;

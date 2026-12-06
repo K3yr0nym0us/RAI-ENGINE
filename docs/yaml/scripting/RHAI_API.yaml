@@ -269,6 +269,67 @@ engine_3d_only:
       description: |
         Tier de RTX: "off", "low", "medium", "high", "ultra". Aplica los parámetros
         de RtxPreset (resolución, rayos, rebotes, denoise, TAA, roughness, distancia, BVH).
+    - function: engine.set_shadow_tier(tier)
+      description: |
+        Nivel de sombras: "off", "low", "medium", "high", "ultra". Equivale al
+        selector Shadows del panel World.
+    - function: engine.get_shadow_tier()
+      description: Devuelve el nivel de sombras activo como string.
+    - function: engine.set_vsync(enabled)
+      description: Activa o desactiva V-Sync (también disponible en la API común 2D).
+    - function: engine.set_taa(enabled)
+      description: Activa o desactiva TAA con los parámetros por defecto.
+    - function: engine.get_vsync()
+      description: Devuelve si V-Sync está activo.
+    - function: engine.get_taa()
+      description: Devuelve si TAA está activo.
+    - function: engine.get_reflection_mode()
+      description: Devuelve el sistema de reflejos activo ("off", "ssr" o "rt").
+    - function: engine.ui_show_menu(screen_id)
+      description: |
+        Abre una pantalla UI Menu durante play (solo 3D). La pantalla debe existir
+        en el catálogo sincronizado desde el editor. Su script recibe `on_ui_start`.
+    - function: engine.ui_hide_menu()
+      description: Cierra el menú abierto y ejecuta `on_ui_close`.
+    - function: engine.ui_toggle_menu(screen_id)
+      description: Abre el menú indicado o lo cierra si ya está abierto.
+    - function: engine.ui_is_open()
+      description: Devuelve true si hay un menú UI abierto.
+    - function: engine.ui_set_text(key, text)
+      description: |
+        Cambia el texto del botón del menú abierto cuya `key` coincide. Las claves
+        se editan por elemento en el editor de UI.
+    - function: engine.ui_set_visible(key, visible)
+      description: Muestra u oculta un botón del menú abierto por `key`.
+    - function: engine.ui_set_color(key, r, g, b, a)
+      description: Cambia el color de fondo del botón del menú abierto por `key`.
+    - function: engine.ui_add_button(key, text, x, y, width, height)
+      description: |
+        Crea (o actualiza) un botón en el menú abierto. Coordenadas NDC (-1..1).
+        Permite construir el layout desde Rhai además de editarlo en el editor.
+    - function: engine.ui_remove_element(key)
+      description: Elimina el botón del menú abierto cuya `key` coincide.
+    ui_menu_scripts:
+      description: |
+        Cada pantalla UI Menu puede tener un script Rhai propio. Callbacks:
+        `on_ui_start()` al abrirse, `on_ui_click(key)` al pulsar un botón y
+        `on_ui_close()` al cerrarse. Las funciones auxiliares de Rhai no capturan
+        el mapa `engine`; llama a la API dentro de los callbacks.
+      example: |
+        fn on_ui_start() {
+            engine.ui_set_text("vsync", "Vsync: On");
+        }
+
+        fn on_ui_click(key) {
+            if key == "vsync" {
+                engine.set_vsync(false);
+                engine.ui_set_text("vsync", "Vsync: Off");
+            }
+        }
+
+        fn on_ui_close() {
+            engine.log("menu closed");
+        }
     - function: engine.set_reflection_mode(mode)
       description: |
         Sistema de reflejos activo: "off", "ssr" o "rt". SSR y RTX son mutuamente

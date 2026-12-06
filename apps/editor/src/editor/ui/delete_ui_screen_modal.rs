@@ -75,6 +75,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     "screen_id": Value::Null,
                 }));
             }
+        } else {
+            app.sync_ui_menus();
         }
         app.left_sidebar.pending_delete_ui_screen = None;
     }

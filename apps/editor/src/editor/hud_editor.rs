@@ -34,6 +34,12 @@ impl HudElementKind {
 pub struct HudElement {
     pub kind: HudElementKind,
     pub id: u32,
+    /// Clave estable para scripts de menú (botones).
+    pub key: String,
+    /// Script Rhai opcional del botón (`on_click`).
+    pub script_rhai: String,
+    /// Visibilidad del botón en play.
+    pub visible: bool,
     pub label: String,
     pub text_value: Option<TextValue>,
     pub z_index: i32,
@@ -55,6 +61,8 @@ pub enum HudNested {
 #[derive(Debug, Clone, Default)]
 pub struct HudEditorState {
     pub open: bool,
+    /// `player` (HUD) o `menu` (UI Menu).
+    pub scope: String,
     pub screen_id: String,
     pub name_draft: String,
     pub editing_name: bool,
@@ -100,6 +108,10 @@ fn bool_value(value: Option<&Value>) -> bool {
     value.and_then(Value::as_bool).unwrap_or(false)
 }
 
+fn visible_value(value: Option<&Value>) -> bool {
+    value.and_then(Value::as_bool).unwrap_or(true)
+}
+
 fn color(value: Option<&Value>) -> Option<[f32; 4]> {
     let values = value?.as_array()?;
     let floats: Vec<f32> = values
@@ -127,6 +139,9 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Text,
                 id: number(entry.get("id")),
+                key: String::new(),
+                script_rhai: String::new(),
+                visible: true,
                 label: text_value
                     .as_ref()
                     .map(|text| text.source_text().to_string())
@@ -143,6 +158,9 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Button,
                 id: number(entry.get("id")),
+                key: text(entry.get("key")),
+                script_rhai: text(entry.get("script_rhai")),
+                visible: visible_value(entry.get("visible")),
                 label: text_value
                     .as_ref()
                     .map(|text| text.source_text().to_string())
@@ -158,6 +176,9 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Image,
                 id: number(entry.get("id")),
+                key: String::new(),
+                script_rhai: String::new(),
+                visible: true,
                 label: text(entry.get("image_name")),
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
@@ -171,6 +192,9 @@ impl HudElements {
             items.push(HudElement {
                 kind: HudElementKind::Object,
                 id,
+                key: String::new(),
+                script_rhai: String::new(),
+                visible: true,
                 label: format!(
                     "{} #{}",
                     if text(entry.get("texture_name")).is_empty() {
@@ -201,12 +225,17 @@ impl HudElements {
 }
 
 /// Entra en modo edición de la pantalla (avisa al motor).
-pub fn begin_edit(app: &mut EditorApp, screen_id: &str) {
+pub fn begin_edit(app: &mut EditorApp, scope: &str, screen_id: &str) {
+    let scope = if scope == "menu" { "menu" } else { "player" };
     app.hud_editor.open = true;
+    app.hud_editor.scope = scope.to_string();
     app.hud_editor.screen_id = screen_id.to_string();
-    app.hud_editor.name_draft = app
-        .ui_screens
-        .player
+    let screens = if scope == "menu" {
+        &app.ui_screens.menu
+    } else {
+        &app.ui_screens.player
+    };
+    app.hud_editor.name_draft = screens
         .iter()
         .find(|screen| screen.id == screen_id)
         .map(|screen| screen.name.clone())
@@ -219,7 +248,7 @@ pub fn begin_edit(app: &mut EditorApp, screen_id: &str) {
     app.send_engine(json!({
         "cmd": "set_player_ui_edit_mode",
         "active": true,
-        "scope": "player",
+        "scope": scope,
         "screen_id": screen_id,
     }));
 }
@@ -252,7 +281,7 @@ pub fn open_add_text_with_font(app: &mut EditorApp, font_path: &str) -> bool {
         return false;
     };
     if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
-        begin_edit(app, &screen_id);
+        begin_edit(app, "player", &screen_id);
     }
     app.hud_editor.font_draft = font_path.to_owned();
     app.hud_editor.nested = Some(HudNested::SelectFont);
@@ -278,17 +307,28 @@ pub fn rename(app: &mut EditorApp, name: &str) {
     if trimmed.is_empty() {
         return;
     }
-    if let Some(screen) = app
-        .ui_screens
-        .player
+    let screens = if app.hud_editor.scope == "menu" {
+        &mut app.ui_screens.menu
+    } else {
+        &mut app.ui_screens.player
+    };
+    if let Some(screen) = screens
         .iter_mut()
         .find(|screen| screen.id == app.hud_editor.screen_id)
     {
         screen.name = trimmed.to_string();
     }
     app.hud_editor.name_draft = trimmed.to_string();
-    app.sync_player_ui_screens();
-    app.push_log(format!("[HUD] Pantalla renombrada a «{trimmed}»"), false);
+    if app.hud_editor.scope == "menu" {
+        app.sync_ui_menus();
+        app.push_log(
+            format!("[UI Menu] Pantalla renombrada a «{trimmed}»"),
+            false,
+        );
+    } else {
+        app.sync_player_ui_screens();
+        app.push_log(format!("[HUD] Pantalla renombrada a «{trimmed}»"), false);
+    }
 }
 
 pub fn toggle_draw(app: &mut EditorApp, active: bool) {
@@ -388,11 +428,15 @@ mod tests {
                 id: "hud-first".to_owned(),
                 name: "First".to_owned(),
                 active: false,
+                script_rhai: String::new(),
+                open_key: String::new(),
             },
             UiScreenEntry {
                 id: "hud-active".to_owned(),
                 name: "Active HUD".to_owned(),
                 active: true,
+                script_rhai: String::new(),
+                open_key: String::new(),
             },
         ];
 
@@ -434,7 +478,7 @@ mod tests {
         app.hud_editor.content_height = 320.0;
         app.hud_editor.z_drafts.insert(7, NumberDraft::default());
 
-        begin_edit(&mut app, "hud-main");
+        begin_edit(&mut app, "player", "hud-main");
 
         assert!(app.hud_editor.z_drafts.is_empty());
         assert_eq!(app.hud_editor.content_height, 0.0);
@@ -445,6 +489,23 @@ mod tests {
 
         assert!(app.hud_editor.z_drafts.is_empty());
         assert_eq!(app.hud_editor.content_height, 0.0);
+    }
+
+    #[test]
+    fn begin_edit_uses_the_menu_scope_and_name() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        let id = rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID;
+
+        begin_edit(&mut app, "menu", id);
+
+        assert_eq!(app.hud_editor.scope, "menu");
+        assert_eq!(
+            app.hud_editor.name_draft,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
+        );
+        let pending = app.pending_engine.borrow();
+        assert_eq!(pending[0]["scope"], "menu");
+        assert_eq!(pending[0]["screen_id"], id);
     }
 
     #[test]
@@ -466,6 +527,8 @@ mod tests {
             }],
             "buttons": [{
                 "id": 2,
+                "key": "vsync",
+                "script_rhai": "fn on_click() {}",
                 "text": literal,
                 "z_index": 3,
                 "locked": true
@@ -488,6 +551,8 @@ mod tests {
                 .and_then(TextValue::as_literal),
             Some("Jugar")
         );
+        assert_eq!(elements.items[1].key, "vsync");
+        assert_eq!(elements.items[1].script_rhai, "fn on_click() {}");
     }
 
     #[test]
@@ -495,6 +560,9 @@ mod tests {
         let element = HudElement {
             kind: HudElementKind::Text,
             id: 7,
+            key: String::new(),
+            script_rhai: String::new(),
+            visible: true,
             label: "Título".into(),
             text_value: None,
             z_index: 0,

@@ -54,6 +54,8 @@ pub(crate) enum NativeModal {
     SocketConfig,
     SceneScript,
     SceneVisualScript,
+    /// Script Rhai de una pantalla UI Menu.
+    UiScreenScript,
     /// Formulario de creación/edición de un tooltip de interacción.
     InteractionTooltip,
     /// Confirmación de borrado de un tooltip.
@@ -195,6 +197,7 @@ impl ModalWindow {
             NativeModal::ModelSplit => (MODEL_SPLIT_WIDTH, MODEL_SPLIT_HEIGHT),
             NativeModal::SocketConfig => (SOCKETS_WIDTH, SOCKETS_INITIAL_HEIGHT),
             NativeModal::SceneScript => (SCRIPT_WIDTH, SCRIPT_HEIGHT),
+            NativeModal::UiScreenScript => (SCRIPT_WIDTH, SCRIPT_HEIGHT),
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_WIDTH, VISUAL_SCRIPT_HEIGHT),
             NativeModal::ControlBindings => (CONTROLS_WIDTH, CONTROLS_HEIGHT),
             NativeModal::WorldGen => (WORLDGEN_WIDTH, WORLDGEN_HEIGHT),
@@ -213,7 +216,10 @@ impl ModalWindow {
         // Windows ignora `request_inner_size` y deja el tamaño inicial fijo.
         let resizable = matches!(
             kind,
-            NativeModal::SceneVisualScript | NativeModal::EntityProperties | NativeModal::HudEditor
+            NativeModal::SceneVisualScript
+                | NativeModal::EntityProperties
+                | NativeModal::HudEditor
+                | NativeModal::UiScreenScript
         );
         let (min_width, min_height) = match kind {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_MIN_WIDTH, VISUAL_SCRIPT_MIN_HEIGHT),
@@ -449,6 +455,9 @@ impl ModalWindow {
             }
             NativeModal::SceneScript => {
                 crate::editor::ui::scene_script_modal::show_in_window(ui, app)
+            }
+            NativeModal::UiScreenScript => {
+                crate::editor::ui::ui_screen_script_modal::show_in_window(ui, app)
             }
             NativeModal::SceneVisualScript => {
                 crate::editor::ui::visual_script_modal::show_in_window(ui, app)

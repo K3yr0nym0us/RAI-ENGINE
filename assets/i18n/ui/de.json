@@ -415,6 +415,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Anti-aliasing"
+      },
+      "source": "Anti-aliasing",
+      "template": {
+        "text": "Kantenglättung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Applies the downloaded update and restarts RAI-ENGINE."
       },
       "source": "Applies the downloaded update and restarts RAI-ENGINE.",

@@ -43,6 +43,12 @@ impl HasUiHudRect for PlayerUiTextBox {
 #[derive(Clone, Debug)]
 pub struct PlayerUiButton {
     pub id: u32,
+    /// Clave estable para scripts de menú (`on_ui_click("vsync")`).
+    pub key: String,
+    /// Visibilidad en play; el editor siempre lo muestra.
+    pub visible: bool,
+    /// Script Rhai opcional del botón (`fn on_click() { ... }`).
+    pub script_rhai: String,
     pub shape_type: String,
     pub round: f32,
     pub background_color: [f32; 4],

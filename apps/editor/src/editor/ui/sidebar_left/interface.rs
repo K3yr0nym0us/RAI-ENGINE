@@ -99,6 +99,20 @@ fn screen_row(
                             name: screen.name.clone(),
                         });
                     }
+                    if scope == "menu"
+                        && widgets::icon_action(
+                            ui,
+                            icons::CODE,
+                            18.0,
+                            crate::editor::theme::TEXT_MUTED,
+                            crate::editor::i18n::tr(locale, "Edit UI script"),
+                        )
+                    {
+                        actions.push(LeftAction::OpenUiScreenScript {
+                            scope,
+                            screen_id: screen.id.clone(),
+                        });
+                    }
                     if widgets::icon_action(
                         ui,
                         icons::PENCIL,
@@ -107,7 +121,7 @@ fn screen_row(
                         if scope == "player" {
                             crate::editor::i18n::tr(locale, "Edit HUD")
                         } else {
-                            crate::editor::i18n::tr(locale, "Rename UI")
+                            crate::editor::i18n::tr(locale, "Edit UI")
                         },
                     ) {
                         actions.push(LeftAction::OpenUiEditor {

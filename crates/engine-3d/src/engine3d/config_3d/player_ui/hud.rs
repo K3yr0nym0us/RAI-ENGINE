@@ -13,6 +13,9 @@ impl State {
             return Some(format!("{scope}:{screen_id}"));
         }
         if self.preview_playing {
+            if let Some(id) = self.player_ui_active_menu_screen_id.as_ref() {
+                return Some(format!("menu:{id}"));
+            }
             let screen_id = self.player_ui_play_screen_id()?;
             return Some(format!("player:{screen_id}"));
         }
@@ -21,7 +24,9 @@ impl State {
 
     pub fn player_ui_hud_visible(&self) -> bool {
         self.player_ui_edit_active
-            || (self.preview_playing && self.player_ui_play_screen_id().is_some())
+            || (self.preview_playing
+                && (self.player_ui_active_menu_screen_id.is_some()
+                    || self.player_ui_play_screen_id().is_some()))
     }
 
     pub fn apply_player_ui_play_hud(&mut self, entering_play: bool) {
@@ -140,6 +145,14 @@ impl State {
                 }
                 _ => {}
             }
+        }
+        if self.player_ui_active_menu_screen_id.is_some()
+            && let Some(focused) = self.player_ui_menu_focused_key.as_deref()
+            && let Some(button) = buttons
+                .iter()
+                .find(|button| button.visible && button.key == focused)
+        {
+            button_render::append_button_hover_outline(&mut verts, button);
         }
         crate::engine3d::gizmo::write_triangles(
             &self.vulkan,

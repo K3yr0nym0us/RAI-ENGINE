@@ -711,7 +711,12 @@ impl EditorWindow {
             NativeModal::Plugins => tr(locale, "Plugins").to_string(),
             NativeModal::HudEditor => {
                 let name = app.hud_editor.name_draft.clone();
-                format!("{}: {name}", tr(locale, "Edit HUD"))
+                let title = if app.hud_editor.scope == "menu" {
+                    tr(locale, "Edit UI")
+                } else {
+                    tr(locale, "Edit HUD")
+                };
+                format!("{title}: {name}")
             }
             NativeModal::UserGuide => tr(locale, "User guide").to_string(),
             NativeModal::QuickBuild => tr(locale, "Construction").to_string(),
@@ -742,6 +747,15 @@ impl EditorWindow {
                     tr(locale, "Scene script"),
                     app.scenes.name_for(scene_id)
                 )
+            }
+            NativeModal::UiScreenScript => {
+                let name = app
+                    .left_sidebar
+                    .ui_screen_script
+                    .as_ref()
+                    .map(|draft| draft.name.as_str())
+                    .unwrap_or("");
+                format!("{}: {name}", tr(locale, "UI script"))
             }
             NativeModal::SceneVisualScript => {
                 if app.visual_script.context == crate::editor::visual_script::GraphContext::Entity {
@@ -810,6 +824,8 @@ impl EditorWindow {
             Some(NativeModal::EntityProperties)
         } else if self.app.socket_config.open {
             Some(NativeModal::SocketConfig)
+        } else if self.app.left_sidebar.ui_screen_script.is_some() {
+            Some(NativeModal::UiScreenScript)
         } else if self.app.left_sidebar.scene_script_open.is_some() {
             Some(NativeModal::SceneScript)
         } else if self.app.visual_script.open {
@@ -931,6 +947,17 @@ impl EditorWindow {
                     NativeModal::SceneScript => {
                         self.app.left_sidebar.scene_script_open = None;
                         self.app.left_sidebar.scene_script_source = None;
+                    }
+                    NativeModal::UiScreenScript => {
+                        if let Some(draft) = self.app.left_sidebar.ui_screen_script.take()
+                            && draft.element_id.is_some()
+                        {
+                            crate::editor::hud_editor::begin_edit(
+                                &mut self.app,
+                                &draft.scope,
+                                &draft.id,
+                            );
+                        }
                     }
                     NativeModal::SceneVisualScript => {
                         self.app.visual_script.open = false;
@@ -1178,14 +1205,30 @@ impl EditorApplication {
             .ui_screens
             .player
             .iter()
-            .map(|screen| json!({ "id": screen.id, "name": screen.name, "active": screen.active }))
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                    "script_rhai": screen.script_rhai,
+                    "open_key": screen.open_key,
+                })
+            })
             .collect();
         state.menu_ui_screens = editor
             .app
             .ui_screens
             .menu
             .iter()
-            .map(|screen| json!({ "id": screen.id, "name": screen.name, "active": screen.active }))
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                    "script_rhai": screen.script_rhai,
+                    "open_key": screen.open_key,
+                })
+            })
             .collect();
         // Los scripts Rhai también viven en el editor desde su ventana nativa.
         for scene in state.scenes.iter_mut() {
@@ -1319,6 +1362,13 @@ impl EditorApplication {
             Some(NativeModal::SceneScript) => {
                 editor.app.left_sidebar.scene_script_open = None;
                 editor.app.left_sidebar.scene_script_source = None;
+            }
+            Some(NativeModal::UiScreenScript) => {
+                if let Some(draft) = editor.app.left_sidebar.ui_screen_script.take()
+                    && draft.element_id.is_some()
+                {
+                    crate::editor::hud_editor::begin_edit(&mut editor.app, &draft.scope, &draft.id);
+                }
             }
             Some(NativeModal::SceneVisualScript) => {
                 editor.app.visual_script.open = false;

@@ -5,7 +5,8 @@ use rhai::{AST, Dynamic, Engine, INT, Map, Scope};
 use crate::i18n::{CatalogSet, LocaleId};
 
 use super::api::{
-    ScriptApiContext, ScriptEngineProfile, register_native_api, wrap_scene_source, wrap_user_source,
+    ScriptApiContext, ScriptEngineProfile, register_native_api, wrap_scene_source, wrap_ui_source,
+    wrap_user_source,
 };
 use super::control::ControlScriptDispatch;
 use super::entity_snapshot::EntitySnapshot;
@@ -33,6 +34,9 @@ pub struct ScriptEngine {
     scene_user_source: Option<String>,
     scene_id: u32,
     scene_started: bool,
+    /// Script controlador de la pantalla de menú abierta.
+    ui_script_source: Option<String>,
+    ui_script_screen_id: Option<String>,
 }
 
 impl ScriptEngine {
@@ -50,6 +54,8 @@ impl ScriptEngine {
             scene_user_source: None,
             scene_id: 0,
             scene_started: false,
+            ui_script_source: None,
+            ui_script_screen_id: None,
         })
     }
 
@@ -302,6 +308,51 @@ impl ScriptEngine {
         }
     }
 
+    pub fn sync_shadow_tier_readback(&self, tier: &str) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.shadow_tier.lock() {
+            *guard = tier.to_string();
+        }
+    }
+
+    pub fn sync_reflection_mode_readback(&self, mode: &str) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.reflection_mode.lock() {
+            *guard = mode.to_string();
+        }
+    }
+
+    pub fn sync_vsync_readback(&self, enabled: bool) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.vsync_enabled.lock() {
+            *guard = enabled;
+        }
+    }
+
+    pub fn sync_taa_readback(&self, enabled: bool) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.taa_enabled.lock() {
+            *guard = enabled;
+        }
+    }
+
+    pub fn sync_ui_menu_readback(&self, open: bool) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.ui_menu_open.lock() {
+            *guard = open;
+        }
+    }
+
     pub fn load_scene_script(&mut self, scene_id: u32, source: &str) -> ScriptResult<()> {
         self.scene_id = scene_id;
         self.scene_started = false;
@@ -333,6 +384,98 @@ impl ScriptEngine {
 
     pub fn scene_id(&self) -> u32 {
         self.scene_id
+    }
+
+    /// Carga el script Rhai de una pantalla de menú (vacío = sin script).
+    pub fn load_ui_script(&mut self, screen_id: &str, source: &str) -> ScriptResult<()> {
+        self.clear_ui_script();
+        if source.trim().is_empty() {
+            return Ok(());
+        }
+        let wrapped = wrap_ui_source(self.profile, source);
+        self.engine
+            .compile(&wrapped)
+            .map_err(|e| format!("Error compilando script UI '{screen_id}': {e}"))?;
+        self.ui_script_source = Some(source.to_string());
+        self.ui_script_screen_id = Some(screen_id.to_string());
+        Ok(())
+    }
+
+    pub fn clear_ui_script(&mut self) {
+        self.ui_script_source = None;
+        self.ui_script_screen_id = None;
+        self.control_script_cache
+            .retain(|key, _| !key.starts_with("ui::"));
+    }
+
+    pub fn clear_ui_element_script_cache(&mut self) {
+        self.control_script_cache
+            .retain(|key, _| !key.starts_with("ui::element::"));
+    }
+
+    pub fn run_ui_start(&mut self) -> Vec<ScriptCmd> {
+        self.run_ui_method("on_ui_start", None)
+    }
+
+    pub fn run_ui_click(&mut self, key: &str) -> Vec<ScriptCmd> {
+        self.run_ui_method("on_ui_click", Some(key))
+    }
+
+    pub fn run_ui_close(&mut self) -> Vec<ScriptCmd> {
+        self.run_ui_method("on_ui_close", None)
+    }
+
+    /// Script opcional de un botón del menú (`fn on_click() { ... }`).
+    pub fn run_ui_element_script(&mut self, path: &str, source: &str) -> Vec<ScriptCmd> {
+        if source.trim().is_empty() || !Self::source_defines_fn(source, "on_click") {
+            return vec![];
+        }
+        let cache_key = format!("ui::element::{path}::on_click::invoke");
+        let profile = self.profile;
+        match self.invoke_script_ast(&cache_key, source, "on_click!();", |src| {
+            wrap_ui_source(profile, src)
+        }) {
+            Ok(ast) => {
+                let mut scope = Scope::new();
+                if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
+                    log::warn!("[scripting] on_click '{path}': {e}");
+                }
+            }
+            Err(e) => log::warn!("[scripting] compile on_click '{path}': {e}"),
+        }
+        self.api_ctx.drain_cmds()
+    }
+
+    fn run_ui_method(&mut self, method: &str, key: Option<&str>) -> Vec<ScriptCmd> {
+        let Some(source) = self.ui_script_source.clone() else {
+            return vec![];
+        };
+        let screen_id = self.ui_script_screen_id.clone().unwrap_or_default();
+        if !Self::source_defines_fn(&source, method) {
+            return vec![];
+        }
+
+        let invoke_suffix = match key {
+            Some(_) => format!("{method}!(key);"),
+            None => format!("{method}!();"),
+        };
+        let cache_key = format!("ui::{screen_id}::{method}::invoke");
+        let profile = self.profile;
+        match self.invoke_script_ast(&cache_key, &source, &invoke_suffix, |src| {
+            wrap_ui_source(profile, src)
+        }) {
+            Ok(ast) => {
+                let mut scope = Scope::new();
+                if let Some(key) = key {
+                    scope.push("key", key.to_string());
+                }
+                if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
+                    log::warn!("[scripting] {method}: {e}");
+                }
+            }
+            Err(e) => log::warn!("[scripting] compile {method}: {e}"),
+        }
+        self.api_ctx.drain_cmds()
     }
 
     pub fn on_scene_play_start(&mut self) -> Vec<ScriptCmd> {
@@ -1268,6 +1411,148 @@ engine.set_locale("es-MX");
             cmds.iter()
                 .any(|c| matches!(c, ScriptCmd::Log { message } if message == "scene ready")),
             "expected log cmd from on_scene_start, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn scene_settings_calls_emit_graphics_commands() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn on_scene_start() {
+    engine.set_vsync(true);
+    engine.set_shadow_tier("high");
+    engine.set_reflection_mode("ssr");
+    engine.set_reflection_tier("high");
+    engine.set_graphics_texture_tier("high");
+    engine.set_taa(true);
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        se.load_scene_script(1, source).expect("load scene");
+        let cmds = se.on_scene_play_start();
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::SetShadowTier { tier } if tier == "high")),
+            "expected shadow tier cmd, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::SetReflectionMode { mode } if mode == "ssr")),
+            "expected reflection mode cmd, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::SetVsync { enabled: true })),
+            "expected vsync cmd, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn ui_script_callbacks_emit_ui_and_graphics_commands() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn on_ui_start() {
+    engine.ui_set_text("vsync", "Vsync: On");
+}
+
+fn on_ui_click(key) {
+    if key == "vsync" {
+        engine.set_vsync(false);
+        engine.ui_set_text("vsync", "Vsync: Off");
+    }
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        se.load_ui_script("menu-settings", source)
+            .expect("ui script");
+        let start = se.run_ui_start();
+        assert!(
+            start.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiSetText { key, text } if key == "vsync" && text == "Vsync: On"
+            )),
+            "expected ui_set_text from on_ui_start, got {start:?}"
+        );
+        let click = se.run_ui_click("vsync");
+        assert!(
+            click
+                .iter()
+                .any(|c| matches!(c, ScriptCmd::SetVsync { enabled: false })),
+            "expected vsync cmd from on_ui_click, got {click:?}"
+        );
+        assert!(
+            click.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiSetText { key, text } if key == "vsync" && text == "Vsync: Off"
+            )),
+            "expected ui_set_text from on_ui_click, got {click:?}"
+        );
+    }
+
+    #[test]
+    fn ui_script_menu_commands_emit_expected_variants() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn on_ui_click(key) {
+    if key == "open" { engine.ui_show_menu("menu-settings"); }
+    if key == "close" { engine.ui_hide_menu(); }
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        se.load_ui_script("menu-settings", source)
+            .expect("ui script");
+        assert!(se.run_ui_click("open").iter().any(|c| matches!(
+            c,
+            ScriptCmd::UiShowMenu { screen_id } if screen_id == "menu-settings"
+        )));
+        assert!(
+            se.run_ui_click("close")
+                .iter()
+                .any(|c| matches!(c, ScriptCmd::UiHideMenu))
+        );
+    }
+
+    #[test]
+    fn ui_element_script_on_click_emits_commands() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn on_click() {
+    engine.set_vsync(false);
+    engine.ui_set_text("vsync", "Vsync: Off");
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        let cmds = se.run_ui_element_script("vsync#7", source);
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::SetVsync { enabled: false })),
+            "expected vsync cmd from element script, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiSetText { key, text } if key == "vsync" && text == "Vsync: Off"
+            )),
+            "expected ui_set_text from element script, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn ui_script_can_build_layout_from_rhai() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn on_ui_start() {
+    engine.ui_add_button("open", "Open", 0.0, 0.2, 0.5, 0.12);
+    engine.ui_remove_element("old");
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        se.load_ui_script("menu-settings", source)
+            .expect("ui script");
+        let cmds = se.run_ui_start();
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiAddButton { key, text, .. } if key == "open" && text == "Open"
+            )),
+            "expected ui_add_button, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiRemoveElement { key } if key == "old"
+            )),
+            "expected ui_remove_element, got {cmds:?}"
         );
     }
 

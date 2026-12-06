@@ -27,5 +27,7 @@ pub fn default_2d_project_ui_screens_info() -> Vec<PlayerUiScreenInfo> {
         id: DEFAULT_2D_PLAYER_UI_SCREEN_ID.to_string(),
         name: DEFAULT_2D_PLAYER_UI_SCREEN_NAME.to_string(),
         active: true,
+        script_rhai: String::new(),
+        open_key: String::new(),
     }]
 }

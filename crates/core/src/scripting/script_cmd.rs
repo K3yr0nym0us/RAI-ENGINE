@@ -101,6 +101,46 @@ pub enum ScriptCmd {
     SetReflectionMode {
         mode: String,
     },
+    /// Nivel de sombras (solo 3D): "off" | "low" | "medium" | "high" | "ultra".
+    SetShadowTier {
+        tier: String,
+    },
+    /// Abre una pantalla UI Menu durante play (solo 3D).
+    UiShowMenu {
+        screen_id: String,
+    },
+    UiHideMenu,
+    UiToggleMenu {
+        screen_id: String,
+    },
+    /// Cambia el texto de un botón del menú abierto (por `key`).
+    UiSetText {
+        key: String,
+        text: String,
+    },
+    UiSetVisible {
+        key: String,
+        visible: bool,
+    },
+    UiSetColor {
+        key: String,
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+    },
+    /// Crea un botón en el menú abierto (layout desde Rhai).
+    UiAddButton {
+        key: String,
+        text: String,
+        center_x: f32,
+        center_y: f32,
+        width: f32,
+        height: f32,
+    },
+    UiRemoveElement {
+        key: String,
+    },
     FireProjectile {
         template_id: u32,
         from_id: u32,

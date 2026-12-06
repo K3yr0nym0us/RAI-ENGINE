@@ -13,6 +13,9 @@ pub fn append_button_gizmo_verts(
     selected: Option<u32>,
 ) {
     for btn in buttons {
+        if !btn.visible {
+            continue;
+        }
         let rect = btn.ui_hud_rect();
         let is_selected = selected == Some(btn.id);
         let mut fill = btn.background_color;
@@ -52,6 +55,9 @@ pub fn append_button_hud_glyphs(
     >,
 ) -> bool {
     for btn in buttons {
+        if !btn.visible {
+            continue;
+        }
         if let Some(path) = btn.texture_path.as_deref() {
             super::font::build_hud_texture_quad_cached(
                 path,
@@ -111,6 +117,13 @@ pub fn append_button_hud_glyphs(
         }
     }
     true
+}
+
+pub fn append_button_hover_outline(verts: &mut Vec<GizmoVertex>, button: &PlayerUiButton) {
+    if !button.visible {
+        return;
+    }
+    append_rect_outline(verts, button.ui_hud_rect(), [0.35, 0.75, 1.0, 0.95]);
 }
 
 fn append_button_shape_fill(

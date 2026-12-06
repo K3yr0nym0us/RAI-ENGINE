@@ -79,7 +79,11 @@ fn element_row(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let controls_width = 154.0;
+                let controls_width = if element.kind == HudElementKind::Button {
+                    190.0
+                } else {
+                    154.0
+                };
                 let label_width =
                     (ui.available_width() - controls_width - ui.spacing().item_spacing.x).max(40.0);
                 ui.add_sized(
@@ -108,6 +112,25 @@ fn element_row(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
                     ui_kit::tiny(ui, "Z");
                     z_index_input(ui, app, element);
 
+                    if element.kind == HudElementKind::Button {
+                        let visible = element.visible;
+                        if ui_kit::small_icon_button_click(
+                            ui,
+                            if visible {
+                                icons::EYE
+                            } else {
+                                icons::EYE_SLASH
+                            },
+                            if visible {
+                                tr(locale, "Hide in play")
+                            } else {
+                                tr(locale, "Show in play")
+                            },
+                        ) {
+                            hud_editor::set_props(app, element, json!({ "visible": !visible }));
+                        }
+                    }
+
                     let mut locked = element.locked;
                     if ui_kit::small_icon_button_click(
                         ui,
@@ -127,6 +150,33 @@ fn element_row(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement) {
                     }
                 });
             });
+
+            if element.kind == HudElementKind::Button {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui_kit::tiny(ui, tr(locale, "Key"));
+                    let mut key = element.key.clone();
+                    if ui_kit::text_field(ui, &mut key, tr(locale, "Script key")).changed() {
+                        hud_editor::set_props(app, element, json!({ "key": key }));
+                    }
+                    if ui_kit::small_icon_button_click(
+                        ui,
+                        icons::CODE,
+                        tr(locale, "Edit button script"),
+                    ) {
+                        app.hud_editor.open = false;
+                        app.left_sidebar.ui_screen_script =
+                            Some(crate::editor::ui::sidebar_left::UiScreenScriptDraft {
+                                scope: app.hud_editor.scope.clone(),
+                                id: app.hud_editor.screen_id.clone(),
+                                name: format!("{} · #{}", element.label, element.id),
+                                source: element.script_rhai.clone(),
+                                open_key: String::new(),
+                                element_id: Some(element.id),
+                            });
+                    }
+                });
+            }
 
             if element.kind == HudElementKind::Object {
                 ui.add_space(4.0);
@@ -428,7 +478,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     // El motor envía el evento con scope/screen_id; si no los incluye, mostramos
     // la lista completa (comportamiento del sidebar React).
-    let matches_screen = (app.hud_elements.scope.is_empty() || app.hud_elements.scope == "player")
+    let editor_scope = if app.hud_editor.scope == "menu" {
+        "menu"
+    } else {
+        "player"
+    };
+    let matches_screen = (app.hud_elements.scope.is_empty()
+        || app.hud_elements.scope == editor_scope)
         && (app.hud_elements.screen_id.is_empty()
             || app.hud_elements.screen_id == app.hud_editor.screen_id);
     let elements = if matches_screen {
@@ -655,6 +711,9 @@ mod tests {
         let element = HudElement {
             kind: HudElementKind::Object,
             id: 7,
+            key: String::new(),
+            script_rhai: String::new(),
+            visible: true,
             label: "Object".to_owned(),
             text_value: None,
             z_index: 0,
@@ -700,6 +759,9 @@ mod tests {
             .map(|id| HudElement {
                 kind: HudElementKind::Text,
                 id,
+                key: String::new(),
+                script_rhai: String::new(),
+                visible: true,
                 label: format!("Text {id}"),
                 text_value: Some(rai_engine_core::i18n::TextValue::literal(format!(
                     "Text {id}"

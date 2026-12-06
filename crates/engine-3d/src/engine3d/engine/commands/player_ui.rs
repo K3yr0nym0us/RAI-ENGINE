@@ -92,10 +92,18 @@ impl State {
                 locked,
                 z_index,
                 text,
+                key,
+                visible,
             }) => {
-                if let Err(message) =
-                    self.set_player_ui_hud_element_props(&element_kind, id, locked, z_index, text)
-                {
+                if let Err(message) = self.set_player_ui_hud_element_props(
+                    &element_kind,
+                    id,
+                    locked,
+                    z_index,
+                    text,
+                    key,
+                    visible,
+                ) {
                     send_event(&EngineEvent::Error { message });
                 }
             }
@@ -118,8 +126,28 @@ impl State {
                     send_event(&EngineEvent::Error { message });
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::SetPlayerUiButtonScript {
+                scope,
+                screen_id,
+                id,
+                source,
+            }) => {
+                let key = format!("{scope}:{screen_id}");
+                if let Some(button) = self
+                    .player_ui_buttons
+                    .get_mut(&key)
+                    .and_then(|buttons| buttons.iter_mut().find(|button| button.id == id))
+                {
+                    button.script_rhai = source;
+                    self.script_engine.clear_ui_element_script_cache();
+                    self.rebuild_player_ui_overlay();
+                }
+            }
             EngineCommand::Common(EngineCommandCommon::SyncPlayerUiScreens { screens }) => {
                 self.sync_player_ui_screens(&screens);
+            }
+            EngineCommand::Common(EngineCommandCommon::SyncUiMenus { screens }) => {
+                self.sync_ui_menus(&screens);
             }
             EngineCommand::Common(EngineCommandCommon::SetActivePlayerUiScreen { screen_id }) => {
                 match screen_id.filter(|id| !id.is_empty()) {
@@ -139,8 +167,18 @@ impl State {
                 if playing && self.player_ui_edit_active {
                     self.apply_player_ui_edit_mode(false, None, None);
                 }
+                if !playing && self.ui_menu_open() {
+                    self.close_ui_menu();
+                }
 
                 self.preview_playing = playing;
+                if !playing {
+                    // Un menú abierto nunca sobrevive al fin de play.
+                    self.player_ui_active_menu_screen_id = None;
+                    self.player_ui_menu_focused_key = None;
+                    self.script_engine.clear_ui_script();
+                    self.script_engine.sync_ui_menu_readback(false);
+                }
                 self.apply_player_ui_play_hud(playing);
 
                 if playing {

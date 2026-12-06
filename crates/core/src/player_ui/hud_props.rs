@@ -12,11 +12,18 @@ macro_rules! player_ui_hud_props_impl {
                 locked: Option<bool>,
                 z_index: Option<i32>,
                 text: Option<rai_engine_core::i18n::TextValue>,
+                name_key: Option<String>,
+                visible: Option<bool>,
             ) -> Result<(), String> {
                 if !self.player_ui_edit_active {
                     return Err("modo edición UI inactivo".into());
                 }
-                if locked.is_none() && z_index.is_none() && text.is_none() {
+                if locked.is_none()
+                    && z_index.is_none()
+                    && text.is_none()
+                    && name_key.is_none()
+                    && visible.is_none()
+                {
                     return Err("sin cambios".into());
                 }
                 if text.is_some() && !matches!(element_kind, "text" | "button") {
@@ -61,6 +68,12 @@ macro_rules! player_ui_hud_props_impl {
                         }
                         if let Some(text) = text {
                             b.text = text;
+                        }
+                        if let Some(name_key) = name_key {
+                            b.key = name_key;
+                        }
+                        if let Some(visible) = visible {
+                            b.visible = visible;
                         }
                     }
                     "image" => {

@@ -295,6 +295,19 @@ pub enum EngineCommandCommon {
         z_index: Option<i32>,
         #[serde(default)]
         text: Option<TextValue>,
+        /// Visibilidad del botón (solo botones).
+        #[serde(default)]
+        visible: Option<bool>,
+        /// Clave estable del elemento para scripts de menú.
+        #[serde(default)]
+        key: Option<String>,
+    },
+    /// Script Rhai opcional de un botón del menú (`fn on_click() { ... }`).
+    SetPlayerUiButtonScript {
+        scope: String,
+        screen_id: String,
+        id: u32,
+        source: String,
     },
     SetPlayerUiObjectStyle {
         id: u32,
@@ -310,6 +323,10 @@ pub enum EngineCommandCommon {
         skip_undo: bool,
     },
     SyncPlayerUiScreens {
+        screens: Vec<PlayerUiScreenInfo>,
+    },
+    /// Catálogo de pantallas UI Menu + scripts Rhai (solo 3D por ahora).
+    SyncUiMenus {
         screens: Vec<PlayerUiScreenInfo>,
     },
     SetActivePlayerUiScreen {

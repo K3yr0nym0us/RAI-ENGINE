@@ -31,6 +31,8 @@ impl State {
 
     /// Cambia el sistema de reflejos activo. SSR y RT nunca están activos a la vez.
     pub fn set_reflection_mode(&mut self, mode: ReflectionMode) {
+        self.script_engine
+            .sync_reflection_mode_readback(mode.wire());
         if self.reflection_mode == mode {
             return;
         }

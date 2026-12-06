@@ -396,6 +396,10 @@ pub struct SaveUiScreenSnapshot {
     pub name: String,
     #[serde(default)]
     pub active: bool,
+    #[serde(default, alias = "scriptRhai")]
+    pub script_rhai: String,
+    #[serde(default, alias = "openKey")]
+    pub open_key: String,
 }
 
 /// Cuadros HUD en manifest / snapshot del motor (`screen_id`, mismo criterio que entidades).
@@ -429,6 +433,12 @@ pub struct SavePlayerUiButtonSnapshot {
     #[serde(alias = "screenId")]
     pub screen_id: String,
     pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub script_rhai: String,
     #[serde(rename = "type", alias = "shape_type")]
     pub shape_type: String,
     pub round: f32,
@@ -575,6 +585,12 @@ pub struct PlayerUiTextBoxListItem {
 #[derive(Debug, Serialize, Clone)]
 pub struct PlayerUiButtonListItem {
     pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub script_rhai: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
     pub text: TextValue,
     pub font_name: String,
     pub z_index: i32,
@@ -1031,6 +1047,9 @@ mod tests {
             scope: "player".into(),
             screen_id: "main".into(),
             id: 2,
+            key: "play".into(),
+            visible: true,
+            script_rhai: String::new(),
             shape_type: "rect".into(),
             round: 4.0,
             background_color: [0.0, 0.0, 0.0, 1.0],
@@ -1091,6 +1110,9 @@ mod tests {
         );
         let button_item = serde_json::to_value(PlayerUiButtonListItem {
             id: 2,
+            key: "play".into(),
+            script_rhai: String::new(),
+            visible: true,
             text: TextValue::literal("Jugar"),
             font_name: "Default".into(),
             z_index: 2,

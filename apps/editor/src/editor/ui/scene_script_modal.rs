@@ -60,7 +60,97 @@ pub(crate) fn rhai_syntax() -> Syntax {
 }
 
 /// Script inicial con comentarios y callbacks, espejo de `getDefaultSceneScript`.
-fn default_script(locale: Locale) -> &'static str {
+fn default_script(locale: Locale, is_3d: bool) -> &'static str {
+    if is_3d {
+        return match locale.as_str() {
+            "es" => {
+                "// Script Rhai de escena (Level Blueprint)\n\
+// Callbacks disponibles:\n\
+//   on_scene_start()  -> al iniciar play en esta escena\n\
+//   on_scene_tick(dt) -> cada frame mientras la escena está en play\n\
+//\n\
+// Ejemplo de menú de configuración (User Interface > UI Menu > Settings).\n\
+// La pantalla y sus filas son editables en el editor nativo de UI.\n\
+//\n\
+// Nota: en Rhai las funciones no capturan el mapa `engine`; llama a la API\n\
+// dentro de los callbacks. Para cambiar ajustes con TAB, copia estas\n\
+// llamadas al on_press de un script de control con TAB mapeado en Controls.\n\
+// ─────────────────────────────────────────────────────────────────────────────\n\
+\n\
+fn on_scene_start() {\n\
+    let preset = \"balanced\";\n\
+    if preset == \"low\" {\n\
+        engine.set_vsync(true);\n\
+        engine.set_shadow_tier(\"low\");\n\
+        engine.set_reflection_mode(\"off\");\n\
+        engine.set_graphics_texture_tier(\"low\");\n\
+        engine.set_taa(false);\n\
+    } else if preset == \"balanced\" {\n\
+        engine.set_vsync(true);\n\
+        engine.set_shadow_tier(\"medium\");\n\
+        engine.set_reflection_mode(\"ssr\");\n\
+        engine.set_reflection_tier(\"medium\");\n\
+        engine.set_graphics_texture_tier(\"medium\");\n\
+        engine.set_taa(true);\n\
+    } else if preset == \"high\" {\n\
+        engine.set_vsync(true);\n\
+        engine.set_shadow_tier(\"high\");\n\
+        engine.set_reflection_mode(\"ssr\");\n\
+        engine.set_reflection_tier(\"high\");\n\
+        engine.set_graphics_texture_tier(\"high\");\n\
+        engine.set_taa(true);\n\
+    }\n\
+    engine.log(\"Preset de calidad: \" + preset);\n\
+}\n\
+\n\
+fn on_scene_tick(dt) {\n\
+}\n"
+            }
+            _ => {
+                "// Scene Rhai script (Level Blueprint)\n\
+// Available callbacks:\n\
+//   on_scene_start()  -> when play starts in this scene\n\
+//   on_scene_tick(dt) -> each frame while the scene is in play\n\
+//\n\
+// Settings menu example (User Interface > UI Menu > Settings).\n\
+// The menu screen and its rows are editable in the native UI editor.\n\
+//\n\
+// Note: Rhai functions do not capture the `engine` map; call the API inside\n\
+// the callbacks. To change settings with TAB, copy these calls into the\n\
+// on_press of a control script with TAB mapped in Controls.\n\
+// ─────────────────────────────────────────────────────────────────────────────\n\
+\n\
+fn on_scene_start() {\n\
+    let preset = \"balanced\";\n\
+    if preset == \"low\" {\n\
+        engine.set_vsync(true);\n\
+        engine.set_shadow_tier(\"low\");\n\
+        engine.set_reflection_mode(\"off\");\n\
+        engine.set_graphics_texture_tier(\"low\");\n\
+        engine.set_taa(false);\n\
+    } else if preset == \"balanced\" {\n\
+        engine.set_vsync(true);\n\
+        engine.set_shadow_tier(\"medium\");\n\
+        engine.set_reflection_mode(\"ssr\");\n\
+        engine.set_reflection_tier(\"medium\");\n\
+        engine.set_graphics_texture_tier(\"medium\");\n\
+        engine.set_taa(true);\n\
+    } else if preset == \"high\" {\n\
+        engine.set_vsync(true);\n\
+        engine.set_shadow_tier(\"high\");\n\
+        engine.set_reflection_mode(\"ssr\");\n\
+        engine.set_reflection_tier(\"high\");\n\
+        engine.set_graphics_texture_tier(\"high\");\n\
+        engine.set_taa(true);\n\
+    }\n\
+    engine.log(\"Quality preset: \" + preset);\n\
+}\n\
+\n\
+fn on_scene_tick(dt) {\n\
+}\n"
+            }
+        };
+    }
     match locale.as_str() {
         "es" => {
             "// Script Rhai de escena (Level Blueprint)\n\
@@ -104,6 +194,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     };
 
     let locale = app.cli.locale;
+    let is_3d = app.cli.context.is_3d();
 
     // El estado de proyecto puede llegar después de abrir la ventana. Si la
     // escena no tiene script, se usa el mismo plantillo con comentarios que
@@ -118,7 +209,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default();
         let source = if stored.trim().is_empty() {
-            default_script(locale).to_string()
+            default_script(locale, is_3d).to_string()
         } else {
             stored.to_string()
         };

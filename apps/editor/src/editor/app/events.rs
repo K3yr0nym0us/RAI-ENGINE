@@ -231,6 +231,7 @@ impl EditorApp {
                 self.status = EditorStatus::Ready;
                 self.preview_playing = false;
                 self.snap_hint_visible = false;
+                self.sync_ui_menus();
             }
             "error" => {
                 self.status = EditorStatus::Error;
@@ -521,6 +522,7 @@ impl EditorApp {
                 if let Some(world) = event.get("world") {
                     self.world.apply_loaded_world(world);
                 }
+                self.sync_ui_menus();
                 self.selected_entity = None;
                 self.play_view = None;
                 self.pending_properties = None;

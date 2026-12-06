@@ -404,7 +404,8 @@ pub fn build_minimal_project_from_store(
             crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_screens(),
         menuUiScreens: Vec::new(),
         player_ui_text_boxes: Vec::new(),
-        player_ui_buttons: Vec::new(),
+        player_ui_buttons:
+            crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_buttons(),
         player_ui_images: Vec::new(),
         player_ui_objects:
             crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_objects(),

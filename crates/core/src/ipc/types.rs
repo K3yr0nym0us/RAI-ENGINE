@@ -96,6 +96,12 @@ pub struct PlayerUiScreenInfo {
     pub id: String,
     pub name: String,
     pub active: bool,
+    /// Script Rhai controlador de la pantalla (menús).
+    #[serde(default, alias = "scriptRhai")]
+    pub script_rhai: String,
+    /// Tecla que abre/cierra el menú en play (vacío = solo por script).
+    #[serde(default, alias = "openKey")]
+    pub open_key: String,
 }
 
 /// Payload JSON de `add_player_ui_button` (idéntico en 2D y 3D).

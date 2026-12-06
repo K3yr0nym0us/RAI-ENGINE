@@ -55,6 +55,9 @@ impl State {
 
         let entry = PlayerUiButton {
             id,
+            key: String::new(),
+            visible: true,
+            script_rhai: String::new(),
             shape_type: payload.shape_type,
             round: payload.round,
             background_color: parse_hex_color_rgba(&payload.background_color, bg_alpha),
@@ -130,6 +133,9 @@ impl State {
                 .or_default()
                 .push(PlayerUiButton {
                     id: snap.id,
+                    key: snap.key.clone(),
+                    visible: snap.visible,
+                    script_rhai: snap.script_rhai.clone(),
                     shape_type: snap.shape_type.clone(),
                     round: snap.round,
                     background_color: [
@@ -192,6 +198,9 @@ pub fn list_buttons_for_event(state: &State, key: &str) -> Vec<PlayerUiButtonLis
             list.iter()
                 .map(|b| PlayerUiButtonListItem {
                     id: b.id,
+                    key: b.key.clone(),
+                    script_rhai: b.script_rhai.clone(),
+                    visible: b.visible,
                     text: b.text.clone(),
                     font_name: b.font_name.clone(),
                     z_index: b.z_index,

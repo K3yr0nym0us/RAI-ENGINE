@@ -184,6 +184,21 @@ impl EditorApp {
                 id: id.to_string(),
                 name: name.to_string(),
                 active: true,
+                script_rhai: String::new(),
+                open_key: String::new(),
+            });
+        }
+        // Plantilla 3D nueva: el motor siembra el menú de configuración de
+        // ejemplo; el catálogo del sidebar debe listarlo para poder editarlo.
+        if cli.context.is_3d() && cli.save_path.is_none() && ui_screens.menu.is_empty() {
+            ui_screens.menu.push(UiScreenEntry {
+                id: rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID
+                    .to_string(),
+                name: rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
+                    .to_string(),
+                active: false,
+                script_rhai: crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string(),
+                open_key: "TAB".to_string(),
             });
         }
         let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
@@ -322,6 +337,25 @@ impl EditorApp {
             .collect();
         self.send_engine(json!({ "cmd": "sync_player_ui_screens", "screens": screens }));
     }
+
+    /// Sincroniza el catálogo de menús (nombre, script y tecla de apertura).
+    pub fn sync_ui_menus(&self) {
+        let screens: Vec<Value> = self
+            .ui_screens
+            .menu
+            .iter()
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                    "script_rhai": screen.script_rhai,
+                    "open_key": screen.open_key,
+                })
+            })
+            .collect();
+        self.send_engine(json!({ "cmd": "sync_ui_menus", "screens": screens }));
+    }
 }
 
 #[cfg(test)]
@@ -371,7 +405,24 @@ mod tests {
             rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_PLAYER_UI_SCREEN_NAME
         );
         assert!(app.ui_screens.player[0].active);
-        assert!(app.ui_screens.menu.is_empty());
+    }
+
+    #[test]
+    fn new_3d_project_seeds_settings_menu_screen() {
+        let app = test_app();
+        assert_eq!(app.ui_screens.menu.len(), 1);
+        assert_eq!(
+            app.ui_screens.menu[0].id,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID
+        );
+        assert_eq!(
+            app.ui_screens.menu[0].name,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
+        );
+        assert!(!app.ui_screens.menu[0].active);
+        assert_eq!(app.ui_screens.menu[0].open_key, "TAB");
+        assert!(!app.ui_screens.menu[0].script_rhai.is_empty());
+        assert!(app.ui_screens.menu[0].script_rhai.contains("on_ui_click"));
     }
 
     #[test]

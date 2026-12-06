@@ -428,6 +428,7 @@ impl State {
             self.spawn_play_character();
         }
         self.ensure_default_3d_player_ui();
+        self.ensure_default_3d_ui_menu();
         self.sync_fps_camera_mode();
     }
 

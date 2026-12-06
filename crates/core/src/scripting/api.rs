@@ -127,6 +127,12 @@ pub struct ScriptApiContext {
     pub player_ui_active_screen: Arc<Mutex<Option<String>>>,
     pub graphics_texture_tier: Arc<Mutex<String>>,
     pub reflection_tier: Arc<Mutex<String>>,
+    pub shadow_tier: Arc<Mutex<String>>,
+    pub reflection_mode: Arc<Mutex<String>>,
+    pub vsync_enabled: Arc<Mutex<bool>>,
+    pub taa_enabled: Arc<Mutex<bool>>,
+    /// ¿Hay un menú UI abierto en play?
+    pub ui_menu_open: Arc<Mutex<bool>>,
     /// Tecla del binding activo en scripts de control 2D (`move_control`).
     pub control_binding_key: Arc<Mutex<String>>,
     /// Input de juego (ratón / cruceta) para scripts de control en play.
@@ -147,6 +153,11 @@ impl ScriptApiContext {
             player_ui_active_screen: Arc::new(Mutex::new(None)),
             graphics_texture_tier: Arc::new(Mutex::new("low".to_string())),
             reflection_tier: Arc::new(Mutex::new("off".to_string())),
+            shadow_tier: Arc::new(Mutex::new("low".to_string())),
+            reflection_mode: Arc::new(Mutex::new("off".to_string())),
+            vsync_enabled: Arc::new(Mutex::new(true)),
+            taa_enabled: Arc::new(Mutex::new(false)),
+            ui_menu_open: Arc::new(Mutex::new(false)),
             control_binding_key: Arc::new(Mutex::new(String::new())),
             play_input: Arc::new(Mutex::new(PlayScriptInput::default())),
             interaction: Arc::new(Mutex::new(InteractionState::default())),
@@ -668,6 +679,98 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             c.push(ScriptCmd::SetReflectionMode { mode });
         });
 
+        let c = ctx.clone();
+        engine.register_fn("__engine_set_shadow_tier", move |tier: String| {
+            c.push(ScriptCmd::SetShadowTier { tier });
+        });
+
+        let shadow_ctx = ctx.shadow_tier.clone();
+        engine.register_fn("__engine_get_shadow_tier", move || {
+            shadow_ctx
+                .lock()
+                .ok()
+                .map(|g| g.clone())
+                .unwrap_or_else(|| "low".to_string())
+        });
+
+        let reflection_mode_ctx = ctx.reflection_mode.clone();
+        engine.register_fn("__engine_get_reflection_mode", move || {
+            reflection_mode_ctx
+                .lock()
+                .ok()
+                .map(|g| g.clone())
+                .unwrap_or_else(|| "off".to_string())
+        });
+
+        let vsync_ctx = ctx.vsync_enabled.clone();
+        engine.register_fn("__engine_get_vsync", move || {
+            vsync_ctx.lock().ok().map(|g| *g).unwrap_or(true)
+        });
+
+        let taa_ctx = ctx.taa_enabled.clone();
+        engine.register_fn("__engine_get_taa", move || {
+            taa_ctx.lock().ok().map(|g| *g).unwrap_or(false)
+        });
+
+        let c = ctx.clone();
+        engine.register_fn("__engine_ui_show_menu", move |screen_id: String| {
+            c.push(ScriptCmd::UiShowMenu { screen_id });
+        });
+        let c = ctx.clone();
+        engine.register_fn("__engine_ui_hide_menu", move || {
+            c.push(ScriptCmd::UiHideMenu);
+        });
+        let c = ctx.clone();
+        engine.register_fn("__engine_ui_toggle_menu", move |screen_id: String| {
+            c.push(ScriptCmd::UiToggleMenu { screen_id });
+        });
+        let menu_open_ctx = ctx.ui_menu_open.clone();
+        engine.register_fn("__engine_ui_is_open", move || {
+            menu_open_ctx.lock().ok().map(|g| *g).unwrap_or(false)
+        });
+        let c = ctx.clone();
+        engine.register_fn("__engine_ui_set_text", move |key: String, text: String| {
+            c.push(ScriptCmd::UiSetText { key, text });
+        });
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_ui_set_visible",
+            move |key: String, visible: bool| {
+                c.push(ScriptCmd::UiSetVisible { key, visible });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_ui_set_color",
+            move |key: String, r: f64, g: f64, b: f64, a: f64| {
+                c.push(ScriptCmd::UiSetColor {
+                    key,
+                    r: r as f32,
+                    g: g as f32,
+                    b: b as f32,
+                    a: a as f32,
+                });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_ui_add_button",
+            move |key: String, text: String, x: f64, y: f64, width: f64, height: f64| {
+                c.push(ScriptCmd::UiAddButton {
+                    key,
+                    text,
+                    center_x: x as f32,
+                    center_y: y as f32,
+                    width: width as f32,
+                    height: height as f32,
+                });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn("__engine_ui_remove_element", move |key: String| {
+            c.push(ScriptCmd::UiRemoveElement { key });
+        });
+
         let refl_ctx = ctx.reflection_tier.clone();
         engine.register_fn("__engine_get_reflection_tier", move || {
             refl_ctx
@@ -854,6 +957,20 @@ let engine = #{
     get_reflection_tier: || { __engine_get_reflection_tier() },
     set_rt_tier: |tier| { __engine_set_rt_tier(tier); },
     set_reflection_mode: |mode| { __engine_set_reflection_mode(mode); },
+    set_shadow_tier: |tier| { __engine_set_shadow_tier(tier); },
+    get_shadow_tier: || { __engine_get_shadow_tier() },
+    get_reflection_mode: || { __engine_get_reflection_mode() },
+    get_vsync: || { __engine_get_vsync() },
+    get_taa: || { __engine_get_taa() },
+    ui_show_menu: |screen_id| { __engine_ui_show_menu(screen_id); },
+    ui_hide_menu: || { __engine_ui_hide_menu(); },
+    ui_toggle_menu: |screen_id| { __engine_ui_toggle_menu(screen_id); },
+    ui_is_open: || { __engine_ui_is_open() },
+    ui_set_text: |key, text| { __engine_ui_set_text(key, text); },
+    ui_set_visible: |key, visible| { __engine_ui_set_visible(key, visible); },
+    ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
+    ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
+    ui_remove_element: |key| { __engine_ui_remove_element(key); },
     play_aim_dir_x: || { __engine_play_aim_dir_x() },
     play_aim_dir_y: || { __engine_play_aim_dir_y() },
     play_aim_dir_z: || { __engine_play_aim_dir_z() },
@@ -871,6 +988,11 @@ let engine = #{
 
 pub fn wrap_user_source(profile: ScriptEngineProfile, user_source: &str) -> String {
     format!("{}\n{}", api_preamble(profile), user_source)
+}
+
+/// Script controlador de una pantalla UI Menu: usa la API completa del motor.
+pub fn wrap_ui_source(profile: ScriptEngineProfile, user_source: &str) -> String {
+    wrap_user_source(profile, user_source)
 }
 
 pub fn scene_script_preamble(profile: ScriptEngineProfile) -> &'static str {
@@ -897,12 +1019,28 @@ let engine = #{
     set_locale: |locale| { __engine_set_locale(locale); },
     get_language: || { __engine_get_language() },
     get_locale: || { __engine_get_locale() },
+    set_vsync: |enabled| { __engine_set_vsync(enabled); },
+    set_taa: |enabled| { __engine_set_taa(enabled); },
     set_graphics_texture_tier: |tier| { __engine_set_graphics_texture_tier(tier); },
     get_graphics_texture_tier: || { __engine_get_graphics_texture_tier() },
     set_reflection_tier: |tier| { __engine_set_reflection_tier(tier); },
     get_reflection_tier: || { __engine_get_reflection_tier() },
     set_rt_tier: |tier| { __engine_set_rt_tier(tier); },
     set_reflection_mode: |mode| { __engine_set_reflection_mode(mode); },
+    set_shadow_tier: |tier| { __engine_set_shadow_tier(tier); },
+    get_shadow_tier: || { __engine_get_shadow_tier() },
+    get_reflection_mode: || { __engine_get_reflection_mode() },
+    get_vsync: || { __engine_get_vsync() },
+    get_taa: || { __engine_get_taa() },
+    ui_show_menu: |screen_id| { __engine_ui_show_menu(screen_id); },
+    ui_hide_menu: || { __engine_ui_hide_menu(); },
+    ui_toggle_menu: |screen_id| { __engine_ui_toggle_menu(screen_id); },
+    ui_is_open: || { __engine_ui_is_open() },
+    ui_set_text: |key, text| { __engine_ui_set_text(key, text); },
+    ui_set_visible: |key, visible| { __engine_ui_set_visible(key, visible); },
+    ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
+    ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
+    ui_remove_element: |key| { __engine_ui_remove_element(key); },
 };
 "#;
 

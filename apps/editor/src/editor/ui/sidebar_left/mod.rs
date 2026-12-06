@@ -86,6 +86,8 @@ pub struct SidebarLeftState {
     pub(crate) pending_create_ui_screen: Option<CreateUiScreenDraft>,
     /// Renombrado de menú UI pendiente; la ventana nativa pide el nombre.
     pub(crate) pending_rename_ui_screen: Option<RenameUiScreenDraft>,
+    /// Script Rhai de una pantalla UI Menu en edición.
+    pub(crate) ui_screen_script: Option<UiScreenScriptDraft>,
     /// Borrador del tooltip en edición en el accordion de interacción.
     pub(crate) tooltip_draft: interaction_tooltips::TooltipDraft,
     /// Abre la modal nativa con el formulario del tooltip.
@@ -136,6 +138,17 @@ pub(crate) struct CreateUiScreenDraft {
 pub(crate) struct RenameUiScreenDraft {
     pub id: String,
     pub name: String,
+}
+
+/// Script Rhai controlador de una pantalla UI Menu.
+pub(crate) struct UiScreenScriptDraft {
+    pub scope: String,
+    pub id: String,
+    pub name: String,
+    pub source: String,
+    pub open_key: String,
+    /// `Some(id)` cuando el script es de un botón concreto.
+    pub element_id: Option<u32>,
 }
 
 /// Blueprint a borrar ( datos sin serializar ) y nº de entidades vinculadas.
@@ -232,6 +245,11 @@ enum LeftAction {
     CreateUiScreen(&'static str),
     /// Abre el editor HUD o renombra un menú en la ventana nativa.
     OpenUiEditor {
+        scope: &'static str,
+        screen_id: String,
+    },
+    /// Abre el editor Rhai de una pantalla UI Menu.
+    OpenUiScreenScript {
         scope: &'static str,
         screen_id: String,
     },
@@ -696,23 +714,26 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             });
         }
         LeftAction::OpenUiEditor { scope, screen_id } => {
-            if scope == "menu" {
-                // El renombrado de menús vive en la ventana nativa.
-                let name = app
-                    .ui_screens
-                    .menu
-                    .iter()
-                    .find(|screen| screen.id == screen_id)
-                    .map(|screen| screen.name.clone())
-                    .unwrap_or_default();
-                app.left_sidebar.pending_rename_ui_screen = Some(RenameUiScreenDraft {
-                    id: screen_id,
-                    name,
-                });
+            // Editor nativo compartido por HUD y menús: el motor usa el scope
+            // para editar la clave `scope:screen_id` correcta.
+            crate::editor::hud_editor::begin_edit(app, scope, &screen_id);
+        }
+        LeftAction::OpenUiScreenScript { scope, screen_id } => {
+            let screens = if scope == "menu" {
+                &app.ui_screens.menu
             } else {
-                // Editor de HUD 100 % nativo: se pide el snapshot de elementos
-                // al motor y se entra en modo edición de la pantalla.
-                crate::editor::hud_editor::begin_edit(app, &screen_id);
+                &app.ui_screens.player
+            };
+            if let Some(screen) = screens.iter().find(|screen| screen.id == screen_id) {
+                app.hud_editor.open = false;
+                app.left_sidebar.ui_screen_script = Some(UiScreenScriptDraft {
+                    scope: scope.to_string(),
+                    id: screen.id.clone(),
+                    name: screen.name.clone(),
+                    source: screen.script_rhai.clone(),
+                    open_key: screen.open_key.clone(),
+                    element_id: None,
+                });
             }
         }
         LeftAction::DeleteUiScreen { scope, id, name } => {

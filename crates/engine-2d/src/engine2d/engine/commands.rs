@@ -812,10 +812,18 @@ impl State {
                 locked,
                 z_index,
                 text,
+                key,
+                visible,
             }) => {
-                if let Err(message) =
-                    self.set_player_ui_hud_element_props(&element_kind, id, locked, z_index, text)
-                {
+                if let Err(message) = self.set_player_ui_hud_element_props(
+                    &element_kind,
+                    id,
+                    locked,
+                    z_index,
+                    text,
+                    key,
+                    visible,
+                ) {
                     send_event(&EngineEvent::Error { message });
                 }
             }
@@ -841,6 +849,8 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::SyncPlayerUiScreens { screens }) => {
                 self.sync_player_ui_screens(&screens);
             }
+            EngineCommand::Common(EngineCommandCommon::SyncUiMenus { .. }) => {}
+            EngineCommand::Common(EngineCommandCommon::SetPlayerUiButtonScript { .. }) => {}
             EngineCommand::Common(EngineCommandCommon::SetActivePlayerUiScreen { screen_id }) => {
                 match screen_id.filter(|id| !id.is_empty()) {
                     Some(id) => {

@@ -223,6 +223,16 @@ pub struct State {
     pub player_ui_active_player_screen_id: Option<String>,
     /// id → nombre de pantallas Player UI (sincronizado desde el editor).
     pub player_ui_player_screen_names: HashMap<String, String>,
+    /// Catálogo de pantallas UI Menu (sincronizado desde el editor/manifest).
+    pub player_ui_menu_screen_names: HashMap<String, String>,
+    /// Script Rhai por pantalla de menú.
+    pub player_ui_menu_screen_scripts: HashMap<String, String>,
+    /// Tecla que abre/cierra cada menú en play.
+    pub player_ui_menu_screen_open_keys: HashMap<String, String>,
+    /// Menú abierto durante play.
+    pub player_ui_active_menu_screen_id: Option<String>,
+    /// Clave del botón enfocado/resaltado con ratón o teclado.
+    pub player_ui_menu_focused_key: Option<String>,
     pub player_ui_text_boxes: std::collections::HashMap<
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiTextBox>,
@@ -710,6 +720,7 @@ impl State {
     /// Activa o desactiva V-Sync reconfigurando el swapchain de Ash.
     pub fn set_vsync(&mut self, enabled: bool) {
         self.vsync_enabled = enabled;
+        self.script_engine.sync_vsync_readback(enabled);
         // En el editor el swapchain es de la ventana compartida: no se recrea aquí.
         if self.embedded {
             return;
@@ -733,6 +744,7 @@ impl State {
             self.taa_jitter_scale = jitter_scale.clamp(0.0, 2.0);
         }
         self.taa_enabled = enabled;
+        self.script_engine.sync_taa_readback(enabled);
         log::info!(
             "[taa] TAA: enabled={enabled}, blend={:.2}, jitter={:.2}",
             self.taa_blend,

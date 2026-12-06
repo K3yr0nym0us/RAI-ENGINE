@@ -707,6 +707,13 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         screen_id: Option<String>,
     },
+    /// Menú UI abierto/cerrado en play.
+    #[serde(rename = "ui_menu_changed")]
+    UiMenuChanged {
+        open: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        screen_id: Option<String>,
+    },
     /// Emitido cada 5 minutos cuando el autosave está activo.
     AutosaveTick,
     /// Respuesta a `export_save_snapshot`: escena activa lista para el `.save`.

@@ -22,6 +22,9 @@ use super::{accordion, widgets};
 #[derive(Default)]
 pub struct SidebarRightState {
     open: Option<&'static str>,
+    /// Grupo de anti-aliasing: independiente de `open` para poder mantener el
+    /// grupo abierto mientras se alterna entre MSAA, SSAA y TAA.
+    aa_group_open: bool,
     grid_locked: bool,
     width: NumberDraft,
     height: NumberDraft,
@@ -181,6 +184,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 
                     let SidebarRightState {
                         open,
+                        aa_group_open,
                         grid_locked,
                         width,
                         height,
@@ -325,32 +329,42 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             enabled,
                             |ui| shadows_body(ui, world, locale, &mut actions),
                         );
-                        sub(
+                        group(
                             ui,
-                            open,
-                            "world_msaa",
-                            icons::COLUMNS,
-                            "MSAA",
+                            aa_group_open,
+                            "world_antialiasing",
+                            icons::MAGIC_WAND,
+                            crate::editor::i18n::tr(locale, "Anti-aliasing"),
                             enabled,
-                            |ui| msaa_body(ui, world, locale, &mut actions),
-                        );
-                        sub(
-                            ui,
-                            open,
-                            "world_ssaa",
-                            icons::ARROWS_OUT,
-                            "SSAA",
-                            enabled,
-                            |ui| ssaa_body(ui, world, locale, &mut actions),
-                        );
-                        sub(
-                            ui,
-                            open,
-                            "world_taa",
-                            icons::SHIELD_CHECK,
-                            "TAA",
-                            enabled,
-                            |ui| taa_body(ui, world, locale, &mut actions),
+                            |ui| {
+                                sub(
+                                    ui,
+                                    open,
+                                    "world_msaa",
+                                    icons::COLUMNS,
+                                    "MSAA",
+                                    enabled,
+                                    |ui| msaa_body(ui, world, locale, &mut actions),
+                                );
+                                sub(
+                                    ui,
+                                    open,
+                                    "world_ssaa",
+                                    icons::ARROWS_OUT,
+                                    "SSAA",
+                                    enabled,
+                                    |ui| ssaa_body(ui, world, locale, &mut actions),
+                                );
+                                sub(
+                                    ui,
+                                    open,
+                                    "world_taa",
+                                    icons::SHIELD_CHECK,
+                                    "TAA",
+                                    enabled,
+                                    |ui| taa_body(ui, world, locale, &mut actions),
+                                );
+                            },
                         );
                         sub(ui, open, "world_lod", icons::STACK, "LOD", enabled, |ui| {
                             lod_body(ui, world, locale, &mut actions)
@@ -425,6 +439,36 @@ fn sub(
 
     if response.clicked() {
         *open = if is_open { None } else { Some(id) };
+    }
+
+    ui.add_space(2.0);
+}
+
+/// Acordeón de agrupación: mantiene su propia apertura y contiene sub-acordeones
+/// (por ejemplo, anti-aliasing → MSAA/SSAA/TAA).
+fn group(
+    ui: &mut egui::Ui,
+    open: &mut bool,
+    id: &'static str,
+    icon: &str,
+    title: &str,
+    enabled: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    let is_open = *open;
+    let response = accordion::item(
+        ui,
+        egui::Id::new(("editor_acc_right", id)),
+        0,
+        is_open,
+        |ui, openness| accordion::header(ui, icon, title, is_open, openness, 0),
+        |ui| {
+            ui.add_enabled_ui(enabled, |ui| body(ui));
+        },
+    );
+
+    if response.clicked() {
+        *open = !is_open;
     }
 
     ui.add_space(2.0);

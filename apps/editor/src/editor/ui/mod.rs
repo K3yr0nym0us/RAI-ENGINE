@@ -55,6 +55,7 @@ pub(crate) mod socket_config_modal;
 mod switch_scene_modal;
 pub(crate) mod tooltip_script_editor_modal;
 mod top_bar;
+pub(crate) mod ui_screen_script_modal;
 /// Cuerpo de la ventana nativa de la guía de usuario.
 pub(crate) mod user_guide_modal;
 /// Cuerpo de la ventana nativa del editor visual de lógica (nodos).

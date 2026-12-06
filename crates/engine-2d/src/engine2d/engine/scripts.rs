@@ -611,7 +611,16 @@ impl State {
                 ScriptCmd::SetGraphicsTextureTier { .. } => {}
                 ScriptCmd::SetReflectionTier { .. }
                 | ScriptCmd::SetRtTier { .. }
-                | ScriptCmd::SetReflectionMode { .. } => {}
+                | ScriptCmd::SetReflectionMode { .. }
+                | ScriptCmd::SetShadowTier { .. }
+                | ScriptCmd::UiShowMenu { .. }
+                | ScriptCmd::UiHideMenu
+                | ScriptCmd::UiToggleMenu { .. }
+                | ScriptCmd::UiSetText { .. }
+                | ScriptCmd::UiSetVisible { .. }
+                | ScriptCmd::UiSetColor { .. }
+                | ScriptCmd::UiAddButton { .. }
+                | ScriptCmd::UiRemoveElement { .. } => {}
                 ScriptCmd::SetInteractable { .. }
                 | ScriptCmd::DespawnEntity { .. }
                 | ScriptCmd::AddParticleEmitter { .. }

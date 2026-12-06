@@ -7,6 +7,7 @@ use crate::engine3d::ipc::{EngineEvent, send_event};
 
 impl State {
     pub fn set_shadow_tier(&mut self, tier: ShadowTier) {
+        self.script_engine.sync_shadow_tier_readback(tier.wire());
         let prev = self.shadow_tier;
         if prev == tier {
             log::info!(

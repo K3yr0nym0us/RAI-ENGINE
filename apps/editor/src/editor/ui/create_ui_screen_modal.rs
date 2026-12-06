@@ -70,13 +70,17 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             id: id.clone(),
             name: name.clone(),
             active: false,
+            script_rhai: String::new(),
+            open_key: String::new(),
         });
 
         if is_player {
             app.sync_player_ui_screens();
-            // Abre directamente el editor HUD nativo para la pantalla nueva.
-            crate::editor::hud_editor::begin_edit(app, &id);
+        } else {
+            app.sync_ui_menus();
         }
+        // Abre directamente el editor nativo para la pantalla nueva (HUD o menú).
+        crate::editor::hud_editor::begin_edit(app, &scope, &id);
         app.push_log(
             format!("[Interfaz de usuario] Pantalla «{name}» creada"),
             false,

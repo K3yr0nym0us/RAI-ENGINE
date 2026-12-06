@@ -798,9 +798,12 @@ pub fn apply_loaded_proyect_3d_with_scene(
             id: s.id.clone(),
             name: s.name.clone(),
             active: s.active,
+            script_rhai: s.script_rhai.clone(),
+            open_key: s.open_key.clone(),
         })
         .collect();
     state.sync_player_ui_screens(&player_screens);
+    state.import_ui_menus_from_save(&project.menuUiScreens);
     if let Some(scene) = forced_scene
         && is_3d_placeholder_saved_scene(scene)
     {

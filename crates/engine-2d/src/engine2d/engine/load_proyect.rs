@@ -933,6 +933,8 @@ fn import_player_ui_from_project(state: &mut State, project: &ProjectSaveData) {
                 id: s.id.clone(),
                 name: s.name.clone(),
                 active: s.active,
+                script_rhai: s.script_rhai.clone(),
+                open_key: s.open_key.clone(),
             })
             .collect()
     };
@@ -1132,6 +1134,8 @@ fn send_project_loaded_2d(state: &State, project: &ProjectSaveData, view: &Activ
                     id: s.id.clone(),
                     name: s.name.clone(),
                     active: s.active,
+                    script_rhai: s.script_rhai.clone(),
+                    open_key: s.open_key.clone(),
                 })
                 .collect()
         },

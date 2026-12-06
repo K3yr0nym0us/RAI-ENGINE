@@ -667,6 +667,8 @@ impl EditorApp {
             // Cambios de configuración del proyectil: sincronización interna de
             // la UI, no un evento físico que merezca una línea.
             "projectile_config_changed" => {}
+            // Abrir/cerrar un menú UI es estado interno del runtime de menús.
+            "ui_menu_changed" => {}
             "projectile_hit" => {
                 let projectile = event
                     .get("projectile_id")

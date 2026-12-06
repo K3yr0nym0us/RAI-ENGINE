@@ -67,6 +67,13 @@ fn map_keyboard_control_key(code: KeyCode) -> Option<String> {
     // Teclas especiales con nombre distinto al variant
     match code {
         KeyCode::Space => Some("SPACE".to_string()),
+        KeyCode::Tab => Some("TAB".to_string()),
+        KeyCode::Escape => Some("ESC".to_string()),
+        KeyCode::Enter => Some("ENTER".to_string()),
+        KeyCode::ArrowUp => Some("UP".to_string()),
+        KeyCode::ArrowDown => Some("DOWN".to_string()),
+        KeyCode::ArrowLeft => Some("LEFT".to_string()),
+        KeyCode::ArrowRight => Some("RIGHT".to_string()),
         KeyCode::ControlLeft | KeyCode::ControlRight => Some("CTRL".to_string()),
         KeyCode::ShiftLeft | KeyCode::ShiftRight => Some("SHIFT".to_string()),
         KeyCode::AltLeft | KeyCode::AltRight => Some("ALT".to_string()),
@@ -443,6 +450,8 @@ pub struct App {
     next_frame_at: std::time::Instant,
     target_fps: u64,
     cursor_captured: bool,
+    /// El cursor se liberó al abrir un menú UI; recapturar al cerrar.
+    menu_cursor_released: bool,
     /// `true` mientras RMB mantiene capturado el cursor en modo editor (mirar).
     editor_fly_capture: bool,
     /// Desplazamiento relativo acumulado desde el press derecho (px aproximados).
@@ -479,6 +488,7 @@ impl App {
             next_frame_at: std::time::Instant::now(),
             target_fps: 0,
             cursor_captured: false,
+            menu_cursor_released: false,
             editor_fly_capture: false,
             right_click_motion: (0.0, 0.0),
             clip_rect: None,
@@ -570,10 +580,26 @@ impl App {
 
     /// Avanza simulación e input de play sin renderizar (el render lo decide el host).
     pub fn frame_update(&mut self) {
+        let menu_open = self
+            .state
+            .as_ref()
+            .is_some_and(crate::engine3d::engine::State::ui_menu_open);
+        if menu_open && self.cursor_captured {
+            self.release_cursor_for_dialog();
+            self.menu_cursor_released = true;
+        } else if !menu_open && self.menu_cursor_released {
+            self.menu_cursor_released = false;
+            if let Some(state) = self.state.take() {
+                if state.is_preview_playing() && state.is_play_controller_active() {
+                    self.capture_cursor_for_preview(&state);
+                }
+                self.state = Some(state);
+            }
+        }
         let Some(state) = self.state.as_mut() else {
             return;
         };
-        if state.is_preview_playing() {
+        if state.is_preview_playing() && !state.ui_menu_open() {
             let interaction_held = self
                 .keyboard_mouse_pressed
                 .iter()
@@ -592,7 +618,11 @@ impl App {
             crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_PER_FRAME,
         );
         state.update();
-        if state.is_play_controller_active() {
+        if state.ui_menu_open() {
+            // El menú es modal: no aplica movimiento ni vuelo del jugador.
+            self.keyboard_mouse_pressed.clear();
+            self.gamepad_pressed.clear();
+        } else if state.is_play_controller_active() {
             let inputs = state.play_controller_effective_inputs(&self.keyboard_mouse_pressed);
             state.apply_play_controller_keyboard(&inputs, state.delta_time);
         } else if state.editor_fly_active() {
@@ -635,6 +665,7 @@ impl App {
     }
 
     fn capture_cursor_for_preview(&mut self, state: &crate::engine3d::engine::State) {
+        self.menu_cursor_released = false;
         self.reset_x11_mouse_filter();
         if !state.is_play_controller_active() {
             self.release_cursor_after_preview(state);
@@ -883,14 +914,32 @@ impl App {
                     match evt.event {
                         GamepadEventType::ButtonPressed(button, _) => {
                             self.gamepad_pressed.insert(button);
-                            if let Some(control_key) = map_gamepad_control_key(button) {
+                            if state.ui_menu_open() {
+                                match button {
+                                    GamepadButton::DPadUp => {
+                                        state.handle_ui_menu_key("UP");
+                                    }
+                                    GamepadButton::DPadDown => {
+                                        state.handle_ui_menu_key("DOWN");
+                                    }
+                                    GamepadButton::South => {
+                                        state.handle_ui_menu_key("ENTER");
+                                    }
+                                    GamepadButton::East => {
+                                        state.handle_ui_menu_key("ESC");
+                                    }
+                                    _ => {}
+                                }
+                            } else if let Some(control_key) = map_gamepad_control_key(button) {
                                 state.dispatch_on_press("gamepad", control_key);
                                 state.dispatch_on_keep_key_down(control_key);
                             }
                         }
                         GamepadEventType::ButtonReleased(button, _) => {
                             self.gamepad_pressed.remove(&button);
-                            if let Some(control_key) = map_gamepad_control_key(button) {
+                            if !state.ui_menu_open()
+                                && let Some(control_key) = map_gamepad_control_key(button)
+                            {
                                 state.dispatch_on_keep_key_up("gamepad", control_key);
                             }
                         }
@@ -950,6 +999,15 @@ impl App {
                     ..
                 } => {
                     let pressed = btn_state == ElementState::Pressed;
+                    if state.is_preview_playing() && state.ui_menu_open() {
+                        if button == MouseButton::Left
+                            && !pressed
+                            && let Some(cur) = self.last_cursor
+                        {
+                            state.menu_click_at(cur.0, cur.1);
+                        }
+                        return false;
+                    }
                     if pressed && !state.is_preview_playing() {
                         // En modo overlay la ventana del motor es `WS_EX_NOACTIVATE`, así que el
                         // teclado se queda en Electron: sin tomar foco al clicar, ni WASD ni los
@@ -974,6 +1032,12 @@ impl App {
                     match button {
                         MouseButton::Left => {
                             if state.is_preview_playing() {
+                                if state.ui_menu_open()
+                                    && !pressed
+                                    && let Some(cur) = self.last_cursor
+                                {
+                                    state.menu_click_at(cur.0, cur.1);
+                                }
                                 self.left_click_pos = None;
                                 clear_entity_drag_fields(
                                     &mut self.entity_drag,
@@ -1210,6 +1274,11 @@ impl App {
                         self.last_cursor = Some(cur);
                         return false;
                     }
+                    if state.ui_menu_open() && state.is_preview_playing() {
+                        state.menu_hover_at(cur.0, cur.1);
+                        self.last_cursor = Some(cur);
+                        return false;
+                    }
                     if self.cursor_captured && state.is_play_controller_active() {
                         self.last_cursor = None;
                         return false;
@@ -1410,6 +1479,18 @@ impl App {
                         self.editor_keys.remove(&code);
                     }
 
+                    if state.is_preview_playing() && !state.player_ui_edit_active {
+                        if let Some(key) = map_keyboard_control_key(code) {
+                            if pressed && !repeat && state.handle_ui_menu_key(&key) {
+                                return false;
+                            }
+                            if !pressed && state.ui_menu_open() {
+                                return false;
+                            }
+                        } else if state.ui_menu_open() {
+                            return false;
+                        }
+                    }
                     if state.player_ui_edit_key_input(code, pressed, repeat) {
                         return false;
                     }
@@ -1778,6 +1859,7 @@ pub fn run() {
         next_frame_at: std::time::Instant::now(),
         target_fps: 0,
         cursor_captured: false,
+        menu_cursor_released: false,
         editor_fly_capture: false,
         right_click_motion: (0.0, 0.0),
         clip_rect: None,

@@ -509,6 +509,44 @@ impl State {
                         self.set_reflection_mode(m);
                     }
                 }
+                ScriptCmd::SetShadowTier { tier } => {
+                    if let Some(t) =
+                        crate::engine3d::config_3d::shadow_graphics::ShadowTier::from_wire(&tier)
+                    {
+                        self.set_shadow_tier(t);
+                    }
+                }
+                ScriptCmd::UiShowMenu { screen_id } => {
+                    self.open_ui_menu(&screen_id);
+                }
+                ScriptCmd::UiHideMenu => {
+                    self.close_ui_menu();
+                }
+                ScriptCmd::UiToggleMenu { screen_id } => {
+                    self.toggle_ui_menu(&screen_id);
+                }
+                ScriptCmd::UiSetText { key, text } => {
+                    self.ui_menu_set_text(&key, &text);
+                }
+                ScriptCmd::UiSetVisible { key, visible } => {
+                    self.ui_menu_set_visible(&key, visible);
+                }
+                ScriptCmd::UiSetColor { key, r, g, b, a } => {
+                    self.ui_menu_set_color(&key, [r, g, b, a]);
+                }
+                ScriptCmd::UiAddButton {
+                    key,
+                    text,
+                    center_x,
+                    center_y,
+                    width,
+                    height,
+                } => {
+                    self.ui_menu_add_button(&key, &text, center_x, center_y, width, height);
+                }
+                ScriptCmd::UiRemoveElement { key } => {
+                    self.ui_menu_remove_element(&key);
+                }
                 ScriptCmd::FireProjectile {
                     template_id,
                     from_id,

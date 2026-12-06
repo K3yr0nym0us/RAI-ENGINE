@@ -1,0 +1,466 @@
+//! Runtime genérico de pantallas UI Menu: abrir/cerrar, foco, clics y scripts.
+
+use rai_engine_core::i18n::TextValue;
+use rai_engine_core::ipc::PlayerUiScreenInfo;
+use rai_engine_core::player_ui::config::{HasUiHudRect, box_corners};
+use rai_engine_core::player_ui::geometry::point_in_polygon;
+use rai_engine_core::player_ui::hud_layers::{HudLayerKind, hud_hit_test_order};
+
+use crate::engine3d::config_3d::player_ui::PlayerUiButton;
+use crate::engine3d::engine::State;
+use crate::engine3d::ipc::{EngineEvent, SaveUiScreenSnapshot, send_event};
+
+impl State {
+    pub fn sync_ui_menus(&mut self, screens: &[PlayerUiScreenInfo]) {
+        let old_active = self.player_ui_active_menu_screen_id.clone();
+        let old_script = old_active
+            .as_ref()
+            .and_then(|id| self.player_ui_menu_screen_scripts.get(id))
+            .cloned();
+
+        self.player_ui_menu_screen_names.clear();
+        self.player_ui_menu_screen_scripts.clear();
+        self.player_ui_menu_screen_open_keys.clear();
+        for screen in screens {
+            self.player_ui_menu_screen_names
+                .insert(screen.id.clone(), screen.name.clone());
+            self.player_ui_menu_screen_scripts
+                .insert(screen.id.clone(), screen.script_rhai.clone());
+            self.player_ui_menu_screen_open_keys
+                .insert(screen.id.clone(), screen.open_key.clone());
+        }
+
+        let Some(active) = old_active else {
+            return;
+        };
+        if !self.player_ui_menu_screen_names.contains_key(&active) {
+            self.close_ui_menu();
+            return;
+        }
+        let new_script = self
+            .player_ui_menu_screen_scripts
+            .get(&active)
+            .cloned()
+            .unwrap_or_default();
+        if old_script.unwrap_or_default() != new_script {
+            self.reload_active_ui_menu_script(&active);
+            let commands = self.script_engine.run_ui_start();
+            self.apply_script_commands(commands);
+            self.rebuild_player_ui_overlay();
+        }
+    }
+
+    pub fn import_ui_menus_from_save(&mut self, screens: &[SaveUiScreenSnapshot]) {
+        self.player_ui_active_menu_screen_id = None;
+        self.player_ui_menu_focused_key = None;
+        let infos: Vec<PlayerUiScreenInfo> = screens
+            .iter()
+            .map(|screen| PlayerUiScreenInfo {
+                id: screen.id.clone(),
+                name: screen.name.clone(),
+                active: screen.active,
+                script_rhai: screen.script_rhai.clone(),
+                open_key: screen.open_key.clone(),
+            })
+            .collect();
+        self.sync_ui_menus(&infos);
+    }
+
+    pub fn ui_menu_open(&self) -> bool {
+        self.player_ui_active_menu_screen_id.is_some()
+    }
+
+    pub fn ui_menu_screen_id(&self) -> Option<&str> {
+        self.player_ui_active_menu_screen_id.as_deref()
+    }
+
+    fn active_ui_menu_key(&self) -> Option<String> {
+        self.player_ui_active_menu_screen_id
+            .as_ref()
+            .map(|id| format!("menu:{id}"))
+    }
+
+    pub fn open_ui_menu(&mut self, screen_id: &str) {
+        if !self.preview_playing {
+            return;
+        }
+        if !self.player_ui_menu_screen_names.is_empty()
+            && !self.player_ui_menu_screen_names.contains_key(screen_id)
+        {
+            log::warn!("[ui-menu] pantalla desconocida: {screen_id}");
+            return;
+        }
+        if self.player_ui_active_menu_screen_id.as_deref() == Some(screen_id) {
+            return;
+        }
+        self.player_ui_active_menu_screen_id = Some(screen_id.to_string());
+        self.player_ui_menu_focused_key = None;
+        self.reload_active_ui_menu_script(screen_id);
+        self.script_engine.sync_ui_menu_readback(true);
+        self.rebuild_player_ui_overlay();
+        let commands = self.script_engine.run_ui_start();
+        self.apply_script_commands(commands);
+        if self.player_ui_active_menu_screen_id.as_deref() != Some(screen_id) {
+            return;
+        }
+        self.focus_first_ui_menu_button();
+        self.rebuild_player_ui_overlay();
+        send_event(&EngineEvent::UiMenuChanged {
+            open: true,
+            screen_id: Some(screen_id.to_string()),
+        });
+        log::info!("[ui-menu] abierto: {screen_id}");
+    }
+
+    pub fn close_ui_menu(&mut self) {
+        let Some(screen_id) = self.player_ui_active_menu_screen_id.take() else {
+            return;
+        };
+        self.player_ui_menu_focused_key = None;
+        self.rebuild_player_ui_overlay();
+        self.script_engine.sync_ui_menu_readback(false);
+        let commands = self.script_engine.run_ui_close();
+        self.script_engine.clear_ui_script();
+        self.apply_script_commands(commands);
+        send_event(&EngineEvent::UiMenuChanged {
+            open: false,
+            screen_id: Some(screen_id.clone()),
+        });
+        log::info!("[ui-menu] cerrado: {screen_id}");
+    }
+
+    pub fn toggle_ui_menu(&mut self, screen_id: &str) {
+        if self.player_ui_active_menu_screen_id.as_deref() == Some(screen_id) {
+            self.close_ui_menu();
+        } else {
+            self.open_ui_menu(screen_id);
+        }
+    }
+
+    fn reload_active_ui_menu_script(&mut self, screen_id: &str) {
+        let script = self
+            .player_ui_menu_screen_scripts
+            .get(screen_id)
+            .cloned()
+            .unwrap_or_default();
+        if let Err(error) = self.script_engine.load_ui_script(screen_id, &script) {
+            log::warn!("[ui-menu] {error}");
+        }
+    }
+
+    /// Tecla configurada que abre un menú; devuelve su id.
+    pub fn ui_menu_open_key(&self, key: &str) -> Option<String> {
+        self.player_ui_menu_screen_open_keys
+            .iter()
+            .find(|(_, open_key)| open_key.eq_ignore_ascii_case(key))
+            .map(|(id, _)| id.clone())
+    }
+
+    fn active_ui_menu_open_key_matches(&self, key: &str) -> bool {
+        self.player_ui_active_menu_screen_id
+            .as_ref()
+            .and_then(|id| self.player_ui_menu_screen_open_keys.get(id))
+            .is_some_and(|open_key| open_key.eq_ignore_ascii_case(key))
+    }
+
+    /// Procesa una tecla cuando hay un menú abierto (o busca su hotkey).
+    /// Devuelve `true` si el menú consumió la tecla.
+    pub fn handle_ui_menu_key(&mut self, key: &str) -> bool {
+        if self.ui_menu_open() {
+            if key == "ESC" || self.active_ui_menu_open_key_matches(key) {
+                self.close_ui_menu();
+            } else {
+                match key {
+                    "UP" => self.focus_ui_menu_button(-1),
+                    "DOWN" => self.focus_ui_menu_button(1),
+                    "ENTER" | "SPACE" => self.activate_focused_ui_menu_button(),
+                    _ => {}
+                }
+            }
+            return true;
+        }
+        if let Some(screen_id) = self.ui_menu_open_key(key) {
+            self.open_ui_menu(&screen_id);
+            return true;
+        }
+        false
+    }
+
+    pub fn menu_click_at(&mut self, px: f32, py: f32) {
+        let ndc = self.pixel_to_ndc(px, py);
+        let Some(key) = self.ui_menu_target_key(ndc) else {
+            return;
+        };
+        self.player_ui_menu_focused_key = Some(key.clone());
+        self.run_ui_menu_click(&key);
+        self.rebuild_player_ui_overlay();
+    }
+
+    pub fn menu_hover_at(&mut self, px: f32, py: f32) {
+        let ndc = self.pixel_to_ndc(px, py);
+        let key = self.ui_menu_target_key(ndc);
+        if self.player_ui_menu_focused_key == key {
+            return;
+        }
+        self.player_ui_menu_focused_key = key;
+        self.rebuild_player_ui_overlay();
+    }
+
+    fn run_ui_menu_click(&mut self, key: &str) {
+        let commands = self.script_engine.run_ui_click(key);
+        self.apply_script_commands(commands);
+        let element = self.active_ui_menu_key().and_then(|menu_key| {
+            self.player_ui_buttons.get(&menu_key).and_then(|buttons| {
+                buttons
+                    .iter()
+                    .find(|button| button.key == key)
+                    .map(|button| (button.id, button.script_rhai.clone()))
+            })
+        });
+        if let Some((id, source)) = element
+            && !source.trim().is_empty()
+        {
+            let commands = self
+                .script_engine
+                .run_ui_element_script(&format!("{key}#{id}"), &source);
+            self.apply_script_commands(commands);
+        }
+    }
+
+    fn focus_first_ui_menu_button(&mut self) {
+        let first = self.ui_menu_button_keys().into_iter().next();
+        self.player_ui_menu_focused_key = first;
+    }
+
+    fn focus_ui_menu_button(&mut self, delta: i32) {
+        let keys = self.ui_menu_button_keys();
+        if keys.is_empty() {
+            self.player_ui_menu_focused_key = None;
+            return;
+        }
+        let current = self
+            .player_ui_menu_focused_key
+            .as_ref()
+            .and_then(|key| keys.iter().position(|candidate| candidate == key))
+            .unwrap_or(0) as i32;
+        let next = (current + delta).rem_euclid(keys.len() as i32) as usize;
+        self.player_ui_menu_focused_key = Some(keys[next].clone());
+        self.rebuild_player_ui_overlay();
+    }
+
+    fn activate_focused_ui_menu_button(&mut self) {
+        if let Some(key) = self.player_ui_menu_focused_key.clone() {
+            self.run_ui_menu_click(&key);
+            self.rebuild_player_ui_overlay();
+        }
+    }
+
+    fn ui_menu_button_keys(&self) -> Vec<String> {
+        let Some(key) = self.active_ui_menu_key() else {
+            return Vec::new();
+        };
+        self.player_ui_buttons
+            .get(&key)
+            .map(|buttons| {
+                buttons
+                    .iter()
+                    .filter(|button| button.visible && !button.key.trim().is_empty())
+                    .map(|button| button.key.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn ui_menu_set_text(&mut self, key: &str, text: &str) {
+        let Some(menu_key) = self.active_ui_menu_key() else {
+            return;
+        };
+        let Some(button) = self
+            .player_ui_buttons
+            .get_mut(&menu_key)
+            .and_then(|buttons| buttons.iter_mut().find(|button| button.key == key))
+        else {
+            return;
+        };
+        button.text = rai_engine_core::i18n::TextValue::literal(text);
+        self.rebuild_player_ui_overlay();
+    }
+
+    pub fn ui_menu_set_visible(&mut self, key: &str, visible: bool) {
+        let Some(menu_key) = self.active_ui_menu_key() else {
+            return;
+        };
+        let Some(button) = self
+            .player_ui_buttons
+            .get_mut(&menu_key)
+            .and_then(|buttons| buttons.iter_mut().find(|button| button.key == key))
+        else {
+            return;
+        };
+        button.visible = visible;
+        if !visible && self.player_ui_menu_focused_key.as_deref() == Some(key) {
+            self.player_ui_menu_focused_key = None;
+        }
+        self.rebuild_player_ui_overlay();
+    }
+
+    pub fn ui_menu_set_color(&mut self, key: &str, color: [f32; 4]) {
+        let Some(menu_key) = self.active_ui_menu_key() else {
+            return;
+        };
+        let Some(button) = self
+            .player_ui_buttons
+            .get_mut(&menu_key)
+            .and_then(|buttons| buttons.iter_mut().find(|button| button.key == key))
+        else {
+            return;
+        };
+        button.background_color = color;
+        button.transparency_background = 1.0;
+        self.rebuild_player_ui_overlay();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn ui_menu_add_button(
+        &mut self,
+        key: &str,
+        text: &str,
+        center_x: f32,
+        center_y: f32,
+        width: f32,
+        height: f32,
+    ) {
+        let Some(menu_key) = self.active_ui_menu_key() else {
+            return;
+        };
+        let width = width.clamp(0.02, 2.0);
+        let height = height.clamp(0.01, 2.0);
+        {
+            let buttons = self.player_ui_buttons.entry(menu_key).or_default();
+            if let Some(existing) = buttons
+                .iter_mut()
+                .find(|button| button.key == key && !key.trim().is_empty())
+            {
+                existing.text = TextValue::literal(text);
+                existing.center_x = center_x;
+                existing.center_y = center_y;
+                existing.width = width;
+                existing.height = height;
+                existing.source_aspect = (width / height).max(0.01);
+                existing.visible = true;
+            } else {
+                let id = self.player_ui_text_next_id;
+                self.player_ui_text_next_id = self.player_ui_text_next_id.saturating_add(1);
+                let z_index = buttons
+                    .iter()
+                    .map(|button| button.z_index)
+                    .max()
+                    .unwrap_or(0)
+                    + 1;
+                buttons.push(PlayerUiButton {
+                    id,
+                    key: key.to_string(),
+                    visible: true,
+                    script_rhai: String::new(),
+                    shape_type: "rect".to_string(),
+                    round: 4.0,
+                    background_color: [0.09, 0.10, 0.14, 1.0],
+                    texture_path: None,
+                    transparency_background: 0.94,
+                    text: TextValue::literal(text),
+                    text_color: [0.96, 0.97, 1.0, 1.0],
+                    transparency_text: 1.0,
+                    font_path: String::new(),
+                    font_name: String::new(),
+                    border_color: [0.25, 0.52, 0.92, 1.0],
+                    border_weight: 1.4,
+                    center_x,
+                    center_y,
+                    width,
+                    height,
+                    source_aspect: (width / height).max(0.01),
+                    z_index,
+                    locked: false,
+                });
+            }
+        }
+        self.rebuild_player_ui_overlay();
+    }
+
+    pub fn ui_menu_remove_element(&mut self, key: &str) {
+        let Some(menu_key) = self.active_ui_menu_key() else {
+            return;
+        };
+        if let Some(buttons) = self.player_ui_buttons.get_mut(&menu_key) {
+            buttons.retain(|button| button.key != key);
+        }
+        if self.player_ui_menu_focused_key.as_deref() == Some(key) {
+            self.player_ui_menu_focused_key = None;
+        }
+        self.rebuild_player_ui_overlay();
+    }
+
+    fn ui_menu_target_key(&self, ndc: [f32; 2]) -> Option<String> {
+        let key = self.active_ui_menu_key()?;
+        let text_boxes = self
+            .player_ui_text_boxes
+            .get(&key)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let buttons = self
+            .player_ui_buttons
+            .get(&key)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let images = self
+            .player_ui_images
+            .get(&key)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let objects = self
+            .player_ui_objects
+            .get(&key)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+
+        for layer in hud_hit_test_order(text_boxes, buttons, images, objects) {
+            match layer.kind {
+                HudLayerKind::Object => {
+                    let object = &objects[layer.index];
+                    if point_in_polygon(ndc, &object.vertices) {
+                        return Some(object.id.to_string());
+                    }
+                }
+                HudLayerKind::Image => {
+                    let image = &images[layer.index];
+                    if rect_contains(image.ui_hud_rect(), ndc) {
+                        return Some(image.id.to_string());
+                    }
+                }
+                HudLayerKind::Button => {
+                    let button = &buttons[layer.index];
+                    if button.visible && rect_contains(button.ui_hud_rect(), ndc) {
+                        let key = button.key.trim();
+                        return Some(if key.is_empty() {
+                            button.id.to_string()
+                        } else {
+                            key.to_string()
+                        });
+                    }
+                }
+                HudLayerKind::Text => {
+                    let text = &text_boxes[layer.index];
+                    if rect_contains(text.ui_hud_rect(), ndc) {
+                        return Some(text.id.to_string());
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+fn rect_contains(rect: rai_engine_core::player_ui::config::UiHudRect, ndc: [f32; 2]) -> bool {
+    let (x0, y0, x1, y1) = box_corners(rect);
+    ndc[0] >= x0 && ndc[0] <= x1 && ndc[1] >= y0 && ndc[1] <= y1
+}
