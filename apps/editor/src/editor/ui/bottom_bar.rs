@@ -17,11 +17,18 @@ const LOG_FONT_SIZE: f32 = 12.5;
 /// Ancho del combo de nivel de la consola.
 const LOG_LEVEL_WIDTH: f32 = 62.0;
 
+/// Alto de la franja de filtros. Algo mayor que `interact_size.y` para que el
+/// combo de nivel entre completo y el contenido quede centrado.
+const LOG_STRIP_HEIGHT: f32 = 26.0;
+
 /// Niveles del combo, de menor a mayor verbosidad.
 const LOG_LEVELS: [(&str, &str); 3] = [("info", "Info"), ("debug", "Debug"), ("trace", "Trace")];
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let text = app.text();
+
+    // Sin separación entre la franja de filtros, la línea y la consola.
+    ui.spacing_mut().item_spacing.y = 0.0;
 
     // El `Frame` del Panel pinta su fondo solo hasta donde llega el contenido
     // (`min_rect`). Forzamos esa altura al rect completo para que el LOG_BG
@@ -40,7 +47,13 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     );
 
     egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(14, 7))
+        .inner_margin(egui::Margin {
+            left: 14,
+            right: 14,
+            // Sin margen superior: los logs empiezan justo bajo la línea divisoria.
+            top: 0,
+            bottom: 7,
+        })
         .show(ui, |ui| {
             // Sin separación extra: React apila los <div> con el line-height.
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -167,7 +180,7 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
 
             let strip = Rect::from_min_size(
                 ui.cursor().min,
-                egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+                egui::vec2(ui.available_width(), LOG_STRIP_HEIGHT),
             );
 
             // Medimos cada zona para repartir el ancho sin recortar textos.
@@ -228,14 +241,14 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
             checks_child.horizontal_wrapped(|ui| {
                 for &layer in &layers {
                     let mut enabled = app.log_layers.contains(layer);
-                    let response = ui
-                        .checkbox(
-                            &mut enabled,
-                            RichText::new(layer_label(locale, layer))
-                                .size(10.5)
-                                .color(crate::editor::theme::TEXT_MUTED),
-                        )
-                        .on_hover_text(layer_hint(locale, layer));
+                    let response = ui_kit::check_value(
+                        ui,
+                        &mut enabled,
+                        RichText::new(layer_label(locale, layer))
+                            .font(bold_font(10.5))
+                            .color(crate::editor::theme::TEXT_MUTED),
+                        layer_hint(locale, layer),
+                    );
                     if response.changed() {
                         app.log_layers.set(layer, enabled);
                         rai_engine_core::logging::set_layers(app.log_layers);
@@ -269,6 +282,12 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .color(crate::editor::theme::TEXT_MUTED),
                 );
                 child.add_space(8.0);
+                // Menos relleno interno y texto en negrita, como el resto de la barra.
+                child.spacing_mut().button_padding = egui::vec2(6.0, 2.0);
+                child
+                    .style_mut()
+                    .text_styles
+                    .insert(egui::TextStyle::Button, bold_font(13.0));
                 let mut level_key = app.log_verbosity.key();
                 if ui_kit::combo_text(
                     &mut child,
@@ -296,14 +315,14 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                         .layout(Layout::right_to_left(Align::Center)),
                 );
                 let mut show_metrics = app.show_metrics;
-                let response = child
-                    .checkbox(
-                        &mut show_metrics,
-                        RichText::new(metrics)
-                            .size(10.5)
-                            .color(crate::editor::theme::TEXT_MUTED),
-                    )
-                    .on_hover_text(tr(locale, "Usage metrics over the engine viewport"));
+                let response = ui_kit::check_value(
+                    &mut child,
+                    &mut show_metrics,
+                    RichText::new(metrics)
+                        .font(bold_font(10.5))
+                        .color(crate::editor::theme::TEXT_MUTED),
+                    tr(locale, "Usage metrics over the engine viewport"),
+                );
                 if response.changed() {
                     app.show_metrics = show_metrics;
                 }
@@ -322,7 +341,6 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
         y,
         egui::Stroke::new(1.0, crate::editor::theme::METRICS_BORDER),
     );
-    ui.add_space(2.0);
 }
 
 /// Fuente en negrita del tema (registrada como familia propia en `theme::apply`).

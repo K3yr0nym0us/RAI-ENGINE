@@ -314,6 +314,93 @@ pub fn switch_value(ui: &mut egui::Ui, value: &mut bool, hint: &str) -> bool {
     changed
 }
 
+/// Checkbox cuadrado estilo Bootstrap (`.form-check-input`): caja redondeada
+/// con borde, relleno azul y check blanco al marcarse. Devuelve la respuesta
+/// del control; `changed()` indica si se alternó.
+pub fn check_value(
+    ui: &mut egui::Ui,
+    value: &mut bool,
+    label: impl Into<egui::WidgetText>,
+    hint: &str,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let galley = label.into().into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    const BOX: f32 = 16.0;
+    const GAP: f32 = 6.0;
+    let height = BOX.max(galley.size().y);
+    let (rect, mut response) =
+        ui.allocate_exact_size(egui::vec2(BOX + GAP + galley.size().x, height), sense);
+    if enabled {
+        response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.clicked() {
+            *value = !*value;
+            response.mark_changed();
+        }
+    }
+
+    let alpha = if enabled { 1.0 } else { 0.55 };
+    let hover = enabled && response.hovered();
+    let box_rect = egui::Rect::from_min_size(
+        egui::pos2(rect.left(), rect.center().y - BOX * 0.5),
+        egui::vec2(BOX, BOX),
+    );
+    let fill = if *value {
+        crate::theme::CONTROL_BLUE
+    } else {
+        crate::theme::INPUT_BG
+    };
+    let border = if *value {
+        crate::theme::CONTROL_BLUE
+    } else if hover {
+        crate::theme::TEXT_MUTED
+    } else {
+        crate::theme::BORDER
+    };
+    let painter = ui.painter().clone();
+    painter.rect_filled(
+        box_rect,
+        egui::CornerRadius::same(4),
+        fill.linear_multiply(alpha),
+    );
+    painter.rect_stroke(
+        box_rect,
+        egui::CornerRadius::same(4),
+        Stroke::new(1.0, border.linear_multiply(alpha)),
+        StrokeKind::Inside,
+    );
+    if *value {
+        let point =
+            |x: f32, y: f32| egui::pos2(box_rect.left() + BOX * x, box_rect.top() + BOX * y);
+        painter.add(egui::Shape::line(
+            vec![point(0.22, 0.55), point(0.42, 0.75), point(0.78, 0.30)],
+            Stroke::new(2.0, Color32::WHITE.linear_multiply(alpha)),
+        ));
+    }
+    painter.galley(
+        egui::pos2(
+            box_rect.right() + GAP,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        crate::theme::TEXT_MUTED,
+    );
+
+    if !hint.is_empty() {
+        response = response.on_hover_text(hint);
+    }
+    response
+}
+
 /// Icono cuadrado interactivo. Devuelve `true` si se pulsó.
 pub fn icon_toggle_value(ui: &mut egui::Ui, icon: &str, value: &mut bool, hint: &str) -> bool {
     let enabled = ui.is_enabled();
