@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "node ./scripts/run.mjs dev",
-    "start": "node ./scripts/run.mjs start"
+    "start": "node ./scripts/run.mjs start",
+    "clean:dev": "node ./scripts/run.mjs dev --clean",
+    "clean:start": "node ./scripts/run.mjs start --clean"
   }
 }

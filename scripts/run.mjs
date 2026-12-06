@@ -2,8 +2,10 @@
  * Builds and launches RAI-ENGINE for local development.
  *
  * Usage:
- *   yarn dev    -> debug build in target-debug
- *   yarn start  -> release build in target-release
+ *   yarn dev        -> debug build in target-debug
+ *   yarn start      -> release build in target-release
+ *   yarn clean:dev  -> cargo clean + debug build in target-debug
+ *   yarn clean:start -> cargo clean + release build in target-release
  */
 import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -14,6 +16,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = path.join(root, 'Cargo.toml')
 
 const mode = (process.argv[2] ?? 'dev').trim()
+const cleanFirst = process.argv.includes('--clean')
 if (mode !== 'dev' && mode !== 'start') {
   console.error(`[run] modo desconocido: ${mode || '(vacío)'}. Usa: dev | start`)
   process.exit(2)
@@ -72,6 +75,13 @@ function build(extraArgs) {
 }
 
 console.log(`\n==> ${mode} (${profile}) en ${targetDir}`)
+
+if (cleanFirst) {
+  const cleanArgs = ['clean', '--manifest-path', manifest]
+  if (profile === 'release') cleanArgs.push('--release')
+  console.log(`==> limpiando la cache completa de ${targetDir}`)
+  if (invokeCargo(cleanArgs) !== 0) fail(`cargo clean falló en ${mode}`)
+}
 
 build(['-p', 'rai-editor', '--bin', 'rai_engine_editor'])
 build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
