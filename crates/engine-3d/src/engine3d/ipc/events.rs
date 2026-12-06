@@ -52,6 +52,16 @@ pub enum EngineEvent {
         physics_type: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
+        /// Categoría real de la entidad en el motor (`character`, `environment`,
+        /// `weapon`, `animal`, …). El editor la usa para agrupar blueprints.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        entity_category: Option<String>,
+        /// Tipo de entidad en el motor (`character`, `scenario`, `model`, …).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        entity_kind: Option<String>,
+        /// Ruta del modelo de la entidad, para crear blueprints válidos.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model_path: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         tooltip_id: Option<String>,
         /// Whether the entity is marked as interactable in the engine.
@@ -59,6 +69,13 @@ pub enum EngineEvent {
     },
     /// Emitido cuando el usuario hace click izquierdo en vacío.
     EntityDeselected,
+    /// Entidad nueva creada desde construcción rápida. El editor la registra
+    /// como instancia del blueprint para poder sincronizarla.
+    EntityCreated {
+        id: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        blueprint_id: Option<String>,
+    },
     /// Doble click izquierdo sobre una entidad: abrir propiedades en el editor.
     EntityPropertiesOpen {
         id: u32,

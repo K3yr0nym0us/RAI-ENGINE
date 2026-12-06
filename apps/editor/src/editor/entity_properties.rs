@@ -29,7 +29,15 @@ pub(crate) enum ConfirmAction {
     RemoveMultiple(Vec<u64>),
     DeleteAnimation(usize),
     DeleteScript(String),
-    ConvertToBlueprint(u64),
+}
+
+/// Entidad pendiente de convertir en blueprint desde su ventana nativa de
+/// confirmación. El inspector se cierra mientras la confirmación está abierta,
+/// así que se guardan el id y el nombre.
+#[derive(Debug, Clone)]
+pub(crate) struct ConvertBlueprintDraft {
+    pub entity_id: u64,
+    pub entity_name: String,
 }
 
 /// Entrada del selector de modelos (Reemplazar modelo).
@@ -279,6 +287,7 @@ pub(crate) struct EntityPropertiesState {
     pub copied_until: Option<std::time::Instant>,
     pub active_tab: PropTab,
     pub confirm: Option<ConfirmDialog>,
+    pub convert_blueprint: Option<ConvertBlueprintDraft>,
     pub model_picker: Option<ModelPicker>,
     pub nested: Option<NativeNested>,
     pub hardness_draft: String,
@@ -458,6 +467,7 @@ impl EntityPropertiesState {
             self.editing_name = false;
             self.copied_until = None;
             self.confirm = None;
+            self.convert_blueprint = None;
             self.model_picker = None;
             self.active_tab = if self.particle_draft.is_some() {
                 PropTab::Particles

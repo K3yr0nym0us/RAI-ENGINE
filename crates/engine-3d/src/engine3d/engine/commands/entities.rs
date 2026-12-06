@@ -336,6 +336,7 @@ impl State {
                     let scale = transform.scale.to_array();
                     let physics_enabled = self.physics.has_physics(id);
                     let physics_type = self.physics.get_body_type(id).to_string();
+                    let save_meta = self.resolve_entity_save_meta(id);
 
                     send_event(&EngineEvent::EntitySelected {
                         id,
@@ -346,6 +347,11 @@ impl State {
                         physics_enabled,
                         physics_type,
                         blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
+                        entity_category: save_meta
+                            .as_ref()
+                            .and_then(|meta| meta.entity_category.clone()),
+                        entity_kind: save_meta.as_ref().map(|meta| meta.kind.clone()),
+                        model_path: save_meta.as_ref().and_then(|meta| meta.model_path()),
                         tooltip_id: self
                             .world
                             .get::<crate::engine3d::ecs::Interactable>(id)
@@ -553,6 +559,8 @@ impl State {
                                             template_name: preview_name.clone(),
                                             scripts: None,
                                             animations: None,
+                                            default_animation: None,
+                                            root_motion_animations: None,
                                         }
                                     });
                                 let scale = preview_scale
@@ -587,13 +595,6 @@ impl State {
                                         path,
                                     ),
                                 );
-                                if let Some(ref bp) = self.quick_build_blueprint {
-                                    log::info!(
-                                        "[quick_build] blueprint activa categoría={:?} plantilla={}",
-                                        bp.entity_category,
-                                        bp.template_name
-                                    );
-                                }
                                 self.quick_build_preview_path = Some(path.to_owned());
                                 self.quick_build_preview_kind = Some(kind.to_owned());
                                 self.quick_build_preview_scale = Some(scale);
@@ -609,17 +610,12 @@ impl State {
                                         .quick_build_blueprint
                                         .as_ref()
                                         .map(|b| b.template_name.clone());
-                                    log::info!(
-                                        "[quick_build] ghost listo id={:?} path={path}",
-                                        self.quick_build_ghost_id
-                                    );
                                     send_event(&EngineEvent::QuickBuildGhostReady {
                                         path: path.to_owned(),
                                         name: ghost_name,
                                     });
                                 }
                             }
-                            log::info!("Herramienta activa: construcción rápida");
                         }
                         "place_particle_emitter" => {
                             self.active_tool =

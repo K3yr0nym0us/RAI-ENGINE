@@ -13,7 +13,8 @@ use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetEntry;
 use crate::editor::cli::Locale;
 use crate::editor::entity_properties::{
-    ConfirmAction, EntityPropertiesState, NativeNested, ProjectileCfg, PropTab,
+    ConfirmAction, ConvertBlueprintDraft, EntityPropertiesState, NativeNested, ProjectileCfg,
+    PropTab,
 };
 use crate::editor::i18n::tr;
 use crate::editor::theme;
@@ -668,16 +669,19 @@ fn model_actions(
                 true,
                 Some(action_width),
             ) {
-                state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                    title: t(locale, "Convert to Blueprint"),
-                    message: format!(
-                        "{} {}?",
-                        t(locale, "Convert this entity into a reusable blueprint?"),
-                        state.entity.as_ref().map(|e| e.name.as_str()).unwrap_or("")
-                    ),
-                    confirm_label: t(locale, "Confirm"),
-                    action: ConfirmAction::ConvertToBlueprint(id),
+                // La confirmación es una ventana nativa aparte
+                // (`NativeModal::ConvertToBlueprint`), como el resto de modales.
+                // El inspector se cierra mientras está abierta y se reabre al
+                // confirmar o cancelar.
+                state.convert_blueprint = Some(ConvertBlueprintDraft {
+                    entity_id: id,
+                    entity_name: state
+                        .entity
+                        .as_ref()
+                        .map(|e| e.name.clone())
+                        .unwrap_or_default(),
                 });
+                state.open = false;
             }
         }
     });
@@ -2078,9 +2082,29 @@ fn nested_dialog(
                 } else {
                     scripts.push(json!({ "name": name.trim(), "source": source }));
                 }
-                if let Some(meta) = app.project_state.entity_meta.get_mut(&key) {
-                    meta["scripts"] = json!(scripts);
-                }
+                // Las entidades creadas en la sesión aún no tienen meta: si no
+                // se inserta, el script no queda en el editor y el blueprint
+                // convertido no puede heredarlo.
+                let kind = if app.entity_properties.is_character {
+                    "character"
+                } else if app.entity_properties.is_environment {
+                    "scenario"
+                } else {
+                    "model"
+                };
+                let path = app
+                    .entity_properties
+                    .current_model_path
+                    .clone()
+                    .unwrap_or_default();
+                let meta = app.project_state.entity_meta.entry(key).or_insert_with(|| {
+                    json!({
+                        "kind": kind,
+                        "path": path,
+                        "name": entity.name,
+                    })
+                });
+                meta["scripts"] = json!(scripts);
                 app.send_engine(json!({
                     "cmd": "load_script",
                     "id": entity.id,
@@ -2209,49 +2233,8 @@ fn confirm_dialog(
                         }));
                     }
                 }
-            }
-            ConfirmAction::ConvertToBlueprint(id) => {
-                let Some(entity) = app.entity_properties.entity().cloned() else {
-                    return;
-                };
-                let meta = app
-                    .project_state
-                    .entity_meta_for(id)
-                    .cloned()
-                    .unwrap_or_default();
-                let path = meta
-                    .get("visualModelPath")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .or_else(|| meta.get("path").and_then(Value::as_str))
-                    .unwrap_or_default();
-                let blueprint_id = format!("bp_{}", now_millis());
-                let name = format!("{}_blueprint", entity.name.replace([' ', '/', '\\'], "_"));
-                let mut blueprint = json!({
-                    "id": blueprint_id,
-                    "name": name,
-                    "category": if app.entity_properties.is_character {
-                        "character"
-                    } else if app.entity_properties.is_environment {
-                        "environment"
-                    } else {
-                        "object"
-                    },
-                    "kind": meta.get("kind").and_then(Value::as_str).unwrap_or("model"),
-                    "path": path,
-                    "model": path,
-                    "scale": entity.scale,
-                    "rotation": entity.rotation,
-                });
-                if let Some(animations) = meta.get("animations") {
-                    blueprint["animations"] = animations.clone();
-                }
-                if let Some(scripts) = meta.get("scripts") {
-                    blueprint["scripts"] = scripts.clone();
-                }
-                app.project_state.blueprints.push(blueprint);
-                if let Some(entry) = app.project_state.entity_meta.get_mut(&id.to_string()) {
-                    entry["blueprintId"] = json!(blueprint_id);
+                if let Some(meta) = app.project_state.entity_meta.get_mut(&id.to_string()) {
+                    meta["scripts"] = json!(remaining);
                 }
             }
         }
@@ -2259,13 +2242,6 @@ fn confirm_dialog(
     if confirmed || close {
         app.entity_properties.confirm = None;
     }
-}
-
-fn now_millis() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
 }
 
 #[cfg(test)]

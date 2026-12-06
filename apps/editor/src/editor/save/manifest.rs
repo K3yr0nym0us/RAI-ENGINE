@@ -444,6 +444,15 @@ fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
     if let Some(blueprint_id) = blueprint_id {
         obj.insert("blueprint_id".into(), blueprint_id);
     }
+    if let Some(overrides) = meta
+        .get("blueprintOverrides")
+        .filter(|value| value.as_object().is_some_and(|object| !object.is_empty()))
+    {
+        obj.insert("blueprintOverrides".into(), overrides.clone());
+    }
+    if meta.get("blueprintSource").and_then(Value::as_bool) == Some(true) {
+        obj.insert("blueprintSource".into(), Value::Bool(true));
+    }
 
     entity
 }

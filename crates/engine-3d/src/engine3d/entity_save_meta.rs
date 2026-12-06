@@ -105,6 +105,21 @@ pub struct EntitySaveMeta {
     pub entity_category: Option<String>,
 }
 
+impl EntitySaveMeta {
+    /// Ruta de modelo utilizable (visual si existe; si no, `path` cuando no es
+    /// un marcador interno como `[Player]`).
+    pub fn model_path(&self) -> Option<String> {
+        self.visual_model_path
+            .as_ref()
+            .filter(|path| !path.trim().is_empty())
+            .cloned()
+            .or_else(|| {
+                (!self.path.trim().is_empty() && entity_path_marker(&self.path).is_none())
+                    .then(|| self.path.clone())
+            })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ScriptSourceRecord {
     pub name: String,

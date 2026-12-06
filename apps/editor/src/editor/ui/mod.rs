@@ -7,6 +7,9 @@ mod clear_scene_modal;
 pub(crate) mod components;
 /// Cuerpo de la ventana nativa de configuración de controles.
 pub(crate) mod control_bindings_modal;
+/// Cuerpo de la ventana nativa de confirmación para convertir una entidad en
+/// blueprint.
+pub(crate) mod convert_blueprint_modal;
 /// Cuerpo de la ventana nativa de creación de escena.
 pub(crate) mod create_scene_modal;
 /// Cuerpo de la ventana nativa de creación de pantalla UI.

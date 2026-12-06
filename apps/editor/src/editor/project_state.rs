@@ -145,6 +145,8 @@ fn entity_meta_from_manifest(manifest: &Value) -> BTreeMap<String, Value> {
                     ("scripts", "scripts"),
                     ("controls", "controlBindings"),
                     ("blueprint_id", "blueprintId"),
+                    ("blueprintOverrides", "blueprintOverrides"),
+                    ("blueprintSource", "blueprintSource"),
                     ("visualGraph", "visualGraph"),
                     ("visualScriptRhai", "visualScriptRhai"),
                     ("interactable", "interactable"),

@@ -11,7 +11,8 @@ use crate::engine3d::engine::entity_restore::{
 };
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{
-    BlueprintPlacementMeta, EngineEvent, SaveAnimationSnapshot, SaveScriptSnapshot, send_event,
+    BlueprintPlacementMeta, EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EngineEvent,
+    SaveAnimationSnapshot, SaveScriptSnapshot, send_event,
 };
 use rai_engine_core::editor_defaults::entity_label_for_category;
 
@@ -35,6 +36,10 @@ pub struct QuickBuildBlueprint {
     pub blueprint_id: Option<String>,
     pub scripts: Option<Vec<SaveScriptSnapshot>>,
     pub animations: Option<Vec<SaveAnimationSnapshot>>,
+    /// Clip por defecto de la entidad original.
+    pub default_animation: Option<String>,
+    /// Clips con root motion activado en la entidad original.
+    pub root_motion_animations: Option<Vec<String>>,
 }
 
 impl QuickBuildBlueprint {
@@ -66,6 +71,8 @@ impl QuickBuildBlueprint {
             blueprint_id: meta.blueprint_id.clone(),
             scripts: meta.scripts.clone(),
             animations: meta.animations.clone(),
+            default_animation: meta.default_animation.clone(),
+            root_motion_animations: meta.root_motion_animations.clone(),
         };
         if bp.entity_category.is_none() {
             bp.entity_category =
@@ -125,6 +132,23 @@ fn apply_blueprint_instance_metadata(state: &mut State, id: EntityId, bp: &Quick
     state.entity_colision.insert(id, bp.colision);
     apply_entity_scripts_snapshots(state, id, bp.scripts.as_deref());
     apply_entity_animations_snapshots(state, id, bp.animations.as_deref());
+    if let Some(name) = bp.default_animation.as_deref() {
+        state.handle_command(EngineCommand::Common(
+            EngineCommandCommon::SetDefaultAnimation {
+                id,
+                name: name.to_string(),
+            },
+        ));
+    }
+    for name in bp.root_motion_animations.iter().flatten() {
+        state.handle_command(EngineCommand::Only3d(
+            EngineCommand3dOnly::SetAnimationRootMotion {
+                id,
+                name: name.clone(),
+                enabled: true,
+            },
+        ));
+    }
     if bp.colision || bp.physics_enabled {
         state.reconcile_entity_physics_with_mesh(id);
     }
@@ -262,7 +286,6 @@ impl State {
             },
         );
         self.world.insert(ghost_id, NonSelectable);
-        log::info!("[quick_build] ghost 3D creado id={ghost_id} path={path}");
         Some(ghost_id)
     }
 
@@ -503,7 +526,12 @@ impl State {
                 self.reconcile_entity_physics_with_mesh(id);
             }
         }
-        log::info!("[quick_build] colocado {id} «{entity_name}» en {position:?}");
+        send_event(&EngineEvent::EntityCreated {
+            id,
+            blueprint_id: bp
+                .as_ref()
+                .and_then(|blueprint| blueprint.blueprint_id.clone()),
+        });
         Some(id)
     }
 
@@ -600,7 +628,6 @@ impl State {
         self.active_tool = ActiveTool::None;
         self.tool_overlay_buffer = crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
         send_event(&EngineEvent::ToolCancelled);
-        log::info!("[quick_build] colocación única completada; herramienta desactivada");
     }
 
     pub fn spawn_quick_build_instance_at(

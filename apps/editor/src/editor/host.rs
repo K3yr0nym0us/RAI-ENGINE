@@ -560,8 +560,10 @@ impl EditorWindow {
         if let Some(engine) = engine.as_mut() {
             // Los comandos de la UI se aplican siempre, incluso pausado, para que
             // los botones sigan respondiendo (play, debug, guardar, etc.).
-            let pending: Vec<Value> = app.pending_engine.borrow_mut().drain(..).collect();
-            for command in pending {
+            let mut pending: Vec<Value> = app.pending_engine.borrow_mut().drain(..).collect();
+            crate::editor::blueprint_inheritance::process_commands(app, &mut pending);
+            let inherited = std::mem::take(&mut app.blueprint_sync_commands);
+            for command in inherited.into_iter().chain(pending) {
                 engine.handle_command(&command);
             }
 
@@ -716,6 +718,7 @@ impl EditorWindow {
             NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
+            NativeModal::ConvertToBlueprint => tr(locale, "Convert to Blueprint").to_string(),
             NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
             NativeModal::DeleteInteractionTooltip => {
                 let name = app
@@ -801,6 +804,8 @@ impl EditorWindow {
             Some(NativeModal::DeleteInteractionTooltip)
         } else if self.app.left_sidebar.tooltip_modal_open {
             Some(NativeModal::InteractionTooltip)
+        } else if self.app.entity_properties.convert_blueprint.is_some() {
+            Some(NativeModal::ConvertToBlueprint)
         } else if self.app.entity_properties.open {
             Some(NativeModal::EntityProperties)
         } else if self.app.socket_config.open {
@@ -902,6 +907,11 @@ impl EditorWindow {
                     }
                     NativeModal::ModelPicker => {
                         self.app.entity_properties.model_picker = None;
+                    }
+                    NativeModal::ConvertToBlueprint => {
+                        // La conversión se cancela y se vuelve al inspector.
+                        self.app.entity_properties.convert_blueprint = None;
+                        self.app.entity_properties.open = true;
                     }
                     NativeModal::InteractionTooltip => {
                         self.app.left_sidebar.tooltip_modal_open = false;
@@ -1270,12 +1280,18 @@ impl EditorApplication {
             Some(NativeModal::EntityProperties) => {
                 editor.app.entity_properties.open = false;
                 editor.app.entity_properties.confirm = None;
+                editor.app.entity_properties.convert_blueprint = None;
                 // Cerrar el inspector también cierra su selector (ventana aparte).
                 editor.app.entity_properties.model_picker = None;
                 editor.app.entity_properties.reopen_after_model_picker = false;
             }
             Some(NativeModal::ModelPicker) => {
                 editor.app.entity_properties.model_picker = None;
+            }
+            Some(NativeModal::ConvertToBlueprint) => {
+                // Cerrar con la X equivale a cancelar: vuelve al inspector.
+                editor.app.entity_properties.convert_blueprint = None;
+                editor.app.entity_properties.open = true;
             }
             Some(NativeModal::InteractionTooltip) => {
                 editor.app.left_sidebar.tooltip_modal_open = false;

@@ -11,6 +11,16 @@ pub struct SelectedEntity {
     pub scale: [f32; 3],
     pub physics_enabled: bool,
     pub physics_type: String,
+    /// Categoría real de la entidad en el motor (la usa la conversión a
+    /// blueprint para respetar su pestaña original).
+    pub entity_category: Option<String>,
+    /// Tipo de entidad en el motor (`character`, `scenario`, `model`, …).
+    pub entity_kind: Option<String>,
+    /// Ruta del modelo de la entidad (la conversión a blueprint la necesita
+    /// cuando todavía no hay meta guardado).
+    pub model_path: Option<String>,
+    /// Blueprint del que nace la entidad (instancias de construcción rápida).
+    pub blueprint_id: Option<String>,
     /// Tooltip con nombre asignado a la entidad (para el select de propiedades).
     pub tooltip_id: Option<String>,
     /// Si la entidad está marcada como interactuable en el motor.
@@ -38,6 +48,22 @@ impl SelectedEntity {
                 .and_then(Value::as_str)
                 .unwrap_or("static")
                 .to_string(),
+            entity_category: event
+                .get("entity_category")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            entity_kind: event
+                .get("entity_kind")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            model_path: event
+                .get("model_path")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            blueprint_id: event
+                .get("blueprint_id")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             tooltip_id: event
                 .get("tooltip_id")
                 .and_then(Value::as_str)
@@ -241,6 +267,7 @@ impl EditorApp {
                 self.pending_properties = None;
                 self.entity_properties.open = false;
                 self.entity_properties.confirm = None;
+                self.entity_properties.convert_blueprint = None;
                 self.entity_properties.model_picker = None;
                 self.entity_properties.reopen_after_model_picker = false;
             }
@@ -254,6 +281,19 @@ impl EditorApp {
                 {
                     self.pending_properties = None;
                     self.entity_properties.open = true;
+                }
+                crate::editor::blueprint_inheritance::on_entity_selected(self);
+            }
+            "entity_created" => {
+                let Some(id) = event.get("id").and_then(Value::as_u64) else {
+                    return;
+                };
+                if let Some(blueprint_id) = event.get("blueprint_id").and_then(Value::as_str) {
+                    crate::editor::blueprint_inheritance::ensure_instance_meta(
+                        self,
+                        id,
+                        blueprint_id,
+                    );
                 }
             }
             "entity_properties_open" => {
@@ -276,6 +316,7 @@ impl EditorApp {
                 if self.entity_properties.particle_draft.is_none() {
                     self.entity_properties.open = false;
                     self.entity_properties.confirm = None;
+                    self.entity_properties.convert_blueprint = None;
                     self.entity_properties.model_picker = None;
                     self.entity_properties.reopen_after_model_picker = false;
                 }

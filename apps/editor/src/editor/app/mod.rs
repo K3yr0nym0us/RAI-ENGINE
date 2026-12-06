@@ -107,6 +107,9 @@ pub struct EditorApp {
     pub player_controls: Option<ControlSummary>,
     /// Fondo 2D activo (ruta del asset), sincronizado con el motor.
     pub background_path: Option<String>,
+    /// Comandos de propagación de herencia pendientes de enviar al motor
+    /// (se despachan sin volver a registrarse como overrides).
+    pub blueprint_sync_commands: Vec<serde_json::Value>,
     pub selected_entity: Option<SelectedEntity>,
     pub play_view: Option<PlayView>,
     /// Id de una entidad cuyo modal de propiedades se abrirá al seleccionarse.
@@ -223,6 +226,7 @@ impl EditorApp {
             player_controls: None,
             background_path: None,
             selected_entity: None,
+            blueprint_sync_commands: Vec::new(),
             play_view: None,
             pending_properties: None,
             exit_confirm_open: false,

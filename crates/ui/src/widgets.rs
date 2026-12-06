@@ -813,7 +813,13 @@ pub fn top_row<R>(
 
 /// Pestaña con aspecto de `.nav-tabs` de Bootstrap (texto + borde inferior).
 pub fn modal_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(110.0, 30.0), egui::Sense::click());
+    modal_tab_sized(ui, label, active, 110.0)
+}
+
+/// Igual que [`modal_tab`] con un ancho concreto; las modales con muchas
+/// pestañas las reparten para que quepan en una sola fila.
+pub fn modal_tab_sized(ui: &mut egui::Ui, label: &str, active: bool, width: f32) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), egui::Sense::click());
     let painter = ui.painter();
     painter.text(
         rect.center() - egui::vec2(0.0, 2.0),

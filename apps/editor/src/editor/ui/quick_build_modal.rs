@@ -52,14 +52,21 @@ fn category_of(value: &Value) -> &'static str {
         .get("entity_category")
         .or_else(|| value.get("category"))
         .and_then(Value::as_str)
-        .unwrap_or("");
-    let kind = value.get("kind").and_then(Value::as_str).unwrap_or("");
-    if matches!(category, "character" | "player") || matches!(kind, "character" | "player") {
-        "character"
-    } else if category == "environment" || matches!(kind, "scenario" | "environment") {
-        "environment"
-    } else {
-        "object"
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match category.as_str() {
+        "character" | "player" => "character",
+        "environment" | "scenario" | "ground" => "environment",
+        "weapon" => "weapon",
+        "projectile" => "projectile",
+        "animal" => "animal",
+        "creature" => "creature",
+        _ => match value.get("kind").and_then(Value::as_str).unwrap_or("") {
+            "character" | "player" => "character",
+            "scenario" | "environment" => "environment",
+            _ => "object",
+        },
     }
 }
 
@@ -215,6 +222,44 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
     let scale = array3(blueprint.get("scale"), [1.0, 1.0, 1.0]);
     let rotation = array4(blueprint.get("rotation"), [0.0, 0.0, 0.0, 1.0]);
     let blueprint_id = value_id(blueprint.get("id"));
+    let mut preview_blueprint = json!({
+        "category": category,
+        "model": model,
+        "colision": blueprint.get("colision").or_else(|| blueprint.get("physics_enabled")).cloned().unwrap_or(json!(category == "environment")),
+        "physics_type": blueprint.get("physics_type").cloned().unwrap_or(Value::Null),
+        "physics_enabled": blueprint.get("physics_enabled").cloned().unwrap_or(Value::Null),
+        "rotation": rotation,
+        "scale": scale,
+        "blueprint_id": blueprint_id,
+        "template_name": text_field(blueprint, "name"),
+    });
+    // Los scripts del blueprint se cargan en la instancia nueva; las
+    // animaciones 3D vienen incrustadas en el modelo.
+    if let Some(scripts) = blueprint
+        .get("scripts")
+        .and_then(Value::as_array)
+        .filter(|scripts| !scripts.is_empty())
+    {
+        preview_blueprint["scripts"] = json!(scripts);
+    }
+    if let Some(animations) = blueprint.get("animations").and_then(Value::as_array) {
+        if let Some(default) = animations
+            .iter()
+            .find(|animation| animation.get("is_default") == Some(&Value::Bool(true)))
+            .and_then(|animation| animation.get("name"))
+            .and_then(Value::as_str)
+        {
+            preview_blueprint["default_animation"] = json!(default);
+        }
+        let root_motion: Vec<&Value> = animations
+            .iter()
+            .filter(|animation| animation.get("root_motion") == Some(&Value::Bool(true)))
+            .filter_map(|animation| animation.get("name"))
+            .collect();
+        if !root_motion.is_empty() {
+            preview_blueprint["root_motion_animations"] = json!(root_motion);
+        }
+    }
     let mut command = json!({
         "cmd": "set_active_tool",
         "tool": "quick_build_place",
@@ -223,17 +268,7 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
         "preview_scale": scale,
         "preview_name": name,
         "preview_blueprint_id": id,
-        "preview_blueprint": {
-            "category": category,
-            "model": model,
-            "colision": blueprint.get("colision").or_else(|| blueprint.get("physics_enabled")).cloned().unwrap_or(json!(category == "environment")),
-            "physics_type": blueprint.get("physics_type").cloned().unwrap_or(Value::Null),
-            "physics_enabled": blueprint.get("physics_enabled").cloned().unwrap_or(Value::Null),
-            "rotation": rotation,
-            "scale": scale,
-            "blueprint_id": blueprint_id,
-            "template_name": text_field(blueprint, "name"),
-        }
+        "preview_blueprint": preview_blueprint,
     });
     if is_3d {
         command["preview_entity_category"] = json!(category);
@@ -279,7 +314,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .collect();
     let mut selected: Option<BlueprintItem> = None;
     let mut delete_clicked: Option<BlueprintItem> = None;
-    tab = tab.min(2);
+    tab = tab.min(6);
 
     egui::CentralPanel::default()
         .frame(
@@ -289,20 +324,34 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         )
         .show(ui, |ui| {
             let tabs = [
-                tr(locale, "Character"),
+                tr(locale, "Characters"),
                 t_ctx(locale, "Environment", "world"),
                 tr(locale, "Objects"),
+                tr(locale, "Weapons"),
+                tr(locale, "Animals"),
+                tr(locale, "Creatures"),
+                tr(locale, "Projectiles"),
             ];
+            let tab_width =
+                ((ui.available_width() - ui.spacing().item_spacing.x * 6.0) / 7.0).max(60.0);
             ui.horizontal(|ui| {
                 for (index, label) in tabs.iter().enumerate() {
-                    if widgets::modal_tab(ui, label, tab == index) {
+                    if widgets::modal_tab_sized(ui, label, tab == index, tab_width) {
                         tab = index;
                     }
                 }
             });
             ui.add_space(10.0);
 
-            let keys = ["character", "environment", "object"];
+            let keys = [
+                "character",
+                "environment",
+                "object",
+                "weapon",
+                "projectile",
+                "animal",
+                "creature",
+            ];
             let filtered: Vec<&BlueprintItem> = blueprints
                 .iter()
                 .filter(|blueprint| blueprint.category == keys[tab])
@@ -493,6 +542,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     }
                     if let Some(object) = meta.as_object_mut() {
                         object.remove("blueprintId");
+                        object.remove("blueprintOverrides");
+                        object.remove("blueprintSource");
                     }
                 }
             }
@@ -521,4 +572,79 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.left_sidebar.quick_build_open = false;
     }
     app.left_sidebar.quick_build_tab = tab;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{category_of, placement_command};
+    use crate::editor::app::EditorApp;
+    use crate::editor::cli::Cli;
+    use serde_json::json;
+
+    #[test]
+    fn each_blueprint_category_keeps_its_own_tab() {
+        for category in [
+            "character",
+            "environment",
+            "object",
+            "weapon",
+            "projectile",
+            "animal",
+            "creature",
+        ] {
+            assert_eq!(
+                category_of(&json!({ "category": category })),
+                category,
+                "la categoría {category} debe tener su propia pestaña"
+            );
+        }
+        assert_eq!(category_of(&json!({ "category": "player" })), "character");
+        assert_eq!(category_of(&json!({ "kind": "scenario" })), "environment");
+    }
+
+    #[test]
+    fn entity_category_wins_over_the_quick_build_group() {
+        assert_eq!(
+            category_of(&json!({ "entity_category": "weapon", "category": "object" })),
+            "weapon"
+        );
+    }
+
+    #[test]
+    fn placement_command_inherits_scale_scripts_and_animations() {
+        let app = EditorApp::new(Cli::default());
+        let blueprint = json!({
+            "id": "bp_tree",
+            "name": "Tree",
+            "model": "model_tree",
+            "category": "environment",
+            "entity_category": "environment",
+            "scale": [2.0, 3.0, 4.0],
+            "scripts": [{ "name": "tree.rhai", "source": "print(1);" }],
+            "animations": [
+                { "name": "Idle", "is_default": true, "root_motion": false },
+                { "name": "Walk", "is_default": false, "root_motion": true }
+            ],
+        });
+
+        let command = placement_command(&app, &blueprint);
+
+        assert_eq!(command["preview_scale"], json!([2.0, 3.0, 4.0]));
+        assert_eq!(
+            command["preview_blueprint"]["scale"],
+            json!([2.0, 3.0, 4.0])
+        );
+        assert_eq!(
+            command["preview_blueprint"]["scripts"],
+            json!([{ "name": "tree.rhai", "source": "print(1);" }])
+        );
+        assert_eq!(
+            command["preview_blueprint"]["default_animation"],
+            json!("Idle")
+        );
+        assert_eq!(
+            command["preview_blueprint"]["root_motion_animations"],
+            json!(["Walk"])
+        );
+    }
 }

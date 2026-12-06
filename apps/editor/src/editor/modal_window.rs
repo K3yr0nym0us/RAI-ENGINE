@@ -33,6 +33,9 @@ pub(crate) enum NativeModal {
     /// Selector de modelos para «Reemplazar modelo», abierto desde propiedades
     /// como ventana nativa aparte.
     ModelPicker,
+    /// Confirmación para convertir una entidad en blueprint. Sustituye al
+    /// inspector mientras está abierta y lo reabre al confirmar o cancelar.
+    ConvertToBlueprint,
     RemoveAsset,
     ExitConfirm,
     DeleteScene,
@@ -321,6 +324,7 @@ impl ModalWindow {
                     | NativeModal::RenameUiScreen
                     | NativeModal::InteractionTooltip
                     | NativeModal::DeleteInteractionTooltip
+                    | NativeModal::ConvertToBlueprint
                     | NativeModal::TooltipScriptEditor
                     | NativeModal::RemoveTooltipScript
             ),
@@ -402,6 +406,9 @@ impl ModalWindow {
             }
             NativeModal::ModelPicker => {
                 crate::editor::ui::entity_properties_modal::model_picker_window(ui, app)
+            }
+            NativeModal::ConvertToBlueprint => {
+                crate::editor::ui::convert_blueprint_modal::show_in_window(ui, app)
             }
             NativeModal::RemoveAsset => {
                 crate::editor::ui::remove_asset_modal::show_in_window(ui, app)

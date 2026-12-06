@@ -28,6 +28,7 @@ impl State {
         let scale = transform.scale.to_array();
         let physics_enabled = self.physics.has_physics(id);
         let physics_type = self.physics.get_body_type(id).to_string();
+        let save_meta = self.resolve_entity_save_meta(id);
         send_event(&EngineEvent::EntitySelected {
             id,
             name,
@@ -37,6 +38,11 @@ impl State {
             physics_enabled,
             physics_type,
             blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
+            entity_category: save_meta
+                .as_ref()
+                .and_then(|meta| meta.entity_category.clone()),
+            entity_kind: save_meta.as_ref().map(|meta| meta.kind.clone()),
+            model_path: save_meta.as_ref().and_then(|meta| meta.model_path()),
             tooltip_id: self
                 .world
                 .get::<crate::engine3d::ecs::Interactable>(id)

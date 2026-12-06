@@ -711,6 +711,13 @@ pub struct BlueprintPlacementMeta {
     pub scripts: Option<Vec<SaveScriptSnapshot>>,
     #[serde(default)]
     pub animations: Option<Vec<SaveAnimationSnapshot>>,
+    /// Clip que debe quedar activo por defecto en la instancia (clips 3D
+    /// incrustados en el modelo).
+    #[serde(default)]
+    pub default_animation: Option<String>,
+    /// Clips 3D con root motion activado en la entidad original.
+    #[serde(default)]
+    pub root_motion_animations: Option<Vec<String>>,
 }
 
 fn merge_optional_field<T: Clone>(dst: &mut Option<T>, src: &Option<T>) {
