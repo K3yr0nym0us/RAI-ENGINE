@@ -94,17 +94,10 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         return Some(model_id);
     }
 
-    let fbx_path = bundled_fbx_path()?;
-    if !fbx_path.is_file() {
-        log::warn!(
-            "Modelo base del jugador no encontrado: {}",
-            fbx_path.display()
-        );
-        return None;
-    }
-    let source_key = normalize_source_key(fbx_path.to_string_lossy().as_ref());
-
+    // El `.raiasset` ya contiene la malla, los materiales y, si existen, el
+    // esqueleto y los clips: es la fuente de runtime.
     if let Some(raiasset_path) = bundled_raiasset_path().filter(|p| p.is_file()) {
+        let source_key = normalize_source_key(raiasset_path.to_string_lossy().as_ref());
         log::info!(
             "Modelo base del jugador: .raiasset empaquetado {}",
             raiasset_path.display()
@@ -113,6 +106,13 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         state.enqueue_gpu_from_raiasset(&id, &raiasset_path, DEFAULT_PLAY_CHARACTER_NAME, true);
         return Some(id);
     }
+
+    // Fallback de desarrollo: solo si falta el bake, importar el FBX si existe.
+    let Some(fbx_path) = bundled_fbx_path().filter(|p| p.is_file()) else {
+        log::warn!("Modelo base del jugador no encontrado (.raiasset ni .fbx)");
+        return None;
+    };
+    let source_key = normalize_source_key(fbx_path.to_string_lossy().as_ref());
 
     log::info!(
         "Modelo base del jugador: importando FBX (sin .raiasset precocido) {}",
@@ -129,7 +129,7 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         .or(Some(model_id))
 }
 
-/// Precocina `male_base_mesh.raiasset` junto al FBX empaquetado (herramienta de mantenimiento).
+/// Precocina el `.raiasset` del jugador junto al FBX empaquetado (herramienta de mantenimiento).
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn bake_default_player_raiasset_to_disk() -> Result<(), String> {
     use super::bake::{bake_to_raiasset, build_bake_input};
@@ -164,7 +164,7 @@ pub fn bake_default_player_raiasset_to_disk() -> Result<(), String> {
 pub mod bake_tests {
     use super::bake_default_player_raiasset_to_disk;
 
-    /// Genera/actualiza `Engine/Models/male_base_mesh.raiasset`.
+    /// Genera/actualiza el `.raiasset` del jugador base.
     /// `cargo test -p rai-engine bake_default_player_raiasset -- --ignored --nocapture`
     #[test]
     #[ignore = "herramienta de mantenimiento: precocina .raiasset del jugador base"]
