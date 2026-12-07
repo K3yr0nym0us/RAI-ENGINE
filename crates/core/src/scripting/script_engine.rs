@@ -43,6 +43,9 @@ impl ScriptEngine {
     pub fn new(profile: ScriptEngineProfile) -> ScriptResult<Self> {
         let api_ctx = ScriptApiContext::new(profile);
         let mut engine = Engine::new();
+        // Los scripts de UI/menú pueden encadenar varios `if/else`; el límite
+        // por defecto de Rhai (32/16) es demasiado bajo para menús reales.
+        engine.set_max_expr_depths(64, 64);
         register_native_api(&mut engine, &api_ctx);
         Ok(Self {
             engine,

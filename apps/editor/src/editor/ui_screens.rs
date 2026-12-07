@@ -18,6 +18,8 @@ pub const DEMO_SETTINGS_MENU_SCRIPT: &str = "\
 // Settings menu controller (User Interface > UI Menu > Settings).\n\
 // The engine exposes generic UI primitives; all menu logic lives here.\n\
 // Element keys are edited in the UI editor (vsync, shadows, ...).\n\
+// For large menus prefer flat `if key == ... { ... return; }` blocks:\n\
+// Rhai limits deeply nested expressions.\n\
 \n\
 fn on_ui_start() {\n\
     if engine.get_vsync() {\n\
@@ -231,6 +233,20 @@ mod tests {
         assert_eq!(lists.menu[0].id, "menu-1");
         assert_eq!(lists.menu[0].script_rhai, "fn on_ui_start() {}");
         assert_eq!(lists.menu[0].open_key, "TAB");
+    }
+
+    #[test]
+    fn demo_settings_menu_script_compiles() {
+        let mut engine = rai_engine_core::scripting::ScriptEngine::new(
+            rai_engine_core::scripting::ScriptEngineProfile::Engine3d,
+        )
+        .expect("script engine");
+        engine
+            .load_ui_script(
+                rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID,
+                DEMO_SETTINGS_MENU_SCRIPT,
+            )
+            .expect("demo settings script must compile");
     }
 
     #[test]
