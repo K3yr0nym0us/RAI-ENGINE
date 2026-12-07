@@ -259,10 +259,15 @@ void main() {
         albedo_s = texture(albedo_tex, vec3(v_uv, layer));
         albedo = albedo_s.rgb;
     }
-    float roughness = v_flag.w < 0.0 ? 0.5 : v_flag.w;
-    float metallic = v_tex.y;
+    float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);
+    float metallic = terrain ? 0.0 : clamp(v_tex.y, 0.0, 1.0);
     vec3 l = normalize(u.light_dir.xyz);
+    vec3 v = normalize(u.cam_pos.xyz - v_world);
+    vec3 h = normalize(l + v);
     float ndotl = max(dot(n, l), 0.0);
+    float ndotv = max(dot(n, v), 0.001);
+    float ndoth = max(dot(n, h), 0.0);
+    float vdotH = clamp(dot(v, h), 0.0, 1.0);
     float shadow = shadow_pcf(v_world, n);
     float ambient = clamp(u.light_dir.w, 0.0, 1.0);
     // `light_params.y` es la oscuridad de sombra (0 = sin oscurecer, 1 = negro).
@@ -279,16 +284,31 @@ void main() {
         }
     }
 
-    vec3 lit = albedo * u.light_color.rgb
-        * (ambient + (1.0 - ambient) * ndotl * shadow_factor)
-        * u.light_params.x;
-    vec3 v = normalize(u.cam_pos.xyz - v_world);
-    float spec = pow(max(dot(n, normalize(l + v)), 0.0), mix(8.0, 64.0, 1.0 - roughness));
-    // En RT se suprime igual que antes (depth_plane.z >= 0.5). En SSR se conserva: el composite
-    // SSR mezcla el reflejo sobre esta escena, así que el spec directo evita huecos oscuros.
-    if (!rt_mode) {
-        lit += u.light_color.rgb * spec * (1.0 - roughness) * shadow_factor * 0.35;
-    }
+    // PBR metálico-rugoso (GGX / Schlick). Usa los datos existentes: albedo, roughness,
+    // metallic y normal. En RT se suprime el especular directo del sol (el composite RT
+    // pinta la reflexión); en SSR/Off se conserva.
+    vec3 f0 = mix(vec3(0.04), albedo, metallic);
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float denom = (ndoth * ndoth) * (a2 - 1.0) + 1.0;
+    float D = a2 / max(3.14159265 * denom * denom, 0.0001);
+    float k = ((roughness + 1.0) * (roughness + 1.0)) * 0.125;
+    float Gv = ndotv / max(ndotv * (1.0 - k) + k, 0.0001);
+    float Gl = ndotl / max(ndotl * (1.0 - k) + k, 0.0001);
+    float G = Gv * Gl;
+    vec3 F = f0 + (1.0 - f0) * pow(clamp(1.0 - vdotH, 0.0, 1.0), 5.0);
+    vec3 specular = (D * G * F) / max(4.0 * ndotv * max(ndotl, 0.0001), 0.0001);
+    vec3 kS = F;
+    vec3 kD = (vec3(1.0) - kS) * (1.0 - metallic);
+
+    vec3 radiance = u.light_color.rgb * u.light_params.x;
+    vec3 direct_spec = rt_mode ? vec3(0.0) : specular * radiance * ndotl * shadow_factor;
+    // Difuso Lambert (sin 1/pi) para conservar calibración de luz existente.
+    vec3 direct_diffuse = kD * albedo * radiance * ndotl * shadow_factor;
+    // Ambiente difuso simple (sin IBL difusa separada todavía); mantiene legibilidad.
+    vec3 ambient_lit = albedo * radiance * ambient * mix(1.0, 0.35, metallic);
+    vec3 lit = ambient_lit + direct_diffuse + direct_spec;
+
     // IBL especular de sondas: no es una luz. `v_tex.z` es la ranura (-1 = fuera
     // del volumen → no se aplica). El peso va en `jitter.z`.
     // En RT el composite pinta la banda reflectiva (roughness ≤ 0.35) y el cubemap se suprimía
@@ -300,9 +320,7 @@ void main() {
         if (probe_index >= 0.0 && !rt_owns_spec) {
             vec3 probe_dir = normalize(mix(n, reflect(-v, n), clamp(1.0 - roughness, 0.0, 1.0)));
             vec3 env = texture(probe_cube, vec4(probe_dir, probe_index)).rgb;
-            float ndotv = max(dot(n, v), 0.0);
-            float f0 = mix(0.04, 1.0, metallic);
-            float fresnel = mix(f0, 1.0, pow(1.0 - ndotv, 5.0));
+            float fresnel = clamp(mix(max(max(f0.r, f0.g), f0.b), 1.0, pow(1.0 - ndotv, 5.0)), 0.0, 1.0);
             float gloss = clamp(1.0 - roughness, 0.0, 1.0);
             vec3 tint = mix(vec3(1.0), albedo, metallic);
             lit += env * tint * fresnel * gloss * u.jitter.z;
