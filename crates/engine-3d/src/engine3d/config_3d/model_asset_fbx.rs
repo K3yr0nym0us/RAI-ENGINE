@@ -575,6 +575,7 @@ fn read_skinned_fbx_mesh(
                 position: [pos.x, pos.y, pos.z],
                 normal: [norm.x, norm.y, norm.z],
                 uv: [uv.x as f32, uv.y as f32],
+                tangent: [0.0, 0.0, 0.0, 1.0],
                 joints,
                 weights,
             });
@@ -585,6 +586,7 @@ fn read_skinned_fbx_mesh(
     if vertices.is_empty() {
         return None;
     }
+    crate::engine3d::mesh::generate_tangents_skinned(&mut vertices, &indices);
 
     let (rgba, width, height) = fbx_texture_rgba(mesh, fbx_dir);
 
@@ -858,6 +860,7 @@ pub fn fbx_skinned_play_forward_xz(path: &Path, normalize_to_extent: f32) -> Opt
             position: v.position,
             normal: v.normal,
             uv: v.uv,
+            tangent: v.tangent,
         })
         .collect();
     if verts.len() < 64 {

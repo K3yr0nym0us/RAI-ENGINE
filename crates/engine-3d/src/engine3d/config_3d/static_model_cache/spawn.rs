@@ -29,6 +29,7 @@ impl State {
                         mr_tex_idx: part.mr_tex_idx,
                         ao_tex_idx: part.ao_tex_idx,
                         emissive_tex_idx: part.emissive_tex_idx,
+                        normal_tex_idx: part.normal_tex_idx,
                         roughness: part.roughness,
                         metallic: part.metallic,
                         ior: part.ior,

@@ -284,6 +284,7 @@ pub fn skinned_forward_core_vertices(asset: &ModelAsset) -> Vec<crate::engine3d:
             position: v.position,
             normal: v.normal,
             uv: v.uv,
+            tangent: v.tangent,
         })
         .collect();
     if verts.len() < 64 {
@@ -295,6 +296,7 @@ pub fn skinned_forward_core_vertices(asset: &ModelAsset) -> Vec<crate::engine3d:
                 position: v.position,
                 normal: v.normal,
                 uv: v.uv,
+                tangent: v.tangent,
             })
             .collect();
     }
@@ -428,6 +430,7 @@ mod bind_pose_normalize_tests {
                 position: Vec3::ZERO.to_array(),
                 normal: [0.0, 1.0, 0.0],
                 uv: [0.0, 0.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
                 joints: [0, 0, 0, 0],
                 weights: [1.0, 0.0, 0.0, 0.0],
             },
@@ -435,6 +438,7 @@ mod bind_pose_normalize_tests {
                 position: max.to_array(),
                 normal: [0.0, 1.0, 0.0],
                 uv: [1.0, 1.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
                 joints: [0, 0, 0, 0],
                 weights: [1.0, 0.0, 0.0, 0.0],
             },

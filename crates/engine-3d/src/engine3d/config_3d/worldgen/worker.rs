@@ -406,6 +406,7 @@ fn copy_vertices(buffers: &WgMeshBuffers) -> Vec<Vertex> {
                 position: [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]],
                 normal: [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]],
                 uv: [uvs[i * 2], uvs[i * 2 + 1]],
+                tangent: [1.0, 0.0, 0.0, 1.0],
             })
             .collect()
     }

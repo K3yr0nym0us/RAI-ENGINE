@@ -20,7 +20,7 @@ const INDEX_USAGE_RAW: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
 );
 
 // ---------------------------------------------------------------------------
-// Vértice — layout debe coincidir con el shader (location 0,1,2)
+// Vértice — layout debe coincidir con el shader (location 0,1,2,3)
 // ---------------------------------------------------------------------------
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -28,10 +28,11 @@ pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
+    pub tangent: [f32; 4], // xyz tangent, w handedness
 }
 
 // ---------------------------------------------------------------------------
-// Vértice skinned — layout espejado de `shaders/raster/skinned.vert` (locations 0..4)
+// Vértice skinned — layout espejado de `shaders/raster/skinned.vert`
 // ---------------------------------------------------------------------------
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -39,8 +40,113 @@ pub struct SkinnedVertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
+    pub tangent: [f32; 4], // xyz tangent, w handedness
     pub joints: [u32; 4],
     pub weights: [f32; 4],
+}
+
+fn tangent_or_default(t: glam::Vec3, n: glam::Vec3, sign: f32) -> [f32; 4] {
+    let n = if n.length_squared() > 1e-20 {
+        n.normalize()
+    } else {
+        glam::Vec3::Y
+    };
+    let mut t = t - n * n.dot(t);
+    if t.length_squared() < 1e-20 {
+        let basis = if n.y.abs() < 0.999 {
+            glam::Vec3::Y
+        } else {
+            glam::Vec3::X
+        };
+        t = n.cross(basis);
+    }
+    let t = t.normalize();
+    let w = if sign < 0.0 { -1.0 } else { 1.0 };
+    [t.x, t.y, t.z, w]
+}
+
+pub fn generate_tangents(vertices: &mut [Vertex], indices: &[u32]) {
+    let mut tan1 = vec![glam::Vec3::ZERO; vertices.len()];
+    let mut tan2 = vec![glam::Vec3::ZERO; vertices.len()];
+    for tri in indices.as_chunks::<3>().0 {
+        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        if i0 >= vertices.len() || i1 >= vertices.len() || i2 >= vertices.len() {
+            continue;
+        }
+        let p0 = glam::Vec3::from_array(vertices[i0].position);
+        let p1 = glam::Vec3::from_array(vertices[i1].position);
+        let p2 = glam::Vec3::from_array(vertices[i2].position);
+        let w0 = glam::Vec2::from_array(vertices[i0].uv);
+        let w1 = glam::Vec2::from_array(vertices[i1].uv);
+        let w2 = glam::Vec2::from_array(vertices[i2].uv);
+        let e1 = p1 - p0;
+        let e2 = p2 - p0;
+        let s = w1 - w0;
+        let t = w2 - w0;
+        let r = s.x * t.y - s.y * t.x;
+        if r.abs() < 1e-12 {
+            continue;
+        }
+        let r = 1.0 / r;
+        let sdir = (e1 * t.y - e2 * s.y) * r;
+        let tdir = (e2 * s.x - e1 * t.x) * r;
+        for &i in &[i0, i1, i2] {
+            tan1[i] += sdir;
+            tan2[i] += tdir;
+        }
+    }
+    for i in 0..vertices.len() {
+        let n = glam::Vec3::from_array(vertices[i].normal);
+        let t = tan1[i];
+        let sign = if n.cross(t).dot(tan2[i]) < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        vertices[i].tangent = tangent_or_default(t, n, sign);
+    }
+}
+
+pub fn generate_tangents_skinned(vertices: &mut [SkinnedVertex], indices: &[u32]) {
+    let mut tan1 = vec![glam::Vec3::ZERO; vertices.len()];
+    let mut tan2 = vec![glam::Vec3::ZERO; vertices.len()];
+    for tri in indices.as_chunks::<3>().0 {
+        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        if i0 >= vertices.len() || i1 >= vertices.len() || i2 >= vertices.len() {
+            continue;
+        }
+        let p0 = glam::Vec3::from_array(vertices[i0].position);
+        let p1 = glam::Vec3::from_array(vertices[i1].position);
+        let p2 = glam::Vec3::from_array(vertices[i2].position);
+        let w0 = glam::Vec2::from_array(vertices[i0].uv);
+        let w1 = glam::Vec2::from_array(vertices[i1].uv);
+        let w2 = glam::Vec2::from_array(vertices[i2].uv);
+        let e1 = p1 - p0;
+        let e2 = p2 - p0;
+        let s = w1 - w0;
+        let t = w2 - w0;
+        let r = s.x * t.y - s.y * t.x;
+        if r.abs() < 1e-12 {
+            continue;
+        }
+        let r = 1.0 / r;
+        let sdir = (e1 * t.y - e2 * s.y) * r;
+        let tdir = (e2 * s.x - e1 * t.x) * r;
+        for &i in &[i0, i1, i2] {
+            tan1[i] += sdir;
+            tan2[i] += tdir;
+        }
+    }
+    for i in 0..vertices.len() {
+        let n = glam::Vec3::from_array(vertices[i].normal);
+        let t = tan1[i];
+        let sign = if n.cross(t).dot(tan2[i]) < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        vertices[i].tangent = tangent_or_default(t, n, sign);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -101,37 +207,37 @@ impl Mesh {
 // ---------------------------------------------------------------------------
 pub fn create_cube(gpu: &SharedGpu) -> Mesh {
     #[rustfmt::skip]
-    let vertices: Vec<Vertex> = vec![
+    let mut vertices: Vec<Vertex> = vec![
         // Front  (z =+0.5)
-        Vertex { position: [-0.5, -0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [0.0, 1.0] },
-        Vertex { position: [ 0.5, -0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [1.0, 1.0] },
-        Vertex { position: [ 0.5,  0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [1.0, 0.0] },
-        Vertex { position: [-0.5,  0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [0.0, 0.0] },
+        Vertex { position: [-0.5, -0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5, -0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5,  0.5], normal: [ 0.0,  0.0,  1.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
         // Back   (z =-0.5)
-        Vertex { position: [ 0.5, -0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [0.0, 1.0] },
-        Vertex { position: [-0.5, -0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [1.0, 1.0] },
-        Vertex { position: [-0.5,  0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [1.0, 0.0] },
-        Vertex { position: [ 0.5,  0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [0.0, 0.0] },
+        Vertex { position: [ 0.5, -0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5, -0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5, -0.5], normal: [ 0.0,  0.0, -1.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
         // Top    (y =+0.5)
-        Vertex { position: [-0.5,  0.5,  0.5], normal: [ 0.0,  1.0,  0.0], uv: [0.0, 1.0] },
-        Vertex { position: [ 0.5,  0.5,  0.5], normal: [ 0.0,  1.0,  0.0], uv: [1.0, 1.0] },
-        Vertex { position: [ 0.5,  0.5, -0.5], normal: [ 0.0,  1.0,  0.0], uv: [1.0, 0.0] },
-        Vertex { position: [-0.5,  0.5, -0.5], normal: [ 0.0,  1.0,  0.0], uv: [0.0, 0.0] },
+        Vertex { position: [-0.5,  0.5,  0.5], normal: [ 0.0,  1.0,  0.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5,  0.5], normal: [ 0.0,  1.0,  0.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5, -0.5], normal: [ 0.0,  1.0,  0.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5, -0.5], normal: [ 0.0,  1.0,  0.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
         // Bottom (y =-0.5)
-        Vertex { position: [-0.5, -0.5, -0.5], normal: [ 0.0, -1.0,  0.0], uv: [0.0, 1.0] },
-        Vertex { position: [ 0.5, -0.5, -0.5], normal: [ 0.0, -1.0,  0.0], uv: [1.0, 1.0] },
-        Vertex { position: [ 0.5, -0.5,  0.5], normal: [ 0.0, -1.0,  0.0], uv: [1.0, 0.0] },
-        Vertex { position: [-0.5, -0.5,  0.5], normal: [ 0.0, -1.0,  0.0], uv: [0.0, 0.0] },
+        Vertex { position: [-0.5, -0.5, -0.5], normal: [ 0.0, -1.0,  0.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5, -0.5, -0.5], normal: [ 0.0, -1.0,  0.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5, -0.5,  0.5], normal: [ 0.0, -1.0,  0.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5, -0.5,  0.5], normal: [ 0.0, -1.0,  0.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
         // Right  (x =+0.5)
-        Vertex { position: [ 0.5, -0.5,  0.5], normal: [ 1.0,  0.0,  0.0], uv: [0.0, 1.0] },
-        Vertex { position: [ 0.5, -0.5, -0.5], normal: [ 1.0,  0.0,  0.0], uv: [1.0, 1.0] },
-        Vertex { position: [ 0.5,  0.5, -0.5], normal: [ 1.0,  0.0,  0.0], uv: [1.0, 0.0] },
-        Vertex { position: [ 0.5,  0.5,  0.5], normal: [ 1.0,  0.0,  0.0], uv: [0.0, 0.0] },
+        Vertex { position: [ 0.5, -0.5,  0.5], normal: [ 1.0,  0.0,  0.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5, -0.5, -0.5], normal: [ 1.0,  0.0,  0.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5, -0.5], normal: [ 1.0,  0.0,  0.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5,  0.5], normal: [ 1.0,  0.0,  0.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
         // Left   (x =-0.5)
-        Vertex { position: [-0.5, -0.5, -0.5], normal: [-1.0,  0.0,  0.0], uv: [0.0, 1.0] },
-        Vertex { position: [-0.5, -0.5,  0.5], normal: [-1.0,  0.0,  0.0], uv: [1.0, 1.0] },
-        Vertex { position: [-0.5,  0.5,  0.5], normal: [-1.0,  0.0,  0.0], uv: [1.0, 0.0] },
-        Vertex { position: [-0.5,  0.5, -0.5], normal: [-1.0,  0.0,  0.0], uv: [0.0, 0.0] },
+        Vertex { position: [-0.5, -0.5, -0.5], normal: [-1.0,  0.0,  0.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5, -0.5,  0.5], normal: [-1.0,  0.0,  0.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5,  0.5], normal: [-1.0,  0.0,  0.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5, -0.5], normal: [-1.0,  0.0,  0.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
     ];
 
     #[rustfmt::skip]
@@ -143,7 +249,7 @@ pub fn create_cube(gpu: &SharedGpu) -> Mesh {
         16, 17, 18, 18, 19, 16,  // Right
         20, 21, 22, 22, 23, 20,  // Left
     ];
-
+    generate_tangents(&mut vertices, &indices);
     upload(gpu, &vertices, &indices, "cube", None)
 }
 
@@ -170,6 +276,7 @@ pub fn create_cylinder(gpu: &SharedGpu, segments: u32) -> Mesh {
                 position: [r * cos, -0.5, r * sin],
                 normal: [cos, 0.0, sin],
                 uv: [u, 0.0],
+                tangent: [0.0, 0.0, 0.0, 1.0],
             });
         }
         for (theta, u) in [
@@ -181,6 +288,7 @@ pub fn create_cylinder(gpu: &SharedGpu, segments: u32) -> Mesh {
                 position: [r * cos, 0.5, r * sin],
                 normal: [cos, 0.0, sin],
                 uv: [u, 1.0],
+                tangent: [0.0, 0.0, 0.0, 1.0],
             });
         }
         indices.extend_from_slice(&[base, base + 2, base + 3, base, base + 3, base + 1]);
@@ -193,6 +301,7 @@ pub fn create_cylinder(gpu: &SharedGpu, segments: u32) -> Mesh {
             position: [0.0, y, 0.0],
             normal: [0.0, normal, 0.0],
             uv: [0.5, 0.5],
+            tangent: [0.0, 0.0, 0.0, 1.0],
         });
         for i in 0..=sectors {
             let theta = i as f32 / sectors as f32 * tau;
@@ -201,6 +310,7 @@ pub fn create_cylinder(gpu: &SharedGpu, segments: u32) -> Mesh {
                 position: [r * cos, y, r * sin],
                 normal: [0.0, normal, 0.0],
                 uv: [0.5 + 0.5 * cos, 0.5 + 0.5 * sin],
+                tangent: [0.0, 0.0, 0.0, 1.0],
             });
         }
         for i in 0..sectors {
@@ -212,6 +322,7 @@ pub fn create_cylinder(gpu: &SharedGpu, segments: u32) -> Mesh {
         }
     }
 
+    generate_tangents(&mut vertices, &indices);
     upload(gpu, &vertices, &indices, "cylinder", None)
 }
 
@@ -242,6 +353,7 @@ pub fn create_uv_sphere(gpu: &SharedGpu, segments: u32) -> Mesh {
                 position: [nx * 0.5, ny * 0.5, nz * 0.5],
                 normal: [nx, ny, nz],
                 uv: [u, v],
+                tangent: [0.0, 0.0, 0.0, 1.0],
             });
         }
     }
@@ -255,36 +367,39 @@ pub fn create_uv_sphere(gpu: &SharedGpu, segments: u32) -> Mesh {
         }
     }
 
+    generate_tangents(&mut vertices, &indices);
     upload(gpu, &vertices, &indices, "uv-sphere", None)
 }
 
 /// Quad en XY (normal +Z), doble cara; muros/triggers del editor (sin grosor visible).
 pub fn create_unit_wall_quad_xy(gpu: &SharedGpu) -> Mesh {
     #[rustfmt::skip]
-    let vertices: Vec<Vertex> = vec![
-        Vertex { position: [-0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0] },
-        Vertex { position: [ 0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0] },
-        Vertex { position: [ 0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0] },
-        Vertex { position: [-0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0] },
+    let mut vertices: Vec<Vertex> = vec![
+        Vertex { position: [-0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
     ];
     #[rustfmt::skip]
     let indices: Vec<u32> = vec![
         0, 1, 2, 2, 3, 0,
         0, 2, 1, 2, 0, 3,
     ];
+    generate_tangents(&mut vertices, &indices);
     upload(gpu, &vertices, &indices, "unit-wall-quad-xy", None)
 }
 
 /// Quad unitario en el plano XY (Z=0), normal +Z; para overlays HUD texturizados.
 pub fn create_unit_quad_xy(gpu: &SharedGpu) -> Mesh {
     #[rustfmt::skip]
-    let vertices: Vec<Vertex> = vec![
-        Vertex { position: [-0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0] },
-        Vertex { position: [ 0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0] },
-        Vertex { position: [ 0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0] },
-        Vertex { position: [-0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0] },
+    let mut vertices: Vec<Vertex> = vec![
+        Vertex { position: [-0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5, -0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [ 0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
+        Vertex { position: [-0.5,  0.5, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0], tangent: [0.0, 0.0, 0.0, 1.0], },
     ];
     let indices: Vec<u32> = vec![0, 1, 2, 2, 3, 0];
+    generate_tangents(&mut vertices, &indices);
     upload(gpu, &vertices, &indices, "unit-quad-xy", None)
 }
 
@@ -493,4 +608,56 @@ pub fn upload_dynamic(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], lab
     };
     debug_assert!(mesh.update_dynamic(vertices, indices));
     mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generate_tangents_produces_orthonormal_basis() {
+        let mut vertices = vec![
+            Vertex {
+                position: [0.0, 0.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0, 0.0],
+                tangent: [0.0; 4],
+            },
+            Vertex {
+                position: [1.0, 0.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [1.0, 0.0],
+                tangent: [0.0; 4],
+            },
+            Vertex {
+                position: [1.0, 1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [1.0, 1.0],
+                tangent: [0.0; 4],
+            },
+            Vertex {
+                position: [0.0, 1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0, 1.0],
+                tangent: [0.0; 4],
+            },
+        ];
+        let indices = vec![0, 1, 2, 2, 3, 0];
+        generate_tangents(&mut vertices, &indices);
+        for v in &vertices {
+            let n = glam::Vec3::from_array(v.normal);
+            let t = glam::Vec3::from_array([v.tangent[0], v.tangent[1], v.tangent[2]]);
+            assert!((t.length() - 1.0).abs() < 1e-3, "tangent not normalized");
+            assert!(n.dot(t).abs() < 1e-3, "tangent not orthogonal to normal");
+            assert!(v.tangent[3].abs() == 1.0);
+            // For this quad, tangent should point along +X (U direction)
+            assert!(t.x > 0.9, "expected +X tangent, got {t:?}");
+        }
+    }
+
+    #[test]
+    fn static_vertex_layout_size_matches_struct() {
+        assert_eq!(std::mem::size_of::<Vertex>(), 48);
+        assert_eq!(std::mem::size_of::<SkinnedVertex>(), 80);
+    }
 }

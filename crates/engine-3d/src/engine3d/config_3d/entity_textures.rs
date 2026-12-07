@@ -395,6 +395,7 @@ impl State {
                 Option<crate::engine3d::texture::TextureLayer>,
                 Option<crate::engine3d::texture::TextureLayer>,
                 Option<crate::engine3d::texture::TextureLayer>,
+                Option<crate::engine3d::texture::TextureLayer>,
             )> = Vec::new();
             for (pi, part) in asset.parts.iter().enumerate() {
                 let key = format!("{cache_key}::mat{}", part.material_index);
@@ -406,6 +407,9 @@ impl State {
                         self.texture_path_layers.get(&format!("{key}::ao")).copied(),
                         self.texture_path_layers
                             .get(&format!("{key}::emissive"))
+                            .copied(),
+                        self.texture_path_layers
+                            .get(&format!("{key}::normal"))
                             .copied(),
                     ));
                 }
@@ -422,7 +426,7 @@ impl State {
                         vec![u32::MAX; binding.part_tex_layers.len()];
                 }
                 let before = binding.part_tex_layers.clone();
-                for (pi, layer, mr, ao, em) in updates {
+                for (pi, layer, mr, ao, em, normal) in updates {
                     if let Some(slot) = binding.part_tex_layers.get_mut(pi) {
                         *slot = layer;
                     }
@@ -438,6 +442,11 @@ impl State {
                     }
                     if let Some(v) = em
                         && let Some(slot) = binding.part_emissive_tex_layers.get_mut(pi)
+                    {
+                        *slot = v;
+                    }
+                    if let Some(v) = normal
+                        && let Some(slot) = binding.part_normal_tex_layers.get_mut(pi)
                     {
                         *slot = v;
                     }
@@ -667,6 +676,7 @@ impl State {
             crate::engine3d::texture::TextureLayer,
             crate::engine3d::texture::TextureLayer,
             crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
         )> = Vec::with_capacity(asset.parts.len());
         for (pi, part) in asset.parts.iter().enumerate() {
             let layer = if imported_ready {
@@ -689,7 +699,7 @@ impl State {
                 pack_skinned_part_embedded_texture(self, &catalog_path, pi, part)
             };
             if let Some(layer) = layer {
-                let (mr, ao, em) = if imported_ready {
+                let (mr, ao, em, normal) = if imported_ready {
                     let base = format!("{cache_key_base}::mat{}", part.material_index);
                     (
                         self.texture_path_layers
@@ -704,11 +714,15 @@ impl State {
                             .get(&format!("{base}::emissive"))
                             .copied()
                             .unwrap_or(u32::MAX),
+                        self.texture_path_layers
+                            .get(&format!("{base}::normal"))
+                            .copied()
+                            .unwrap_or(u32::MAX),
                     )
                 } else {
-                    (u32::MAX, u32::MAX, u32::MAX)
+                    (u32::MAX, u32::MAX, u32::MAX, u32::MAX)
                 };
-                layer_updates.push((pi, layer, mr, ao, em));
+                layer_updates.push((pi, layer, mr, ao, em, normal));
             }
         }
 
@@ -726,8 +740,11 @@ impl State {
                 binding
                     .part_emissive_tex_layers
                     .resize(asset.parts.len(), u32::MAX);
+                binding
+                    .part_normal_tex_layers
+                    .resize(asset.parts.len(), u32::MAX);
             }
-            for (pi, layer, mr, ao, em) in layer_updates {
+            for (pi, layer, mr, ao, em, normal) in layer_updates {
                 binding.part_tex_layers[pi] = layer;
                 if let Some(s) = binding.part_mr_tex_layers.get_mut(pi) {
                     *s = mr;
@@ -737,6 +754,9 @@ impl State {
                 }
                 if let Some(s) = binding.part_emissive_tex_layers.get_mut(pi) {
                     *s = em;
+                }
+                if let Some(s) = binding.part_normal_tex_layers.get_mut(pi) {
+                    *s = normal;
                 }
             }
             binding.tex_layer = binding

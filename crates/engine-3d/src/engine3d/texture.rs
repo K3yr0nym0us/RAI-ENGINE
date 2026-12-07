@@ -617,9 +617,15 @@ fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, th: u32) -> 
 /// Resize a la resolución de origen (cuadrada, hasta `MODEL_TEXTURE_SIZE`) + mips.
 /// Conserva 2K/4K para que el tier global pueda elegir el mip al subir a GPU.
 pub fn build_layer_mip_chain_timed(rgba: Vec<u8>, w: u32, h: u32) -> LayerMipChain {
+    let started = std::time::Instant::now();
     let side = w.max(h).clamp(1, MODEL_TEXTURE_SIZE);
     let base = resize_rgba_vec_to_layer(rgba, w, h, side, side);
     let mips = generate_mip_chain_owned(base, side, side);
+    log::info!(
+        "[Textura] cadena de mips {side}×{side} ({} niveles) en {} ms",
+        mips.len(),
+        started.elapsed().as_millis()
+    );
     LayerMipChain { mips, side }
 }
 

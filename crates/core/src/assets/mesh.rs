@@ -8,6 +8,7 @@ pub struct StaticMeshVertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
+    pub tangent: [f32; 4], // xyz tangent, w handedness
 }
 
 #[repr(C)]
@@ -16,6 +17,7 @@ pub struct SkinnedMeshVertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
+    pub tangent: [f32; 4], // xyz tangent, w handedness
     pub joints: [u32; 4],
     pub weights: [f32; 4],
 }

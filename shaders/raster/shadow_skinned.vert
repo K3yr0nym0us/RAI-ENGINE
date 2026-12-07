@@ -10,12 +10,13 @@ layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 uv;
 layout(location = 3) in uvec4 joints;
 layout(location = 4) in vec4 weights;
-layout(location = 5) in vec4 model0;
-layout(location = 6) in vec4 model1;
-layout(location = 7) in vec4 model2;
-layout(location = 8) in vec4 model3;
-layout(location = 9) in vec4 flag_pad;
-layout(location = 10) in vec4 tex_layer_pad;
+layout(location = 5) in vec4 tangent;
+layout(location = 6) in vec4 model0;
+layout(location = 7) in vec4 model1;
+layout(location = 8) in vec4 model2;
+layout(location = 9) in vec4 model3;
+layout(location = 10) in vec4 flag_pad;
+layout(location = 11) in vec4 tex_layer_pad;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -37,7 +38,7 @@ layout(set = 2, binding = 0) readonly buffer Joints {
 };
 
 layout(push_constant) uniform CascadePush {
-    mat4 view_proj;   // 0..64: matriz luz·proyección de la cascada
+    mat4 view_proj;   // 0..64: matriz luz?proyecci?n de la cascada
     vec4 joint_base;  // 64..80: x = base de la paleta del caster
 } pc;
 

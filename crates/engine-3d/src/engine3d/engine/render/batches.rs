@@ -42,6 +42,7 @@ fn apply_material_maps(
     inst.material_maps[0] = tex_layer_f32(state, part.mr_tex_idx);
     inst.material_maps[1] = tex_layer_f32(state, part.ao_tex_idx);
     inst.material_maps[2] = tex_layer_f32(state, part.emissive_tex_idx);
+    inst.material_maps[3] = tex_layer_f32(state, part.normal_tex_idx);
 }
 
 /// Lote de instancias de una misma malla/capa/probe.

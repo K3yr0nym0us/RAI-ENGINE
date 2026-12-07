@@ -1057,6 +1057,7 @@ impl super::super::engine::State {
                 position: [0.0, 0.0, 0.0],
                 normal: [0.0, 1.0, 0.0],
                 uv: [0.0, 0.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
             }; 3],
             &[0, 0, 0],
             "worldgen-freed",
@@ -2009,6 +2010,7 @@ fn edge_on_world_bounds(
             mix_terrain_u(a.uv[0], b.uv[0], t),
             mix(a.uv[1], b.uv[1]).clamp(0.0, 1.0),
         ],
+        tangent: [1.0, 0.0, 0.0, 1.0],
     }
 }
 
@@ -2070,6 +2072,7 @@ mod tests {
             position: [x, 0.0, z],
             normal: [0.0, 1.0, 0.0],
             uv: [0.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
         }
     }
 
@@ -2154,6 +2157,7 @@ mod tests {
             position,
             normal: [0.0, 1.0, 0.0],
             uv,
+            tangent: [1.0, 0.0, 0.0, 1.0],
         }
     }
 
@@ -2211,11 +2215,13 @@ mod tests {
                 position: [0.0, 10.0, 4.0],
                 normal: [0.0, 1.0, 0.0],
                 uv: [0.0, 0.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
             },
             crate::engine3d::mesh::Vertex {
                 position: [32.0, 40.0, 32.0],
                 normal: [0.0, 1.0, 0.0],
                 uv: [1.0, 1.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
             },
         ];
         let (min, max) = super::chunk_vertex_aabb(&vertices);

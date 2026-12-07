@@ -1,10 +1,10 @@
 #version 450
 
 layout(location = 0) in vec3 position;
-layout(location = 3) in vec4 model0;
-layout(location = 4) in vec4 model1;
-layout(location = 5) in vec4 model2;
-layout(location = 6) in vec4 model3;
+layout(location = 4) in vec4 model0;
+layout(location = 5) in vec4 model1;
+layout(location = 6) in vec4 model2;
+layout(location = 7) in vec4 model3;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;

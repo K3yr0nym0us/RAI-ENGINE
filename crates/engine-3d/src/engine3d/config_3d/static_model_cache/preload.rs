@@ -280,6 +280,12 @@ impl State {
                     tex,
                 );
             }
+            if let Some(tex) = tex_part.normal_texture.as_ref() {
+                let _ = self.upload_material_texture_slot(
+                    &format!("{model_id}::mat{material_index}::normal"),
+                    tex,
+                );
+            }
         }
         Some(out)
     }
@@ -334,7 +340,11 @@ impl State {
         let Some(tex) = tex else {
             return usize::MAX;
         };
-        self.upload_material_texture_slot(tex_cache_key, tex)
+        let idx = self.upload_material_texture_slot(tex_cache_key, tex);
+        if idx == usize::MAX {
+            log::warn!("[model-preload] No se pudo subir textura de material: {tex_cache_key}");
+        }
+        idx
     }
 
     pub fn upload_texture_for_cpu_part(
@@ -396,12 +406,17 @@ impl State {
                     &format!("{canonical_path}::mat{}::emissive", part.material_index),
                     part.emissive_texture.as_deref(),
                 );
+                let normal_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{canonical_path}::mat{}::normal", part.material_index),
+                    part.normal_texture.as_deref(),
+                );
                 CachedStaticModelPart {
                     mesh_idx,
                     tex_idx,
                     mr_tex_idx,
                     ao_tex_idx,
                     emissive_tex_idx,
+                    normal_tex_idx,
                     local_bounds: part.local_bounds,
                     forward_xz: part.forward_xz,
                     roughness: part.roughness,
@@ -482,6 +497,10 @@ impl State {
     pub fn wait_for_static_model_cache(&mut self, key: &str) -> Result<(), String> {
         let started = Instant::now();
         let timeout = Duration::from_secs(120);
+        if !self.static_model_cache.contains_key(key) {
+            log::info!("[model-preload] esperando «{key}» en GPU…");
+        }
+        let mut last_report = started;
         while !self.static_model_cache.contains_key(key) {
             if started.elapsed() > timeout {
                 return Err(format!("Tiempo agotado esperando modelo en GPU: {key}"));
@@ -500,6 +519,17 @@ impl State {
                 return Err(format!("Precarga GPU detenida sin completar caché: {key}"));
             }
             self.poll_and_advance_model_preloads(MODEL_GPU_PARTS_DURING_SAVE_LOAD);
+            // Sin este aviso, una precarga atascada parece un cuelgue silencioso:
+            // el hilo del motor no puede pintar ni responder mientras espera.
+            if last_report.elapsed() >= Duration::from_secs(5) {
+                last_report = Instant::now();
+                log::warn!(
+                    "[model-preload] «{key}» sin llegar a la caché GPU tras {}s (importando={} en cola={})",
+                    started.elapsed().as_secs(),
+                    self.model_preload_inflight.len(),
+                    self.model_preload_gpu_queue.len()
+                );
+            }
             std::thread::yield_now();
         }
         Ok(())
@@ -583,12 +613,17 @@ impl State {
                     &format!("{}::mat{}::emissive", pending.path, part.material_index),
                     part.emissive_texture.as_deref(),
                 );
+                let normal_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{}::mat{}::normal", pending.path, part.material_index),
+                    part.normal_texture.as_deref(),
+                );
                 pending.uploaded.push(CachedStaticModelPart {
                     mesh_idx,
                     tex_idx,
                     mr_tex_idx,
                     ao_tex_idx,
                     emissive_tex_idx,
+                    normal_tex_idx,
                     local_bounds: part.local_bounds,
                     forward_xz: part.forward_xz,
                     roughness: part.roughness,

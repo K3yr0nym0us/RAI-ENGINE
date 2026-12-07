@@ -113,6 +113,7 @@ fn push_fbx_mesh_triangles(
                 position: wp.to_array(),
                 normal: wn.to_array(),
                 uv: [uv.x as f32, uv.y as f32],
+                tangent: [0.0, 0.0, 0.0, 1.0],
             });
             indices.push(vertices.len() as u32 - 1);
         }
@@ -175,6 +176,7 @@ pub fn load_fbx(
     }
 
     normalize_vertices_height_feet_pivot(&mut vertices, normalize_to_extent.unwrap_or(1.8));
+    crate::engine3d::mesh::generate_tangents(&mut vertices, &indices);
     let local_bounds = vertex_local_bounds(&vertices);
     let meta = crate::engine3d::config_3d::fbx_facing::forward_xz_from_ufbx_front(
         scene.settings.axes.front,
@@ -263,6 +265,7 @@ pub fn load_fbx_cpu(
     let mut metallic_roughness_texture: Option<Arc<MaterialTextureCpu>> = None;
     let mut occlusion_texture: Option<Arc<MaterialTextureCpu>> = None;
     let mut emissive_texture: Option<Arc<MaterialTextureCpu>> = None;
+    let mut normal_texture: Option<Arc<MaterialTextureCpu>> = None;
 
     for node in scene.nodes.iter() {
         let Some(mesh_ref) = node.mesh.as_ref() else {
@@ -308,6 +311,16 @@ pub fn load_fbx_cpu(
                     .or(mat.fbx.emission_color.texture.as_ref())
                     .map(|t| texture_to_material(t.as_ref(), fbx_dir, false));
             }
+            if normal_texture.is_none() {
+                normal_texture = mat
+                    .pbr
+                    .normal_map
+                    .texture
+                    .as_ref()
+                    .or(mat.fbx.normal_map.texture.as_ref())
+                    .or(mat.fbx.bump.texture.as_ref())
+                    .map(|t| texture_to_material(t.as_ref(), fbx_dir, true));
+            }
         }
 
         let world = ufbx_matrix_to_mat4(&node.geometry_to_world);
@@ -319,6 +332,7 @@ pub fn load_fbx_cpu(
     }
 
     normalize_vertices_height_feet_pivot(&mut vertices, normalize_to_extent.unwrap_or(1.8));
+    crate::engine3d::mesh::generate_tangents(&mut vertices, &indices);
 
     let ior = if metallic > 0.5 { 0.0 } else { 1.5 };
 
@@ -337,6 +351,7 @@ pub fn load_fbx_cpu(
         metallic_roughness_texture,
         occlusion_texture,
         emissive_texture,
+        normal_texture,
         roughness,
         metallic,
         ior,

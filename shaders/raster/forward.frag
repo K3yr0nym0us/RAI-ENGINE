@@ -13,6 +13,7 @@ layout(location = 6) in vec4 v_prev;
 layout(location = 7) flat in vec4 v_base_color_factor;
 layout(location = 8) flat in vec4 v_emissive_factor;
 layout(location = 9) flat in vec4 v_material_maps;
+layout(location = 10) in vec4 v_tangent;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -271,6 +272,13 @@ void main() {
         }
         if (v_material_maps.y >= -0.5) {
             ao = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.y + 0.5))).r;
+        }
+        if (v_material_maps.w >= -0.5) {
+            vec3 t = normalize(v_tangent.xyz);
+            t = normalize(t - n * dot(n, t));
+            vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
+            vec3 nm = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.w + 0.5))).xyz * 2.0 - 1.0;
+            n = normalize(mat3(t, b, n) * nm);
         }
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);

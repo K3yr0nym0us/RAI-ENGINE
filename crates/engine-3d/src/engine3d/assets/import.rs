@@ -143,26 +143,65 @@ impl State {
                     },
                 );
 
-                let result = (|| -> Result<ModelPreloadCpuResult, String> {
-                    let (parts, anim_asset, play_parts) =
-                        preload_model_cpu_bundle(&path_buf, options)?;
-                    let input = build_bake_input(
-                        &path_buf,
-                        category_label.as_deref(),
-                        &parts,
-                        play_parts.as_deref(),
-                        anim_asset.as_deref(),
-                    );
-                    bake_to_raiasset(&raiasset_path_thread, &input)?;
-                    let _ = super::registry::mirror_source_file(&path_buf);
-                    Ok(ModelPreloadCpuResult {
-                        path: model_id_thread.clone(),
-                        parts,
-                        anim_asset,
-                        warm_play_character: options.warm_play_character,
-                        play_character_parts: play_parts,
-                    })
-                })();
+                let label = model_id_thread.clone();
+                let started = std::time::Instant::now();
+                // Un pánico aquí dejaba el modelo `inflight` para siempre y el
+                // hilo del motor esperando 120 s su caché GPU. Se captura para
+                // publicarlo como fallo de carga con su mensaje.
+                let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    (|| -> Result<ModelPreloadCpuResult, String> {
+                        let stage = std::time::Instant::now();
+                        let (parts, anim_asset, play_parts) =
+                            preload_model_cpu_bundle(&path_buf, options)?;
+                        log::info!(
+                            "[Import] {label}: malla y texturas en {} ms (partes={} variantes={})",
+                            stage.elapsed().as_millis(),
+                            parts.len(),
+                            play_parts.as_ref().map_or(0, Vec::len)
+                        );
+
+                        let stage = std::time::Instant::now();
+                        let input = build_bake_input(
+                            &path_buf,
+                            category_label.as_deref(),
+                            &parts,
+                            play_parts.as_deref(),
+                            anim_asset.as_deref(),
+                        );
+                        log::info!(
+                            "[Import] {label}: preparación del bake en {} ms (texturas={} materiales={})",
+                            stage.elapsed().as_millis(),
+                            input.textures.len(),
+                            input.materials.len()
+                        );
+
+                        let stage = std::time::Instant::now();
+                        bake_to_raiasset(&raiasset_path_thread, &input)?;
+                        let _ = super::registry::mirror_source_file(&path_buf);
+                        log::info!(
+                            "[Import] {label}: .raiasset escrito en {} ms (total {} ms)",
+                            stage.elapsed().as_millis(),
+                            started.elapsed().as_millis()
+                        );
+
+                        Ok(ModelPreloadCpuResult {
+                            path: model_id_thread.clone(),
+                            parts,
+                            anim_asset,
+                            warm_play_character: options.warm_play_character,
+                            play_character_parts: play_parts,
+                        })
+                    })()
+                }));
+
+                let result = match loaded {
+                    Ok(result) => result,
+                    Err(payload) => {
+                        let message = panic_payload_message(payload.as_ref());
+                        log::error!("[Import] {label}: pánico en la importación: {message}");
+                        Err(format!("pánico en la importación: {message}"))
+                    }
+                };
 
                 let _ = tx.send(result.map_err(|msg| (model_id_thread, msg)));
                 let _ = (key_thread, name_thread);
@@ -456,5 +495,16 @@ impl State {
         // recién importado para ofrecer «Globalizar modelo» sin esperar a otro
         // cambio en la biblioteca.
         self.send_models_list();
+    }
+}
+
+/// Texto del `payload` de un pánico para poder publicarlo como fallo de carga.
+fn panic_payload_message(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        (*text).to_string()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        "motivo desconocido".to_string()
     }
 }

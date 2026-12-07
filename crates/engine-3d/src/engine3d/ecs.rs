@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
-// ECS — Entities, Components, Systems
+// ECS â€” Entities, Components, Systems
 //
 // Arquitectura:
 //   - Entity: solo un ID (u32)
 //   - Component: cualquier tipo que implemente Component
-//   - ComponentStorage<T>: Vec denso + mapa entidad→índice
+//   - ComponentStorage<T>: Vec denso + mapa entidadâ†’Ã­ndice
 //   - World: contiene todos los ComponentStorage registrados
 // ---------------------------------------------------------------------------
 
@@ -13,11 +13,11 @@ use serde::{Deserialize, Serialize};
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
 
-// ── Tipos base ────────────────────────────────────────────────────────────────
+// â”€â”€ Tipos base â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 pub type EntityId = u32;
 
 /// Genera un EntityId aleatorio via CSPRNG (no secuencial, no predecible).
-/// Reintenta si colisiona con un ID ya existente (probabilidad astronómicamente baja).
+/// Reintenta si colisiona con un ID ya existente (probabilidad astronÃ³micamente baja).
 fn new_entity_id(alive: &HashSet<EntityId>) -> EntityId {
     let mut buf = [0u8; 4];
     loop {
@@ -29,9 +29,9 @@ fn new_entity_id(alive: &HashSet<EntityId>) -> EntityId {
     }
 }
 
-// ── Componentes estándar ──────────────────────────────────────────────────────
+// â”€â”€ Componentes estÃ¡ndar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/// Posición, rotación y escala de una entidad en el mundo.
+/// PosiciÃ³n, rotaciÃ³n y escala de una entidad en el mundo.
 #[derive(Debug, Clone)]
 pub struct Transform {
     pub position: Vec3,
@@ -58,26 +58,28 @@ impl Transform {
 /// Referencia a la malla y capa de material que renderiza esta entidad 3D.
 #[derive(Debug, Clone)]
 pub struct MeshComponent {
-    /// Índice en `State.meshes` (vértices + índices GPU).
+    /// Ãndice en `State.meshes` (vÃ©rtices + Ã­ndices GPU).
     pub mesh_idx: usize,
-    /// Índice en `State.tex_layers` → capa del `TextureArray` compartido.
+    /// Ãndice en `State.tex_layers` â†’ capa del `TextureArray` compartido.
     pub tex_idx: usize,
 }
 
-/// Pieza de un modelo estático multiparte (glTF/GLB con varias primitivas o
+/// Pieza de un modelo estÃ¡tico multiparte (glTF/GLB con varias primitivas o
 /// materiales).
 #[derive(Debug, Clone, Copy)]
 pub struct StaticModelPart {
-    /// Índice en `State.meshes` (vértices + índices GPU).
+    /// Ãndice en `State.meshes` (vÃ©rtices + Ã­ndices GPU).
     pub mesh_idx: usize,
-    /// Índice en `State.tex_layers` → capa del `TextureArray` compartido.
+    /// Ãndice en `State.tex_layers` â†’ capa del `TextureArray` compartido.
     pub tex_idx: usize,
-    /// Índice en `State.tex_layers` para metallic-roughness (glTF: G=roughness, B=metallic).
+    /// Ãndice en `State.tex_layers` para metallic-roughness (glTF: G=roughness, B=metallic).
     pub mr_tex_idx: usize,
-    /// Índice en `State.tex_layers` para oclusión (R).
+    /// Ãndice en `State.tex_layers` para oclusiÃ³n (R).
     pub ao_tex_idx: usize,
-    /// Índice en `State.tex_layers` para emissive.
+    /// Ãndice en `State.tex_layers` para emissive.
     pub emissive_tex_idx: usize,
+    /// Índice en `State.tex_layers` para normal map.
+    pub normal_tex_idx: usize,
     /// Roughness del material (`< 0` = usar el valor por defecto del shader).
     pub roughness: f32,
     pub metallic: f32,
@@ -86,7 +88,7 @@ pub struct StaticModelPart {
     pub emissive_factor: [f32; 3],
 }
 
-/// Piezas adicionales de un modelo estático. La pieza 0 se dibuja con
+/// Piezas adicionales de un modelo estÃ¡tico. La pieza 0 se dibuja con
 /// `MeshComponent` (compatibilidad/picking); este componente lista el resto para
 /// que un GLB con varias primitivas se vea completo como una sola entidad.
 #[derive(Debug, Clone, Default)]
@@ -99,7 +101,7 @@ pub struct StaticModelParts {
 #[derive(Debug, Clone, Default)]
 pub struct NonSelectable;
 
-/// AABB local de una malla que no pasa por la caché de modelos (chunks de terreno).
+/// AABB local de una malla que no pasa por la cachÃ© de modelos (chunks de terreno).
 /// El culling y el picking usan esta caja; sin ella el motor asume un cubo de 1 m
 /// en el origen del transform y descarta la malla entera.
 #[derive(Debug, Clone, Copy)]
@@ -108,7 +110,7 @@ pub struct MeshLocalAabb {
     pub max: Vec3,
 }
 
-/// Cámara orbital del editor 3D (entidad separada del jugador FP).
+/// CÃ¡mara orbital del editor 3D (entidad separada del jugador FP).
 #[derive(Debug, Clone)]
 pub struct EditorCamera {
     pub yaw: f32,
@@ -131,7 +133,7 @@ impl Default for EditorCamera {
 pub struct RenderLayer {
     /// Reservado para ordenar capas de decals/UI en el futuro.
     #[allow(dead_code)]
-    pub value: i32, // default 0; mayor = después
+    pub value: i32, // default 0; mayor = despuÃ©s
 }
 
 /// Nombre visible en el SceneTree.
@@ -140,18 +142,18 @@ pub struct NameComponent {
     pub name: String,
 }
 
-/// Roughness / metallic / IOR por entidad (G-buffer → SSR / RT).
+/// Roughness / metallic / IOR por entidad (G-buffer â†’ SSR / RT).
 #[derive(Debug, Clone, Copy)]
 pub struct SurfacePbr {
     pub roughness: f32,
     pub metallic: f32,
-    /// 0 = no dieléctrico; >1 = índice de refracción (vidrio ~1.5).
+    /// 0 = no dielÃ©ctrico; >1 = Ã­ndice de refracciÃ³n (vidrio ~1.5).
     pub ior: f32,
-    /// 1 = opaco; <1 → semitransparente (`flag_pad.y` + fade en forward; SSR intacto).
+    /// 1 = opaco; <1 â†’ semitransparente (`flag_pad.y` + fade en forward; SSR intacto).
     pub opacity: f32,
 }
 
-/// Cómo se dispara la interacción: una pulsación o mantener la tecla/click.
+/// CÃ³mo se dispara la interacciÃ³n: una pulsaciÃ³n o mantener la tecla/click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum InteractionTrigger {
     #[default]
@@ -159,7 +161,7 @@ pub enum InteractionTrigger {
     Hold,
 }
 
-/// Qué se ejecuta al interactuar. `Script` y `Node` comparten el hook `on_interact`.
+/// QuÃ© se ejecuta al interactuar. `Script` y `Node` comparten el hook `on_interact`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum InteractionAction {
     #[default]
@@ -168,22 +170,22 @@ pub enum InteractionAction {
     Node,
 }
 
-/// Configuración de interacción: prompt anclado a la entidad cuando se mira en play.
+/// ConfiguraciÃ³n de interacciÃ³n: prompt anclado a la entidad cuando se mira en play.
 ///
-/// Se persiste en el `.save` (`interactable`) y se edita en la pestaña "Interacción".
+/// Se persiste en el `.save` (`interactable`) y se edita en la pestaÃ±a "InteracciÃ³n".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Interactable {
     #[serde(default = "default_interact_enabled")]
     pub enabled: bool,
-    /// Tooltip con nombre del proyecto al que está asociada esta entidad.
+    /// Tooltip con nombre del proyecto al que estÃ¡ asociada esta entidad.
     #[serde(default)]
     pub tooltip_id: Option<String>,
     #[serde(default = "default_interact_key")]
     pub key: String,
-    /// Si se consume tras la primera interacción (no repetible).
+    /// Si se consume tras la primera interacciÃ³n (no repetible).
     #[serde(default)]
     pub once: bool,
-    /// Distancia máxima a la que se puede interactuar.
+    /// Distancia mÃ¡xima a la que se puede interactuar.
     #[serde(default = "default_interact_max_distance")]
     pub max_distance: f32,
     /// Distancia a la que aparece el tooltip (desde el jugador).
@@ -193,16 +195,16 @@ pub struct Interactable {
     pub trigger: InteractionTrigger,
     #[serde(default)]
     pub action: InteractionAction,
-    /// Nombre del script/nodo/animación a ejecutar.
+    /// Nombre del script/nodo/animaciÃ³n a ejecutar.
     #[serde(default)]
     pub action_name: String,
     /// Fuente Rhai del script/nodo asignado al tooltip.
     #[serde(default)]
     pub action_source: String,
-    /// Resaltar la entidad con aura al estar a distancia de interacción.
+    /// Resaltar la entidad con aura al estar a distancia de interacciÃ³n.
     #[serde(default)]
     pub highlight: bool,
-    /// Color RGB del aura; acepta también el índice de paleta de saves antiguos.
+    /// Color RGB del aura; acepta tambiÃ©n el Ã­ndice de paleta de saves antiguos.
     #[serde(default, deserialize_with = "deserialize_aura_color")]
     pub highlight_color: [u8; 3],
 }
@@ -264,14 +266,14 @@ impl Default for Interactable {
     }
 }
 
-// ── Almacenamiento de componentes ─────────────────────────────────────────────
+// â”€â”€ Almacenamiento de componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Almacenamiento denso para un tipo de componente.
-/// Los accesos son O(1) a través del mapa entity→índice.
+/// Los accesos son O(1) a travÃ©s del mapa entityâ†’Ã­ndice.
 pub struct ComponentStorage<T> {
     data: Vec<T>,
-    entity_map: HashMap<EntityId, usize>, // entity → índice en data
-    index_map: Vec<EntityId>,             // índice → entity (para iterar)
+    entity_map: HashMap<EntityId, usize>, // entity â†’ Ã­ndice en data
+    index_map: Vec<EntityId>,             // Ã­ndice â†’ entity (para iterar)
 }
 
 impl<T> Default for ComponentStorage<T> {
@@ -332,7 +334,7 @@ impl<T> ComponentStorage<T> {
     }
 }
 
-// ── Trait object para borrar tipo ─────────────────────────────────────────────
+// â”€â”€ Trait object para borrar tipo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 trait AnyStorage: Any + Send {
     fn remove_entity(&mut self, entity: EntityId);
@@ -352,7 +354,7 @@ impl<T: 'static + Send> AnyStorage for ComponentStorage<T> {
     }
 }
 
-// ── World ─────────────────────────────────────────────────────────────────────
+// â”€â”€ World â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Mundo ECS: contiene todas las entidades y sus componentes.
 pub struct World {
@@ -370,7 +372,7 @@ impl Default for World {
             free_ids: Vec::new(),
             storages: HashMap::new(),
         };
-        // Registrar almacenamientos estándar
+        // Registrar almacenamientos estÃ¡ndar
         w.register::<Transform>();
         w.register::<MeshComponent>();
         w.register::<NameComponent>();
@@ -395,7 +397,7 @@ impl World {
             .or_insert_with(|| Box::new(ComponentStorage::<T>::default()));
     }
 
-    // ── Entidades ─────────────────────────────────────────────────────────────
+    // â”€â”€ Entidades â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     fn alloc_entity_id(&mut self) -> EntityId {
         while let Some(id) = self.free_ids.pop() {
@@ -453,7 +455,7 @@ impl World {
         self.free_ids.clear();
     }
 
-    // ── Componentes ──────────────────────────────────────────────────────────
+    // â”€â”€ Componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     pub fn insert<T: 'static + Send>(&mut self, entity: EntityId, component: T) {
         self.register::<T>();
@@ -526,11 +528,11 @@ impl World {
         self.get::<NameComponent>(entity).map(|n| n.name.as_str())
     }
 
-    // ── Queries multi-componente ──────────────────────────────────────────────
+    // â”€â”€ Queries multi-componente â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     /// Itera sobre entidades que tienen **ambos** componentes A y B.
     /// Recorre el storage de A y hace lookup O(1) de B por cada entidad.
-    /// Más eficiente que filtrar `entities()` cuando A es el componente menos frecuente.
+    /// MÃ¡s eficiente que filtrar `entities()` cuando A es el componente menos frecuente.
     pub fn query2<A: 'static + Send, B: 'static + Send>(
         &self,
     ) -> impl Iterator<Item = (EntityId, &A, &B)> + '_ {

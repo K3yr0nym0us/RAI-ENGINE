@@ -767,6 +767,7 @@ impl WaterSystem {
                     position: [0.0; 3],
                     normal: [0.0, 1.0, 0.0],
                     uv: [0.0, 0.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
                 }],
                 vec![0, 0, 0],
                 [0.0; 3],
@@ -1084,6 +1085,7 @@ fn emit_poly(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, poly: &[([f32; 
             position: *position,
             normal: *normal,
             uv: [0.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
         });
     }
     for i in 1..poly.len() - 1 {

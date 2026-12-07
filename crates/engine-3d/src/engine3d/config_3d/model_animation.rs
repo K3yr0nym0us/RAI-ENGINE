@@ -27,6 +27,7 @@ pub struct ModelAnimationBinding {
     pub part_mr_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     pub part_ao_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     pub part_emissive_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
+    pub part_normal_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     /// Primera pieza; compat con `MeshComponent.tex_idx`.
     pub tex_layer: crate::engine3d::texture::TextureLayer,
 }
@@ -194,6 +195,7 @@ impl State {
             part_mr_tex_layers: vec![u32::MAX; asset.parts.len()],
             part_ao_tex_layers: vec![u32::MAX; asset.parts.len()],
             part_emissive_tex_layers: vec![u32::MAX; asset.parts.len()],
+            part_normal_tex_layers: vec![u32::MAX; asset.parts.len()],
             tex_layer: fallback_layer,
         };
         self.model_animation_bindings.insert(id, binding.clone());

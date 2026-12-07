@@ -1045,10 +1045,12 @@ pub fn read_skinned_gltf_primitive(
             position: positions[i],
             normal: normals[i],
             uv: uvs[i],
+            tangent: [0.0, 0.0, 0.0, 1.0],
             joints: [j0, j1, j2, j3],
             weights: [w0, w1, w2, w3],
         });
     }
+    crate::engine3d::mesh::generate_tangents_skinned(&mut vertices, &indices);
 
     let (rgba, width, height) = gltf_texture_rgba(primitive, material_albedos);
 
@@ -1085,17 +1087,19 @@ pub fn read_gltf_rigid_primitive(
         .read_indices()
         .map(|i| i.into_u32().collect())
         .unwrap_or_else(|| (0..positions.len() as u32).collect());
-    let vertices: Vec<SkinnedVertex> = positions
+    let mut vertices: Vec<SkinnedVertex> = positions
         .into_iter()
         .enumerate()
         .map(|(i, position)| SkinnedVertex {
             position,
             normal: normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0]),
             uv: uvs.get(i).copied().unwrap_or([0.0, 0.0]),
+            tangent: [0.0, 0.0, 0.0, 1.0],
             joints: [joint_ui, 0, 0, 0],
             weights: [1.0, 0.0, 0.0, 0.0],
         })
         .collect();
+    crate::engine3d::mesh::generate_tangents_skinned(&mut vertices, &indices);
     let (rgba, width, height) = gltf_texture_rgba(primitive, material_albedos);
     Some(SkinnedMeshData {
         vertices,

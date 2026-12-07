@@ -677,6 +677,7 @@ impl State {
                 inst.material_maps[0] = map_layer(binding.part_mr_tex_layers.get(part));
                 inst.material_maps[1] = map_layer(binding.part_ao_tex_layers.get(part));
                 inst.material_maps[2] = map_layer(binding.part_emissive_tex_layers.get(part));
+                inst.material_maps[3] = map_layer(binding.part_normal_tex_layers.get(part));
                 if let Some(asset) = self.model_assets.get(&binding.asset_path)
                     && let Some(p) = asset.parts.get(part)
                 {

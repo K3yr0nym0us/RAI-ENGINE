@@ -105,12 +105,32 @@ fn collect_textures_from_editor_and_play(
             .as_ref()
             .map(|t| ensure_tex(&mut textures, &mut tex_index, t))
             .unwrap_or(u32::MAX);
+        let normal_texture_chunk_index = part
+            .normal_texture
+            .as_ref()
+            .map(|t| ensure_tex(&mut textures, &mut tex_index, t))
+            .unwrap_or(u32::MAX);
+        if normal_texture_chunk_index != u32::MAX
+            || metallic_roughness_texture_chunk_index != u32::MAX
+            || occlusion_texture_chunk_index != u32::MAX
+            || emissive_texture_chunk_index != u32::MAX
+        {
+            log::info!(
+                "[bake] material {mi}: albedo={} mr={} ao={} emissive={} normal={}",
+                texture_chunk_index,
+                metallic_roughness_texture_chunk_index,
+                occlusion_texture_chunk_index,
+                emissive_texture_chunk_index,
+                normal_texture_chunk_index
+            );
+        }
         materials.push(MaterialDesc {
             material_index: mi,
             texture_chunk_index,
             metallic_roughness_texture_chunk_index,
             occlusion_texture_chunk_index,
             emissive_texture_chunk_index,
+            normal_texture_chunk_index,
             name: format!("material_{mi}"),
             base_color_factor: part.base_color_factor,
             emissive_factor: part.emissive_factor,
@@ -128,6 +148,7 @@ fn part_to_bake(part: &CpuModelMeshPart, part_index: u16) -> BakeMeshPart {
             position: v.position,
             normal: v.normal,
             uv: v.uv,
+            tangent: v.tangent,
         })
         .collect();
     BakeMeshPart {
@@ -153,6 +174,7 @@ fn skinned_part_to_bake(
             position: v.position,
             normal: v.normal,
             uv: v.uv,
+            tangent: v.tangent,
             joints: v.joints,
             weights: v.weights,
         })

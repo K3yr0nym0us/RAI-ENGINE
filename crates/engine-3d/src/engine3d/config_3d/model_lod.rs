@@ -177,8 +177,10 @@ pub fn decimate_mesh(
             ],
             normal,
             uv: [(g.uv[0] / n) as f32, (g.uv[1] / n) as f32],
+            tangent: [1.0, 0.0, 0.0, 1.0],
         });
     }
+    crate::engine3d::mesh::generate_tangents(&mut out_vertices, &out_indices);
     Some((out_vertices, out_indices))
 }
 
@@ -260,6 +262,7 @@ mod tests {
             position: [x, y, z],
             normal: [0.0, 1.0, 0.0],
             uv: [0.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
         }
     }
 
@@ -272,6 +275,7 @@ mod tests {
                     position: [x as f32, 0.0, y as f32],
                     normal: [0.0, 1.0, 0.0],
                     uv: [x as f32 / n as f32, y as f32 / n as f32],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
                 });
             }
         }

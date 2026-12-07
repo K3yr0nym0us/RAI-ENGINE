@@ -9,7 +9,7 @@ use bytemuck::{Pod, cast_slice};
 pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 pub const RAI_ASSET_VERSION: u16 = 1;
 /// Sube al cambiar el bake (glTF skinned: bind pose estático + escala de bind pose).
-pub const RAI_IMPORTER_VERSION: u16 = 5;
+pub const RAI_IMPORTER_VERSION: u16 = 6;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 24;
@@ -86,6 +86,7 @@ pub struct MaterialDesc {
     pub metallic_roughness_texture_chunk_index: u32,
     pub occlusion_texture_chunk_index: u32,
     pub emissive_texture_chunk_index: u32,
+    pub normal_texture_chunk_index: u32,
     pub name: String,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
@@ -209,6 +210,7 @@ fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Resu
     w.write_all(&mat.metallic_roughness_texture_chunk_index.to_le_bytes())?;
     w.write_all(&mat.occlusion_texture_chunk_index.to_le_bytes())?;
     w.write_all(&mat.emissive_texture_chunk_index.to_le_bytes())?;
+    w.write_all(&mat.normal_texture_chunk_index.to_le_bytes())?;
     for v in mat.base_color_factor {
         w.write_all(&v.to_le_bytes())?;
     }
@@ -219,7 +221,7 @@ fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Resu
 }
 
 pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
-    if data.len() < 20 + 16 + 12 + 2 {
+    if data.len() < 24 + 16 + 12 + 2 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "material chunk incompleto",
@@ -231,7 +233,8 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         u32::from_le_bytes(data[8..12].try_into().unwrap());
     let occlusion_texture_chunk_index = u32::from_le_bytes(data[12..16].try_into().unwrap());
     let emissive_texture_chunk_index = u32::from_le_bytes(data[16..20].try_into().unwrap());
-    let mut off = 20usize;
+    let normal_texture_chunk_index = u32::from_le_bytes(data[20..24].try_into().unwrap());
+    let mut off = 24usize;
     let read_f32 = |off: &mut usize| -> std::io::Result<f32> {
         let bytes: [u8; 4] = data
             .get(*off..*off + 4)
@@ -275,6 +278,7 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         metallic_roughness_texture_chunk_index,
         occlusion_texture_chunk_index,
         emissive_texture_chunk_index,
+        normal_texture_chunk_index,
         name,
         base_color_factor,
         emissive_factor,
@@ -647,12 +651,13 @@ mod tests {
             materials: vec![MaterialDesc {
                 material_index: 0,
                 texture_chunk_index: 0,
-                metallic_roughness_texture_chunk_index: u32::MAX,
-                occlusion_texture_chunk_index: u32::MAX,
-                emissive_texture_chunk_index: u32::MAX,
+                metallic_roughness_texture_chunk_index: 2,
+                occlusion_texture_chunk_index: 3,
+                emissive_texture_chunk_index: 4,
+                normal_texture_chunk_index: 5,
                 name: "mat0".into(),
-                base_color_factor: [1.0, 1.0, 1.0, 1.0],
-                emissive_factor: [0.0, 0.0, 0.0],
+                base_color_factor: [1.0, 0.8, 0.6, 1.0],
+                emissive_factor: [0.1, 0.2, 0.3],
             }],
             editor_parts: vec![BakeMeshPart {
                 part_index: 0,
@@ -663,6 +668,7 @@ mod tests {
                     position: [0.0, 0.0, 0.0],
                     normal: [0.0, 1.0, 0.0],
                     uv: [0.0, 0.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
                 }],
                 indices: vec![0],
             }],
@@ -676,5 +682,16 @@ mod tests {
         let file = read_raiasset(&buf).unwrap();
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         assert!(!file.chunks_of_type(ChunkType::MeshEditorVert).is_empty());
+        let mats = file.chunks_of_type(ChunkType::Material);
+        assert_eq!(mats.len(), 1);
+        let m = crate::assets::read_material_chunk(file.chunk_data(mats[0]).unwrap()).unwrap();
+        assert_eq!(m.normal_texture_chunk_index, 5);
+        assert_eq!(m.metallic_roughness_texture_chunk_index, 2);
+        assert_eq!(m.occlusion_texture_chunk_index, 3);
+        assert_eq!(m.emissive_texture_chunk_index, 4);
+        let verts = file
+            .read_editor_vertices(file.chunks_of_type(ChunkType::MeshEditorVert)[0])
+            .unwrap();
+        assert_eq!(verts[0].tangent, [1.0, 0.0, 0.0, 1.0]);
     }
 }

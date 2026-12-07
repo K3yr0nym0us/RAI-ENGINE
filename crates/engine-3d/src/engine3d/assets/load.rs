@@ -164,6 +164,7 @@ fn load_static_parts(
                 position: v.position,
                 normal: v.normal,
                 uv: v.uv,
+                tangent: v.tangent,
             })
             .collect();
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
@@ -178,6 +179,17 @@ fn load_static_parts(
             desc.and_then(|d| optional_texture_chunk(file, d.occlusion_texture_chunk_index));
         let emissive_texture =
             desc.and_then(|d| optional_texture_chunk(file, d.emissive_texture_chunk_index));
+        let normal_texture =
+            desc.and_then(|d| optional_texture_chunk(file, d.normal_texture_chunk_index));
+        if let Some(d) = desc
+            && d.normal_texture_chunk_index != u32::MAX
+            && normal_texture.is_none()
+        {
+            log::warn!(
+                "[raiasset] material {} declara normal map pero no se pudo cargar",
+                material_index
+            );
+        }
 
         parts.push(CpuModelMeshPart {
             vertices,
@@ -187,6 +199,7 @@ fn load_static_parts(
             metallic_roughness_texture,
             occlusion_texture,
             emissive_texture,
+            normal_texture,
             forward_xz: glam::Vec2::new(forward_xz[0], forward_xz[1]),
             local_bounds,
             roughness: -1.0,
@@ -222,6 +235,7 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
                 position: v.position,
                 normal: v.normal,
                 uv: v.uv,
+                tangent: v.tangent,
                 joints: v.joints,
                 weights: v.weights,
             })

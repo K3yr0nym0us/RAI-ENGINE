@@ -31,7 +31,7 @@ pub fn static_vertex() -> VertexSpec {
         bindings: vec![
             vk::VertexInputBindingDescription {
                 binding: 0,
-                stride: 32,
+                stride: 48,
                 input_rate: vk::VertexInputRate::VERTEX,
             },
             vk::VertexInputBindingDescription {
@@ -44,15 +44,16 @@ pub fn static_vertex() -> VertexSpec {
             attr(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
             attr(1, 0, vk::Format::R32G32B32_SFLOAT, 12),
             attr(2, 0, vk::Format::R32G32_SFLOAT, 24),
-            attr(3, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
-            attr(4, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
-            attr(5, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
-            attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
-            attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
-            attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
-            attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
-            attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
-            attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
+            attr(3, 0, vk::Format::R32G32B32A32_SFLOAT, 32),
+            attr(4, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
+            attr(5, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
+            attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
+            attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
+            attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
+            attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
+            attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
+            attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
+            attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
         ],
         samples: 1,
     }
@@ -63,14 +64,15 @@ pub fn static_vertex() -> VertexSpec {
 pub fn shadow_static_vertex() -> VertexSpec {
     let mut spec = static_vertex();
     spec.attributes
-        .retain(|attribute| matches!(attribute.location, 0 | 3 | 4 | 5 | 6));
+        .retain(|attribute| matches!(attribute.location, 0 | 4 | 5 | 6 | 7));
     spec
 }
 
-/// `hud_inst.vert` no consume el normal (location 1); el resto coincide con el mesh estático.
+/// `hud_inst.vert` no consume el normal (location 1) ni el tangent (location 3).
 pub fn hud_instance_vertex() -> VertexSpec {
     let mut spec = static_vertex();
-    spec.attributes.retain(|attribute| attribute.location != 1);
+    spec.attributes
+        .retain(|attribute| attribute.location != 1 && attribute.location != 3);
     spec
 }
 
@@ -79,7 +81,7 @@ pub fn skinned_vertex() -> VertexSpec {
         bindings: vec![
             vk::VertexInputBindingDescription {
                 binding: 0,
-                stride: 64,
+                stride: 80,
                 input_rate: vk::VertexInputRate::VERTEX,
             },
             vk::VertexInputBindingDescription {
@@ -94,15 +96,16 @@ pub fn skinned_vertex() -> VertexSpec {
             attr(2, 0, vk::Format::R32G32_SFLOAT, 24),
             attr(3, 0, vk::Format::R32G32B32A32_UINT, 32),
             attr(4, 0, vk::Format::R32G32B32A32_SFLOAT, 48),
-            attr(5, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
-            attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
-            attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
-            attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
-            attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
-            attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
-            attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
-            attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
-            attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
+            attr(5, 0, vk::Format::R32G32B32A32_SFLOAT, 64),
+            attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
+            attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
+            attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
+            attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
+            attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
+            attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
+            attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
+            attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
+            attr(14, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
         ],
         samples: 1,
     }
@@ -742,7 +745,7 @@ mod tests {
 
     #[test]
     fn shadow_static_vertex_matches_shadow_vert() {
-        assert_eq!(locations(&shadow_static_vertex()), vec![0, 3, 4, 5, 6]);
+        assert_eq!(locations(&shadow_static_vertex()), vec![0, 4, 5, 6, 7]);
         assert_eq!(
             shadow_static_vertex().bindings[0].stride,
             static_vertex().bindings[0].stride
@@ -753,7 +756,7 @@ mod tests {
     fn hud_instance_vertex_skips_unused_normal() {
         assert_eq!(
             locations(&hud_instance_vertex()),
-            vec![0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            vec![0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         );
     }
 

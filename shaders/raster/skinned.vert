@@ -6,15 +6,16 @@ layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 uv;
 layout(location = 3) in uvec4 joints;
 layout(location = 4) in vec4 weights;
-layout(location = 5) in vec4 model0;
-layout(location = 6) in vec4 model1;
-layout(location = 7) in vec4 model2;
-layout(location = 8) in vec4 model3;
-layout(location = 9) in vec4 flag_pad;
-layout(location = 10) in vec4 tex_layer_pad;
-layout(location = 11) in vec4 base_color_factor;
-layout(location = 12) in vec4 emissive_factor;
-layout(location = 13) in vec4 material_maps;
+layout(location = 5) in vec4 tangent;
+layout(location = 6) in vec4 model0;
+layout(location = 7) in vec4 model1;
+layout(location = 8) in vec4 model2;
+layout(location = 9) in vec4 model3;
+layout(location = 10) in vec4 flag_pad;
+layout(location = 11) in vec4 tex_layer_pad;
+layout(location = 12) in vec4 base_color_factor;
+layout(location = 13) in vec4 emissive_factor;
+layout(location = 14) in vec4 material_maps;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -56,6 +57,7 @@ layout(location = 6) out vec4 v_prev;
 layout(location = 7) flat out vec4 v_base_color_factor;
 layout(location = 8) flat out vec4 v_emissive_factor;
 layout(location = 9) flat out vec4 v_material_maps;
+layout(location = 10) out vec4 v_tangent;
 
 void main() {
     mat4 skin = palette[pc.joint_base + joints.x] * weights.x
@@ -65,9 +67,12 @@ void main() {
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 local = skin * vec4(position, 1.0);
     vec4 world = model * local;
-    vec3 n = mat3(model) * mat3(skin) * normal;
+    mat3 normal_m = mat3(model) * mat3(skin);
+    vec3 n = normal_m * normal;
+    vec3 t = normal_m * tangent.xyz;
     v_world = world.xyz;
     v_normal = n;
+    v_tangent = vec4(t, tangent.w);
     v_uv = uv;
     v_flag = flag_pad;
     v_tex = tex_layer_pad;
