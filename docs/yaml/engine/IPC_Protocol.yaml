@@ -10,7 +10,7 @@
 #   - apps/editor/src/editor/AGENTS.md
 
 version: 5
-updated: 2026-11-26
+updated: 2026-12-07
 
 summary: |
   El launcher Electron envía la configuración de arranque (`set-game-style`) y
@@ -178,9 +178,6 @@ command_categories:
       - set_play_character_view
       - set_entity_colision
       - clear_scene_content
-      - list_entity_textures
-      - set_entity_texture_lod
-      - set_entity_texture_preview_tier
       - set_graphics_texture_tier
       - set_texture_detail_distance
       - set_reflection_mode       # off | ssr | rt (mutuamente excluyentes)

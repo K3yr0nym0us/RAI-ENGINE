@@ -11,7 +11,7 @@
 - **Ctrl/Shift globales vía OS (`GetAsyncKeyState`):** solo Windows. En Linux se usa el estado de teclado de la ventana winit (se pierde al perder foco).
 - **Publicación de plugin Linux (worldgen/OpenCode):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
 
-**Última revisión:** 4 dic 2026 (catálogos de UI para el editor/launcher en `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`, selector de idioma, Noto Sans JP). Revisión anterior: 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale). Antes: 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT); 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
+**Última revisión:** 7 dic 2026 (tier global de texturas con hot-apply async y array 4K: `Texture_Array_3D.yaml` y `Entity_Textures.yaml`; LOD de mallas anidado en el acordeón «Texture quality» y retirada del slider de distancia de texturas: `Model_LOD_3D.yaml`; comandos de texturas por entidad eliminados del IPC). Revisión anterior: 4 dic 2026 (catálogos de UI para el editor/launcher en `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`, selector de idioma, Noto Sans JP); antes: 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale); 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT); 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
 
 ## Estructura
 
@@ -77,8 +77,8 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 | [TAA_3D.yaml](./yaml/rendering/TAA_3D.yaml) | Anti-aliasing temporal: blend, historial ping-pong, formatos G-buffer, IPC |
 | [MSAA_3D.yaml](./yaml/rendering/MSAA_3D.yaml) | MSAA forward 3D por tier, resolve a G-buffers 1×, IPC |
 | [Shadows_3D.yaml](./yaml/rendering/Shadows_3D.yaml) | Shadow map único, tiers de resolución, IPC |
-| [Model_LOD_3D.yaml](./yaml/rendering/Model_LOD_3D.yaml) | LOD de mallas GLB estáticas por distancia (vertex clustering, `set_model_lod`) |
-| [Texture_Array_3D.yaml](./yaml/rendering/Texture_Array_3D.yaml) | Array de texturas compartido: crecimiento 32→256 bajo demanda, copia GPU 1:1, presupuesto VRAM |
+| [Model_LOD_3D.yaml](./yaml/rendering/Model_LOD_3D.yaml) | LOD de mallas GLB estáticas por distancia (vertex clustering, `set_model_lod`); anidado en el acordeón «Texture quality» |
+| [Texture_Array_3D.yaml](./yaml/rendering/Texture_Array_3D.yaml) | Array de texturas compartido (1K) + array 4K bajo demanda: crecimiento 32→256, copia GPU 1:1, tope por tier (`select_mip_for_cap`), re-subida en caliente, presupuesto VRAM |
 
 ---
 
@@ -117,7 +117,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 | [Entity_Properties_Modal.yaml](./yaml/editor/Entity_Properties_Modal.yaml) | Modal propiedades entidad (transform, animaciones, texturas, blueprint) |
 | [Sockets_3D.yaml](./yaml/editor/Sockets_3D.yaml) | Sockets en huesos skinned, vínculos objeto↔socket, modal Configuración de sockets |
 | [Bone_Physics_3D.yaml](./yaml/editor/Bone_Physics_3D.yaml) | Física secundaria por hueso (jiggle), modal Editar física de huesos |
-| [Entity_Textures.yaml](./yaml/editor/Entity_Textures.yaml) | LOD texturas embebidas GLB (pestaña Texturas 3D) |
+| [Entity_Textures.yaml](./yaml/editor/Entity_Textures.yaml) | Tier global de texturas (hot-apply async, slider de distancia retirado); LOD texturas embebidas GLB (diseño original, panel inexistente) |
 | [Player_UI_Model.yaml](./yaml/editor/Player_UI_Model.yaml) | HUD jugador, `TextValue`, `cosmic-text`, fuentes y flujo «Usar en HUD» |
 
 ---

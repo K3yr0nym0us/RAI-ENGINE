@@ -3,29 +3,71 @@
 # Implementado en `crates/engine-3d/src/engine3d/texture.rs` (`TextureArray`) y en
 # `crates/vulkan/src/gpu/memory.rs` (`SharedGpu::copy_image_layers`). Todas las capas viven en un
 # único `VkImage` de tipo `TYPE_2D_ARRAY` (group 1 del shader, `sampler2DArray`). El formato es
-# fijo `R8G8B8A8_UNORM`, 1024x1024 por capa, con la cadena completa de mips generada en GPU.
+# fijo `R8G8B8A8_UNORM`, con la cadena completa de mips generada en GPU.
+#
+# Hay DOS arrays con la misma lógica:
+#   - `texture_array` (estándar): TEXTURE_SIZE = 1024 px por capa.
+#   - `model_texture_array` (4K): MODEL_TEXTURE_SIZE = 4096 px por capa, creado bajo demanda
+#     cuando el tier global pide un lado > 1024 y enlazado por un segundo descriptor set
+#     (`model_albedo`) sin cambiar el shader: se sigue leyendo la capa directa (`v_tex.x`).
 #
 # Relacionado con:
 #   - docs/yaml/assets/Raiasset_Format.yaml
 #   - docs/yaml/rendering/MSAA_3D.yaml
+#   - docs/yaml/editor/Entity_Textures.yaml (tier global de texturas)
 #   - docs/yaml/engine/Engine_Runtime_Foundation.yaml
 
-version: 1
-updated: 2026-11-23
+version: 2
+updated: 2026-12-07
 status: implementado
 
 principle:
   owner: motor_3d
   pipeline: |
     1. Cada material/textura importada se empaqueta en una capa del array. `pack` y
-       `pack_prepared_mips` suben solo el mip 0 (redimensionado a 1024²) y `record_mip_chain`
-       genera el resto con `vkCmdBlitImage`, dejando la imagen en `GENERAL`.
-    2. `MeshComponent.tex_idx` indice en `State.tex_layers`, y `tex_layers[i]` es la capa GPU.
+       `pack_prepared_mips` suben solo el mip 0 y `record_mip_chain` genera el resto con
+       `vkCmdBlitImage`, dejando la imagen en `GENERAL`.
+    2. Tope de resolución del tier (`set_max_source_dim`): `pack`/`pack_prepared_mips`/`reupload_*`
+       eligen con `select_mip_for_cap` el mip más grande cuyo lado no supere el tope del tier y lo
+       redimensionan al lado del array. Así una textura 4K horneada en `.raiasset` puede subirse a
+       512/1024/2048/4096 sin re-importar.
+    3. `MeshComponent.tex_idx` indice en `State.tex_layers`, y `tex_layers[i]` es la capa GPU.
        Las capas NUNCA se compactan: cualquier crecimiento copia la capa `i` a la capa `i`.
-    3. La capa 0 es el fallback (pixel blanco). `splat_atlas` usa paginas de 256 columnas por
-       capa y escribe tiles RGBA en LOD 0 con `blit_layer_tile`.
-    4. `FrameRenderer::record` detecta un handle de imagen distinto en `input.albedo` y vuelve a
-       enlazarlo en los FRAMES slots con `albedo_set_image`. No hace falta tocar frame/*.rs.
+    4. La capa 0 es el fallback (pixel blanco del tamaño del array) y está reservada:
+       `reset()` arranca `next_layer = 1`, así la primera textura real nunca pisa el fallback.
+    5. Las capas del array 4K llevan la marca `HI_RES_LAYER_TAG = 0x8000_0000`
+       (`tag_hi_res_layer`/`untag_layer`): `tex_idx`, `tex_layers`, `texture_path_layers` y
+       `part_tex_layers` transportan el valor marcado para no colisionar por valor con las capas
+       legacy del array estándar. `State::hi_res_tex_indices` marca los `tex_idx` que leen del 4K.
+    6. `splat_atlas` usa paginas de 256 columnas por capa y escribe tiles RGBA en LOD 0 con
+       `blit_layer_tile`.
+    7. `FrameRenderer::record` detecta un handle de imagen distinto en `input.albedo`/`model_albedo`
+       y vuelve a enlazarlo en los FRAMES slots (`albedo_set_image`/`model_albedo_set_image`),
+       incluido el array 4K creado en caliente. No hace falta tocar frame/*.rs.
+
+tier_hot_apply:
+  # Cambio del tier global en caliente (low 512 / medium 1024 / high 2048 / ultra 4096).
+  pipeline: |
+    1. `State::set_graphics_texture_tier` propaga el tope con `apply_texture_source_cap`
+       (`set_max_source_dim` en ambos arrays), re-sube el terreno del worldgen en el acto
+       (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
+    2. `start_texture_tier_repack` recorre `used_model_texture_entries` (mallas estáticas,
+       piezas y bindings skinned), filtra con `entries_need_repack` los modelos importados
+       cuyo `texture_cache_effective_side` no coincide con el tope nuevo y lee sus mips en un
+       hilo (`load_raiasset_cpu`); un `generation` atómico invalida jobs viejos.
+    3. `poll_texture_tier_job` (cada frame del host) sube por modelo con presupuesto de 8 ms:
+       `pack_cached_mip_chain` reutiliza la capa si la resolución efectiva ya coincide,
+       re-sube en el mismo array con `reupload_chain` (512→1024/2048 dentro del estándar) o
+       cruza al array 4K con capa nueva + `swap_texture_layer` (actualiza `tex_layers`,
+       `texture_path_layers` y `part_tex_layers`). Al terminar, `relink_model_binding_texture_layers`
+       re-apunta las piezas skinned como red de seguridad.
+    4. La lectura del `.raiasset` va en hilo; la subida GPU va por frame para no congelar la UI.
+       El editor bloquea el selector con un loader mientras el motor emite
+       `texture_tier_apply_started` → `texture_tier_apply_progress` → `texture_tier_apply_finished`.
+  fallback: |
+    Si el array 4K no puede crearse o no tiene capas libres, `pack_mip_chain_layer` cae al array
+    estándar y `uploaded_effective_side` registra el lado real: el próximo cambio de tier
+    reintenta. Un fallo de re-subida conserva el lado efectivo anterior (no se da por aplicado).
 
 vram:
   texture_size_px: 1024
@@ -35,9 +77,16 @@ vram:
   initial_budget_mib: ~171
   hard_cap_layers: 256
   full_budget_mib: ~1365
+  hi_res_array:
+    texture_size_px: 4096
+    initial_layers: 4
+    per_layer_mib: ~85.3  # RGBA 4096² + cadena de mips
+    initial_budget_mib: ~341
+    created: bajo demanda (solo si el tier pide un lado > 1024)
   note: |
     Antes se reservaban 256 capas desde el arranque (~1,33 GiB) estuviera o no cargada la escena.
     Ahora el coste inicial es ~8x menor y la memoria se va comprometiendo solo cuando hace falta.
+    El array 4K es opcional y solo existe mientras el tier global (high/ultra) lo necesite.
 
 growth:
   trigger: next_layer >= max_layers y max_layers < MAX_LAYERS
@@ -54,8 +103,9 @@ growth:
   invariants:
     - 'Capacidades potencias de 2: nunca multiplos de 6, evitan que `create_image_layers` elija una vista CUBE_ARRAY en vez de TYPE_2D_ARRAY.'
     - 'Copia 1:1 sin compactacion: `tex_idx`, `tex_layers`, `part_tex_layers` y el atlas de splats siguen apuntando a la misma capa.'
-    - '`reset()` solo rebobina `next_layer = 0` y conserva la capacidad ya alcanzada.'
+    - '`reset()` resetea `next_layer = 1` (la capa 0 queda reservada al fallback blanco) y conserva la capacidad ya alcanzada.'
     - 'En 256 se mantiene el comportamiento anterior: log de error y `fallback_layer()`; el evento `TextureArrayExhausted` sigue disparandose en el mismo limite.'
+    - 'El fallback del array 4K no es una capa válida: `pack_mip_chain_layer` lo detecta y cae al array estándar en vez de etiquetar `0x8000_0000`.'
 
 validation:
   automated: |

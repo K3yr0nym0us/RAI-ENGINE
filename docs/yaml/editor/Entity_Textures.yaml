@@ -9,15 +9,16 @@
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
-version: 2
-updated: 2026-11-08
+version: 3
+updated: 2026-12-07
 status: |
   Desactualizado parcialmente y marcado como tal: el panel de UI (`EntityTexturesPanel.tsx`,
   `showTexturesTab`) y los comandos `list_entity_textures` / `set_entity_texture_*` ya NO existen
   en el repo (ni en `core/src/ipc` ni en el renderer). Lo que sobrevive es el mecanismo de
-  calidad gráfica por mundo (`graphics_texture_tier`, `texture_detail_distance_m` en el world del
-  .save) y el snapshot persistido por entidad (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc.rs),
-  usado al restaurar modelos GLB/GLTF. El resto de este documento describe el diseño original.
+  calidad gráfica por mundo (`graphics_texture_tier` en el world del .save, con hot-apply async
+  a los modelos en uso) y el snapshot persistido por entidad
+  (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc.rs), usado al restaurar
+  modelos GLB/GLTF. El resto de este documento describe el diseño original.
 
 principle:
   owner: motor_3d
@@ -31,14 +32,36 @@ principle:
 graphics_tiers:
   # Tope de resolución de origen global: aplica a todas las texturas del motor 3D
   # (GLB embebido, .raiasset horneado, terreno del worldgen y procedurales). El
-  # sidebar derecho lo expone en el acordeón «Calidad de texturas».
+  # sidebar derecho lo expone en el acordeón «Texture quality» / «Calidad de texturas»,
+  # junto con el LOD de modelos (mallas), que es un sistema distinto.
   scope: |
     low = 512, medium = 1024, high = 2048, ultra = 4096 (lado mayor en píxeles).
     El motor reduce cada textura a ese tope antes de subirla al array GPU; el
     terreno del worldgen se re-sube al cambiar el tier en caliente. El tier
     inicial es siempre low: subirlo es una decisión manual del usuario.
     Las texturas importadas conservan su resolución de origen (hasta 4096) y el
-    tier elige el array/mip en carga.
+    tier elige el array/mip en carga (`select_mip_for_cap` sobre la cadena de
+    mips del `.raiasset`).
+  hot_apply: |
+    Cambiar el tier en caliente (comando `set_graphics_texture_tier` o el `.save`)
+    re-aplica las texturas ya cargadas sin reiniciar:
+      1. `apply_texture_source_cap` fija el tope en ambos arrays (estándar 1K y 4K).
+      2. `start_texture_tier_repack` lee en un hilo los mips de los modelos importados
+         en uso y `poll_texture_tier_job` los re-sube por frame (reutiliza la capa si
+         ya coincide; re-sube en el mismo array o cruza al array 4K con
+         `swap_texture_layer`).
+      3. El editor bloquea el selector con un loader mientras recibe
+         `texture_tier_apply_started` / `_progress` / `_finished`.
+    Modelos directos GLB (no importados) se re-resuelven por el catálogo de
+    variantes embebidas; con una sola imagen por material el índice no cambia.
+  distance_slider: |
+    El antiguo control «Texture detail distance» (5–80 m) se retiró del editor
+    (2026-12-07): solo refrescaba entidades con animation bindings y, para modelos
+    importados, el tope de distancia se ignoraba porque la re-subida usa siempre el
+    tope GLOBAL del tier. El campo `textureDetailDistance` sigue persistiendo en el
+    .save y el comando `set_texture_detail_distance` sigue existiendo en el motor
+    (se aplica a `texture_detail_near_m`, usado por el cap por distancia de modelos
+    directos GLB), pero ya no tiene control de UI.
   tiers:
     - id: low
       aliases: [bajo]
@@ -90,7 +113,7 @@ events:
           materialName: string
           defaultImageIndex: optional u32
           variants: [{ imageIndex, width, height }]
-          tierImageIndex: { low?: u32, medium?: u32, … }
+          tierImageIndex: { low: u32, medium: u32, high: u32, ultra: u32 }  # claves opcionales
           previewTier: string
 
 persistence:

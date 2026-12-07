@@ -8,11 +8,13 @@
 # Relacionado con:
 #   - docs/yaml/rendering/MSAA_3D.yaml (mismo patrón de configuración de mundo)
 #   - docs/yaml/rendering/Reflections_3D.yaml (RT usa colección de geometría aparte)
+#   - docs/yaml/editor/Entity_Textures.yaml (tier global de texturas; ambos viven en el
+#     mismo acordeón «Texture quality» del sidebar derecho, pero son sistemas independientes)
 #   - docs/yaml/assets/Raiasset_Format.yaml (formato de modelos importados)
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
 version: 1
-updated: 2026-11-12
+updated: 2026-12-07
 
 principle:
   owner: motor_3d
@@ -33,11 +35,17 @@ principle:
     4. Batching: `build_scene_instance_batches` ya agrupa por `mesh_idx`, así que entidades
        con LOD distinto caen en lotes distintos sin cambios adicionales.
   note: |
-    Ámbito: solo mallas estáticas de entidades GLB/FBX importadas. Fuera de alcance:
-      - Modelos skinned (camino de joints en `model_animation.rs`).
-      - RT/BVH (coleccionan la geometría por su cuenta; siguen dibujando LOD0).
-      - worldgen (tiene su propio LOD de chunks por anillos de distancia).
-      - Captura de probes (su colección no pasa por el swap; siguen viendo LOD0).
+    Ámbito: solo mallas estáticas de entidades GLB/FBX importadas, y en modelos multiparte
+    SOLO la pieza 0 (`MeshComponent`) recibe el swap: las piezas extra (`StaticModelParts`)
+    se dibujan siempre con LOD0 (sus variantes se generan y suben, pero
+    `append_static_model_part_batches` no aplica `select_lod_level`).
+    Lo que le falta al sistema (piezas extra, skinned, override por entidad, RT/BVH y
+    probes) está en `extended_scope`, que es la tabla de pendientes de este documento.
+    Terreno del worldgen, agua y partículas no pasan por `mesh_lod_variants`: tienen su
+    propio sistema de LOD o se gestionan fuera de este documento.
+    El LOD NO toca texturas: solo cambia `mesh_idx`; la capa de textura (`tex_idx`) y su
+    resolución dependen exclusivamente del tier global de texturas
+    (ver docs/yaml/editor/Entity_Textures.yaml).
     La variante LOD es para el dibujo; picking, física y picking AABB siguen usando la
     geometría completa.
     Coste de decimación: O(V) por nivel en la subida GPU (presupuestada en pasos, igual
@@ -77,7 +85,12 @@ persistence:
   default: lodEnabled=true, lod1Distance=40, lod2Distance=100
 
 ui:
-  accordion: World → LOD (solo proyectos 3D)
+  accordion: World → Texture quality (Calidad de texturas) → bloque «Model LOD» (solo proyectos 3D)
+  note: |
+    Desde 2026-12-07 el LOD de mallas está anidado dentro del acordeón «Texture quality»
+    (ya no hay un acordeón «LOD» independiente): el tier de texturas y el LOD son dials
+    del mismo sistema de calidad visual del mundo, aunque actúan sobre datos distintos
+    (resolución de textura vs geometría de malla).
   controls:
     - switch "LOD de modelos" (on/off)
     - distancia LOD 1 (slider 5–200 m)
@@ -101,3 +114,19 @@ extended_scope:
     detail: |
       RT/BVH y captura de probes siguen usando LOD0. Coordinar el mismo nivel de LOD
       exigiría propagar la distancia de cámara de la vista principal a esas colecciones.
+  lod_extra_parts:
+    status: no_implementado
+    detail: |
+      En modelos multiparte las piezas extra (`StaticModelParts`) se dibujan siempre con
+      LOD0: sus variantes LOD1/LOD2 se generan y suben a GPU en la precarga, pero
+      `append_static_model_part_batches` (engine/render/batches.rs) usa `part.mesh_idx` sin
+      `select_lod_level`. Para alinearlo basta aplicar la misma selección por distancia a
+      `part.mesh_idx` usando la distancia de la entidad a cámara y agrupar el lote por el
+      `mesh_idx` elegido (el agrupado ya lo hace por `(mesh_idx, capa, sonda, hi_res)`).
+  lod_skinned:
+    status: no_implementado
+    detail: |
+      Los personajes/modelos skinned no tienen LOD de malla: van por el camino de joints
+      (`model_animation_bindings` → pases skinned) y sus mallas no registran variantes.
+      Añadirlo requiere decimación consciente de skinning (promediar joints/pesos) y
+      variantes por pieza en `part_gpu_indices`.

@@ -83,7 +83,6 @@ enum WorldAction {
         sun_cycle_phase: Option<f32>,
     },
     SetTextureTier(TextureTier),
-    SetTextureDetailDistance(f32),
     SetReflectionTier(ReflectionTier),
     SetReflectionMode(&'static str),
     SetRtTier(ReflectionTier),
@@ -137,7 +136,6 @@ use self::fps::*;
 use self::gravity::*;
 use self::grid::*;
 use self::lighting::*;
-use self::lod::*;
 use self::msaa::*;
 use self::particles::*;
 use self::reflections::*;
@@ -366,9 +364,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 );
                             },
                         );
-                        sub(ui, open, "world_lod", icons::STACK, "LOD", enabled, |ui| {
-                            lod_body(ui, world, locale, &mut actions)
-                        });
                         sub(
                             ui,
                             open,
@@ -585,12 +580,6 @@ fn apply_action(app: &mut EditorApp, action: WorldAction) {
             app.world.graphics_texture_tier = tier;
             app.send_engine(json!({ "cmd": "set_graphics_texture_tier", "tier": tier.as_str() }));
             app.push_log(format!("[Texturas] Nivel: {}", tier.as_str()), false);
-        }
-        WorldAction::SetTextureDetailDistance(distance) => {
-            app.world.texture_detail_distance = distance;
-            app.send_engine(
-                json!({ "cmd": "set_texture_detail_distance", "distance_m": distance }),
-            );
         }
         WorldAction::SetReflectionTier(tier) => {
             app.world.reflection_tier = tier;

@@ -38,26 +38,7 @@ pub(super) fn textures_body(
         };
         widgets::inline_loader(ui, &text);
     }
-    ui.add_space(4.0);
-
-    widgets::label_value(
-        ui,
-        crate::editor::i18n::tr(locale, "Texture detail distance"),
-        &format!("{:.0} m", world.texture_detail_distance),
-    );
-    let mut distance = world.texture_detail_distance;
-    if widgets::range_slider(
-        ui,
-        &mut distance,
-        5.0,
-        80.0,
-        1.0,
-        crate::editor::theme::CONTROL_BLUE,
-    ) {
-        actions.push(WorldAction::SetTextureDetailDistance(distance));
-    }
-    widgets::tiny(
-        ui,
-        crate::editor::i18n::tr(locale, "Longer distance = sharp textures further away."),
-    );
+    // El LOD de malla completa el mismo sistema de calidad visual del mundo.
+    ui.add_space(6.0);
+    super::lod::lod_body(ui, world, locale, actions);
 }
