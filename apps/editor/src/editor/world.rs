@@ -260,6 +260,9 @@ pub struct WorldSettings {
     /// Fase del ciclo [0,1), sincronizada desde el motor.
     pub sun_cycle_phase: f32,
     pub graphics_texture_tier: TextureTier,
+    /// `Some((aplicados, total))` mientras el motor re-sube texturas al cambiar
+    /// de tier; `None` cuando el control está libre.
+    pub texture_tier_apply: Option<(u32, u32)>,
     pub texture_detail_distance: f32,
     pub reflection_tier: ReflectionTier,
     pub reflection_tier_effective: Option<ReflectionTier>,
@@ -319,6 +322,7 @@ impl Default for WorldSettings {
                 rai_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
             sun_cycle_phase: 0.0,
             graphics_texture_tier: TextureTier::Low,
+            texture_tier_apply: None,
             texture_detail_distance: 10.0,
             reflection_tier: ReflectionTier::Off,
             reflection_tier_effective: None,
@@ -777,6 +781,18 @@ impl WorldSettings {
                 if let Some(value) = event.get("tier").and_then(Value::as_str) {
                     self.graphics_texture_tier = TextureTier::parse(value);
                 }
+            }
+            "texture_tier_apply_started" => {
+                let models = number(event, "models").unwrap_or(0.0) as u32;
+                self.texture_tier_apply = Some((0, models));
+            }
+            "texture_tier_apply_progress" => {
+                let done = number(event, "done").unwrap_or(0.0) as u32;
+                let total = number(event, "total").unwrap_or(0.0) as u32;
+                self.texture_tier_apply = Some((done, total));
+            }
+            "texture_tier_apply_finished" => {
+                self.texture_tier_apply = None;
             }
             "texture_detail_distance_changed" => {
                 if let Some(value) = number(event, "distance_m") {

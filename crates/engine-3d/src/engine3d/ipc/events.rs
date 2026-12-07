@@ -555,6 +555,23 @@ pub enum EngineEvent {
     GraphicsTextureTierChanged {
         tier: String,
     },
+    /// Empieza la re-subida de texturas al cambiar el tier (bloquea el control
+    /// en el editor hasta `texture_tier_apply_finished`).
+    #[serde(rename = "texture_tier_apply_started")]
+    TextureTierApplyStarted {
+        tier: String,
+        models: u32,
+    },
+    #[serde(rename = "texture_tier_apply_progress")]
+    TextureTierApplyProgress {
+        tier: String,
+        done: u32,
+        total: u32,
+    },
+    #[serde(rename = "texture_tier_apply_finished")]
+    TextureTierApplyFinished {
+        tier: String,
+    },
     #[serde(rename = "texture_detail_distance_changed")]
     TextureDetailDistanceChanged {
         distance_m: f32,

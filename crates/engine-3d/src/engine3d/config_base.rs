@@ -87,6 +87,17 @@ impl State {
         self.worldgen.entity_splat_tile.clear();
         self.worldgen.splat_atlas.reset();
         self.texture_path_layers.clear();
+        self.texture_cache_source_side.clear();
+        self.texture_cache_effective_side.clear();
+        // Cancela cualquier re-subida de tier pendiente de la escena anterior y
+        // libera el loader del editor.
+        if self.texture_tier_job.take().is_some() {
+            send_event(&EngineEvent::TextureTierApplyFinished {
+                tier: self.graphics_texture_tier.wire().to_string(),
+            });
+        }
+        self.texture_tier_generation
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.glb_texture_catalog_cache.clear();
         self.entity_texture_effective_cap.clear();
         self.animations.clear();

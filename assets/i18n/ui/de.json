@@ -465,6 +465,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Applying texture quality..."
+      },
+      "source": "Applying texture quality...",
+      "template": {
+        "text": "Texturqualität wird angewendet..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Are you sure you want to delete"
       },
       "source": "Are you sure you want to delete",

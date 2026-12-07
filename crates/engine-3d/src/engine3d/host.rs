@@ -614,6 +614,7 @@ impl App {
                 }
             }
         }
+        state.poll_texture_tier_job();
         state.poll_and_advance_model_preloads(
             crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_PER_FRAME,
         );

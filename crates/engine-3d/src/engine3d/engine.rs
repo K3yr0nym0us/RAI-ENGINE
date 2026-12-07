@@ -521,6 +521,14 @@ pub struct State {
     pub shadow_darkness: f32,
     /// path absoluto de imagen → capa en `texture_array` (dedup).
     pub texture_path_layers: HashMap<String, crate::engine3d::texture::TextureLayer>,
+    /// Lado de origen por clave de caché (para saber si el tier pide re-subir).
+    pub texture_cache_source_side: HashMap<String, u32>,
+    /// Lado efectivo ya subido por clave de caché (mip elegido por el tier).
+    pub texture_cache_effective_side: HashMap<String, u32>,
+    /// Job asíncrono de re-subida de texturas al cambiar de tier.
+    pub texture_tier_job: Option<crate::engine3d::config_3d::entity_textures::TextureTierRepackJob>,
+    /// Generación del job; al cambiar de tier se invalida el anterior.
+    pub texture_tier_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Assets de animación 3D por ruta de archivo (parseo aparte de mesh_3d).
     pub model_assets: std::collections::HashMap<String, Arc<ModelAsset>>,
     pub model_animation_bindings: std::collections::HashMap<u32, ModelAnimationBinding>,
@@ -533,6 +541,17 @@ pub struct State {
     /// Entidades con la pose bind ya subida a `skinned_gpu_meshes`. Evita recalcular
     /// toda la paleta de joints cada frame cuando no hay clip ni física de huesos.
     pub bind_pose_uploaded: std::collections::HashSet<u32>,
+}
+
+/// Resolución realmente subida: si el 4K no pudo crearse y la capa cayó al
+/// array estándar, se registra 1K para reintentar en otro cambio de tier.
+fn uploaded_effective_side(layer: u32, desired: u32) -> u32 {
+    use crate::engine3d::texture::{HI_RES_LAYER_TAG, TextureArray};
+    if desired > TextureArray::TEXTURE_SIZE && layer & HI_RES_LAYER_TAG == 0 {
+        TextureArray::TEXTURE_SIZE
+    } else {
+        desired
+    }
 }
 
 impl State {
@@ -618,6 +637,115 @@ impl State {
                 self.fallback_layer
             }
         }
+    }
+
+    /// Sustituye una capa por otra en todos los sitios que guardan capas.
+    /// Los `tex_idx` no cambian: solo se actualiza el valor dentro de
+    /// `tex_layers`, así mallas y cachés siguen apuntando al mismo índice.
+    fn swap_texture_layer(&mut self, old: u32, new: u32) {
+        if old == new {
+            return;
+        }
+        for slot in self.tex_layers.iter_mut() {
+            if *slot == old {
+                *slot = new;
+            }
+        }
+        for layer in self.texture_path_layers.values_mut() {
+            if *layer == old {
+                *layer = new;
+            }
+        }
+        for binding in self.model_animation_bindings.values_mut() {
+            for layer in binding.part_tex_layers.iter_mut() {
+                if *layer == old {
+                    *layer = new;
+                }
+            }
+            if binding.tex_layer == old {
+                binding.tex_layer = new;
+            }
+        }
+        if new & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
+            for (idx, &layer) in self.tex_layers.iter().enumerate() {
+                if layer == new {
+                    self.hi_res_tex_indices.insert(idx);
+                }
+            }
+        }
+    }
+
+    /// Empaqueta o re-sube una cadena de mips bajo una clave de caché según el
+    /// tier actual. Mantiene la misma capa si la resolución efectiva ya coincide;
+    /// re-sube en el mismo array o cruza al 4K solo cuando el tier lo exige.
+    pub fn pack_cached_mip_chain(
+        &mut self,
+        cache_key: &str,
+        mips: &[Vec<u8>],
+    ) -> crate::engine3d::texture::TextureLayer {
+        use crate::engine3d::texture::TextureArray;
+        let source_side = crate::engine3d::texture::layer_mip_chain_base_side(mips)
+            .unwrap_or(TextureArray::TEXTURE_SIZE);
+        let desired = source_side.min(self.texture_source_cap());
+        let desired_hi_res = desired > TextureArray::TEXTURE_SIZE;
+        if let Some(layer) = self.texture_path_layers.get(cache_key).copied() {
+            let current_hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
+            let current_effective = self
+                .texture_cache_effective_side
+                .get(cache_key)
+                .copied()
+                .unwrap_or(0);
+            if current_effective == desired {
+                return layer;
+            }
+            if current_hi_res || !desired_hi_res {
+                // Misma imagen: re-subir en el mismo array sin tocar índices.
+                let result = if current_hi_res {
+                    match self.model_texture_array.as_mut() {
+                        Some(array) => array.reupload_chain(
+                            &self.vulkan,
+                            crate::engine3d::texture::untag_layer(layer),
+                            mips,
+                        ),
+                        None => Ok(()),
+                    }
+                } else {
+                    self.texture_array.reupload_chain(&self.vulkan, layer, mips)
+                };
+                if let Err(error) = result {
+                    log::error!("[textura] no se pudo re-subir la cadena ({error})");
+                }
+                self.texture_cache_source_side
+                    .insert(cache_key.to_string(), source_side);
+                self.texture_cache_effective_side
+                    .insert(cache_key.to_string(), desired);
+                return layer;
+            }
+            // Cruce de 1K a 4K: capa nueva y recambio de referencias.
+            let new_layer = self.pack_mip_chain_layer(mips);
+            self.swap_texture_layer(layer, new_layer);
+            self.texture_path_layers
+                .insert(cache_key.to_string(), new_layer);
+            self.texture_cache_source_side
+                .insert(cache_key.to_string(), source_side);
+            self.texture_cache_effective_side.insert(
+                cache_key.to_string(),
+                uploaded_effective_side(new_layer, desired),
+            );
+            return new_layer;
+        }
+        let layer = self.pack_mip_chain_layer(mips);
+        if layer != self.fallback_layer {
+            self.texture_path_layers
+                .insert(cache_key.to_string(), layer);
+        }
+        self.texture_cache_source_side
+            .insert(cache_key.to_string(), source_side);
+        self.texture_cache_effective_side.insert(
+            cache_key.to_string(),
+            uploaded_effective_side(layer, desired),
+        );
+        layer
     }
 
     /// Empaqueta RGBA en el array GPU; reutiliza capa si `cache_key` ya existe.

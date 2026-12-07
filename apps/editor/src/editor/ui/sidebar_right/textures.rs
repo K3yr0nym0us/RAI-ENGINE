@@ -15,15 +15,28 @@ pub(super) fn textures_body(
     );
     widgets::caption(ui, crate::editor::i18n::tr(locale, "Resolution tier"));
 
-    if let Some(index) = tier_choice(
-        ui,
-        locale,
-        &TextureTier::ALL,
-        world.graphics_texture_tier,
-        TextureTier::as_str,
-        crate::editor::i18n::tr(locale, "Texture quality tier"),
-    ) {
-        actions.push(WorldAction::SetTextureTier(TextureTier::ALL[index]));
+    // Mientras el motor re-sube texturas, el selector queda bloqueado.
+    let applying = world.texture_tier_apply;
+    ui.add_enabled_ui(applying.is_none(), |ui| {
+        if let Some(index) = tier_choice(
+            ui,
+            locale,
+            &TextureTier::ALL,
+            world.graphics_texture_tier,
+            TextureTier::as_str,
+            crate::editor::i18n::tr(locale, "Texture quality tier"),
+        ) {
+            actions.push(WorldAction::SetTextureTier(TextureTier::ALL[index]));
+        }
+    });
+    if let Some((done, total)) = applying {
+        let base = crate::editor::i18n::tr(locale, "Applying texture quality...");
+        let text = if total > 0 {
+            format!("{base} ({done}/{total})")
+        } else {
+            base.to_string()
+        };
+        widgets::inline_loader(ui, &text);
     }
     ui.add_space(4.0);
 

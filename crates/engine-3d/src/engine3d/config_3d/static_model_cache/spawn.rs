@@ -60,6 +60,9 @@ impl State {
         desired_id: Option<EntityId>,
         track_undo: bool,
     ) -> Option<EntityId> {
+        // Si el tier cambió desde que se cacheó el modelo, re-sube sus texturas.
+        let cache_model_id = self.model_cache_key(path);
+        self.refresh_cached_model_textures(&cache_model_id);
         let parts: Vec<CachedStaticModelPart> = self.cached_static_model_parts(path)?.to_vec();
         let part = *parts.first()?;
         // El snapshot de undo debe incluir `StaticModelParts`, así que se toma

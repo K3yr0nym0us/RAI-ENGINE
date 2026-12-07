@@ -13,6 +13,24 @@ use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::is_model_3d_asset_path;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
+/// Un modelo con sus cadenas de mips ya leídas en segundo plano, listo para
+/// subir al array GPU en el hilo del motor.
+pub struct TextureTierRepackModel {
+    pub textures: Vec<(String, std::sync::Arc<Vec<Vec<u8>>>)>,
+}
+
+/// Job de re-subida de texturas al cambiar de tier. La lectura del `.raiasset`
+/// ocurre en un hilo; el motor sube cada modelo por frame para no congelar la UI.
+pub struct TextureTierRepackJob {
+    pub tier: TextureGraphicsTier,
+    pub generation: u64,
+    /// Modelos incluidos en este job (para no duplicar la re-subida lazy).
+    pub models: HashSet<String>,
+    pub total_models: usize,
+    pub done_models: usize,
+    pub rx: std::sync::mpsc::Receiver<TextureTierRepackModel>,
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterialTexturesCatalog {
     pub material_index: u32,
@@ -171,9 +189,290 @@ impl State {
         send_event(&EngineEvent::GraphicsTextureTierChanged {
             tier: tier.wire().to_string(),
         });
+        // Re-sube las texturas ya cargadas (modelos importados incluidos) antes
+        // de recalcular los topes por distancia.
+        self.start_texture_tier_repack();
         self.refresh_all_entity_textures();
         // El terreno del worldgen vive en capas fijas: se re-sube en el acto.
         self.repack_terrain_materials();
+    }
+
+    /// Lanza en segundo plano la re-subida de texturas de los modelos en uso.
+    /// La lectura del `.raiasset` va a un hilo y el motor sube un modelo por
+    /// frame; mientras tanto el editor bloquea el selector con un loader.
+    pub fn start_texture_tier_repack(&mut self) {
+        let tier = self.graphics_texture_tier;
+        let by_model = self.used_model_texture_entries();
+        let generation = self
+            .texture_tier_generation
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .wrapping_add(1);
+        // El job anterior queda obsoleto y su worker se detiene solo.
+        self.texture_tier_job = None;
+
+        let mut models: Vec<(String, std::path::PathBuf, Vec<u32>)> = Vec::new();
+        for (model, entries) in by_model {
+            // Los modelos que ya están en la resolución pedida no hacen I/O.
+            if !self.entries_need_repack(&entries) {
+                continue;
+            }
+            let Some(entry) = self.imported_model_registry.get(&model) else {
+                continue;
+            };
+            if entry.state != rai_engine_core::assets::AssetState::Ready {
+                continue;
+            }
+            let mut materials: Vec<u32> = Vec::new();
+            for (_, material) in &entries {
+                if !materials.contains(material) {
+                    materials.push(*material);
+                }
+            }
+            models.push((model, entry.raiasset_path.clone(), materials));
+        }
+
+        let total_models = models.len();
+        let job_models: HashSet<String> =
+            models.iter().map(|(model, _, _)| model.clone()).collect();
+        send_event(&EngineEvent::TextureTierApplyStarted {
+            tier: tier.wire().to_string(),
+            models: total_models as u32,
+        });
+        if models.is_empty() {
+            send_event(&EngineEvent::TextureTierApplyFinished {
+                tier: tier.wire().to_string(),
+            });
+            return;
+        }
+
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let generation_shared = std::sync::Arc::clone(&self.texture_tier_generation);
+        let spawned = std::thread::Builder::new()
+            .name("texture-tier-repack".to_string())
+            .spawn(move || {
+                for (model, raiasset_path, materials) in models {
+                    if generation_shared.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                        break;
+                    }
+                    let Ok(loaded) =
+                        crate::engine3d::assets::load::load_raiasset_cpu(&raiasset_path)
+                    else {
+                        continue;
+                    };
+                    let mut textures = Vec::new();
+                    let mut seen: HashSet<u32> = HashSet::new();
+                    for part in &loaded.editor_parts {
+                        if !materials.contains(&part.material_index)
+                            || !seen.insert(part.material_index)
+                        {
+                            continue;
+                        }
+                        let Some(mips) = part.texture.layer_mips.as_ref() else {
+                            continue;
+                        };
+                        textures.push((
+                            format!("{model}::mat{}", part.material_index),
+                            std::sync::Arc::clone(mips),
+                        ));
+                    }
+                    if tx.send(TextureTierRepackModel { textures }).is_err() {
+                        break;
+                    }
+                }
+            });
+        if let Err(error) = spawned {
+            log::error!("[texturas] no se pudo lanzar el job de tier: {error}");
+            send_event(&EngineEvent::TextureTierApplyFinished {
+                tier: tier.wire().to_string(),
+            });
+            return;
+        }
+        log::info!(
+            "[texturas] aplicando tier {:?} a {total_models} modelos en segundo plano",
+            tier
+        );
+        self.texture_tier_job = Some(TextureTierRepackJob {
+            tier,
+            generation,
+            models: job_models,
+            total_models,
+            done_models: 0,
+            rx,
+        });
+    }
+
+    /// Sube por frame las texturas que el worker ya leyó del `.raiasset`.
+    pub fn poll_texture_tier_job(&mut self) {
+        let Some(mut job) = self.texture_tier_job.take() else {
+            return;
+        };
+        if job.generation
+            != self
+                .texture_tier_generation
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        let started = Instant::now();
+        let mut disconnected = false;
+        loop {
+            match job.rx.try_recv() {
+                Ok(model) => {
+                    for (key, mips) in &model.textures {
+                        self.pack_cached_mip_chain(key, mips);
+                    }
+                    job.done_models += 1;
+                    send_event(&EngineEvent::TextureTierApplyProgress {
+                        tier: job.tier.wire().to_string(),
+                        done: job.done_models as u32,
+                        total: job.total_models as u32,
+                    });
+                    if started.elapsed() >= Duration::from_millis(8) {
+                        break;
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+        if disconnected || job.done_models >= job.total_models {
+            send_event(&EngineEvent::TextureTierApplyFinished {
+                tier: job.tier.wire().to_string(),
+            });
+            log::info!(
+                "[texturas] tier {:?} aplicado ({} modelos)",
+                job.tier,
+                job.done_models
+            );
+            return;
+        }
+        self.texture_tier_job = Some(job);
+    }
+
+    /// Modelos con texturas en uso y sus materiales (clave `{modelo}::mat{N}`).
+    fn used_model_texture_entries(&self) -> HashMap<String, Vec<(String, u32)>> {
+        let mut used_layers: HashSet<u32> = HashSet::new();
+        for (_, mesh) in self.world.query::<crate::engine3d::ecs::MeshComponent>() {
+            if let Some(&layer) = self.tex_layers.get(mesh.tex_idx) {
+                used_layers.insert(layer);
+            }
+        }
+        for (_, parts) in self.world.query::<crate::engine3d::ecs::StaticModelParts>() {
+            for part in &parts.parts {
+                if let Some(&layer) = self.tex_layers.get(part.tex_idx) {
+                    used_layers.insert(layer);
+                }
+            }
+        }
+        for binding in self.model_animation_bindings.values() {
+            for &layer in &binding.part_tex_layers {
+                used_layers.insert(layer);
+            }
+        }
+
+        let layer_to_key: HashMap<u32, String> = self
+            .texture_path_layers
+            .iter()
+            .filter(|(key, _)| key.contains("::mat"))
+            .map(|(key, &layer)| (layer, key.clone()))
+            .collect();
+        let mut by_model: HashMap<String, Vec<(String, u32)>> = HashMap::new();
+        for layer in used_layers {
+            let Some(key) = layer_to_key.get(&layer) else {
+                continue;
+            };
+            let Some((model, material)) = key.rsplit_once("::mat") else {
+                continue;
+            };
+            let Ok(material) = material.parse::<u32>() else {
+                continue;
+            };
+            by_model
+                .entry(model.to_string())
+                .or_default()
+                .push((key.clone(), material));
+        }
+        by_model
+    }
+
+    /// `true` si algún material de `entries` no está en la resolución que pide
+    /// el tier actual (lado de origen recortado al tope).
+    fn entries_need_repack(&self, entries: &[(String, u32)]) -> bool {
+        let cap = self.texture_source_cap();
+        entries.iter().any(|(key, _)| {
+            let Some(&source_side) = self.texture_cache_source_side.get(key) else {
+                return true;
+            };
+            let desired = source_side.min(cap);
+            self.texture_cache_effective_side
+                .get(key)
+                .copied()
+                .unwrap_or(0)
+                != desired
+        })
+    }
+
+    /// Re-sube las texturas de un modelo cacheado si el tier actual pide otra
+    /// resolución (al cambiar de escena o reutilizar cachés de otro nivel).
+    pub fn refresh_cached_model_textures(&mut self, model_id: &str) {
+        let prefix = format!("{model_id}::mat");
+        let entries: Vec<(String, u32)> = self
+            .texture_path_layers
+            .keys()
+            .filter_map(|key| {
+                key.strip_prefix(&prefix)
+                    .and_then(|suffix| suffix.parse::<u32>().ok())
+                    .map(|material_index| (key.clone(), material_index))
+            })
+            .collect();
+        self.repack_model_textures_if_stale(model_id, &entries);
+    }
+
+    fn repack_model_textures_if_stale(&mut self, model: &str, entries: &[(String, u32)]) {
+        // Si el job asíncrono ya incluye el modelo, no duplicar la carga.
+        if entries.is_empty()
+            || self
+                .texture_tier_job
+                .as_ref()
+                .is_some_and(|job| job.models.contains(model))
+        {
+            return;
+        }
+        if !self.entries_need_repack(entries) {
+            return;
+        }
+        log::info!(
+            "[texturas] re-aplicando tier {:?} a {model} ({} materiales)",
+            self.graphics_texture_tier,
+            entries.len()
+        );
+        let Some(entry) = self.imported_model_registry.get(model).cloned() else {
+            return;
+        };
+        if entry.state != rai_engine_core::assets::AssetState::Ready {
+            return;
+        }
+        let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&entry.raiasset_path)
+        else {
+            log::warn!("[textura] no se pudo recargar {model} para el cambio de tier");
+            return;
+        };
+        for (key, material_index) in entries {
+            let Some(part) = loaded
+                .editor_parts
+                .iter()
+                .find(|part| part.material_index == *material_index)
+            else {
+                continue;
+            };
+            let Some(mips) = part.texture.layer_mips.as_ref() else {
+                continue;
+            };
+            self.pack_cached_mip_chain(key, mips);
+        }
     }
 
     pub fn set_texture_detail_near_m(&mut self, distance_m: f32) {
@@ -382,6 +681,7 @@ pub fn apply_graphics_settings_from_world_wire(
         state
             .script_engine
             .sync_graphics_texture_tier_readback(t.wire());
+        state.start_texture_tier_repack();
         state.repack_terrain_materials();
     }
     if let Some(d) = detail_distance_m {

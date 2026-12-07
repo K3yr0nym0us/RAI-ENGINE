@@ -171,6 +171,30 @@ impl TextureArray {
         record_mip_chain(gpu, &self.image, layer)
     }
 
+    /// Re-sube una cadena de mips completa en una capa existente eligiendo el
+    /// mip que marca el tope actual (cambio de tier en caliente, sin mover la
+    /// capa de array ni invalidar `tex_idx`).
+    pub fn reupload_chain(
+        &self,
+        gpu: &SharedGpu,
+        layer: TextureLayer,
+        mips: &[Vec<u8>],
+    ) -> Result<(), VulkanError> {
+        if layer == 0 || layer >= self.next_layer {
+            return Err(VulkanError::new(format!(
+                "capa {layer} fuera de las empaquetadas (next={})",
+                self.next_layer
+            )));
+        }
+        let source = select_mip_for_cap(mips, self.max_source_dim)
+            .cloned()
+            .unwrap_or_else(|| vec![255, 255, 255, 255]);
+        let (w, h) = infer_base_dimensions_from_mip0(&source);
+        let base = resize_rgba_vec_to_layer(source, w, h, self.width, self.height);
+        gpu.upload_rgba_mips(&self.image, layer, &[(self.width, self.height, &base)])?;
+        record_mip_chain(gpu, &self.image, layer)
+    }
+
     /// Copia un tile RGBA en una capa ya empaquetada (mip 0). El shader de
     /// terreno lee el splat en LOD 0, así que no hace falta regenerar mips.
     pub fn blit_layer_tile(

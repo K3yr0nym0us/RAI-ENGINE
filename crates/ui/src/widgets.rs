@@ -35,6 +35,19 @@ pub fn hint(ui: &mut egui::Ui, text: &str) {
     );
 }
 
+/// Fila de carga: spinner pequeño + texto tenue. Para acciones en curso que
+/// bloquean temporalmente un control.
+pub fn inline_loader(ui: &mut egui::Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add(egui::Spinner::new().size(12.0));
+        ui.label(
+            RichText::new(text)
+                .size(10.0)
+                .color(crate::theme::TEXT_MUTED),
+        );
+    });
+}
+
 /// Nota aún más pequeña (React: 0.68rem).
 pub fn tiny(ui: &mut egui::Ui, text: &str) {
     ui.label(

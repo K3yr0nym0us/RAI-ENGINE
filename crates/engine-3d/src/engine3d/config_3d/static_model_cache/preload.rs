@@ -170,17 +170,50 @@ impl State {
         model_id: &str,
         material_indices: &[u32],
     ) -> Option<HashMap<u32, crate::engine3d::texture::TextureLayer>> {
+        // Si el job de tier ya incluye este modelo, no releer el asset aquí: el
+        // motor re-subirá en el frame correspondiente sin bloquear.
+        if self
+            .texture_tier_job
+            .as_ref()
+            .is_some_and(|job| job.models.contains(model_id))
+        {
+            let mut current = HashMap::new();
+            for &material_index in material_indices {
+                let key = format!("{model_id}::mat{material_index}");
+                if let Some(&layer) = self.texture_path_layers.get(&key) {
+                    current.insert(material_index, layer);
+                }
+            }
+            return Some(current);
+        }
+        let cap = self.texture_source_cap();
         let mut out = HashMap::new();
-        let mut missing: Vec<(u32, String)> = Vec::new();
+        let mut pending: Vec<(u32, String)> = Vec::new();
         for &material_index in material_indices {
             let tex_cache_key = format!("{model_id}::mat{material_index}");
-            if let Some(&layer) = self.texture_path_layers.get(&tex_cache_key) {
-                out.insert(material_index, layer);
-            } else if !missing.iter().any(|(mi, _)| *mi == material_index) {
-                missing.push((material_index, tex_cache_key));
+            let desired = self
+                .texture_cache_source_side
+                .get(&tex_cache_key)
+                .map(|source| (*source).min(cap));
+            if let (Some(&layer), Some(desired)) =
+                (self.texture_path_layers.get(&tex_cache_key), desired)
+            {
+                let effective = self
+                    .texture_cache_effective_side
+                    .get(&tex_cache_key)
+                    .copied()
+                    .unwrap_or(0);
+                // Si el tier actual pide otra resolución, se re-sube (lazy).
+                if effective == desired {
+                    out.insert(material_index, layer);
+                    continue;
+                }
+            }
+            if !pending.iter().any(|(mi, _)| *mi == material_index) {
+                pending.push((material_index, tex_cache_key));
             }
         }
-        if missing.is_empty() {
+        if pending.is_empty() {
             return Some(out);
         }
 
@@ -191,7 +224,7 @@ impl State {
         let loaded = load_raiasset_cpu(&entry.raiasset_path).ok()?;
         self.raiasset_material_tex
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
-        for (material_index, tex_cache_key) in missing {
+        for (material_index, tex_cache_key) in pending {
             let Some(tex_part) = loaded
                 .editor_parts
                 .iter()
@@ -202,18 +235,21 @@ impl State {
             let tex = std::sync::Arc::clone(&tex_part.texture);
             let mip0 = tex.effective_rgba();
             let layer = if let Some(mips) = &tex.layer_mips {
-                let layer = self.pack_mip_chain_layer(mips);
-                if layer >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1 {
+                let layer = self.pack_cached_mip_chain(&tex_cache_key, mips);
+                if crate::engine3d::texture::untag_layer(layer)
+                    >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
+                {
                     send_event(&EngineEvent::TextureArrayExhausted {
                         max_layers: crate::engine3d::texture::TextureArray::MAX_LAYERS,
                     });
                 }
-                if layer != self.fallback_layer {
-                    self.texture_path_layers
-                        .insert(tex_cache_key.clone(), layer);
-                }
                 layer
             } else {
+                let side = tex.width.max(tex.height);
+                self.texture_cache_source_side
+                    .insert(tex_cache_key.clone(), side);
+                self.texture_cache_effective_side
+                    .insert(tex_cache_key.clone(), side.min(cap));
                 self.pack_texture_layer(Some(&tex_cache_key), mip0, tex.width, tex.height)
             };
             out.insert(material_index, layer);
@@ -230,21 +266,14 @@ impl State {
         let tex_cache_key = format!("{cache_key}::mat{}", part.material_index);
         let mip0 = part.texture.effective_rgba();
         if let Some(mips) = &part.texture.layer_mips {
-            let layer = if let Some(&cached) = self.texture_path_layers.get(&tex_cache_key) {
-                cached
-            } else {
-                let layer = self.pack_mip_chain_layer(mips);
-                if layer >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1 {
-                    send_event(&EngineEvent::TextureArrayExhausted {
-                        max_layers: crate::engine3d::texture::TextureArray::MAX_LAYERS,
-                    });
-                }
-                if layer != self.fallback_layer {
-                    self.texture_path_layers
-                        .insert(tex_cache_key.clone(), layer);
-                }
-                layer
-            };
+            let layer = self.pack_cached_mip_chain(&tex_cache_key, mips);
+            if crate::engine3d::texture::untag_layer(layer)
+                >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
+            {
+                send_event(&EngineEvent::TextureArrayExhausted {
+                    max_layers: crate::engine3d::texture::TextureArray::MAX_LAYERS,
+                });
+            }
             self.tex_layers.push(layer);
             if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
                 self.hi_res_tex_indices.insert(tex_idx);
@@ -254,6 +283,11 @@ impl State {
                 .unwrap_or([0.75, 0.75, 0.75]);
             self.tex_layer_albedo.push(albedo_mip);
         } else {
+            let side = part.texture.width.max(part.texture.height);
+            self.texture_cache_source_side
+                .insert(tex_cache_key.clone(), side);
+            self.texture_cache_effective_side
+                .insert(tex_cache_key.clone(), side.min(self.texture_source_cap()));
             self.pack_texture_layer(
                 Some(&tex_cache_key),
                 mip0,
