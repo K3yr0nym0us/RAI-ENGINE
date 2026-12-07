@@ -203,6 +203,19 @@ pub fn build_scene_instance_batches(
             .world
             .get::<crate::engine3d::ecs::NameComponent>(*entity_id)
             .is_some_and(|name| name.name == "TerrainChunk");
+        if let Some(parts) = state
+            .world
+            .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
+            && let Some(part0) = parts.parts.first()
+        {
+            inst.base_color_factor = part0.base_color_factor;
+            inst.emissive_factor = [
+                part0.emissive_factor[0],
+                part0.emissive_factor[1],
+                part0.emissive_factor[2],
+                0.0,
+            ];
+        }
         if let Some(pbr) = state
             .world
             .get::<crate::engine3d::ecs::SurfacePbr>(*entity_id)
@@ -309,6 +322,13 @@ pub fn append_static_model_part_batches(
                 inst.tex_layer_pad[1] = part.metallic;
                 inst.tex_layer_pad[3] = part.ior;
             }
+            inst.base_color_factor = part.base_color_factor;
+            inst.emissive_factor = [
+                part.emissive_factor[0],
+                part.emissive_factor[1],
+                part.emissive_factor[2],
+                0.0,
+            ];
             inst.tex_layer_pad[2] = probe_layer as f32;
             let key = (part.mesh_idx, layer, probe_layer, hi_res);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {

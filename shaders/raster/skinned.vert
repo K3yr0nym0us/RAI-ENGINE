@@ -12,6 +12,8 @@ layout(location = 7) in vec4 model2;
 layout(location = 8) in vec4 model3;
 layout(location = 9) in vec4 flag_pad;
 layout(location = 10) in vec4 tex_layer_pad;
+layout(location = 11) in vec4 base_color_factor;
+layout(location = 12) in vec4 emissive_factor;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -50,6 +52,8 @@ layout(location = 3) out vec4 v_flag;
 layout(location = 4) flat out vec4 v_tex;
 layout(location = 5) out vec4 v_curr;
 layout(location = 6) out vec4 v_prev;
+layout(location = 7) flat out vec4 v_base_color_factor;
+layout(location = 8) flat out vec4 v_emissive_factor;
 
 void main() {
     mat4 skin = palette[pc.joint_base + joints.x] * weights.x
@@ -67,6 +71,8 @@ void main() {
     v_tex = tex_layer_pad;
     v_curr = u.view_proj_stable * world;
     v_prev = u.prev_view_proj * world;
+    v_base_color_factor = base_color_factor;
+    v_emissive_factor = emissive_factor;
     mat4 vp = u.view_proj;
     if (PROBE_MULTIVIEW) {
         vp = probe_faces.face_vp[gl_ViewIndex];

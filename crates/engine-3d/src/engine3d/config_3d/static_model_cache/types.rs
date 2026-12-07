@@ -11,6 +11,8 @@ pub struct CachedStaticModelPart {
     pub roughness: f32,
     pub metallic: f32,
     pub ior: f32,
+    pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 3],
 }
 
 pub struct ModelPreloadCpuResult {

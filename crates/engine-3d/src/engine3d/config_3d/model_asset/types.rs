@@ -62,6 +62,8 @@ pub struct SkinnedMeshPart {
     pub mesh_bind_world: Mat4,
     /// `geometry_to_bone` por hueso para esta pieza (identidad si el hueso no influye aquí).
     pub inverse_bind: Vec<[[f32; 4]; 4]>,
+    pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 3],
 }
 
 #[derive(Clone, Debug)]

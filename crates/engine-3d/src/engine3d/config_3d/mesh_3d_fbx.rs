@@ -187,6 +187,8 @@ pub fn load_fbx_cpu(
     let mut texture_picked = false;
     let mut roughness = 0.5;
     let mut metallic = 0.0;
+    let mut base_color_factor = [1.0f32, 1.0, 1.0, 1.0];
+    let mut emissive_factor = [0.0f32, 0.0, 0.0];
 
     for node in scene.nodes.iter() {
         let Some(mesh_ref) = node.mesh.as_ref() else {
@@ -204,6 +206,10 @@ pub fn load_fbx_cpu(
             }
             roughness = mat.pbr.roughness.value_vec4.x as f32;
             metallic = mat.pbr.metalness.value_vec4.x as f32;
+            let bc = mat.pbr.base_color.value_vec4;
+            base_color_factor = [bc.x as f32, bc.y as f32, bc.z as f32, bc.w as f32];
+            let em = mat.pbr.emission_color.value_vec4;
+            emissive_factor = [em.x as f32, em.y as f32, em.z as f32];
         }
 
         let world = ufbx_matrix_to_mat4(&node.geometry_to_world);
@@ -233,6 +239,8 @@ pub fn load_fbx_cpu(
         roughness,
         metallic,
         ior,
+        base_color_factor,
+        emissive_factor,
     }])
 }
 

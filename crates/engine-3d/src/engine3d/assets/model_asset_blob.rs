@@ -200,6 +200,12 @@ pub fn serialize_skeleton(asset: &ModelAsset) -> Vec<u8> {
         write_string(&mut buf, &part.name).unwrap();
         write_mat4(&mut buf, &part.mesh_bind_world).unwrap();
         write_ibm_vec(&mut buf, &part.inverse_bind).unwrap();
+        for v in part.base_color_factor {
+            buf.write_all(&v.to_le_bytes()).unwrap();
+        }
+        for v in part.emissive_factor {
+            buf.write_all(&v.to_le_bytes()).unwrap();
+        }
     }
     buf
 }
@@ -291,6 +297,21 @@ pub fn deserialize_skeleton(
         let name = read_string(&mut r).map_err(|e| e.to_string())?;
         let mesh_bind_world = read_mat4(&mut r).map_err(|e| e.to_string())?;
         let inverse_bind = read_ibm_vec(&mut r).map_err(|e| e.to_string())?;
+        let mut fb = [0u8; 16];
+        r.read_exact(&mut fb).map_err(|e| e.to_string())?;
+        let base_color_factor = [
+            f32::from_le_bytes(fb[0..4].try_into().unwrap()),
+            f32::from_le_bytes(fb[4..8].try_into().unwrap()),
+            f32::from_le_bytes(fb[8..12].try_into().unwrap()),
+            f32::from_le_bytes(fb[12..16].try_into().unwrap()),
+        ];
+        let mut fe = [0u8; 12];
+        r.read_exact(&mut fe).map_err(|e| e.to_string())?;
+        let emissive_factor = [
+            f32::from_le_bytes(fe[0..4].try_into().unwrap()),
+            f32::from_le_bytes(fe[4..8].try_into().unwrap()),
+            f32::from_le_bytes(fe[8..12].try_into().unwrap()),
+        ];
         let mesh = if i < skinned_parts.len() {
             std::mem::replace(
                 &mut skinned_parts[i].mesh,
@@ -317,6 +338,8 @@ pub fn deserialize_skeleton(
             mesh,
             mesh_bind_world,
             inverse_bind,
+            base_color_factor,
+            emissive_factor,
         });
     }
 

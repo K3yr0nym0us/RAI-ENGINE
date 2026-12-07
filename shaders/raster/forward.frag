@@ -10,6 +10,8 @@ layout(location = 3) in vec4 v_flag;
 layout(location = 4) flat in vec4 v_tex;
 layout(location = 5) in vec4 v_curr;
 layout(location = 6) in vec4 v_prev;
+layout(location = 7) flat in vec4 v_base_color_factor;
+layout(location = 8) flat in vec4 v_emissive_factor;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -257,6 +259,7 @@ void main() {
     } else {
         float layer = max(v_tex.x, 0.0);
         albedo_s = texture(albedo_tex, vec3(v_uv, layer));
+        albedo_s *= v_base_color_factor;
         albedo = albedo_s.rgb;
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);
@@ -325,6 +328,9 @@ void main() {
             vec3 tint = mix(vec3(1.0), albedo, metallic);
             lit += env * tint * fresnel * gloss * u.jitter.z;
         }
+    }
+    if (!terrain) {
+        lit += v_emissive_factor.rgb;
     }
     float flag = v_flag.x;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);

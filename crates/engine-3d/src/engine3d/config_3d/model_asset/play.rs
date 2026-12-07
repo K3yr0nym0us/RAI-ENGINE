@@ -451,6 +451,8 @@ mod bind_pose_normalize_tests {
             },
             mesh_bind_world: Mat4::IDENTITY,
             inverse_bind: vec![Mat4::IDENTITY.to_cols_array_2d()],
+            base_color_factor: [1.0, 1.0, 1.0, 1.0],
+            emissive_factor: [0.0, 0.0, 0.0],
         }
     }
 

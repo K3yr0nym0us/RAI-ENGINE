@@ -205,6 +205,8 @@ pub fn load_fbx_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option<A
             mesh: mesh_data,
             mesh_bind_world: world,
             inverse_bind: part_ibm,
+            base_color_factor: [1.0, 1.0, 1.0, 1.0],
+            emissive_factor: [0.0, 0.0, 0.0],
         });
     }
     if asset_parts.is_empty() {
@@ -830,6 +832,8 @@ pub fn fbx_skinned_play_forward_xz(path: &Path, normalize_to_extent: f32) -> Opt
             mesh: mesh_data,
             mesh_bind_world: world,
             inverse_bind: Vec::new(),
+            base_color_factor: [1.0, 1.0, 1.0, 1.0],
+            emissive_factor: [0.0, 0.0, 0.0],
         });
     }
     if parts.is_empty() {

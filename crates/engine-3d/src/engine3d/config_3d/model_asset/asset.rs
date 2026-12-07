@@ -115,7 +115,14 @@ pub fn load_gltf_asset_from_file(
                 mesh: data,
                 mesh_bind_world,
                 inverse_bind: part_ibm.clone(),
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                emissive_factor: [0.0, 0.0, 0.0],
             };
+            part.base_color_factor = primitive
+                .material()
+                .pbr_metallic_roughness()
+                .base_color_factor();
+            part.emissive_factor = primitive.material().emissive_factor();
             bake_gltf_mesh_bind_world(&mut part);
             asset_parts.push(part);
         }
@@ -239,6 +246,8 @@ pub fn load_gltf_asset_from_file(
                     mesh: data,
                     mesh_bind_world,
                     inverse_bind: ibm.clone(),
+                    base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                    emissive_factor: [0.0, 0.0, 0.0],
                 };
                 // Ancla rígida sin IBM (nodo fuera de los skins): el joint elegido no
                 // aporta `inverseBindMatrix` y la pieza colapsaba al origen. Se usa su

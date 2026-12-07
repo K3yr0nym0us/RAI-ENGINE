@@ -516,6 +516,8 @@ impl State {
                 roughness: -1.0,
                 metallic: 0.0,
                 ior: 0.0,
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                emissive_factor: [0.0, 0.0, 0.0],
             });
         }
         let Some(first_part) = uploaded_parts.first().copied() else {
@@ -615,6 +617,8 @@ impl State {
                         roughness: -1.0,
                         metallic: 0.0,
                         ior: 0.0,
+                        base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                        emissive_factor: [0.0, 0.0, 0.0],
                     },
                 ]);
             }
@@ -704,6 +708,8 @@ impl State {
                         roughness: -1.0,
                         metallic: 0.0,
                         ior: 0.0,
+                        base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                        emissive_factor: [0.0, 0.0, 0.0],
                     },
                 ]);
             }

@@ -315,13 +315,15 @@ pub const RENDER_KIND_GHOST: f32 = 5.0;
 ///                    de reflection probe en el cube array, -1 = sin probe;
 ///                    en terreno y = tile del atlas de splat)
 ///
-/// Coincide con las locations 3..8 de `InstanceInput` en `shaders/raster/forward.vert`.
+/// Coincide con las locations 3..10 de `InstanceInput` en `shaders/raster/forward.vert`.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct InstanceData {
     pub model: [[f32; 4]; 4],
     pub flag_pad: [f32; 4], // x: selección/hover, y: alpha, z: render_kind, w: roughness (-1 = default)
-    pub tex_layer_pad: [f32; 4], // x: capa del array; y: metallic; o UV rect en HUD
+    pub tex_layer_pad: [f32; 4], // x: capa del array; y: metallic; o UV rect en HUD; z probe; w ior/terrain base
+    pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 4], // xyz emissive, w reserved
 }
 
 impl InstanceData {
@@ -333,17 +335,21 @@ impl InstanceData {
             // La capa puede venir marcada del array 4K: el shader recibe solo el
             // índice Vulkan real, dentro de la imagen enlazada en el set correcto.
             tex_layer_pad: [untag_layer(tex_layer) as f32, 0.0, -1.0, 0.0],
+            base_color_factor: [1.0, 1.0, 1.0, 1.0],
+            emissive_factor: [0.0, 0.0, 0.0, 0.0],
         }
     }
 }
 
-/// Misma disposición que `InstanceData`; locations 5..10 para el pipeline skinned.
+/// Misma disposición que `InstanceData`; locations 5..12 para el pipeline skinned.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SkinnedInstanceData {
     pub model: [[f32; 4]; 4],
     pub flag_pad: [f32; 4],
     pub tex_layer_pad: [f32; 4],
+    pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 4],
 }
 
 impl SkinnedInstanceData {
@@ -352,6 +358,8 @@ impl SkinnedInstanceData {
             model: inst.model,
             flag_pad: inst.flag_pad,
             tex_layer_pad: inst.tex_layer_pad,
+            base_color_factor: inst.base_color_factor,
+            emissive_factor: inst.emissive_factor,
         }
     }
 }

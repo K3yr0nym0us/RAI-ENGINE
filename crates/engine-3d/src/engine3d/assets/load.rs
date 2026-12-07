@@ -25,6 +25,15 @@ pub struct LoadedRaiassetCpu {
 
 /// Mapa material GLB → chunk de textura desde chunks `Material` del `.raiasset`.
 pub fn material_texture_chunk_map(file: &RaiassetFile) -> HashMap<u32, u32> {
+    material_desc_map(file)
+        .into_iter()
+        .map(|(k, v)| (k, v.texture_chunk_index))
+        .collect()
+}
+
+pub fn material_desc_map(
+    file: &RaiassetFile,
+) -> HashMap<u32, rai_engine_core::assets::MaterialDesc> {
     let mut map = HashMap::new();
     for entry in file
         .chunks
@@ -34,12 +43,9 @@ pub fn material_texture_chunk_map(file: &RaiassetFile) -> HashMap<u32, u32> {
         let Ok(data) = file.chunk_data(entry) else {
             continue;
         };
-        if data.len() < 8 {
-            continue;
+        if let Ok(desc) = rai_engine_core::assets::read_material_chunk(data) {
+            map.insert(desc.material_index, desc);
         }
-        let mat_idx = u32::from_le_bytes(data[0..4].try_into().unwrap());
-        let tex_idx = u32::from_le_bytes(data[4..8].try_into().unwrap());
-        map.insert(mat_idx, tex_idx);
     }
     map
 }
@@ -91,14 +97,9 @@ fn rtex_to_material_texture(
 }
 
 fn material_texture_for_index(file: &RaiassetFile, material_index: u32) -> Arc<MaterialTextureCpu> {
-    if let Some(entry) = file
-        .chunks
-        .iter()
-        .find(|c| c.chunk_type == ChunkType::Material && c.chunk_index == material_index)
-    {
-        let data = file.chunk_data(entry).expect("material chunk");
-        let tex_idx = u32::from_le_bytes(data[4..8].try_into().unwrap());
-        return rtex_to_material_texture(file, tex_idx);
+    let descs = material_desc_map(file);
+    if let Some(desc) = descs.get(&material_index) {
+        return rtex_to_material_texture(file, desc.texture_chunk_index);
     }
     rtex_to_material_texture(file, 0)
 }
@@ -115,6 +116,7 @@ fn load_static_parts(
     };
     let vert_entries: Vec<_> = file.chunks_of_type(vert_type);
     let mut parts = Vec::with_capacity(vert_entries.len());
+    let material_descs = material_desc_map(file);
 
     for vert_entry in vert_entries {
         let part_index = vert_entry.chunk_index;
@@ -156,6 +158,10 @@ fn load_static_parts(
             .collect();
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
         let texture = material_texture_for_index(file, material_index);
+        let (base_color_factor, emissive_factor) = material_descs
+            .get(&material_index)
+            .map(|d| (d.base_color_factor, d.emissive_factor))
+            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
 
         parts.push(CpuModelMeshPart {
             vertices,
@@ -167,6 +173,8 @@ fn load_static_parts(
             roughness: -1.0,
             metallic: 0.0,
             ior: 0.0,
+            base_color_factor,
+            emissive_factor,
         });
     }
 
@@ -210,6 +218,10 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
         let rgba = tex.effective_rgba().to_vec();
         let width = tex.width;
         let height = tex.height;
+        let (base_color_factor, emissive_factor) = material_desc_map(file)
+            .get(&material_index)
+            .map(|d| (d.base_color_factor, d.emissive_factor))
+            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
         out.push(SkinnedMeshPart {
             name: String::new(),
             material_index,
@@ -222,6 +234,8 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
             },
             mesh_bind_world: glam::Mat4::IDENTITY,
             inverse_bind: vec![],
+            base_color_factor,
+            emissive_factor,
         });
     }
     Ok(out)

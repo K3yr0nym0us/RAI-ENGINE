@@ -59,10 +59,14 @@ fn collect_textures_from_editor_and_play(
     play_parts: Option<&[CpuModelMeshPart]>,
 ) -> (Vec<RtexData>, Vec<MaterialDesc>) {
     let mut tex_by_material: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
+    let mut factors_by_material: HashMap<u32, ([f32; 4], [f32; 3])> = HashMap::new();
     for part in editor_parts.iter().chain(play_parts.into_iter().flatten()) {
         tex_by_material
             .entry(part.material_index)
             .or_insert_with(|| Arc::clone(&part.texture));
+        factors_by_material
+            .entry(part.material_index)
+            .or_insert((part.base_color_factor, part.emissive_factor));
     }
     let mut indices: Vec<u32> = tex_by_material.keys().copied().collect();
     indices.sort_unstable();
@@ -75,10 +79,18 @@ fn collect_textures_from_editor_and_play(
     let materials: Vec<MaterialDesc> = indices
         .iter()
         .enumerate()
-        .map(|(ti, mi)| MaterialDesc {
-            material_index: *mi,
-            texture_chunk_index: ti as u32,
-            name: format!("material_{mi}"),
+        .map(|(ti, mi)| {
+            let (base_color_factor, emissive_factor) = factors_by_material
+                .get(mi)
+                .copied()
+                .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
+            MaterialDesc {
+                material_index: *mi,
+                texture_chunk_index: ti as u32,
+                name: format!("material_{mi}"),
+                base_color_factor,
+                emissive_factor,
+            }
         })
         .collect();
 

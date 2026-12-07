@@ -36,7 +36,7 @@ pub fn static_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 96,
+                stride: 128,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -50,6 +50,8 @@ pub fn static_vertex() -> VertexSpec {
             attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
             attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
             attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
+            attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
+            attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
         ],
         samples: 1,
     }
@@ -81,7 +83,7 @@ pub fn skinned_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 96,
+                stride: 128,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -97,6 +99,8 @@ pub fn skinned_vertex() -> VertexSpec {
             attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
             attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
             attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
+            attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
+            attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
         ],
         samples: 1,
     }

@@ -47,6 +47,8 @@ pub struct CpuModelMeshPart {
     pub roughness: f32,
     pub metallic: f32,
     pub ior: f32,
+    pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 3],
 }
 
 /// Mip-chain a la resolución de origen (hasta `MODEL_TEXTURE_SIZE`) por material.
@@ -415,6 +417,8 @@ struct GltfRawPrim {
     roughness: f32,
     metallic: f32,
     ior: f32,
+    base_color_factor: [f32; 4],
+    emissive_factor: [f32; 3],
 }
 
 /// Lee una primitiva glTF aplicando la matriz `world` del nodo al que pertenece
@@ -490,6 +494,8 @@ fn read_gltf_primitive(
     let roughness = pbr.roughness_factor();
     let metallic = pbr.metallic_factor();
     let ior = if metallic > 0.5 { 0.0 } else { 1.5 };
+    let base_color_factor = pbr.base_color_factor();
+    let emissive_factor = material.emissive_factor();
 
     let texture =
         resolve_gltf_primitive_texture(mat_idx, material_textures, material_albedos, albedo_cache);
@@ -502,6 +508,8 @@ fn read_gltf_primitive(
         roughness,
         metallic,
         ior,
+        base_color_factor,
+        emissive_factor,
     })
 }
 
@@ -750,15 +758,21 @@ fn load_gltf(
     Ok(meshes)
 }
 
-/// Materiales PBR (roughness, metallic, ior) del material glTF, igual que `read_gltf_primitive`.
-fn gltf_material_pbr(file: &GltfFile, material_index: u32) -> (f32, f32, f32) {
+/// Materiales PBR del material glTF, igual que `read_gltf_primitive`.
+fn gltf_material_pbr(file: &GltfFile, material_index: u32) -> (f32, f32, f32, [f32; 4], [f32; 3]) {
     let Some(material) = file.doc.materials().nth(material_index as usize) else {
-        return (1.0, 0.0, 1.5);
+        return (1.0, 0.0, 1.5, [1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]);
     };
     let pbr = material.pbr_metallic_roughness();
     let roughness = pbr.roughness_factor();
     let metallic = pbr.metallic_factor();
-    (roughness, metallic, if metallic > 0.5 { 0.0 } else { 1.5 })
+    (
+        roughness,
+        metallic,
+        if metallic > 0.5 { 0.0 } else { 1.5 },
+        pbr.base_color_factor(),
+        material.emissive_factor(),
+    )
 }
 
 /// Partes estáticas (editor/play) desde el bind pose skinned del `ModelAsset`.
@@ -830,7 +844,8 @@ fn cpu_parts_from_skinned_asset(
         }
 
         let material_index = part.material_index;
-        let (roughness, metallic, ior) = gltf_material_pbr(file, material_index);
+        let (roughness, metallic, ior, base_color_factor, emissive_factor) =
+            gltf_material_pbr(file, material_index);
         let texture = resolve_gltf_primitive_texture(
             material_index as usize,
             &file.material_textures,
@@ -847,6 +862,8 @@ fn cpu_parts_from_skinned_asset(
             roughness,
             metallic,
             ior,
+            base_color_factor,
+            emissive_factor,
         });
     }
     out
@@ -966,6 +983,8 @@ fn gltf_cpu_parts(
             roughness: p.roughness,
             metallic: p.metallic,
             ior: p.ior,
+            base_color_factor: p.base_color_factor,
+            emissive_factor: p.emissive_factor,
         })
         .collect())
 }

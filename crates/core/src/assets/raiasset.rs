@@ -84,6 +84,8 @@ pub struct MaterialDesc {
     pub material_index: u32,
     pub texture_chunk_index: u32,
     pub name: String,
+    pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 3],
 }
 
 #[derive(Clone, Debug)]
@@ -201,7 +203,69 @@ fn write_mesh_part_meta(
 fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Result<()> {
     w.write_all(&mat.material_index.to_le_bytes())?;
     w.write_all(&mat.texture_chunk_index.to_le_bytes())?;
+    for v in mat.base_color_factor {
+        w.write_all(&v.to_le_bytes())?;
+    }
+    for v in mat.emissive_factor {
+        w.write_all(&v.to_le_bytes())?;
+    }
     write_string(w, &mat.name)
+}
+
+pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
+    if data.len() < 8 + 16 + 12 + 2 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "material chunk incompleto",
+        ));
+    }
+    let material_index = u32::from_le_bytes(data[0..4].try_into().unwrap());
+    let texture_chunk_index = u32::from_le_bytes(data[4..8].try_into().unwrap());
+    let mut off = 8usize;
+    let read_f32 = |off: &mut usize| -> std::io::Result<f32> {
+        let bytes: [u8; 4] = data
+            .get(*off..*off + 4)
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "material truncado")
+            })?
+            .try_into()
+            .unwrap();
+        *off += 4;
+        Ok(f32::from_le_bytes(bytes))
+    };
+    let base_color_factor = [
+        read_f32(&mut off)?,
+        read_f32(&mut off)?,
+        read_f32(&mut off)?,
+        read_f32(&mut off)?,
+    ];
+    let emissive_factor = [
+        read_f32(&mut off)?,
+        read_f32(&mut off)?,
+        read_f32(&mut off)?,
+    ];
+    let name_len = u16::from_le_bytes(
+        data.get(off..off + 2)
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "material sin nombre")
+            })?
+            .try_into()
+            .unwrap(),
+    ) as usize;
+    off += 2;
+    let name =
+        std::str::from_utf8(data.get(off..off + name_len).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "nombre truncado")
+        })?)
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "nombre utf8 inválido"))?
+        .to_string();
+    Ok(MaterialDesc {
+        material_index,
+        texture_chunk_index,
+        name,
+        base_color_factor,
+        emissive_factor,
+    })
 }
 
 pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {

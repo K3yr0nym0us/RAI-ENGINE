@@ -14,7 +14,7 @@ impl State {
     pub fn set_static_model_parts(&mut self, id: EntityId, parts: &[CachedStaticModelPart]) {
         // Un modelo skinned se dibuja por el pase de animación con todas sus
         // piezas; añadir las estáticas duplicaría geometría.
-        if parts.len() <= 1 || self.model_animation_bindings.contains_key(&id) {
+        if self.model_animation_bindings.contains_key(&id) {
             self.world.remove_component::<StaticModelParts>(id);
             return;
         }
@@ -29,6 +29,8 @@ impl State {
                         roughness: part.roughness,
                         metallic: part.metallic,
                         ior: part.ior,
+                        base_color_factor: part.base_color_factor,
+                        emissive_factor: part.emissive_factor,
                     })
                     .collect(),
             },

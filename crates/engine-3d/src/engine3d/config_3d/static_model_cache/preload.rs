@@ -344,6 +344,8 @@ impl State {
                     roughness: part.roughness,
                     metallic: part.metallic,
                     ior: part.ior,
+                    base_color_factor: part.base_color_factor,
+                    emissive_factor: part.emissive_factor,
                 }
             })
             .collect();
@@ -514,6 +516,8 @@ impl State {
                     roughness: part.roughness,
                     metallic: part.metallic,
                     ior: part.ior,
+                    base_color_factor: part.base_color_factor,
+                    emissive_factor: part.emissive_factor,
                 });
                 budget -= 1;
 
