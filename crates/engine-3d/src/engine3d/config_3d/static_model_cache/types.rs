@@ -6,6 +6,9 @@ use super::*;
 pub struct CachedStaticModelPart {
     pub mesh_idx: usize,
     pub tex_idx: usize,
+    pub mr_tex_idx: usize,
+    pub ao_tex_idx: usize,
+    pub emissive_tex_idx: usize,
     pub local_bounds: ([f32; 3], [f32; 3]),
     pub forward_xz: glam::Vec2,
     pub roughness: f32,

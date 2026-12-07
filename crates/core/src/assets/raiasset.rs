@@ -83,6 +83,9 @@ pub struct ChunkEntry {
 pub struct MaterialDesc {
     pub material_index: u32,
     pub texture_chunk_index: u32,
+    pub metallic_roughness_texture_chunk_index: u32,
+    pub occlusion_texture_chunk_index: u32,
+    pub emissive_texture_chunk_index: u32,
     pub name: String,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
@@ -203,6 +206,9 @@ fn write_mesh_part_meta(
 fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Result<()> {
     w.write_all(&mat.material_index.to_le_bytes())?;
     w.write_all(&mat.texture_chunk_index.to_le_bytes())?;
+    w.write_all(&mat.metallic_roughness_texture_chunk_index.to_le_bytes())?;
+    w.write_all(&mat.occlusion_texture_chunk_index.to_le_bytes())?;
+    w.write_all(&mat.emissive_texture_chunk_index.to_le_bytes())?;
     for v in mat.base_color_factor {
         w.write_all(&v.to_le_bytes())?;
     }
@@ -213,7 +219,7 @@ fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Resu
 }
 
 pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
-    if data.len() < 8 + 16 + 12 + 2 {
+    if data.len() < 20 + 16 + 12 + 2 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "material chunk incompleto",
@@ -221,7 +227,11 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
     }
     let material_index = u32::from_le_bytes(data[0..4].try_into().unwrap());
     let texture_chunk_index = u32::from_le_bytes(data[4..8].try_into().unwrap());
-    let mut off = 8usize;
+    let metallic_roughness_texture_chunk_index =
+        u32::from_le_bytes(data[8..12].try_into().unwrap());
+    let occlusion_texture_chunk_index = u32::from_le_bytes(data[12..16].try_into().unwrap());
+    let emissive_texture_chunk_index = u32::from_le_bytes(data[16..20].try_into().unwrap());
+    let mut off = 20usize;
     let read_f32 = |off: &mut usize| -> std::io::Result<f32> {
         let bytes: [u8; 4] = data
             .get(*off..*off + 4)
@@ -262,12 +272,14 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
     Ok(MaterialDesc {
         material_index,
         texture_chunk_index,
+        metallic_roughness_texture_chunk_index,
+        occlusion_texture_chunk_index,
+        emissive_texture_chunk_index,
         name,
         base_color_factor,
         emissive_factor,
     })
 }
-
 pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {
     let mut flags = AssetFlags::empty();
     if input.play_parts.is_some() {
@@ -635,7 +647,12 @@ mod tests {
             materials: vec![MaterialDesc {
                 material_index: 0,
                 texture_chunk_index: 0,
+                metallic_roughness_texture_chunk_index: u32::MAX,
+                occlusion_texture_chunk_index: u32::MAX,
+                emissive_texture_chunk_index: u32::MAX,
                 name: "mat0".into(),
+                base_color_factor: [1.0, 1.0, 1.0, 1.0],
+                emissive_factor: [0.0, 0.0, 0.0],
             }],
             editor_parts: vec![BakeMeshPart {
                 part_index: 0,

@@ -388,11 +388,26 @@ impl State {
             if asset.parts.len() != parts_len {
                 continue;
             }
-            let mut updates: Vec<(usize, crate::engine3d::texture::TextureLayer)> = Vec::new();
+            #[allow(clippy::type_complexity)]
+            let mut updates: Vec<(
+                usize,
+                crate::engine3d::texture::TextureLayer,
+                Option<crate::engine3d::texture::TextureLayer>,
+                Option<crate::engine3d::texture::TextureLayer>,
+                Option<crate::engine3d::texture::TextureLayer>,
+            )> = Vec::new();
             for (pi, part) in asset.parts.iter().enumerate() {
                 let key = format!("{cache_key}::mat{}", part.material_index);
                 if let Some(&layer) = self.texture_path_layers.get(&key) {
-                    updates.push((pi, layer));
+                    updates.push((
+                        pi,
+                        layer,
+                        self.texture_path_layers.get(&format!("{key}::mr")).copied(),
+                        self.texture_path_layers.get(&format!("{key}::ao")).copied(),
+                        self.texture_path_layers
+                            .get(&format!("{key}::emissive"))
+                            .copied(),
+                    ));
                 }
             }
             if updates.is_empty() {
@@ -400,10 +415,31 @@ impl State {
             }
             let fallback = self.fallback_layer;
             if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+                if binding.part_mr_tex_layers.len() != binding.part_tex_layers.len() {
+                    binding.part_mr_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
+                    binding.part_ao_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
+                    binding.part_emissive_tex_layers =
+                        vec![u32::MAX; binding.part_tex_layers.len()];
+                }
                 let before = binding.part_tex_layers.clone();
-                for (pi, layer) in updates {
+                for (pi, layer, mr, ao, em) in updates {
                     if let Some(slot) = binding.part_tex_layers.get_mut(pi) {
                         *slot = layer;
+                    }
+                    if let Some(v) = mr
+                        && let Some(slot) = binding.part_mr_tex_layers.get_mut(pi)
+                    {
+                        *slot = v;
+                    }
+                    if let Some(v) = ao
+                        && let Some(slot) = binding.part_ao_tex_layers.get_mut(pi)
+                    {
+                        *slot = v;
+                    }
+                    if let Some(v) = em
+                        && let Some(slot) = binding.part_emissive_tex_layers.get_mut(pi)
+                    {
+                        *slot = v;
                     }
                 }
                 binding.tex_layer = binding.part_tex_layers.first().copied().unwrap_or(fallback);
@@ -435,6 +471,21 @@ impl State {
         for binding in self.model_animation_bindings.values() {
             for &layer in &binding.part_tex_layers {
                 used_layers.insert(layer);
+            }
+            for &layer in &binding.part_mr_tex_layers {
+                if layer != u32::MAX {
+                    used_layers.insert(layer);
+                }
+            }
+            for &layer in &binding.part_ao_tex_layers {
+                if layer != u32::MAX {
+                    used_layers.insert(layer);
+                }
+            }
+            for &layer in &binding.part_emissive_tex_layers {
+                if layer != u32::MAX {
+                    used_layers.insert(layer);
+                }
             }
         }
 
@@ -610,8 +661,13 @@ impl State {
             None
         };
 
-        let mut layer_updates: Vec<(usize, crate::engine3d::texture::TextureLayer)> =
-            Vec::with_capacity(asset.parts.len());
+        let mut layer_updates: Vec<(
+            usize,
+            crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
+        )> = Vec::with_capacity(asset.parts.len());
         for (pi, part) in asset.parts.iter().enumerate() {
             let layer = if imported_ready {
                 imported_layers
@@ -633,7 +689,26 @@ impl State {
                 pack_skinned_part_embedded_texture(self, &catalog_path, pi, part)
             };
             if let Some(layer) = layer {
-                layer_updates.push((pi, layer));
+                let (mr, ao, em) = if imported_ready {
+                    let base = format!("{cache_key_base}::mat{}", part.material_index);
+                    (
+                        self.texture_path_layers
+                            .get(&format!("{base}::mr"))
+                            .copied()
+                            .unwrap_or(u32::MAX),
+                        self.texture_path_layers
+                            .get(&format!("{base}::ao"))
+                            .copied()
+                            .unwrap_or(u32::MAX),
+                        self.texture_path_layers
+                            .get(&format!("{base}::emissive"))
+                            .copied()
+                            .unwrap_or(u32::MAX),
+                    )
+                } else {
+                    (u32::MAX, u32::MAX, u32::MAX)
+                };
+                layer_updates.push((pi, layer, mr, ao, em));
             }
         }
 
@@ -642,9 +717,27 @@ impl State {
                 binding
                     .part_tex_layers
                     .resize(asset.parts.len(), self.fallback_layer);
+                binding
+                    .part_mr_tex_layers
+                    .resize(asset.parts.len(), u32::MAX);
+                binding
+                    .part_ao_tex_layers
+                    .resize(asset.parts.len(), u32::MAX);
+                binding
+                    .part_emissive_tex_layers
+                    .resize(asset.parts.len(), u32::MAX);
             }
-            for (pi, layer) in layer_updates {
+            for (pi, layer, mr, ao, em) in layer_updates {
                 binding.part_tex_layers[pi] = layer;
+                if let Some(s) = binding.part_mr_tex_layers.get_mut(pi) {
+                    *s = mr;
+                }
+                if let Some(s) = binding.part_ao_tex_layers.get_mut(pi) {
+                    *s = ao;
+                }
+                if let Some(s) = binding.part_emissive_tex_layers.get_mut(pi) {
+                    *s = em;
+                }
             }
             binding.tex_layer = binding
                 .part_tex_layers

@@ -1,5 +1,3 @@
-//! Carga de mallas estáticas FBX (ufbx) para editor y precarga CPU.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -31,6 +29,42 @@ fn load_image_path(path: &Path) -> (Vec<u8>, u32, u32) {
         }
         Err(_) => white_pixel(),
     }
+}
+
+fn linear_to_srgb_byte(x: f32) -> u8 {
+    let x = x.clamp(0.0, 1.0);
+    let srgb = if x <= 0.0031308 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    };
+    (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+fn encode_linear_data_rgba_as_srgb_bytes(mut rgba: Vec<u8>) -> Vec<u8> {
+    for px in rgba.as_chunks_mut::<4>().0 {
+        px[0] = linear_to_srgb_byte(px[0] as f32 / 255.0);
+        px[1] = linear_to_srgb_byte(px[1] as f32 / 255.0);
+        px[2] = linear_to_srgb_byte(px[2] as f32 / 255.0);
+    }
+    rgba
+}
+
+fn texture_to_material(
+    texture: &ufbx::Texture,
+    fbx_dir: &Path,
+    encode_linear_data: bool,
+) -> Arc<MaterialTextureCpu> {
+    let (mut rgba, width, height) = texture_rgba(texture, fbx_dir);
+    if encode_linear_data {
+        rgba = encode_linear_data_rgba_as_srgb_bytes(rgba);
+    }
+    Arc::new(MaterialTextureCpu {
+        rgba: Arc::from(rgba.into_boxed_slice()),
+        width,
+        height,
+        layer_mips: None,
+    })
 }
 
 fn ufbx_matrix_to_mat4(m: &ufbx::Matrix) -> glam::Mat4 {
@@ -158,6 +192,43 @@ pub fn load_fbx(
     }])
 }
 
+fn compose_metallic_roughness_texture(
+    fbx_dir: &Path,
+    roughness_tex: Option<&ufbx::Texture>,
+    metalness_tex: Option<&ufbx::Texture>,
+) -> Option<Arc<MaterialTextureCpu>> {
+    let (r_rgba, rw, rh) = roughness_tex.map(|t| texture_rgba(t, fbx_dir))?;
+    let (m_rgba, mw, mh) = metalness_tex
+        .map(|t| texture_rgba(t, fbx_dir))
+        .unwrap_or_else(|| (vec![255, 255, 255, 255], rw, rh));
+    let w = rw.max(mw);
+    let h = rh.max(mh);
+    let sample = |rgba: &[u8], sw: u32, sh: u32, x: u32, y: u32, c: usize| -> u8 {
+        let sx = ((x as u64 * sw as u64) / w as u64).min(sw as u64 - 1) as u32;
+        let sy = ((y as u64 * sh as u64) / h as u64).min(sh as u64 - 1) as u32;
+        rgba[((sy * sw + sx) * 4) as usize + c]
+    };
+    let mut out = vec![255u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            // glTF packed MR: G=roughness, B=metallic. Store as linear-data-in-srgb-image.
+            let rough = sample(&r_rgba, rw, rh, x, y, 0) as f32 / 255.0;
+            let metal = sample(&m_rgba, mw, mh, x, y, 0) as f32 / 255.0;
+            out[i] = 255;
+            out[i + 1] = linear_to_srgb_byte(rough);
+            out[i + 2] = linear_to_srgb_byte(metal);
+            out[i + 3] = 255;
+        }
+    }
+    Some(Arc::new(MaterialTextureCpu {
+        rgba: Arc::from(out.into_boxed_slice()),
+        width: w,
+        height: h,
+        layer_mips: None,
+    }))
+}
+
 pub fn load_fbx_cpu(
     path: &Path,
     normalize_to_extent: Option<f32>,
@@ -189,6 +260,9 @@ pub fn load_fbx_cpu(
     let mut metallic = 0.0;
     let mut base_color_factor = [1.0f32, 1.0, 1.0, 1.0];
     let mut emissive_factor = [0.0f32, 0.0, 0.0];
+    let mut metallic_roughness_texture: Option<Arc<MaterialTextureCpu>> = None;
+    let mut occlusion_texture: Option<Arc<MaterialTextureCpu>> = None;
+    let mut emissive_texture: Option<Arc<MaterialTextureCpu>> = None;
 
     for node in scene.nodes.iter() {
         let Some(mesh_ref) = node.mesh.as_ref() else {
@@ -210,6 +284,30 @@ pub fn load_fbx_cpu(
             base_color_factor = [bc.x as f32, bc.y as f32, bc.z as f32, bc.w as f32];
             let em = mat.pbr.emission_color.value_vec4;
             emissive_factor = [em.x as f32, em.y as f32, em.z as f32];
+
+            if metallic_roughness_texture.is_none() {
+                let rtex = mat.pbr.roughness.texture.as_ref().map(|t| t.as_ref());
+                let mtex = mat.pbr.metalness.texture.as_ref().map(|t| t.as_ref());
+                metallic_roughness_texture =
+                    compose_metallic_roughness_texture(fbx_dir, rtex, mtex);
+            }
+            if occlusion_texture.is_none() {
+                occlusion_texture = mat
+                    .pbr
+                    .ambient_occlusion
+                    .texture
+                    .as_ref()
+                    .map(|t| texture_to_material(t.as_ref(), fbx_dir, true));
+            }
+            if emissive_texture.is_none() {
+                emissive_texture = mat
+                    .pbr
+                    .emission_color
+                    .texture
+                    .as_ref()
+                    .or(mat.fbx.emission_color.texture.as_ref())
+                    .map(|t| texture_to_material(t.as_ref(), fbx_dir, false));
+            }
         }
 
         let world = ufbx_matrix_to_mat4(&node.geometry_to_world);
@@ -236,6 +334,9 @@ pub fn load_fbx_cpu(
             height: tex_h,
             layer_mips: None,
         }),
+        metallic_roughness_texture,
+        occlusion_texture,
+        emissive_texture,
         roughness,
         metallic,
         ior,

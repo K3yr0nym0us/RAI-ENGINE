@@ -58,41 +58,64 @@ fn collect_textures_from_editor_and_play(
     editor_parts: &[CpuModelMeshPart],
     play_parts: Option<&[CpuModelMeshPart]>,
 ) -> (Vec<RtexData>, Vec<MaterialDesc>) {
-    let mut tex_by_material: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
-    let mut factors_by_material: HashMap<u32, ([f32; 4], [f32; 3])> = HashMap::new();
-    for part in editor_parts.iter().chain(play_parts.into_iter().flatten()) {
-        tex_by_material
-            .entry(part.material_index)
-            .or_insert_with(|| Arc::clone(&part.texture));
-        factors_by_material
-            .entry(part.material_index)
-            .or_insert((part.base_color_factor, part.emissive_factor));
+    fn tex_key(tex: &Arc<MaterialTextureCpu>) -> usize {
+        Arc::as_ptr(tex) as usize
     }
-    let mut indices: Vec<u32> = tex_by_material.keys().copied().collect();
-    indices.sort_unstable();
+    fn ensure_tex(
+        textures: &mut Vec<RtexData>,
+        tex_index: &mut HashMap<usize, u32>,
+        tex: &Arc<MaterialTextureCpu>,
+    ) -> u32 {
+        let key = tex_key(tex);
+        if let Some(&idx) = tex_index.get(&key) {
+            return idx;
+        }
+        let idx = textures.len() as u32;
+        textures.push(texture_to_rtex(tex.as_ref()));
+        tex_index.insert(key, idx);
+        idx
+    }
 
-    let textures: Vec<RtexData> = indices
-        .iter()
-        .map(|mi| texture_to_rtex(tex_by_material[mi].as_ref()))
-        .collect();
+    let mut by_material: HashMap<u32, &CpuModelMeshPart> = HashMap::new();
+    for part in editor_parts.iter().chain(play_parts.into_iter().flatten()) {
+        by_material.entry(part.material_index).or_insert(part);
+    }
+    let mut material_indices: Vec<u32> = by_material.keys().copied().collect();
+    material_indices.sort_unstable();
 
-    let materials: Vec<MaterialDesc> = indices
-        .iter()
-        .enumerate()
-        .map(|(ti, mi)| {
-            let (base_color_factor, emissive_factor) = factors_by_material
-                .get(mi)
-                .copied()
-                .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
-            MaterialDesc {
-                material_index: *mi,
-                texture_chunk_index: ti as u32,
-                name: format!("material_{mi}"),
-                base_color_factor,
-                emissive_factor,
-            }
-        })
-        .collect();
+    let mut textures: Vec<RtexData> = Vec::new();
+    let mut tex_index: HashMap<usize, u32> = HashMap::new();
+    let mut materials: Vec<MaterialDesc> = Vec::with_capacity(material_indices.len());
+
+    for mi in material_indices {
+        let part = by_material[&mi];
+        let texture_chunk_index = ensure_tex(&mut textures, &mut tex_index, &part.texture);
+        let metallic_roughness_texture_chunk_index = part
+            .metallic_roughness_texture
+            .as_ref()
+            .map(|t| ensure_tex(&mut textures, &mut tex_index, t))
+            .unwrap_or(u32::MAX);
+        let occlusion_texture_chunk_index = part
+            .occlusion_texture
+            .as_ref()
+            .map(|t| ensure_tex(&mut textures, &mut tex_index, t))
+            .unwrap_or(u32::MAX);
+        let emissive_texture_chunk_index = part
+            .emissive_texture
+            .as_ref()
+            .map(|t| ensure_tex(&mut textures, &mut tex_index, t))
+            .unwrap_or(u32::MAX);
+        materials.push(MaterialDesc {
+            material_index: mi,
+            texture_chunk_index,
+            metallic_roughness_texture_chunk_index,
+            occlusion_texture_chunk_index,
+            emissive_texture_chunk_index,
+            name: format!("material_{mi}"),
+            base_color_factor: part.base_color_factor,
+            emissive_factor: part.emissive_factor,
+        });
+    }
 
     (textures, materials)
 }

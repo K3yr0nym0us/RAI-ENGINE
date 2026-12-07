@@ -12,6 +12,7 @@ layout(location = 5) in vec4 v_curr;
 layout(location = 6) in vec4 v_prev;
 layout(location = 7) flat in vec4 v_base_color_factor;
 layout(location = 8) flat in vec4 v_emissive_factor;
+layout(location = 9) flat in vec4 v_material_maps;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -247,6 +248,8 @@ void main() {
     bool rt_mode = refl_mode == 2;
     vec4 albedo_s;
     vec3 albedo;
+    float ao = 1.0;
+    vec3 emissive = vec3(0.0);
     if (terrain) {
         // Cara vista desde dentro (aleros, bordes recortados): la normal se
         // orienta hacia la cámara antes de medir la pendiente y la luz.
@@ -261,9 +264,23 @@ void main() {
         albedo_s = texture(albedo_tex, vec3(v_uv, layer));
         albedo_s *= v_base_color_factor;
         albedo = albedo_s.rgb;
+        if (v_material_maps.z >= -0.5) {
+            emissive = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.z + 0.5))).rgb * v_emissive_factor.rgb;
+        } else {
+            emissive = v_emissive_factor.rgb;
+        }
+        if (v_material_maps.y >= -0.5) {
+            ao = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.y + 0.5))).r;
+        }
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);
     float metallic = terrain ? 0.0 : clamp(v_tex.y, 0.0, 1.0);
+    if (!terrain && v_material_maps.x >= -0.5) {
+        vec4 mr = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.x + 0.5)));
+        // glTF: G = roughness, B = metallic; factors are already in roughness/metallic.
+        roughness = clamp(roughness * mr.g, 0.04, 1.0);
+        metallic = clamp(metallic * mr.b, 0.0, 1.0);
+    }
     vec3 l = normalize(u.light_dir.xyz);
     vec3 v = normalize(u.cam_pos.xyz - v_world);
     vec3 h = normalize(l + v);
@@ -309,7 +326,7 @@ void main() {
     // Difuso Lambert (sin 1/pi) para conservar calibración de luz existente.
     vec3 direct_diffuse = kD * albedo * radiance * ndotl * shadow_factor;
     // Ambiente difuso simple (sin IBL difusa separada todavía); mantiene legibilidad.
-    vec3 ambient_lit = albedo * radiance * ambient * mix(1.0, 0.35, metallic);
+    vec3 ambient_lit = albedo * radiance * ambient * mix(1.0, 0.35, metallic) * ao;
     vec3 lit = ambient_lit + direct_diffuse + direct_spec;
 
     // IBL especular de sondas: no es una luz. `v_tex.z` es la ranura (-1 = fuera
@@ -330,7 +347,7 @@ void main() {
         }
     }
     if (!terrain) {
-        lit += v_emissive_factor.rgb;
+        lit += emissive;
     }
     float flag = v_flag.x;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);

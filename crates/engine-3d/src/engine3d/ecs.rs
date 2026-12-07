@@ -72,6 +72,12 @@ pub struct StaticModelPart {
     pub mesh_idx: usize,
     /// Índice en `State.tex_layers` → capa del `TextureArray` compartido.
     pub tex_idx: usize,
+    /// Índice en `State.tex_layers` para metallic-roughness (glTF: G=roughness, B=metallic).
+    pub mr_tex_idx: usize,
+    /// Índice en `State.tex_layers` para oclusión (R).
+    pub ao_tex_idx: usize,
+    /// Índice en `State.tex_layers` para emissive.
+    pub emissive_tex_idx: usize,
     /// Roughness del material (`< 0` = usar el valor por defecto del shader).
     pub roughness: f32,
     pub metallic: f32,

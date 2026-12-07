@@ -36,7 +36,7 @@ pub fn static_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 128,
+                stride: 144,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -52,6 +52,7 @@ pub fn static_vertex() -> VertexSpec {
             attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
             attr(9, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
             attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
+            attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
         ],
         samples: 1,
     }
@@ -83,7 +84,7 @@ pub fn skinned_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 128,
+                stride: 144,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -101,6 +102,7 @@ pub fn skinned_vertex() -> VertexSpec {
             attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
             attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
             attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
+            attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
         ],
         samples: 1,
     }
@@ -751,7 +753,7 @@ mod tests {
     fn hud_instance_vertex_skips_unused_normal() {
         assert_eq!(
             locations(&hud_instance_vertex()),
-            vec![0, 2, 3, 4, 5, 6, 7, 8]
+            vec![0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
         );
     }
 

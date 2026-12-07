@@ -104,6 +104,16 @@ fn material_texture_for_index(file: &RaiassetFile, material_index: u32) -> Arc<M
     rtex_to_material_texture(file, 0)
 }
 
+fn optional_texture_chunk(
+    file: &RaiassetFile,
+    chunk_index: u32,
+) -> Option<Arc<MaterialTextureCpu>> {
+    if chunk_index == u32::MAX {
+        return None;
+    }
+    Some(rtex_to_material_texture(file, chunk_index))
+}
+
 fn load_static_parts(
     file: &RaiassetFile,
     vert_type: ChunkType,
@@ -158,16 +168,25 @@ fn load_static_parts(
             .collect();
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
         let texture = material_texture_for_index(file, material_index);
-        let (base_color_factor, emissive_factor) = material_descs
-            .get(&material_index)
+        let desc = material_descs.get(&material_index);
+        let (base_color_factor, emissive_factor) = desc
             .map(|d| (d.base_color_factor, d.emissive_factor))
             .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
+        let metallic_roughness_texture = desc
+            .and_then(|d| optional_texture_chunk(file, d.metallic_roughness_texture_chunk_index));
+        let occlusion_texture =
+            desc.and_then(|d| optional_texture_chunk(file, d.occlusion_texture_chunk_index));
+        let emissive_texture =
+            desc.and_then(|d| optional_texture_chunk(file, d.emissive_texture_chunk_index));
 
         parts.push(CpuModelMeshPart {
             vertices,
             indices,
             material_index,
             texture,
+            metallic_roughness_texture,
+            occlusion_texture,
+            emissive_texture,
             forward_xz: glam::Vec2::new(forward_xz[0], forward_xz[1]),
             local_bounds,
             roughness: -1.0,

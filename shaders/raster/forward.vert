@@ -12,6 +12,7 @@ layout(location = 7) in vec4 flag_pad;
 layout(location = 8) in vec4 tex_layer_pad;
 layout(location = 9) in vec4 base_color_factor;
 layout(location = 10) in vec4 emissive_factor;
+layout(location = 11) in vec4 material_maps;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -44,6 +45,7 @@ layout(location = 5) out vec4 v_curr;
 layout(location = 6) out vec4 v_prev;
 layout(location = 7) flat out vec4 v_base_color_factor;
 layout(location = 8) flat out vec4 v_emissive_factor;
+layout(location = 9) flat out vec4 v_material_maps;
 
 void main() {
     mat4 model = mat4(model0, model1, model2, model3);
@@ -58,6 +60,7 @@ void main() {
     v_prev = u.prev_view_proj * world;
     v_base_color_factor = base_color_factor;
     v_emissive_factor = emissive_factor;
+    v_material_maps = material_maps;
     mat4 vp = u.view_proj;
     if (PROBE_MULTIVIEW) {
         vp = probe_faces.face_vp[gl_ViewIndex];

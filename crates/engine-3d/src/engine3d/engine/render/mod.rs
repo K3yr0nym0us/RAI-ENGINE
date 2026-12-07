@@ -668,6 +668,26 @@ impl State {
                 let hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
                 let mut inst =
                     crate::engine3d::mesh::InstanceData::new(transform.to_matrix(), flag, layer);
+                let map_layer = |v: Option<&u32>| -> f32 {
+                    match v.copied() {
+                        Some(u32::MAX) | None => -1.0,
+                        Some(l) => crate::engine3d::texture::untag_layer(l) as f32,
+                    }
+                };
+                inst.material_maps[0] = map_layer(binding.part_mr_tex_layers.get(part));
+                inst.material_maps[1] = map_layer(binding.part_ao_tex_layers.get(part));
+                inst.material_maps[2] = map_layer(binding.part_emissive_tex_layers.get(part));
+                if let Some(asset) = self.model_assets.get(&binding.asset_path)
+                    && let Some(p) = asset.parts.get(part)
+                {
+                    inst.base_color_factor = p.base_color_factor;
+                    inst.emissive_factor = [
+                        p.emissive_factor[0],
+                        p.emissive_factor[1],
+                        p.emissive_factor[2],
+                        0.0,
+                    ];
+                }
                 if let Some(pbr) = self.world.get::<SurfacePbr>(id) {
                     apply_surface_pbr_to_instance(&mut inst, pbr);
                 }

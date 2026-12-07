@@ -42,6 +42,9 @@ pub struct CpuModelMeshPart {
     pub material_index: u32,
     /// Textura compartida por material (`Arc`); mips precalculados en import GLB.
     pub texture: Arc<MaterialTextureCpu>,
+    pub metallic_roughness_texture: Option<Arc<MaterialTextureCpu>>,
+    pub occlusion_texture: Option<Arc<MaterialTextureCpu>>,
+    pub emissive_texture: Option<Arc<MaterialTextureCpu>>,
     pub forward_xz: glam::Vec2,
     pub local_bounds: ([f32; 3], [f32; 3]),
     pub roughness: f32,
@@ -409,11 +412,42 @@ fn white_pixel() -> (Vec<u8>, u32, u32) {
     (vec![255, 255, 255, 255], 1, 1)
 }
 
+fn linear_to_srgb_byte(x: f32) -> u8 {
+    let x = x.clamp(0.0, 1.0);
+    let srgb = if x <= 0.0031308 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    };
+    (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+/// Encodes linear-data RGBA so that sampling from an SRGB texture returns the original linear values.
+fn encode_linear_data_rgba_as_srgb_bytes(mut rgba: Vec<u8>) -> Vec<u8> {
+    for px in rgba.as_chunks_mut::<4>().0 {
+        px[0] = linear_to_srgb_byte(px[0] as f32 / 255.0);
+        px[1] = linear_to_srgb_byte(px[1] as f32 / 255.0);
+        px[2] = linear_to_srgb_byte(px[2] as f32 / 255.0);
+        // alpha left as-is
+    }
+    rgba
+}
+
+#[derive(Clone, Default)]
+struct MaterialPbrMaps {
+    metallic_roughness: Option<Arc<MaterialTextureCpu>>,
+    occlusion: Option<Arc<MaterialTextureCpu>>,
+    emissive: Option<Arc<MaterialTextureCpu>>,
+}
+
 struct GltfRawPrim {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
     material_index: u32,
     texture: Arc<MaterialTextureCpu>,
+    metallic_roughness_texture: Option<Arc<MaterialTextureCpu>>,
+    occlusion_texture: Option<Arc<MaterialTextureCpu>>,
+    emissive_texture: Option<Arc<MaterialTextureCpu>>,
     roughness: f32,
     metallic: f32,
     ior: f32,
@@ -436,6 +470,56 @@ fn decode_gltf_material_albedo(
     }
 }
 
+fn gltf_image_to_material_texture(
+    file: &model_asset::GltfFile,
+    image_index: usize,
+    encode_linear_data: bool,
+) -> Option<Arc<MaterialTextureCpu>> {
+    let base = Path::new(&file.path).parent();
+    let data = crate::engine3d::config_3d::gltf_texture_load::decode_gltf_image_at_index(
+        &file.doc,
+        &file.buffers,
+        base,
+        image_index,
+    )
+    .ok()?;
+    let (mut rgba, width, height) = model_asset::gltf_image_data_to_rgba(&data);
+    if encode_linear_data {
+        rgba = encode_linear_data_rgba_as_srgb_bytes(rgba);
+    }
+    let chain = crate::engine3d::texture::build_layer_mip_chain_timed(rgba, width, height);
+    Some(Arc::new(MaterialTextureCpu {
+        rgba: empty_rgba_placeholder(),
+        width: chain.side,
+        height: chain.side,
+        layer_mips: Some(Arc::new(chain.mips)),
+    }))
+}
+
+fn gltf_material_pbr_maps(file: &model_asset::GltfFile, material_index: u32) -> MaterialPbrMaps {
+    let Some(material) = file.doc.materials().nth(material_index as usize) else {
+        return MaterialPbrMaps::default();
+    };
+    let metallic_roughness = material
+        .pbr_metallic_roughness()
+        .metallic_roughness_texture()
+        .map(|info| info.texture().source().index())
+        .and_then(|idx| gltf_image_to_material_texture(file, idx, true));
+    let occlusion = material
+        .occlusion_texture()
+        .map(|occ| occ.texture().source().index())
+        .and_then(|idx| gltf_image_to_material_texture(file, idx, true));
+    let emissive = material
+        .emissive_texture()
+        .map(|info| info.texture().source().index())
+        .and_then(|idx| gltf_image_to_material_texture(file, idx, false));
+    MaterialPbrMaps {
+        metallic_roughness,
+        occlusion,
+        emissive,
+    }
+}
+
 fn read_gltf_primitive(
     primitive: &gltf::Primitive,
     world: glam::Mat4,
@@ -443,6 +527,8 @@ fn read_gltf_primitive(
     material_textures: &HashMap<u32, Arc<MaterialTextureCpu>>,
     material_albedos: &HashMap<usize, gltf::image::Data>,
     albedo_cache: &mut HashMap<usize, Arc<MaterialTextureCpu>>,
+    pbr_map_cache: &mut HashMap<u32, MaterialPbrMaps>,
+    file_for_maps: Option<&model_asset::GltfFile>,
 ) -> Result<GltfRawPrim, String> {
     use glam::{Mat3, Vec3};
 
@@ -499,12 +585,23 @@ fn read_gltf_primitive(
 
     let texture =
         resolve_gltf_primitive_texture(mat_idx, material_textures, material_albedos, albedo_cache);
+    let maps = if let Some(file) = file_for_maps {
+        pbr_map_cache
+            .entry(mat_idx as u32)
+            .or_insert_with(|| gltf_material_pbr_maps(file, mat_idx as u32))
+            .clone()
+    } else {
+        MaterialPbrMaps::default()
+    };
 
     Ok(GltfRawPrim {
         vertices,
         indices,
         material_index: mat_idx as u32,
         texture,
+        metallic_roughness_texture: maps.metallic_roughness,
+        occlusion_texture: maps.occlusion,
+        emissive_texture: maps.emissive,
         roughness,
         metallic,
         ior,
@@ -551,6 +648,8 @@ fn walk_gltf_node(
     material_textures: &HashMap<u32, Arc<MaterialTextureCpu>>,
     material_albedos: &HashMap<usize, gltf::image::Data>,
     albedo_cache: &mut HashMap<usize, Arc<MaterialTextureCpu>>,
+    pbr_map_cache: &mut HashMap<u32, MaterialPbrMaps>,
+    file_for_maps: Option<&model_asset::GltfFile>,
     out: &mut Vec<GltfRawPrim>,
 ) -> Result<(), String> {
     use glam::{Mat4, Quat, Vec3};
@@ -578,6 +677,8 @@ fn walk_gltf_node(
                 material_textures,
                 material_albedos,
                 albedo_cache,
+                pbr_map_cache,
+                file_for_maps,
             )?);
         }
     }
@@ -590,6 +691,8 @@ fn walk_gltf_node(
             material_textures,
             material_albedos,
             albedo_cache,
+            pbr_map_cache,
+            file_for_maps,
             out,
         )?;
     }
@@ -629,6 +732,7 @@ pub fn load_gltf_preview_from_file(
     let mut tex_h = 1u32;
 
     let mut albedo_cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
+    let mut pbr_map_cache: HashMap<u32, MaterialPbrMaps> = HashMap::new();
     for primitive in mesh.primitives() {
         let prim = read_gltf_primitive(
             &primitive,
@@ -637,6 +741,8 @@ pub fn load_gltf_preview_from_file(
             &file.material_textures,
             &file.material_smallest_albedos,
             &mut albedo_cache,
+            &mut pbr_map_cache,
+            Some(file),
         )?;
         let base = vertices.len() as u32;
         vertices.extend(prim.vertices);
@@ -697,6 +803,7 @@ fn load_gltf(
 
     let mut prims: Vec<GltfRawPrim> = Vec::new();
     let mut albedo_cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
+    let mut pbr_map_cache: HashMap<u32, MaterialPbrMaps> = HashMap::new();
 
     // Preferir la escena por defecto; si no hay escenas (raro), caer a iterar
     // meshes con matriz identidad para no romper archivos antiguos.
@@ -709,6 +816,8 @@ fn load_gltf(
                 material_textures,
                 material_albedos,
                 &mut albedo_cache,
+                &mut pbr_map_cache,
+                Some(file.as_ref()),
                 &mut prims,
             )?;
         }
@@ -722,6 +831,8 @@ fn load_gltf(
                     material_textures,
                     material_albedos,
                     &mut albedo_cache,
+                    &mut pbr_map_cache,
+                    Some(file.as_ref()),
                 )?);
             }
         }
@@ -787,6 +898,7 @@ fn cpu_parts_from_skinned_asset(
 
     let inv_norm = asset.mesh_normalize.inverse();
     let mut albedo_cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
+    let mut pbr_map_cache: HashMap<u32, MaterialPbrMaps> = HashMap::new();
     let mut out = Vec::with_capacity(asset.parts.len());
 
     for part in &asset.parts {
@@ -852,6 +964,10 @@ fn cpu_parts_from_skinned_asset(
             &file.material_smallest_albedos,
             &mut albedo_cache,
         );
+        let maps = pbr_map_cache
+            .entry(material_index)
+            .or_insert_with(|| gltf_material_pbr_maps(file, material_index))
+            .clone();
         out.push(CpuModelMeshPart {
             forward_xz: estimate_mesh_forward_xz(&vertices),
             local_bounds: vertex_local_bounds(&vertices),
@@ -859,6 +975,9 @@ fn cpu_parts_from_skinned_asset(
             indices: part.mesh.indices.clone(),
             material_index,
             texture,
+            metallic_roughness_texture: maps.metallic_roughness,
+            occlusion_texture: maps.occlusion,
+            emissive_texture: maps.emissive,
             roughness,
             metallic,
             ior,
@@ -932,6 +1051,7 @@ fn gltf_cpu_parts(
 
     let mut prims: Vec<GltfRawPrim> = Vec::new();
     let mut albedo_cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
+    let mut pbr_map_cache: HashMap<u32, MaterialPbrMaps> = HashMap::new();
 
     if let Some(scene) = doc.default_scene().or_else(|| doc.scenes().next()) {
         for root in scene.nodes() {
@@ -942,6 +1062,8 @@ fn gltf_cpu_parts(
                 material_textures,
                 material_albedos,
                 &mut albedo_cache,
+                &mut pbr_map_cache,
+                Some(file),
                 &mut prims,
             )?;
         }
@@ -955,6 +1077,8 @@ fn gltf_cpu_parts(
                     material_textures,
                     material_albedos,
                     &mut albedo_cache,
+                    &mut pbr_map_cache,
+                    Some(file),
                 )?);
             }
         }
@@ -980,6 +1104,9 @@ fn gltf_cpu_parts(
             indices: p.indices,
             material_index: p.material_index,
             texture: p.texture,
+            metallic_roughness_texture: p.metallic_roughness_texture,
+            occlusion_texture: p.occlusion_texture,
+            emissive_texture: p.emissive_texture,
             roughness: p.roughness,
             metallic: p.metallic,
             ior: p.ior,

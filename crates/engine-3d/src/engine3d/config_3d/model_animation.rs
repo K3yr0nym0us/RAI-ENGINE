@@ -24,6 +24,9 @@ pub struct ModelAnimationBinding {
     pub part_gpu_indices: Vec<usize>,
     /// Capa de textura por pieza (alineada con `part_gpu_indices` / `asset.parts`).
     pub part_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
+    pub part_mr_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
+    pub part_ao_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
+    pub part_emissive_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     /// Primera pieza; compat con `MeshComponent.tex_idx`.
     pub tex_layer: crate::engine3d::texture::TextureLayer,
 }
@@ -188,6 +191,9 @@ impl State {
             asset_path: path.to_string(),
             part_gpu_indices,
             part_tex_layers: vec![fallback_layer; asset.parts.len()],
+            part_mr_tex_layers: vec![u32::MAX; asset.parts.len()],
+            part_ao_tex_layers: vec![u32::MAX; asset.parts.len()],
+            part_emissive_tex_layers: vec![u32::MAX; asset.parts.len()],
             tex_layer: fallback_layer,
         };
         self.model_animation_bindings.insert(id, binding.clone());

@@ -27,6 +27,23 @@ pub fn apply_surface_pbr_to_instance(
     inst.flag_pad[1] = crate::engine3d::config_3d::pbr_presets::instance_visual_alpha(pbr);
 }
 
+fn tex_layer_f32(state: &super::State, tex_idx: usize) -> f32 {
+    if tex_idx == usize::MAX {
+        return -1.0;
+    }
+    crate::engine3d::texture::untag_layer(state.texture_layer_for(tex_idx)) as f32
+}
+
+fn apply_material_maps(
+    state: &super::State,
+    inst: &mut crate::engine3d::mesh::InstanceData,
+    part: &crate::engine3d::ecs::StaticModelPart,
+) {
+    inst.material_maps[0] = tex_layer_f32(state, part.mr_tex_idx);
+    inst.material_maps[1] = tex_layer_f32(state, part.ao_tex_idx);
+    inst.material_maps[2] = tex_layer_f32(state, part.emissive_tex_idx);
+}
+
 /// Lote de instancias de una misma malla/capa/probe.
 ///
 /// Tras `partition_scene_batches`, los opacos que proyectan sombra quedan
@@ -215,6 +232,7 @@ pub fn build_scene_instance_batches(
                 part0.emissive_factor[2],
                 0.0,
             ];
+            apply_material_maps(state, &mut inst, part0);
         }
         if let Some(pbr) = state
             .world
@@ -329,6 +347,7 @@ pub fn append_static_model_part_batches(
                 part.emissive_factor[2],
                 0.0,
             ];
+            apply_material_maps(state, &mut inst, part);
             inst.tex_layer_pad[2] = probe_layer as f32;
             let key = (part.mesh_idx, layer, probe_layer, hi_res);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {

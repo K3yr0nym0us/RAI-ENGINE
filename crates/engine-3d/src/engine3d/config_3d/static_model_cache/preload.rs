@@ -254,19 +254,50 @@ impl State {
             };
             out.insert(material_index, layer);
         }
+        for &material_index in material_indices {
+            let Some(tex_part) = loaded
+                .editor_parts
+                .iter()
+                .find(|p| p.material_index == material_index)
+            else {
+                continue;
+            };
+            if let Some(tex) = tex_part.metallic_roughness_texture.as_ref() {
+                let _ = self.upload_material_texture_slot(
+                    &format!("{model_id}::mat{material_index}::mr"),
+                    tex,
+                );
+            }
+            if let Some(tex) = tex_part.occlusion_texture.as_ref() {
+                let _ = self.upload_material_texture_slot(
+                    &format!("{model_id}::mat{material_index}::ao"),
+                    tex,
+                );
+            }
+            if let Some(tex) = tex_part.emissive_texture.as_ref() {
+                let _ = self.upload_material_texture_slot(
+                    &format!("{model_id}::mat{material_index}::emissive"),
+                    tex,
+                );
+            }
+        }
         Some(out)
     }
 
-    pub fn upload_texture_for_cpu_part(
+    fn upload_material_texture_slot(
         &mut self,
-        cache_key: &str,
-        part: &CpuModelMeshPart,
+        tex_cache_key: &str,
+        tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
     ) -> usize {
+        if let Some(&layer) = self.texture_path_layers.get(tex_cache_key)
+            && let Some(idx) = self.tex_layers.iter().position(|&l| l == layer)
+        {
+            return idx;
+        }
         let tex_idx = self.tex_layers.len();
-        let tex_cache_key = format!("{cache_key}::mat{}", part.material_index);
-        let mip0 = part.texture.effective_rgba();
-        if let Some(mips) = &part.texture.layer_mips {
-            let layer = self.pack_cached_mip_chain(&tex_cache_key, mips);
+        let mip0 = tex.effective_rgba();
+        if let Some(mips) = &tex.layer_mips {
+            let layer = self.pack_cached_mip_chain(tex_cache_key, mips);
             if crate::engine3d::texture::untag_layer(layer)
                 >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
             {
@@ -283,19 +314,36 @@ impl State {
                 .unwrap_or([0.75, 0.75, 0.75]);
             self.tex_layer_albedo.push(albedo_mip);
         } else {
-            let side = part.texture.width.max(part.texture.height);
+            let side = tex.width.max(tex.height);
             self.texture_cache_source_side
-                .insert(tex_cache_key.clone(), side);
-            self.texture_cache_effective_side
-                .insert(tex_cache_key.clone(), side.min(self.texture_source_cap()));
-            self.pack_texture_layer(
-                Some(&tex_cache_key),
-                mip0,
-                part.texture.width,
-                part.texture.height,
+                .insert(tex_cache_key.to_string(), side);
+            self.texture_cache_effective_side.insert(
+                tex_cache_key.to_string(),
+                side.min(self.texture_source_cap()),
             );
+            let _layer = self.pack_texture_layer(Some(tex_cache_key), mip0, tex.width, tex.height);
         }
         tex_idx
+    }
+
+    fn upload_optional_material_texture_slot(
+        &mut self,
+        tex_cache_key: &str,
+        tex: Option<&crate::engine3d::config_3d::model_asset::MaterialTextureCpu>,
+    ) -> usize {
+        let Some(tex) = tex else {
+            return usize::MAX;
+        };
+        self.upload_material_texture_slot(tex_cache_key, tex)
+    }
+
+    pub fn upload_texture_for_cpu_part(
+        &mut self,
+        cache_key: &str,
+        part: &CpuModelMeshPart,
+    ) -> usize {
+        let tex_cache_key = format!("{cache_key}::mat{}", part.material_index);
+        self.upload_material_texture_slot(&tex_cache_key, &part.texture)
     }
 
     /// Pivote editor: base en Y=0, centrado en X/Z (misma idea que el cubo placeholder).
@@ -336,9 +384,24 @@ impl State {
             .map(|(i, part)| {
                 let mesh_idx = self.upload_mesh_for_cpu_part(part, i, "play-preload");
                 let tex_idx = self.upload_texture_for_cpu_part(canonical_path, part);
+                let mr_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{canonical_path}::mat{}::mr", part.material_index),
+                    part.metallic_roughness_texture.as_deref(),
+                );
+                let ao_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{canonical_path}::mat{}::ao", part.material_index),
+                    part.occlusion_texture.as_deref(),
+                );
+                let emissive_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{canonical_path}::mat{}::emissive", part.material_index),
+                    part.emissive_texture.as_deref(),
+                );
                 CachedStaticModelPart {
                     mesh_idx,
                     tex_idx,
+                    mr_tex_idx,
+                    ao_tex_idx,
+                    emissive_tex_idx,
                     local_bounds: part.local_bounds,
                     forward_xz: part.forward_xz,
                     roughness: part.roughness,
@@ -508,9 +571,24 @@ impl State {
                 let part_index = pending.uploaded.len();
                 let part = &pending.parts[part_index];
                 let tex_idx = self.upload_texture_for_cpu_part(&pending.path, part);
+                let mr_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{}::mat{}::mr", pending.path, part.material_index),
+                    part.metallic_roughness_texture.as_deref(),
+                );
+                let ao_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{}::mat{}::ao", pending.path, part.material_index),
+                    part.occlusion_texture.as_deref(),
+                );
+                let emissive_tex_idx = self.upload_optional_material_texture_slot(
+                    &format!("{}::mat{}::emissive", pending.path, part.material_index),
+                    part.emissive_texture.as_deref(),
+                );
                 pending.uploaded.push(CachedStaticModelPart {
                     mesh_idx,
                     tex_idx,
+                    mr_tex_idx,
+                    ao_tex_idx,
+                    emissive_tex_idx,
                     local_bounds: part.local_bounds,
                     forward_xz: part.forward_xz,
                     roughness: part.roughness,

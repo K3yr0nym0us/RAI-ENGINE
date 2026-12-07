@@ -513,6 +513,9 @@ impl State {
             uploaded_parts.push(StaticModelPart {
                 mesh_idx,
                 tex_idx,
+                mr_tex_idx: usize::MAX,
+                ao_tex_idx: usize::MAX,
+                emissive_tex_idx: usize::MAX,
                 roughness: -1.0,
                 metallic: 0.0,
                 ior: 0.0,
@@ -612,6 +615,9 @@ impl State {
                     crate::engine3d::config_3d::static_model_cache::CachedStaticModelPart {
                         mesh_idx: first_part.mesh_idx,
                         tex_idx: first_part.tex_idx,
+                        mr_tex_idx: usize::MAX,
+                        ao_tex_idx: usize::MAX,
+                        emissive_tex_idx: usize::MAX,
                         local_bounds: first_local_bounds,
                         forward_xz: first_forward_xz,
                         roughness: -1.0,
@@ -703,6 +709,9 @@ impl State {
                     crate::engine3d::config_3d::static_model_cache::CachedStaticModelPart {
                         mesh_idx: first_part.mesh_idx,
                         tex_idx: first_part.tex_idx,
+                        mr_tex_idx: usize::MAX,
+                        ao_tex_idx: usize::MAX,
+                        emissive_tex_idx: usize::MAX,
                         local_bounds: first_local_bounds,
                         forward_xz: first_forward_xz,
                         roughness: -1.0,
