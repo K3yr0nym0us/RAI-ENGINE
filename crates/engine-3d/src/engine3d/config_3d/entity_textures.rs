@@ -319,7 +319,20 @@ impl State {
             match job.rx.try_recv() {
                 Ok(model) => {
                     for (key, mips) in &model.textures {
-                        self.pack_cached_mip_chain(key, mips);
+                        let before = self.texture_path_layers.get(key).copied();
+                        let after = self.pack_cached_mip_chain(key, mips);
+                        let effective = self
+                            .texture_cache_effective_side
+                            .get(key)
+                            .copied()
+                            .unwrap_or(0);
+                        if before != Some(after) {
+                            log::info!(
+                                "[texturas] {key}: capa {} -> {after} ({}px)",
+                                before.map_or_else(|| "nueva".to_string(), |l| l.to_string()),
+                                effective
+                            );
+                        }
                     }
                     job.done_models += 1;
                     send_event(&EngineEvent::TextureTierApplyProgress {
@@ -339,6 +352,9 @@ impl State {
             }
         }
         if disconnected || job.done_models >= job.total_models {
+            // Tras subir las capas, se re-apuntan las piezas skinned desde el caché.
+            // No hace I/O: solo lee `texture_path_layers` ya actualizado por el job.
+            self.relink_model_binding_texture_layers();
             send_event(&EngineEvent::TextureTierApplyFinished {
                 tier: job.tier.wire().to_string(),
             });
@@ -350,6 +366,55 @@ impl State {
             return;
         }
         self.texture_tier_job = Some(job);
+    }
+
+    /// Re-apunta `part_tex_layers` de cada binding a la capa cacheada de su modelo.
+    /// Es la red de seguridad del cambio de tier: aunque el recambio por valor de
+    /// `swap_texture_layer` no encuentre la capa vieja, las piezas quedan con la nueva.
+    pub fn relink_model_binding_texture_layers(&mut self) {
+        let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
+        for id in ids {
+            let Some((asset_path, parts_len)) = self
+                .model_animation_bindings
+                .get(&id)
+                .map(|b| (b.asset_path.clone(), b.part_gpu_indices.len()))
+            else {
+                continue;
+            };
+            let cache_key = self.model_cache_key(&asset_path);
+            let Some(asset) = self.get_model_asset(&asset_path) else {
+                continue;
+            };
+            if asset.parts.len() != parts_len {
+                continue;
+            }
+            let mut updates: Vec<(usize, crate::engine3d::texture::TextureLayer)> = Vec::new();
+            for (pi, part) in asset.parts.iter().enumerate() {
+                let key = format!("{cache_key}::mat{}", part.material_index);
+                if let Some(&layer) = self.texture_path_layers.get(&key) {
+                    updates.push((pi, layer));
+                }
+            }
+            if updates.is_empty() {
+                continue;
+            }
+            let fallback = self.fallback_layer;
+            if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+                let before = binding.part_tex_layers.clone();
+                for (pi, layer) in updates {
+                    if let Some(slot) = binding.part_tex_layers.get_mut(pi) {
+                        *slot = layer;
+                    }
+                }
+                binding.tex_layer = binding.part_tex_layers.first().copied().unwrap_or(fallback);
+                if binding.part_tex_layers != before {
+                    log::info!(
+                        "[texturas] binding {id}: capas {before:?} -> {:?}",
+                        binding.part_tex_layers
+                    );
+                }
+            }
+        }
     }
 
     /// Modelos con texturas en uso y sus materiales (clave `{modelo}::mat{N}`).

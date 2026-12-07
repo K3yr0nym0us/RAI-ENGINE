@@ -614,14 +614,24 @@ impl State {
     /// Empaqueta una cadena de mips (1K, 2K o 4K) en el array que le corresponde
     /// según su lado y el tope del tier. Devuelve la capa (marcada si es 4K).
     pub fn pack_mip_chain_layer(&mut self, mips: &[Vec<u8>]) -> u32 {
+        use crate::engine3d::texture::TextureArray;
         let side = crate::engine3d::texture::layer_mip_chain_base_side(mips)
-            .unwrap_or(crate::engine3d::texture::TextureArray::TEXTURE_SIZE);
+            .unwrap_or(TextureArray::TEXTURE_SIZE);
         let effective = side.min(self.texture_source_cap());
-        if effective > crate::engine3d::texture::TextureArray::TEXTURE_SIZE {
+        if effective > TextureArray::TEXTURE_SIZE {
             self.ensure_model_texture_array();
             if let Some(array) = self.model_texture_array.as_mut() {
                 match array.pack_prepared_mips(&self.vulkan, mips) {
-                    Ok(layer) => return crate::engine3d::texture::tag_hi_res_layer(layer),
+                    // El fallback del array 4K no es una capa válida: marcarlo daría
+                    // un `0x8000_0000` que choca con el blanco y no se puede re-subir.
+                    Ok(layer) if layer != TextureArray::fallback_layer() => {
+                        return crate::engine3d::texture::tag_hi_res_layer(layer);
+                    }
+                    Ok(_) => {
+                        log::warn!(
+                            "[textura] el array 4K no tiene capas libres; se usa el array estándar"
+                        );
+                    }
                     Err(error) => {
                         log::error!(
                             "[textura] no se pudo subir la cadena 4K ({error}); se usa el array estándar"
@@ -646,25 +656,36 @@ impl State {
         if old == new {
             return;
         }
+        let mut replaced = 0usize;
         for slot in self.tex_layers.iter_mut() {
             if *slot == old {
                 *slot = new;
+                replaced += 1;
             }
         }
         for layer in self.texture_path_layers.values_mut() {
             if *layer == old {
                 *layer = new;
+                replaced += 1;
             }
         }
         for binding in self.model_animation_bindings.values_mut() {
             for layer in binding.part_tex_layers.iter_mut() {
                 if *layer == old {
                     *layer = new;
+                    replaced += 1;
                 }
             }
             if binding.tex_layer == old {
                 binding.tex_layer = new;
+                replaced += 1;
             }
+        }
+        if replaced == 0 {
+            log::warn!(
+                "[textura] la capa {old} ya no estaba referenciada; \
+                 {new:#010x} no se enlaza a ningún modelo"
+            );
         }
         if new & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
             for (idx, &layer) in self.tex_layers.iter().enumerate() {
@@ -701,24 +722,34 @@ impl State {
             if current_hi_res || !desired_hi_res {
                 // Misma imagen: re-subir en el mismo array sin tocar índices.
                 let result = if current_hi_res {
-                    match self.model_texture_array.as_mut() {
+                    match self.model_texture_array.as_ref() {
                         Some(array) => array.reupload_chain(
                             &self.vulkan,
                             crate::engine3d::texture::untag_layer(layer),
                             mips,
                         ),
-                        None => Ok(()),
+                        None => Err(crate::engine3d::vulkan::VulkanError::new(
+                            "el array 4K ya no existe".to_string(),
+                        )),
                     }
                 } else {
                     self.texture_array.reupload_chain(&self.vulkan, layer, mips)
                 };
-                if let Err(error) = result {
-                    log::error!("[textura] no se pudo re-subir la cadena ({error})");
+                match result {
+                    Ok(()) => {
+                        self.texture_cache_source_side
+                            .insert(cache_key.to_string(), source_side);
+                        self.texture_cache_effective_side
+                            .insert(cache_key.to_string(), desired);
+                    }
+                    Err(error) => {
+                        // Se conserva el lado efectivo anterior para reintentar en el
+                        // próximo cambio de tier en vez de dar el cambio por aplicado.
+                        log::error!(
+                            "[textura] no se pudo re-subir {cache_key} a {desired}px ({error})"
+                        );
+                    }
                 }
-                self.texture_cache_source_side
-                    .insert(cache_key.to_string(), source_side);
-                self.texture_cache_effective_side
-                    .insert(cache_key.to_string(), desired);
                 return layer;
             }
             // Cruce de 1K a 4K: capa nueva y recambio de referencias.
@@ -769,12 +800,20 @@ impl State {
             self.ensure_model_texture_array();
             if let Some(array) = self.model_texture_array.as_mut() {
                 match array.pack(&self.vulkan, rgba, w, h) {
-                    Ok(layer) => {
+                    Ok(layer)
+                        if layer != crate::engine3d::texture::TextureArray::fallback_layer() =>
+                    {
                         self.hi_res_tex_indices.insert(tex_idx);
                         // Se devuelve la capa MARCADA: viaja por `tex_layers`,
                         // `texture_path_layers` y `part_tex_layers`, donde debe ser única
                         // frente a las capas legacy con el mismo número real.
                         crate::engine3d::texture::tag_hi_res_layer(layer)
+                    }
+                    Ok(_) => {
+                        log::warn!(
+                            "[textura] el array 4K no tiene capas libres; se usa el array estándar"
+                        );
+                        self.pack_standard_texture_layer(rgba, w, h)
                     }
                     Err(error) => {
                         log::error!(

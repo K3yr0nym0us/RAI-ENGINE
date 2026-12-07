@@ -103,7 +103,11 @@ impl TextureArray {
     }
 
     pub fn reset(&mut self, gpu: &SharedGpu) -> Result<(), VulkanError> {
-        self.next_layer = 0;
+        // La capa 0 queda reservada al fallback blanco: `pack*` reparte desde la 1.
+        // Si empezara en 0, la primera textura pisaría el fallback y `pack` devolvería
+        // `fallback_layer()`, perdiendo la capa (nunca se cachea y `reupload_chain` la
+        // rechaza).
+        self.next_layer = 1;
         // El fallback debe tener el lado de ESTE array: `upload_layer` sube el buffer
         // con `self.width`/`self.height`, y un blanco de 1024 en un array 4K dejaría
         // la capa 0 a medias.
