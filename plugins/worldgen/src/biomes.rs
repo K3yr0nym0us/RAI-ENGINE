@@ -136,16 +136,16 @@ impl BiomeMap {
         let mut map = Self {
             temperature: Noise::new(domain_seed(config.seed, crate::seed::SALT_BIOME))
                 .frequency(temp_freq)
-                .fractal(FractalType::Fbm, 3, 0.5, 0.0),
+                .fractal(FractalType::FBm, 3, 0.5, 0.0),
             moisture: Noise::new(domain_seed(config.seed, crate::seed::SALT_MOISTURE))
                 .frequency(moist_freq)
-                .fractal(FractalType::Fbm, 3, 0.55, 0.0),
+                .fractal(FractalType::FBm, 3, 0.55, 0.0),
             volcanic: Noise::new(domain_seed(config.seed, crate::seed::SALT_VOLCANIC))
                 .frequency((cycles * 1.8) / diameter)
                 .fractal(FractalType::Ridged, 2, 0.5, 0.0),
             regions: Noise::new(domain_seed(config.seed, crate::seed::SALT_BIOME_REGIONS))
                 .frequency((1.9 + radius / 320.0).clamp(1.9, 4.2) / diameter)
-                .fractal(FractalType::Fbm, 3, 0.42, 0.0),
+                .fractal(FractalType::FBm, 3, 0.42, 0.0),
             enabled: [
                 biomes.grassland,
                 biomes.forest,

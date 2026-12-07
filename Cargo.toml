@@ -24,6 +24,9 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 # Backends en runtime (`rai_engine_core::backend_policy`): solo Vulkan (2D y 3D) sobre Ash.
 pollster = "0.4"
 glam = "0.33"
+# Ruido procedural del plugin worldgen (OpenSimplex2/S, Perlin, Value, ValueCubic
+# + fractales FBM/Ridged/PingPong). Port Rust puro del original de Jordan Peck.
+fastnoise-lite = "1.1.1"
 bytemuck = { version = "1", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

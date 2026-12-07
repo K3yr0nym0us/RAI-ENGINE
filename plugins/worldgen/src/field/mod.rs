@@ -212,7 +212,7 @@ impl HeightField {
             base_height: plains_height(),
             // FBM global de baja amplitud: relieve por defecto del mundo.
             height_noise: Noise::new(terrain_seed).frequency(0.004).fractal(
-                FractalType::Fbm,
+                FractalType::FBm,
                 3,
                 0.28,
                 0.0,
@@ -471,7 +471,7 @@ impl DensityField {
         let terrain = Terrain::new(base, plan.sites.clone());
         let cave_noise = Noise::new(domain_seed(config.seed, SALT_CAVE_NOISE))
             .frequency(0.045)
-            .fractal(FractalType::Fbm, 3, 0.5, 0.0);
+            .fractal(FractalType::FBm, 3, 0.5, 0.0);
         let carve = CarveIndex::from_plan(&plan, &terrain, cave_noise);
         let world_max_y = config.bounds.height;
         Self {

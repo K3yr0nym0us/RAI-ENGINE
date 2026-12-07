@@ -8,12 +8,12 @@ repetirlos en cada archivo fuente.
 
 ---
 
-## Ruido procedimental — tablas de gradientes
+## Ruido procedimental — FastNoise Lite
 
-- **Uso en RAI-ENGINE:** puerto a Rust del algoritmo de ruido y de las tablas de
-  gradientes (`plugins/worldgen/src/noise/`). Los literales de las tablas
-  se generaron a partir de la implementación de referencia para que los valores
-  coincidan bit a bit.
+- **Uso en RAI-ENGINE:** dependencia `fastnoise-lite` (port Rust del original)
+  usada por `plugins/worldgen/src/noise.rs`. Antes era un puerto propio del
+  algoritmo y de las tablas de gradientes; ahora el crate aporta el algoritmo,
+  las tablas y los fractales.
 - **Licencia:** MIT — Copyright (c) 2020 Jordan Peck (jordan.me2@gmail.com);
   Copyright (c) 2020 Contributors.
 

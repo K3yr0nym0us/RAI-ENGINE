@@ -45,7 +45,7 @@ fn noise_stays_in_unit_range_for_all_types_and_fractals() {
     ];
     let fractals = [
         FractalType::None,
-        FractalType::Fbm,
+        FractalType::FBm,
         FractalType::Ridged,
         FractalType::PingPong,
     ];
