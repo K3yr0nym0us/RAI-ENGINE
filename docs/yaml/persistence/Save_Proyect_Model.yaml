@@ -3,8 +3,8 @@
 # Principio: el acordeón **Resources** del sidebar es la puerta de entrada de
 # todos los archivos externos del proyecto. En disco (.save) cada archivo se
 # empaqueta una vez; en runtime un path lógico comparte import CPU y cachés GPU.
-# El editor Rust construye el manifiesto y empaqueta el ZIP; Electron solo abre
-# el diálogo y entrega la ruta del .save.
+# El editor Rust construye el manifiesto, abre el diálogo del sistema y
+# empaqueta o extrae el ZIP. No hay shell Electron.
 #
 # Relacionado con:
 #   - docs/I18N_AND_TEXT.md
@@ -25,7 +25,7 @@ principle:
        **una sola vez** a carpetas por categoría y escribe rutas relativas.
     4. Al abrir .save, Rust extrae el ZIP, lee el manifest, decide 2D/3D y resuelve
        las rutas relativas → extract_dir antes de registrarlas en los stores del motor.
-       Electron solo entrega la ruta del archivo.
+       La ruta llega desde el diálogo nativo del editor o desde `--save-path`.
 
 # ---------------------------------------------------------------------------
 # Bibliotecas (Resources accordion ↔ manifest ↔ store del motor)

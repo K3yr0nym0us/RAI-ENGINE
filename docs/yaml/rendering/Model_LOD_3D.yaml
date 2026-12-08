@@ -1,9 +1,11 @@
 # LOD de modelos 3D (mallas GLB estáticas por distancia)
 #
-# Cada parte de modelo estático genera hasta dos variantes simplificadas (LOD1/LOD2) por
-# vertex clustering cuando se sube a GPU. El pase forward selecciona el nivel por distancia
-# cámara→entidad y reparte los lotes de instancing por `mesh_idx`, así que no hay coste por
-# entidad: solo cambia la clave de lote.
+# Cada parte de modelo estático tiene hasta dos variantes simplificadas (LOD1/LOD2)
+# horneadas en el `.raiasset` con `meshopt::simplify` (`assets/bake.rs::bake_static_lods`,
+# ratios 0.5 y 0.25 con `LockBorder`). El decimado en la subida a GPU (vertex clustering)
+# queda como respaldo para assets sin LOD horneado. El pase forward selecciona el nivel por
+# distancia cámara→entidad y reparte los lotes de instancing por `mesh_idx`, así que no hay
+# coste por entidad: solo cambia la clave de lote.
 #
 # Relacionado con:
 #   - docs/yaml/rendering/MSAA_3D.yaml (mismo patrón de configuración de mundo)
@@ -19,20 +21,26 @@ updated: 2026-12-07
 principle:
   owner: motor_3d
   pipeline: |
-    1. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload.rs) sube la
-       malla LOD0 y, si la parte tiene >= MODEL_LOD_MIN_VERTICES (2048) vértices, decima
-       dos variantes más y las registra en `State.mesh_lod_variants` (LOD0 idx → [LOD1, LOD2]).
-    2. Decimación (`config_3d/model_lod.rs::decimate_mesh`): vertex clustering. Se cuantiza
-       la posición de cada vértice a una rejilla de celda `extent * cell_factor` y los
-       vértices de la misma celda (con UV y normales cuantizadas a la clave) se colapsan a
-       uno solo promediando posición/UV/normal. Los triángulos que quedan con índices
-       repetidos se descartan. Si la reducción de triángulos es < 10 %, no se crea variante.
-       Factores de celda: LOD1 = 0.02 × extensión, LOD2 = 0.05 × extensión.
-    3. Selección (`render/mod.rs`, colección de entidades): `select_lod_level(distancia,
+    1. Horneado (al importar): `assets/bake.rs::bake_static_lods` reduce cada parte con
+       `meshopt::simplify` a ratios fijos (`LOD_TARGET_RATIOS = [0.5, 0.25]`, con
+       `SimplifyOptions::LockBorder` para no abrir la silueta) y los guarda como chunks
+       propios del `.raiasset` (`MeshEditorLod1/2`, `MeshPlayLod1/2`). Vienen de disco: no
+       cuestan CPU al cargar.
+    2. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload.rs) sube la
+       malla LOD0 junto con las variantes horneadas y las registra en
+       `State.mesh_lod_variants` (LOD0 idx → [LOD1, LOD2]).
+    3. Respaldo: si el asset no trae LOD horneado, la precarga decima con
+       `config_3d/model_lod.rs::decimate_part_for_level` (vertex clustering: se cuantiza la
+       posición de cada vértice a una rejilla `extent * cell_factor` y los vértices de la
+       misma celda, con UV y normales cuantizadas a la clave, se colapsan a uno solo
+       promediando posición/UV/normal; los triángulos con índices repetidos se descartan y
+       si la reducción es < 10 % no se crea variante). Factores de celda del respaldo:
+       LOD1 = 0.02 × extensión, LOD2 = 0.05 × extensión.
+    4. Selección (`render/mod.rs`, colección de entidades): `select_lod_level(distancia,
        lod1_m, lod2_m)` → 0 si dist < LOD1, 1 si dist < LOD2, 2 en otro caso. Solo cambia
        `mesh_idx` si existe variante registrada para ese nivel; el culling (AABB y frustum)
        usa siempre la geometría LOD0.
-    4. Batching: `build_scene_instance_batches` ya agrupa por `mesh_idx`, así que entidades
+    5. Batching: `build_scene_instance_batches` ya agrupa por `mesh_idx`, así que entidades
        con LOD distinto caen en lotes distintos sin cambios adicionales.
   note: |
     Ámbito: solo mallas estáticas de entidades GLB/FBX importadas, y en modelos multiparte
@@ -48,19 +56,20 @@ principle:
     (ver docs/yaml/editor/Entity_Textures.yaml).
     La variante LOD es para el dibujo; picking, física y picking AABB siguen usando la
     geometría completa.
-    Coste de decimación: O(V) por nivel en la subida GPU (presupuestada en pasos, igual
-    que las mallas). Se ejecuta en el event loop; mallas muy grandes (millones de
-    vértices) pueden añadir un hitch puntual de un paso de precarga.
+    Coste de decimación: nulo al cargar para assets horneados, porque los LOD vienen del
+    `.raiasset`. El respaldo por vertex clustering es O(V) por nivel, se ejecuta en el event
+    loop y va presupuestado en pasos como las demás subidas; solo aparece con assets antiguos
+    o importados en caliente sin LOD horneado.
 
 graphics_levels:
   - id: 0
     note: Malla original (LOD0, la que siempre se ha dibujado)
   - id: 1
     cell_factor: 0.02
-    note: ~mitad de triángulos en mallas densas
+    note: ~mitad de triángulos (ratio 0.5 en el LOD horneado; `cell_factor` es del respaldo)
   - id: 2
     cell_factor: 0.05
-    note: silueta aproximada (~1/4 a 1/8 de triángulos)
+    note: silueta aproximada (ratio 0.25 en el horneado; `cell_factor` es del respaldo)
 
 commands:
   set_model_lod:
