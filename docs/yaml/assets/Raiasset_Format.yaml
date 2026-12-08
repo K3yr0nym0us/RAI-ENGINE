@@ -5,40 +5,50 @@
 #
 # Relacionado con:
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml (manifest raíz resources.models)
-#   - docs/yaml/assets/Raiasset_Format.yaml `export_profiles` (reservados; pipeline de build final pendiente)
+#   - docs/yaml/rendering/Texture_Array_3D.yaml (arrays GPU que consumen estos assets)
+#   - docs/ENGINE_LIMITS.md (límites aceptados del horneado por tier)
 
 constants:
-  RAI_ASSET_VERSION: 1
-  RAI_IMPORTER_VERSION: 2
+  RTEX_MAGIC: RTEX
   RTEX_VERSION: 1
+  RAIA_MAGIC: RAIA
+  RAI_IMPORTER_VERSION: 12
+  ASSET_HEADER_SIZE: 128
+  CHUNK_ENTRY_SIZE: 32
 
 editor_contract:
   principle: |
-    En el editor (Windows) todos los albedos bakeados usan RTEX v1 con
-    RGBA8 sin compresión GPU (BC7/ASTC/BC1 no participan en import/bake/carga).
-    Los perfiles de compresión quedan reservados para una futura exportación de
-    juego final; ese pipeline no está implementado en el editor actual.
+    El editor hornea las texturas comprimidas en el propio `.raiasset`: color en
+    BC7 (bloques 4×4 de 16 B) y normal maps en BC5 (dos canales; la `z` se
+    reconstruye en el shader). RGBA8 queda como respaldo para lo que no compensa
+    comprimir (por debajo de 64 px, o cadenas que el codificador rechaza).
+    Cada chunk va comprimido con LZ4 por separado.
   supported_read_write:
-    texture_format: 0  # Rgba8UnormSrgb
-    compression_type: 0  # None — mips son RGBA8 crudos consecutivos
+    texture_format: [1, 2]  # Bc7Unorm, Bc5Unorm; 0 = Rgba8UnormSrgb (respaldo)
+    compression_type: 0  # chunks LZ4 a nivel de contenedor, no de mip
+  sizes: |
+    BC7 y BC5 comparten bloque: `ceil(w/4) · ceil(h/4) · 16` bytes por mip, es
+    decir 8 bpp en los dos. Cambiar de BC7 a BC5 no ahorra memoria; gana calidad
+    porque BC5 dedica los dos canales a `x`/`y` en vez de gastar uno de relleno.
   integrity: |
-    Serialización alineada en core/src/assets/rtex.rs (header meta 5 bytes).
-    Roundtrip bake ↔ load preserva píxeles idénticos al guardar y reabrir proyecto.
+    Serialización alineada en core/src/assets/rtex.rs. Chunks alineados a 8 B para
+    poder castear bloques `Pod` sin copiar.
 
 raiasset:
   magic: RAIA
   layout: |
     [AssetHeader 128 bytes]
-    [ChunkDirectory: chunk_count × 24 bytes]
-    [ChunkData blobs contiguos]
+    [ChunkDirectory: chunk_count × 32 bytes]
+    [ChunkData blobs contiguos, cada uno alineado a 8 B y con LZ4 opcional]
   streaming: offsets en ChunkDirectory permiten mmap por chunk
 
   asset_header:
     asset_version: u16
     importer_version: u16
-    flags: u32
+    flags: u32          # HAS_PLAY_CHARACTER = 1, HAS_SKINNED = 2, HAS_SHA256 = 4
     category: u8
-    source_ext: u8   # glb | gltf (2 = fbx legado en .raiasset antiguos)
+    source_ext: u8      # glb | gltf | fbx
+    bake_tier: u16      # bytes 14..16: lado del tier; 0 = cadena completa
     chunk_count: u16
     material_count: u16
     clip_count: u16
@@ -58,13 +68,64 @@ raiasset:
     9: MESH_SKINNED_IDX
     10: SKELETON
     11: ANIM_CLIP
+    12: MESH_EDITOR_LOD1_VERT
+    13: MESH_EDITOR_LOD1_IDX
+    14: MESH_EDITOR_LOD2_VERT
+    15: MESH_EDITOR_LOD2_IDX
+    16: MESH_PLAY_LOD1_VERT
+    17: MESH_PLAY_LOD1_IDX
+    18: MESH_PLAY_LOD2_VERT
+    19: MESH_PLAY_LOD2_IDX
 
   notes:
-    - Texturas compartidas entre variantes editor/play_character (un chunk TEXTURE por material).
+    - Texturas compartidas entre variantes editor/play_character (un chunk TEXTURE por material y semántica).
     - Escritura atómica: .raiasset.tmp → rename.
-    - Skeleton (SKEL) y clips de animación (ANIM) serializados desde importer v2.
-    - Rebake automático si cambia size/mtime del fuente o importer_version del .raiasset es menor.
+    - Skeleton (SKEL) y clips de animación (ANIM) desde importer v2.
+    - LOD1 y LOD2 horneados con `meshopt::simplify` (ratios 0.5 y 0.25, `LockBorder`)
+      desde importer v12; el decimado en carga es solo respaldo.
+    - El chunk de vértice guarda el layout de **CPU** (48 B estático, 80 B skinned).
+      La cuantización a 24/40 B ocurre en la subida a GPU, no en el contenedor.
+    - Rebake automático si cambia size/mtime del fuente o importer_version del .raiasset
+      es menor. Un asset empaquetado no se regenera solo, lo cubre un test.
     - importer_version versiona el importador del formato .raiasset, no el manifiesto ni el proyecto.
+
+  states:
+    importing: |
+      Parseo, bake del tier activo y subida a GPU. El modelo aún no se puede usar y
+      el selector de tier del editor está bloqueado.
+    baking_tiers: |
+      El tier activo ya está en disco y el modelo es usable, pero se están horneando
+      los tiers superiores en segundo plano. El selector de tier sigue bloqueado.
+    ready: Todos los tiers en disco.
+    failed: Error visible; el trabajo en cola se descarta y el selector se libera.
+
+tier_bake:
+  # Un `.raiasset` por (modelo, tier), no uno con la cadena completa.
+  naming: "<model_id>_t<lado>.raiasset  (p. ej. model_x_t1024.raiasset)"
+  legacy_naming: "<model_id>.raiasset  (cadena completa; bake_tier = 0)"
+  header: "bake_tier en los bytes 14..16 de la cabecera (antes reservados)"
+  flow: |
+    1. Al importar se hornea solo el tier activo: con tier 1024 se codifica de 1024
+       hacia abajo. Los niveles por encima del lado del tier no se comprimen ni se
+       guardan.
+    2. Después, en segundo plano, se hornean los tiers superiores que falten. El
+       trabajo se aplana en un único recorrido paralelo sobre (tier, textura), así
+       que N tiers no abren N pools de rayon.
+    3. Los tiers menores no necesitan horneado propio: son mips de la misma cadena.
+    4. Al cambiar de tier se sirve el asset de ese tier. Los empaquetados (jugador,
+       raptor) se quedan con la cadena completa para servir a cualquiera.
+  resolution: |
+    `pick_tier_asset` resuelve exacto → el menor por encima (sus mips ya cubren el
+    tier) → el mayor por debajo (el array escala) → el legado sin sufijo.
+  save: |
+    El `.save` empaqueta **todos** los tiers horneados, para no rehornear al abrir.
+    `copy_raiasset_models` descubre los `<id>_t*.raiasset` en la carpeta del
+    manifiesto, en las carpetas de escena del `.save`, en su `imported/models` y en
+    la temporal de la sesión.
+  measured: |
+    fsb_operator, debug, 13 materiales / 34 texturas:
+    cadena completa 17.719 ms y 264 MB; tier 2048 7.175 ms y 197 MB;
+    tier 1024 2.106 ms y 63 MB; tier 512 538 ms y 28,5 MB.
 
 rtex:
   magic: RTEX
@@ -77,70 +138,58 @@ rtex:
     [1]  mip_count
     [1]  texture_format
     [1]  compression_type
-    [2]  reserved (0 en editor v1)
-    […]  mip0 .. mipN (RGBA8, 4 bytes/pixel por nivel; tamaños /4 cada mip)
+    [2]  reserved (0)
+    […]  mip0 .. mipN (bloques o RGBA8 según texture_format)
 
   texture_format:
     0:
       id: Rgba8UnormSrgb
-      status: active_editor
-      body: mips RGBA8 consecutivos sin bloques comprimidos
+      status: fallback
+      body: mips RGBA8 consecutivos, 4 B/píxel por nivel
     1:
-      id: BC7
-      status: reserved_export
-      note: albedo en build Windows — no leer en editor actual
+      id: Bc7Unorm
+      status: active
+      note: color (albedo, MR, AO, emisivo). Alfa solo en albedo; el resto opaco.
     2:
-      id: ASTC_6x6
-      status: reserved_export
-      note: albedo/normal Android futuro
-    3:
-      id: BC5
-      status: reserved_export
-      note: normal map en build
-    4:
-      id: BC4
-      status: reserved_export
-      note: ORM (canal único) en build
-    5:
-      id: BC6H
-      status: reserved_export
-      note: HDR emissive
+      id: Bc5Unorm
+      status: active
+      note: normal maps; dos canales, `z` reconstruida al muestrear.
     rule: |
-      read_rtex en editor solo acepta texture_format=0. Otros valores → error hasta
-      implementar loader de build. Assets guardados hoy con 0 permanecen válidos.
+      Los ids 3..5 (ASTC/BC4/BC6H) se retiraron del formato: no hay pipeline de
+      exportación de juego final, y el editor nunca escribió esos valores.
 
   compression_type:
     0:
       id: None
-      status: active_editor
+      status: active
     1:
       id: GPUBlockCompressed
-      status: reserved_export
-      note: mips contienen bloques BC/ASTC según texture_format
-    rule: |
-      read_rtex en editor solo acepta compression_type=0.
-
-  export_profiles:
-    status: aplazado (sin pipeline de exportación de juego final implementado)
-    when: una futura etapa Editor → Build → Ejecutable
-    cook_at_build_time: |
-      Si se implementa esa etapa, el artista importará una vez; el .save conservará
-      RGBA8 editable y las variantes BC7/ASTC se generarían solo en build. No forman
-      parte del contrato actual de guardado/carga del editor.
+      status: reserved
+      note: reservado; la compresión real vive en `texture_format`.
 
 manifest_reference:
   note: |
     El manifiesto raíz no tiene version ni language. resources.models[] referencia
     assets .raiasset; importer_version pertenece a cada asset, no al proyecto.
+    Con assets por tier, el manifiesto apunta al archivo real que el motor publicó
+    (por ejemplo `_t1024`); el resto de tiers del modelo viajan igualmente en el
+    `.save`.
   resources:
     models:
       - id: model_fsb_operator_a1b2c3
         name: FSB Operator
         type: character
-        asset: imported/models/model_fsb_operator_a1b2c3.raiasset
-        importer_version: 2
+        asset: imported/models/model_fsb_operator_a1b2c3_t1024.raiasset
+        importer_version: 12
 
 implementation:
   rtex: crates/core/src/assets/rtex.rs
   raiasset: crates/core/src/assets/raiasset.rs
-  tests: rtex_roundtrip en rtex.rs
+  bcn: crates/engine-3d/src/engine3d/assets/bcn.rs
+  tier_bake: crates/engine-3d/src/engine3d/assets/tier_bake.rs
+  registry: crates/engine-3d/src/engine3d/assets/registry.rs
+  tests: |
+    rtex_roundtrip y sus variantes BC7/BC5 en rtex.rs; bcn::bc7_* y bcn::bc5_* en
+    bcn.rs; bake::bake_is_byte_deterministic_with_parallel_texture_encoding y
+    bake::tier_bake_is_byte_deterministic_for_the_same_model_and_tier; los
+    tier_asset_tests de registry.rs.

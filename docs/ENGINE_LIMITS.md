@@ -1,0 +1,87 @@
+# Límites aceptados y notas del motor
+
+Cosas que se evaluaron y se dejaron como están, con el motivo. **Ninguna es un bug
+abierto**: si alguna vuelve a molestar, aquí está el porqué y qué costaría cambiarla.
+
+Relacionado con: `docs/yaml/assets/Raiasset_Format.yaml` (horneado por tier),
+`docs/yaml/rendering/Texture_Array_3D.yaml` (arrays de texturas),
+`docs/RUST_QUALITY.md` (calidad y alcance de la verificación).
+
+## Límites aceptados
+
+### Hornear con el tier ya en Ultra no ahorra nada
+
+El horneado por tier codifica desde el lado del tier hacia abajo, pero si las
+texturas de origen son 4K y el tier ya es Ultra (4096), el resultado es la cadena
+completa: la misma que se horneaba antes. Medido en `fsb_operator` (debug):
+
+| Tier activo | Texturas | Asset |
+|---|---|---|
+| cadena completa | 17.719 ms | 264 MB |
+| 4096 | 17.618 ms | 264 MB |
+| 2048 | 7.175 ms | 197 MB |
+| 1024 | 2.106 ms | 63 MB |
+| 512 | 538 ms | 28,5 MB |
+
+El ahorro vive en los tiers **por debajo** de la resolución de origen. Un modelo que
+importas con el tier ya en Ultra tarda lo mismo que antes.
+
+### El splat del terreno baja a 32 px por tile en Low
+
+El atlas de splats vive dentro del array estándar y su rejilla es fija (16×16 tiles
+por capa), así que el **lado del tile sigue al de la capa**: 64 px con el array a
+1024, 32 px con el de 512 (tier Low). El atlas es invariante en UV y `resize_side` lo
+reescala como una capa más, sin remapear tiles ni índices.
+
+Mantener 64 px a 512 exigiría una rejilla 8×8 y volver a estampar todas las páginas
+desde el plugin, que hoy no puede: **el motor no guarda copia CPU del atlas**, la
+única fuente es el plugin y solo habla con el hilo del worker.
+
+Mitigación sin tocar código: subir el tier por defecto a Medium.
+
+### UV del plano de previsualización en `f16`
+
+El plano de suelo del viewport escala sus UV hasta 62,5 en un mundo de 1000 unidades.
+Ahí `f16` tiene un error relativo de ~2⁻¹¹, que son ~0,0156 en UV ≈ **0,25 baldosas
+del checker** (sub-píxel). El terreno real va clampado a `[0, 1]` y no lo nota.
+
+### Lectura síncrona del `.raiasset` empaquetado del jugador
+
+`enqueue_gpu_from_raiasset` lee el asset del jugador (1 MB) en el hilo del motor al
+registrarlo. Es una lectura de un archivo pequeño y ya empaquetado; se dejó así. Los
+241 MB de un modelo importado sí van por la ruta diferida.
+
+## Notas
+
+### Los `.save` antiguos de `dev/` están obsoletos
+
+`dev/project_3d.save` contiene `.raiasset` en formato v2 contra un importador v12, así
+que sus modelos **no cargan**. Vuelve a guardar el proyecto o borra el archivo.
+
+Conviene recordarlo porque el fallo era silencioso: una lectura fallida **no** marca el
+asset como `Failed`, y el restore giraba su timeout completo (60 s) en busy-loop sobre
+un asset que nunca iba a estar listo. Ya no se espera en ese camino, pero el estado
+sigue sin reflejar el fallo de lectura.
+
+### El FBX del jugador no tiene skinning
+
+`player_demo_model.fbx` no trae `Deformer`, `Cluster`, `BindPose` ni `AnimationCurve`:
+su `skinned=0` es correcto y el jugador es una malla estática. No hay variante skinned
+perdida que buscar.
+
+### Los logs del motor van en español y el detalle en `debug`
+
+El motor loguea en español y el editor prefija cada línea con su capa (`[3D]`,
+`[Assets]`, `[Carga]`, …). Dos consecuencias:
+
+- Los `log::info!` del editor acaban en el sink de la UI, **no en stderr**: para
+  diagnósticos capturables desde la CLI hay que usar `eprintln!`.
+- El narrado del pipeline de importación (una línea por material, primitiva, pieza y
+  cadena de mips) vive en `debug`. En `info` solo salen el arranque, el resumen y los
+  errores. Subir la verbosidad de la consola a Debug o Trace lo devuelve entero.
+
+### No commitear los `.spv` junto a los shaders
+
+`crates/engine-3d/build.rs` compila cada shader a `OUT_DIR` y el motor lo embebe con
+`include_bytes!`. Cualquier `.spv` que aparezca junto a las fuentes es el resto de una
+ejecución manual de `glslc`, no parte del build.

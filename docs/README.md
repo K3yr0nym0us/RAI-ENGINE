@@ -11,7 +11,7 @@
 - **Ctrl/Shift globales vía OS (`GetAsyncKeyState`):** solo Windows. En Linux se usa el estado de teclado de la ventana winit (se pierde al perder foco).
 - **Publicación de plugin Linux (worldgen/OpenCode):** artefacto/hash Linux pendiente de publicación; en desarrollo se instala desde build local.
 
-**Última revisión:** 7 dic 2026 (tier global de texturas con hot-apply async y array 4K: `Texture_Array_3D.yaml` y `Entity_Textures.yaml`; LOD de mallas anidado en el acordeón «Texture quality» y retirada del slider de distancia de texturas: `Model_LOD_3D.yaml`; comandos de texturas por entidad eliminados del IPC). Revisión anterior: 4 dic 2026 (catálogos de UI para el editor/launcher en `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`, selector de idioma, Noto Sans JP); antes: 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale); 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT); 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
+**Última revisión:** 8 dic 2026 (horneado de texturas por tier: un `.raiasset` por modelo y tier con el tier activo primero y los superiores en segundo plano, `bake_tier` en la cabecera y `.save` que empaqueta todos los tiers: `Raiasset_Format.yaml`; repack de material maps al cambiar de tier; límites aceptados del motor en `ENGINE_LIMITS.md`). Revisión anterior: 7 dic 2026 (tier global de texturas con hot-apply async y array 4K: `Texture_Array_3D.yaml` y `Entity_Textures.yaml`; LOD de mallas anidado en el acordeón «Texture quality» y retirada del slider de distancia de texturas: `Model_LOD_3D.yaml`; comandos de texturas por entidad eliminados del IPC); antes: 4 dic 2026 (catálogos de UI para el editor/launcher en `en`, `es`, `de`, `pt-BR`, `zh-Hans` y `ja`, selector de idioma, Noto Sans JP); antes: 26 nov 2026 (i18n del proyecto, catálogos JSON, HUD con `TextValue`/`cosmic-text`, API Rhai e IPC de idioma/locale); 24 nov 2026 (SSR 3D: marcha tradicional, sincronización Vulkan, fallback de sondas y aislamiento RT); 23 nov 2026 (array de texturas 3D con crecimiento bajo demanda: `Texture_Array_3D.yaml`); 16 nov 2026 (intro 4K del motor para el build final del juego: `Engine/branding/`, `status: pendiente`); 14 nov 2026 (World Generator); noviembre 2026 (Ash/Vulkan; LOD GLB); junio 2026 (reflejos).
 
 ## Estructura
 
@@ -25,6 +25,7 @@
 - `yaml/plugins/`: sistema de plugins.
 - `ai/`: asistente RAI-AGENT (OpenCode) y prompts de contexto.
 - `I18N_AND_TEXT.md`: contrato transversal de idiomas, catálogos, HUD y `cosmic-text`.
+- `ENGINE_LIMITS.md`: límites aceptados (horneado por tier, atlas de splats, UV en `f16`) y notas de mantenimiento (`.save` obsoletos, skinning del jugador, convención de logs, `.spv`).
 - Los documentos de calidad (`.md`) quedan en la raíz de `docs/`.
 
 ---
