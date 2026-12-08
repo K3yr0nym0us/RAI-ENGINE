@@ -195,18 +195,25 @@ float value_noise(vec2 p) {
 }
 
 vec3 terrain_materials(vec3 n) {
-    // Atlas 16×16 tiles de 64 px en una capa 1024². `v_tex.y` es el índice
-    // local (0..255); inset de 0.5 px para no sangrar al tile vecino.
+    // Atlas de splats: la capa del array estándar se parte en 16×16 tiles y el
+    // lado del tile sigue al de la capa (64 px con el array a 1024, 32 px con el
+    // de 512 del tier Low): `textureSize` da el lado vivo, así que el mismo
+    // shader vale para los dos. `v_tex.y` es el índice local (0..255) y el
+    // inset de medio texel (`(tile_px - 1) / tile_px` + `0.5 / tile_px`) evita
+    // sangrar al tile vecino.
     // uv.x >= 1.5: interior de cueva (mesher suma 2.0). La boca y el túnel
     // visto desde fuera se quedan en [0, 1] y usan el splat de superficie.
     bool cave_rock = v_uv.x >= 1.5;
     vec2 tile_uv = cave_rock ? vec2(v_uv.x - 2.0, v_uv.y) : v_uv;
     tile_uv = clamp(tile_uv, 0.0, 1.0);
-    float tiles = 16.0;
+    // = SPLAT_ATLAS_TILES de engine-3d (`worldgen/types.rs`).
+    const float SPLAT_ATLAS_TILES = 16.0;
+    float tile_px = float(textureSize(albedo_tex, 0).x) / SPLAT_ATLAS_TILES;
     float tile = floor(v_tex.y + 0.5);
-    float tx = mod(tile, tiles);
-    float tz = floor(tile / tiles);
-    vec2 splat_uv = (vec2(tx, tz) + (tile_uv * 63.0 + 0.5) / 64.0) / tiles;
+    float tx = mod(tile, SPLAT_ATLAS_TILES);
+    float tz = floor(tile / SPLAT_ATLAS_TILES);
+    vec2 splat_uv = (vec2(tx, tz) + tile_uv * ((tile_px - 1.0) / tile_px) + 0.5 / tile_px)
+        / SPLAT_ATLAS_TILES;
     float splat_layer = max(v_tex.x, 0.0);
     vec4 w = textureLod(albedo_tex, vec3(splat_uv, splat_layer), 0.0);
     // El uniforme manda. `v_tex.w` se queda en 0 cuando el IOR del terreno pisa

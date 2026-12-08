@@ -6,7 +6,8 @@
 # fijo `R8G8B8A8_UNORM`, con la cadena completa de mips generada en GPU.
 #
 # Hay DOS arrays con la misma lógica:
-#   - `texture_array` (estándar): TEXTURE_SIZE = 1024 px por capa.
+#   - `texture_array` (estándar): sigue al tier, `standard_array_side_for_cap` (512 con Low,
+#     1024 como techo). TEXTURE_SIZE = 1024 es el LADO MAXIMO, no el fijo.
 #   - `model_texture_array` (4K): MODEL_TEXTURE_SIZE = 4096 px por capa, creado bajo demanda
 #     cuando el tier global pide un lado > 1024 y enlazado por un segundo descriptor set
 #     (`model_albedo`) sin cambiar el shader: se sigue leyendo la capa directa (`v_tex.x`).
@@ -36,19 +37,51 @@ principle:
        eligen con `select_mip_for_cap` el mip más grande cuyo lado no supere el tope del tier y lo
        redimensionan al lado del array. Así una textura 4K horneada en `.raiasset` puede subirse a
        512/1024/2048/4096 sin re-importar.
+    2b. Lado del array estándar (`standard_array_side_for_cap`): sigue al tier pero se queda en
+       1024 como techo (`min(cap, TEXTURE_SIZE)`). Con Low son 512² por capa (~1,33 MiB con mips)
+       en vez de 1024² (~5,33 MiB): la fuente ya viene topada a 512, así que el array de 1024 solo
+       añadía un escalado hacia arriba ×2 de lado (×4 de VRAM). Por encima de 1024 no hace falta
+       crecer: las texturas con lado efectivo > 1024 se enrutan al array de modelos.
     3. `MeshComponent.tex_idx` indice en `State.tex_layers`, y `tex_layers[i]` es la capa GPU.
-       Las capas NUNCA se compactan: cualquier crecimiento copia la capa `i` a la capa `i`.
+       Las capas NUNCA se compactan: cualquier crecimiento copia la capa `i` a la capa `i`, y
+       `resize_side` (cambio de tier) también (`resize_layer_pairs`).
     4. La capa 0 es el fallback (pixel blanco del tamaño del array) y está reservada:
        `reset()` arranca `next_layer = 1`, así la primera textura real nunca pisa el fallback.
+       El blanco se genera con el lado vivo (`solid_white_rgba(self.width)`), no con 1024.
     5. Las capas del array 4K llevan la marca `HI_RES_LAYER_TAG = 0x8000_0000`
        (`tag_hi_res_layer`/`untag_layer`): `tex_idx`, `tex_layers`, `texture_path_layers` y
        `part_tex_layers` transportan el valor marcado para no colisionar por valor con las capas
        legacy del array estándar. `State::hi_res_tex_indices` marca los `tex_idx` que leen del 4K.
-    6. `splat_atlas` usa paginas de 256 columnas por capa y escribe tiles RGBA en LOD 0 con
-       `blit_layer_tile`.
+    6. `splat_atlas` reparte cada capa en `SPLAT_ATLAS_TILES`² = 16×16 tiles (256 columnas por
+       página) y escribe tiles RGBA en LOD 0 con `blit_layer_tile`. El **lado del tile** lo fija el
+       lado de la capa: `splat_tile_px(side) = side / 16` (64 px con 1024, 32 px con 512). La
+       rejilla es la constante del contrato, no el lado: ver `splat_atlas` más abajo.
     7. `FrameRenderer::record` detecta un handle de imagen distinto en `input.albedo`/`model_albedo`
        y vuelve a enlazarlo en los FRAMES slots (`albedo_set_image`/`model_albedo_set_image`),
        incluido el array 4K creado en caliente. No hace falta tocar frame/*.rs.
+
+splat_atlas:
+  # Atlas de splats del terreno (`config_3d/worldgen/types.rs`, `shaders/raster/forward.frag`).
+  grid: |
+    16×16 tiles por capa (`SPLAT_ATLAS_TILES`), 256 columnas por página. La capa es la página:
+    por eso la rejilla NO puede derivarse del lado sin remapear tiles; lo que se escala es el
+    tile (`splat_tile_px = side / 16`). Así el rectángulo UV del tile es `(tx, tz) / 16` para
+    cualquier lado y `resize_side` reescala el atlas con el resto de capas preservando tiles,
+    índices de capa y `tex_idx` (16·32 = 512, 16·64 = 1024).
+  shader: |
+    `terrain_materials` saca el lado vivo de la capa con `textureSize(albedo_tex, 0).x` y deriva
+    `tile_px = side / 16`; el inset de medio texel es `tile_uv * (tile_px - 1) / tile_px + 0.5 /
+    tile_px`. Ya no hay `float tiles = 16.0` ni el `63.0/64.0` literal: el 64 era el lado del
+    tile a 1024, no una fracción de la capa.
+  content: |
+    El splat lo entrega el plugin por columna a 64 px (`SPLAT_SOURCE_TILE_PX`). Con la capa a 1024
+    se copia 1:1; con la capa a 512 se reduce a 32 px (`resize_splat_tile`, Triangle) porque el
+    atlas vive dentro del array estándar y acompaña al tier, igual que las fotos de terreno. Los
+    splats son pesos suaves: el coste visual es despreciable y el atlas ocupa 1/4 de VRAM.
+  repack: |
+    Las páginas no tienen origen en disco ni copia CPU en el motor (solo el plugin las puede
+    recalcular), así que no se re-suben en `repack_terrain_materials`: la rejilla fija hace que
+    el blit de `resize_side` baste. Los índices de tile (`columns`, `entity_splat_tile`) no cambian.
 
 material_maps_set:
   # Material maps del forward (`shaders/raster/forward.frag`, set 4).
@@ -81,8 +114,9 @@ tier_hot_apply:
   # Cambio del tier global en caliente (low 512 / medium 1024 / high 2048 / ultra 4096).
   pipeline: |
     1. `State::set_graphics_texture_tier` propaga el tope con `apply_texture_source_cap`
-       (`set_max_source_dim` en ambos arrays), re-sube el terreno del worldgen en el acto
-       (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
+       (`set_max_source_dim` en ambos arrays y `resize_side` al lado del tier: el estándar a
+       `standard_array_side_for_cap`, el de modelos al tope), re-sube el terreno del worldgen en
+       el acto (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
     2. `start_texture_tier_repack` recorre `used_model_texture_entries` (mallas estáticas,
        piezas y bindings skinned), filtra con `entries_need_repack` los modelos importados
        cuyo `texture_cache_effective_side` no coincide con el tope nuevo y lee sus mips en un
@@ -96,19 +130,26 @@ tier_hot_apply:
     4. La lectura del `.raiasset` va en hilo; la subida GPU va por frame para no congelar la UI.
        El editor bloquea el selector con un loader mientras el motor emite
        `texture_tier_apply_started` → `texture_tier_apply_progress` → `texture_tier_apply_finished`.
+    5. `resize_side` en RGBA conserva cada capa con `blit_image_layer` (capa `i` → capa `i`,
+       `resize_layer_pairs`) y regenera sus mips. Las fotos del terreno se re-suben después con
+       `reupload_layer` a la resolución nativa del tier; las páginas del atlas de splats se
+       reescalan con el blit (rejilla fija, ver `splat_atlas`). En BC7 (modelos) no hay blit: la
+       capa queda en blanco hasta que el repack la rellena.
   fallback: |
     Si el array 4K no puede crearse o no tiene capas libres, `pack_mip_chain_layer` cae al array
     estándar y `uploaded_effective_side` registra el lado real: el próximo cambio de tier
     reintenta. Un fallo de re-subida conserva el lado efectivo anterior (no se da por aplicado).
 
 vram:
-  texture_size_px: 1024
-  mip_levels: 11
+  texture_size_px: 1024  # techo del array estándar; el lado vivo es standard_array_side_for_cap
+  sides_by_tier: { low: 512, medium: 1024, high: 1024, ultra: 1024 }
+  mip_levels: { 512: 10, 1024: 11 }
+  per_layer_mib: { 512: ~1.33, 1024: ~5.33 }
   format: R8G8B8A8_UNORM
   initial_layers: 32
-  initial_budget_mib: ~171
+  initial_budget_mib: { 512: ~43, 1024: ~171 }
   hard_cap_layers: 256
-  full_budget_mib: ~1365
+  full_budget_mib: { 512: ~341, 1024: ~1365 }
   hi_res_array:
     texture_size_px: 4096
     initial_layers: 4
@@ -119,6 +160,8 @@ vram:
     Antes se reservaban 256 capas desde el arranque (~1,33 GiB) estuviera o no cargada la escena.
     Ahora el coste inicial es ~8x menor y la memoria se va comprometiendo solo cuando hace falta.
     El array 4K es opcional y solo existe mientras el tier global (high/ultra) lo necesite.
+    Con Low el array estándar se queda en 512: 5,33 → 1,33 MiB por capa (sin cambios de contenido,
+    porque el tope del tier ya recortaba la fuente a 512).
 
 growth:
   trigger: next_layer >= max_layers y max_layers < MAX_LAYERS
@@ -142,8 +185,16 @@ growth:
 validation:
   automated: |
     `next_capacity` (32->64->128->256->256) cubierto por tests unitarios.
+    `standard_array_side_for_cap` (512/1024/1024/1024 para los cuatro tiers), que el lado sea
+    potencia de 2 y que `array_geometry_for` recalcule los mips: tests unitarios.
+    `resize_layer_pairs` (capa i -> capa i, `tex_idx` estables) y la geometría del atlas
+    (`splat_tile_px * SPLAT_ATLAS_TILES == side`, rectángulo UV idéntico a 512 y 1024, inset de
+    medio texel): tests unitarios.
     `cargo check --workspace --all-targets`, `cargo fmt --all -- --check` y
     `cargo test --workspace --all-features`: verde.
   pending: |
     La ruta de crecimiento real (vkCmdCopyImage + rebind de descriptores) requiere GPU: ejecutar el
     editor con RAI_VK_VALIDATION=1 y cargar suficientes texturas para forzar 32->64.
+    El cambio de lado del array estándar (`resize_side` 512<->1024 con capas vivas, atlas incluido)
+    también requiere GPU: alternar el tier Low/High en el editor con terreno generado y comprobar
+    que el splat no se desplaza ni parpadea.

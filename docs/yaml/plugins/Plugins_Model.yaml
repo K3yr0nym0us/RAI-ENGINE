@@ -37,7 +37,8 @@ catalog:
       linux: "{userData}/plugins/world-gen/librai_worldgen.so"
     notes: |
       ABI worldgen v2. Única export pública: rai_plugin_entry_v1 (plugin-api); la tabla WorldgenApiV1 referencia las funciones internas wg_*. Biomas con porcentajes (mín. 10 % por activo); nieve en cumbres;
-      atlas de splats 16×16×64 px (no una capa 1024² por columna). Barrido de
+      atlas de splats 16×16 tiles por capa (lado del tile = lado del array / 16: 64 px a 1024,
+      32 px a 512), no una capa 1024² por columna. Barrido de
       columnas con progreso phase=scan, luego mesh. Voxel size = detalle MC, no
       radio del mundo. Generación en CPU; GPU pinta. No reinstalar el catálogo
       para una biblioteca local de desarrollo. Compila `rai-worldgen` en release y

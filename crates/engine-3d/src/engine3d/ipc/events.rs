@@ -155,7 +155,7 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         loop_: Option<bool>,
     },
-    /// El array de texturas 1024×256 capas está lleno.
+    /// El array de texturas (lado del tier × 256 capas) está lleno.
     #[serde(rename = "texture_array_exhausted")]
     TextureArrayExhausted {
         max_layers: u32,

@@ -568,13 +568,18 @@ impl State {
         self.graphics_texture_tier.max_dimension()
     }
 
-    /// Propaga el tier global a los arrays de texturas. El array de modelos
-    /// además ajusta su **lado** al tope del tier: tenerlo fijo a 4K obligaba a
-    /// escalar hacia arriba cada textura (una de 512 ocupaba 85 MiB por capa).
-    /// Las capas se conservan con un blit y luego se re-sube su contenido real.
+    /// Propaga el tier global a los arrays de texturas. Los dos arrays ajustan
+    /// su **lado** al tope del tier: tenerlo fijo obligaba a escalar hacia
+    /// arriba cada textura (una fuente de 512 en un array de 1024 ocupa 4× de
+    /// VRAM y no gana detalle). Las capas se conservan con un blit y luego se
+    /// re-sube su contenido real.
     pub fn apply_texture_source_cap(&mut self) {
         let cap = self.texture_source_cap();
         self.texture_array.set_max_source_dim(cap);
+        let side = crate::engine3d::texture::standard_array_side_for_cap(cap);
+        if let Err(error) = self.texture_array.resize_side(&self.vulkan, side) {
+            log::error!("[textura] no se pudo ajustar el array estándar a {side} px: {error}");
+        }
         if let Some(array) = self.model_texture_array.as_mut() {
             array.set_max_source_dim(cap);
             if let Err(error) = array.resize_side(&self.vulkan, cap) {
@@ -619,7 +624,8 @@ impl State {
         }
     }
 
-    /// Empaqueta en el array estándar (1K) sin panicar si Vulkan falla.
+    /// Empaqueta en el array estándar (lado del tier, hasta 1024) sin panicar si
+    /// Vulkan falla.
     fn pack_standard_texture_layer(&mut self, rgba: &[u8], w: u32, h: u32) -> u32 {
         match self.texture_array.pack(&self.vulkan, rgba, w, h) {
             Ok(layer) => layer,

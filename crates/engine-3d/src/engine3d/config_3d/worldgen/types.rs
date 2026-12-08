@@ -23,12 +23,28 @@ pub const PLACEMENTS_PER_FRAME: usize = 8;
 /// hilo de render; el UI sigue recibiendo `completed/total`).
 pub const SCAN_COLUMNS_PER_FRAME: usize = 512;
 
-/// Lado del tile de splat en el atlas (debe coincidir con `SPLAT_DIM` lod 0).
-pub const SPLAT_ATLAS_TILE_PX: u32 = 64;
-/// Tiles por eje en una capa 1024²: 16×16 = 256 columnas por página.
+/// Resolución del splat que entrega el plugin (su `SPLAT_DIM` en LOD 0). NO es
+/// el lado del tile en el atlas: ese lo fija el lado de la capa GPU
+/// (`splat_tile_px`), porque el atlas vive dentro del array estándar.
+pub const SPLAT_SOURCE_TILE_PX: u32 = 64;
+/// Tiles por eje de una página del atlas. Es la constante del contrato con
+/// `forward.frag` (`SPLAT_ATLAS_TILES`): la capa se parte en 16×16 tiles y el
+/// **lado del tile** absorbe el cambio de tier (`side / 16`). Mantener la
+/// rejilla fija deja el atlas invariante en UV, así que `resize_side` lo
+/// reescala con el resto de capas sin remapear tiles ni índices.
 pub const SPLAT_ATLAS_TILES: u32 = 16;
+/// Tiles (columnas) por página: una página es una capa del array.
+pub const SPLAT_ATLAS_TILES_PER_PAGE: u32 = SPLAT_ATLAS_TILES * SPLAT_ATLAS_TILES;
 
-/// Páginas del atlas de splats (una capa GPU = 256 columnas).
+/// Lado en píxeles de un tile de splat dentro de una capa de lado `array_side`.
+/// En 1024 son los 64 px nativos del plugin; en 512 (tier Low) la capa entera
+/// mide la mitad y el tile la sigue (32 px) para que 16×16 siga cubriéndola.
+pub fn splat_tile_px(array_side: u32) -> u32 {
+    (array_side / SPLAT_ATLAS_TILES).max(1)
+}
+
+/// Páginas del atlas de splats (una capa GPU = [`SPLAT_ATLAS_TILES_PER_PAGE`]
+/// columnas). El lado de la capa lo pone el array estándar (tier).
 #[derive(Debug, Default)]
 pub struct SplatAtlas {
     /// Índices en `tex_layers` de cada página.
@@ -256,7 +272,7 @@ pub struct WorldgenState {
     pub spawned: HashMap<ChunkKey, WorldgenChunk>,
     /// Splat de la columna XZ: `(tex_idx del atlas, tile local 0..255, epoch)`.
     pub columns: HashMap<(i32, i32), (usize, u32, u64)>,
-    /// Atlas de splats: varias columnas en una capa 1024² (tiles 64×64).
+    /// Atlas de splats: varias columnas por capa (16×16 tiles de `side / 16`).
     pub splat_atlas: SplatAtlas,
     /// Tile de splat por entidad de chunk (para el instance buffer).
     pub entity_splat_tile: HashMap<crate::engine3d::ecs::EntityId, u32>,

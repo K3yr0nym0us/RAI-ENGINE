@@ -145,12 +145,8 @@ Solo lo que falta; el detalle de sub-pasos, verificación y dependencias está e
 
 | Paso | Dificultad | Gana |
 |---|---|---|
-| Array estándar de texturas según el tier (atlas de splats del terreno) | Media-alta | −75 % de VRAM en el array estándar: 5,25 → 1,33 MiB por capa |
 | Arrays por semántica (albedo / normal / ORM) | Alta | Normal maps BC5 directos a la GPU, sin decodificar al cargar |
 | Layout de vértice compacto (48 → 24 B estático, 80 → 40 B skinned) | Muy alta | Mitad de VRAM y de ancho de banda de geometría |
-
-Dependencia: los arrays por semántica necesitan primero el array estándar según el
-tier, porque ambos tocan el muestreo de splats y los descriptores.
 
 Deudas menores: `wait_for_play_character_model_gpu` sigue esperando en el hilo del
 motor (60 s) cuando falta el mesh base del personaje.

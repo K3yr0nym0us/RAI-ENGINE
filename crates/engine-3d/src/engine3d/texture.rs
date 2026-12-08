@@ -21,6 +21,14 @@ pub fn array_side_for_cap(cap: u32) -> u32 {
     cap.clamp(4, MODEL_TEXTURE_SIZE).next_power_of_two()
 }
 
+/// Lado del array **estándar** para un tope de tier: sigue al tier pero nunca
+/// pasa de `TEXTURE_SIZE`. Las texturas con lado efectivo > 1024 se enrutan al
+/// array de modelos (`pack_texture_layer`/`pack_texture_chain_layer`), así que
+/// reservar 2048/4096 aquí solo escalaría hacia arriba todo el array estándar.
+pub fn standard_array_side_for_cap(cap: u32) -> u32 {
+    array_side_for_cap(cap.min(TextureArray::TEXTURE_SIZE))
+}
+
 /// Bit alto usado como MARCA en los valores de capa que viajan por `tex_layers`,
 /// `texture_path_layers` y `part_tex_layers`. Los números de capa Vulkan reales
 /// caben en 8 bits (`MAX_LAYERS = 256`), así que marcar los del array 4K evita
@@ -145,6 +153,13 @@ impl TextureArray {
         Self::new_sized(gpu, Self::TEXTURE_SIZE, Self::INITIAL_LAYERS)
     }
 
+    /// Crea el array estándar con el lado que pide el tier global
+    /// (`standard_array_side_for_cap`): con Low son 512² por capa en vez de
+    /// 1024², que se gastaban solo en escalar hacia arriba fuentes de 512.
+    pub fn new_for_cap(gpu: &SharedGpu, cap: u32) -> Result<Self, VulkanError> {
+        Self::new_sized(gpu, standard_array_side_for_cap(cap), Self::INITIAL_LAYERS)
+    }
+
     /// Crea un array con lado y capacidad inicial arbitrarios. `new()` corresponde
     /// a `(TEXTURE_SIZE, INITIAL_LAYERS)`; los modelos >1024 usan `MODEL_TEXTURE_SIZE`.
     pub fn new_sized(gpu: &SharedGpu, size: u32, initial_layers: u32) -> Result<Self, VulkanError> {
@@ -215,6 +230,11 @@ impl TextureArray {
     /// ECS siguen vigentes; el contenido a resolución completa se re-sube
     /// después con el repack del tier. En BC7 no hay blit posible: la capa queda
     /// en blanco hasta que el repack la rellena.
+    ///
+    /// Las páginas del atlas de splats se reescalan con el resto de la imagen:
+    /// su rejilla es fija (16×16 tiles por capa) y el tile absorbe el cambio de
+    /// lado (`worldgen::types::splat_tile_px`), así que no hay que remapear
+    /// tiles ni índices.
     pub fn resize_side(&mut self, gpu: &SharedGpu, side: u32) -> Result<(), VulkanError> {
         let side = side.clamp(4, MODEL_TEXTURE_SIZE);
         if side == self.width {
@@ -239,13 +259,13 @@ impl TextureArray {
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            for layer in 0..packed {
+            for (layer, _) in resize_layer_pairs(packed) {
                 gpu.upload_bc7_mips(&new_image, layer, &regions)?;
             }
         } else {
-            for layer in 0..packed {
-                gpu.blit_image_layer(&self.image, layer, &new_image, layer)?;
-                record_mip_chain(gpu, &new_image, layer)?;
+            for (from, to) in resize_layer_pairs(packed) {
+                gpu.blit_image_layer(&self.image, from, &new_image, to)?;
+                record_mip_chain(gpu, &new_image, to)?;
             }
         }
         let old_side = self.width;
@@ -939,6 +959,13 @@ fn next_capacity(current: u32) -> u32 {
     next.min(TextureArray::MAX_LAYERS)
 }
 
+/// Capas que sobreviven a un `resize_side`: todas las empaquetadas, copiadas
+/// 1:1. Fija el contrato de que `tex_idx`/`tex_layers` y el atlas de splats
+/// siguen apuntando a la misma capa después del cambio de lado.
+fn resize_layer_pairs(packed_layers: u32) -> impl Iterator<Item = (u32, u32)> {
+    (0..packed_layers).map(|layer| (layer, layer))
+}
+
 fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, th: u32) -> Vec<u8> {
     let expected = (tw * th * 4) as usize;
     if w == tw && h == th && rgba.len() == expected {
@@ -1394,5 +1421,44 @@ mod tests {
         assert_eq!(extent.width, 1024);
         assert_eq!(extent.height, 1024);
         assert_eq!(mips, 11);
+    }
+
+    #[test]
+    fn standard_array_side_follows_the_tier_up_to_1024() {
+        // Tier global: low 512 / medium 1024 / high 2048 / ultra 4096. El array
+        // estándar solo guarda texturas de hasta 1024; por encima de eso el
+        // enrutado manda la textura al array de modelos.
+        assert_eq!(standard_array_side_for_cap(512), 512);
+        assert_eq!(standard_array_side_for_cap(1024), 1024);
+        assert_eq!(standard_array_side_for_cap(2048), 1024);
+        assert_eq!(standard_array_side_for_cap(4096), 1024);
+        assert_eq!(standard_array_side_for_cap(256), 256);
+        // Nunca por debajo del mínimo de la geometría.
+        assert_eq!(standard_array_side_for_cap(1), 4);
+        // El lado es potencia de 2 y la geometría (mips) se recalcula con él.
+        for cap in [512u32, 1024, 2048, 4096] {
+            let side = standard_array_side_for_cap(cap);
+            assert!(side.is_power_of_two());
+            let (extent, mips) = array_geometry_for(side, TextureArray::FORMAT);
+            assert_eq!(extent.width, side);
+            assert_eq!(mips, mip_level_count(side));
+        }
+    }
+
+    #[test]
+    fn resize_side_keeps_every_packed_layer_at_the_same_index() {
+        // `resize_side` copia capa `i` → capa `i`: `tex_idx`, `tex_layers` y las
+        // páginas del atlas de splats siguen vigentes tras cambiar de tier.
+        for packed in [1u32, 2, 7, TextureArray::INITIAL_LAYERS, 64] {
+            let pairs: Vec<(u32, u32)> = resize_layer_pairs(packed).collect();
+            assert_eq!(pairs.len(), packed as usize);
+            assert!(
+                pairs
+                    .iter()
+                    .enumerate()
+                    .all(|(i, (from, to))| { *from == i as u32 && *to == i as u32 })
+            );
+        }
+        assert_eq!(resize_layer_pairs(0).count(), 0);
     }
 }

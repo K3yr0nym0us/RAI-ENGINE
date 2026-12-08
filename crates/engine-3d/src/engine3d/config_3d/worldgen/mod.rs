@@ -34,8 +34,8 @@ use crate::engine3d::config_3d::worldgen::abi::CHUNK_SIZE;
 use crate::engine3d::config_3d::worldgen::loader::WorldgenLibrary;
 use crate::engine3d::config_3d::worldgen::types::{
     ChunkColumns, ChunkKey, GenerationArea, PLACEMENTS_PER_FRAME, PendingChunk, PendingScatterJob,
-    PendingScatterPose, SPLAT_ATLAS_TILE_PX, SPLAT_ATLAS_TILES, ScanCursor, SplatAtlas,
-    WgWorldHandle, WorldgenChunk, WorldgenPlacement, WorldgenStatus,
+    PendingScatterPose, SPLAT_ATLAS_TILES, SPLAT_ATLAS_TILES_PER_PAGE, SPLAT_SOURCE_TILE_PX,
+    ScanCursor, SplatAtlas, WgWorldHandle, WorldgenChunk, WorldgenPlacement, WorldgenStatus,
 };
 use crate::engine3d::config_3d::worldgen::worker::{
     PendingCpuChunk, WorldgenJob, WorldgenRunJob, WorldgenWorkerMsg, spawn_worldgen_worker,
@@ -1309,7 +1309,8 @@ impl super::super::engine::State {
         Ok(())
     }
 
-    /// Sube Grass, Dirt, Clay, Sand, Stone, Snow y Mud a 1024 con mips, en ese orden.
+    /// Sube Grass, Dirt, Clay, Sand, Stone, Snow y Mud con mips, en ese orden,
+    /// al lado que marca el tier del array estándar (512 en Low, 1024 en el resto).
     /// El 4K se descarta al empaquetar: de lejos el GPU usa un mip pequeño.
     fn ensure_terrain_materials(&mut self) {
         if self.worldgen.material_base.is_some() {
@@ -1346,7 +1347,8 @@ impl super::super::engine::State {
             }
             layers[index] = layer;
             log::info!(
-                "[worldgen] {name} quedó en la capa {layer} (origen {width}×{height}, GPU 1024 + mips)"
+                "[worldgen] {name} quedó en la capa {layer} (origen {width}×{height}, GPU {} + mips)",
+                self.texture_array.side()
             );
         }
         let consecutive = layers.windows(2).all(|pair| pair[1] == pair[0] + 1);
@@ -1485,12 +1487,12 @@ fn alloc_splat_tile(
     atlas: &mut SplatAtlas,
     tex_layers: &mut Vec<crate::engine3d::texture::TextureLayer>,
 ) -> Option<(usize, u32)> {
-    let per_page = SPLAT_ATLAS_TILES * SPLAT_ATLAS_TILES;
+    let per_page = SPLAT_ATLAS_TILES_PER_PAGE;
     let page = (atlas.next_tile / per_page) as usize;
     let tile = atlas.next_tile % per_page;
     while atlas.pages.len() <= page {
-        let blank = vec![0u8; (SPLAT_ATLAS_TILE_PX * SPLAT_ATLAS_TILE_PX * 4) as usize];
-        match texture_array.pack(vulkan, &blank, SPLAT_ATLAS_TILE_PX, SPLAT_ATLAS_TILE_PX) {
+        let blank = vec![0u8; (SPLAT_SOURCE_TILE_PX * SPLAT_SOURCE_TILE_PX * 4) as usize];
+        match texture_array.pack(vulkan, &blank, SPLAT_SOURCE_TILE_PX, SPLAT_SOURCE_TILE_PX) {
             Ok(gpu_layer)
                 if gpu_layer != crate::engine3d::texture::TextureArray::fallback_layer() =>
             {
@@ -1513,7 +1515,9 @@ fn alloc_splat_tile(
     Some((tex_idx, tile))
 }
 
-/// Copia el splat (lod 0, 64×64) en el tile del atlas, sin inflarlo a 1024².
+/// Copia el splat (lod 0) en el tile del atlas, sin inflarlo al lado de la
+/// capa: el tile mide `side / SPLAT_ATLAS_TILES` (64 px con el array a 1024,
+/// 32 px con el array a 512 del tier Low).
 fn stamp_splat_tile(
     texture_array: &crate::engine3d::texture::TextureArray,
     vulkan: &crate::engine3d::vulkan::SharedGpu,
@@ -1526,20 +1530,42 @@ fn stamp_splat_tile(
     let Some(&gpu_layer) = tex_layers.get(tex_idx) else {
         return false;
     };
-    if dim != SPLAT_ATLAS_TILE_PX {
-        log::warn!("[worldgen] splat {dim}×{dim}, el atlas espera {SPLAT_ATLAS_TILE_PX}");
+    let tile_px = crate::engine3d::config_3d::worldgen::types::splat_tile_px(texture_array.side());
+    let Some(tile_pixels) = resize_splat_tile(pixels, dim, tile_px) else {
+        log::warn!("[worldgen] splat {dim}×{dim} ilegible para un tile de {tile_px}×{tile_px}");
         return false;
-    }
+    };
     let (tx, tz) = splat_tile_xy(tile);
-    let x = tx * SPLAT_ATLAS_TILE_PX;
-    let y = tz * SPLAT_ATLAS_TILE_PX;
-    match texture_array.blit_layer_tile(vulkan, gpu_layer, x, y, pixels, dim, dim) {
+    let x = tx * tile_px;
+    let y = tz * tile_px;
+    match texture_array.blit_layer_tile(vulkan, gpu_layer, x, y, &tile_pixels, tile_px, tile_px) {
         Ok(()) => true,
         Err(error) => {
             log::warn!("[worldgen] no se pudo copiar el tile de splat: {error}");
             false
         }
     }
+}
+
+/// Ajusta el splat del plugin al lado del tile en la capa. Con el array a 1024
+/// el tile mide lo mismo que el origen (64 px) y no se toca un píxel.
+fn resize_splat_tile(pixels: &[u8], dim: u32, tile_px: u32) -> Option<Vec<u8>> {
+    if dim == 0 || tile_px == 0 || pixels.len() < (dim * dim * 4) as usize {
+        return None;
+    }
+    if dim == tile_px {
+        return Some(pixels[..(dim * dim * 4) as usize].to_vec());
+    }
+    let source = image::RgbaImage::from_raw(dim, dim, pixels.to_vec())?;
+    Some(
+        image::imageops::resize(
+            &source,
+            tile_px,
+            tile_px,
+            image::imageops::FilterType::Triangle,
+        )
+        .into_raw(),
+    )
 }
 
 fn splat_tile_xy(tile: u32) -> (u32, u32) {
@@ -2167,6 +2193,54 @@ mod tests {
         assert_eq!(super::splat_tile_xy(15), (15, 0));
         assert_eq!(super::splat_tile_xy(16), (0, 1));
         assert_eq!(super::splat_tile_xy(255), (15, 15));
+    }
+
+    #[test]
+    fn splat_tile_side_follows_the_array_and_the_grid_stays_16() {
+        use crate::engine3d::config_3d::worldgen::types::{
+            SPLAT_ATLAS_TILES, SPLAT_SOURCE_TILE_PX, splat_tile_px,
+        };
+        // 1024 = lado nativo del plugin (64 px por tile); 512 (tier Low) = 32.
+        assert_eq!(SPLAT_ATLAS_TILES, 16);
+        assert_eq!(SPLAT_SOURCE_TILE_PX, 64);
+        assert_eq!(splat_tile_px(1024), 64);
+        assert_eq!(splat_tile_px(512), 32);
+        assert_eq!(splat_tile_px(256), 16);
+        // La rejilla cubre la capa exacta en cualquier lado potencia de 2.
+        for side in [256u32, 512, 1024] {
+            assert_eq!(splat_tile_px(side) * SPLAT_ATLAS_TILES, side);
+        }
+    }
+
+    /// Mismo cálculo que `forward.frag::terrain_materials`: rectángulo UV del
+    /// tile `tile` en una capa de lado `array_side` (sin inset de texel).
+    fn splat_tile_uv_rect(tile: u32, array_side: u32) -> ([f32; 2], [f32; 2]) {
+        use crate::engine3d::config_3d::worldgen::types::{SPLAT_ATLAS_TILES, splat_tile_px};
+        let tile_px = splat_tile_px(array_side) as f32;
+        let side = tile_px * SPLAT_ATLAS_TILES as f32;
+        let (tx, tz) = super::splat_tile_xy(tile);
+        let (x0, y0) = (tx as f32 * tile_px, tz as f32 * tile_px);
+        (
+            [x0 / side, y0 / side],
+            [(x0 + tile_px) / side, (y0 + tile_px) / side],
+        )
+    }
+
+    #[test]
+    fn splat_atlas_geometry_does_not_change_with_the_array_side() {
+        for tile in [0u32, 1, 15, 16, 200, 255] {
+            let low = splat_tile_uv_rect(tile, 512);
+            let high = splat_tile_uv_rect(tile, 1024);
+            assert_eq!(low, high, "tile {tile} cambia de UV con el lado del array");
+        }
+        // El inset sí depende del lado, pero siempre es medio texel del tile
+        // vivo: en píxeles de la capa vale 0.5 tanto a 512 como a 1024.
+        for side in [512u32, 1024] {
+            use crate::engine3d::config_3d::worldgen::types::splat_tile_px;
+            let tile_px = splat_tile_px(side) as f32;
+            let inset_px = (0.5 / tile_px) * tile_px;
+            assert!((inset_px - 0.5).abs() < 1.0e-6);
+        }
     }
 
     #[test]
