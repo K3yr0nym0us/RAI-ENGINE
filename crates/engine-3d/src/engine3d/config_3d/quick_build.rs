@@ -270,7 +270,6 @@ impl State {
             Ok(StaticModelCacheOutcome::Pending) => {
                 // La precarga sigue: el ghost se crea en un frame posterior
                 // (`try_spawn_deferred_quick_build_ghost`), sin bloquear aquí.
-                log::info!("[quick_build] ghost en espera de la precarga: {path}");
                 return None;
             }
             Err(e) => {
@@ -319,9 +318,6 @@ impl State {
         }
         let scale = self.quick_build_preview_scale.unwrap_or([1.0, 1.0, 1.0]);
         self.quick_build_ghost_id = self.load_quick_build_ghost_3d(&path, scale);
-        if self.quick_build_ghost_id.is_some() {
-            log::info!("[quick_build] ghost creado al terminar la precarga: {path}");
-        }
     }
 
     pub fn update_tool_overlay_cursor_3d(&mut self, pixel_x: f32, pixel_y: f32) {
@@ -516,7 +512,6 @@ impl State {
             ) => {
                 // La precarga sigue: no se bloquea el hilo. El ghost ya se crea
                 // al terminar y desde ahí el usuario puede volver a colocar.
-                log::info!("[quick_build] colocación en espera de la precarga: {preview_path}");
                 return None;
             }
             Err(e) => {
@@ -716,6 +711,5 @@ impl State {
             return;
         }
         self.spawn_cached_model_centered(path, entity_category, kind);
-        log::info!("Modelo cargado (instancia única): {path}");
     }
 }

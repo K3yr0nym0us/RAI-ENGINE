@@ -89,28 +89,15 @@ pub fn ensure_demo_raptor_model(state: &mut State) -> bool {
     let source = models_dir.join(DEMO_RAPTOR_GLB);
     let raiasset = models_dir.join(DEMO_RAPTOR_RAIASSET);
     if !raiasset.is_file() {
-        log::info!(
-            "Raptor demo: sin .raiasset precocido, se importa {}",
-            source.display()
-        );
         return false;
     }
 
     let version = bake_importer_version(&raiasset);
     if version < RAI_IMPORTER_VERSION {
-        log::info!(
-            "Raptor demo: bake v{version} obsoleto (actual v{RAI_IMPORTER_VERSION}), \
-             se importa el GLB para rehacerlo: {}",
-            source.display()
-        );
         return false;
     }
 
-    let model_id = register_raptor_entry(state, &source, &raiasset);
-    log::info!(
-        "Raptor demo: registrado «{model_id}» desde {}",
-        raiasset.display()
-    );
+    register_raptor_entry(state, &source, &raiasset);
     true
 }
 
@@ -144,8 +131,7 @@ pub fn bake_demo_raptor_raiasset_to_disk() -> Result<(), String> {
     let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
     let file = rai_engine_core::assets::read_raiasset(bytes).map_err(|e| e.to_string())?;
     log::info!(
-        "Bake raptor demo: {} ({} B, v{}, flags={:?}, chunks={}, materiales={}, clips={})",
-        out.display(),
+        "Bake raptor demo: {} B, v{}, flags={:?}, chunks={}, materiales={}, clips={}",
         std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0),
         file.header.importer_version,
         file.header.flags,

@@ -509,9 +509,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 None => asset_disk,
             };
             log::info!(
-                "[load-pack] registro «{}» desde {} (scope: {})",
+                "[load-pack] registro «{}» (scope: {})",
                 res.name,
-                asset_disk.display(),
                 if is_scene_scoped { "escena" } else { "global" }
             );
             let source_path = source_path_for_imported_model(project, &res.id, extract_path);

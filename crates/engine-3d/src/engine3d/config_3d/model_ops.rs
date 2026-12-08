@@ -305,16 +305,7 @@ impl State {
             }
         }
         let key = self.model_path_key(path);
-        let count = self
-            .cached_static_model_parts(&key)
-            .map(|parts| parts.len())
-            .unwrap_or(0);
-        if self
-            .spawn_cached_model_centered(&key, entity_category, kind)
-            .is_some()
-        {
-            log::info!("Modelo instanciado desde caché: {key} ({count} malla/s)");
-        }
+        self.spawn_cached_model_centered(&key, entity_category, kind);
     }
 
     /// Sustituye el mesh visual de una entidad existente (mismo id, sin recrear entidad).
@@ -399,7 +390,6 @@ impl State {
                             path: path.to_string(),
                         },
                     );
-                    log::info!("replace_entity_model en cola (precarga en curso): {path}");
                     return true;
                 }
                 Err(_) => return false,
@@ -439,9 +429,6 @@ impl State {
                 return false;
             }
             if self.restoring_save_manifest {
-                log::info!(
-                    "Mesh jugador instalado desde caché (restore manifest, sin auto-escala): {mesh_cache_key}"
-                );
                 return true;
             }
             if self.should_apply_play_character_mesh_collision(id, path) {
@@ -678,7 +665,6 @@ impl State {
                 rotation,
                 scale,
             });
-            log::info!("[restore] mesh jugador cargado sin pipeline editor: {path}");
             return;
         }
 

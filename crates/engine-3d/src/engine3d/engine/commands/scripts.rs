@@ -16,7 +16,6 @@ impl State {
                 }
             }
             EngineCommand::Common(EngineCommandCommon::LoadScript { id, path, source }) => {
-                log::info!("[IPC] LoadScript: entity_id={} path={}", id, path);
                 if let Err(e) = self.script_engine.attach_script(id, &path, &source) {
                     log::error!("[scripting] Error cargando script '{}': {}", path, e);
                     send_event(&EngineEvent::Error {

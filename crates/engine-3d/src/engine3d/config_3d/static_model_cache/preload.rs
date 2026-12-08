@@ -830,7 +830,6 @@ impl State {
                 id,
                 path: path.to_string(),
             });
-        log::info!("replace_entity_model en cola (precarga en curso): {key}");
         true
     }
 
@@ -881,14 +880,12 @@ impl State {
         single_instance: bool,
         kind: &str,
     ) {
-        let key = self.model_queue_identity(path);
         self.pending_load_models.push(PendingLoadModel {
             path: path.to_string(),
             entity_category: entity_category.map(str::to_owned),
             single_instance,
             kind: kind.to_string(),
         });
-        log::info!("load_model en cola (precarga en curso): {key}");
     }
 
     pub fn drop_pending_load_models_for_path(&mut self, path: &str) {

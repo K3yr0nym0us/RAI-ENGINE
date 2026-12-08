@@ -13,23 +13,21 @@ pub fn log_load_manifest_summary(project: &ProjectSaveData, extract_dir: &Path) 
         .map(|r| r.models.len())
         .unwrap_or(0);
     log::info!(
-        "[load-pack] {} {} | {} modelos, {} escenas, {} entidades | {}",
+        "[load-pack] {} {} | {} modelos, {} escenas, {} entidades",
         project.r#type,
         project.gameStyle,
         model_count,
         project.scenes.len(),
-        project.entities.len(),
-        extract_dir.display()
+        project.entities.len()
     );
     if let Some(resources) = &project.resources {
         for res in &resources.models {
             let disk = resolve_manifest_asset_path(&res.asset, extract_dir, &res.id);
             if disk.is_file() {
                 log::info!(
-                    "[load-pack]   «{}» {} → {} ({})",
+                    "[load-pack]   «{}» {} ({})",
                     res.name,
                     res.id,
-                    disk.display(),
                     file_size_label(&disk)
                 );
             } else {

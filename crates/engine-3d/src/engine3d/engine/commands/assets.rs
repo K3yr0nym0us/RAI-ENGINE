@@ -382,10 +382,6 @@ impl State {
             send_event(&EngineEvent::Error { message });
             return;
         }
-        log::info!(
-            "[model] referencia desde otra escena: {model_id} → {}",
-            entry.raiasset_path.display()
-        );
         self.enqueue_gpu_from_raiasset(
             &entry.model_id,
             &entry.raiasset_path,
