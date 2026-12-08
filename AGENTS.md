@@ -21,10 +21,12 @@
 - **Rust-only app logic:** all app state, types and logic live in Rust. Node/Yarn only run `yarn dev` / `yarn start` (`scripts/run.mjs`); do not add web UI frameworks, TS types or frontend tooling.
 - **Build:** no direct `cargo build` for shipping artifacts. Local dev/start: `yarn dev` / `yarn start`; release packaging: `scripts/build-dist.ps1` / `scripts/build-dist.sh`.
 - **Target separation (required):** debug → `target-debug` (default in `.cargo/config.toml`), release → `target-release`, check/test/CI → `target-ci`. Never build into `target`. Packaging scripts set `target-release`; `scripts/rust-feature-suite.sh` defaults to `target-ci`.
-- **Rust quality:** after Rust changes, run `cargo fmt --manifest-path Cargo.toml --all`, then the required checks:
-  `cargo check --manifest-path Cargo.toml --workspace --all-targets`,
-  `cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings`,
-  `cargo test --manifest-path Cargo.toml --workspace --all-features` and `bash scripts/rust-feature-suite.sh` when binaries/features change.
+- **Rust quality — scope the checks to what changed.** Always run `cargo fmt --manifest-path Cargo.toml --all`, then for the crate(s) you touched:
+  `cargo check --manifest-path Cargo.toml -p <crate> --all-targets`,
+  `cargo clippy --manifest-path Cargo.toml -p <crate> --all-targets --all-features -- -D warnings`,
+  `cargo test --manifest-path Cargo.toml -p <crate>`.
+  A change in a shared crate (`rai-engine-core`, `rai-engine-vulkan`, `rai-plugin-api`) also covers the crates that depend on it.
+- **Full gate (large changes only):** `--workspace` check/clippy/test plus `bash scripts/rust-feature-suite.sh` (compiles the 2D / 3D / editor / launcher / worldgen binaries). Required for changes that touch binaries, cargo features or the shader pipeline, and before packaging or a release — **not** on every change: the suite takes long and blocks the work.
 - **Language:** work in English (code, identifiers, comments, docs, commits, rules); respond to the user in Spanish. Engine logs in Spanish. Concise responses.
 
 ## 4. Local AGENTS

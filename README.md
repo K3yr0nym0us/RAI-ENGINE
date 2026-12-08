@@ -100,16 +100,19 @@ En desarrollo Velopack detecta que la app no está instalada y desactiva las act
 
 ### Calidad
 
+Por cambio, solo el crate tocado (un crate compartido arrastra sus dependientes):
+
 ```bash
 export CARGO_TARGET_DIR=target-ci   # PowerShell: $env:CARGO_TARGET_DIR = "target-ci"
 
 cargo fmt --manifest-path Cargo.toml --all
-cargo check --manifest-path Cargo.toml --workspace --all-targets
-cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings
-cargo test --manifest-path Cargo.toml --workspace --all-features
-bash scripts/rust-feature-suite.sh   # usa target-ci por defecto; 2D / 3D / editor / worldgen
+cargo check --manifest-path Cargo.toml -p <crate> --all-targets
+cargo clippy --manifest-path Cargo.toml -p <crate> --all-targets --all-features -- -D warnings
+cargo test --manifest-path Cargo.toml -p <crate>
 cargo audit --file Cargo.lock
 ```
+
+Gate completo, solo para cambios grandes (binarios, features, pipeline de shaders) y antes de empaquetar: `--workspace` en los tres comandos más `bash scripts/rust-feature-suite.sh` (usa `target-ci` por defecto; compila 2D / 3D / editor / launcher / worldgen). La suite tarda mucho: no es el bucle de cada cambio. Detalle en `docs/RUST_QUALITY.md`.
 
 ---
 

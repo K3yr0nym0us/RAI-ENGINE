@@ -20,15 +20,18 @@
 - Rhai `engine.*` API: check `docs/yaml/scripting/RHAI_API.yaml` before exposing new functions.
 
 ## Rust Quality (required before finishing)
-After any Rust change in the affected area, always run `cargo fmt` first, then the relevant checks/tests. Do not skip fmt.
+After any Rust change in the affected area, always run `cargo fmt` first, then the checks/tests **of the crate(s) you touched**. Do not skip fmt.
 
 ```bash
 cargo fmt --manifest-path Cargo.toml --all
 cargo fmt --manifest-path Cargo.toml --all -- --check
-cargo check --manifest-path Cargo.toml --workspace --all-targets
-cargo clippy --manifest-path Cargo.toml --workspace --all-targets --all-features -- -D warnings
-cargo test --manifest-path Cargo.toml --workspace --all-features
+cargo check --manifest-path Cargo.toml -p <crate> --all-targets
+cargo clippy --manifest-path Cargo.toml -p <crate> --all-targets --all-features -- -D warnings
+cargo test --manifest-path Cargo.toml -p <crate>
 cargo audit --file Cargo.lock
 ```
-For the shipped binaries (2D / 3D / editor / launcher / worldgen): `bash scripts/rust-feature-suite.sh`.
+
+A change in a shared crate (`rai-engine-core`, `rai-engine-vulkan`, `rai-plugin-api`) also covers the crates that depend on it.
+
+**Full gate — large changes only:** `--workspace` check/clippy/test plus `bash scripts/rust-feature-suite.sh` (compiles the 2D / 3D / editor / launcher / worldgen binaries). Required when a change touches binaries, cargo features or the shader pipeline, and before packaging or a release. Never as the per-change loop: the suite takes long and blocks the work.
 No unjustified `#[allow(...)]`; no ignored warnings; no weakened config.
