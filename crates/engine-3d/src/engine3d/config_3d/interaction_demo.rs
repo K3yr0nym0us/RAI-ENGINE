@@ -20,7 +20,8 @@ pub const INTERACTION_DEMO_Z_STEP: f32 = 2.4;
 
 /// Modelo animado de la demo (ruta relativa a la carpeta `Models` del motor,
 /// versionada en `assets/Models` y empaquetada en `resources/engine/Models`).
-pub const DEMO_RAPTOR_MODEL_REL: &str = "pbr_velociraptor_animated.glb";
+/// El `.glb` es la fuente de rehorneo; en runtime se sirve su `.raiasset`.
+pub const DEMO_RAPTOR_MODEL_REL: &str = crate::engine3d::assets::raptor_bake::DEMO_RAPTOR_GLB;
 pub fn demo_raptor_model_path() -> String {
     // Misma resolución que los modelos empaquetados: junto al binario en
     // producción y `Engine/Models` en desarrollo. En tests (binario en
@@ -189,6 +190,11 @@ fn spawn_demo_label(state: &mut State, label: &str, accent: [f32; 3], z: f32) {
 
 /// Siembra (o repara) la fila demo de interacción de la plantilla 3D.
 pub fn ensure_interaction_demo(state: &mut State) {
+    // El raptor se sirve desde su `.raiasset` empaquetado cuando existe: el
+    // registro hace que `replace_entity_model` lo resuelva por `model_id` sin
+    // reimportar el GLB. Debe correr también con la fila ya creada; si el bake
+    // falta o es de otra versión, se cae al import del GLB.
+    let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(state);
     if demo_current(state) {
         return;
     }
