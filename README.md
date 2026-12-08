@@ -140,8 +140,7 @@ El workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) hac
 
 ## Pendientes
 
-Solo lo que falta; el detalle de sub-pasos, verificación y dependencias está en
-[`DEPENDENCY_AUDIT.md`](DEPENDENCY_AUDIT.md).
+Solo lo que falta.
 
 | Paso | Dificultad | Gana |
 |---|---|---|
