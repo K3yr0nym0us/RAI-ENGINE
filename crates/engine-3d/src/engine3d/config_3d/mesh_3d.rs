@@ -444,15 +444,15 @@ pub fn preload_model_cpu_bundle(
     match ext.as_str() {
         "glb" | "gltf" => {
             let file = model_asset::import_gltf(path)?;
-            let anim_asset = if model_asset::gltf_needs_model_asset(file.as_ref()) {
+            // Un solo parseo del glTF: las dos variantes (editor y
+            // `::play_character` a 1,7 m) normalizan una copia de las mismas
+            // estructuras internas en vez de recorrer el archivo otra vez.
+            let parsed = if model_asset::gltf_needs_model_asset(file.as_ref()) {
                 let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("model");
-                match model_asset::load_model_asset_from_gltf(file.as_ref(), None) {
-                    Some(asset) => Some(asset),
+                match model_asset::parse_gltf_model(file.as_ref()) {
+                    Some(parsed) => Some(parsed),
                     None => {
-                        skin_diag::log_skinned_unavailable(
-                            label,
-                            "load_model_asset_from_gltf devolvió None",
-                        );
+                        skin_diag::log_skinned_unavailable(label, "parse_gltf_model devolvió None");
                         None
                     }
                 }
@@ -463,15 +463,19 @@ pub fn preload_model_cpu_bundle(
             // los mapas PBR ya decodificados del editor (mismo asset, sin repetir
             // decode + cadenas de mips).
             let mut pbr_cache = MaterialPbrCache::default();
+            let anim_asset = parsed
+                .as_ref()
+                .and_then(|parsed| model_asset::finish_gltf_model(parsed.clone(), None))
+                .map(Arc::new);
             let mut parts =
                 gltf_cpu_parts(file.as_ref(), anim_asset.as_deref(), None, &mut pbr_cache)?;
             upgrade_gltf_part_textures(file.as_ref(), &mut parts);
             let play_parts = if options.warm_play_character {
                 let play_extent =
                     crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT;
-                let play_asset = anim_asset.as_ref().and_then(|_| {
-                    model_asset::load_model_asset_from_gltf(file.as_ref(), Some(play_extent))
-                });
+                let play_asset = parsed
+                    .and_then(|parsed| model_asset::finish_gltf_model(parsed, Some(play_extent)))
+                    .map(Arc::new);
                 let mut play = gltf_cpu_parts(
                     file.as_ref(),
                     play_asset.as_deref(),
