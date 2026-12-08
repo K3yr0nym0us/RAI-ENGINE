@@ -152,8 +152,9 @@ tier_hot_apply:
     4. La lectura del `.raiasset` va en hilo; la subida GPU va por frame para no congelar la UI.
        El editor bloquea el selector con un loader mientras el motor emite
        `texture_tier_apply_started` → `texture_tier_apply_progress` → `texture_tier_apply_finished`.
-    5. `resize_side` en RGBA conserva cada capa con `blit_image_layer` (capa `i` → capa `i`,
-       `resize_layer_pairs`), regenera sus mips y sustituye la imagen en el acto. Las fotos del
+    5. `resize_side` en RGBA conserva cada capa con `blit_layers_and_mips` (capa `i` → capa `i`,
+       `resize_layer_pairs`), todos los blits y las cadenas de mips en un único submit, y sustituye
+       la imagen en el acto. Las fotos del
        terreno se re-suben después con `reupload_layer` a la resolución nativa del tier; las
        páginas del atlas de splats se reescalan con el blit (rejilla fija, ver `splat_atlas`).
   contested_by_a_bake: |

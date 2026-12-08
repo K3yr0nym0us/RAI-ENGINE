@@ -368,17 +368,17 @@ impl TextureArray {
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            for &layer in &pending {
-                if let Err(error) = gpu.upload_block_mips(&staged, layer, &regions) {
-                    // Sin relleno no se puede enlazar: se restaura el cambio
-                    // pendiente para reintentar en el próximo frame.
-                    self.staged = Some(staged);
-                    return Err(error);
-                }
+            // Una subida para todas las capas pendientes: un staging y un submit
+            // en vez de uno con su espera por capa.
+            if let Err(error) = gpu.upload_block_mips_layers(&staged, &pending, &regions) {
+                // Sin relleno no se puede enlazar: se restaura el cambio
+                // pendiente para reintentar en el próximo frame.
+                self.staged = Some(staged);
+                return Err(error);
             }
             log::debug!(
-                "[TextureArray] {} capas sin repack quedaron en blanco al enlazar ({:.1} ms): \
-                 texturas que el job del tier no re-sube",
+                "[TextureArray] {} capas sin repack quedaron en blanco al enlazar ({:.1} ms, 1 \
+                 submit): texturas que el job del tier no re-sube",
                 pending.len(),
                 fill_started.elapsed().as_secs_f64() * 1000.0
             );
@@ -451,9 +451,8 @@ impl TextureArray {
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            for layer in resize_prefilled_layers(packed) {
-                gpu.upload_block_mips(&new_image, layer, &regions)?;
-            }
+            let layers: Vec<TextureLayer> = resize_prefilled_layers(packed).collect();
+            gpu.upload_block_mips_layers(&new_image, &layers, &regions)?;
             // Si ya había una imagen nueva a medias se descarta: sus capas se
             // vuelven a subir porque el llamador invalida las resoluciones.
             if self.staged.is_none() {
@@ -474,24 +473,21 @@ impl TextureArray {
                 self.image.extent.width
             );
         } else {
-            let blit_started = std::time::Instant::now();
-            for (from, to) in resize_layer_pairs(packed) {
-                gpu.blit_image_layer(&self.image, from, &new_image, to)?;
-            }
-            let blits = blit_started.elapsed();
-            let mip_started = std::time::Instant::now();
-            for (_, to) in resize_layer_pairs(packed) {
-                record_mip_chain(gpu, &new_image, to)?;
-            }
-            let mips = mip_started.elapsed();
+            // Todos los blits y todas las cadenas de mips en un único command
+            // buffer: un submit y una espera para el array entero. Antes eran dos
+            // submits con su espera por capa (120 para 60 capas) en el hilo del
+            // motor, justo cuando se aplica el tier.
+            let pairs: Vec<(TextureLayer, TextureLayer)> = resize_layer_pairs(packed).collect();
+            let batch_started = std::time::Instant::now();
+            gpu.blit_layers_and_mips(&self.image, &new_image, &pairs)?;
+            let batch = batch_started.elapsed();
             let old = std::mem::replace(&mut self.image, new_image);
             drop(old);
             log::debug!(
                 "[TextureArray] lado {old_side} → {side} ({packed} capas, RGBA): imagen {:.1} ms, \
-                 blits {:.1} ms, mips {:.1} ms",
+                 blits+mips en 1 submit {:.1} ms",
                 created.as_secs_f64() * 1000.0,
-                blits.as_secs_f64() * 1000.0,
-                mips.as_secs_f64() * 1000.0
+                batch.as_secs_f64() * 1000.0
             );
         }
         self.width = side;
@@ -603,7 +599,7 @@ impl TextureArray {
             layer,
             &[(self.width, self.height, &base)],
         )?;
-        record_mip_chain(gpu, self.work_image(), layer)?;
+        gpu.record_mip_chain(self.work_image(), layer)?;
         self.mark_staged_uploaded(layer);
         Ok(())
     }
@@ -710,7 +706,7 @@ impl TextureArray {
                 })
                 .collect();
             gpu.upload_rgba_mips(self.work_image(), layer, &regions)?;
-            record_mip_chain(gpu, self.work_image(), layer)?;
+            gpu.record_mip_chain(self.work_image(), layer)?;
         }
         self.next_layer += 1;
         self.mark_staged_uploaded(layer);
@@ -846,11 +842,9 @@ impl TextureArray {
         let new_capacity = next_capacity(self.max_layers);
         let started = std::time::Instant::now();
 
-        unsafe { gpu.device().device_wait_idle() }.map_err(|error| {
-            VulkanError::new(format!(
-                "esperar a la GPU para agrandar el array de texturas (Vulkan {error:?})"
-            ))
-        })?;
+        // Sin `device_wait_idle`: `copy_image_layers` envía su copia a la misma
+        // cola (en orden) y espera su fence, así que todo el trabajo anterior ya
+        // terminó cuando la imagen vieja se destruye.
 
         // La imagen enlazada también crece: los `tex_idx` ya en uso apuntan a sus
         // capas y no pueden quedar fuera del rango que ve el shader.
@@ -915,7 +909,7 @@ impl TextureArray {
         } else {
             // El pixel blanco del fallback también genera sus mips en GPU.
             gpu.upload_rgba_mips(self.work_image(), layer, &[(self.width, self.height, rgba)])?;
-            record_mip_chain(gpu, self.work_image(), layer)?;
+            gpu.record_mip_chain(self.work_image(), layer)?;
         }
         self.mark_staged_uploaded(layer);
         Ok(())
@@ -984,172 +978,6 @@ fn downsample_2x(rgba: &[u8], w: u32, h: u32, nw: u32, nh: u32) -> Vec<u8> {
         }
     }
     out
-}
-
-/// Genera los mips 1..N de una capa con `vkCmdBlitImage` y deja la imagen en GENERAL.
-fn record_mip_chain(
-    gpu: &SharedGpu,
-    image: &GpuImage,
-    layer: TextureLayer,
-) -> Result<(), VulkanError> {
-    let levels = image.mips;
-    if levels <= 1 {
-        return Ok(());
-    }
-    let handle = image.image;
-    let aspect = image.aspect;
-    let base_w = image.extent.width;
-    let base_h = image.extent.height;
-
-    gpu.one_shot(move |device, command| {
-        let all = vk::ImageSubresourceRange {
-            aspect_mask: aspect,
-            base_mip_level: 0,
-            level_count: levels,
-            base_array_layer: layer,
-            layer_count: 1,
-        };
-        let barrier = |old_layout, new_layout, src_access, dst_access, range| {
-            vk::ImageMemoryBarrier::default()
-                .old_layout(old_layout)
-                .new_layout(new_layout)
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .image(handle)
-                .subresource_range(range)
-                .src_access_mask(src_access)
-                .dst_access_mask(dst_access)
-        };
-
-        // GENERAL (mip 0 ya subido) -> TRANSFER_SRC_OPTIMAL para toda la capa.
-        let to_src = barrier(
-            vk::ImageLayout::GENERAL,
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_WRITE,
-            vk::AccessFlags::TRANSFER_READ,
-            all,
-        );
-        unsafe {
-            device.cmd_pipeline_barrier(
-                command,
-                vk::PipelineStageFlags::FRAGMENT_SHADER | vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::DependencyFlags::empty(),
-                &[],
-                &[],
-                &[to_src],
-            );
-        }
-
-        for mip in 0..levels - 1 {
-            let dst_range = vk::ImageSubresourceRange {
-                aspect_mask: aspect,
-                base_mip_level: mip + 1,
-                level_count: 1,
-                base_array_layer: layer,
-                layer_count: 1,
-            };
-            let to_dst = barrier(
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::AccessFlags::TRANSFER_READ,
-                vk::AccessFlags::TRANSFER_WRITE,
-                dst_range,
-            );
-            unsafe {
-                device.cmd_pipeline_barrier(
-                    command,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::DependencyFlags::empty(),
-                    &[],
-                    &[],
-                    &[to_dst],
-                );
-            }
-
-            let blit = vk::ImageBlit {
-                src_subresource: vk::ImageSubresourceLayers {
-                    aspect_mask: aspect,
-                    mip_level: mip,
-                    base_array_layer: layer,
-                    layer_count: 1,
-                },
-                src_offsets: [
-                    vk::Offset3D::default(),
-                    vk::Offset3D {
-                        x: (base_w >> mip).max(1) as i32,
-                        y: (base_h >> mip).max(1) as i32,
-                        z: 1,
-                    },
-                ],
-                dst_subresource: vk::ImageSubresourceLayers {
-                    aspect_mask: aspect,
-                    mip_level: mip + 1,
-                    base_array_layer: layer,
-                    layer_count: 1,
-                },
-                dst_offsets: [
-                    vk::Offset3D::default(),
-                    vk::Offset3D {
-                        x: (base_w >> (mip + 1)).max(1) as i32,
-                        y: (base_h >> (mip + 1)).max(1) as i32,
-                        z: 1,
-                    },
-                ],
-            };
-            unsafe {
-                device.cmd_blit_image(
-                    command,
-                    handle,
-                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                    handle,
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    &[blit],
-                    vk::Filter::LINEAR,
-                );
-            }
-
-            // El destino pasa a ser la fuente del siguiente blit.
-            let back_to_src = barrier(
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                vk::AccessFlags::TRANSFER_WRITE,
-                vk::AccessFlags::TRANSFER_READ,
-                dst_range,
-            );
-            unsafe {
-                device.cmd_pipeline_barrier(
-                    command,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::DependencyFlags::empty(),
-                    &[],
-                    &[],
-                    &[back_to_src],
-                );
-            }
-        }
-
-        let to_general = barrier(
-            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            vk::ImageLayout::GENERAL,
-            vk::AccessFlags::TRANSFER_READ,
-            vk::AccessFlags::SHADER_READ,
-            all,
-        );
-        unsafe {
-            device.cmd_pipeline_barrier(
-                command,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::DependencyFlags::empty(),
-                &[],
-                &[],
-                &[to_general],
-            );
-        }
-    })
 }
 
 /// Valida una cadena de mips cuadrada de cualquier lado (≤ `MODEL_TEXTURE_SIZE`)
@@ -2031,5 +1859,43 @@ mod tests {
         assert!(staged_layers_to_fill(5, &all).is_empty());
         // La capa 0 (fallback) nunca entra en el repaso.
         assert!(staged_layers_to_fill(1, &HashSet::new()).is_empty());
+    }
+
+    #[test]
+    fn a_new_tier_change_refills_every_layer_again() {
+        // `resize_side` vacía `staged_uploaded` al recrear la imagen de trabajo:
+        // el plan de relleno vuelve a cubrir todas las capas y no se queda con
+        // las del tier anterior ni deja capas sin rellenar si el tier cambia dos
+        // veces seguidas (el relleno anterior ya no aplica a la imagen nueva).
+        let previous_tier: HashSet<TextureLayer> = [1, 2, 3].into_iter().collect();
+        assert!(staged_layers_to_fill(4, &previous_tier).is_empty());
+        assert_eq!(
+            staged_layers_to_fill(4, &HashSet::new()),
+            vec![1, 2, 3],
+            "un cambio de tier nuevo vuelve a rellenar todas las capas"
+        );
+        // Con más capas empaquetadas, el plan crece con ellas y sigue empezando
+        // por la 1 (la 0 es el fallback).
+        assert_eq!(
+            staged_layers_to_fill(6, &HashSet::new()),
+            vec![1, 2, 3, 4, 5]
+        );
+    }
+
+    #[test]
+    fn resize_batch_covers_every_packed_layer_and_no_capacity_slot() {
+        // Solo se graban las capas empaquetadas del array enlazado, no las
+        // reservadas por la capacidad: un array de 64 huecos con 5 capas hace 5
+        // blits y 5 cadenas de mips, no 64.
+        let max_layers = 64u32;
+        let packed = 5u32;
+        let pairs: Vec<(TextureLayer, TextureLayer)> = resize_layer_pairs(packed).collect();
+        assert_eq!(pairs.len(), packed as usize);
+        assert!(pairs.iter().all(|&(from, to)| from == to));
+        assert!(
+            pairs
+                .iter()
+                .all(|&(from, _)| from < packed && from < max_layers)
+        );
     }
 }

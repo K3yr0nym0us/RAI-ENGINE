@@ -892,81 +892,97 @@ impl SharedGpu {
         layer: u32,
         mips: &[(u32, u32, &[u8])],
     ) -> Result<(), VulkanError> {
-        if mips.is_empty() {
+        self.upload_block_mips_layers(image, &[layer], mips)
+    }
+
+    /// Sube la misma cadena de bloques a varias capas con un único staging y un
+    /// solo submit. El relleno blanco de un array 4K deja de ser un
+    /// `upload_block_mips` con su submit y su espera por capa.
+    ///
+    /// Un staging por regiones: los datos se escriben DIRECTOS en la memoria
+    /// mapeada (sin `Vec` intermedio) y todos los niveles de todas las capas
+    /// comparten los mismos offsets.
+    pub fn upload_block_mips_layers(
+        &self,
+        image: &GpuImage,
+        layers: &[u32],
+        mips: &[(u32, u32, &[u8])],
+    ) -> Result<(), VulkanError> {
+        if mips.is_empty() || layers.is_empty() {
             return Ok(());
         }
-        let offset_align = (self.inner.limits.optimal_buffer_copy_offset_alignment as usize).max(1);
-        let mut packed: Vec<u8> = Vec::new();
-        let mut regions = Vec::with_capacity(mips.len());
-        for (level, &(width, height, blocks)) in mips.iter().enumerate() {
-            if width == 0 || height == 0 || !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+        for &layer in layers {
+            if layer >= image.layers {
                 return Err(VulkanError::new(format!(
-                    "mip comprimido {width}×{height}: los dos ejes deben ser múltiplos de 4"
+                    "capa fuera de rango al subir bloques: {layer}/{}",
+                    image.layers
                 )));
             }
-            let row_bytes = (width as usize / 4) * 16;
-            let needed = row_bytes * (height as usize / 4);
-            if blocks.len() < needed {
-                return Err(VulkanError::new(format!(
-                    "mip comprimido {} incompleto: {} bytes, se esperaban {needed}",
-                    level,
-                    blocks.len()
-                )));
-            }
-            let offset = align_up(packed.len(), offset_align);
-            if offset > packed.len() {
-                packed.resize(offset, 0);
-            }
-            packed.extend_from_slice(&blocks[..needed]);
-            regions.push(
-                vk::BufferImageCopy::default()
-                    .buffer_offset(offset as u64)
-                    // 0 = filas empaquetadas al ancho de `image_extent`, que en
-                    // formatos comprimidos se mide en texels y debe ser múltiplo
-                    // del bloque.
-                    .buffer_row_length(0)
-                    .buffer_image_height(0)
-                    .image_subresource(vk::ImageSubresourceLayers {
-                        aspect_mask: image.aspect,
-                        mip_level: level as u32,
-                        base_array_layer: layer,
-                        layer_count: 1,
-                    })
-                    .image_extent(vk::Extent3D {
-                        width,
-                        height,
-                        depth: 1,
-                    }),
-            );
         }
-        let staging = self.create_buffer_with_data(
-            &packed,
+        let offset_align = (self.inner.limits.optimal_buffer_copy_offset_alignment as usize).max(1);
+        let (staging_size, plan) = block_staging_plan(mips, offset_align)?;
+        let mut staging = self.create_buffer(
+            staging_size as u64,
             vk::BufferUsageFlags::TRANSFER_SRC,
             MemoryLocation::CpuToGpu,
             "tex-block-staging",
         )?;
+        for (level, &(offset, needed)) in plan.iter().enumerate() {
+            staging.write(offset, &mips[level].2[..needed])?;
+        }
+
+        let mut regions = Vec::with_capacity(layers.len() * mips.len());
+        for &layer in layers {
+            for (level, &(offset, _)) in plan.iter().enumerate() {
+                let (width, height, _) = mips[level];
+                regions.push(
+                    vk::BufferImageCopy::default()
+                        .buffer_offset(offset as u64)
+                        // 0 = filas empaquetadas al ancho de `image_extent`, que en
+                        // formatos comprimidos se mide en texels y debe ser múltiplo
+                        // del bloque.
+                        .buffer_row_length(0)
+                        .buffer_image_height(0)
+                        .image_subresource(vk::ImageSubresourceLayers {
+                            aspect_mask: image.aspect,
+                            mip_level: level as u32,
+                            base_array_layer: layer,
+                            layer_count: 1,
+                        })
+                        .image_extent(vk::Extent3D {
+                            width,
+                            height,
+                            depth: 1,
+                        }),
+                );
+            }
+        }
         let image_handle = image.image;
         let aspect = image.aspect;
-        let range = vk::ImageSubresourceRange {
-            aspect_mask: aspect,
-            base_mip_level: 0,
-            level_count: mips.len() as u32,
-            base_array_layer: layer,
-            layer_count: 1,
-        };
+        let levels = mips.len() as u32;
+        let layers = layers.to_vec();
         self.one_shot(move |device, command| {
-            cmd_image_barrier_subresource(
-                device,
-                command,
-                image_handle,
-                range,
-                vk::ImageLayout::GENERAL,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::AccessFlags::SHADER_READ,
-                vk::AccessFlags::TRANSFER_WRITE,
-            );
+            let range_of = |layer: u32| vk::ImageSubresourceRange {
+                aspect_mask: aspect,
+                base_mip_level: 0,
+                level_count: levels,
+                base_array_layer: layer,
+                layer_count: 1,
+            };
+            for &layer in &layers {
+                cmd_image_barrier_subresource(
+                    device,
+                    command,
+                    image_handle,
+                    range_of(layer),
+                    vk::ImageLayout::GENERAL,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    vk::PipelineStageFlags::FRAGMENT_SHADER,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::AccessFlags::SHADER_READ,
+                    vk::AccessFlags::TRANSFER_WRITE,
+                );
+            }
             unsafe {
                 device.cmd_copy_buffer_to_image(
                     command,
@@ -976,18 +992,20 @@ impl SharedGpu {
                     &regions,
                 );
             }
-            cmd_image_barrier_subresource(
-                device,
-                command,
-                image_handle,
-                range,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::ImageLayout::GENERAL,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::AccessFlags::TRANSFER_WRITE,
-                vk::AccessFlags::SHADER_READ,
-            );
+            for &layer in &layers {
+                cmd_image_barrier_subresource(
+                    device,
+                    command,
+                    image_handle,
+                    range_of(layer),
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    vk::ImageLayout::GENERAL,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::FRAGMENT_SHADER,
+                    vk::AccessFlags::TRANSFER_WRITE,
+                    vk::AccessFlags::SHADER_READ,
+                );
+            }
         })?;
         Ok(())
     }
@@ -1246,21 +1264,38 @@ impl SharedGpu {
         })
     }
 
-    /// Copia la capa `src_layer` (mip 0) de `src` a la capa `dst_layer` (mip 0)
-    /// de `dst`, reescalando con filtro lineal. Sirve para cambiar el lado de un
-    /// array conservando el número de capa (los `tex_idx` del ECS no cambian).
-    pub fn blit_image_layer(
+    /// Genera los niveles 1..N de una capa con `vkCmdBlitImage` y deja la capa en
+    /// `GENERAL`. Un único submit con su espera.
+    pub fn record_mip_chain(&self, image: &GpuImage, layer: u32) -> Result<(), VulkanError> {
+        if layer >= image.layers {
+            return Err(VulkanError::new(format!(
+                "capa fuera de rango al generar mips: {layer}/{}",
+                image.layers
+            )));
+        }
+        let levels = image.mips;
+        if levels <= 1 {
+            return Ok(());
+        }
+        let (handle, aspect, extent) = (image.image, image.aspect, image.extent);
+        self.one_shot(move |device, command| {
+            record_mip_chain_cmd(device, command, handle, aspect, extent, levels, layer);
+        })
+    }
+
+    /// Reescala las capas de `src` a `dst` (blit lineal del mip 0) y regenera sus
+    /// mips en un **único** command buffer: un submit y una espera para todo el
+    /// cambio de lado, en vez de dos por capa. `pairs` es
+    /// `(capa origen, capa destino)` y la capa se conserva porque `tex_idx` y
+    /// `tex_layers` siguen apuntando a los mismos índices.
+    pub fn blit_layers_and_mips(
         &self,
         src: &GpuImage,
-        src_layer: u32,
         dst: &GpuImage,
-        dst_layer: u32,
+        pairs: &[(u32, u32)],
     ) -> Result<(), VulkanError> {
-        if src_layer >= src.layers || dst_layer >= dst.layers {
-            return Err(VulkanError::new(format!(
-                "capa fuera de rango al reescalar: {src_layer}/{} -> {dst_layer}/{}",
-                src.layers, dst.layers
-            )));
+        if pairs.is_empty() {
+            return Ok(());
         }
         if src.format != dst.format {
             return Err(VulkanError::new(format!(
@@ -1273,15 +1308,26 @@ impl SharedGpu {
                 "aspect incompatible al reescalar capas".to_string(),
             ));
         }
+        for &(from, to) in pairs {
+            if from >= src.layers || to >= dst.layers {
+                return Err(VulkanError::new(format!(
+                    "capa fuera de rango al reescalar: {from}/{} -> {to}/{}",
+                    src.layers, dst.layers
+                )));
+            }
+        }
 
         let (src_handle, dst_handle) = (src.image, dst.image);
         let (src_aspect, dst_aspect) = (src.aspect, dst.aspect);
         let (src_mips, dst_mips) = (src.mips, dst.mips);
         let (src_layers, dst_layers) = (src.layers, dst.layers);
-        let src_extent = src.extent;
-        let dst_extent = dst.extent;
+        let (src_extent, dst_extent) = (src.extent, dst.extent);
+        let pairs = pairs.to_vec();
 
         self.one_shot(move |device, command| {
+            // Las dos imágenes siguen en GENERAL (invariante de `transition_initial`):
+            // una barrera por imagen publica lo que hubiera en vuelo y deja el
+            // acceso en TRANSFER para todos los blits.
             cmd_image_barrier(
                 device,
                 command,
@@ -1311,62 +1357,58 @@ impl SharedGpu {
                 vk::AccessFlags::TRANSFER_WRITE,
             );
 
-            let region = vk::ImageBlit {
-                src_subresource: vk::ImageSubresourceLayers {
-                    aspect_mask: src_aspect,
-                    mip_level: 0,
-                    base_array_layer: src_layer,
-                    layer_count: 1,
-                },
-                src_offsets: [
-                    vk::Offset3D { x: 0, y: 0, z: 0 },
-                    vk::Offset3D {
-                        x: src_extent.width as i32,
-                        y: src_extent.height as i32,
-                        z: 1,
+            for &(from, to) in &pairs {
+                let blit = vk::ImageBlit {
+                    src_subresource: vk::ImageSubresourceLayers {
+                        aspect_mask: src_aspect,
+                        mip_level: 0,
+                        base_array_layer: from,
+                        layer_count: 1,
                     },
-                ],
-                dst_subresource: vk::ImageSubresourceLayers {
-                    aspect_mask: dst_aspect,
-                    mip_level: 0,
-                    base_array_layer: dst_layer,
-                    layer_count: 1,
-                },
-                dst_offsets: [
-                    vk::Offset3D { x: 0, y: 0, z: 0 },
-                    vk::Offset3D {
-                        x: dst_extent.width as i32,
-                        y: dst_extent.height as i32,
-                        z: 1,
+                    src_offsets: [
+                        vk::Offset3D::default(),
+                        vk::Offset3D {
+                            x: src_extent.width as i32,
+                            y: src_extent.height as i32,
+                            z: 1,
+                        },
+                    ],
+                    dst_subresource: vk::ImageSubresourceLayers {
+                        aspect_mask: dst_aspect,
+                        mip_level: 0,
+                        base_array_layer: to,
+                        layer_count: 1,
                     },
-                ],
-            };
-            unsafe {
-                device.cmd_blit_image(
-                    command,
-                    src_handle,
-                    vk::ImageLayout::GENERAL,
-                    dst_handle,
-                    vk::ImageLayout::GENERAL,
-                    &[region],
-                    vk::Filter::LINEAR,
-                );
+                    dst_offsets: [
+                        vk::Offset3D::default(),
+                        vk::Offset3D {
+                            x: dst_extent.width as i32,
+                            y: dst_extent.height as i32,
+                            z: 1,
+                        },
+                    ],
+                };
+                unsafe {
+                    device.cmd_blit_image(
+                        command,
+                        src_handle,
+                        vk::ImageLayout::GENERAL,
+                        dst_handle,
+                        vk::ImageLayout::GENERAL,
+                        &[blit],
+                        vk::Filter::LINEAR,
+                    );
+                }
             }
 
-            cmd_image_barrier(
-                device,
-                command,
-                dst_handle,
-                dst_aspect,
-                dst_mips,
-                dst_layers,
-                vk::ImageLayout::GENERAL,
-                vk::ImageLayout::GENERAL,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::AccessFlags::TRANSFER_WRITE,
-                vk::AccessFlags::SHADER_READ,
-            );
+            // La cadena de cada capa empieza con la barrera que cubre las
+            // escrituras del blit (`GENERAL -> TRANSFER_SRC`, `TRANSFER_WRITE`) y
+            // termina devolviéndola a GENERAL para el shader.
+            for &(_, to) in &pairs {
+                record_mip_chain_cmd(
+                    device, command, dst_handle, dst_aspect, dst_extent, dst_mips, to,
+                );
+            }
         })
     }
 
@@ -1436,6 +1478,200 @@ fn align_up(value: usize, align: usize) -> usize {
     value.div_ceil(align) * align
 }
 
+/// Paso de la grabación de una cadena de mips: una barrera (de toda la capa o de
+/// un nivel) o el blit de un nivel al siguiente. Se separa de la grabación para
+/// poder comprobar el orden sin device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MipChainStep {
+    Barrier {
+        /// `None` = toda la capa (todos los niveles).
+        level: Option<u32>,
+        old_layout: vk::ImageLayout,
+        new_layout: vk::ImageLayout,
+        src_stage: vk::PipelineStageFlags,
+        dst_stage: vk::PipelineStageFlags,
+        src_access: vk::AccessFlags,
+        dst_access: vk::AccessFlags,
+    },
+    /// Blit del nivel `mip` al `mip + 1` de la misma capa.
+    Blit { mip: u32 },
+}
+
+/// Plan de barreras y blits de una cadena de mips, en el orden en que se graban:
+/// la capa entera sale de `GENERAL` a `TRANSFER_SRC`, cada nivel destino va a
+/// `TRANSFER_DST`, se blitea y vuelve a ser fuente del siguiente, y al final la
+/// capa vuelve a `GENERAL` para el shader.
+fn mip_chain_steps(levels: u32) -> Vec<MipChainStep> {
+    if levels <= 1 {
+        return Vec::new();
+    }
+    let per_level = (levels as usize - 1) * 3;
+    let mut steps = Vec::with_capacity(per_level + 2);
+    steps.push(MipChainStep::Barrier {
+        level: None,
+        old_layout: vk::ImageLayout::GENERAL,
+        new_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+        src_stage: vk::PipelineStageFlags::FRAGMENT_SHADER | vk::PipelineStageFlags::TRANSFER,
+        dst_stage: vk::PipelineStageFlags::TRANSFER,
+        src_access: vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_WRITE,
+        dst_access: vk::AccessFlags::TRANSFER_READ,
+    });
+    for mip in 0..levels - 1 {
+        steps.push(MipChainStep::Barrier {
+            level: Some(mip + 1),
+            old_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            new_layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            src_stage: vk::PipelineStageFlags::TRANSFER,
+            dst_stage: vk::PipelineStageFlags::TRANSFER,
+            src_access: vk::AccessFlags::TRANSFER_READ,
+            dst_access: vk::AccessFlags::TRANSFER_WRITE,
+        });
+        steps.push(MipChainStep::Blit { mip });
+        steps.push(MipChainStep::Barrier {
+            level: Some(mip + 1),
+            old_layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            new_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            src_stage: vk::PipelineStageFlags::TRANSFER,
+            dst_stage: vk::PipelineStageFlags::TRANSFER,
+            src_access: vk::AccessFlags::TRANSFER_WRITE,
+            dst_access: vk::AccessFlags::TRANSFER_READ,
+        });
+    }
+    steps.push(MipChainStep::Barrier {
+        level: None,
+        old_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+        new_layout: vk::ImageLayout::GENERAL,
+        src_stage: vk::PipelineStageFlags::TRANSFER,
+        dst_stage: vk::PipelineStageFlags::FRAGMENT_SHADER,
+        src_access: vk::AccessFlags::TRANSFER_READ,
+        dst_access: vk::AccessFlags::SHADER_READ,
+    });
+    steps
+}
+
+/// Graba en un command buffer ya abierto los mips 1..N de una capa.
+fn record_mip_chain_cmd(
+    device: &ash::Device,
+    command: vk::CommandBuffer,
+    image: vk::Image,
+    aspect: vk::ImageAspectFlags,
+    extent: vk::Extent2D,
+    levels: u32,
+    layer: u32,
+) {
+    let (base_w, base_h) = (extent.width, extent.height);
+    for step in mip_chain_steps(levels) {
+        match step {
+            MipChainStep::Barrier {
+                level,
+                old_layout,
+                new_layout,
+                src_stage,
+                dst_stage,
+                src_access,
+                dst_access,
+            } => {
+                let range = match level {
+                    None => vk::ImageSubresourceRange {
+                        aspect_mask: aspect,
+                        base_mip_level: 0,
+                        level_count: levels,
+                        base_array_layer: layer,
+                        layer_count: 1,
+                    },
+                    Some(mip) => vk::ImageSubresourceRange {
+                        aspect_mask: aspect,
+                        base_mip_level: mip,
+                        level_count: 1,
+                        base_array_layer: layer,
+                        layer_count: 1,
+                    },
+                };
+                cmd_image_barrier_subresource(
+                    device, command, image, range, old_layout, new_layout, src_stage, dst_stage,
+                    src_access, dst_access,
+                );
+            }
+            MipChainStep::Blit { mip } => {
+                let blit = vk::ImageBlit {
+                    src_subresource: vk::ImageSubresourceLayers {
+                        aspect_mask: aspect,
+                        mip_level: mip,
+                        base_array_layer: layer,
+                        layer_count: 1,
+                    },
+                    src_offsets: [
+                        vk::Offset3D::default(),
+                        vk::Offset3D {
+                            x: (base_w >> mip).max(1) as i32,
+                            y: (base_h >> mip).max(1) as i32,
+                            z: 1,
+                        },
+                    ],
+                    dst_subresource: vk::ImageSubresourceLayers {
+                        aspect_mask: aspect,
+                        mip_level: mip + 1,
+                        base_array_layer: layer,
+                        layer_count: 1,
+                    },
+                    dst_offsets: [
+                        vk::Offset3D::default(),
+                        vk::Offset3D {
+                            x: (base_w >> (mip + 1)).max(1) as i32,
+                            y: (base_h >> (mip + 1)).max(1) as i32,
+                            z: 1,
+                        },
+                    ],
+                };
+                unsafe {
+                    device.cmd_blit_image(
+                        command,
+                        image,
+                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                        image,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        &[blit],
+                        vk::Filter::LINEAR,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Plan del staging de una cadena de bloques: `(bytes totales, [(offset,
+/// bytes)])` por nivel, con cada offset alineado a
+/// `optimal_buffer_copy_offset_alignment`. Valida que los dos ejes del nivel sean
+/// múltiplos del bloque y que la cadena venga completa.
+fn block_staging_plan(
+    mips: &[(u32, u32, &[u8])],
+    offset_align: usize,
+) -> Result<(usize, Vec<(usize, usize)>), VulkanError> {
+    let mut total = 0usize;
+    let mut plan = Vec::with_capacity(mips.len());
+    for (level, &(width, height, blocks)) in mips.iter().enumerate() {
+        if width == 0 || height == 0 || !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+            return Err(VulkanError::new(format!(
+                "mip comprimido {width}×{height}: los dos ejes deben ser múltiplos de 4"
+            )));
+        }
+        let row_bytes = (width as usize / 4) * 16;
+        let needed = row_bytes * (height as usize / 4);
+        if blocks.len() < needed {
+            return Err(VulkanError::new(format!(
+                "mip comprimido {level} incompleto: {} bytes, se esperaban {needed}",
+                blocks.len()
+            )));
+        }
+        let offset = align_up(total, offset_align);
+        total = offset
+            .checked_add(needed)
+            .ok_or_else(|| VulkanError::new("staging de bloques desbordado".to_string()))?;
+        plan.push((offset, needed));
+    }
+    Ok((total, plan))
+}
+
 /// Barrera de imagen acotada a un rango explícito: el helper de `gpu/mod.rs` siempre
 /// empieza en mip 0 y capa 0, aquí hace falta escribir una sola capa del array.
 fn cmd_image_barrier_subresource(
@@ -1457,5 +1693,128 @@ fn cmd_image_barrier_subresource(
     let dependency = vk::DependencyInfo::default().image_memory_barriers(&barriers);
     unsafe {
         device.cmd_pipeline_barrier2(command, &dependency);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MipChainStep, block_staging_plan, mip_chain_steps};
+    use ash::vk;
+
+    fn whole_layer(step: &MipChainStep) -> bool {
+        matches!(step, MipChainStep::Barrier { level: None, .. })
+    }
+
+    #[test]
+    fn mip_chain_barriers_wrap_every_blit_in_order() {
+        let steps = mip_chain_steps(4);
+        // Una barrera de capa entera al principio, tres pasos por nivel (destino,
+        // blit, vuelta a fuente) y otra de capa entera al final.
+        assert_eq!(steps.len(), 2 + 3 * 3);
+
+        assert_eq!(
+            steps[0],
+            MipChainStep::Barrier {
+                level: None,
+                old_layout: vk::ImageLayout::GENERAL,
+                new_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                src_stage: vk::PipelineStageFlags::FRAGMENT_SHADER
+                    | vk::PipelineStageFlags::TRANSFER,
+                dst_stage: vk::PipelineStageFlags::TRANSFER,
+                src_access: vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_WRITE,
+                dst_access: vk::AccessFlags::TRANSFER_READ,
+            }
+        );
+        assert_eq!(
+            steps.last(),
+            Some(&MipChainStep::Barrier {
+                level: None,
+                old_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                new_layout: vk::ImageLayout::GENERAL,
+                src_stage: vk::PipelineStageFlags::TRANSFER,
+                dst_stage: vk::PipelineStageFlags::FRAGMENT_SHADER,
+                src_access: vk::AccessFlags::TRANSFER_READ,
+                dst_access: vk::AccessFlags::SHADER_READ,
+            })
+        );
+
+        for (mip, group) in steps[1..steps.len() - 1].chunks(3).enumerate() {
+            let mip = mip as u32;
+            assert_eq!(
+                group[0],
+                MipChainStep::Barrier {
+                    level: Some(mip + 1),
+                    old_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    new_layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    src_stage: vk::PipelineStageFlags::TRANSFER,
+                    dst_stage: vk::PipelineStageFlags::TRANSFER,
+                    src_access: vk::AccessFlags::TRANSFER_READ,
+                    dst_access: vk::AccessFlags::TRANSFER_WRITE,
+                },
+                "el nivel {} debe ser destino antes del blit",
+                mip + 1
+            );
+            assert_eq!(group[1], MipChainStep::Blit { mip });
+            assert_eq!(
+                group[2],
+                MipChainStep::Barrier {
+                    level: Some(mip + 1),
+                    old_layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    new_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    src_stage: vk::PipelineStageFlags::TRANSFER,
+                    dst_stage: vk::PipelineStageFlags::TRANSFER,
+                    src_access: vk::AccessFlags::TRANSFER_WRITE,
+                    dst_access: vk::AccessFlags::TRANSFER_READ,
+                },
+                "el nivel {} es la fuente del siguiente blit",
+                mip + 1
+            );
+        }
+    }
+
+    #[test]
+    fn mip_chain_leaves_the_layer_in_general_for_the_shader() {
+        for levels in [2u32, 3, 11, 13] {
+            let steps = mip_chain_steps(levels);
+            assert!(steps.iter().filter(|step| whole_layer(step)).count() == 2);
+            assert_eq!(steps.len(), 2 + 3 * (levels as usize - 1));
+            assert!(
+                matches!(steps.last(), Some(MipChainStep::Barrier { new_layout, dst_access, .. })
+                if *new_layout == vk::ImageLayout::GENERAL
+                    && dst_access.contains(vk::AccessFlags::SHADER_READ))
+            );
+        }
+        // Sin niveles no hay nada que grabar (una capa sin mips no se toca).
+        assert!(mip_chain_steps(0).is_empty());
+        assert!(mip_chain_steps(1).is_empty());
+    }
+
+    #[test]
+    fn block_staging_plan_aligns_each_level_and_shares_offsets_between_layers() {
+        let mip0 = vec![0u8; 16];
+        let mip1 = vec![0u8; 16];
+        let mips: Vec<(u32, u32, &[u8])> = vec![(4, 4, &mip0), (4, 4, &mip1)];
+        let (total, plan) = block_staging_plan(&mips, 16).expect("plan");
+        assert_eq!(plan.len(), 2);
+        // El staging usa el mismo offset para todas las capas: un único buffer
+        // sirve para el relleno de N capas con una sola copia por capa.
+        assert_eq!(plan[0], (0, 16));
+        assert_eq!(plan[1], (16, 16));
+        assert_eq!(total, 32);
+
+        let (total, plan) = block_staging_plan(&mips, 64).expect("plan alineado");
+        assert_eq!(plan, vec![(0, 16), (64, 16)]);
+        assert_eq!(total, 80);
+    }
+
+    #[test]
+    fn block_staging_plan_rejects_broken_chains() {
+        let blocks = vec![0u8; 16];
+        // Lado que no es múltiplo del bloque (BC7 y BC5 son 4×4).
+        let odd: Vec<(u32, u32, &[u8])> = vec![(6, 4, &blocks)];
+        assert!(block_staging_plan(&odd, 16).is_err());
+        // Cadena incompleta: 8×8 son cuatro bloques de 16 B.
+        let short: Vec<(u32, u32, &[u8])> = vec![(8, 8, &blocks)];
+        assert!(block_staging_plan(&short, 16).is_err());
     }
 }

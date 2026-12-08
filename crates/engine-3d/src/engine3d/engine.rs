@@ -588,10 +588,12 @@ impl State {
     /// gana detalle).
     ///
     /// El array estándar conserva el contenido con un blit y se sustituye en el
-    /// acto. Los arrays de bloques (BC7/BC5) no admiten blit: `resize_side` deja
-    /// la imagen nueva en espera y la anterior sigue enlazada hasta que el repack
-    /// del tier termine (`activate_staged_block_arrays`).
+    /// acto: todos los blits y mips van en un único submit. Los arrays de bloques
+    /// (BC7/BC5) no admiten blit: `resize_side` deja la imagen nueva en espera y
+    /// la anterior sigue enlazada hasta que el repack del tier termine
+    /// (`activate_staged_block_arrays`).
     pub fn apply_texture_source_cap(&mut self) {
+        let started = std::time::Instant::now();
         let cap = self.texture_source_cap();
         self.texture_array.set_max_source_dim(cap);
         let side = crate::engine3d::texture::standard_array_side_for_cap(cap);
@@ -628,6 +630,11 @@ impl State {
         if block_rebuilt {
             self.invalidate_block_array_layer_cache();
         }
+        log::debug!(
+            "[textura] arrays ajustados al tope {cap} px en {:.1} ms (blits+mips del array \
+             estándar en un submit)",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
     }
 
     /// Enlaza las imágenes nuevas de los arrays de bloques cuando el repack ya
