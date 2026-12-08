@@ -97,9 +97,10 @@ pub struct Renderer {
     /// Atlas de glyphs/UI de pantalla (espejo del atlas wgpu de `ScreenHudAtlas`).
     hud_atlas: Atlas,
     meshes: Vec<VkMesh>,
-    mesh_signature: (usize, u64),
+    /// Firma del último contenido subido; `None` hasta la primera subida.
+    mesh_signature: Option<MeshSignature>,
     hud_quad: Option<VkMesh>,
-    hud_quad_signature: (usize, usize, u32),
+    hud_quad_signature: Option<MeshSignature>,
 
     shaders: Vec<vk::ShaderModule>,
     sampler_atlas: vk::Sampler,
@@ -488,11 +489,12 @@ impl Renderer {
             )?);
         }
 
+        // Ejes del gizmo: geometría fija, se escribe aquí una sola vez y nadie hace `.write(`
+        // sobre ella, así que vive en VRAM y el vertex fetch no cruza el bus cada frame.
         let gizmo_verts = gizmo::axes_vertices(1.14);
-        let gizmo_vertices = gpu.create_buffer_with_data(
+        let gizmo_vertices = gpu.create_buffer_with_data_device_local(
             bytemuck::cast_slice(&gizmo_verts),
             vk::BufferUsageFlags::VERTEX_BUFFER,
-            MemoryLocation::CpuToGpu,
             "2d-gizmo-vertices",
         )?;
 
@@ -504,9 +506,9 @@ impl Renderer {
                 image: hud_atlas_image,
             },
             meshes: Vec::new(),
-            mesh_signature: (usize::MAX, 0),
+            mesh_signature: None,
             hud_quad: None,
-            hud_quad_signature: (usize::MAX, 0, 0),
+            hud_quad_signature: None,
             shaders,
             sampler_atlas,
             sampler_blit,
@@ -1048,29 +1050,44 @@ impl Renderer {
         Ok(())
     }
 
+    /// Espera a que la GPU quede ociosa antes de soltar buffers que un frame en vuelo pueda seguir
+    /// leyendo: tanto las mallas de escena como el quad del HUD se sustituyen enteros y los
+    /// `GpuBuffer` viejos se destruyen por `Drop` en ese mismo instante.
+    ///
+    /// Por qué es suficiente y la opción más pequeña: `FRAMES_IN_FLIGHT` es 2 y `begin_frame`
+    /// (ventana principal y ventana extra) solo espera el fence del slot que va a reutilizar, así
+    /// que al grabar el slot N el otro slot puede seguir ejecutando un command buffer con los
+    /// buffers viejos enlazados. Retirarlos por fence obligaría a recordar qué slot usó cada juego
+    /// de buffers; en cambio esto solo se paga cuando cambia la firma de la geometría (no por
+    /// frame), y es el mismo patrón que ya usan `TextureArray::ensure_capacity` y `gizmo.rs`.
+    fn wait_gpu_idle_before_replacing_buffers(&self) -> Result<(), VulkanError> {
+        // `unsafe` solo por la FFI: no hay estado de Rust compartido que proteger aquí.
+        unsafe { self.gpu.device().device_wait_idle() }.map_err(|error| {
+            vk_msg(
+                "esperar a la GPU antes de sustituir buffers de malla",
+                error,
+            )
+        })
+    }
+
     fn ensure_meshes(&mut self, meshes: &[Mesh]) -> Result<(), VulkanError> {
-        let signature = (
-            meshes.len(),
-            meshes
-                .iter()
-                .map(|m| (m.vertices.len() + m.indices.len()) as u64)
-                .sum::<u64>(),
-        );
-        if signature == self.mesh_signature {
+        let signature = mesh_list_signature(meshes);
+        if self.mesh_signature == Some(signature) {
             return Ok(());
         }
+        self.wait_gpu_idle_before_replacing_buffers()?;
         let mut built = Vec::with_capacity(meshes.len());
+        // Vértices e índices de malla son estáticos para una firma dada: se suben una vez a VRAM
+        // con staging y solo los lee el pipeline (nadie hace `.write(` sobre ellos).
         for mesh in meshes {
-            let vertex = self.gpu.create_buffer_with_data(
+            let vertex = self.gpu.create_buffer_with_data_device_local(
                 bytemuck::cast_slice(&mesh.vertices),
                 vk::BufferUsageFlags::VERTEX_BUFFER,
-                MemoryLocation::CpuToGpu,
                 "2d-mesh-vertices",
             )?;
-            let index = self.gpu.create_buffer_with_data(
+            let index = self.gpu.create_buffer_with_data_device_local(
                 bytemuck::cast_slice(&mesh.indices),
                 vk::BufferUsageFlags::INDEX_BUFFER,
-                MemoryLocation::CpuToGpu,
                 "2d-mesh-indices",
             )?;
             built.push(VkMesh {
@@ -1080,26 +1097,30 @@ impl Renderer {
             });
         }
         self.meshes = built;
-        self.mesh_signature = signature;
+        self.mesh_signature = Some(signature);
         Ok(())
     }
 
     /// Sube el quad unitario que instancia el pase HUD. Solo cambia si cambia la geometría.
     fn ensure_hud_quad(&mut self, quad: &Mesh) -> Result<(), VulkanError> {
-        let signature = (quad.vertices.len(), quad.indices.len(), quad.index_count);
-        if signature == self.hud_quad_signature {
+        // Misma firma que las mallas de escena: conteos + hash del contenido.
+        let signature = mesh_list_signature(std::slice::from_ref(quad));
+        if self.hud_quad_signature == Some(signature) {
             return Ok(());
         }
-        let vertex = self.gpu.create_buffer_with_data(
+        // El quad del HUD se reemplaza igual que las mallas: el frame hermano puede estar leyendo
+        // el anterior, así que se espera a la GPU antes de destruirlo.
+        self.wait_gpu_idle_before_replacing_buffers()?;
+        // Quad unitario del HUD: geometría estática (misma firma ⇒ mismo contenido) y solo la
+        // lee la GPU, así que también va a VRAM.
+        let vertex = self.gpu.create_buffer_with_data_device_local(
             bytemuck::cast_slice(&quad.vertices),
             vk::BufferUsageFlags::VERTEX_BUFFER,
-            MemoryLocation::CpuToGpu,
             "2d-hud-quad-vertices",
         )?;
-        let index = self.gpu.create_buffer_with_data(
+        let index = self.gpu.create_buffer_with_data_device_local(
             bytemuck::cast_slice(&quad.indices),
             vk::BufferUsageFlags::INDEX_BUFFER,
-            MemoryLocation::CpuToGpu,
             "2d-hud-quad-indices",
         )?;
         self.hud_quad = Some(VkMesh {
@@ -1107,8 +1128,72 @@ impl Renderer {
             index,
             index_count: quad.index_count,
         });
-        self.hud_quad_signature = signature;
+        self.hud_quad_signature = Some(signature);
         Ok(())
+    }
+}
+
+/// Offset y primo de FNV-1a de 64 bits: los mismos que usa `bundled_demo::content_stamp`.
+const HASH_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const HASH_PRIME: u64 = 0x0100_0000_01b3;
+
+/// Firma de contenido de una lista de mallas.
+///
+/// Antes solo miraba cantidades (nº de mallas y suma de vértices + índices), así que un cambio de
+/// posiciones/UVs o de orden con los mismos totales no volvía a subir los buffers y la escena
+/// dibujaba la geometría vieja. El hash de los bytes cubre ese caso.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MeshSignature {
+    mesh_count: usize,
+    vertex_count: usize,
+    index_count: usize,
+    content_hash: u64,
+}
+
+/// Hash FNV-1a de 64 bits alimentado por palabras de 8 bytes.
+///
+/// Coste: un `xor` + un `imul` encadenados por palabra (≈4-5 ciclos cada 8 bytes, ≈0.6
+/// ciclos/byte). El mismo lazo byte a byte encadena esas dos operaciones por byte (≈4
+/// ciclos/byte), ocho veces más. Sin asignaciones y sobre datos que ya están en CPU.
+fn hash_bytes(mut hash: u64, bytes: &[u8]) -> u64 {
+    let (words, tail) = bytes.as_chunks::<8>();
+    for word in words {
+        hash ^= u64::from_le_bytes(*word);
+        hash = hash.wrapping_mul(HASH_PRIME);
+    }
+    for &byte in tail {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(HASH_PRIME);
+    }
+    hash
+}
+
+/// Firma de una lista de mallas: conteos + hash de vértices, índices y `index_count`.
+///
+/// Se recalcula cada frame porque los `Vec` del motor se pueden mutar in situ (misma longitud,
+/// otro contenido) sin que el renderer se entere, y cachear por `Mesh` obligaría a tocar el
+/// motor. Coste estimado con los tamaños reales: la escena 2D canónica es un quad de 4 vértices
+/// (4×32 B) + 6 índices (24 B) = 152 B ⇒ ~30 ns/frame; el peor caso realista (herramienta de
+/// dibujo con 200 mallas de ~1 KB) son ~200 KB ⇒ ~40 µs/frame, ≈0.2 % de un frame de 16,6 ms.
+fn mesh_list_signature(meshes: &[Mesh]) -> MeshSignature {
+    let mut vertex_count = 0;
+    let mut index_count = 0;
+    let mut content_hash = HASH_OFFSET;
+    for mesh in meshes {
+        vertex_count += mesh.vertices.len();
+        index_count += mesh.indices.len();
+        content_hash = hash_bytes(content_hash, bytemuck::cast_slice(&mesh.vertices));
+        content_hash = hash_bytes(content_hash, bytemuck::cast_slice(&mesh.indices));
+        // `index_count` es el nº de índices que se dibuja y no tiene por qué coincidir con
+        // `indices.len()`; entra en la firma para no reutilizar buffers con otro draw.
+        content_hash ^= u64::from(mesh.index_count);
+        content_hash = content_hash.wrapping_mul(HASH_PRIME);
+    }
+    MeshSignature {
+        mesh_count: meshes.len(),
+        vertex_count,
+        index_count,
+        content_hash,
     }
 }
 
@@ -1470,4 +1555,79 @@ fn vk_msg(context: &str, error: vk::Result) -> VulkanError {
         log::error!("Fallo crítico de GPU al {context}: {error:?}");
     }
     VulkanError::new(format!("{context}: {error:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Quad unitario desplazado en X: mismo tamaño, contenido distinto.
+    fn quad_at(x: f32) -> Mesh {
+        Mesh {
+            index_count: 6,
+            vertices: vec![
+                Vertex {
+                    position: [x - 0.5, -0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [0.0, 0.0],
+                },
+                Vertex {
+                    position: [x + 0.5, -0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [1.0, 0.0],
+                },
+                Vertex {
+                    position: [x + 0.5, 0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [1.0, 1.0],
+                },
+                Vertex {
+                    position: [x - 0.5, 0.5, 0.0],
+                    normal: [0.0, 0.0, 1.0],
+                    uv: [0.0, 1.0],
+                },
+            ],
+            indices: vec![0, 1, 2, 2, 3, 0],
+        }
+    }
+
+    #[test]
+    fn same_counts_different_positions_change_signature() {
+        let a = mesh_list_signature(std::slice::from_ref(&quad_at(0.0)));
+        let b = mesh_list_signature(std::slice::from_ref(&quad_at(1.0)));
+        // La firma vieja (solo conteos) habría dicho que son iguales.
+        assert_eq!(a.mesh_count, b.mesh_count);
+        assert_eq!(a.vertex_count, b.vertex_count);
+        assert_eq!(a.index_count, b.index_count);
+        assert_ne!(a, b);
+        assert_ne!(a.content_hash, b.content_hash);
+    }
+
+    #[test]
+    fn same_counts_reordered_indices_change_signature() {
+        let mut reordered = quad_at(0.0);
+        reordered.indices = vec![0, 2, 1, 1, 2, 3];
+        let a = mesh_list_signature(std::slice::from_ref(&quad_at(0.0)));
+        let b = mesh_list_signature(std::slice::from_ref(&reordered));
+        assert_eq!(a.vertex_count, b.vertex_count);
+        assert_eq!(a.index_count, b.index_count);
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn draw_count_is_part_of_the_signature() {
+        let mut other_draw = quad_at(0.0);
+        other_draw.index_count = 3;
+        let a = mesh_list_signature(std::slice::from_ref(&quad_at(0.0)));
+        let b = mesh_list_signature(std::slice::from_ref(&other_draw));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn identical_content_repeats_signature() {
+        // Un frame sin cambios no debe re-subir buffers.
+        let a = mesh_list_signature(&[quad_at(0.0), quad_at(2.0)]);
+        let b = mesh_list_signature(&[quad_at(0.0), quad_at(2.0)]);
+        assert_eq!(a, b);
+    }
 }
