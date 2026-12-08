@@ -331,23 +331,44 @@ fn load_anim_asset(file: &RaiassetFile) -> Result<Option<Arc<ModelAsset>>, Strin
     Ok(Some(Arc::new(asset)))
 }
 
+/// Datos de la cabecera (128 B) que el runtime consulta sin abrir el asset entero.
+#[derive(Clone, Copy, Debug)]
+pub struct RaiassetHeaderInfo {
+    /// Versión de importador con la que se horneó el archivo.
+    pub importer_version: u16,
+    pub flags: rai_engine_core::assets::AssetFlags,
+}
+
+/// Lee solo la cabecera del `.raiasset`: versión de importador y flags.
+///
+/// Sirve para decisiones que no necesitan los chunks (¿hay skinning?, ¿el bake
+/// está obsoleto?) sin volver a leer el asset completo.
+pub fn read_raiasset_header(path: &Path) -> Option<RaiassetHeaderInfo> {
+    use std::io::Read;
+
+    use rai_engine_core::assets::{ASSET_HEADER_SIZE, AssetFlags, RAIA_MAGIC};
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut header = [0u8; ASSET_HEADER_SIZE];
+    if file.read_exact(&mut header).is_err() || &header[0..4] != RAIA_MAGIC {
+        return None;
+    }
+    let flags = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
+    Some(RaiassetHeaderInfo {
+        importer_version: u16::from_le_bytes([header[6], header[7]]),
+        flags: AssetFlags::from_bits_truncate(flags),
+    })
+}
+
 /// `true` si el `.raiasset` se horneó con mallas skinned (`HAS_SKINNED` en la cabecera).
 ///
 /// Lee solo la cabecera (128 B) para decidir si una entidad nueva debe enlazar el
 /// skinning sin cargar todos los chunks en memoria.
 pub fn raiasset_has_skinned(path: &Path) -> bool {
-    use std::io::Read;
-
-    use rai_engine_core::assets::{ASSET_HEADER_SIZE, AssetFlags, RAIA_MAGIC};
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
-    let mut header = [0u8; ASSET_HEADER_SIZE];
-    if file.read_exact(&mut header).is_err() || &header[0..4] != RAIA_MAGIC {
-        return false;
-    }
-    let flags = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
-    AssetFlags::from_bits_truncate(flags).contains(AssetFlags::HAS_SKINNED)
+    read_raiasset_header(path).is_some_and(|header| {
+        header
+            .flags
+            .contains(rai_engine_core::assets::AssetFlags::HAS_SKINNED)
+    })
 }
 
 pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
@@ -570,5 +591,181 @@ mod mesh_part_meta_tests {
         assert_eq!(material_of(skinned), 2);
         assert!(mesh_part_meta(&file, 0, 1).is_none());
         assert!(mesh_part_meta(&file, 1, 2).is_none());
+    }
+}
+
+#[cfg(test)]
+mod skinned_load_tests {
+    //! Un asset con piezas skinned se sirve entero desde el `.raiasset`: la carga
+    //! nunca debe volver al importador glTF/FBX (ni decodificar mapas).
+
+    use std::path::PathBuf;
+
+    use glam::Mat4;
+    use rai_engine_core::assets::{
+        AssetFlags, BakeInput, BakeSkinnedPart, CompressionType, ImportedSkeleton, MaterialDesc,
+        RAI_IMPORTER_VERSION, RtexData, SkinnedMeshVertex, SourceExt, write_raiasset,
+    };
+
+    use super::*;
+    use crate::engine3d::assets::model_asset_blob::serialize_skeleton;
+    use crate::engine3d::assets::test_log::{captured_lines, start_capture};
+
+    fn skinned_asset() -> ModelAsset {
+        let vertex = SkinnedVertex {
+            position: [0.0, 0.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            joints: [0, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        };
+        ModelAsset {
+            path: "test".to_string(),
+            joint_parents: vec![None],
+            inverse_bind: vec![[[0.0; 4]; 4]],
+            bind_local: vec![Mat4::IDENTITY],
+            joint_prefix_world: vec![Mat4::IDENTITY],
+            joint_names: vec!["root".to_string()],
+            parts: vec![SkinnedMeshPart {
+                name: "body".to_string(),
+                material_index: 0,
+                mesh: SkinnedMeshData {
+                    vertices: vec![vertex],
+                    indices: vec![0],
+                    rgba: Vec::new(),
+                    width: 1,
+                    height: 1,
+                },
+                mesh_bind_world: Mat4::IDENTITY,
+                inverse_bind: vec![[[0.0; 4]; 4]],
+                base_color_factor: [1.0; 4],
+                emissive_factor: [0.0; 3],
+            }],
+            clips: Vec::new(),
+            mesh_normalize: Mat4::IDENTITY,
+            facing_forward_xz: glam::Vec2::new(0.0, 1.0),
+            joint_gltf_nodes: Vec::new(),
+            gltf_scene_parents: HashMap::new(),
+            gltf_bind_node_local: HashMap::new(),
+            bind_pose_from_ibm: false,
+        }
+    }
+
+    fn bake_skinned_to_disk(name: &str) -> PathBuf {
+        let asset = skinned_asset();
+        let vertices: Vec<SkinnedMeshVertex> = asset.parts[0]
+            .mesh
+            .vertices
+            .iter()
+            .map(|v| SkinnedMeshVertex {
+                position: v.position,
+                normal: v.normal,
+                uv: v.uv,
+                tangent: v.tangent,
+                joints: v.joints,
+                weights: v.weights,
+            })
+            .collect();
+        let input = BakeInput {
+            category: 0,
+            source_ext: SourceExt::Glb,
+            source_size: 0,
+            source_mtime_secs: 0,
+            source_sha256: None,
+            textures: vec![RtexData {
+                width: 1,
+                height: 1,
+                texture_format: TextureFormat::Rgba8UnormSrgb,
+                compression_type: CompressionType::None,
+                mips: vec![vec![255u8; 4]],
+            }],
+            materials: vec![MaterialDesc {
+                material_index: 0,
+                texture_chunk_index: 0,
+                metallic_roughness_texture_chunk_index: u32::MAX,
+                occlusion_texture_chunk_index: u32::MAX,
+                emissive_texture_chunk_index: u32::MAX,
+                normal_texture_chunk_index: u32::MAX,
+                name: "body".to_string(),
+                base_color_factor: [1.0; 4],
+                emissive_factor: [0.0; 3],
+            }],
+            editor_parts: Vec::new(),
+            play_parts: None,
+            skinned_parts: Some(vec![BakeSkinnedPart {
+                part_index: 0,
+                name: "body".to_string(),
+                material_index: 0,
+                vertices,
+                indices: vec![0],
+            }]),
+            skeleton: Some(ImportedSkeleton {
+                blob: serialize_skeleton(&asset),
+            }),
+            clips: Vec::new(),
+        };
+        let path = std::env::temp_dir().join(format!(
+            "rai_skinned_load_{}_{name}.raiasset",
+            std::process::id()
+        ));
+        let mut bytes = Vec::new();
+        write_raiasset(&mut bytes, &input).expect("bake");
+        std::fs::write(&path, bytes).expect("escribir bake");
+        path
+    }
+
+    #[test]
+    fn baked_skinned_asset_loads_without_gltf_import() {
+        let path = bake_skinned_to_disk("sin_gltf");
+
+        let header = read_raiasset_header(&path).expect("cabecera");
+        assert_eq!(header.importer_version, RAI_IMPORTER_VERSION);
+        assert!(header.flags.contains(AssetFlags::HAS_SKINNED));
+        assert!(raiasset_has_skinned(&path));
+
+        start_capture();
+        let loaded = load_raiasset_cpu(&path).expect("carga");
+        let lines = captured_lines();
+
+        // El bake trae el esqueleto y la pieza: la carga no debe caer al importador.
+        let anim = loaded.anim_asset.as_ref().expect("ModelAsset skinned");
+        assert_eq!(anim.parts.len(), 1);
+        assert!(
+            lines.iter().any(|line| line.contains("[raiasset]")),
+            "sin línea [raiasset] no hay nada que demostrar: {lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|line| line.contains("[GLTF]")),
+            "el asset horneado no debe releer el glTF: {lines:?}"
+        );
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn header_reads_version_of_the_file_not_the_current_one() {
+        // La entrada del jugador empaquetado sellaba la versión actual aunque el
+        // archivo fuera viejo: el rehorneo nunca se disparaba. Se simula un bake
+        // anterior parcheando solo la versión de la cabecera.
+        let path = bake_skinned_to_disk("version");
+        let mut bytes = std::fs::read(&path).expect("leer bake");
+        assert_eq!(
+            read_raiasset_header(&path)
+                .expect("cabecera")
+                .importer_version,
+            RAI_IMPORTER_VERSION
+        );
+        let stale = RAI_IMPORTER_VERSION - 1;
+        bytes[6..8].copy_from_slice(&stale.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("parchear versión");
+        assert_eq!(
+            read_raiasset_header(&path)
+                .expect("cabecera")
+                .importer_version,
+            stale
+        );
+        let _ = std::fs::remove_file(path);
+        assert!(read_raiasset_header(std::path::Path::new("no_existe.raiasset")).is_none());
     }
 }

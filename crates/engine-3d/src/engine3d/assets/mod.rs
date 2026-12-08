@@ -8,5 +8,7 @@ pub mod load;
 pub mod model_asset_blob;
 pub mod registry;
 pub mod split;
+#[cfg(test)]
+pub(crate) mod test_log;
 
 pub use registry::{ImportedModelEntry, ImportedModelRegistry};

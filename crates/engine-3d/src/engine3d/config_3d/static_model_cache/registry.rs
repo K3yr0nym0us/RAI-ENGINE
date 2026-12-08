@@ -179,6 +179,13 @@ impl State {
         if entry.state != rai_engine_core::assets::AssetState::Ready {
             return false;
         }
+        // Un asset sin chunks skinned no puede aportar `ModelAsset`: se decide con
+        // la cabecera (128 B) en vez de releer el asset entero en cada llamada.
+        // El jugador por defecto (bake estático) llegaba a abrirse tres veces
+        // seguidas por esta ruta.
+        if !crate::engine3d::assets::load::raiasset_has_skinned(&entry.raiasset_path) {
+            return false;
+        }
         let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&entry.raiasset_path)
         else {
             return false;

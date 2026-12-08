@@ -41,6 +41,15 @@ fn bundled_raiasset_path() -> Option<PathBuf> {
     resolve_engine_models_dir().map(|d| d.join(DEFAULT_PLAY_CHARACTER_RAIASSET))
 }
 
+/// Versión real con la que se horneó el `.raiasset` empaquetado.
+///
+/// No se puede sellar con `RAI_IMPORTER_VERSION`: la entrada quedaba como
+/// «actual» aunque el archivo fuera de una versión anterior y el rehorneo de
+/// [`ensure_bundled_default_player_model`] nunca se disparaba.
+fn bundled_bake_importer_version(raiasset_path: &Path) -> u16 {
+    super::load::read_raiasset_header(raiasset_path).map_or(0, |header| header.importer_version)
+}
+
 fn register_bundled_entry(state: &mut State, source_path: &str, raiasset_path: PathBuf) -> String {
     let model_id = DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string();
     let (size, mtime) = source_fingerprint(Path::new(source_path));
@@ -55,7 +64,7 @@ fn register_bundled_entry(state: &mut State, source_path: &str, raiasset_path: P
         source_path: source_path.to_string(),
         source_size: size,
         source_mtime_secs: mtime,
-        importer_version: RAI_IMPORTER_VERSION,
+        importer_version: bundled_bake_importer_version(&raiasset_path),
     });
 
     state.model_store.insert(
@@ -189,5 +198,65 @@ pub mod bake_tests {
     #[ignore = "herramienta de mantenimiento: precocina .raiasset del jugador base"]
     fn bake_default_player_raiasset() {
         bake_default_player_raiasset_to_disk().expect("bake jugador base");
+    }
+}
+
+#[cfg(test)]
+mod bake_load_tests {
+    //! El `.raiasset` del jugador se sirve entero desde disco: cargarlo no puede
+    //! volver a importar el FBX/GLB de origen.
+
+    use super::*;
+    use crate::engine3d::assets::bake::{bake_to_raiasset, build_bake_input};
+    use crate::engine3d::assets::load::{load_raiasset_cpu, read_raiasset_header};
+    use crate::engine3d::assets::test_log::{captured_lines, start_capture};
+    use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
+
+    #[test]
+    fn shipped_player_bake_is_current() {
+        // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el asset empaquetado
+        // (`bake_default_player_raiasset`): un bake viejo no se regenera solo.
+        let path = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let header = read_raiasset_header(&path).expect("cabecera del bake empaquetado");
+        assert_eq!(
+            header.importer_version,
+            rai_engine_core::assets::RAI_IMPORTER_VERSION,
+            "rehornea el jugador con bake_default_player_raiasset"
+        );
+    }
+
+    #[test]
+    fn player_bake_loads_from_disk_without_gltf_import() {
+        let fbx = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_FBX);
+        assert!(fbx.is_file(), "falta el FBX del jugador: {}", fbx.display());
+
+        let (parts, anim_asset, play_parts) =
+            preload_model_cpu_bundle(&fbx, ModelPreloadOptions::library(Some("character")))
+                .expect("precarga del FBX del jugador");
+        let input = build_bake_input(
+            &fbx,
+            Some("character"),
+            &parts,
+            play_parts.as_deref(),
+            anim_asset.as_deref(),
+        );
+        let out =
+            std::env::temp_dir().join(format!("rai_player_bake_{}.raiasset", std::process::id()));
+        bake_to_raiasset(&out, &input).expect("bake del jugador");
+
+        start_capture();
+        let loaded = load_raiasset_cpu(&out).expect("carga del bake");
+        let lines = captured_lines();
+        let _ = std::fs::remove_file(&out);
+
+        assert!(!loaded.editor_parts.is_empty());
+        assert!(
+            lines.iter().any(|line| line.contains("[raiasset]")),
+            "sin línea [raiasset] no hay nada que demostrar: {lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|line| line.contains("[GLTF]")),
+            "el jugador se carga desde el .raiasset, sin reimportar: {lines:?}"
+        );
     }
 }
