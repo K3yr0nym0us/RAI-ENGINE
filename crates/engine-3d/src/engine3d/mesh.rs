@@ -895,4 +895,55 @@ mod tests {
         assert_eq!(std::mem::size_of::<Vertex>(), 48);
         assert_eq!(std::mem::size_of::<SkinnedVertex>(), 80);
     }
+
+    /// `assets::load` reutiliza la asignación del `.raiasset` con `bytemuck::cast_vec`,
+    /// que reinterpreta los bytes: los dos tipos tienen que compartir tamaño y offset de
+    /// cada campo, no solo "parecerse". Si alguien añade un campo a uno solo, la malla
+    /// se dibuja con posiciones y atributos desplazados.
+    #[test]
+    fn serialized_vertex_layouts_match_the_gpu_ones() {
+        use rai_engine_core::assets::{SkinnedMeshVertex, StaticMeshVertex};
+        use std::mem::{offset_of, size_of};
+
+        assert_eq!(size_of::<StaticMeshVertex>(), size_of::<Vertex>());
+        assert_eq!(
+            offset_of!(StaticMeshVertex, position),
+            offset_of!(Vertex, position)
+        );
+        assert_eq!(
+            offset_of!(StaticMeshVertex, normal),
+            offset_of!(Vertex, normal)
+        );
+        assert_eq!(offset_of!(StaticMeshVertex, uv), offset_of!(Vertex, uv));
+        assert_eq!(
+            offset_of!(StaticMeshVertex, tangent),
+            offset_of!(Vertex, tangent)
+        );
+
+        assert_eq!(size_of::<SkinnedMeshVertex>(), size_of::<SkinnedVertex>());
+        assert_eq!(
+            offset_of!(SkinnedMeshVertex, position),
+            offset_of!(SkinnedVertex, position)
+        );
+        assert_eq!(
+            offset_of!(SkinnedMeshVertex, normal),
+            offset_of!(SkinnedVertex, normal)
+        );
+        assert_eq!(
+            offset_of!(SkinnedMeshVertex, uv),
+            offset_of!(SkinnedVertex, uv)
+        );
+        assert_eq!(
+            offset_of!(SkinnedMeshVertex, tangent),
+            offset_of!(SkinnedVertex, tangent)
+        );
+        assert_eq!(
+            offset_of!(SkinnedMeshVertex, joints),
+            offset_of!(SkinnedVertex, joints)
+        );
+        assert_eq!(
+            offset_of!(SkinnedMeshVertex, weights),
+            offset_of!(SkinnedVertex, weights)
+        );
+    }
 }

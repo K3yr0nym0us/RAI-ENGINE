@@ -248,8 +248,14 @@ fn skinned_forward_and_skinned_shadow_use_separate_push_layouts() {
         "el skinned de sombras debe proyectar con la cascada"
     );
     assert!(
-        shadow.contains("uint(pc.joint_base.x)"),
-        "la base de paleta va en 64..80"
+        shadow.contains("uint base = floatbitstouint(pc.joint_base.x)"),
+        "la base de paleta (64..80) se escribe como u32: el shader debe reinterpretar los bits"
+    );
+    assert!(
+        !shadow.contains("uint base = uint("),
+        "REGRESIÓN: `uint(vec4.x)` convierte el float numéricamente, así que cualquier base \
+         distinta de 0 se lee como 0 y los casters skinned del segundo lote usan la paleta \
+         del primero (sombra estirada o deformada)"
     );
 
     let mod_rs = require("src/engine3d/vulkan/frame/mod.rs");

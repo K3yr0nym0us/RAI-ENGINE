@@ -789,6 +789,27 @@ mod tests {
         }
     }
 
+    /// El stride de instancia tiene que ser el del struct que sube `prepare_uploads`:
+    /// con un desfase, la matriz del modelo y la capa se leen de la instancia anterior y
+    /// la pieza sale desplazada (y su sombra, deformada) sin fallar la validación.
+    #[test]
+    fn instance_strides_match_the_instance_buffer_layouts() {
+        use crate::engine3d::mesh::{InstanceData, SkinnedInstanceData};
+        use std::mem::size_of;
+
+        assert_eq!(
+            static_vertex().bindings[1].stride as usize,
+            size_of::<InstanceData>()
+        );
+        assert_eq!(
+            skinned_vertex().bindings[1].stride as usize,
+            size_of::<SkinnedInstanceData>()
+        );
+        assert_eq!(size_of::<InstanceData>(), size_of::<SkinnedInstanceData>());
+        // La última location de instancia (material_maps, 128..144) acaba justo al final.
+        assert_eq!(128 + 16, size_of::<InstanceData>());
+    }
+
     #[test]
     fn ssr_transparent_only_blends_scene_and_tests_opaque_depth() {
         let attachments = color_blend_attachments(true, GbufferBlend::None, 5);

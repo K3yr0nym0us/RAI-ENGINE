@@ -57,7 +57,12 @@ layout(location = 5) out vec4 v_curr;
 layout(location = 6) out vec4 v_prev;
 
 void main() {
-    uint base = uint(pc.joint_base.x);
+    // El bloque declara `vec4 joint_base`, pero el CPU escribe la base como `u32` en los
+    // bytes 64..68 (`shadow.rs::cascade_push`). Hay que REINTERPRETAR los bits con
+    // `floatBitsToUint`: `uint(pc.joint_base.x)` hacía una conversión numérica del patrón
+    // y cualquier base != 0 (del segundo caster skinned en adelante) se leía como 0, así
+    // que esas piezas se deformaban con la paleta del primero al escribir su sombra.
+    uint base = floatBitsToUint(pc.joint_base.x);
     mat4 skin = palette[base + joints.x] * weights.x
         + palette[base + joints.y] * weights.y
         + palette[base + joints.z] * weights.z

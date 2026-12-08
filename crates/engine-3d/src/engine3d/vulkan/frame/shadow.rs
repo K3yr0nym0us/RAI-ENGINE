@@ -74,6 +74,10 @@ fn transition_shadow_layers(
 /// Bloque `CascadePush` de 80 B: `mat4 view_proj` en 0..64 y `vec4 joint_base` en 64..80
 /// (`x` = base de la paleta del caster skinned, `y/z/w` = 0). La matriz se lee del UBO de
 /// escena ya subido por `record`: el pase NO reescribe el UBO de escena entre draws.
+///
+/// La base se escribe como **bits de `u32`**: el shader la declara en un `vec4` y por eso
+/// tiene que reinterpretarla (`floatBitsToUint`). `uint(pc.joint_base.x)` haría una
+/// conversión numérica y cualquier base distinta de 0 acabaría valiendo 0.
 fn cascade_push(scene: &[u8], cascade: usize, joint_base: u32) -> [u8; 80] {
     let mut push = [0u8; 80];
     // Identidad por si el bloque viniera corto: una matriz cero daría gl_Position.w = 0.
