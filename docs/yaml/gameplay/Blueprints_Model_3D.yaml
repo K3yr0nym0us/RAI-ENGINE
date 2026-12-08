@@ -11,7 +11,7 @@
 #   - docs/yaml/gameplay/Physics_Model.yaml          (setEntityPhysics + propagación)
 #   - docs/yaml/gameplay/Animation_Model.yaml        (animaciones + propagación)
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (convertToBlueprint, replaceModel)
-#   - docs/yaml/editor/MODAL_ELECTRON.yaml        (selector nativo de blueprints, migrado)
+#   - docs/yaml/editor/Editor_Modals.yaml         (selector nativo de blueprints, migrado)
 #
 # Última revisión: diciembre 2026 (herencia viva nativa + pestañas por categoría)
 

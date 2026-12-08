@@ -170,7 +170,7 @@ pub struct EntityTransformUpdate {
     pub scale: [f32; 3],
 }
 
-// ── Instantánea de guardado (motor → Electron) ───────────────────────────────
+// ── Instantánea de guardado (motor → editor) ───────────────────────────────
 
 #[derive(Debug, Serialize, Clone)]
 pub struct SaveWorldSnapshot {
@@ -450,7 +450,7 @@ pub struct SaveSceneSnapshotPayload {
 }
 
 // ---------------------------------------------------------------------------
-// Eventos que el motor envía a Electron (motor → stdout)
+// Eventos que el motor envía al editor (sink in-process) o a stdout sin sink
 // ---------------------------------------------------------------------------
 #[derive(Debug, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -943,7 +943,7 @@ pub fn install_event_sink(tx: mpsc::Sender<String>) {
     let _ = EVENT_SINK.set(tx);
 }
 
-/// Parsea un comando IPC desde el JSON que envía Electron.
+/// Parsea un comando IPC desde el JSON que construye el editor.
 pub fn parse_command(value: &serde_json::Value) -> Option<EngineCommand> {
     serde_json::from_value(value.clone()).ok()
 }

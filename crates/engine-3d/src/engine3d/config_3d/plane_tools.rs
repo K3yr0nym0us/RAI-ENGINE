@@ -229,7 +229,7 @@ impl State {
         if !matches!(self.active_tool, ActiveTool::PlacePlaneTool { .. }) {
             return;
         }
-        // Q/E: solo polling OS en el motor (sin IPC ni flags desde Electron).
+        // Q/E: solo polling OS en el motor (sin flags de IPC).
         let os_q = query_key_q_held_os();
         let os_e = query_key_e_held_os();
         let left = os_q;

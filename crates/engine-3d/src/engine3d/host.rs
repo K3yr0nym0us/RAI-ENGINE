@@ -1010,9 +1010,9 @@ impl App {
                         return false;
                     }
                     if pressed && !state.is_preview_playing() {
-                        // En modo overlay la ventana del motor es `WS_EX_NOACTIVATE`, así que el
-                        // teclado se queda en Electron: sin tomar foco al clicar, ni WASD ni los
-                        // atajos del editor (G, R, Numpad-.) llegan nunca al motor.
+                        // El motor comparte la ventana del editor, pero una ventana modal
+                        // (AlwaysOnTop) puede quedarse con el foco: hasta recuperarlo, ni
+                        // WASD ni los atajos del editor (G, R, Numpad-.) llegan al motor.
                         state.window().focus_window();
                     }
                     if state.is_preview_playing()

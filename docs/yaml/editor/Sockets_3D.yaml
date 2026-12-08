@@ -15,7 +15,7 @@ concept: |
 
 editor:
   entry: Herramientas → botón Socket / Config ("Configuración de sockets")
-  modal: MIGRADA a ventana nativa (editor/ui/socket_config_modal.rs + editor/socket_config.rs), AlwaysOnTop sobre el motor; ver docs/yaml/editor/MODAL_ELECTRON.yaml
+  modal: MIGRADA a ventana nativa (editor/ui/socket_config_modal.rs + editor/socket_config.rs), AlwaysOnTop sobre el motor; ver docs/yaml/editor/Editor_Modals.yaml
   tabs:
     create:
       title: Crear sockets
@@ -136,6 +136,6 @@ logs:
 related_docs:
   - docs/yaml/gameplay/Entities_Model_3D.yaml
   - docs/yaml/gameplay/Animation_Model.yaml
-  - docs/yaml/editor/MODAL_ELECTRON.yaml
+  - docs/yaml/editor/Editor_Modals.yaml
   - docs/yaml/engine/IPC_Protocol.yaml
   - docs/yaml/persistence/Escenes_Model_3D.yaml

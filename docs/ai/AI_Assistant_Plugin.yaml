@@ -57,9 +57,10 @@ sandbox:
       - { action: grep, resource: '*', effect: allow }
       - { action: 'rai_ui_*', resource: '*', effect: allow }
   docs_source: |
-    Empaquetadas con electron-builder extraResources docs/ai → resources/docs/ai.
-    Dev fallback: repo docs/ai. Copia al sandbox en install/arranque
-    (stamp de versión por re-preparar).
+    `docs_ai_source()` en editor/plugin_runtime.rs busca `docs/ai` junto al crate
+    (`CARGO_MANIFEST_DIR/../../docs/ai`) o relativo al directorio de trabajo, y lo
+    copia al sandbox al preparar el workspace. (Histórico: antes se empaquetaba
+    con electron-builder extraResources.)
   module: apps/editor/src/editor/plugin_runtime.rs
 
 models:
@@ -86,8 +87,10 @@ assistant_tools:
     - rai_ui_open_accordion(accordionKey)  # abre acordeón del sidebar
     - rai_ui_highlight(targetId)           # resalta un control (dom-id)
   callback: |
-    Cada tool registra la acción en workspace/ui-actions.log;
-    Electron (openCodePaths.getUiActionsLogPath) es la ruta canónica.
+    Cada tool registra la acción en workspace/ui-actions.log. La ruta canónica la
+    define `ui_actions_log()` en apps/editor/src/editor/plugin_runtime.rs
+    ({userData}/plugins/local-ai-assistant/workspace/ui-actions.log) y se inyecta
+    como `__LOG__` en el plugin rai-ui al preparar el workspace.
     Fallback: el texto del modelo puede traer etiquetas OPEN_ACCORDION/HIGHLIGHT,
     que assistantChat.ts sigue parseando.
 

@@ -103,7 +103,7 @@ ui_scenes_accordion:
     note: "SceneImportLoadingOverlay («Loading scene…») durante sceneImportLoading (apertura .save y switch)."
 
 modales_cambio_escena:
-  registro: "SwitchSceneConfirmBody y UnsavedSceneBlockedBody en modalElectronRegistry.tsx"
+  registro: "editor/ui/switch_scene_modal.rs (confirmación nativa egui); el bloqueo por cambios sin guardar se registra en la consola inferior (editor_scene_switch_blocked)"
   sin_cambios_dirty_false:
     - "Usuario pulsa cargar escena en otra fila."
     - "Modal confirmación: «¿Cargar la escena «nombre»?» → Cargar escena / Cancelar."
@@ -135,15 +135,15 @@ flow_create_scene:
   - "Usuario activa la nueva escena → flujo modales + switch_editor_scene."
 
 flow_save:
-  - "Renderer guarda .save vía Electron."
-  - "Main: syncExtractDirFromSavePath (re-extrae .save a carpeta de sesión)."
-  - "Renderer: send notify_project_saved { extract_dir }."
+  - "El editor nativo guarda el .save (editor/save: build_manifest + pack_and_write)."
+  - "El editor mantiene la carpeta de sesión extraída y envía notify_project_saved { extract_dir }."
   - "Motor: actualiza baselines desde manifest; clear undo; editor_scenes_updated (project_saved)."
 
-electron:
-  get_project_extract_dir: "Devuelve currentProjectExtractDir tras abrir/guardar .save."
-  sync_after_save: "Tras save-project / save-project-silent, re-extrae el .save para extract_dir de sesión."
-  modal_window_icon: "resolveAppWindowIcon() en ventana principal y modal Electron (RAI-ENGINE-LOGO.png)."
+historico_electron:
+  nota: "Ayudantes del main de Electron y del renderer, eliminados con el shell (c4377ed)."
+  get_project_extract_dir: "Sustituido por `EditorApp::extract_dir` (lo fija editor/save_open.rs)."
+  sync_after_save: "Sustituido por editor/save: el editor escribe el .save desde su carpeta de sesión."
+  modal_window_icon: "Sustituido por app_window_icon() (crates/core/src/platform.rs) en la ventana del editor y en modal_window.rs."
 
 archivos_clave:
   motor:

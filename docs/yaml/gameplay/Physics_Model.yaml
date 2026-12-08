@@ -234,7 +234,7 @@ bone_physics_3d:
     - Sockets (attach de objetos hijos a huesos)
   modes: [none, inherit, static, dynamic, kinematic]
   save_field: bone_physics
-  ui: Herramientas → Editar física de huesos (modal Electron)
+  ui: Propiedades de entidad → pestaña Huesos (ver docs/yaml/editor/Bone_Physics_3D.yaml)
 
 rhai:
   common:

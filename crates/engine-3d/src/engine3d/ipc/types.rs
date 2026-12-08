@@ -562,7 +562,7 @@ pub struct SaveSceneSnapshotPayload {
 }
 
 // ---------------------------------------------------------------------------
-// Eventos que el motor envía a Electron (motor → stdout)
+// Eventos que el motor envía al editor (sink in-process) o a stdout sin sink
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Serialize, Clone)]

@@ -4,7 +4,7 @@
 # scripts, texturas LOD (3D), reemplazo de modelo, conversión a blueprint.
 #
 # Relacionado con:
-#   - docs/yaml/editor/MODAL_ELECTRON.yaml
+#   - docs/yaml/editor/Editor_Modals.yaml
 #   - docs/yaml/editor/Entity_Textures.yaml
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
 

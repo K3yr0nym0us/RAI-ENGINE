@@ -1,10 +1,11 @@
 # Editor nativo (egui) - ventana, foco, cursor y arranque
 #
-# El editor visible es un proceso Rust/winit independiente. Electron mantiene
-# su ventana React oculta como host de modales legacy.
+# El editor visible es un proceso Rust/winit independiente. No hay otro proceso
+# de UI: el launcher nativo (`apps/launcher`) oculta su ventana mientras el
+# editor está abierto y la vuelve a mostrar al salir.
 #
 # Relacionado con:
-#   - docs/yaml/editor/MODAL_ELECTRON.yaml (ventanas modales legacy restantes)
+#   - docs/yaml/editor/Editor_Modals.yaml (ventanas modales nativas)
 #   - docs/yaml/editor/Player_UI_Model.yaml (dropdown Interfaz de usuario)
 #   - docs/yaml/gameplay/Blueprints_Model_2D.yaml / _3D.yaml (quick build)
 
@@ -15,8 +16,8 @@ window:
   single_window: true
   owner: apps/editor/src/editor/host.rs
   focus_on_ready: |
-    Al crear la ventana nativa se llama a focus_window(); el launcher Electron
-    oculta su ventana cuando el editor nativo está listo.
+    Al crear la ventana nativa se llama a focus_window(); el launcher
+    (`apps/launcher`) oculta su ventana cuando el editor nativo está listo.
   tooltips:
     delay: 0 s
     when_still: false
@@ -26,12 +27,12 @@ window:
       `tooltip_grace_time = 0` y `show_tooltips_only_when_still = false`:
       los tooltips nativos aparecen al instante, sin esperar a que el ratón se
       detenga.
-  react_host:
+  launcher_window:
     hidden: true
     note: |
-      `hideMainWindowForEditor` oculta la ventana React y la saca del taskbar.
-      `focusMainEditorWindow` solo actúa si esa ventana está visible, para no
-      robar el foco a una ventana oculta.
+      `App::launch` del launcher llama a `set_visible(false)` al arrancar el
+      editor y a `set_visible(true)` cuando el proceso hijo termina. La ventana
+      del launcher no reenvía ni interpreta mensajes del editor.
 
 play_mode:
   entry: botón Play del top bar
@@ -62,17 +63,14 @@ startup:
       tick del event loop. La ventana nativa se enfoca al crearse.
   loading:
     ui: spinner nativo de `engine_loading` en el viewport
-    note: no hay loader Electron adicional.
+    note: no hay loader adicional; el spinner vive en el viewport nativo.
 
 devtools:
-  auto_open: false
-  shortcut:
-    - Ctrl+Shift+I
-    - Cmd+Shift+I
-    - F12
-  mode: detached
-  scope: ventana Electron con foco (main o modal)
-  file: apps/editor/src/editor/host.rs
+  historico: |
+    Los DevTools de Chromium (F12 / Ctrl+Shift+I, ventana aparte con foco) se
+    eliminaron con el shell Electron (`c4377ed`). El editor egui no expone
+    inspector de DOM: la depuración pasa por la consola inferior,
+    `RAI_LOG_LAYERS` y el check «Vulkan» (editor/vulkan_debug.rs).
 
 log_console:
   file: apps/editor/src/editor/ui/bottom_bar.rs
@@ -95,13 +93,14 @@ log_console:
       autónomo escribe en stderr con el valor por defecto o `RAI_LOG_LAYERS`.
     editor_sink: |
       El editor instala `set_sink`: las líneas ya filtradas llegan como
-      `UserEvent::Log` a la consola inferior en vez de al stderr de Electron.
-      Las líneas anteriores a crear la ventana se amortiguan y se vuelcan al
-      abrirla. El logger sin sink (motor standalone) sigue escribiendo en stderr.
-    electron_verbosity: |
-      Los `console.log` informativos del host Electron (workspace, argv, ventana
-      precargada, cierre) se silencian salvo con `RAI_VERBOSE_ELECTRON=1`; los
-      errores y avisos siguen en consola.
+      `UserEvent::Log` a la consola inferior en vez de al stderr del proceso
+      editor. Las líneas anteriores a crear la ventana se amortiguan y se
+      vuelcan al abrirla. El logger sin sink (motor standalone) sigue
+      escribiendo en stderr.
+    historico_electron_verbosity: |
+      Antes, los `console.log` informativos del host Electron (workspace, argv,
+      ventana precargada, cierre) se silenciaban salvo con
+      `RAI_VERBOSE_ELECTRON=1`. Esa variable ya no existe en el código.
 
 sidebar_native:
   sections:

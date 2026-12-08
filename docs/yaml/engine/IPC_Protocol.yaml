@@ -1,53 +1,56 @@
-# Protocolo IPC shell Electron ↔ editor/motor Rust
+# Protocolo IPC: launcher ↔ editor y editor ↔ motor (Rust)
 #
 # El editor real es `rai_engine_editor` (egui/winit) y consume el motor 2D/3D
-# **en proceso**. Electron es solo el launcher: elige proyecto, abre `.save` y
-# arranca el editor. Ya no existe un renderer que envíe comandos de autoría.
+# **en proceso**. El launcher nativo (`rai_engine_launcher`, winit+egui) solo
+# elige el proyecto y arranca el editor con argumentos. No hay shell TypeScript
+# ni un renderer que envíe comandos de autoría.
 #
 # Relacionado con:
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
 #   - crates/engine-3d/ARCHITECTURE.md
 #   - apps/editor/src/editor/AGENTS.md
 
-version: 5
+version: 6
 updated: 2026-12-07
 
 summary: |
-  El launcher Electron envía la configuración de arranque (`set-game-style`) y
-  lanza `rai_engine_editor`. El editor egui hospeda el motor in-process y usa sus
-  comandos/eventos directamente, sin pasar por Electron.
+  El launcher nativo arranca `rai_engine_editor` con `--project-type` (proyecto
+  nuevo) o `--save-path` (`.save`), más `--confirm-exit`. El editor egui hospeda
+  el motor in-process y usa sus comandos/eventos directamente; no hay proceso
+  intermediario ni protocolo por stdin.
 
-  Al abrir un `.save`, el launcher solo entrega la ruta (`projectType: 'save'`).
-  Rust extrae el ZIP, lee el `manifest.json` y decide si arranca 2D o 3D;
-  Electron no abre, descomprime ni parsea el archivo.
+  Al abrir un `.save`, el launcher solo entrega la ruta. Rust extrae el ZIP, lee
+  el `manifest.json` y decide si arranca 2D o 3D; el launcher no abre,
+  descomprime ni parsea el archivo.
 
-  El único mensaje del launcher además del arranque es `set-locale` (selector de
-  idioma del launcher): main lo guarda y lo pasa al editor como `--locale` en el
-  siguiente spawn. El editor usa ese valor para su UI y envía `set_language` al
-  motor in-process. Los catálogos del proyecto se configuran mediante el `i18n`
-  del manifiesto. Electron no envía comandos al motor ni interpreta sus eventos.
+  El idioma se comparte por `rai_engine_core::preferences` (`settings.json` en el
+  directorio de datos del usuario): el launcher y el editor lo leen al arrancar
+  y lo escriben al cambiarlo, con `--locale` como override manual. El editor usa
+  ese valor para su UI y envía `set_language` al motor in-process. Los catálogos
+  del proyecto se configuran mediante el `i18n` del manifiesto. El launcher no
+  envía comandos al motor ni interpreta sus eventos.
 
   **Regla:** un cambio en Rust nunca debe agregar tipos a `src/shared-types/`.
   Los contratos del motor viven en `crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`. Ver `apps/editor/src/editor/AGENTS.md`.
 
 principle:
   engine_first: |
-    El editor egui posee el estado del motor; Electron solo lanza y configura.
-    No reimplementar lógica espacial, clasificación de entidades ni undo en TypeScript.
+    El editor egui posee el estado del motor; el launcher solo lanza el editor
+    con los argumentos del proyecto. No reimplementar lógica espacial,
+    clasificación de entidades ni undo fuera de Rust.
   per_motor_contract: |
     Cada motor ensambla su `EngineCommand` en `engine_command.rs`:
       - `Common(EngineCommandCommon)` — crate rai-engine-core (stdin JSON `cmd`)
       - `Only2d` / `Only3d` — variantes exclusivas del motor
   main_gate: |
-    No existe catálogo de comandos en TypeScript. El launcher solo envía
-    `set-game-style` (arranque) y `set-locale` (idioma inicial, como `--locale`).
+    El launcher solo entrega el proyecto por argumentos (`--project-type` o
+    `--save-path`, más `--confirm-exit`); el idioma llega por `settings.json`.
     `set_language` y `set_formatting_locale` son comandos del motor que el editor
     Rust despacha en proceso. Los comandos del motor se definen y validan en Rust
     (`crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`).
   types_mirror: |
-    `src/shared-types/` contiene solo los tipos del launcher (selector, `.save`,
-    idioma). Ni contrato del motor, ni catálogo, ni tipos de plugins: Rust posee
-    su propio catálogo y runtime de plugins (`editor/plugin_runtime.rs`).
+    No hay tipos de IPC en TypeScript: el launcher y el editor son Rust. Rust
+    posee su propio catálogo y runtime de plugins (`editor/plugin_runtime.rs`).
 
 core_crate:
   role: biblioteca Rust (rai-engine-core), dependencia de los motores 2D/3D y del editor
@@ -63,40 +66,43 @@ core_crate:
     el binario correspondiente.
 
 transport:
-  launcher_to_main:
-    channel: set-game-style
-    payload: '{ projectType: "2D"|"3D", save_path } | { projectType: "save", save_path }'
-    effect: spawn de `rai_engine_editor` con los argumentos de arranque
+  launcher_to_editor:
+    channel: argumentos del proceso (apps/launcher/src/editor.rs)
+    payload: '--project-type <2D|3D> | --save-path <ruta absoluta>, más --confirm-exit'
+    effect: spawn de `rai_engine_editor`; el launcher oculta su ventana hasta que el editor sale
     note: |
-      Con projectType "save" no se pasa tipo: Rust lo deduce del manifest y extrae el ZIP.
-      Electron no envía estilos de cámara; Rust los decide (manifest o default por tipo).
-  locale_to_engine:
-    channel: set-locale
-    preload: src/preload/index.ts (window.electronAPI.setLocale)
-    main: ipcMain.on('set-locale') → currentLocale → argumento --locale del próximo spawn
+      Con `--save-path` no se pasa tipo: Rust extrae el ZIP y lo deduce del
+      manifest. El launcher no envía estilos de cámara; Rust los decide (manifest
+      o default por tipo). No hay protocolo por stdout ni por stdin: la selección
+      viaja en los argumentos.
+  locale_shared:
+    channel: rai_engine_core::preferences (settings.json en el directorio de datos de usuario)
+    override: '--locale <BCP-47> en el launcher o en el editor'
     note: |
-      No reenvía un comando por stdin a un motor ya adjunto. El editor envía
-      set_language in-process al adjuntar el motor y cuando cambia su selector de idioma.
+      Launcher y editor leen `load_locale()` al arrancar y guardan con
+      `save_locale()` al cambiar el idioma. No se reenvía un comando por stdin a
+      un motor ya adjunto: el editor envía set_language in-process al adjuntar el
+      motor y cuando cambia su selector de idioma.
   console_capture:
-    note: Electron permanece como proceso padre y reenvía stdout/stderr del editor a la terminal (yarn dev)
+    note: El launcher lanza el editor con stdout/stderr heredados (Stdio::inherit); la terminal de yarn dev muestra la salida de ambos.
   editor_engine:
     note: |
       El editor egui consume el motor en proceso; no hay transporte IPC entre ellos.
       Los `EngineEvent` van por un canal in-process (`install_event_sink` →
-      `UserEvent::EngineEvent`). Ya no se duplican a stdout para Electron: el
-      launcher no interpreta esos JSON, solo captura la consola en yarn dev.
-      Siguen en stdout los avisos del puente (`editor_ready`, `editor_locale`,
-      `project_saved` / `project_save_failed`).
+      `UserEvent::EngineEvent`). No se duplican a stdout para nadie: el launcher
+      no interpreta esos JSON, solo hereda la consola en yarn dev. Sin sink
+      (motor standalone) los eventos siguen escribiéndose a stdout como
+      `[IPC_EVENT]`.
 
 flow: |
-  Launcher (React)        Main (Electron)              Editor egui / Motor (Rust)
-  ────────────────        ───────────────               ──────────────────────────
-  setGameStyle(payload) → ipc: set-game-style
-                            spawn rai_engine_editor ──→  editor con el motor in-process
-                                                        (comandos/eventos directos)
+  Launcher (egui, Rust)                       Editor egui / Motor (Rust, mismo proceso)
+  ─────────────────────                       ──────────────────────────────────────
+  selección de proyecto → argumentos
+    spawn rai_engine_editor ─────────────────→  editor con el motor in-process
+                                                (comandos/eventos directos)
 
-  LanguageToggle        → electronAPI.setLocale(locale)
-                            ipc: set-locale ───────────→ currentLocale → --locale (próximo spawn)
+  LanguageToggle → preferences::save_locale     settings.json (compartido)
+                                                el editor lo lee al arrancar
 
   Editor language toggle → set_language { language } ──→ motor in-process
                              locale_changed { activeLanguage, formattingLocale, epoch } ←──
@@ -104,15 +110,20 @@ flow: |
 lifecycle:
   spawn:
     binary: rai_engine_editor
-    args: '[--project-type <2D|3D>] [--save-path <ruta>] [--locale <BCP-47>] [--electron-host]'
+    args: '[--project-type <2D|3D>] [--save-path <ruta>] [--confirm-exit] (+ opcionales --game-style, --extract-dir, --locale para uso standalone/debug)'
     note: |
       El editor construye el motor in-process; no hay overlay ni proceso de motor separado.
       El launcher no envía --game-style ni --extract-dir; el editor los acepta solo para uso standalone/debug.
   editor_control:
-    note: La confirmación de salida es una ventana winit nativa; ya no se envia exit_request.
-    exit_after_save: Electron → editor (guardar y salir; camino legacy conservado)
-    exit_cancelled: Electron → editor (reanudar; camino legacy conservado)
-    exit: Electron → editor (salir sin guardar; camino legacy conservado)
+    note: |
+      La confirmación de salida es una ventana winit nativa
+      (editor/ui/exit_confirm_modal.rs); ya no se envía exit_request.
+    closing: el launcher arranca con `--confirm-exit`, así que cerrar el editor pasa por esa modal
+    historico_stdin: |
+      El host del editor aún lee por stdin los mensajes legacy `exit_after_save` /
+      `exit_cancelled` / `exit` y los aplica igual (guardar y salir, reanudar,
+      salir sin guardar). No tienen emisor desde que el launcher usa
+      `--confirm-exit` y arranca el editor con stdin nulo.
   startup_2d:
     trigger: editor listo (motor 2D in-process)
     cmd: 'set_scene { scene: "2D", save_path: extract_dir }'
@@ -120,7 +131,7 @@ lifecycle:
     trigger: proyecto nuevo (el editor monta la plantilla por defecto)
     cmd: 'set_scene { scene: gameStyle | "3D" | DEFAULT, save_path: extract_dir }'
     note: |
-      Con un .save, Electron NO envía set_scene: el editor Rust lo dispara él mismo
+      Con un .save, el launcher NO envía set_scene: el editor Rust lo dispara él mismo
       (cli::saved_scene_command) con el directorio que extrajo, usando gameStyle del
       manifest. setup_empty_3d deja el mundo vacío hasta ese comando.
       Proyecto nuevo 3D: el usuario cambia la cámara en el sidebar del editor egui.
@@ -307,8 +318,8 @@ key_files:
   editor_cli: apps/editor/src/editor/cli.rs
   editor_save_open: apps/editor/src/editor/save_open.rs
   main_bridge: apps/editor/src/bin/rai_engine_editor.rs
-  console_capture: stdout/stderr del editor reenviados desde main/index.ts
-  preload: src/preload/index.ts
+  console_capture: apps/launcher/src/editor.rs (stdout/stderr heredados con Stdio::inherit)
+  locale_prefs: crates/core/src/preferences.rs
   shared_library: crates/core/   # sin IPC stdin
   ts_types: (eliminado)                  # el launcher no define tipos de comandos
 
@@ -337,13 +348,14 @@ patterns:
       project_loaded_* al finalizar y el editor nativo cierra el loader.
   locale_without_engine:
     description: |
-      `set-locale` del launcher actualiza currentLocale para el próximo spawn. Con el
-      motor adjunto, el cambio de idioma lo hace el editor mediante `set_language`
-      in-process; no hay un comando stdin de Electron hacia el motor.
+      El selector de idioma del launcher guarda `save_locale` en settings.json para
+      el próximo arranque. Con el motor adjunto, el cambio de idioma lo hace el
+      editor mediante `set_language` in-process; no hay un comando stdin del
+      launcher hacia el motor.
 
 do_not:
-  - Duplicar enums de comandos solo en TypeScript sin actualizar ipc.rs y el catálogo main
-  - Enviar comandos 2D al binario 3D (o viceversa); main los rechaza y el otro ipc.rs no debe aceptarlos
+  - Duplicar enums de comandos fuera de Rust; ipc.rs es la fuente del contrato
+  - Enviar comandos 2D al binario 3D (o viceversa); el editor descarta el comando que no parsea su contrato
   - Asumir que rai_engine_core escucha engine:cmd (es biblioteca, no motor del viewport)
   - Enviar funciones o JSX por IPC; solo JSON plano
-  - Leer RAI_GPU_BACKEND; Electron la elimina al spawn del motor
+  - Leer o definir RAI_GPU_BACKEND; el backend es Vulkan exclusivo y no hay variable que lo cambie

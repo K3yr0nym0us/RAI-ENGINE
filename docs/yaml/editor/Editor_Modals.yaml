@@ -1,0 +1,85 @@
+# Ventanas modales del editor (nativas)
+#
+# El editor es 100 % Rust (`apps/editor`): cada modal es una ventana winit
+# independiente, creada por `apps/editor/src/editor/modal_window.rs` y AlwaysOnTop
+# sobre el editor. No hay otro proceso de UI ni canales IPC de modal.
+#
+# Relacionado con:
+#   - docs/yaml/editor/Editor_Native_Shell.yaml (ventana principal, foco, cursor)
+#   - docs/yaml/editor/Entity_Properties_Modal.yaml (propiedades de entidad)
+#   - docs/yaml/editor/Player_UI_Model.yaml (dropdown Interfaz de usuario)
+#   - docs/yaml/scripting/Programing_Model.yaml (editor de nodos)
+#
+# historico: la ventana modal Electron, su registro de componentes y sus canales
+# IPC se eliminaron en `c4377ed` (2026-12-04). Ver `historico_electron` al final.
+
+version: 3
+updated: 2026-12-07
+
+status:
+  modal_window: nativa (winit), una ventana por modal
+  registry: no existe registro que centralice modales
+  ipc: sin canales de modal; las acciones se ejecutan en el editor en proceso
+
+native_windows:
+  host: apps/editor/src/editor/modal_window.rs
+  patron: |
+    AlwaysOnTop sobre el editor, X nativa como único "Cancelar" (sin botones
+    Cancelar ni atajo Esc), fondo #1f2237 y pestañas con widgets::modal_tab.
+  estado: 100% Rust; las acciones las ejecuta el editor en proceso.
+  ventanas:
+    - editor/ui/exit_confirm_modal.rs      # salida: Guardar y salir / Salir sin guardar (X cancela)
+    - editor/ui/remove_asset_modal.rs      # confirmar borrado de recurso
+    - editor/ui/delete_scene_modal.rs      # confirmar borrado de escena (o aviso de unica escena)
+    - editor/ui/create_scene_modal.rs      # nombre de escena nueva
+    - editor/ui/switch_scene_modal.rs      # confirmar cambio de escena
+    - editor/ui/delete_ui_screen_modal.rs  # confirmar borrado de pantalla UI
+    - editor/ui/create_ui_screen_modal.rs  # alta de HUD/menu; id y sync en Rust
+    - editor/ui/rename_ui_screen_modal.rs  # renombrar menu UI
+    - editor/ui/control_bindings_modal.rs  # teclado/mouse y mando; editor Rhai anidado
+    - editor/ui/worldgen_modal.rs          # terreno, biomas y scatter; DLL leida por Rust
+    - editor/ui/plugins_modal.rs           # tarjetas, progreso y asistente; 100% Rust
+    - editor/ui/hud_editor_modal.rs        # editor HUD: textos, imágenes, objetos y texturas
+    - editor/ui/user_guide_modal.rs        # guia estatica con scroll
+    - editor/ui/quick_build_modal.rs       # selector de blueprints: coloca y borra sin React
+    - editor/ui/socket_config_modal.rs     # sockets: edicion en viewport con la ventana encima
+    - editor/ui/scene_script_modal.rs      # script Rhai con egui_code_editor (=0.3.7)
+    - editor/ui/visual_script_modal.rs     # editor de nodos (grafo) nativo
+    - editor/ui/entity_properties_modal.rs # propiedades de entidad; submodales nativos
+  submodales_egui: |
+    Algunas confirmaciones se pintan como `egui::Modal` dentro del viewport
+    (clear_scene_modal, globalize_model_modal, load_from_scene_modal,
+    font_details_modal, model_split_modal, vulkan_restart_modal y el editor de
+    emisores de partículas). Comparten estado nativo y comandos in-process.
+
+do_not:
+  - Reintroducir un registro central de modales o un componentKey
+  - Abrir una modal en otro proceso o por canales IPC dedicados
+  - Delegar acciones de una modal nativa a otro proceso
+
+historico_electron:
+  eliminado_en: c4377ed (2026-12-04)
+  ventana_modal: eliminada
+  registry: eliminado (antes 22 componentes)
+  ipc: eliminados (modal-electron:open/close/render/ready/resize/patch/result)
+  renderer: reducido a la ventana de selección de proyecto y al overlay del asistente,
+    ambos sustituidos después por la UI nativa (launcher egui y editor egui)
+  legacy_kinds:
+    note: Referencia histórica de los `kind` que antes se delegaban a React. Ya no se usan.
+    kinds:
+      - exit_confirm
+      - remove_asset
+      - delete_scene
+      - create_scene
+      - scene_script
+      - scene_visual_script
+      - socket_config
+      - entity_properties
+      - control_bindings
+      - quick_build
+      - plugins
+      - worldgen
+      - ui_create_screen
+      - ui_edit_screen
+      - ui_delete_screen
+      - ui_set_active_screen

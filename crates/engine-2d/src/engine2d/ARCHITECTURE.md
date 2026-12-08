@@ -57,15 +57,15 @@ Los modulos bajo `src/engine2d/config_compat/` son shims minimos **dentro de est
 
 | Direccion | JSON | Rol |
 |-----------|------|-----|
-| Electron → motor | `export_save_snapshot` | Serializa mundo, entidades (scenario/character/collider/execution_area), jugador `[Player]`, camara 2D, almacenes de assets, animaciones y scripts. |
-| Motor → Electron | `save_snapshot_ready` | Payload `scene` listo para el ZIP (main escribe el `.save`). |
+| Editor → motor | `export_save_snapshot` | Serializa mundo, entidades (scenario/character/collider/execution_area), jugador `[Player]`, camara 2D, almacenes de assets, animaciones y scripts. |
+| Motor → editor | `save_snapshot_ready` | Payload `scene` listo para el ZIP (el editor escribe el `.save`). |
 
 Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMarker`. El renderer solo fusiona escenas inactivas, blueprints e idioma. Ver `src/renderer/ARCHITECTURE.md`.
 
 ## Plantilla por defecto (proyecto nuevo)
 
 - Sin `.save` / `extract_dir`: `set_scene` 2D carga la demo embebida (`include_bytes!` de `assets/DEMO_2d.save` → extract a `%TEMP%` → `load_proyect_from_save_path`).
-- No hay archivo `.save` externo en runtime ni en el empaquetado Electron; el ZIP vive en el binario `rai_engine_2d`.
+- No hay archivo `.save` externo en runtime ni en el empaquetado Velopack; el ZIP vive en el binario `rai_engine_2d`.
 - Fallback: si la extracción falla, `emit_default_2d_boot_loaded` (escena vacía Scene-01).
 
 ## Eventos de entidades

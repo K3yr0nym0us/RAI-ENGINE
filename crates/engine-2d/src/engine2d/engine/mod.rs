@@ -110,8 +110,9 @@ pub struct State {
     pub background_path: Option<String>,
     // Grid 2D: cuadrícula y límites del mundo.
     pub grid_config: GridConfig,
-    /// Estado de la tecla Ctrl (enviado por IPC desde Electron, ya que la ventana overlay
-    /// no recibe keyboard events directamente).
+    /// Estado de la tecla Ctrl. El motor también consulta el estado real del
+    /// sistema (`query_ctrl_held_os`), porque el viewport puede no recibir los
+    /// eventos de teclado.
     pub ctrl_held: bool,
     pub shift_held: bool,
     /// Herramienta de dibujo activa en modo 2D.

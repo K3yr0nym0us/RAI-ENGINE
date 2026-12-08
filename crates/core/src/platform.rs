@@ -35,7 +35,7 @@ pub fn user_data_dir() -> PathBuf {
 /// Icono de la aplicación (el mismo PNG que usa el launcher) incrustado en el binario.
 ///
 /// Incrustarlo evita depender de rutas relativas distintas en desarrollo y en
-/// el paquete de Electron.
+/// el paquete de Velopack.
 pub const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/RAI-ENGINE-LOGO.png");
 
 /// Icono listo para `WindowAttributes::with_window_icon`.

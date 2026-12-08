@@ -39,15 +39,16 @@ open_from:
     Programación ya no es un acordeón de nivel superior en SideBarLeft.
     Solo vive dentro del acordeón Escenas (lógica de escena).
 
-# ── Modal Electron (ventana separada) ─────────────────────────────────────────
+# ── Ventana nativa del editor de nodos ───────────────────────────────────────
 
-modal_electron:
+editor_nodos:
   why: |
-    El canvas de nodos abre en una ventana Electron hija (modalElectronWindow).
-    Esa ventana NO tiene EngineProvider; VisualScriptingModalBody no usa useContextEngine.
+    El canvas de nodos abre en una ventana winit nativa
+    (`editor/ui/visual_script_modal.rs`, host `editor/modal_window.rs`),
+    AlwaysOnTop sobre el editor y sin estado de UI ajeno al editor.
   data_flow:
     - El editor nativo lee el visualGraph del project_state cargado del manifest.json
-    - No hay serialización IPC ni ventana Electron: todo ocurre en Rust
+    - No hay serialización IPC ni otra ventana: todo ocurre en Rust
   files:
     state: apps/editor/src/editor/visual_script.rs
     modal: apps/editor/src/editor/ui/visual_script_modal.rs

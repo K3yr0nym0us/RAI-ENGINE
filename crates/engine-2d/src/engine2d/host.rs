@@ -21,8 +21,8 @@ use rai_engine_core::surface::SurfacePresentError;
 
 /// Usamos GetAsyncKeyState para consultar el estado real del Ctrl
 /// sin depender del foco de ventana. Esto evita el bug de "toggle" que ocurre
-/// cuando Electron pierde el foco al hacer click en el viewport del motor y
-/// el keyup de Control nunca llega al renderer.
+/// cuando la ventana del motor pierde el foco (p. ej. al hacer click en una
+/// ventana modal del editor) y el keyup de Control nunca llega al viewport.
 #[cfg(target_os = "windows")]
 fn query_ctrl_held_os() -> bool {
     // SAFETY: GetAsyncKeyState es seguro de llamar en cualquier contexto Win32.
@@ -567,7 +567,7 @@ impl App {
                                         // Consultar el estado real del Ctrl al momento del click.
                                         // Usar query_ctrl_held_os() (GetAsyncKeyState) como fuente
                                         // autoritativa del OS, sin releer state.ctrl_held que podría
-                                        // estar obsoleto si Electron perdió el foco y el keyup no llegó.
+                                        // estar obsoleto si la ventana perdió el foco y el keyup no llegó.
                                         let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                                         state.ctrl_held = ctrl_active;
                                         if state.pivot_edit_mode.is_some() {

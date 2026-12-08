@@ -260,7 +260,7 @@ struct ActiveSaveView {
 }
 
 impl State {
-    /// Carga proyecto 2D desde la carpeta ya extraída por Electron (manifest + assets).
+    /// Carga proyecto 2D desde la carpeta ya extraída por el editor (manifest + assets).
     pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
             std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default()

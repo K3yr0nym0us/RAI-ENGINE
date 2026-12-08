@@ -15,11 +15,12 @@ updated: 2026-11-26
 editor_window:
   principle: |
     El editor egui (rai_engine_editor) abre su propia ventana winit y hospeda el
-    motor 2D/3D in-process sobre el mismo SharedGpu y swapchain. Electron queda
-    como selector de proyecto y host de modales; no hay ventana overlay.
+    motor 2D/3D in-process sobre el mismo SharedGpu y swapchain. El launcher
+    nativo (`rai_engine_launcher`) solo elige el proyecto y lanza el editor; no
+    hay ventana overlay ni host de modales aparte.
   spawn_args: |
     rai_engine_editor --project-type <2D|3D> [--game-style <estilo>]
-      [--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--electron-host]
+      [--save-path <ruta>] [--extract-dir <ruta>] [--locale <BCP-47>] [--confirm-exit]
   locale: |
     `--locale <BCP-47>` selecciona el idioma de la interfaz del editor (en, es, de,
     pt-BR, zh-Hans, ja) y se envía al motor como `set_language` al adjuntarlo. Los
@@ -27,9 +28,11 @@ editor_window:
     aparte mediante `i18n.defaultLanguage`, `fallbackLanguage` y `catalogPaths`.
   editor_control:
     note: "La confirmación de salida ya es una ventana nativa (editor/ui/exit_confirm_modal.rs); exit_request eliminado."
-    exit_after_save: "Electron → editor: guarda y cierra (camino legacy)"
-    exit_cancelled: "Electron → editor: reanuda tras Cancelar (camino legacy)"
-    exit: "Electron → editor: cierra sin guardar (camino legacy)"
+    closing: "El launcher arranca el editor con --confirm-exit, así que la modal de salida aparece al cerrar."
+    historico_stdin: |
+      Guardar y salir, reanudar y salir sin guardar llegan como mensajes legacy
+      `exit_after_save` / `exit_cancelled` / `exit` leídos por stdin del editor;
+      no tienen emisor desde que el launcher nativo usa `--confirm-exit`.
   files:
     - apps/editor/src/editor/host.rs
     - apps/editor/src/editor/render.rs
@@ -50,9 +53,9 @@ gpu_policy:
     - Backends::all()
     - Selección automática de backend
     - Leer o setear RAI_GPU_BACKEND
-  chromium: |
-    Electron deshabilita aceleración GPU de Chromium para evitar contención
-    con el motor Vulkan del editor.
+  historico_chromium: |
+    Desaparecido con el shell Electron (`c4377ed`): ya no hay Chromium cuya
+    aceleración GPU haya que desactivar. El único backend gráfico es Vulkan/Ash.
   init_errors: |
     GpuInitError en crates/vulkan/src/gpu/ con mensajes orientados al usuario
     (drivers, Vulkan runtime). El editor muestra el error si falla el arranque.
@@ -64,7 +67,8 @@ gpu_policy:
 input_routing:
   note: |
     La ventana winit del editor recibe ratón y teclado para el viewport 3D/2D.
-    Electron solo recibe/reenvía mensajes de su UI y de las modales.
+    El launcher nativo no reenvía mensajes de UI: mientras el editor vive, su
+    ventana está oculta.
   platform_limits: |
     Windows: Ctrl/Shift globales vía GetAsyncKeyState (query_ctrl_held_os /
     query_shift_held_os) siguen funcionando aunque la ventana pierda el foco.
@@ -88,7 +92,7 @@ game_build_intro:
     reproducción y el empaquetado se cablean cuando exista esa exportación.
   not_for:
     - rai_engine_editor / yarn dev / yarn start
-    - instalador Electron (yarn dist)
+    - instalador Velopack (scripts/build-dist.ps1 / scripts/build-dist.sh)
     - splash propio del proyecto .save
 
 do_not:

@@ -10,7 +10,7 @@
 #   - docs/yaml/gameplay/Animation_Model.yaml         (sprite sheets, propagación animaciones)
 #   - docs/yaml/gameplay/Physics_Model.yaml           (setEntityPhysics + propagación)
 #   - docs/yaml/editor/Entity_Properties_Modal.yaml (convertToBlueprint)
-#   - docs/yaml/editor/MODAL_ELECTRON.yaml          (selector nativo de blueprints, migrado)
+#   - docs/yaml/editor/Editor_Modals.yaml           (selector nativo de blueprints, migrado)
 #
 # Última revisión: noviembre 2026 (persistencia nativa del manifiesto)
 

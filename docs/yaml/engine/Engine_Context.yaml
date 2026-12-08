@@ -30,8 +30,9 @@ architecture:
 
 data_flow: |
   Vigente (egui): el editor Rust posee el estado del motor en proceso y consume
-  sus comandos/eventos directamente. Electron solo lanza el editor y le pasa
-  `--locale` (BCP-47); el editor envía `set_language` al motor in-process. Al cargar un
+  sus comandos/eventos directamente. El launcher nativo solo lanza el editor; el
+  idioma se comparte por `rai_engine_core::preferences` (settings.json) y el
+  editor envía `set_language` al motor in-process. Al cargar un
   `.save`, `i18n.defaultLanguage` configura los catálogos. El flujo React de
   abajo es histórico, no vigente.
 

@@ -85,7 +85,7 @@ textures_glb_editor:
 launcher_main:
   stderr: reenvío líneas [load_proyect] al panel del editor
   spawn_args: solo save_path al editor Rust (este extrae el ZIP y decide 2D/3D desde el manifest)
-  note: extract_dir lo crea Rust en editor/save_open.rs; Electron no descomprime el .save
+  note: extract_dir lo crea Rust en editor/save_open.rs; el launcher no descomprime el .save
 
 events:
   project_loaded_3d:

@@ -275,7 +275,7 @@ type LogSink = Arc<dyn Fn(LogLine) + Send + Sync>;
 static SINK: Mutex<Option<LogSink>> = Mutex::new(None);
 
 /// Instala (o quita, con `None`) el destino de los logs. El editor lo usa para
-/// llevarlos a su consola en vez de al stderr del proceso Electron.
+/// llevarlos a su consola en vez de al stderr del proceso editor.
 pub fn set_sink(sink: Option<LogSink>) {
     CAPTURE_ALL.store(sink.is_some(), Ordering::Relaxed);
     if let Ok(mut current) = SINK.lock() {

@@ -7,7 +7,7 @@
 # Relacionado con:
 #   - docs/I18N_AND_TEXT.md
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml
-#   - docs/yaml/editor/MODAL_ELECTRON.yaml
+#   - docs/yaml/editor/Editor_Modals.yaml
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
 version: 3

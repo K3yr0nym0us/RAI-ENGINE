@@ -324,7 +324,7 @@ pub struct SavedControlBindings {
     pub gamepad: HashMap<String, SavedScript>,
 }
 
-/// Equivale al tipo legacy `Blueprint3D` de types.ts (shell Electron); la fuente de verdad es este schema.
+/// Equivale al tipo legacy `Blueprint3D` de types.ts (shell Electron, eliminado en `c4377ed`); la fuente de verdad es este schema.
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct SavedBlueprint {
