@@ -330,7 +330,10 @@ impl State {
         if !entry.state.is_usable() {
             return false;
         }
-        let raiasset_path = entry.raiasset_path.clone();
+        // El asset del tier vivo, no el que quedara en la entrada: al reemplazar
+        // el modelo con el tier ya alto sus texturas no pueden empaquetarse con
+        // la resolución del asset viejo.
+        let raiasset_path = entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension());
         if !raiasset_path.is_file() {
             log::error!(
                 "[jugador] .raiasset ausente para «{cache_key}»: {}",

@@ -659,6 +659,24 @@ impl State {
             .and_then(|parts| parts.first())
             .copied()
             .ok_or_else(|| format!("sin malla en caché jugador: {mesh_cache_key}"))?;
+        if log::log_enabled!(log::Level::Debug)
+            && let Some(parts) = self.static_model_cache.get(&mesh_cache_key)
+        {
+            for (index, cached) in parts.iter().enumerate() {
+                let layers = [
+                    cached.tex_idx,
+                    cached.mr_tex_idx,
+                    cached.ao_tex_idx,
+                    cached.emissive_tex_idx,
+                    cached.normal_tex_idx,
+                ]
+                .map(|tex_idx| self.tex_layers.get(tex_idx).copied().unwrap_or(u32::MAX));
+                log::debug!(
+                    "[texturas] jugador {mesh_cache_key} pieza {index}: capas {layers:?} (tier {:?})",
+                    self.graphics_texture_tier
+                );
+            }
+        }
 
         if let Some(mc) = self.world.get_mut::<MeshComponent>(id) {
             mc.mesh_idx = part.mesh_idx;

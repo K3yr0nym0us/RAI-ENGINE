@@ -478,6 +478,34 @@ impl State {
                 }
             })
             .collect();
+        // Instrumentación del contrato: al instalar un jugador nuevo las cinco
+        // capas de cada material deben quedar con el lado efectivo del tier vivo.
+        if log::log_enabled!(log::Level::Debug) {
+            for (index, _part) in cached.iter().enumerate() {
+                let material = parts.get(index).map_or(index as u32, |p| p.material_index);
+                let base = format!("{canonical_path}::mat{material}");
+                log::debug!(
+                    "[texturas] jugador {canonical_path} mat{material}: albedo {} · mr {} · ao {} · emissive {} · normal {}",
+                    crate::engine3d::config_3d::entity_textures::slot_side_debug(self, &base),
+                    crate::engine3d::config_3d::entity_textures::slot_side_debug(
+                        self,
+                        &format!("{base}::mr")
+                    ),
+                    crate::engine3d::config_3d::entity_textures::slot_side_debug(
+                        self,
+                        &format!("{base}::ao")
+                    ),
+                    crate::engine3d::config_3d::entity_textures::slot_side_debug(
+                        self,
+                        &format!("{base}::emissive")
+                    ),
+                    crate::engine3d::config_3d::entity_textures::slot_side_debug(
+                        self,
+                        &format!("{base}::normal")
+                    ),
+                );
+            }
+        }
         self.static_model_cache.insert(play_key, cached);
     }
 

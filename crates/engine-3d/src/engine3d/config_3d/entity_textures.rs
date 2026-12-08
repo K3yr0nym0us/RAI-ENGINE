@@ -6,10 +6,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::engine3d::config_3d::model_asset::MaterialTextureCpu;
+use crate::engine3d::config_3d::static_model_cache::{
+    CachedStaticModelPart, play_character_base_key, play_character_cache_key,
+};
 use crate::engine3d::config_3d::texture_graphics::{
     self, DEFAULT_TEXTURE_DETAIL_NEAR_M, TextureGraphicsTier,
 };
-use crate::engine3d::ecs::{EntityId, Transform};
+use crate::engine3d::ecs::{EntityId, StaticModelPart, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::is_model_3d_asset_path;
 use crate::engine3d::ipc::{EngineEvent, send_event};
@@ -83,12 +86,122 @@ fn material_slot_texture(
 /// no es de un material de `model`: los mapas (`::mr`, `::ao`, `::emissive`,
 /// `::normal`) también cuentan como capas del tier.
 fn parse_material_slot_key(key: &str, model: &str) -> Option<(u32, MaterialSlot)> {
-    let rest = key.strip_prefix(model)?.strip_prefix("::mat")?;
+    let (owner, material, slot) = parse_any_material_slot_key(key)?;
+    (owner == model).then_some((material, slot))
+}
+
+/// Descompone cualquier clave `{model}::mat{N}[::ranura]` en sus tres partes.
+/// `None` si la clave no es de una ranura de material (texturas embebidas).
+fn parse_any_material_slot_key(key: &str) -> Option<(&str, u32, MaterialSlot)> {
+    let (model, rest) = key.split_once("::mat")?;
     let (index, slot) = match rest.split_once("::") {
         Some((index, slot)) => (index, MaterialSlot::from_suffix(slot)?),
         None => (rest, MaterialSlot::Base),
     };
-    Some((index.parse().ok()?, slot))
+    Some((model, index.parse().ok()?, slot))
+}
+
+/// Orden de las cinco ranuras tal y como viajan en las piezas cacheadas.
+const MATERIAL_SLOT_ORDER: [MaterialSlot; 5] = [
+    MaterialSlot::Base,
+    MaterialSlot::MetallicRoughness,
+    MaterialSlot::Occlusion,
+    MaterialSlot::Emissive,
+    MaterialSlot::Normal,
+];
+
+/// `tex_idx` de las cinco ranuras de una pieza cacheada del jugador.
+fn cached_part_slot_indices(part: &CachedStaticModelPart) -> [usize; 5] {
+    [
+        part.tex_idx,
+        part.mr_tex_idx,
+        part.ao_tex_idx,
+        part.emissive_tex_idx,
+        part.normal_tex_idx,
+    ]
+}
+
+fn set_cached_part_slot_index(
+    part: &mut CachedStaticModelPart,
+    slot: MaterialSlot,
+    tex_idx: usize,
+) {
+    match slot {
+        MaterialSlot::Base => part.tex_idx = tex_idx,
+        MaterialSlot::MetallicRoughness => part.mr_tex_idx = tex_idx,
+        MaterialSlot::Occlusion => part.ao_tex_idx = tex_idx,
+        MaterialSlot::Emissive => part.emissive_tex_idx = tex_idx,
+        MaterialSlot::Normal => part.normal_tex_idx = tex_idx,
+    }
+}
+
+fn set_static_part_slot_index(part: &mut StaticModelPart, slot: MaterialSlot, tex_idx: usize) {
+    match slot {
+        MaterialSlot::Base => part.tex_idx = tex_idx,
+        MaterialSlot::MetallicRoughness => part.mr_tex_idx = tex_idx,
+        MaterialSlot::Occlusion => part.ao_tex_idx = tex_idx,
+        MaterialSlot::Emissive => part.emissive_tex_idx = tex_idx,
+        MaterialSlot::Normal => part.normal_tex_idx = tex_idx,
+    }
+}
+
+/// Capas nuevas de las cinco ranuras de una pieza del jugador tras re-subir el
+/// tier. Solo devuelve `Some` en las ranuras cuya capa vieja fue reemplazada; el
+/// albedo y los cuatro mapas siguen el mismo recambio.
+fn relinked_cached_part_layers(
+    tex_indices: [usize; 5],
+    tex_layers: &[crate::engine3d::texture::TextureLayer],
+    remap: &HashMap<crate::engine3d::texture::TextureLayer, crate::engine3d::texture::TextureLayer>,
+) -> [Option<crate::engine3d::texture::TextureLayer>; 5] {
+    let mut layers = [None; 5];
+    for (index, tex_idx) in tex_indices.into_iter().enumerate() {
+        let Some(&old) = tex_layers.get(tex_idx) else {
+            continue;
+        };
+        if let Some(&new) = remap.get(&old) {
+            layers[index] = Some(new);
+        }
+    }
+    layers
+}
+
+/// Resumen de depuración de una ranura: capa y lado efectivo del tier vivo.
+pub(crate) fn slot_side_debug(state: &State, key: &str) -> String {
+    match state.texture_path_layers.get(key) {
+        Some(&layer) => format!(
+            "{layer} ({}px)",
+            state
+                .texture_cache_effective_side
+                .get(key)
+                .copied()
+                .unwrap_or(0)
+        ),
+        None => "sin capa".to_string(),
+    }
+}
+
+/// `model_id`s del jugador que entran en el repack del tier: su variante
+/// `::play_character` ya está en GPU o su reemplazo sigue en cola. Se devuelve la
+/// clave real del modelo (sin el sufijo de la variante), que es con la que se
+/// cachean las capas `{model}::mat{N}`.
+fn play_character_model_ids<'a>(
+    has_player: bool,
+    cached_keys: impl IntoIterator<Item = &'a str>,
+    pending_model: Option<&str>,
+) -> HashSet<String> {
+    let mut models = HashSet::new();
+    if !has_player {
+        return models;
+    }
+    for key in cached_keys {
+        if let Some(model) = play_character_base_key(key) {
+            models.insert(model.to_string());
+        }
+    }
+    if let Some(model) = pending_model {
+        models.insert(model.to_string());
+    }
+    models
 }
 
 /// Un modelo con sus texturas ya leídas en segundo plano, listo para subir al
@@ -125,6 +238,10 @@ pub struct TextureTierRepackJob {
     )>,
     /// Modelo cuyas texturas están en `pending` (`None` si no hay ninguno).
     pub current_model: Option<String>,
+    /// Recambio de capas producido por este job (`capa vieja -> capa nueva`).
+    /// Lo usan las piezas del jugador para re-apuntar sus cinco ranuras.
+    pub layer_remap:
+        HashMap<crate::engine3d::texture::TextureLayer, crate::engine3d::texture::TextureLayer>,
     /// El worker terminó: puede quedar `pending` por subir.
     pub rx_closed: bool,
     /// Alguna textura no quedó en la resolución del tier: se avisa al enlazar y
@@ -443,6 +560,7 @@ impl State {
             rx,
             pending: VecDeque::new(),
             current_model: None,
+            layer_remap: HashMap::new(),
             rx_closed: false,
             upload_failed: false,
         });
@@ -492,6 +610,13 @@ impl State {
             let texture_started = Instant::now();
             let before = self.texture_path_layers.get(&key).copied();
             let after = self.pack_cached_texture_chain_kind(&key, &tex, kind);
+            if let Some(before) = before
+                && before != after
+            {
+                // Se guarda para re-apuntar las piezas del jugador al cerrar el
+                // job (sus cinco ranuras, no solo el albedo).
+                job.layer_remap.insert(before, after);
+            }
             let effective = self
                 .texture_cache_effective_side
                 .get(&key)
@@ -539,9 +664,11 @@ impl State {
             // El repack ya subió las capas del tier: se enlaza la imagen nueva.
             // Las que el job no cubre (texturas embebidas) se dejan en blanco.
             self.activate_staged_block_arrays();
-            // Tras subir las capas, se re-apuntan las piezas skinned desde el caché.
-            // No hace I/O: solo lee `texture_path_layers` ya actualizado por el job.
-            self.relink_model_binding_texture_layers();
+            // Tras subir las capas, se re-apuntan las piezas skinned y las del
+            // jugador desde el caché. No hace I/O: solo lee `texture_path_layers`
+            // y el recambio de capas que dejó este job.
+            let layer_remap = std::mem::take(&mut job.layer_remap);
+            self.relink_model_binding_texture_layers(&layer_remap);
             send_event(&EngineEvent::TextureTierApplyFinished {
                 tier: job.tier.wire().to_string(),
             });
@@ -569,10 +696,18 @@ impl State {
         });
     }
 
-    /// Re-apunta `part_tex_layers` de cada binding a la capa cacheada de su modelo.
-    /// Es la red de seguridad del cambio de tier: aunque el recambio por valor de
-    /// `swap_texture_layer` no encuentre la capa vieja, las piezas quedan con la nueva.
-    pub fn relink_model_binding_texture_layers(&mut self) {
+    /// Re-apunta `part_tex_layers` de cada binding (y las piezas del jugador) a
+    /// la capa cacheada de su modelo. Es la red de seguridad del cambio de tier:
+    /// aunque el recambio por valor de `swap_texture_layer` no encuentre la capa
+    /// vieja, las piezas quedan con la nueva. `layer_remap` lleva el recambio
+    /// `capa vieja -> capa nueva` del job que acaba de terminar.
+    pub fn relink_model_binding_texture_layers(
+        &mut self,
+        layer_remap: &HashMap<
+            crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
+        >,
+    ) {
         let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
         for id in ids {
             let Some((asset_path, parts_len)) = self
@@ -582,7 +717,9 @@ impl State {
             else {
                 continue;
             };
-            let cache_key = self.model_cache_key(&asset_path);
+            // El jugador enlaza su skinning bajo `...::play_character`, pero sus
+            // texturas viven en las claves del modelo real (`{model}::matN`).
+            let cache_key = self.texture_model_id_for_asset(&asset_path);
             let Some(asset) = self.get_model_asset(&asset_path) else {
                 continue;
             };
@@ -661,6 +798,104 @@ impl State {
                 }
             }
         }
+        // Piezas del jugador: su malla vive en `static_model_cache[...::play_character]`
+        // y guarda `tex_idx` por ranura, así que necesita el recambio explícito.
+        let play_models: Vec<String> = self
+            .static_model_cache
+            .keys()
+            .filter_map(|key| play_character_base_key(key).map(str::to_string))
+            .collect();
+        for model in play_models {
+            self.relink_play_character_cached_parts(&model, layer_remap);
+        }
+    }
+
+    /// Clave del modelo real para las texturas (`{model}::matN`): la variante del
+    /// jugador (`...::play_character`) solo nombra malla y animación.
+    fn texture_model_id_for_asset(&self, asset_path: &str) -> String {
+        let key = self.model_cache_key(asset_path);
+        play_character_base_key(&key).unwrap_or(&key).to_string()
+    }
+
+    /// Re-apunta las cinco ranuras (albedo, MR, AO, emisivo y normal) de las
+    /// piezas cacheadas del jugador a las capas nuevas del tier.
+    fn relink_play_character_cached_parts(
+        &mut self,
+        model: &str,
+        layer_remap: &HashMap<
+            crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
+        >,
+    ) {
+        if layer_remap.is_empty() {
+            return;
+        }
+        let play_key = play_character_cache_key(model);
+        let Some(mut parts) = self.static_model_cache.remove(&play_key) else {
+            return;
+        };
+        let mut changed = 0usize;
+        for part in parts.iter_mut() {
+            let layers = relinked_cached_part_layers(
+                cached_part_slot_indices(part),
+                &self.tex_layers,
+                layer_remap,
+            );
+            for (index, layer) in layers.into_iter().enumerate() {
+                if let Some(layer) = layer {
+                    let tex_idx = self.ensure_tex_idx_for_layer(layer);
+                    set_cached_part_slot_index(part, MATERIAL_SLOT_ORDER[index], tex_idx);
+                    changed += 1;
+                }
+            }
+        }
+        self.static_model_cache.insert(play_key, parts);
+        if changed == 0 {
+            return;
+        }
+        log::debug!(
+            "[texturas] jugador {model}: {changed} ranuras re-apuntadas al tier {:?}",
+            self.graphics_texture_tier
+        );
+        self.sync_play_character_entity_tex_indices(model);
+    }
+
+    /// Espeja los `tex_idx` del caché del jugador en su entidad (`MeshComponent`
+    /// y `StaticModelParts`), que también los guarda por su cuenta.
+    fn sync_play_character_entity_tex_indices(&mut self, model: &str) {
+        let Some(id) = self.play_character_entity else {
+            return;
+        };
+        let Some(path) = self.entity_asset_path_for_bounds(id) else {
+            return;
+        };
+        if self.model_cache_key(&path) != model {
+            return;
+        }
+        let Some(parts) = self
+            .static_model_cache
+            .get(&play_character_cache_key(model))
+        else {
+            return;
+        };
+        if let Some(part0) = parts.first()
+            && let Some(mesh) = self
+                .world
+                .get_mut::<crate::engine3d::ecs::MeshComponent>(id)
+        {
+            mesh.tex_idx = part0.tex_idx;
+        }
+        let indices: Vec<[usize; 5]> = parts.iter().map(cached_part_slot_indices).collect();
+        if let Some(model_parts) = self
+            .world
+            .get_mut::<crate::engine3d::ecs::StaticModelParts>(id)
+        {
+            for (part, indices) in model_parts.parts.iter_mut().zip(indices) {
+                for (index, tex_idx) in indices.into_iter().enumerate() {
+                    set_static_part_slot_index(part, MATERIAL_SLOT_ORDER[index], tex_idx);
+                }
+            }
+        }
     }
 
     /// Modelos con alguna capa de material en uso (albedo o mapas).
@@ -707,6 +942,18 @@ impl State {
                 models.insert(model.to_string());
             }
         }
+        // El jugador no aparece por el ECS genérico cuando su malla se dibuja
+        // desde `static_model_cache[...::play_character]` (o espera en la cola de
+        // swap). Sin esto sus cinco capas no se re-suben al cambiar de tier.
+        let pending_model = self
+            .pending_play_character_swap
+            .as_ref()
+            .map(|pending| self.model_cache_key(&pending.path));
+        models.extend(play_character_model_ids(
+            self.play_character_entity.is_some(),
+            self.static_model_cache.keys().map(String::as_str),
+            pending_model.as_deref(),
+        ));
         models
     }
 
@@ -775,6 +1022,10 @@ impl State {
             log::warn!("[textura] no se pudo recargar {model} para el cambio de tier");
             return;
         };
+        let mut layer_remap: HashMap<
+            crate::engine3d::texture::TextureLayer,
+            crate::engine3d::texture::TextureLayer,
+        > = HashMap::new();
         for (key, material_index, slot) in entries {
             let Some(part) = loaded
                 .editor_parts
@@ -789,8 +1040,17 @@ impl State {
             if tex.chain_source().is_none() {
                 continue;
             }
-            self.pack_cached_texture_chain_kind(key, tex, slot.kind());
+            let before = self.texture_path_layers.get(key).copied();
+            let after = self.pack_cached_texture_chain_kind(key, tex, slot.kind());
+            if let Some(before) = before
+                && before != after
+            {
+                layer_remap.insert(before, after);
+            }
         }
+        // El repack lazy también puede cambiar capas: las piezas del jugador
+        // siguen el mismo recambio que las del job asíncrono.
+        self.relink_play_character_cached_parts(model, &layer_remap);
     }
 
     pub fn set_texture_detail_near_m(&mut self, distance_m: f32) {
@@ -831,7 +1091,7 @@ impl State {
             Some(b) => (b.asset_path.clone(), b.part_gpu_indices.len()),
             None => return,
         };
-        let cache_key_base = self.model_cache_key(&asset_path);
+        let cache_key_base = self.texture_model_id_for_asset(&asset_path);
         let imported_ready = self
             .imported_model_registry
             .get(&cache_key_base)
@@ -970,6 +1230,23 @@ impl State {
                 .get_mut::<crate::engine3d::ecs::MeshComponent>(entity_id)
             {
                 mc.tex_idx = tex_idx;
+            }
+        }
+        // Instrumentación del contrato del jugador: sus cinco capas por material
+        // deben tener el lado efectivo del tier vivo en la instalación y tras
+        // cada cambio (compara con una entidad normal en el mismo log).
+        if self.play_character_entity == Some(entity_id) && log::log_enabled!(log::Level::Debug) {
+            for part in &asset.parts {
+                let base = format!("{cache_key_base}::mat{}", part.material_index);
+                log::debug!(
+                    "[texturas] jugador {cache_key_base} mat{}: albedo {} · mr {} · ao {} · emissive {} · normal {}",
+                    part.material_index,
+                    slot_side_debug(self, &base),
+                    slot_side_debug(self, &format!("{base}::mr")),
+                    slot_side_debug(self, &format!("{base}::ao")),
+                    slot_side_debug(self, &format!("{base}::emissive")),
+                    slot_side_debug(self, &format!("{base}::normal")),
+                );
             }
         }
     }
@@ -1130,5 +1407,78 @@ mod tests {
         assert!(!repack_job_completed(false, 0, false));
         // Terminado: worker cerrado, sin texturas y sin modelo en curso.
         assert!(repack_job_completed(true, 0, false));
+    }
+
+    fn cached_part_with_slots(slots: [usize; 5]) -> CachedStaticModelPart {
+        CachedStaticModelPart {
+            mesh_idx: 0,
+            tex_idx: slots[0],
+            mr_tex_idx: slots[1],
+            ao_tex_idx: slots[2],
+            emissive_tex_idx: slots[3],
+            normal_tex_idx: slots[4],
+            local_bounds: ([0.0; 3], [1.0; 3]),
+            forward_xz: glam::Vec2::Y,
+            roughness: 1.0,
+            metallic: 0.0,
+            ior: 0.0,
+            base_color_factor: [1.0; 4],
+            emissive_factor: [0.0; 3],
+        }
+    }
+
+    #[test]
+    fn player_cached_parts_follow_all_five_repacked_slots() {
+        let tex_layers = [10, 11, 12, 13, 14];
+        let remap: HashMap<u32, u32> = (10..15).zip(100..105).collect();
+        let mut part = cached_part_with_slots([0, 1, 2, 3, 4]);
+
+        let layers =
+            relinked_cached_part_layers(cached_part_slot_indices(&part), &tex_layers, &remap);
+        assert_eq!(
+            layers,
+            [Some(100), Some(101), Some(102), Some(103), Some(104)],
+            "albedo, MR, AO, emisivo y normal deben seguir el recambio"
+        );
+        for (index, layer) in layers.into_iter().enumerate() {
+            if let Some(layer) = layer {
+                set_cached_part_slot_index(&mut part, MATERIAL_SLOT_ORDER[index], layer as usize);
+            }
+        }
+        assert_eq!(cached_part_slot_indices(&part), [100, 101, 102, 103, 104]);
+
+        // Una ranura ausente (`usize::MAX`) no se inventa.
+        let missing = cached_part_with_slots([0, 1, 2, usize::MAX, 4]);
+        let layers =
+            relinked_cached_part_layers(cached_part_slot_indices(&missing), &tex_layers, &remap);
+        assert_eq!(layers[3], None);
+        assert_eq!(layers[0], Some(100));
+    }
+
+    #[test]
+    fn player_model_enters_repack_only_when_its_mesh_is_installed() {
+        // Variante `::play_character` en GPU: el modelo real entra sin el sufijo.
+        let models =
+            play_character_model_ids(true, ["model_p", "model_jugador::play_character"], None);
+        assert!(models.contains("model_jugador"));
+        assert!(
+            !models
+                .iter()
+                .any(|model| model.ends_with("::play_character"))
+        );
+
+        // Reemplazo en cola: también cuenta mientras espera la malla.
+        let pending = play_character_model_ids(true, std::iter::empty(), Some("model_nuevo"));
+        assert!(pending.contains("model_nuevo"));
+
+        // Sin jugador no se añade nada aunque quede una variante cacheada.
+        assert!(
+            play_character_model_ids(
+                false,
+                ["model_jugador::play_character"],
+                Some("model_nuevo")
+            )
+            .is_empty()
+        );
     }
 }
