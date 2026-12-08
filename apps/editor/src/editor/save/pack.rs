@@ -3,11 +3,12 @@
 //! Copia los assets referenciados por el manifiesto a un directorio temporal,
 //! reescribe las rutas absolutas a relativas y comprime todo.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use rai_engine_3d::assets::registry::tier_side_from_file_name;
 use rai_engine_core::i18n::I18nConfig;
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
@@ -340,96 +341,190 @@ fn copy_script_ref(
     Ok(())
 }
 
-/// Copia los `.raiasset` de `resources.models` (el manifiesto ya los referencia
-/// con ruta relativa `imported/models/<id>.raiasset`).
+/// Copia los `.raiasset` de `resources.models` al `.save`.
+///
+/// Un modelo importado tiene un asset por tier en `imported/models/`
+/// (`<id>_t512.raiasset`, `<id>_t1024.raiasset`, …) y los empaquetados o
+/// legados mantienen `<id>.raiasset` con la cadena completa. Se copian todos los
+/// que existan para que al abrir el proyecto no haga falta rehornear ningún
+/// tier; un tier que aún no esté horneado se omite y el motor lo horneará.
 fn copy_raiasset_models(
-    manifest: &Value,
+    manifest: &mut Value,
     extract_dir: Option<&Path>,
     staging: &Path,
 ) -> Result<(), String> {
     let Some(models) = manifest
-        .get("resources")
-        .and_then(|resources| resources.get("models"))
-        .and_then(Value::as_array)
+        .get_mut("resources")
+        .and_then(|resources| resources.get_mut("models"))
+        .and_then(Value::as_array_mut)
     else {
         return Ok(());
     };
 
     for model in models {
-        let Some(id) = model.get("id").and_then(Value::as_str) else {
+        let Some(id) = model.get("id").and_then(Value::as_str).map(str::to_string) else {
             continue;
         };
         let rel = model
             .get("asset")
             .and_then(Value::as_str)
             .filter(|asset| !asset.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("imported/models/{id}.raiasset"));
-        let Some(source) = raiasset_candidate(extract_dir, id, &rel) else {
-            return Err(format!("asset no encontrado en disco: {id} ({rel})"));
-        };
-        let dest = staging.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| format!("no se pudo crear {parent:?}: {err}"))?;
+            .map(str::to_string);
+        let sources = model_raiasset_files(extract_dir, &id, rel.as_deref());
+        if sources.is_empty() {
+            return Err(format!(
+                "asset no encontrado en disco: {id} ({})",
+                rel.as_deref().unwrap_or("imported/models")
+            ));
         }
-        fs::copy(&source, &dest).map_err(|err| {
-            format!(
-                "no se pudo copiar {} a {}: {err}",
-                source.display(),
-                dest.display()
-            )
-        })?;
+
+        let destination_dir = staging.join("imported").join("models");
+        fs::create_dir_all(&destination_dir)
+            .map_err(|err| format!("no se pudo crear {}: {err}", destination_dir.display()))?;
+        let mut names: Vec<String> = Vec::with_capacity(sources.len());
+        for source in &sources {
+            let Some(name) = source.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            fs::copy(source, destination_dir.join(name)).map_err(|err| {
+                format!(
+                    "no se pudo copiar {} a {}: {err}",
+                    source.display(),
+                    destination_dir.display()
+                )
+            })?;
+            names.push(name.to_string());
+        }
+
+        // El motor publica la ruta real del tier activo en
+        // `ModelAssetImported.asset` / `SaveAssetRefSnapshot.asset`: si su
+        // archivo está entre los copiados se respeta tal cual. Si no (ruta sin
+        // sufijo de tier o por escena), el manifiesto se enruta al archivo real
+        // para que el motor resuelva el tier activo al abrir.
+        let referenced = rel
+            .as_deref()
+            .and_then(|rel| rel.rsplit(['/', '\\']).next())
+            .map(str::to_string);
+        let target = referenced
+            .filter(|name| names.iter().any(|have| have == name))
+            .unwrap_or_else(|| primary_raiasset_name(&id, &names));
+        let asset = format!("imported/models/{target}");
+        if rel.as_deref() != Some(asset.as_str())
+            && let Some(object) = model.as_object_mut()
+        {
+            object.insert("asset".into(), Value::String(asset));
+        }
     }
 
     Ok(())
 }
 
-fn raiasset_candidate(extract_dir: Option<&Path>, id: &str, rel: &str) -> Option<PathBuf> {
-    if let Some(extract_dir) = extract_dir {
-        let candidate = extract_dir.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+/// `.raiasset` de `model_id` que existen en disco, sin repetir nombre: todos los
+/// assets por tier y, si está, el legado/empaquetado `<id>.raiasset`. La
+/// carpeta de la ruta del manifiesto manda; luego las carpetas de escena del
+/// `.save` extraído, la biblioteca global y la temporal de la sesión.
+fn model_raiasset_files(
+    extract_dir: Option<&Path>,
+    model_id: &str,
+    rel: Option<&str>,
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut explicit: Vec<PathBuf> = Vec::new();
+
+    if let Some(rel) = rel {
+        let candidate = if Path::new(rel).is_absolute() {
+            PathBuf::from(rel)
+        } else if let Some(extract_dir) = extract_dir {
+            extract_dir.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR))
+        } else {
+            PathBuf::new()
+        };
         if candidate.is_file() {
-            return Some(candidate);
+            explicit.push(candidate.clone());
         }
-        // Modelo globalizado o promocionado: el `.raiasset` sigue en
-        // `scene-{id}/assets/` del `.save` cargado y el manifiesto ya lo enruta a
-        // `imported/models/` (biblioteca global).
-        if rel.starts_with("imported/models/")
-            && let Some(found) = raiasset_in_scene_dirs(extract_dir, id)
-        {
-            return Some(found);
-        }
-        // Fallback: saves antiguos guardaban los modelos solo en la biblioteca
-        // global (`imported/models/<id>.raiasset`), incluso si el manifiesto
-        // nuevo los enruta por escena (`scene-{id}/assets/…`).
-        let global_candidate = extract_dir
-            .join("imported")
-            .join("models")
-            .join(format!("{id}.raiasset"));
-        if global_candidate.is_file() {
-            return Some(global_candidate);
+        if let Some(parent) = candidate.parent().filter(|parent| parent.is_dir()) {
+            dirs.push(parent.to_path_buf());
         }
     }
-    let temp_candidate = std::env::temp_dir()
-        .join("rai-engine-imported")
-        .join("models")
-        .join(format!("{id}.raiasset"));
-    temp_candidate.is_file().then_some(temp_candidate)
+
+    if let Some(extract_dir) = extract_dir {
+        dirs.extend(scene_asset_dirs(extract_dir));
+        dirs.push(extract_dir.join("imported").join("models"));
+    }
+    dirs.push(
+        std::env::temp_dir()
+            .join("rai-engine-imported")
+            .join("models"),
+    );
+
+    let mut seen_dirs: HashSet<PathBuf> = HashSet::new();
+    let mut seen_names: HashSet<String> = HashSet::new();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for path in explicit {
+        if let Some(name) = path.file_name().and_then(|name| name.to_str())
+            && seen_names.insert(name.to_string())
+        {
+            files.push(path);
+        }
+    }
+    for dir in dirs {
+        if !seen_dirs.insert(dir.clone()) {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !is_model_raiasset(model_id, &name) || !entry.path().is_file() {
+                continue;
+            }
+            if seen_names.insert(name) {
+                files.push(entry.path());
+            }
+        }
+    }
+    files
 }
 
-/// Busca `scene-{id}/assets/<id>.raiasset` dentro del `.save` extraído.
-fn raiasset_in_scene_dirs(extract_dir: &Path, id: &str) -> Option<PathBuf> {
-    let mut scenes: Vec<PathBuf> = fs::read_dir(extract_dir)
-        .ok()?
+/// `true` si `name` es un `.raiasset` de `model_id`: por tier
+/// (`<id>_t<lado>.raiasset`) o legado/empaquetado (`<id>.raiasset`).
+fn is_model_raiasset(model_id: &str, name: &str) -> bool {
+    name == format!("{model_id}.raiasset") || tier_side_from_file_name(model_id, name).is_some()
+}
+
+/// Nombre del `.raiasset` que el manifiesto debe referenciar cuando la ruta
+/// guardada no corresponde a ningún archivo copiado: la cadena completa si
+/// existe (`<id>.raiasset`), si no el tier más bajo horneado.
+fn primary_raiasset_name(model_id: &str, names: &[String]) -> String {
+    let legacy = format!("{model_id}.raiasset");
+    if names.iter().any(|name| name == &legacy) {
+        return legacy;
+    }
+    names
+        .iter()
+        .filter_map(|name| tier_side_from_file_name(model_id, name).map(|side| (side, name)))
+        .min_by_key(|(side, _)| *side)
+        .map(|(_, name)| name.clone())
+        .or_else(|| names.first().cloned())
+        .unwrap_or(legacy)
+}
+
+/// Carpetas `scene-{id}/assets` del `.save` extraído.
+fn scene_asset_dirs(extract_dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(extract_dir) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("scene-"))
-        .map(|entry| entry.path())
+        .map(|entry| entry.path().join("assets"))
+        .filter(|dir| dir.is_dir())
         .collect();
-    scenes.sort();
-    scenes
-        .into_iter()
-        .map(|dir| dir.join("assets").join(format!("{id}.raiasset")))
-        .find(|candidate| candidate.is_file())
+    dirs.sort();
+    dirs
 }
 
 fn write_manifest(manifest: &Value, staging: &Path) -> Result<(), String> {
@@ -694,41 +789,198 @@ mod tests {
     }
 
     #[test]
-    fn raiasset_candidate_finds_globalized_model_in_scene_dir() {
-        // Modelo globalizado: el `.raiasset` vive en `scene-2/assets/` y el
-        // manifiesto ya lo referencia en `imported/models/`.
-        let dir = std::env::temp_dir().join(format!("rai-pack-globalize-{}", std::process::id()));
-        let scene_dir = dir.join("scene-2").join("assets");
-        fs::create_dir_all(&scene_dir).unwrap();
-        let scene_asset = scene_dir.join("model_tree.raiasset");
-        fs::write(&scene_asset, b"raiasset").unwrap();
+    fn copies_every_baked_tier_and_the_legacy_asset() {
+        let dir = pack_temp_dir("tiers");
+        let extract = dir.join("extract");
+        let models = extract.join("imported").join("models");
+        fs::create_dir_all(&models).unwrap();
+        let id = unique_model_id("multi");
+        let names = [
+            format!("{id}_t512.raiasset"),
+            format!("{id}_t1024.raiasset"),
+            format!("{id}_t2048.raiasset"),
+            format!("{id}.raiasset"),
+        ];
+        for name in &names {
+            fs::write(models.join(name), name.as_bytes()).unwrap();
+        }
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let mut manifest = json!({
+            "resources": { "models": [{
+                "id": id,
+                "asset": format!("imported/models/{id}_t1024.raiasset"),
+            }]}
+        });
 
-        let candidate = raiasset_candidate(
-            Some(&dir),
-            "model_tree",
-            "imported/models/model_tree.raiasset",
+        copy_raiasset_models(&mut manifest, Some(&extract), &staging).unwrap();
+
+        let packed = staging.join("imported").join("models");
+        for name in &names {
+            assert_eq!(
+                fs::read(packed.join(name)).unwrap(),
+                name.as_bytes(),
+                "falta {name}"
+            );
+        }
+        // La ruta del motor (`_t1024`) se respeta: es un archivo real del .save.
+        assert_eq!(
+            manifest["resources"]["models"][0]["asset"],
+            json!(format!("imported/models/{id}_t1024.raiasset"))
         );
-        assert_eq!(candidate, Some(scene_asset));
 
-        fs::remove_dir_all(&dir).unwrap();
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn raiasset_candidate_falls_back_to_global_library() {
-        let dir = std::env::temp_dir().join(format!("rai-pack-test-{}", std::process::id()));
-        fs::create_dir_all(dir.join("imported").join("models")).unwrap();
-        let global = dir
-            .join("imported")
-            .join("models")
-            .join("model_old.raiasset");
-        fs::write(&global, b"raiasset").unwrap();
+    fn routes_manifest_to_a_real_tier_when_asset_is_missing() {
+        let dir = pack_temp_dir("routed");
+        let extract = dir.join("extract");
+        let models = extract.join("imported").join("models");
+        fs::create_dir_all(&models).unwrap();
+        let id = unique_model_id("routed");
+        for size in [512, 2048] {
+            fs::write(
+                models.join(format!("{id}_t{size}.raiasset")),
+                size.to_string().as_bytes(),
+            )
+            .unwrap();
+        }
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let mut manifest = json!({ "resources": { "models": [{ "id": id }] } });
 
-        // El manifiesto enruta por escena, pero el .save viejo solo tiene la
-        // biblioteca global: el fallback la encuentra.
-        let candidate =
-            raiasset_candidate(Some(&dir), "model_old", "scene-2/assets/model_old.raiasset");
-        assert_eq!(candidate, Some(global));
+        copy_raiasset_models(&mut manifest, Some(&extract), &staging).unwrap();
 
-        fs::remove_dir_all(&dir).unwrap();
+        let asset = manifest["resources"]["models"][0]["asset"]
+            .as_str()
+            .expect("el manifiesto debe enrutar a un tier real")
+            .to_string();
+        assert_eq!(asset, format!("imported/models/{id}_t512.raiasset"));
+        assert!(
+            staging
+                .join(asset.replace('/', std::path::MAIN_SEPARATOR_STR))
+                .is_file()
+        );
+        assert!(
+            staging
+                .join("imported")
+                .join("models")
+                .join(format!("{id}_t2048.raiasset"))
+                .is_file()
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finds_tiers_of_a_session_without_save() {
+        // Sin `.save` los imports nuevos viven en la carpeta temporal del motor.
+        let temp_models = std::env::temp_dir()
+            .join("rai-engine-imported")
+            .join("models");
+        fs::create_dir_all(&temp_models).unwrap();
+        let id = unique_model_id("session");
+        let tier = temp_models.join(format!("{id}_t1024.raiasset"));
+        fs::write(&tier, b"tier").unwrap();
+        let dir = pack_temp_dir("session");
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let mut manifest = json!({
+            "resources": { "models": [{
+                "id": id,
+                "asset": format!("imported/models/{id}_t1024.raiasset"),
+            }]}
+        });
+
+        copy_raiasset_models(&mut manifest, None, &staging).unwrap();
+
+        assert_eq!(
+            fs::read(
+                staging
+                    .join("imported")
+                    .join("models")
+                    .join(format!("{id}_t1024.raiasset"))
+            )
+            .unwrap(),
+            b"tier"
+        );
+
+        let _ = fs::remove_file(&tier);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_raiasset_files_finds_globalized_model_in_scene_dir() {
+        // Modelo globalizado: el `.raiasset` vive en `scene-2/assets/` y el
+        // manifiesto ya lo referencia en `imported/models/`.
+        let dir = pack_temp_dir("globalize");
+        let scene_dir = dir.join("scene-2").join("assets");
+        fs::create_dir_all(&scene_dir).unwrap();
+        let id = unique_model_id("tree");
+        let scene_asset = scene_dir.join(format!("{id}.raiasset"));
+        fs::write(&scene_asset, b"raiasset").unwrap();
+
+        let files = model_raiasset_files(
+            Some(&dir),
+            &id,
+            Some(&format!("imported/models/{id}.raiasset")),
+        );
+        assert_eq!(files, vec![scene_asset]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_raiasset_files_falls_back_to_global_library() {
+        let dir = pack_temp_dir("global");
+        let extract = dir.join("extract");
+        let models = extract.join("imported").join("models");
+        fs::create_dir_all(&models).unwrap();
+        let id = unique_model_id("old");
+        let tiers = [
+            models.join(format!("{id}_t512.raiasset")),
+            models.join(format!("{id}_t4096.raiasset")),
+        ];
+        for path in &tiers {
+            fs::write(path, b"raiasset").unwrap();
+        }
+
+        // El manifiesto enruta por escena, pero el `.save` solo tiene la
+        // biblioteca global: se encuentran todos sus tiers.
+        let mut found = model_raiasset_files(
+            Some(&extract),
+            &id,
+            Some(&format!("scene-2/assets/{id}.raiasset")),
+        );
+        found.sort();
+        let mut expected = tiers.to_vec();
+        expected.sort();
+        assert_eq!(found, expected);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn pack_temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "rai-pack-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn unique_model_id(tag: &str) -> String {
+        format!(
+            "model_pack_{tag}_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )
     }
 }

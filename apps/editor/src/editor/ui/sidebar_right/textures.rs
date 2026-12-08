@@ -1,10 +1,12 @@
 use super::*;
 
+use crate::editor::assets::TierSelectorLock;
+
 pub(super) fn textures_body(
     ui: &mut egui::Ui,
     world: WorldSettings,
     locale: Locale,
-    importing: bool,
+    lock: Option<TierSelectorLock>,
     actions: &mut Vec<WorldAction>,
 ) {
     widgets::hint(
@@ -16,15 +18,17 @@ pub(super) fn textures_body(
     );
     widgets::caption(ui, crate::editor::i18n::tr(locale, "Resolution tier"));
 
-    // Mientras el motor re-sube texturas o importa un modelo, el selector queda
-    // bloqueado: el bake de un import se orienta al tier activo y no debe
-    // cambiar a mitad.
+    // Mientras el motor re-sube texturas, importa un modelo o hornea los tiers
+    // superiores de uno, el selector queda bloqueado: el bake se orienta al tier
+    // activo y no debe cambiar a mitad.
     let applying = world.texture_tier_apply;
-    let blocked = applying.is_some() || importing;
-    let hint = if importing {
-        crate::editor::i18n::tr(locale, "Importing model...")
-    } else {
-        crate::editor::i18n::tr(locale, "Texture quality tier")
+    let blocked = applying.is_some() || lock.is_some();
+    let hint = match lock {
+        Some(TierSelectorLock::Importing) => crate::editor::i18n::tr(locale, "Importing model..."),
+        Some(TierSelectorLock::BakingTiers) => {
+            crate::editor::i18n::tr(locale, "Baking texture tiers...")
+        }
+        None => crate::editor::i18n::tr(locale, "Texture quality tier"),
     };
     ui.add_enabled_ui(!blocked, |ui| {
         if let Some(index) = tier_choice(
@@ -46,8 +50,14 @@ pub(super) fn textures_body(
             base.to_string()
         };
         widgets::inline_loader(ui, &text);
-    } else if importing {
-        widgets::inline_loader(ui, crate::editor::i18n::tr(locale, "Importing model..."));
+    } else if let Some(lock) = lock {
+        let text = match lock {
+            TierSelectorLock::Importing => crate::editor::i18n::tr(locale, "Importing model..."),
+            TierSelectorLock::BakingTiers => {
+                crate::editor::i18n::tr(locale, "Baking texture tiers...")
+            }
+        };
+        widgets::inline_loader(ui, text);
     }
     // El LOD de malla completa el mismo sistema de calidad visual del mundo.
     ui.add_space(6.0);

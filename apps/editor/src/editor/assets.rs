@@ -80,7 +80,9 @@ impl AssetLists {
                 upsert_state(&mut self.models, entry_from_event(event), Some("importing"))
             }
             "model_asset_loaded" => {
-                upsert_state(&mut self.models, entry_from_event(event), Some("ready"))
+                let entry = entry_from_event(event);
+                let state = loaded_state(&self.models, &entry);
+                upsert_state(&mut self.models, entry, Some(state))
             }
             "model_asset_load_failed" => {
                 upsert_state(&mut self.models, entry_from_event(event), Some("failed"))
@@ -108,6 +110,23 @@ impl AssetLists {
             .any(|model| model.state.as_deref() == Some("importing"))
     }
 
+    /// Motivo por el que el selector de resolución de texturas queda bloqueado.
+    /// `baking_tiers` no impide usar el modelo (ya se dibuja), pero el horneado
+    /// de los tiers superiores se orienta al tier activo y no debe cambiar.
+    pub fn tier_selector_lock(&self) -> Option<TierSelectorLock> {
+        if self.models_importing() {
+            Some(TierSelectorLock::Importing)
+        } else if self
+            .models
+            .iter()
+            .any(|model| model.state.as_deref() == Some("baking_tiers"))
+        {
+            Some(TierSelectorLock::BakingTiers)
+        } else {
+            None
+        }
+    }
+
     /// Orden estable por nombre para que Recursos → Modelos, el combo
     /// «Crear entidad» y el selector «Reemplazar modelo» coincidan: el motor
     /// emite la lista desde un `HashMap`, cuyo orden no es determinista.
@@ -126,6 +145,16 @@ impl AssetLists {
             AssetKind::Background => &self.backgrounds,
         }
     }
+}
+
+/// Motivo del bloqueo del selector de resolución de texturas (ver
+/// `AssetLists::tier_selector_lock`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TierSelectorLock {
+    /// Import en curso: parseo, bake inicial o subida a GPU.
+    Importing,
+    /// Tiers superiores horneándose en segundo plano; el modelo ya es usable.
+    BakingTiers,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,6 +254,17 @@ fn entry_from_value(value: &Value) -> Option<AssetEntry> {
 
 fn upsert(list: &mut Vec<AssetEntry>, entry: AssetEntry) {
     upsert_state(list, entry, None);
+}
+
+/// Estado que deja `model_asset_loaded`: el evento llega al subir el modelo a la
+/// GPU y no conoce el horneado de tiers superiores, así que no debe adelantar el
+/// `ready` de un modelo que la lista autoritativa reporta como `baking_tiers`.
+fn loaded_state(list: &[AssetEntry], entry: &AssetEntry) -> &'static str {
+    let baking = list.iter().any(|item| {
+        (item.path == entry.path || (entry.model_id.is_some() && item.model_id == entry.model_id))
+            && item.state.as_deref() == Some("baking_tiers")
+    });
+    if baking { "baking_tiers" } else { "ready" }
 }
 
 /// Inserta o actualiza un recurso. Los eventos de modelo alternan entre el
@@ -376,6 +416,60 @@ mod tests {
             "message": "bake roto"
         }));
         assert!(!assets.models_importing());
+        assert_eq!(assets.tier_selector_lock(), None);
+    }
+
+    #[test]
+    fn baking_tiers_keeps_the_tier_selector_locked_until_ready() {
+        let mut assets = AssetLists::default();
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "baking_tiers" }
+            ]
+        }));
+        // El modelo ya es usable, pero no se puede cambiar de tier.
+        assert!(!assets.models_importing());
+        assert_eq!(
+            assets.tier_selector_lock(),
+            Some(TierSelectorLock::BakingTiers)
+        );
+
+        // El evento de GPU (`model_asset_loaded`) no adelanta el `ready`: el
+        // horneado de los tiers superiores sigue en marcha.
+        assets.apply_event(&json!({
+            "event": "model_asset_loaded",
+            "path": "model_a",
+            "name": "A",
+            "model_id": "model_a"
+        }));
+        assert_eq!(
+            assets.tier_selector_lock(),
+            Some(TierSelectorLock::BakingTiers)
+        );
+
+        // Si otro modelo aún importa, ese motivo manda en el texto.
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "baking_tiers" },
+                { "path": "C:/models/b.glb", "name": "B", "model_id": "model_b", "state": "importing" }
+            ]
+        }));
+        assert_eq!(
+            assets.tier_selector_lock(),
+            Some(TierSelectorLock::Importing)
+        );
+
+        // Al cerrar el bake de los tiers superiores se libera el selector.
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "ready" },
+                { "path": "C:/models/b.glb", "name": "B", "model_id": "model_b", "state": "ready" }
+            ]
+        }));
+        assert_eq!(assets.tier_selector_lock(), None);
     }
 
     #[test]

@@ -6228,6 +6228,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Baking texture tiers..."
+      },
+      "source": "Baking texture tiers...",
+      "template": {
+        "text": "正在烘焙纹理层级..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Importing model..."
       },
       "source": "Importing model...",
