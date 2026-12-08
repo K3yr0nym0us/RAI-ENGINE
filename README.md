@@ -27,7 +27,7 @@ Además, es un motor **potenciado por IA de forma técnica**: el editor integra 
 
 ## Características Principales
 
-* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rai_engine_2d` para trabajo en plano y física 2D; `rai_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB`, iluminación y HUD en pantalla).
+* **Dos Motores Especializados:** Entornos independientes optimizados para cada dimensión (`rai_engine_2d` para trabajo en plano y física 2D; `rai_engine_3d` para escenas tridimensionales, carga de modelos `glTF/GLB/FBX`, iluminación y HUD en pantalla).
 * **Editor Nativo Integrado:** Interfaz fluida basada en `egui` y `winit` que ejecuta el motor directamente en la misma ventana y contexto gráfico.
 * **Gráficos Modernos con Vulkan:** Renderizado acelerado por hardware mediante `Ash` y shaders compilados a SPIR-V.
 * **Scripting Integrado:** Lógica de juego rápida y segura con **Rhai** y soporte para flujo visual por nodos.
@@ -135,6 +135,25 @@ El workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) hac
 ### Auto-actualización
 
 `rai_engine_launcher` consulta `https://github.com/K3yr0nym0us/RAI-ENGINE` al arrancar y cada 6 horas. Cuando hay una versión nueva la descarga sola y muestra **«Reiniciar para actualizar»** en el footer. Al pulsarlo se liberan la ventana, el swapchain y los recursos Vulkan antes de que Velopack aplique el paquete y reinicie.
+
+---
+
+## Pendientes
+
+Solo lo que falta; el detalle de sub-pasos, verificación y dependencias está en
+[`DEPENDENCY_AUDIT.md`](DEPENDENCY_AUDIT.md).
+
+| Paso | Dificultad | Gana |
+|---|---|---|
+| Array estándar de texturas según el tier (atlas de splats del terreno) | Media-alta | −75 % de VRAM en el array estándar: 5,25 → 1,33 MiB por capa |
+| Arrays por semántica (albedo / normal / ORM) | Alta | Normal maps BC5 directos a la GPU, sin decodificar al cargar |
+| Layout de vértice compacto (48 → 24 B estático, 80 → 40 B skinned) | Muy alta | Mitad de VRAM y de ancho de banda de geometría |
+
+Dependencia: los arrays por semántica necesitan primero el array estándar según el
+tier, porque ambos tocan el muestreo de splats y los descriptores.
+
+Deudas menores: `wait_for_play_character_model_gpu` sigue esperando en el hilo del
+motor (60 s) cuando falta el mesh base del personaje.
 
 ---
 
