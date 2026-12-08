@@ -6,11 +6,12 @@
 // bloques porque el rango declarado debe caber en el layout del pipeline que lo usa.
 
 layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 normal;
+// VBO compacto (40 B), mismo layout que `skinned.vert`.
+layout(location = 1) in ivec2 normal_oct;
 layout(location = 2) in vec2 uv;
 layout(location = 3) in uvec4 joints;
 layout(location = 4) in vec4 weights;
-layout(location = 5) in vec4 tangent;
+layout(location = 5) in ivec2 tangent_oct;
 layout(location = 6) in vec4 model0;
 layout(location = 7) in vec4 model1;
 layout(location = 8) in vec4 model2;
@@ -56,6 +57,16 @@ layout(location = 4) flat out vec4 v_tex;
 layout(location = 5) out vec4 v_curr;
 layout(location = 6) out vec4 v_prev;
 
+// Octaédrico `snorm16` → dirección unitaria. Espejo exacto de `mesh::oct_decode`.
+vec3 oct_to_direction(ivec2 raw) {
+    vec2 e = vec2(raw) / 32767.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float fold = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -fold : fold;
+    n.y += (n.y >= 0.0) ? -fold : fold;
+    return normalize(n);
+}
+
 void main() {
     // El bloque declara `vec4 joint_base`, pero el CPU escribe la base como `u32` en los
     // bytes 64..68 (`shadow.rs::cascade_push`). Hay que REINTERPRETAR los bits con
@@ -63,14 +74,21 @@ void main() {
     // y cualquier base != 0 (del segundo caster skinned en adelante) se leía como 0, así
     // que esas piezas se deformaban con la paleta del primero al escribir su sombra.
     uint base = floatBitsToUint(pc.joint_base.x);
-    mat4 skin = palette[base + joints.x] * weights.x
-        + palette[base + joints.y] * weights.y
-        + palette[base + joints.z] * weights.z
-        + palette[base + joints.w] * weights.w;
+    // Mismos pesos renormalizados que la pasada de color: si aquí no se normaliza, la
+    // sombra de una malla skinned queda un punto más pequeña que el rasterizado.
+    vec4 w = weights;
+    float weight_sum = w.x + w.y + w.z + w.w;
+    if (weight_sum > 1e-6) {
+        w /= weight_sum;
+    }
+    mat4 skin = palette[base + joints.x] * w.x
+        + palette[base + joints.y] * w.y
+        + palette[base + joints.z] * w.z
+        + palette[base + joints.w] * w.w;
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 world = model * skin * vec4(position, 1.0);
     v_world = world.xyz;
-    v_normal = mat3(model) * mat3(skin) * normal;
+    v_normal = mat3(model) * mat3(skin) * oct_to_direction(normal_oct);
     v_uv = uv;
     v_flag = flag_pad;
     v_tex = tex_layer_pad;

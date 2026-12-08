@@ -2,11 +2,13 @@
 #extension GL_EXT_multiview : enable
 
 layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 normal;
+// VBO compacto (40 B): octaédricas en `snorm16`, uv y pesos en `f16` (el formato ya los
+// expande), joints en `u16`.
+layout(location = 1) in ivec2 normal_oct;
 layout(location = 2) in vec2 uv;
 layout(location = 3) in uvec4 joints;
 layout(location = 4) in vec4 weights;
-layout(location = 5) in vec4 tangent;
+layout(location = 5) in ivec2 tangent_oct;
 layout(location = 6) in vec4 model0;
 layout(location = 7) in vec4 model1;
 layout(location = 8) in vec4 model2;
@@ -59,22 +61,43 @@ layout(location = 8) flat out vec4 v_emissive_factor;
 layout(location = 9) flat out vec4 v_material_maps;
 layout(location = 10) out vec4 v_tangent;
 
+// Octaédrico `snorm16` → dirección unitaria. Espejo exacto de `mesh::oct_decode`.
+vec3 oct_to_direction(ivec2 raw) {
+    vec2 e = vec2(raw) / 32767.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float fold = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -fold : fold;
+    n.y += (n.y >= 0.0) ? -fold : fold;
+    return normalize(n);
+}
+
 void main() {
-    mat4 skin = palette[pc.joint_base + joints.x] * weights.x
-        + palette[pc.joint_base + joints.y] * weights.y
-        + palette[pc.joint_base + joints.z] * weights.z
-        + palette[pc.joint_base + joints.w] * weights.w;
+    // Los pesos llegan en `f16` y su suma puede desviarse un par de ulps: se renormaliza
+    // aquí (una división) para que la deformación no encoja la malla.
+    vec4 w = weights;
+    float weight_sum = w.x + w.y + w.z + w.w;
+    if (weight_sum > 1e-6) {
+        w /= weight_sum;
+    }
+    mat4 skin = palette[pc.joint_base + joints.x] * w.x
+        + palette[pc.joint_base + joints.y] * w.y
+        + palette[pc.joint_base + joints.z] * w.z
+        + palette[pc.joint_base + joints.w] * w.w;
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 local = skin * vec4(position, 1.0);
     vec4 world = model * local;
     mat3 linear_m = mat3(model) * mat3(skin);
+    vec3 normal = oct_to_direction(normal_oct);
+    // El bit 0 de la segunda componente guarda la handedness (ver `forward.vert`).
+    float handedness = ((tangent_oct.y & 1) != 0) ? 1.0 : -1.0;
+    vec3 tangent_dir = oct_to_direction(ivec2(tangent_oct.x, tangent_oct.y & ~1));
     // Normal por inversa traspuesta (escala no uniforme del modelo o del hueso);
     // la tangente usa la parte lineal.
     vec3 n = transpose(inverse(linear_m)) * normal;
-    vec3 t = linear_m * tangent.xyz;
+    vec3 t = linear_m * tangent_dir;
     v_world = world.xyz;
     v_normal = n;
-    v_tangent = vec4(t, tangent.w);
+    v_tangent = vec4(t, handedness);
     v_uv = uv;
     v_flag = flag_pad;
     v_tex = tex_layer_pad;

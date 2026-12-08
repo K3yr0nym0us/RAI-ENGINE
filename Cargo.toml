@@ -28,6 +28,8 @@ glam = "0.33"
 # + fractales FBM/Ridged/PingPong). Port Rust puro del original de Jordan Peck.
 fastnoise-lite = "1.1.1"
 bytemuck = { version = "1", features = ["derive"] }
+# `f16` del VBO compacto (uv y pesos). Lo usa `crates/engine-3d` al cuantizar vértices.
+half = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }

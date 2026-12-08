@@ -1080,7 +1080,7 @@ impl State {
                 key: rec.mesh_idx as u64,
                 vertex: &mesh.vertex_buffer,
                 index: mesh.rt_index_buffer(),
-                vertex_stride: std::mem::size_of::<crate::engine3d::mesh::Vertex>() as u64,
+                vertex_stride: std::mem::size_of::<crate::engine3d::mesh::GpuVertex>() as u64,
                 vertex_count: mesh.rt_positions.len() as u32,
                 index_count: mesh.rt_index_count(),
                 transform: mat4_to_tlas_transform(rec.transform),

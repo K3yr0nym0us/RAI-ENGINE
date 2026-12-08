@@ -26,12 +26,20 @@ pub fn sample_flags(samples: u32) -> vk::SampleCountFlags {
     }
 }
 
+/// Layout del vértice estático que sube a la GPU: `mesh::GpuVertex`, 24 B.
+///
+/// | loc | offset | formato                       | campo                        |
+/// |-----|--------|-------------------------------|------------------------------|
+/// | 0   | 0      | `R32G32B32_SFLOAT`            | posición                     |
+/// | 1   | 12     | `R16G16_SINT`                 | normal octaédrica            |
+/// | 3   | 16     | `R16G16_SINT`                 | tangente octaédrica + signo  |
+/// | 2   | 20     | `R16G16_SFLOAT`               | uv en `f16`                  |
 pub fn static_vertex() -> VertexSpec {
     VertexSpec {
         bindings: vec![
             vk::VertexInputBindingDescription {
                 binding: 0,
-                stride: 48,
+                stride: 24,
                 input_rate: vk::VertexInputRate::VERTEX,
             },
             vk::VertexInputBindingDescription {
@@ -42,9 +50,9 @@ pub fn static_vertex() -> VertexSpec {
         ],
         attributes: vec![
             attr(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
-            attr(1, 0, vk::Format::R32G32B32_SFLOAT, 12),
-            attr(2, 0, vk::Format::R32G32_SFLOAT, 24),
-            attr(3, 0, vk::Format::R32G32B32A32_SFLOAT, 32),
+            attr(1, 0, vk::Format::R16G16_SINT, 12),
+            attr(2, 0, vk::Format::R16G16_SFLOAT, 20),
+            attr(3, 0, vk::Format::R16G16_SINT, 16),
             attr(4, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
             attr(5, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
             attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
@@ -76,12 +84,22 @@ pub fn hud_instance_vertex() -> VertexSpec {
     spec
 }
 
+/// Layout del vértice skinned que sube a la GPU: `mesh::GpuSkinnedVertex`, 40 B.
+///
+/// | loc | offset | formato                  | campo                        |
+/// |-----|--------|--------------------------|------------------------------|
+/// | 0   | 0      | `R32G32B32_SFLOAT`       | posición                     |
+/// | 1   | 12     | `R16G16_SINT`            | normal octaédrica            |
+/// | 2   | 20     | `R16G16_SFLOAT`          | uv en `f16`                  |
+/// | 3   | 24     | `R16G16B16A16_UINT`      | joints (`u16`)               |
+/// | 4   | 32     | `R16G16B16A16_SFLOAT`    | pesos en `f16`               |
+/// | 5   | 16     | `R16G16_SINT`            | tangente octaédrica + signo  |
 pub fn skinned_vertex() -> VertexSpec {
     VertexSpec {
         bindings: vec![
             vk::VertexInputBindingDescription {
                 binding: 0,
-                stride: 80,
+                stride: 40,
                 input_rate: vk::VertexInputRate::VERTEX,
             },
             vk::VertexInputBindingDescription {
@@ -92,13 +110,14 @@ pub fn skinned_vertex() -> VertexSpec {
         ],
         attributes: vec![
             attr(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
-            attr(1, 0, vk::Format::R32G32B32_SFLOAT, 12),
-            attr(2, 0, vk::Format::R32G32_SFLOAT, 24),
-            // `SkinnedVertex` coloca `tangent` entre `uv` y `joints`, así que los
-            // offsets 32/48/64 son tangent/joints/weights, no joints/weights/tangent.
-            attr(3, 0, vk::Format::R32G32B32A32_UINT, 48),
-            attr(4, 0, vk::Format::R32G32B32A32_SFLOAT, 64),
-            attr(5, 0, vk::Format::R32G32B32A32_SFLOAT, 32),
+            attr(1, 0, vk::Format::R16G16_SINT, 12),
+            attr(2, 0, vk::Format::R16G16_SFLOAT, 20),
+            // `GpuSkinnedVertex` deja uv en 20..24, joints en 24..32, pesos en 32..40 y la
+            // tangente en 16..20. Se listan explícitamente porque un offset desplazado
+            // aquí no falla la validación: la malla se dibuja deformada o desaparece.
+            attr(3, 0, vk::Format::R16G16B16A16_UINT, 24),
+            attr(4, 0, vk::Format::R16G16B16A16_SFLOAT, 32),
+            attr(5, 0, vk::Format::R16G16_SINT, 16),
             attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
             attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
             attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
@@ -762,22 +781,49 @@ mod tests {
         );
     }
 
-    /// El VBO skinned mete `tangent` entre `uv` y `joints`; si el layout conserva
-    /// los offsets del formato sin tangente, el shader lee los joints de la
-    /// tangente y los pesos de los joints (≈0) y la malla colapsa al origen.
+    /// Offsets del vértice estático contra la struct de GPU. El BLAS/BLAS del RT lee las
+    /// posiciones de este mismo buffer con `vertex_stride = size_of::<GpuVertex>()`.
+    #[test]
+    fn static_vertex_offsets_match_the_vertex_buffer() {
+        use crate::engine3d::mesh::GpuVertex;
+        use std::mem::{offset_of, size_of};
+        let spec = static_vertex();
+        assert_eq!(spec.bindings[0].stride as usize, size_of::<GpuVertex>());
+        let expected = [
+            (0u32, offset_of!(GpuVertex, position)),
+            (1, offset_of!(GpuVertex, normal_oct)),
+            (2, offset_of!(GpuVertex, uv)),
+            (3, offset_of!(GpuVertex, tangent_oct)),
+        ];
+        for (location, offset) in expected {
+            let attribute = spec
+                .attributes
+                .iter()
+                .find(|attribute| attribute.location == location)
+                .expect("atributo por localización");
+            assert_eq!(attribute.offset as usize, offset, "location {location}");
+        }
+    }
+
+    /// El VBO skinned compacto deja la tangente en 16..20 y los joints/pesos al final;
+    /// si el layout conserva los offsets del formato anterior (o el de CPU), el shader lee
+    /// los joints de la tangente y la malla colapsa al origen sin fallar la validación.
     #[test]
     fn skinned_vertex_offsets_match_the_vertex_buffer() {
-        use crate::engine3d::mesh::SkinnedVertex;
+        use crate::engine3d::mesh::GpuSkinnedVertex;
         use std::mem::{offset_of, size_of};
         let spec = skinned_vertex();
-        assert_eq!(spec.bindings[0].stride as usize, size_of::<SkinnedVertex>());
+        assert_eq!(
+            spec.bindings[0].stride as usize,
+            size_of::<GpuSkinnedVertex>()
+        );
         let expected = [
-            (0u32, offset_of!(SkinnedVertex, position)),
-            (1, offset_of!(SkinnedVertex, normal)),
-            (2, offset_of!(SkinnedVertex, uv)),
-            (3, offset_of!(SkinnedVertex, joints)),
-            (4, offset_of!(SkinnedVertex, weights)),
-            (5, offset_of!(SkinnedVertex, tangent)),
+            (0u32, offset_of!(GpuSkinnedVertex, position)),
+            (1, offset_of!(GpuSkinnedVertex, normal_oct)),
+            (2, offset_of!(GpuSkinnedVertex, uv)),
+            (3, offset_of!(GpuSkinnedVertex, joints)),
+            (4, offset_of!(GpuSkinnedVertex, weights)),
+            (5, offset_of!(GpuSkinnedVertex, tangent_oct)),
         ];
         for (location, offset) in expected {
             let attribute = spec

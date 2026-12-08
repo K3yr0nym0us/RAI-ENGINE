@@ -3041,6 +3041,7 @@ dependencies = [
  "glam 0.33.1",
  "gltf",
  "gpu-allocator",
+ "half",
  "image",
  "intel_tex_2",
  "log",

@@ -20,8 +20,14 @@ const INDEX_USAGE_RAW: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
 );
 
 // ---------------------------------------------------------------------------
-// Vértice — layout debe coincidir con el shader (location 0,1,2,3)
+// Vértice de CPU — 48 B, el layout que guarda el `.raiasset`
 // ---------------------------------------------------------------------------
+/// Vértice **de CPU**: importadores, worldgen, agua y MikkTSpace trabajan en `f32`
+/// (y así lo guarda el chunk del `.raiasset`, que no cambia).
+///
+/// Lo que sube a la GPU es [`GpuVertex`] (24 B): `upload`, `upload_dynamic` y
+/// `update_dynamic` convierten aquí. Los atributos siguen en `f32` mientras se editan y
+/// se generan tangentes, y solo se cuantizan en la copia que se envía al device.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct Vertex {
@@ -32,8 +38,11 @@ pub struct Vertex {
 }
 
 // ---------------------------------------------------------------------------
-// Vértice skinned — layout espejado de `shaders/raster/skinned.vert`
+// Vértice skinned de CPU — 80 B, el layout que guarda el `.raiasset`
 // ---------------------------------------------------------------------------
+/// Igual que [`Vertex`] pero con joints y pesos, también en `f32`/`u32` completos:
+/// el esqueleto y la pose se resuelven en CPU y solo la copia de GPU se cuantiza
+/// ([`GpuSkinnedVertex`], 40 B).
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
 pub struct SkinnedVertex {
@@ -43,6 +52,204 @@ pub struct SkinnedVertex {
     pub tangent: [f32; 4], // xyz tangent, w handedness
     pub joints: [u32; 4],
     pub weights: [f32; 4],
+}
+
+// ---------------------------------------------------------------------------
+// Vértice de GPU — 24 B estático, 40 B skinned
+// ---------------------------------------------------------------------------
+// Además de ahorrar la mitad del ancho de banda, estos tipos son el contrato de bytes con
+// `pipelines::static_vertex()` / `pipelines::skinned_vertex()` y con los `.vert`: cualquier
+// campo nuevo aquí sin tocar los dos lados dibuja basura (el caso clásico: silencio de la
+// capa de validación y malla colapsada al origen).
+
+/// Vértice estático que sube a la GPU: 24 B (antes 48).
+///
+/// | offset | bytes | campo         | formato Vulkan                                 |
+/// |--------|-------|---------------|------------------------------------------------|
+/// | 0      | 12    | `position`    | `R32G32B32_SFLOAT`                             |
+/// | 12     | 4     | `normal_oct`  | `R16G16_SINT`, octaédrico `snorm16`            |
+/// | 16     | 4     | `tangent_oct` | `R16G16_SINT`, octaédrico + handedness en el bit 0 de `y` |
+/// | 20     | 4     | `uv`          | `R16G16_SFLOAT` (`f16`)                        |
+///
+/// La posición se queda en `f32` porque es donde el error se nota (silueta, z-fighting,
+/// ray tracing); el resto cabe en 12 B sin pérdida visible y se descomprime en el vertex
+/// shader.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct GpuVertex {
+    pub position: [f32; 3],
+    pub normal_oct: [i16; 2],
+    pub tangent_oct: [i16; 2],
+    pub uv: [u16; 2],
+}
+
+/// Vértice skinned que sube a la GPU: 40 B (antes 80).
+///
+/// | offset | bytes | campo         | formato Vulkan                                 |
+/// |--------|-------|---------------|------------------------------------------------|
+/// | 0      | 12    | `position`    | `R32G32B32_SFLOAT`                             |
+/// | 12     | 4     | `normal_oct`  | `R16G16_SINT`, octaédrico `snorm16`            |
+/// | 16     | 4     | `tangent_oct` | `R16G16_SINT`, octaédrico + handedness en el bit 0 de `y` |
+/// | 20     | 4     | `uv`          | `R16G16_SFLOAT` (`f16`)                        |
+/// | 24     | 8     | `joints`      | `R16G16B16A16_UINT`                            |
+/// | 32     | 8     | `weights`     | `R16G16B16A16_SFLOAT` (`f16`)                  |
+///
+/// Los 4 B que costaría el padding de un layout con `joints` en `u8` se gastan aquí en
+/// `joints` `u16` (sin techo de 256 huesos) y en `weights` `f16` (16 bits de precisión en
+/// vez de 8). El shader renormaliza los pesos igualmente para que sumen 1.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Pod, Zeroable)]
+pub struct GpuSkinnedVertex {
+    pub position: [f32; 3],
+    pub normal_oct: [i16; 2],
+    pub tangent_oct: [i16; 2],
+    pub uv: [u16; 2],
+    pub joints: [u16; 4],
+    pub weights: [u16; 4],
+}
+
+/// Escala del `snorm16` octaédrico (32767, no 32768: el rango es `[-1, 1]`).
+pub const OCT_SCALE: f32 = 32767.0;
+
+fn sign_not_zero(value: f32) -> f32 {
+    if value >= 0.0 { 1.0 } else { -1.0 }
+}
+
+fn snorm16(value: f32) -> i16 {
+    (value.clamp(-1.0, 1.0) * OCT_SCALE).round() as i16
+}
+
+/// Codifica una dirección unitaria en las dos componentes octaédricas (`snorm16`).
+///
+/// Es la inversa de [`oct_decode`] (misma fórmula que `oct_to_direction` del GLSL) y
+/// sustituye a las tres componentes `f32` de la normal: 4 B en vez de 12 B.
+/// Una dirección nula cae a `+Y`, que es el "basis" que ya usaba `tangent_or_default`.
+pub fn oct_encode(direction: [f32; 3]) -> [i16; 2] {
+    let mut d = direction;
+    let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if length > 1e-20 {
+        for component in &mut d {
+            *component /= length;
+        }
+    } else {
+        d = [0.0, 1.0, 0.0];
+    }
+    let l1 = d[0].abs() + d[1].abs() + d[2].abs();
+    let mut x = d[0] / l1;
+    let mut y = d[1] / l1;
+    if d[2] < 0.0 {
+        // Hemisferio inferior: se pliega el cuadrado [-1,1]² al rombo exterior.
+        (x, y) = (
+            (1.0 - y.abs()) * sign_not_zero(x),
+            (1.0 - x.abs()) * sign_not_zero(y),
+        );
+    }
+    [snorm16(x), snorm16(y)]
+}
+
+/// Decodifica las dos componentes octaédricas a una dirección unitaria.
+///
+/// Misma fórmula, operación por operación, que `oct_to_direction` de
+/// `shaders/raster/forward.vert` / `skinned.vert` / `shadow_skinned.vert`; el test
+/// `oct_decode_matches_the_glsl_formula` las compara.
+pub fn oct_decode(oct: [i16; 2]) -> [f32; 3] {
+    let e = [f32::from(oct[0]) / OCT_SCALE, f32::from(oct[1]) / OCT_SCALE];
+    let mut n = [e[0], e[1], 1.0 - e[0].abs() - e[1].abs()];
+    let fold = (-n[2]).max(0.0);
+    n[0] += if n[0] >= 0.0 { -fold } else { fold };
+    n[1] += if n[1] >= 0.0 { -fold } else { fold };
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    [n[0] / length, n[1] / length, n[2] / length]
+}
+
+/// Codifica la tangente (`xyz` + handedness `w`) en 4 B octaédricos.
+///
+/// En 24 B no queda un byte libre para el signo, así que la handedness viaja en el bit 0
+/// de la segunda componente: se pierde 1 de los 16 bits (15 efectivos, 0.028° de error
+/// angular máximo medido), muy por debajo de lo que puede expresar un normal map de 8 bits.
+pub fn oct_encode_tangent(tangent: [f32; 4]) -> [i16; 2] {
+    let mut oct = oct_encode([tangent[0], tangent[1], tangent[2]]);
+    // Se enmascara el bit bajo de `y` antes de OR-ear el signo para que la decodificación
+    // sea determinista aunque la tangente llegue ya cuantizada.
+    oct[1] = (oct[1] & !1) | i16::from(tangent[3] >= 0.0);
+    oct
+}
+
+/// Inversa de [`oct_encode_tangent`]: dirección octaédrica + handedness `±1`.
+pub fn oct_decode_tangent(packed: [i16; 2]) -> [f32; 4] {
+    let handedness = if packed[1] & 1 != 0 { 1.0 } else { -1.0 };
+    let direction = oct_decode([packed[0], packed[1] & !1]);
+    [direction[0], direction[1], direction[2], handedness]
+}
+
+/// Bits `f16` de un `f32` (el formato `R16G16_SFLOAT` del VBO lo vuelve a expandir solo).
+pub fn f16_bits(value: f32) -> u16 {
+    half::f16::from_f32(value).to_bits()
+}
+
+/// Valor `f32` de unos bits `f16`.
+pub fn f16_value(bits: u16) -> f32 {
+    half::f16::from_bits(bits).to_f32()
+}
+
+impl From<&Vertex> for GpuVertex {
+    fn from(vertex: &Vertex) -> Self {
+        Self {
+            position: vertex.position,
+            normal_oct: oct_encode(vertex.normal),
+            tangent_oct: oct_encode_tangent(vertex.tangent),
+            uv: [f16_bits(vertex.uv[0]), f16_bits(vertex.uv[1])],
+        }
+    }
+}
+
+impl From<&SkinnedVertex> for GpuSkinnedVertex {
+    fn from(vertex: &SkinnedVertex) -> Self {
+        // `u16` cubre cualquier paleta real (el importador topa muy por debajo), pero se
+        // satura en vez de truncar para que un rig absurdo no salte a un hueso distinto.
+        let joints = vertex
+            .joints
+            .map(|joint| joint.min(u32::from(u16::MAX)) as u16);
+        Self {
+            position: vertex.position,
+            normal_oct: oct_encode(vertex.normal),
+            tangent_oct: oct_encode_tangent(vertex.tangent),
+            uv: [f16_bits(vertex.uv[0]), f16_bits(vertex.uv[1])],
+            joints,
+            weights: vertex.weights.map(f16_bits),
+        }
+    }
+}
+
+impl GpuVertex {
+    /// Normal reconstruida (para tests y para código de CPU que lea el layout compacto).
+    pub fn normal(&self) -> [f32; 3] {
+        oct_decode(self.normal_oct)
+    }
+
+    /// Tangente reconstruida (`xyz` + handedness).
+    pub fn tangent(&self) -> [f32; 4] {
+        oct_decode_tangent(self.tangent_oct)
+    }
+
+    /// UV reconstruidas.
+    pub fn uv(&self) -> [f32; 2] {
+        [f16_value(self.uv[0]), f16_value(self.uv[1])]
+    }
+}
+
+impl GpuSkinnedVertex {
+    /// Pesos reconstruidos, renormalizados como en el shader.
+    pub fn weights(&self) -> [f32; 4] {
+        let mut weights = self.weights.map(f16_value);
+        let sum: f32 = weights.iter().sum();
+        if sum > 1e-6 {
+            for weight in &mut weights {
+                *weight /= sum;
+            }
+        }
+        weights
+    }
 }
 
 /// `tangent` con el que un importador marca "sin tangente autoral".
@@ -272,6 +479,9 @@ pub struct Mesh {
     pub rt_indices: Vec<u32>,
     /// Índices RT en GPU cuando difieren del draw (p. ej. suelo single-sided).
     pub rt_index_buffer: Option<GpuBuffer>,
+    /// Copia cuantizada que se reescribe en cada `update_dynamic`. Vive en la malla
+    /// para no asignar un `Vec` nuevo por frame en el agua (`clear` + `extend`).
+    gpu_vertices: Vec<GpuVertex>,
 }
 
 impl Mesh {
@@ -286,7 +496,10 @@ impl Mesh {
     /// Reescribe una malla creada con `upload_dynamic`. Devuelve `false` si los
     /// datos ya no caben en la capacidad reservada (el llamador debe recrearla).
     pub fn update_dynamic(&mut self, vertices: &[Vertex], indices: &[u32]) -> bool {
-        let vertex_bytes = bytemuck::cast_slice(vertices);
+        self.gpu_vertices.clear();
+        self.gpu_vertices
+            .extend(vertices.iter().map(GpuVertex::from));
+        let vertex_bytes = bytemuck::cast_slice(&self.gpu_vertices);
         let index_bytes = bytemuck::cast_slice(indices);
         if vertex_bytes.len() as u64 > self.vertex_buffer.size
             || index_bytes.len() as u64 > self.index_buffer.size
@@ -641,11 +854,14 @@ pub fn upload_skinned(
     );
     let vbo_name = format!("{label}-skinned-vbo");
     let ibo_name = format!("{label}-skinned-ibo");
+    // El VBO se sube en el layout compacto de GPU (40 B); la conversión se hace aquí
+    // para que el `.raiasset` siga guardando el vértice en `f32`.
+    let gpu_vertices: Vec<GpuSkinnedVertex> = vertices.iter().map(GpuSkinnedVertex::from).collect();
     // VBO e IBO en una sola tanda: un staging, un submit y una espera.
     let mut buffers = gpu
         .create_buffers_with_data_device_local(&[
             (
-                bytemuck::cast_slice(vertices),
+                bytemuck::cast_slice(&gpu_vertices),
                 VERTEX_USAGE_RAW,
                 vbo_name.as_str(),
             ),
@@ -678,6 +894,9 @@ pub fn upload(
         .unwrap_or_else(|| indices.to_vec());
     let rt_positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
     let rt_uvs: Vec<[f32; 2]> = vertices.iter().map(|v| v.uv).collect();
+    // Mismo layout compacto de 24 B que `pipelines::static_vertex()`. El BVH/BLAS lee las
+    // posiciones de este buffer con `vertex_stride = size_of::<GpuVertex>()`.
+    let gpu_vertices: Vec<GpuVertex> = vertices.iter().map(GpuVertex::from).collect();
     // VBO, IBO y el IBO alternativo de RT comparten staging y submit: una malla
     // cuesta un `one_shot` en vez de 2-3.
     let has_rt_ibo = rt_indices.is_some() && rt_indices_vec.len() != indices.len();
@@ -686,7 +905,7 @@ pub fn upload(
     let rt_ibo_name = format!("{label}-rt-ibo");
     let mut uploads: Vec<(&[u8], vk::BufferUsageFlags, &str)> = vec![
         (
-            bytemuck::cast_slice(vertices),
+            bytemuck::cast_slice(&gpu_vertices),
             VERTEX_USAGE_RAW,
             vbo_name.as_str(),
         ),
@@ -722,6 +941,7 @@ pub fn upload(
         rt_uvs,
         rt_indices: rt_indices_vec,
         rt_index_buffer,
+        gpu_vertices: Vec::new(),
     }
 }
 
@@ -732,7 +952,7 @@ pub fn upload_dynamic(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], lab
     let index_capacity = (indices.len() * 3).max(512);
     let vertex_buffer = gpu
         .create_buffer(
-            vertex_capacity as u64 * std::mem::size_of::<Vertex>() as u64,
+            vertex_capacity as u64 * std::mem::size_of::<GpuVertex>() as u64,
             VERTEX_USAGE_RAW,
             gpu_allocator::MemoryLocation::CpuToGpu,
             &format!("{label}-vbo"),
@@ -754,6 +974,7 @@ pub fn upload_dynamic(gpu: &SharedGpu, vertices: &[Vertex], indices: &[u32], lab
         rt_uvs: Vec::new(),
         rt_indices: Vec::new(),
         rt_index_buffer: None,
+        gpu_vertices: Vec::new(),
     };
     debug_assert!(mesh.update_dynamic(vertices, indices));
     mesh
@@ -891,17 +1112,44 @@ mod tests {
     }
 
     #[test]
-    fn static_vertex_layout_size_matches_struct() {
+    fn gpu_vertex_layouts_are_half_the_cpu_ones() {
+        // CPU (autoría y `.raiasset`): 48 / 80 B, intactos.
         assert_eq!(std::mem::size_of::<Vertex>(), 48);
         assert_eq!(std::mem::size_of::<SkinnedVertex>(), 80);
+        // GPU: la mitad, que es el objetivo del cambio.
+        assert_eq!(std::mem::size_of::<GpuVertex>(), 24);
+        assert_eq!(std::mem::size_of::<GpuSkinnedVertex>(), 40);
+    }
+
+    /// Offsets de cada atributo dentro del bloque compacto. Un campo que se mueva sin tocar
+    /// `pipelines::static_vertex()` / `skinned_vertex()` dibuja basura sin que falle la capa
+    /// de validación (ya pasó con la tangente skinned: raptor invisible).
+    #[test]
+    fn gpu_vertex_offsets_are_packed() {
+        use std::mem::offset_of;
+
+        assert_eq!(offset_of!(GpuVertex, position), 0);
+        assert_eq!(offset_of!(GpuVertex, normal_oct), 12);
+        assert_eq!(offset_of!(GpuVertex, tangent_oct), 16);
+        assert_eq!(offset_of!(GpuVertex, uv), 20);
+
+        assert_eq!(offset_of!(GpuSkinnedVertex, position), 0);
+        assert_eq!(offset_of!(GpuSkinnedVertex, normal_oct), 12);
+        assert_eq!(offset_of!(GpuSkinnedVertex, tangent_oct), 16);
+        assert_eq!(offset_of!(GpuSkinnedVertex, uv), 20);
+        assert_eq!(offset_of!(GpuSkinnedVertex, joints), 24);
+        assert_eq!(offset_of!(GpuSkinnedVertex, weights), 32);
     }
 
     /// `assets::load` reutiliza la asignación del `.raiasset` con `bytemuck::cast_vec`,
-    /// que reinterpreta los bytes: los dos tipos tienen que compartir tamaño y offset de
-    /// cada campo, no solo "parecerse". Si alguien añade un campo a uno solo, la malla
+    /// que reinterpreta los bytes: los dos tipos de CPU tienen que compartir tamaño y offset
+    /// de cada campo, no solo "parecerse". Si alguien añade un campo a uno solo, la malla
     /// se dibuja con posiciones y atributos desplazados.
+    ///
+    /// El chunk del asset NO cambia con la cuantización: la conversión a [`GpuVertex`] /
+    /// [`GpuSkinnedVertex`] ocurre después, en `upload` / `upload_skinned`.
     #[test]
-    fn serialized_vertex_layouts_match_the_gpu_ones() {
+    fn serialized_vertex_layouts_match_the_cpu_ones() {
         use rai_engine_core::assets::{SkinnedMeshVertex, StaticMeshVertex};
         use std::mem::{offset_of, size_of};
 
@@ -945,5 +1193,206 @@ mod tests {
             offset_of!(SkinnedMeshVertex, weights),
             offset_of!(SkinnedVertex, weights)
         );
+    }
+
+    /// Direcciones de prueba deterministas (fibonacci esfera) + las direcciones "difíciles"
+    /// del octaédrico: polos, aristas y las cuatro esquinas del rombo.
+    fn sample_directions() -> Vec<[f32; 3]> {
+        let mut directions = vec![
+            [0.0, 1.0, 0.0],
+            [0.0, -1.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+            [0.577_350_26, 0.577_350_26, 0.577_350_26],
+            [-0.577_350_26, 0.577_350_26, -0.577_350_26],
+            [0.707_106_77, 0.0, -0.707_106_77],
+        ];
+        let golden = std::f32::consts::PI * (3.0 - 5.0_f32.sqrt());
+        for index in 0..4096 {
+            let y = 1.0 - (index as f32 / 4095.0) * 2.0;
+            let radius = (1.0 - y * y).max(0.0).sqrt();
+            let theta = golden * index as f32;
+            directions.push([radius * theta.cos(), y, radius * theta.sin()]);
+        }
+        directions
+    }
+
+    fn max_angular_error_degrees(a: [f32; 3], b: [f32; 3]) -> f32 {
+        let dot = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0);
+        dot.acos().to_degrees()
+    }
+
+    /// Error angular medido de la normal octaédrica. Con 16 bits el error máximo cae en el
+    /// entorno de 0.03° (la zona doblada del hemisferio inferior es la que más pierde), unas
+    /// 20 veces por debajo de los ~0.7° que ya impone un normal map de 8 bits.
+    #[test]
+    fn octahedral_normal_error_is_bounded() {
+        let mut max_error: f32 = 0.0;
+        let mut mean_error: f64 = 0.0;
+        let directions = sample_directions();
+        for direction in &directions {
+            let decoded = oct_decode(oct_encode(*direction));
+            let error = max_angular_error_degrees(*direction, decoded);
+            mean_error += f64::from(error);
+            max_error = max_error.max(error);
+        }
+        println!(
+            "[vertex-layout] normal oct snorm16: error angular máx {max_error:.6}°, medio {:.6}°",
+            mean_error / directions.len() as f64
+        );
+        assert!(
+            max_error < 0.05,
+            "el error angular de la normal se disparó: {max_error}°"
+        );
+    }
+
+    /// Transcripción **literal** de `oct_to_direction` de `forward.vert` / `skinned.vert` /
+    /// `shadow_skinned.vert` (misma secuencia y mismos literales), para detectar que una de
+    /// las dos implementaciones se separó de la otra — igual que la `z` de BC5.
+    fn glsl_oct_to_direction(raw: [i16; 2]) -> [f32; 3] {
+        let e = [f32::from(raw[0]) / 32767.0, f32::from(raw[1]) / 32767.0];
+        let mut n = [e[0], e[1], 1.0 - e[0].abs() - e[1].abs()];
+        let fold = (-n[2]).max(0.0);
+        if n[0] >= 0.0 {
+            n[0] += -fold;
+        } else {
+            n[0] += fold;
+        }
+        if n[1] >= 0.0 {
+            n[1] += -fold;
+        } else {
+            n[1] += fold;
+        }
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        [n[0] / length, n[1] / length, n[2] / length]
+    }
+
+    #[test]
+    fn oct_decode_matches_the_glsl_formula() {
+        for direction in sample_directions() {
+            let raw = oct_encode(direction);
+            let cpu = oct_decode(raw);
+            let glsl = glsl_oct_to_direction(raw);
+            for axis in 0..3 {
+                assert_eq!(
+                    cpu[axis].to_bits(),
+                    glsl[axis].to_bits(),
+                    "eje {axis} de {raw:?}: {cpu:?} != {glsl:?}"
+                );
+            }
+        }
+        // Los valores extremos del `snorm16` también tienen que coincidir bit a bit.
+        for raw in [[-32768i16, 0], [32767, 0], [0, -32768], [0, 32767]] {
+            let cpu = oct_decode(raw);
+            let glsl = glsl_oct_to_direction(raw);
+            for axis in 0..3 {
+                assert_eq!(cpu[axis].to_bits(), glsl[axis].to_bits());
+            }
+        }
+    }
+
+    /// La handedness viaja en el bit 0 de la segunda componente: se pierde 1 bit de los 16
+    /// (15 efectivos) y el signo tiene que sobrevivir a la ida y vuelta.
+    #[test]
+    fn tangent_handedness_and_direction_survive_the_packed_bit() {
+        let mut max_error: f32 = 0.0;
+        for direction in sample_directions() {
+            for handedness in [1.0_f32, -1.0_f32] {
+                let tangent = [direction[0], direction[1], direction[2], handedness];
+                let decoded = oct_decode_tangent(oct_encode_tangent(tangent));
+                assert_eq!(decoded[3], handedness, "handedness perdida: {tangent:?}");
+                max_error = max_error.max(max_angular_error_degrees(
+                    [tangent[0], tangent[1], tangent[2]],
+                    [decoded[0], decoded[1], decoded[2]],
+                ));
+            }
+        }
+        println!(
+            "[vertex-layout] tangente oct snorm16 (15 bits): error angular máximo {max_error:.6}°"
+        );
+        assert!(
+            max_error < 0.05,
+            "error angular de la tangente: {max_error}°"
+        );
+    }
+
+    /// Las UV se guardan en `f16`: el error es relativo (2^-11) y hay que dejarlo medido,
+    /// porque el terreno y el suelo escalan las UV más allá de 1.0.
+    #[test]
+    fn half_float_uv_error_is_bounded() {
+        let mut worst_abs: f32 = 0.0;
+        let mut worst_relative: f32 = 0.0;
+        let mut values = vec![0.0_f32, 1.0, -1.0, 0.5, 1.0 / 3.0, 2.3, 62.5];
+        for step in 0..4096 {
+            values.push(step as f32 * 0.015_259);
+        }
+        for value in values {
+            let decoded = f16_value(f16_bits(value));
+            let abs = (decoded - value).abs();
+            worst_abs = worst_abs.max(abs);
+            if abs > 0.0 {
+                worst_relative = worst_relative.max(abs / value.abs());
+            }
+        }
+        println!(
+            "[vertex-layout] uv f16: error absoluto máx {worst_abs:.6}, relativo máx {worst_relative:.6}"
+        );
+        // 2^-11 = 4.883e-4; se deja el doble de margen por el redondeo al par más cercano.
+        assert!(
+            worst_relative <= 2.0 * 4.882_813e-4,
+            "uv relativo: {worst_relative}"
+        );
+    }
+
+    /// Pesos en `f16` y renormalización en el shader: el error que se cuela en la deformación
+    /// es, como mucho, un par de ulps de `f16` sobre pesos que ya suman 1.
+    #[test]
+    fn half_float_weights_renormalized_stay_within_budget() {
+        let mut worst: f32 = 0.0;
+        let cases: [[f32; 4]; 6] = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.25, 0.25, 0.25, 0.25],
+            [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 0.0],
+            [0.7, 0.2, 0.07, 0.03],
+            [0.5, 0.5, 0.0, 0.0],
+            [0.999_9, 0.000_1, 0.0, 0.0],
+        ];
+        for weights in cases {
+            let gpu = GpuSkinnedVertex {
+                position: [0.0; 3],
+                normal_oct: oct_encode([0.0, 1.0, 0.0]),
+                tangent_oct: oct_encode_tangent([1.0, 0.0, 0.0, 1.0]),
+                uv: [0, 0],
+                joints: [0, 1, 2, 3],
+                weights: weights.map(f16_bits),
+            };
+            let decoded = gpu.weights();
+            let sum: f32 = decoded.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-6, "los pesos no suman 1: {sum}");
+            for (got, want) in decoded.iter().zip(weights) {
+                worst = worst.max((got - want).abs());
+            }
+        }
+        println!("[vertex-layout] pesos f16 renormalizados: error máx por componente {worst:.8}");
+        assert!(worst < 2.0 / 1024.0, "error de pesos: {worst}");
+    }
+
+    /// La posición va en `f32` sin tocar (es lo que usa el BVH/BLAS y la silueta) y los
+    /// joints salen exactos para cualquier paleta que quepa en `u16`.
+    #[test]
+    fn positions_are_lossless_and_joints_are_exact() {
+        let vertex = SkinnedVertex {
+            position: [12.345_679, -0.000_123_456_79, 987.654_3],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.3, 0.7],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            joints: [0, 1, 254, 4095],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        };
+        let gpu = GpuSkinnedVertex::from(&vertex);
+        assert_eq!(gpu.position, vertex.position);
+        assert_eq!(gpu.joints, [0, 1, 254, 4095]);
     }
 }

@@ -2,9 +2,11 @@
 #extension GL_EXT_multiview : enable
 
 layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 normal;
+// VBO compacto (24 B): normal y tangente llegan octaédricas en `snorm16` y las UV en
+// `f16` (el formato `R16G16_SFLOAT` las expande solo, por eso `vec2` no cambia).
+layout(location = 1) in ivec2 normal_oct;
 layout(location = 2) in vec2 uv;
-layout(location = 3) in vec4 tangent;
+layout(location = 3) in ivec2 tangent_oct;
 layout(location = 4) in vec4 model0;
 layout(location = 5) in vec4 model1;
 layout(location = 6) in vec4 model2;
@@ -49,18 +51,33 @@ layout(location = 8) flat out vec4 v_emissive_factor;
 layout(location = 9) flat out vec4 v_material_maps;
 layout(location = 10) out vec4 v_tangent;
 
+// Octaédrico `snorm16` → dirección unitaria. Espejo exacto de `mesh::oct_decode`.
+vec3 oct_to_direction(ivec2 raw) {
+    vec2 e = vec2(raw) / 32767.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float fold = max(-n.z, 0.0);
+    n.x += (n.x >= 0.0) ? -fold : fold;
+    n.y += (n.y >= 0.0) ? -fold : fold;
+    return normalize(n);
+}
+
 void main() {
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 world = model * vec4(position, 1.0);
     mat3 linear_m = mat3(model);
+    vec3 normal = oct_to_direction(normal_oct);
+    // El bit 0 de la segunda componente guarda la handedness: en 24 B no hay otro hueco.
+    // Perderlo dejaría invertidos los normal maps de las islas con UV espejadas.
+    float handedness = ((tangent_oct.y & 1) != 0) ? 1.0 : -1.0;
+    vec3 tangent_dir = oct_to_direction(ivec2(tangent_oct.x, tangent_oct.y & ~1));
     // La normal se transforma con la inversa traspuesta: con `mat3(model)` se
     // deforma mal bajo escala no uniforme. La tangente es una dirección de la
     // superficie y usa la parte lineal.
     vec3 n = transpose(inverse(linear_m)) * normal;
-    vec3 t = linear_m * tangent.xyz;
+    vec3 t = linear_m * tangent_dir;
     v_world = world.xyz;
     v_normal = n;
-    v_tangent = vec4(t, tangent.w);
+    v_tangent = vec4(t, handedness);
     v_uv = uv;
     v_flag = flag_pad;
     v_tex = tex_layer_pad;
