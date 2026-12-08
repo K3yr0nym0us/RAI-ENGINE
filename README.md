@@ -144,7 +144,6 @@ Solo lo que falta.
 
 | Paso | Dificultad | Gana |
 |---|---|---|
-| Arrays por semántica (albedo / normal / ORM) | Alta | Normal maps BC5 directos a la GPU, sin decodificar al cargar |
 | Layout de vértice compacto (48 → 24 B estático, 80 → 40 B skinned) | Muy alta | Mitad de VRAM y de ancho de banda de geometría |
 
 Deudas menores: `wait_for_play_character_model_gpu` sigue esperando en el hilo del
