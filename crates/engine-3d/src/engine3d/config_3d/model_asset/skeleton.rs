@@ -104,15 +104,45 @@ pub fn build_gltf_unified_skeleton(
         return None;
     }
 
-    let mut skins_ordered: Vec<(usize, usize, Vec<usize>)> = skin_stats
+    // Orden de skins: más vértices y más huesos primero. El desempate usa el
+    // índice de nodo glTF del primer joint, que sale del propio archivo; así el
+    // resultado no depende del orden de iteración del `HashMap`. Último recurso:
+    // el índice de skin en el documento.
+    let mut skins_ordered: Vec<(usize, usize, usize, Vec<usize>)> = skin_stats
         .into_iter()
-        .map(|(idx, (verts, joints))| (idx, verts, joints))
+        .map(|(idx, (verts, joints))| {
+            let first_joint = joints.first().copied().unwrap_or(usize::MAX);
+            (idx, verts, first_joint, joints)
+        })
         .collect();
-    skins_ordered.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.len().cmp(&a.2.len())));
+    // Dos skins que empatan también en el primer joint dejarían el orden ambiguo:
+    // queda constancia y lo resuelve el índice de skin (estable, criterio final).
+    let mut ambiguous: Vec<usize> = skins_ordered
+        .iter()
+        .filter(|a| {
+            skins_ordered
+                .iter()
+                .any(|b| a.0 != b.0 && a.1 == b.1 && a.3.len() == b.3.len() && a.2 == b.2)
+        })
+        .map(|row| row.0)
+        .collect();
+    ambiguous.sort_unstable();
+    ambiguous.dedup();
+    if !ambiguous.is_empty() {
+        log::warn!(
+            "[model_asset] glTF: skins con el mismo recuento y el mismo primer joint como desempate ({ambiguous:?}); se ordenan por índice de skin"
+        );
+    }
+    skins_ordered.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then(b.3.len().cmp(&a.3.len()))
+            .then(a.2.cmp(&b.2))
+            .then(a.0.cmp(&b.0))
+    });
 
     let mut ordered_unique: Vec<usize> = Vec::new();
     let mut seen: HashSet<usize> = HashSet::new();
-    for (_skin_idx, _verts, joint_nodes) in &skins_ordered {
+    for (_skin_idx, _verts, _first_joint, joint_nodes) in &skins_ordered {
         for &node_ix in joint_nodes {
             if seen.insert(node_ix) {
                 ordered_unique.push(node_ix);
@@ -1269,4 +1299,77 @@ pub fn gltf_play_bind_height_and_center(
     let height = (max_u.y - min_u.y).max(1e-5);
     let center = (min_u + max_u) * 0.5;
     Some((height, center))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ruta dentro del repo (los GLB viven fuera del crate).
+    fn repo_path(relative: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(relative)
+    }
+
+    /// Documento + buffers sin texturas: el orden de huesos no depende de las
+    /// imágenes y el import completo es caro.
+    fn load_doc_and_buffers(
+        path: &std::path::Path,
+    ) -> Option<(gltf::Document, Vec<gltf::buffer::Data>)> {
+        let gltf = gltf::Gltf::open(path).ok()?;
+        let buffers = gltf::import_buffers(&gltf.document, path.parent(), gltf.blob).ok()?;
+        Some((gltf.document, buffers))
+    }
+
+    /// Un parseo completo del archivo → orden de huesos del esqueleto unificado.
+    fn unified_joint_order(path: &std::path::Path) -> Option<Vec<usize>> {
+        let (doc, buffers) = load_doc_and_buffers(path)?;
+        let scene = doc.default_scene().or_else(|| doc.scenes().next())?;
+        let mut skinned_nodes = Vec::new();
+        for root in scene.nodes() {
+            collect_gltf_skinned_mesh_nodes(root, None, &mut skinned_nodes);
+        }
+        build_gltf_unified_skeleton(&doc, &buffers, &skinned_nodes)
+            .map(|skeleton| skeleton.joint_gltf_nodes)
+    }
+
+    /// Repeticiones por archivo: el empate se rompía de forma pseudoaleatoria, así
+    /// que un solo par de parseos puede coincidir por casualidad; con N aflora
+    /// casi seguro sobre el código no determinista.
+    const PARSE_ROUNDS: usize = 16;
+
+    fn assert_stable_across_parses(relative: &str) {
+        let path = repo_path(relative);
+        assert!(path.is_file(), "falta {}", path.display());
+
+        let expected = unified_joint_order(&path).expect("primer parseo: sin esqueleto");
+        assert!(
+            !expected.is_empty(),
+            "esqueleto vacío en {}",
+            path.display()
+        );
+        for round in 1..PARSE_ROUNDS {
+            let order = unified_joint_order(&path).expect("parseo: sin esqueleto");
+            assert_eq!(
+                expected,
+                order,
+                "el parseo {round} ordena los huesos distinto ({})",
+                path.display()
+            );
+        }
+    }
+
+    /// Un GLB del repo, sin empate de conteos: siempre debe salir igual.
+    #[test]
+    fn unified_skeleton_joint_order_is_stable_across_parses() {
+        assert_stable_across_parses("assets/Models/pbr_velociraptor_animated.glb");
+    }
+
+    /// El caso que fallaba: varios skins empatados en vértices y huesos.
+    #[test]
+    #[ignore = "usa dev/3D Models/GLB/Characters/fsb_operator.glb, que no está en todos los entornos"]
+    fn unified_skeleton_joint_order_is_stable_across_parses_fsb_operator() {
+        assert_stable_across_parses("dev/3D Models/GLB/Characters/fsb_operator.glb");
+    }
 }
