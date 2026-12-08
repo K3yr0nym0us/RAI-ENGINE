@@ -98,6 +98,16 @@ impl AssetLists {
         }
     }
 
+    /// `true` mientras el motor importa algún modelo. El estado `importing`
+    /// cubre el parseo, el bake `.raiasset` y la subida a GPU, y solo pasa a
+    /// `ready`/`failed` al terminar; con varios imports en curso sigue activo
+    /// hasta que cierra el último.
+    pub fn models_importing(&self) -> bool {
+        self.models
+            .iter()
+            .any(|model| model.state.as_deref() == Some("importing"))
+    }
+
     /// Orden estable por nombre para que Recursos → Modelos, el combo
     /// «Crear entidad» y el selector «Reemplazar modelo» coincidan: el motor
     /// emite la lista desde un `HashMap`, cuyo orden no es determinista.
@@ -321,6 +331,51 @@ mod tests {
         assert_eq!(assets.models[0].path, "C:/models/hero.glb");
         assert_eq!(assets.models[0].state.as_deref(), Some("ready"));
         assert_eq!(assets.models[0].category.as_deref(), Some("character"));
+    }
+
+    #[test]
+    fn reports_imports_in_progress_until_the_last_one_finishes() {
+        let mut assets = AssetLists::default();
+        assets.apply_event(&json!({
+            "event": "model_asset_importing",
+            "model_id": "model_a",
+            "name": "A",
+            "path": "C:/models/a.glb"
+        }));
+        assets.apply_event(&json!({
+            "event": "model_asset_importing",
+            "model_id": "model_b",
+            "name": "B",
+            "path": "C:/models/b.glb"
+        }));
+        assert!(assets.models_importing());
+
+        // Termina el bake de A: sin la lista autoritativa del motor sigue en
+        // curso; B mantiene el bloqueo.
+        assets.apply_event(&json!({
+            "event": "model_asset_imported",
+            "model_id": "model_a",
+            "name": "A",
+            "path": "C:/models/a.glb",
+            "asset": "imported/models/model_a.raiasset"
+        }));
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "ready" },
+                { "path": "C:/models/b.glb", "name": "B", "model_id": "model_b", "state": "importing" }
+            ]
+        }));
+        assert!(assets.models_importing());
+
+        // Un import que falla no puede dejar el bloqueo encendido.
+        assets.apply_event(&json!({
+            "event": "model_asset_load_failed",
+            "model_id": "model_b",
+            "path": "C:/models/b.glb",
+            "message": "bake roto"
+        }));
+        assert!(!assets.models_importing());
     }
 
     #[test]

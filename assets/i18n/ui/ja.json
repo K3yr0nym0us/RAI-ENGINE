@@ -6224,6 +6224,16 @@
       "template": {
         "text": "??"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Importing model..."
+      },
+      "source": "Importing model...",
+      "template": {
+        "text": "モデルをインポート中..."
+      }
     }
   ]
 }

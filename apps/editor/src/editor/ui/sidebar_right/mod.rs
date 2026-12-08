@@ -152,6 +152,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let enabled = app.status == EditorStatus::Ready;
     let world = app.world;
     let backgrounds = app.assets.backgrounds.clone();
+    let importing_models = app.assets.models_importing();
     let background_path = app.background_path.clone();
     let mut actions = Vec::new();
 
@@ -307,7 +308,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             icons::IMAGE,
                             crate::editor::i18n::tr(locale, "Texture quality"),
                             enabled,
-                            |ui| textures_body(ui, world, locale, &mut actions),
+                            |ui| textures_body(ui, world, locale, importing_models, &mut actions),
                         );
                         sub(
                             ui,
