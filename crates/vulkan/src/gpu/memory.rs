@@ -201,6 +201,16 @@ pub(super) fn pick_sample_count(supported: vk::SampleCountFlags, desired: u32) -
     best
 }
 
+/// Región de una subida dentro del staging común: `(offset alineado, bytes, buffer destino)`.
+///
+/// Se calcula antes de crear el staging para conocer su tamaño total; después se escribe cada
+/// `data` directamente en la memoria mapeada, sin empaquetar en un `Vec` intermedio.
+struct StagingSlice<'a> {
+    offset: usize,
+    data: &'a [u8],
+    target: vk::Buffer,
+}
+
 impl SharedGpu {
     /// Buffer de vertices para trazado: posiciones ya poseadas de una malla skinned, leidas por el
     /// BLAS. Necesita `SHADER_DEVICE_ADDRESS` (el hit shader las carga por puntero) y
@@ -293,6 +303,111 @@ impl SharedGpu {
         let mut buffer = self.create_buffer(data.len() as u64, usage, location, name)?;
         buffer.write(0, data)?;
         Ok(buffer)
+    }
+
+    /// Sube datos a memoria **device-local** (VRAM) con un staging host-visible.
+    /// Para buffers que se escriben una vez y solo lee la GPU: los vértices e
+    /// índices estáticos. En `CpuToGpu` cada vertex fetch atraviesa el bus.
+    ///
+    /// Delega en la variante por lotes: una sola subida ya es la tanda mínima y
+    /// se escribe directo en el staging (sin `Vec` intermedio).
+    pub fn create_buffer_with_data_device_local(
+        &self,
+        data: &[u8],
+        usage: vk::BufferUsageFlags,
+        name: &str,
+    ) -> Result<GpuBuffer, VulkanError> {
+        self.create_buffers_with_data_device_local(&[(data, usage, name)])?
+            .pop()
+            .ok_or_else(|| VulkanError::new(format!("La subida de {name} no devolvió buffer.")))
+    }
+
+    /// Variante por lotes de [`Self::create_buffer_with_data_device_local`]: cada
+    /// tupla es `(datos, uso, nombre)`.
+    ///
+    /// Todos los buffers se crean `GpuOnly` y se rellenan con **un solo** staging
+    /// buffer y un único `one_shot`, con una región `cmd_copy_buffer` por buffer.
+    /// Una malla (VBO + IBO + IBO de RT) pasa de 2-3 submits y esperas a 1. Los
+    /// buffers se devuelven en el mismo orden que `uploads`.
+    pub fn create_buffers_with_data_device_local(
+        &self,
+        uploads: &[(&[u8], vk::BufferUsageFlags, &str)],
+    ) -> Result<Vec<GpuBuffer>, VulkanError> {
+        let mut buffers = Vec::with_capacity(uploads.len());
+        for &(data, usage, name) in uploads {
+            buffers.push(self.create_buffer(
+                data.len() as u64,
+                usage | vk::BufferUsageFlags::TRANSFER_DST,
+                MemoryLocation::GpuOnly,
+                name,
+            )?);
+        }
+
+        // Un único staging por regiones: `vkCmdCopyBuffer` exige el origen alineado a
+        // `optimal_buffer_copy_offset_alignment`. Los datos se escriben DIRECTOS en la
+        // memoria mapeada del staging; así una subida suelta no pasa por un `Vec` extra
+        // (datos → `packed` → staging) y el camino por lotes se reutiliza tal cual.
+        let offset_align = (self.inner.limits.optimal_buffer_copy_offset_alignment as usize).max(1);
+        let mut slices: Vec<StagingSlice<'_>> = Vec::with_capacity(uploads.len());
+        let mut staging_size = 0usize;
+        for (&(data, _, _), buffer) in uploads.iter().zip(&buffers) {
+            if data.len() < 4 {
+                // `create_buffer` garantiza 4 B; con menos no hay copia que hacer.
+                continue;
+            }
+            let offset = align_up(staging_size, offset_align);
+            staging_size = offset + data.len();
+            slices.push(StagingSlice {
+                offset,
+                data,
+                target: buffer.buffer,
+            });
+        }
+        if slices.is_empty() {
+            return Ok(buffers);
+        }
+        let mut staging = self.create_buffer(
+            staging_size as u64,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+            MemoryLocation::CpuToGpu,
+            &format!("{}-staging", uploads[0].2),
+        )?;
+        for slice in &slices {
+            staging.write(slice.offset, slice.data)?;
+        }
+        let regions: Vec<vk::BufferCopy> = slices
+            .iter()
+            .map(|slice| vk::BufferCopy {
+                src_offset: slice.offset as u64,
+                dst_offset: 0,
+                size: slice.data.len() as u64,
+            })
+            .collect();
+        let targets: Vec<vk::Buffer> = slices.into_iter().map(|slice| slice.target).collect();
+        let src = staging.buffer;
+        self.one_shot(move |device, command| {
+            unsafe {
+                for (region, dst) in regions.iter().zip(targets) {
+                    device.cmd_copy_buffer(command, src, dst, std::slice::from_ref(region));
+                }
+                // Los vértices/índices los lee el pipeline gráfico (y el build de
+                // BLAS) en submissions posteriores: sin esta barrera la escritura
+                // del copy queda sin publicar.
+                let barrier = vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE);
+                device.cmd_pipeline_barrier(
+                    command,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::ALL_COMMANDS,
+                    vk::DependencyFlags::empty(),
+                    &[barrier],
+                    &[],
+                    &[],
+                );
+            }
+        })?;
+        Ok(buffers)
     }
 
     pub fn create_image(
@@ -767,6 +882,115 @@ impl SharedGpu {
         Ok(())
     }
 
+    /// Sube una cadena de mips BC7 (bloques 4×4 de 16 B) a una capa del array.
+    /// Todos los niveles deben ser múltiplos de 4 px: los formatos comprimidos no
+    /// admiten blits, así que la cadena se sube completa y no se regenera en GPU.
+    pub fn upload_bc7_mips(
+        &self,
+        image: &GpuImage,
+        layer: u32,
+        mips: &[(u32, u32, &[u8])],
+    ) -> Result<(), VulkanError> {
+        if mips.is_empty() {
+            return Ok(());
+        }
+        let offset_align = (self.inner.limits.optimal_buffer_copy_offset_alignment as usize).max(1);
+        let mut packed: Vec<u8> = Vec::new();
+        let mut regions = Vec::with_capacity(mips.len());
+        for (level, &(width, height, blocks)) in mips.iter().enumerate() {
+            if width == 0 || height == 0 || !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+                return Err(VulkanError::new(format!(
+                    "mip BC7 {width}×{height}: los dos ejes deben ser múltiplos de 4"
+                )));
+            }
+            let row_bytes = (width as usize / 4) * 16;
+            let needed = row_bytes * (height as usize / 4);
+            if blocks.len() < needed {
+                return Err(VulkanError::new(format!(
+                    "mip BC7 {} incompleto: {} bytes, se esperaban {needed}",
+                    level,
+                    blocks.len()
+                )));
+            }
+            let offset = align_up(packed.len(), offset_align);
+            if offset > packed.len() {
+                packed.resize(offset, 0);
+            }
+            packed.extend_from_slice(&blocks[..needed]);
+            regions.push(
+                vk::BufferImageCopy::default()
+                    .buffer_offset(offset as u64)
+                    // 0 = filas empaquetadas al ancho de `image_extent`, que en
+                    // formatos comprimidos se mide en texels y debe ser múltiplo
+                    // del bloque.
+                    .buffer_row_length(0)
+                    .buffer_image_height(0)
+                    .image_subresource(vk::ImageSubresourceLayers {
+                        aspect_mask: image.aspect,
+                        mip_level: level as u32,
+                        base_array_layer: layer,
+                        layer_count: 1,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width,
+                        height,
+                        depth: 1,
+                    }),
+            );
+        }
+        let staging = self.create_buffer_with_data(
+            &packed,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+            MemoryLocation::CpuToGpu,
+            "tex-bc7-staging",
+        )?;
+        let image_handle = image.image;
+        let aspect = image.aspect;
+        let range = vk::ImageSubresourceRange {
+            aspect_mask: aspect,
+            base_mip_level: 0,
+            level_count: mips.len() as u32,
+            base_array_layer: layer,
+            layer_count: 1,
+        };
+        self.one_shot(move |device, command| {
+            cmd_image_barrier_subresource(
+                device,
+                command,
+                image_handle,
+                range,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::AccessFlags::SHADER_READ,
+                vk::AccessFlags::TRANSFER_WRITE,
+            );
+            unsafe {
+                device.cmd_copy_buffer_to_image(
+                    command,
+                    staging.buffer,
+                    image_handle,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &regions,
+                );
+            }
+            cmd_image_barrier_subresource(
+                device,
+                command,
+                image_handle,
+                range,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                vk::ImageLayout::GENERAL,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+                vk::AccessFlags::TRANSFER_WRITE,
+                vk::AccessFlags::SHADER_READ,
+            );
+        })?;
+        Ok(())
+    }
+
     /// Sube un único nivel a una mip/capa concreta (API de compatibilidad).
     pub fn upload_rgba_layer(
         &self,
@@ -1011,6 +1235,130 @@ impl SharedGpu {
                 dst_aspect,
                 mips,
                 layers,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::GENERAL,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+                vk::AccessFlags::TRANSFER_WRITE,
+                vk::AccessFlags::SHADER_READ,
+            );
+        })
+    }
+
+    /// Copia la capa `src_layer` (mip 0) de `src` a la capa `dst_layer` (mip 0)
+    /// de `dst`, reescalando con filtro lineal. Sirve para cambiar el lado de un
+    /// array conservando el número de capa (los `tex_idx` del ECS no cambian).
+    pub fn blit_image_layer(
+        &self,
+        src: &GpuImage,
+        src_layer: u32,
+        dst: &GpuImage,
+        dst_layer: u32,
+    ) -> Result<(), VulkanError> {
+        if src_layer >= src.layers || dst_layer >= dst.layers {
+            return Err(VulkanError::new(format!(
+                "capa fuera de rango al reescalar: {src_layer}/{} -> {dst_layer}/{}",
+                src.layers, dst.layers
+            )));
+        }
+        if src.format != dst.format {
+            return Err(VulkanError::new(format!(
+                "format distinto al reescalar: origen {:?}, destino {:?}",
+                src.format, dst.format
+            )));
+        }
+        if src.aspect != dst.aspect || !src.aspect.contains(vk::ImageAspectFlags::COLOR) {
+            return Err(VulkanError::new(
+                "aspect incompatible al reescalar capas".to_string(),
+            ));
+        }
+
+        let (src_handle, dst_handle) = (src.image, dst.image);
+        let (src_aspect, dst_aspect) = (src.aspect, dst.aspect);
+        let (src_mips, dst_mips) = (src.mips, dst.mips);
+        let (src_layers, dst_layers) = (src.layers, dst.layers);
+        let src_extent = src.extent;
+        let dst_extent = dst.extent;
+
+        self.one_shot(move |device, command| {
+            cmd_image_barrier(
+                device,
+                command,
+                src_handle,
+                src_aspect,
+                src_mips,
+                src_layers,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::GENERAL,
+                vk::PipelineStageFlags::ALL_COMMANDS,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::AccessFlags::MEMORY_WRITE,
+                vk::AccessFlags::TRANSFER_READ,
+            );
+            cmd_image_barrier(
+                device,
+                command,
+                dst_handle,
+                dst_aspect,
+                dst_mips,
+                dst_layers,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::GENERAL,
+                vk::PipelineStageFlags::ALL_COMMANDS,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE,
+                vk::AccessFlags::TRANSFER_WRITE,
+            );
+
+            let region = vk::ImageBlit {
+                src_subresource: vk::ImageSubresourceLayers {
+                    aspect_mask: src_aspect,
+                    mip_level: 0,
+                    base_array_layer: src_layer,
+                    layer_count: 1,
+                },
+                src_offsets: [
+                    vk::Offset3D { x: 0, y: 0, z: 0 },
+                    vk::Offset3D {
+                        x: src_extent.width as i32,
+                        y: src_extent.height as i32,
+                        z: 1,
+                    },
+                ],
+                dst_subresource: vk::ImageSubresourceLayers {
+                    aspect_mask: dst_aspect,
+                    mip_level: 0,
+                    base_array_layer: dst_layer,
+                    layer_count: 1,
+                },
+                dst_offsets: [
+                    vk::Offset3D { x: 0, y: 0, z: 0 },
+                    vk::Offset3D {
+                        x: dst_extent.width as i32,
+                        y: dst_extent.height as i32,
+                        z: 1,
+                    },
+                ],
+            };
+            unsafe {
+                device.cmd_blit_image(
+                    command,
+                    src_handle,
+                    vk::ImageLayout::GENERAL,
+                    dst_handle,
+                    vk::ImageLayout::GENERAL,
+                    &[region],
+                    vk::Filter::LINEAR,
+                );
+            }
+
+            cmd_image_barrier(
+                device,
+                command,
+                dst_handle,
+                dst_aspect,
+                dst_mips,
+                dst_layers,
                 vk::ImageLayout::GENERAL,
                 vk::ImageLayout::GENERAL,
                 vk::PipelineStageFlags::TRANSFER,
