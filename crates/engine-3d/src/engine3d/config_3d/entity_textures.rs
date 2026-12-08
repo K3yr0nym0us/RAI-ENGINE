@@ -217,9 +217,99 @@ pub struct TextureTierRepackModel {
     )>,
 }
 
+/// Tiempos por fase del cambio de tier. El resumen que se registra al cerrar el
+/// job sale de aquí: medir solo el frame del cambio escondería el refresh y el
+/// terreno, que ahora se aplican cuando el repack ya terminó.
+#[derive(Debug, Clone, Copy)]
+pub struct TierApplyTiming {
+    /// Inicio del cambio de tier (para el total, incluido el repack en vuelo).
+    pub started: Instant,
+    /// `apply_texture_source_cap`: reescalado/blits de los arrays.
+    pub tope: Duration,
+    /// Re-apuntado de assets y readback del script.
+    pub retarget: Duration,
+    /// Lanzar el repack (no incluye el trabajo en segundo plano).
+    pub repack: Duration,
+    /// Refresh por distancia de las entidades, diferido y repartido por frames.
+    pub refresh: Duration,
+    /// Re-subida de las texturas de terreno del worldgen.
+    pub terrain: Duration,
+}
+
+impl TierApplyTiming {
+    fn new() -> Self {
+        Self {
+            started: Instant::now(),
+            tope: Duration::ZERO,
+            retarget: Duration::ZERO,
+            repack: Duration::ZERO,
+            refresh: Duration::ZERO,
+            terrain: Duration::ZERO,
+        }
+    }
+
+    /// Fases (sin el repack, que solo lanza el job) por encima del umbral con el
+    /// que se avisa de un trabajo que aún bloquea el hilo del motor.
+    fn slow_phases(&self, threshold: Duration) -> Vec<&'static str> {
+        [
+            ("tope", self.tope),
+            ("re-apuntado", self.retarget),
+            ("refresh", self.refresh),
+            ("terreno", self.terrain),
+        ]
+        .into_iter()
+        .filter(|(_, elapsed)| *elapsed > threshold)
+        .map(|(name, _)| name)
+        .collect()
+    }
+}
+
+/// Cola del refresh por distancia que el cambio de tier programa pero **no**
+/// ejecuta: la consume el job del repack cuando cierra (o en los frames
+/// siguientes, con presupuesto). `arm` es idempotente para que un job sin
+/// modelos que re-subir también acabe refrescando las entidades una sola vez.
+#[derive(Debug, Default)]
+pub struct DeferredEntityRefresh {
+    pending: VecDeque<(EntityId, u32)>,
+    armed: bool,
+    applied: usize,
+    /// Entidades cuyo modelo no iba en el repack: son las que pueden releer su
+    /// `.raiasset` en el hilo del motor (la instrumentación las cuenta).
+    uncovered: usize,
+}
+
+impl DeferredEntityRefresh {
+    /// Programa el refresh una única vez. Las entidades llevan el tope ya
+    /// calculado en el frame del cambio, así el resultado no depende de dónde
+    /// esté la cámara cuando el job cierre.
+    pub fn arm(&mut self, entries: impl IntoIterator<Item = (EntityId, u32)>) {
+        if self.armed {
+            return;
+        }
+        self.armed = true;
+        self.pending.extend(entries);
+    }
+
+    fn take(&mut self) -> Option<(EntityId, u32)> {
+        self.pending.pop_front()
+    }
+
+    fn is_done(&self) -> bool {
+        self.armed && self.pending.is_empty()
+    }
+
+    fn record_applied(&mut self, uncovered: bool) {
+        self.applied += 1;
+        if uncovered {
+            self.uncovered += 1;
+        }
+    }
+}
+
 /// Job de re-subida de texturas al cambiar de tier. La lectura del `.raiasset`
 /// ocurre en un hilo; el motor sube una **textura** por vuelta con presupuesto de
-/// 8 ms para no congelar la UI.
+/// 8 ms para no congelar la UI. Al cerrar el repack el mismo job aplica el
+/// refresh por distancia y el terreno, también por frames.
 pub struct TextureTierRepackJob {
     pub tier: TextureGraphicsTier,
     pub generation: u64,
@@ -247,6 +337,14 @@ pub struct TextureTierRepackJob {
     /// Alguna textura no quedó en la resolución del tier: se avisa al enlazar y
     /// su capa queda en blanco (no se puede enseñar contenido a medias).
     pub upload_failed: bool,
+    /// El repack terminó: toca refresh por distancia, terreno y cierre.
+    pub repack_done: bool,
+    /// Entidades que faltan por refrescar (una por paso, con presupuesto).
+    pub deferred_refresh: DeferredEntityRefresh,
+    /// El terreno ya se re-subió en la fase diferida.
+    pub terrain_done: bool,
+    /// Tiempos por fase para el resumen de `log::info!`.
+    pub timing: TierApplyTiming,
 }
 
 /// El job solo puede cerrarse cuando el worker terminó y no queda ninguna
@@ -422,31 +520,64 @@ impl State {
     /// Aplica el tier de verdad: tope, re-apuntado de assets, readback del
     /// script y repack. `announce` emite `GraphicsTextureTierChanged`, que solo
     /// corresponde a los cambios que llegan por comando (no al restore del mundo).
+    ///
+    /// El refresh por distancia y el terreno **no** se ejecutan aquí: solo se
+    /// programan y los aplica el job cuando el repack cierra. Así el frame del
+    /// cambio solo paga el reescalado de los arrays y el lanzamiento del repack.
     fn apply_graphics_texture_tier(&mut self, tier: TextureGraphicsTier, announce: bool) {
+        let mut timing = TierApplyTiming::new();
         self.graphics_texture_tier = tier;
+
+        let phase = Instant::now();
         self.apply_texture_source_cap();
+        timing.tope = phase.elapsed();
+
         // Un asset por tier: se re-apunta cada modelo al archivo del tier nuevo
         // (o al más cercano) antes de re-subir texturas.
+        let phase = Instant::now();
         self.retarget_imported_models_for_tier();
         self.script_engine
             .sync_graphics_texture_tier_readback(tier.wire());
+        timing.retarget = phase.elapsed();
+
         if announce {
             send_event(&EngineEvent::GraphicsTextureTierChanged {
                 tier: tier.wire().to_string(),
             });
         }
-        // Re-sube las texturas ya cargadas (modelos importados incluidos) antes
-        // de recalcular los topes por distancia.
-        self.start_texture_tier_repack();
-        self.refresh_all_entity_textures();
-        // El terreno del worldgen vive en capas fijas: se re-sube en el acto.
-        self.repack_terrain_materials();
+        // Las entidades quedan programadas (tope ya calculado) para que el job
+        // las aplique al cerrar el repack, nunca en este frame.
+        let refresh_pending = self.defer_entity_texture_refresh();
+        self.start_texture_tier_repack(&mut timing, refresh_pending);
+    }
+
+    /// Calcula el tope por distancia de cada entidad con binding y lo deja en la
+    /// cola del refresh diferido. No aplica ninguna textura: solo mapa y queue,
+    /// igual que hacía `refresh_all_entity_textures` antes de recorrer bindings.
+    fn defer_entity_texture_refresh(&mut self) -> VecDeque<(EntityId, u32)> {
+        let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
+        self.entity_texture_effective_cap.clear();
+        let mut entries = VecDeque::with_capacity(ids.len());
+        for id in ids {
+            let cap = self.effective_texture_cap_for_entity(id);
+            // Se fija ya el tope para que el LOD por distancia no aplique la
+            // textura por su cuenta en un frame intermedio (sería el trabajo
+            // síncrono que se acaba de diferir).
+            self.entity_texture_effective_cap.insert(id, cap);
+            entries.push_back((id, cap));
+        }
+        entries
     }
 
     /// Lanza en segundo plano la re-subida de texturas de los modelos en uso.
     /// La lectura del `.raiasset` va a un hilo y el motor sube un modelo por
     /// frame; mientras tanto el editor bloquea el selector con un loader.
-    pub fn start_texture_tier_repack(&mut self) {
+    pub fn start_texture_tier_repack(
+        &mut self,
+        timing: &mut TierApplyTiming,
+        refresh_pending: VecDeque<(EntityId, u32)>,
+    ) {
+        let launch_started = Instant::now();
         let tier = self.graphics_texture_tier;
         let used_models = self.used_model_ids();
         let generation = self
@@ -490,67 +621,76 @@ impl State {
             tier: tier.wire().to_string(),
             models: total_models as u32,
         });
-        if models.is_empty() {
-            // Nada que re-subir: si había una imagen nueva esperando (cambio de
-            // lado de un array de bloques), ya se puede enlazar.
-            self.activate_staged_block_arrays();
-            send_event(&EngineEvent::TextureTierApplyFinished {
-                tier: tier.wire().to_string(),
-            });
-            return;
-        }
 
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
-        let generation_shared = std::sync::Arc::clone(&self.texture_tier_generation);
-        let spawned = std::thread::Builder::new()
-            .name("texture-tier-repack".to_string())
-            .spawn(move || {
-                for (model, raiasset_path, slots) in models {
-                    if generation_shared.load(std::sync::atomic::Ordering::Relaxed) != generation {
-                        break;
-                    }
-                    let Ok(loaded) =
-                        crate::engine3d::assets::load::load_raiasset_cpu(&raiasset_path)
-                    else {
-                        continue;
-                    };
-                    let mut textures = Vec::new();
-                    let mut seen: HashSet<(u32, MaterialSlot)> = HashSet::new();
-                    for part in &loaded.editor_parts {
-                        for (material, slot) in &slots {
-                            if part.material_index != *material || !seen.insert((*material, *slot))
-                            {
-                                continue;
+        if models.is_empty() {
+            // Nada que re-subir: el job se crea igual (worker desconectado) para
+            // que el refresh diferido y el terreno se apliquen al cerrar. Sin
+            // esto un cambio de tier sin repack dejaría las entidades sin tope.
+            drop(tx);
+        } else {
+            let generation_shared = std::sync::Arc::clone(&self.texture_tier_generation);
+            let spawned = std::thread::Builder::new()
+                .name("texture-tier-repack".to_string())
+                .spawn(move || {
+                    for (model, raiasset_path, slots) in models {
+                        if generation_shared.load(std::sync::atomic::Ordering::Relaxed)
+                            != generation
+                        {
+                            break;
+                        }
+                        let Ok(loaded) =
+                            crate::engine3d::assets::load::load_raiasset_cpu(&raiasset_path)
+                        else {
+                            continue;
+                        };
+                        let mut textures = Vec::new();
+                        let mut seen: HashSet<(u32, MaterialSlot)> = HashSet::new();
+                        for part in &loaded.editor_parts {
+                            for (material, slot) in &slots {
+                                if part.material_index != *material
+                                    || !seen.insert((*material, *slot))
+                                {
+                                    continue;
+                                }
+                                let Some(tex) = material_slot_texture(part, *slot) else {
+                                    continue;
+                                };
+                                if tex.chain_source().is_none() {
+                                    continue;
+                                }
+                                textures.push((
+                                    format!(
+                                        "{model}::mat{}{}",
+                                        part.material_index,
+                                        slot.key_suffix()
+                                    ),
+                                    std::sync::Arc::clone(tex),
+                                    slot.kind(),
+                                ));
                             }
-                            let Some(tex) = material_slot_texture(part, *slot) else {
-                                continue;
-                            };
-                            if tex.chain_source().is_none() {
-                                continue;
-                            }
-                            textures.push((
-                                format!("{model}::mat{}{}", part.material_index, slot.key_suffix()),
-                                std::sync::Arc::clone(tex),
-                                slot.kind(),
-                            ));
+                        }
+                        if tx.send(TextureTierRepackModel { model, textures }).is_err() {
+                            break;
                         }
                     }
-                    if tx.send(TextureTierRepackModel { model, textures }).is_err() {
-                        break;
-                    }
-                }
-            });
-        if let Err(error) = spawned {
-            log::error!("[texturas] no se pudo lanzar el job de tier: {error}");
-            send_event(&EngineEvent::TextureTierApplyFinished {
-                tier: tier.wire().to_string(),
-            });
-            return;
+                });
+            if let Err(error) = spawned {
+                // El hilo no llegó a correr: el `Sender` se descarta con el
+                // cierre fallido y el job ve la desconexión. El refresh y el
+                // terreno se aplican igual en la fase diferida.
+                log::error!("[texturas] no se pudo lanzar el job de tier: {error}");
+            }
         }
-        log::info!(
-            "[texturas] aplicando tier {:?} a {total_models} modelos en segundo plano",
-            tier
-        );
+        let mut deferred_refresh = DeferredEntityRefresh::default();
+        deferred_refresh.arm(refresh_pending);
+        if total_models > 0 {
+            log::info!(
+                "[texturas] aplicando tier {:?} a {total_models} modelos en segundo plano",
+                tier
+            );
+        }
+        timing.repack = launch_started.elapsed();
         self.texture_tier_job = Some(TextureTierRepackJob {
             tier,
             generation,
@@ -563,6 +703,10 @@ impl State {
             layer_remap: HashMap::new(),
             rx_closed: false,
             upload_failed: false,
+            repack_done: false,
+            deferred_refresh,
+            terrain_done: false,
+            timing: *timing,
         });
     }
 
@@ -570,6 +714,10 @@ impl State {
     /// El presupuesto de 8 ms se comprueba **entre texturas**: una cadena 4K
     /// puede costar decenas de milisegundos y encadenar las cinco de un modelo en
     /// el mismo frame era el congelón que se notaba al cambiar de tier.
+    ///
+    /// Al cerrar el repack el mismo job enlaza la imagen nueva, aplica el
+    /// refresh por distancia y el terreno (con presupuesto), re-apunta y avisa
+    /// al editor. El frame del cambio de tier no hace este trabajo.
     pub fn poll_texture_tier_job(&mut self) {
         // Las imágenes sustituidas se liberan unos frames después de enlazar la
         // nueva: alguna cola en vuelo puede seguir leyéndolas.
@@ -585,68 +733,72 @@ impl State {
             return;
         }
         let started = Instant::now();
-        loop {
-            if job.pending.is_empty() {
-                match job.rx.try_recv() {
-                    Ok(model) => {
-                        job.current_model = Some(model.model);
-                        job.pending.extend(model.textures);
+        if !job.repack_done {
+            loop {
+                if job.pending.is_empty() {
+                    match job.rx.try_recv() {
+                        Ok(model) => {
+                            job.current_model = Some(model.model);
+                            job.pending.extend(model.textures);
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            job.rx_closed = true;
+                            break;
+                        }
                     }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        job.rx_closed = true;
-                        break;
+                    // Un modelo sin texturas no debe dejar el contador colgado.
+                    if job.pending.is_empty() {
+                        Self::close_repacked_model(&mut job);
+                        continue;
                     }
                 }
-                // Un modelo sin texturas no debe dejar el contador colgado.
+                let Some((key, tex, kind)) = job.pending.pop_front() else {
+                    break;
+                };
+                let texture_started = Instant::now();
+                let before = self.texture_path_layers.get(&key).copied();
+                let after = self.pack_cached_texture_chain_kind(&key, &tex, kind);
+                if let Some(before) = before
+                    && before != after
+                {
+                    // Se guarda para re-apuntar las piezas del jugador al cerrar
+                    // el job (sus cinco ranuras, no solo el albedo).
+                    job.layer_remap.insert(before, after);
+                }
+                let effective = self
+                    .texture_cache_effective_side
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(0);
+                let desired = tex
+                    .chain_source()
+                    .and_then(|source| source.side())
+                    .unwrap_or(crate::engine3d::texture::TextureArray::TEXTURE_SIZE)
+                    .min(self.texture_source_cap());
+                if effective != desired {
+                    job.upload_failed = true;
+                }
+                log::debug!(
+                    "[texturas] {key}: capa {} -> {after} ({effective}px, objetivo {desired}px) en {:.1} ms",
+                    before.map_or_else(|| "nueva".to_string(), |layer| layer.to_string()),
+                    texture_started.elapsed().as_secs_f64() * 1000.0
+                );
                 if job.pending.is_empty() {
                     Self::close_repacked_model(&mut job);
-                    continue;
+                }
+                if started.elapsed() >= Duration::from_millis(8) {
+                    break;
                 }
             }
-            let Some((key, tex, kind)) = job.pending.pop_front() else {
-                break;
-            };
-            let texture_started = Instant::now();
-            let before = self.texture_path_layers.get(&key).copied();
-            let after = self.pack_cached_texture_chain_kind(&key, &tex, kind);
-            if let Some(before) = before
-                && before != after
-            {
-                // Se guarda para re-apuntar las piezas del jugador al cerrar el
-                // job (sus cinco ranuras, no solo el albedo).
-                job.layer_remap.insert(before, after);
+            if !repack_job_completed(
+                job.rx_closed,
+                job.pending.len(),
+                job.current_model.is_some(),
+            ) {
+                self.texture_tier_job = Some(job);
+                return;
             }
-            let effective = self
-                .texture_cache_effective_side
-                .get(&key)
-                .copied()
-                .unwrap_or(0);
-            let desired = tex
-                .chain_source()
-                .and_then(|source| source.side())
-                .unwrap_or(crate::engine3d::texture::TextureArray::TEXTURE_SIZE)
-                .min(self.texture_source_cap());
-            if effective != desired {
-                job.upload_failed = true;
-            }
-            log::debug!(
-                "[texturas] {key}: capa {} -> {after} ({effective}px, objetivo {desired}px) en {:.1} ms",
-                before.map_or_else(|| "nueva".to_string(), |layer| layer.to_string()),
-                texture_started.elapsed().as_secs_f64() * 1000.0
-            );
-            if job.pending.is_empty() {
-                Self::close_repacked_model(&mut job);
-            }
-            if started.elapsed() >= Duration::from_millis(8) {
-                break;
-            }
-        }
-        if repack_job_completed(
-            job.rx_closed,
-            job.pending.len(),
-            job.current_model.is_some(),
-        ) {
             if job.done_models < job.total_models || job.upload_failed {
                 log::warn!(
                     "[texturas] tier {:?} incompleto ({} de {} modelos{}): las capas que no se \
@@ -661,25 +813,88 @@ impl State {
                     }
                 );
             }
-            // El repack ya subió las capas del tier: se enlaza la imagen nueva.
-            // Las que el job no cubre (texturas embebidas) se dejan en blanco.
+            // El repack ya subió las capas del tier: se enlaza la imagen nueva
+            // antes del refresh, para que las entidades apunten a capas que ya
+            // están en la imagen enlazada. Las que el job no cubre (texturas
+            // embebidas) se dejan en blanco.
             self.activate_staged_block_arrays();
-            // Tras subir las capas, se re-apuntan las piezas skinned y las del
-            // jugador desde el caché. No hace I/O: solo lee `texture_path_layers`
-            // y el recambio de capas que dejó este job.
-            let layer_remap = std::mem::take(&mut job.layer_remap);
-            self.relink_model_binding_texture_layers(&layer_remap);
-            send_event(&EngineEvent::TextureTierApplyFinished {
-                tier: job.tier.wire().to_string(),
-            });
-            log::info!(
-                "[texturas] tier {:?} aplicado ({} modelos)",
-                job.tier,
-                job.done_models
-            );
+            job.repack_done = true;
+        }
+
+        // Refresh diferido por distancia: una entidad por paso, con el mismo
+        // presupuesto de 8 ms que las texturas del repack.
+        while started.elapsed() < Duration::from_millis(8) {
+            let Some((id, cap)) = job.deferred_refresh.take() else {
+                break;
+            };
+            let asset_path = self
+                .model_animation_bindings
+                .get(&id)
+                .map(|binding| binding.asset_path.clone());
+            let uncovered = asset_path
+                .is_some_and(|path| !job.models.contains(&self.texture_model_id_for_asset(&path)));
+            let phase = Instant::now();
+            self.apply_entity_textures_at_cap(id, cap);
+            job.timing.refresh += phase.elapsed();
+            job.deferred_refresh.record_applied(uncovered);
+        }
+        if !job.deferred_refresh.is_done() {
+            self.texture_tier_job = Some(job);
             return;
         }
-        self.texture_tier_job = Some(job);
+        // Terreno del worldgen: vive en capas fijas del array estándar (que ya
+        // se sustituyó en el acto), así que se re-sube un instante después sin
+        // verse mal. Se mide porque decodifica las fotos en el hilo del motor.
+        if !job.terrain_done {
+            if started.elapsed() >= Duration::from_millis(8) {
+                self.texture_tier_job = Some(job);
+                return;
+            }
+            let phase = Instant::now();
+            self.repack_terrain_materials();
+            job.timing.terrain = phase.elapsed();
+            job.terrain_done = true;
+        }
+        // Tras subir las capas, se re-apuntan las piezas skinned y las del
+        // jugador desde el caché. No hace I/O: solo lee `texture_path_layers`
+        // y el recambio de capas que dejó este job. Es el último paso, igual que
+        // antes, para que el estado final no cambie con el refresh diferido.
+        let layer_remap = std::mem::take(&mut job.layer_remap);
+        self.relink_model_binding_texture_layers(&layer_remap);
+        send_event(&EngineEvent::TextureTierApplyFinished {
+            tier: job.tier.wire().to_string(),
+        });
+        log::debug!(
+            "[texturas] refresh diferido: {} entidades ({} sin repack) en {:.0} ms",
+            job.deferred_refresh.applied,
+            job.deferred_refresh.uncovered,
+            job.timing.refresh.as_secs_f64() * 1000.0
+        );
+        Self::log_tier_apply_summary(&job);
+    }
+
+    /// Resumen permanente del cambio de tier: dice en la máquina del usuario en
+    /// qué fase se fue el tiempo. El repack solo se lanza aquí (debe ser ~0); el
+    /// resto se marca si pasa del umbral de bloqueo.
+    fn log_tier_apply_summary(job: &TextureTierRepackJob) {
+        let slow = job.timing.slow_phases(Duration::from_millis(50));
+        let slow_hint = if slow.is_empty() {
+            String::new()
+        } else {
+            format!(" — por encima de 50 ms: {}", slow.join(", "))
+        };
+        log::info!(
+            "[texturas] tier {:?} aplicado en {:.0} ms: tope {:.0} ms · re-apuntado {:.0} ms · \
+             repack {:.0} ms · refresh {:.0} ms · terreno {:.0} ms{}",
+            job.tier,
+            job.timing.started.elapsed().as_secs_f64() * 1000.0,
+            job.timing.tope.as_secs_f64() * 1000.0,
+            job.timing.retarget.as_secs_f64() * 1000.0,
+            job.timing.repack.as_secs_f64() * 1000.0,
+            job.timing.refresh.as_secs_f64() * 1000.0,
+            job.timing.terrain.as_secs_f64() * 1000.0,
+            slow_hint
+        );
     }
 
     /// Cierra el modelo en curso y emite el progreso que pinta el loader del
@@ -1345,6 +1560,48 @@ pub fn default_texture_detail_near_m() -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_refresh_is_armed_once_and_applies_each_entity_exactly_once() {
+        let mut refresh = DeferredEntityRefresh::default();
+        refresh.arm([(1, 256), (2, 512)]);
+        // Un segundo armado (job reemplazado antes de arrancar) no duplica el
+        // trabajo: el refresh se ejecuta una sola vez.
+        refresh.arm([(1, 256), (2, 512), (3, 1024)]);
+        assert_eq!(refresh.pending.len(), 2);
+        assert!(!refresh.is_done());
+
+        let mut seen = Vec::new();
+        while let Some(entry) = refresh.take() {
+            refresh.record_applied(false);
+            seen.push(entry);
+        }
+        assert_eq!(seen, vec![(1, 256), (2, 512)]);
+        assert_eq!(refresh.applied, 2);
+        assert!(refresh.is_done());
+        assert_eq!(refresh.take(), None);
+        // Ya terminado, un nuevo armado tampoco lo reabre.
+        refresh.arm([(4, 2048)]);
+        assert!(refresh.is_done());
+    }
+
+    #[test]
+    fn tier_change_without_repack_still_refreshes_the_entities() {
+        // Repack sin modelos: el job cierra en la primera vuelta…
+        assert!(repack_job_completed(true, 0, false));
+        // …pero el refresh sigue armado y aplica cada entidad exactamente una
+        // vez, sin depender de que hubiera texturas que re-subir.
+        let mut refresh = DeferredEntityRefresh::default();
+        refresh.arm([(7, 512), (9, 1024)]);
+        assert!(!refresh.is_done());
+        assert_eq!(refresh.take(), Some((7, 512)));
+        refresh.record_applied(true);
+        assert_eq!(refresh.take(), Some((9, 1024)));
+        refresh.record_applied(false);
+        assert!(refresh.is_done());
+        assert_eq!(refresh.applied, 2);
+        assert_eq!(refresh.uncovered, 1);
+    }
 
     #[test]
     fn material_slot_keys_map_to_their_layer_semantics() {

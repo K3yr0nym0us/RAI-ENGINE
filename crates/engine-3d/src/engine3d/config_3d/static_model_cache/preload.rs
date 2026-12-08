@@ -249,9 +249,18 @@ impl State {
         if !entry.state.is_usable() {
             return None;
         }
+        // Esta ruta es la única que puede decodificar el asset entero en el
+        // hilo del motor: el repack ya subió los modelos que cubre y aquí solo
+        // caen los que no iban en el job. Se mide para cazarlo en el log.
+        let load_started = Instant::now();
         let loaded =
             load_raiasset_cpu(&entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()))
                 .ok()?;
+        log::debug!(
+            "[texturas] {model_id}: lectura síncrona del .raiasset en {:.1} ms ({} partes) — fuera del job del tier",
+            load_started.elapsed().as_secs_f64() * 1000.0,
+            loaded.editor_parts.len()
+        );
         self.raiasset_material_tex
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
         for (material_index, tex_cache_key) in pending {

@@ -773,6 +773,145 @@ impl SharedGpu {
         if mips.is_empty() {
             return Ok(());
         }
+        let (staging, regions, range) =
+            self.build_rgba_mips_staging(image, first_mip, layer, mips)?;
+        let image_handle = image.image;
+        self.one_shot(move |device, command| {
+            cmd_image_barrier_subresource(
+                device,
+                command,
+                image_handle,
+                range,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::AccessFlags::SHADER_READ,
+                vk::AccessFlags::TRANSFER_WRITE,
+            );
+            unsafe {
+                device.cmd_copy_buffer_to_image(
+                    command,
+                    staging.buffer,
+                    image_handle,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &regions,
+                );
+            }
+            cmd_image_barrier_subresource(
+                device,
+                command,
+                image_handle,
+                range,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                vk::ImageLayout::GENERAL,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+                vk::AccessFlags::TRANSFER_WRITE,
+                vk::AccessFlags::SHADER_READ,
+            );
+        })?;
+        Ok(())
+    }
+
+    /// Sube los mips RGBA de una capa y regenera su cadena (`mip 1..N`) en el
+    /// **mismo** command buffer: un solo submit y una sola espera por textura.
+    ///
+    /// Antes el repack del tier hacía dos one-shot por capa (`upload_rgba_mips`
+    /// seguido de `record_mip_chain`), y cada uno espera al fence: eran dos
+    /// submits y dos bloqueos del hilo del motor por textura.
+    pub fn upload_rgba_mips_and_chain(
+        &self,
+        image: &GpuImage,
+        layer: u32,
+        mips: &[(u32, u32, &[u8])],
+    ) -> Result<(), VulkanError> {
+        if mips.is_empty() {
+            return Ok(());
+        }
+        if layer >= image.layers {
+            return Err(VulkanError::new(format!(
+                "capa fuera de rango al subir mips: {layer}/{}",
+                image.layers
+            )));
+        }
+        let (staging, regions, range) = self.build_rgba_mips_staging(image, 0, layer, mips)?;
+        let image_handle = image.image;
+        let aspect = image.aspect;
+        let extent = image.extent;
+        let levels = image.mips;
+        let plan = rgba_upload_and_chain_plan(levels);
+        self.one_shot(move |device, command| {
+            for step in plan {
+                match step {
+                    RgbaUploadStep::UploadStart => cmd_image_barrier_subresource(
+                        device,
+                        command,
+                        image_handle,
+                        range,
+                        vk::ImageLayout::GENERAL,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::AccessFlags::SHADER_READ,
+                        vk::AccessFlags::TRANSFER_WRITE,
+                    ),
+                    RgbaUploadStep::Copy => unsafe {
+                        device.cmd_copy_buffer_to_image(
+                            command,
+                            staging.buffer,
+                            image_handle,
+                            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                            &regions,
+                        );
+                    },
+                    // Vuelta a GENERAL: la cadena de mips toma la capa entera
+                    // como origen en `GENERAL` y su primer paso espera eso.
+                    RgbaUploadStep::UploadEnd => cmd_image_barrier_subresource(
+                        device,
+                        command,
+                        image_handle,
+                        range,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        vk::ImageLayout::GENERAL,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::AccessFlags::TRANSFER_WRITE,
+                        vk::AccessFlags::SHADER_READ,
+                    ),
+                    RgbaUploadStep::Chain(step) => record_mip_chain_step(
+                        device,
+                        command,
+                        MipChainLayer {
+                            image: image_handle,
+                            aspect,
+                            extent,
+                            levels,
+                            layer,
+                        },
+                        step,
+                    ),
+                }
+            }
+        })
+    }
+
+    /// Empaqueta en un staging host-visible los mips RGBA de una capa. Devuelve
+    /// el buffer, las regiones de copia y el rango de la imagen que cubren.
+    fn build_rgba_mips_staging(
+        &self,
+        image: &GpuImage,
+        first_mip: u32,
+        layer: u32,
+        mips: &[(u32, u32, &[u8])],
+    ) -> Result<
+        (
+            GpuBuffer,
+            Vec<vk::BufferImageCopy>,
+            vk::ImageSubresourceRange,
+        ),
+        VulkanError,
+    > {
         let offset_align = (self.inner.limits.optimal_buffer_copy_offset_alignment as usize).max(1);
         let row_align = (self.inner.limits.optimal_buffer_copy_row_pitch_alignment as usize).max(4);
         let mut packed: Vec<u8> = Vec::new();
@@ -835,51 +974,14 @@ impl SharedGpu {
             MemoryLocation::CpuToGpu,
             "tex-mips-staging",
         )?;
-        let image_handle = image.image;
-        let aspect = image.aspect;
         let range = vk::ImageSubresourceRange {
-            aspect_mask: aspect,
+            aspect_mask: image.aspect,
             base_mip_level: first_mip,
             level_count: mips.len() as u32,
             base_array_layer: layer,
             layer_count: 1,
         };
-        self.one_shot(move |device, command| {
-            cmd_image_barrier_subresource(
-                device,
-                command,
-                image_handle,
-                range,
-                vk::ImageLayout::GENERAL,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::AccessFlags::SHADER_READ,
-                vk::AccessFlags::TRANSFER_WRITE,
-            );
-            unsafe {
-                device.cmd_copy_buffer_to_image(
-                    command,
-                    staging.buffer,
-                    image_handle,
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    &regions,
-                );
-            }
-            cmd_image_barrier_subresource(
-                device,
-                command,
-                image_handle,
-                range,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                vk::ImageLayout::GENERAL,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::AccessFlags::TRANSFER_WRITE,
-                vk::AccessFlags::SHADER_READ,
-            );
-        })?;
-        Ok(())
+        Ok((staging, regions, range))
     }
 
     /// Sube una cadena de mips comprimida (bloques 4×4 de 16 B: BC7 o BC5) a una
@@ -1279,7 +1381,17 @@ impl SharedGpu {
         }
         let (handle, aspect, extent) = (image.image, image.aspect, image.extent);
         self.one_shot(move |device, command| {
-            record_mip_chain_cmd(device, command, handle, aspect, extent, levels, layer);
+            record_mip_chain_cmd(
+                device,
+                command,
+                MipChainLayer {
+                    image: handle,
+                    aspect,
+                    extent,
+                    levels,
+                    layer,
+                },
+            );
         })
     }
 
@@ -1406,7 +1518,15 @@ impl SharedGpu {
             // termina devolviéndola a GENERAL para el shader.
             for &(_, to) in &pairs {
                 record_mip_chain_cmd(
-                    device, command, dst_handle, dst_aspect, dst_extent, dst_mips, to,
+                    device,
+                    command,
+                    MipChainLayer {
+                        image: dst_handle,
+                        aspect: dst_aspect,
+                        extent: dst_extent,
+                        levels: dst_mips,
+                        layer: to,
+                    },
                 );
             }
         })
@@ -1476,6 +1596,18 @@ impl SharedGpu {
 
 fn align_up(value: usize, align: usize) -> usize {
     value.div_ceil(align) * align
+}
+
+/// Imagen y rango (capa y niveles) cuya cadena de mips se graba. Junta los
+/// parámetros que antes viajaban sueltos para que grabar un paso no acumule
+/// argumentos.
+#[derive(Clone, Copy, Debug)]
+struct MipChainLayer {
+    image: vk::Image,
+    aspect: vk::ImageAspectFlags,
+    extent: vk::Extent2D,
+    levels: u32,
+    layer: u32,
 }
 
 /// Paso de la grabación de una cadena de mips: una barrera (de toda la capa o de
@@ -1549,91 +1681,130 @@ fn mip_chain_steps(levels: u32) -> Vec<MipChainStep> {
     steps
 }
 
+/// Pasos del camino combinado de una capa RGBA: subir sus mips y regenerar la
+/// cadena en el mismo command buffer (un solo submit). El rango subido vuelve a
+/// `GENERAL` para que el plan de la cadena, que da la capa entera por `GENERAL`,
+/// encaje sin casos especiales.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RgbaUploadStep {
+    /// El rango subido sale de `GENERAL` hacia `TRANSFER_DST`.
+    UploadStart,
+    /// Copia del staging a la imagen.
+    Copy,
+    /// El rango vuelve a `GENERAL`, el layout que espera la cadena de mips.
+    UploadEnd,
+    /// Un paso del plan de `mip_chain_steps`.
+    Chain(MipChainStep),
+}
+
+/// Plan del submit único: subida primero y cadena de mips después.
+fn rgba_upload_and_chain_plan(levels: u32) -> Vec<RgbaUploadStep> {
+    let mut plan = Vec::with_capacity(3 + mip_chain_steps(levels).len());
+    plan.push(RgbaUploadStep::UploadStart);
+    plan.push(RgbaUploadStep::Copy);
+    plan.push(RgbaUploadStep::UploadEnd);
+    plan.extend(
+        mip_chain_steps(levels)
+            .into_iter()
+            .map(RgbaUploadStep::Chain),
+    );
+    plan
+}
+
 /// Graba en un command buffer ya abierto los mips 1..N de una capa.
-fn record_mip_chain_cmd(
+fn record_mip_chain_cmd(device: &ash::Device, command: vk::CommandBuffer, target: MipChainLayer) {
+    for step in mip_chain_steps(target.levels) {
+        record_mip_chain_step(device, command, target, step);
+    }
+}
+
+/// Un único paso del plan de mips (barrera o blit).
+fn record_mip_chain_step(
     device: &ash::Device,
     command: vk::CommandBuffer,
-    image: vk::Image,
-    aspect: vk::ImageAspectFlags,
-    extent: vk::Extent2D,
-    levels: u32,
-    layer: u32,
+    target: MipChainLayer,
+    step: MipChainStep,
 ) {
+    let MipChainLayer {
+        image,
+        aspect,
+        extent,
+        levels,
+        layer,
+    } = target;
     let (base_w, base_h) = (extent.width, extent.height);
-    for step in mip_chain_steps(levels) {
-        match step {
-            MipChainStep::Barrier {
-                level,
-                old_layout,
-                new_layout,
-                src_stage,
-                dst_stage,
-                src_access,
-                dst_access,
-            } => {
-                let range = match level {
-                    None => vk::ImageSubresourceRange {
-                        aspect_mask: aspect,
-                        base_mip_level: 0,
-                        level_count: levels,
-                        base_array_layer: layer,
-                        layer_count: 1,
+    match step {
+        MipChainStep::Barrier {
+            level,
+            old_layout,
+            new_layout,
+            src_stage,
+            dst_stage,
+            src_access,
+            dst_access,
+        } => {
+            let range = match level {
+                None => vk::ImageSubresourceRange {
+                    aspect_mask: aspect,
+                    base_mip_level: 0,
+                    level_count: levels,
+                    base_array_layer: layer,
+                    layer_count: 1,
+                },
+                Some(mip) => vk::ImageSubresourceRange {
+                    aspect_mask: aspect,
+                    base_mip_level: mip,
+                    level_count: 1,
+                    base_array_layer: layer,
+                    layer_count: 1,
+                },
+            };
+            cmd_image_barrier_subresource(
+                device, command, image, range, old_layout, new_layout, src_stage, dst_stage,
+                src_access, dst_access,
+            );
+        }
+        MipChainStep::Blit { mip } => {
+            let blit = vk::ImageBlit {
+                src_subresource: vk::ImageSubresourceLayers {
+                    aspect_mask: aspect,
+                    mip_level: mip,
+                    base_array_layer: layer,
+                    layer_count: 1,
+                },
+                src_offsets: [
+                    vk::Offset3D::default(),
+                    vk::Offset3D {
+                        x: (base_w >> mip).max(1) as i32,
+                        y: (base_h >> mip).max(1) as i32,
+                        z: 1,
                     },
-                    Some(mip) => vk::ImageSubresourceRange {
-                        aspect_mask: aspect,
-                        base_mip_level: mip,
-                        level_count: 1,
-                        base_array_layer: layer,
-                        layer_count: 1,
+                ],
+                dst_subresource: vk::ImageSubresourceLayers {
+                    aspect_mask: aspect,
+                    mip_level: mip + 1,
+                    base_array_layer: layer,
+                    layer_count: 1,
+                },
+                dst_offsets: [
+                    vk::Offset3D::default(),
+                    vk::Offset3D {
+                        x: (base_w >> (mip + 1)).max(1) as i32,
+                        y: (base_h >> (mip + 1)).max(1) as i32,
+                        z: 1,
                     },
-                };
-                cmd_image_barrier_subresource(
-                    device, command, image, range, old_layout, new_layout, src_stage, dst_stage,
-                    src_access, dst_access,
+                ],
+            };
+            unsafe {
+                device.cmd_blit_image(
+                    command,
+                    image,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    image,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &[blit],
+                    vk::Filter::LINEAR,
                 );
-            }
-            MipChainStep::Blit { mip } => {
-                let blit = vk::ImageBlit {
-                    src_subresource: vk::ImageSubresourceLayers {
-                        aspect_mask: aspect,
-                        mip_level: mip,
-                        base_array_layer: layer,
-                        layer_count: 1,
-                    },
-                    src_offsets: [
-                        vk::Offset3D::default(),
-                        vk::Offset3D {
-                            x: (base_w >> mip).max(1) as i32,
-                            y: (base_h >> mip).max(1) as i32,
-                            z: 1,
-                        },
-                    ],
-                    dst_subresource: vk::ImageSubresourceLayers {
-                        aspect_mask: aspect,
-                        mip_level: mip + 1,
-                        base_array_layer: layer,
-                        layer_count: 1,
-                    },
-                    dst_offsets: [
-                        vk::Offset3D::default(),
-                        vk::Offset3D {
-                            x: (base_w >> (mip + 1)).max(1) as i32,
-                            y: (base_h >> (mip + 1)).max(1) as i32,
-                            z: 1,
-                        },
-                    ],
-                };
-                unsafe {
-                    device.cmd_blit_image(
-                        command,
-                        image,
-                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                        image,
-                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                        &[blit],
-                        vk::Filter::LINEAR,
-                    );
-                }
             }
         }
     }
@@ -1698,11 +1869,61 @@ fn cmd_image_barrier_subresource(
 
 #[cfg(test)]
 mod tests {
-    use super::{MipChainStep, block_staging_plan, mip_chain_steps};
+    use super::{
+        MipChainStep, RgbaUploadStep, block_staging_plan, mip_chain_steps,
+        rgba_upload_and_chain_plan,
+    };
     use ash::vk;
 
     fn whole_layer(step: &MipChainStep) -> bool {
         matches!(step, MipChainStep::Barrier { level: None, .. })
+    }
+
+    #[test]
+    fn rgba_upload_and_mip_chain_share_one_submit_plan() {
+        // La subida va primero y vuelve a GENERAL antes de la cadena: el primer
+        // paso de `mip_chain_steps` da la capa entera por GENERAL.
+        let plan = rgba_upload_and_chain_plan(4);
+        assert_eq!(
+            &plan[..3],
+            &[
+                RgbaUploadStep::UploadStart,
+                RgbaUploadStep::Copy,
+                RgbaUploadStep::UploadEnd,
+            ]
+        );
+        assert_eq!(plan.len(), 3 + mip_chain_steps(4).len());
+        assert_eq!(
+            plan[3],
+            RgbaUploadStep::Chain(MipChainStep::Barrier {
+                level: None,
+                old_layout: vk::ImageLayout::GENERAL,
+                new_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                src_stage: vk::PipelineStageFlags::FRAGMENT_SHADER
+                    | vk::PipelineStageFlags::TRANSFER,
+                dst_stage: vk::PipelineStageFlags::TRANSFER,
+                src_access: vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_WRITE,
+                dst_access: vk::AccessFlags::TRANSFER_READ,
+            })
+        );
+        // El mismo submit deja la capa en GENERAL para el shader.
+        assert!(matches!(
+            plan.last(),
+            Some(RgbaUploadStep::Chain(MipChainStep::Barrier {
+                old_layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                new_layout: vk::ImageLayout::GENERAL,
+                ..
+            }))
+        ));
+        // Una capa sin mips no graba cadena, pero sí la subida.
+        assert_eq!(
+            rgba_upload_and_chain_plan(1),
+            vec![
+                RgbaUploadStep::UploadStart,
+                RgbaUploadStep::Copy,
+                RgbaUploadStep::UploadEnd
+            ]
+        );
     }
 
     #[test]

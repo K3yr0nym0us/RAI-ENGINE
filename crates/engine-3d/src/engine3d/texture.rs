@@ -594,12 +594,13 @@ impl TextureArray {
         }
         let (rgba, w, h) = clamp_rgba_to_max_source_dim(rgba.to_vec(), w, h, self.max_source_dim);
         let base = resize_rgba_vec_to_layer(rgba, w, h, self.width, self.height);
-        gpu.upload_rgba_mips(
+        // Subida del mip y cadena de mips en un solo submit (antes eran dos y
+        // el repack del tier esperaba dos veces por textura).
+        gpu.upload_rgba_mips_and_chain(
             self.work_image(),
             layer,
             &[(self.width, self.height, &base)],
         )?;
-        gpu.record_mip_chain(self.work_image(), layer)?;
         self.mark_staged_uploaded(layer);
         Ok(())
     }
@@ -705,8 +706,7 @@ impl TextureArray {
                     )
                 })
                 .collect();
-            gpu.upload_rgba_mips(self.work_image(), layer, &regions)?;
-            gpu.record_mip_chain(self.work_image(), layer)?;
+            gpu.upload_rgba_mips_and_chain(self.work_image(), layer, &regions)?;
         }
         self.next_layer += 1;
         self.mark_staged_uploaded(layer);
@@ -907,9 +907,13 @@ impl TextureArray {
                 .collect();
             gpu.upload_block_mips(self.work_image(), layer, &regions)?;
         } else {
-            // El pixel blanco del fallback también genera sus mips en GPU.
-            gpu.upload_rgba_mips(self.work_image(), layer, &[(self.width, self.height, rgba)])?;
-            gpu.record_mip_chain(self.work_image(), layer)?;
+            // El pixel blanco del fallback también genera sus mips en GPU, en el
+            // mismo submit que la subida.
+            gpu.upload_rgba_mips_and_chain(
+                self.work_image(),
+                layer,
+                &[(self.width, self.height, rgba)],
+            )?;
         }
         self.mark_staged_uploaded(layer);
         Ok(())
