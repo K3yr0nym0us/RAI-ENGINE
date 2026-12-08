@@ -21,6 +21,17 @@ pub enum AssetState {
     Importing = 0,
     Ready = 1,
     Failed = 2,
+    /// El tier activo ya está horneado y el modelo se puede usar, pero quedan
+    /// tiers superiores horneándose en segundo plano. Mientras dure, el editor
+    /// mantiene bloqueado el selector de resolución.
+    BakingTiers = 3,
+}
+
+impl AssetState {
+    /// El asset ya se puede servir, aunque queden tiers por hornear.
+    pub fn is_usable(self) -> bool {
+        matches!(self, Self::Ready | Self::BakingTiers)
+    }
 }
 
 #[repr(u8)]
@@ -86,6 +97,10 @@ pub struct AssetHeader {
     pub flags: AssetFlags,
     pub category: u8,
     pub source_ext: SourceExt,
+    /// Lado del tier gráfico con el que se horneó el asset (`512`, `1024`,
+    /// `2048`, `4096`). `0` = cadena completa (assets empaquetados o legados),
+    /// que sirve a cualquier tier.
+    pub bake_tier: u16,
     pub chunk_count: u16,
     pub material_count: u16,
     pub clip_count: u16,
@@ -165,6 +180,8 @@ pub struct BakeInput {
     pub source_size: u64,
     pub source_mtime_secs: u64,
     pub source_sha256: Option<[u8; 32]>,
+    /// Lado del tier del bake (`0` = cadena completa).
+    pub bake_tier: u16,
     pub textures: Vec<RtexData>,
     pub materials: Vec<MaterialDesc>,
     pub editor_parts: Vec<BakeMeshPart>,
@@ -478,6 +495,7 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
         flags,
         category: input.category,
         source_ext: input.source_ext,
+        bake_tier: input.bake_tier,
         chunk_count,
         material_count: input.materials.len() as u16,
         clip_count: input.clips.len() as u16,
@@ -527,7 +545,8 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
     w.write_all(&header.flags.bits().to_le_bytes())?;
     w.write_all(&[header.category])?;
     w.write_all(&[header.source_ext as u8])?;
-    w.write_all(&[0u8; 2])?;
+    // Bytes 14..16: lado del tier del bake (antes reservados; 0 = cadena completa).
+    w.write_all(&header.bake_tier.to_le_bytes())?;
     w.write_all(&header.chunk_count.to_le_bytes())?;
     w.write_all(&header.material_count.to_le_bytes())?;
     w.write_all(&header.clip_count.to_le_bytes())?;
@@ -645,6 +664,7 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
         flags,
         category,
         source_ext,
+        bake_tier: u16::from_le_bytes([bytes[14], bytes[15]]),
         chunk_count: chunk_count as u16,
         material_count,
         clip_count,
@@ -832,6 +852,7 @@ mod tests {
             source_size: 1,
             source_mtime_secs: 1,
             source_sha256: None,
+            bake_tier: 0,
             textures: Vec::new(),
             materials: Vec::new(),
             editor_parts: vec![BakeMeshPart {
@@ -883,6 +904,7 @@ mod tests {
             source_size: 1024,
             source_mtime_secs: 1_700_000_000,
             source_sha256: None,
+            bake_tier: 1024,
             textures: vec![tex],
             materials: vec![MaterialDesc {
                 material_index: 0,
@@ -918,6 +940,8 @@ mod tests {
         write_raiasset(&mut buf, &input).unwrap();
         let file = read_raiasset(buf).unwrap();
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
+        // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.
+        assert_eq!(file.header.bake_tier, 1024);
         // Los chunks van alineados a 8 B: es lo que permite castear bloques Pod
         // sin copiar en el siguiente paso del contenedor.
         for entry in &file.chunks {

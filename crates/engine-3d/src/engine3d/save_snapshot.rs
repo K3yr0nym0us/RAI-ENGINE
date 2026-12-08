@@ -1,4 +1,4 @@
-use crate::engine3d::assets::registry::relative_raiasset_manifest_path;
+use crate::engine3d::assets::registry::relative_manifest_path_for;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{
     EngineEvent, SaveAssetRefSnapshot, SavePlayerUiTextBoxSnapshot, SaveSceneSnapshotPayload,
@@ -8,7 +8,6 @@ use crate::engine3d::save_entity_3d::{
     build_config_camera_snapshot, build_config_editor_camera_snapshot, build_entity_3d_snapshot,
     build_player_snapshot,
 };
-use rai_engine_core::assets::AssetState;
 
 impl State {
     pub fn export_save_snapshot(&self) {
@@ -102,7 +101,7 @@ impl State {
                 .filter_map(|(path, entry)| {
                     let model_id = entry.model_id.as_ref()?;
                     let reg = self.imported_model_registry.get(model_id)?;
-                    if reg.state != AssetState::Ready {
+                    if !reg.state.is_usable() {
                         return None;
                     }
                     if !reg.raiasset_path.is_file() {
@@ -118,7 +117,7 @@ impl State {
                         path: path.clone(),
                         category: entry.category.clone(),
                         model_id: Some(model_id.clone()),
-                        asset: Some(relative_raiasset_manifest_path(model_id)),
+                        asset: Some(relative_manifest_path_for(&reg.raiasset_path, model_id)),
                         global: self.globalized_models.contains(model_id).then_some(true),
                     })
                 })

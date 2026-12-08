@@ -397,6 +397,9 @@ pub struct State {
     pub model_preload_rx: crate::engine3d::config_3d::static_model_cache::ModelPreloadRx,
     pub model_preload_tx: crate::engine3d::config_3d::static_model_cache::ModelPreloadTx,
     pub model_preload_inflight: std::collections::HashSet<String>,
+    /// Resultados del horneado de tiers superiores (hilo de importación → motor).
+    pub tier_bake_tx: crate::engine3d::assets::tier_bake::TierBakeTx,
+    pub tier_bake_rx: crate::engine3d::assets::tier_bake::TierBakeRx,
     pub model_preload_gpu_queue:
         Vec<crate::engine3d::config_3d::static_model_cache::PendingGpuModelPreload>,
     pub pending_load_models: Vec<crate::engine3d::config_3d::static_model_cache::PendingLoadModel>,

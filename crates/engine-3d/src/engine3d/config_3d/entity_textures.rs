@@ -185,6 +185,9 @@ impl State {
         }
         self.graphics_texture_tier = tier;
         self.apply_texture_source_cap();
+        // Un asset por tier: se re-apunta cada modelo al archivo del tier nuevo
+        // (o al más cercano) antes de re-subir texturas.
+        self.retarget_imported_models_for_tier();
         self.script_engine
             .sync_graphics_texture_tier_readback(tier.wire());
         send_event(&EngineEvent::GraphicsTextureTierChanged {
@@ -220,7 +223,7 @@ impl State {
             let Some(entry) = self.imported_model_registry.get(&model) else {
                 continue;
             };
-            if entry.state != rai_engine_core::assets::AssetState::Ready {
+            if !entry.state.is_usable() {
                 continue;
             }
             let mut materials: Vec<u32> = Vec::new();
@@ -578,7 +581,7 @@ impl State {
         let Some(entry) = self.imported_model_registry.get(model).cloned() else {
             return;
         };
-        if entry.state != rai_engine_core::assets::AssetState::Ready {
+        if !entry.state.is_usable() {
             return;
         }
         let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&entry.raiasset_path)
@@ -643,7 +646,7 @@ impl State {
         let imported_ready = self
             .imported_model_registry
             .get(&cache_key_base)
-            .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Ready);
+            .is_some_and(|e| e.state.is_usable());
         let library_path = self.model_library_path_for(&asset_path);
         let catalog_path = self.model_path_key(&library_path);
         let is_gltf_source = crate::engine3d::config_3d::is_gltf_model_path(&catalog_path)
@@ -857,6 +860,7 @@ pub fn apply_graphics_settings_from_world_wire(
     if let Some(t) = tier.and_then(TextureGraphicsTier::from_wire) {
         state.graphics_texture_tier = t;
         state.apply_texture_source_cap();
+        state.retarget_imported_models_for_tier();
         state
             .script_engine
             .sync_graphics_texture_tier_readback(t.wire());

@@ -55,22 +55,20 @@ enum TextureSemantic {
 /// Cuando la cadena se puede comprimir, se guarda en BC7 (~4:1) y el loader la
 /// expande a RGBA8 antes de subirla. El canal de normales va a BC5, que dedica los
 /// dos canales al `x`/`y` y deja que el loader reconstruya la `z`.
-fn texture_to_rtex(tex: &MaterialTextureCpu, semantic: TextureSemantic) -> RtexData {
-    let mips = if let Some(chain) = &tex.layer_mips {
-        chain.iter().cloned().collect()
-    } else {
-        vec![tex.rgba.to_vec()]
-    };
+fn texture_to_rtex(tex: &MaterialTextureCpu, semantic: TextureSemantic, max_side: u32) -> RtexData {
+    // Solo se hornea lo que el tier puede muestrear: los niveles por encima de
+    // su lado no se comprimen ni se guardan (un asset por tier).
+    let (mips, width, height) = tier_capped_mips(tex, max_side);
     // BC5 solo si el canal trae de verdad un normal map; si no, sigue en BC7.
     if semantic == TextureSemantic::Normal
         && mips
             .first()
-            .is_some_and(|mip| super::bcn::is_tangent_space_normal_map(mip, tex.width, tex.height))
-        && let Some(encoded) = super::bcn::encode_bc5_chain(&mips, tex.width, tex.height)
+            .is_some_and(|mip| super::bcn::is_tangent_space_normal_map(mip, width, height))
+        && let Some(encoded) = super::bcn::encode_bc5_chain(&mips, width, height)
     {
         return RtexData {
-            width: tex.width,
-            height: tex.height,
+            width,
+            height,
             texture_format: TextureFormat::Bc5Unorm,
             compression_type: CompressionType::None,
             mips: encoded,
@@ -81,28 +79,85 @@ fn texture_to_rtex(tex: &MaterialTextureCpu, semantic: TextureSemantic) -> RtexD
         TextureSemantic::Albedo => super::bcn::Bc7AlphaMode::Alpha,
         _ => super::bcn::Bc7AlphaMode::Opaque,
     };
-    if let Some(encoded) = super::bcn::encode_bc7_chain(&mips, tex.width, tex.height, alpha_mode) {
+    if let Some(encoded) = super::bcn::encode_bc7_chain(&mips, width, height, alpha_mode) {
         return RtexData {
-            width: tex.width,
-            height: tex.height,
+            width,
+            height,
             texture_format: TextureFormat::Bc7Unorm,
             compression_type: CompressionType::None,
             mips: encoded,
         };
     }
     RtexData {
-        width: tex.width,
-        height: tex.height,
+        width,
+        height,
         texture_format: TextureFormat::Rgba8UnormSrgb,
         compression_type: CompressionType::None,
         mips,
     }
 }
 
-fn collect_textures_from_editor_and_play(
+/// Recorta la textura al lado del tier. Con cadena de mips (camino GLB) basta
+/// con descartar los niveles superiores: el primero que cabe pasa a ser mip 0.
+/// Una imagen suelta (FBX/legacy) se reescala una sola vez.
+fn tier_capped_mips(tex: &MaterialTextureCpu, max_side: u32) -> (Vec<Vec<u8>>, u32, u32) {
+    let max_side = max_side.max(4);
+    if let Some(chain) = &tex.layer_mips {
+        // El lado real de la cadena, no el declarado en la textura: los
+        // importadores pueden dejar `width` de la imagen base y mips ya reducidos.
+        let side = crate::engine3d::texture::layer_mip_chain_base_side(chain)
+            .unwrap_or_else(|| tex.width.max(tex.height));
+        let (mips, side) = truncate_mip_chain_to_side(chain, side, max_side);
+        return (mips, side, side);
+    }
+    let side = tex.width.max(tex.height);
+    if side <= max_side {
+        return (vec![tex.rgba.to_vec()], tex.width, tex.height);
+    }
+    let width = ((tex.width as u64 * max_side as u64) / side as u64).max(1) as u32;
+    let height = ((tex.height as u64 * max_side as u64) / side as u64).max(1) as u32;
+    match image::RgbaImage::from_raw(tex.width, tex.height, tex.rgba.to_vec()) {
+        Some(image) => (
+            vec![
+                image::imageops::resize(
+                    &image,
+                    width,
+                    height,
+                    image::imageops::FilterType::Triangle,
+                )
+                .into_raw(),
+            ],
+            width,
+            height,
+        ),
+        None => (vec![tex.rgba.to_vec()], tex.width, tex.height),
+    }
+}
+
+/// Descarta los mips por encima de `max_side` y devuelve `(mips, lado del nuevo
+/// mip 0)`. El lado baja a la mitad por nivel, así que la cadena resultante sigue
+/// siendo válida para el array.
+fn truncate_mip_chain_to_side(mips: &[Vec<u8>], side: u32, max_side: u32) -> (Vec<Vec<u8>>, u32) {
+    let mut side = side.max(1);
+    let mut start = 0usize;
+    while side > max_side && start + 1 < mips.len() {
+        side /= 2;
+        start += 1;
+    }
+    (mips[start..].to_vec(), side)
+}
+
+/// Texturas del modelo pendientes de comprimir y los materiales que las usan.
+///
+/// Se resuelve una sola vez por modelo: cada tier reutiliza la misma lista y solo
+/// cambia el recorte de la cadena (`texture_to_rtex`).
+fn collect_pending_textures(
     editor_parts: &[CpuModelMeshPart],
     play_parts: Option<&[CpuModelMeshPart]>,
-) -> (Vec<RtexData>, Vec<MaterialDesc>) {
+) -> (
+    Vec<(Arc<MaterialTextureCpu>, TextureSemantic)>,
+    Vec<MaterialDesc>,
+) {
     // Textura pendiente de comprimir. El orden de este `Vec` es el orden de
     // chunk del `.raiasset`; la compresión paralela lo respeta.
     let mut pending: Vec<(Arc<MaterialTextureCpu>, TextureSemantic)> = Vec::new();
@@ -177,15 +232,51 @@ fn collect_textures_from_editor_and_play(
         });
     }
 
-    // Las texturas son independientes: se comprimen en paralelo. `collect` de
-    // `par_iter` conserva el orden de `pending`, así que dos bakes del mismo
-    // modelo producen los mismos índices y bytes de chunk.
-    let textures: Vec<RtexData> = pending
-        .par_iter()
-        .map(|(tex, semantic)| texture_to_rtex(tex.as_ref(), *semantic))
-        .collect();
+    (pending, materials)
+}
 
-    (textures, materials)
+/// Lado de textura que usa un tier (`0` = cadena completa).
+fn tier_max_side(tier: u16) -> u32 {
+    if tier == 0 {
+        crate::engine3d::texture::MODEL_TEXTURE_SIZE
+    } else {
+        u32::from(tier)
+    }
+}
+
+/// Codifica las texturas de todos los tiers en un único recorrido paralelo sobre
+/// `(tier, textura)`.
+///
+/// Hornear varios tiers «a la vez» con un `par_iter` por tier multiplicaría los
+/// hilos de rayon (sobre-suscripción) y tardaría más que en serie; una sola pasada
+/// plana reparte el mismo trabajo entre el mismo pool acotado.
+fn encode_tier_textures(
+    pending: &[(Arc<MaterialTextureCpu>, TextureSemantic)],
+    tiers: &[u16],
+) -> Vec<Vec<RtexData>> {
+    let mut jobs: Vec<(usize, u16, usize)> = Vec::with_capacity(tiers.len() * pending.len());
+    for (tier_index, &tier) in tiers.iter().enumerate() {
+        for texture_index in 0..pending.len() {
+            jobs.push((tier_index, tier, texture_index));
+        }
+    }
+    // `collect` sobre un iterador indexado conserva el orden de `jobs`, así que
+    // dos bakes del mismo modelo y tier producen los mismos bytes de chunk.
+    let encoded: Vec<RtexData> = jobs
+        .par_iter()
+        .map(|&(_, tier, texture_index)| {
+            let (tex, semantic) = &pending[texture_index];
+            texture_to_rtex(tex.as_ref(), *semantic, tier_max_side(tier))
+        })
+        .collect();
+    let mut per_tier: Vec<Vec<RtexData>> = tiers
+        .iter()
+        .map(|_| Vec::with_capacity(pending.len()))
+        .collect();
+    for ((tier_index, _, _), rtex) in jobs.into_iter().zip(encoded) {
+        per_tier[tier_index].push(rtex);
+    }
+    per_tier
 }
 
 /// Cuánto puede degradar el overdraw optimizer la eficiencia de la caché de
@@ -358,7 +449,157 @@ fn skinned_part_to_bake(
     }
 }
 
+/// Modelo preparado para hornear uno o varios tiers sin volver a parsearlo.
+///
+/// La malla, los materiales, el esqueleto y los clips se resuelven una vez; las
+/// texturas quedan pendientes de codificar por tier. Así el tier activo se hornea
+/// primero y los superiores después reutilizan las mismas cadenas de origen.
+pub struct PreparedBake {
+    /// Base sin texturas: todo lo que es idéntico entre tiers.
+    template: BakeInput,
+    pending: Vec<(Arc<MaterialTextureCpu>, TextureSemantic)>,
+}
+
+impl PreparedBake {
+    pub fn new(
+        source_path: &Path,
+        category: Option<&str>,
+        editor_parts: &[CpuModelMeshPart],
+        play_parts: Option<&[CpuModelMeshPart]>,
+        anim_asset: Option<&ModelAsset>,
+    ) -> Self {
+        let (source_size, source_mtime_secs) = super::registry::source_fingerprint(source_path);
+        let (pending, materials) = collect_pending_textures(editor_parts, play_parts);
+
+        let editor_bake: Vec<BakeMeshPart> = editor_parts
+            .iter()
+            .enumerate()
+            .map(|(i, p)| part_to_bake(p, i as u16))
+            .collect();
+
+        let play_bake = play_parts.map(|parts| {
+            parts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| part_to_bake(p, i as u16))
+                .collect::<Vec<_>>()
+        });
+
+        let skinned_parts = anim_asset.map(|asset| {
+            asset
+                .parts
+                .iter()
+                .enumerate()
+                .map(|(i, part)| {
+                    skinned_part_to_bake(
+                        &part.name,
+                        part.material_index,
+                        i as u16,
+                        &part.mesh.vertices,
+                        &part.mesh.indices,
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+
+        let skeleton = anim_asset.map(|asset| rai_engine_core::assets::ImportedSkeleton {
+            blob: super::model_asset_blob::serialize_skeleton(asset),
+        });
+
+        let clips = anim_asset
+            .map(|asset| {
+                asset
+                    .clips
+                    .iter()
+                    .map(|clip| rai_engine_core::assets::ImportedAnimationClip {
+                        name: clip.name.clone(),
+                        duration_s: clip.duration_s,
+                        fps: clip.fps,
+                        blob: super::model_asset_blob::serialize_animation_clip(clip),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Self {
+            template: BakeInput {
+                category: category_to_u8(category),
+                source_ext: source_ext_from_path(source_path),
+                source_size,
+                source_mtime_secs,
+                source_sha256: None,
+                bake_tier: 0,
+                textures: Vec::new(),
+                materials,
+                editor_parts: editor_bake,
+                play_parts: play_bake,
+                skinned_parts,
+                skeleton,
+                clips,
+            },
+            pending,
+        }
+    }
+
+    /// Texturas distintas del modelo (una por material y canal).
+    pub fn texture_count(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Materiales del modelo.
+    pub fn material_count(&self) -> usize {
+        self.template.materials.len()
+    }
+
+    /// `BakeInput` con las cadenas recortadas a `tier` (`0` = cadena completa).
+    pub fn input_for_tier(&self, tier: u16) -> BakeInput {
+        let mut inputs = self.inputs_for_tiers(&[tier]);
+        inputs.pop().expect("se pidió un tier")
+    }
+
+    /// Un `BakeInput` por tier. Las texturas de todos los tiers se comprimen en
+    /// un solo recorrido paralelo (ver [`encode_tier_textures`]).
+    pub fn inputs_for_tiers(&self, tiers: &[u16]) -> Vec<BakeInput> {
+        encode_tier_textures(&self.pending, tiers)
+            .into_iter()
+            .zip(tiers.iter().copied())
+            .map(|(textures, tier)| BakeInput {
+                textures,
+                bake_tier: tier,
+                ..self.template.clone()
+            })
+            .collect()
+    }
+
+    /// Hornea `outputs` (`tier`, ruta) escribiendo un `.raiasset` por tier.
+    /// Devuelve el resultado en el mismo orden que `outputs`.
+    pub fn bake_tiers_to_disk(
+        &self,
+        outputs: &[(u16, std::path::PathBuf)],
+    ) -> Vec<(u16, Result<(), String>)> {
+        let tiers: Vec<u16> = outputs.iter().map(|(tier, _)| *tier).collect();
+        // Todas las texturas se codifican en la misma pasada; la malla se clona
+        // por tier solo al escribir ese tier, para no tener N copias a la vez.
+        let encoded = encode_tier_textures(&self.pending, &tiers);
+        outputs
+            .iter()
+            .zip(encoded)
+            .map(|((tier, path), textures)| {
+                let input = BakeInput {
+                    textures,
+                    bake_tier: *tier,
+                    ..self.template.clone()
+                };
+                (*tier, bake_to_raiasset(path, &input))
+            })
+            .collect()
+    }
+}
+
 /// Construye `BakeInput` desde el bundle de precarga CPU.
+///
+/// Conserva la cadena de mips completa: lo usan los assets empaquetados (jugador
+/// y raptor), que deben servir a cualquier tier.
 pub fn build_bake_input(
     source_path: &Path,
     category: Option<&str>,
@@ -366,74 +607,22 @@ pub fn build_bake_input(
     play_parts: Option<&[CpuModelMeshPart]>,
     anim_asset: Option<&ModelAsset>,
 ) -> BakeInput {
-    let (source_size, source_mtime_secs) = super::registry::source_fingerprint(source_path);
+    PreparedBake::new(source_path, category, editor_parts, play_parts, anim_asset).input_for_tier(0)
+}
 
-    let (textures, materials) = collect_textures_from_editor_and_play(editor_parts, play_parts);
-
-    let editor_bake: Vec<BakeMeshPart> = editor_parts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| part_to_bake(p, i as u16))
-        .collect();
-
-    let play_bake = play_parts.map(|parts| {
-        parts
-            .iter()
-            .enumerate()
-            .map(|(i, p)| part_to_bake(p, i as u16))
-            .collect::<Vec<_>>()
-    });
-
-    let skinned_parts = anim_asset.map(|asset| {
-        asset
-            .parts
-            .iter()
-            .enumerate()
-            .map(|(i, part)| {
-                skinned_part_to_bake(
-                    &part.name,
-                    part.material_index,
-                    i as u16,
-                    &part.mesh.vertices,
-                    &part.mesh.indices,
-                )
-            })
-            .collect::<Vec<_>>()
-    });
-
-    let skeleton = anim_asset.map(|asset| rai_engine_core::assets::ImportedSkeleton {
-        blob: super::model_asset_blob::serialize_skeleton(asset),
-    });
-
-    let clips = anim_asset
-        .map(|asset| {
-            asset
-                .clips
-                .iter()
-                .map(|clip| rai_engine_core::assets::ImportedAnimationClip {
-                    name: clip.name.clone(),
-                    duration_s: clip.duration_s,
-                    fps: clip.fps,
-                    blob: super::model_asset_blob::serialize_animation_clip(clip),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    BakeInput {
-        category: category_to_u8(category),
-        source_ext: source_ext_from_path(source_path),
-        source_size,
-        source_mtime_secs,
-        source_sha256: None,
-        textures,
-        materials,
-        editor_parts: editor_bake,
-        play_parts: play_bake,
-        skinned_parts,
-        skeleton,
-        clips,
-    }
+/// Bake de un único tier: las cadenas se recortan a `tier_side` y la cabecera
+/// declara el tier horneado. Los niveles por encima no se comprimen ni se guardan.
+pub fn build_bake_input_for_tier(
+    source_path: &Path,
+    category: Option<&str>,
+    editor_parts: &[CpuModelMeshPart],
+    play_parts: Option<&[CpuModelMeshPart]>,
+    anim_asset: Option<&ModelAsset>,
+    tier_side: u32,
+) -> BakeInput {
+    let tier = u16::try_from(tier_side).unwrap_or(u16::MAX);
+    PreparedBake::new(source_path, category, editor_parts, play_parts, anim_asset)
+        .input_for_tier(tier)
 }
 
 pub fn bake_to_raiasset(raiasset_path: &Path, input: &BakeInput) -> Result<(), String> {
@@ -442,8 +631,13 @@ pub fn bake_to_raiasset(raiasset_path: &Path, input: &BakeInput) -> Result<(), S
         .map(|m| m.len())
         .unwrap_or(0);
     log::info!(
-        "[bake] {} -> {bytes} B (estaticas={} play={} skinned={} clips={})",
+        "[bake] {} -> {bytes} B (tier={} estaticas={} play={} skinned={} clips={})",
         raiasset_path.display(),
+        if input.bake_tier == 0 {
+            "completa".to_string()
+        } else {
+            format!("{}px", input.bake_tier)
+        },
         input.editor_parts.len(),
         input.play_parts.as_ref().map_or(0, Vec::len),
         input.skinned_parts.as_ref().map_or(0, Vec::len),
@@ -716,17 +910,181 @@ mod tests {
         assert_eq!(a, b, "dos bakes del mismo modelo difieren");
     }
 
+    /// Cadena cuadrada descendente (side → 1) con variación espacial por nivel.
+    fn chained_texture(side: u32, seed: u32) -> MaterialTextureCpu {
+        let mut mips = Vec::new();
+        let mut current = side;
+        loop {
+            mips.push(pattern_rgba(seed + current, current));
+            if current == 1 {
+                break;
+            }
+            current = (current / 2).max(1);
+        }
+        MaterialTextureCpu {
+            rgba: std::sync::Arc::from(pattern_rgba(seed, side)),
+            width: side,
+            height: side,
+            layer_mips: Some(Arc::new(mips)),
+            encoded_chain: None,
+        }
+    }
+
+    fn tier_test_parts() -> Vec<CpuModelMeshPart> {
+        let mut part = textured_part(0);
+        part.texture = Arc::new(chained_texture(256, 7));
+        vec![part]
+    }
+
+    #[test]
+    fn tier_bake_drops_every_mip_above_the_tier_side() {
+        let parts = tier_test_parts();
+        let input = build_bake_input_for_tier(
+            Path::new("modelo_por_tier.glb"),
+            None,
+            &parts,
+            None,
+            None,
+            64,
+        );
+        // El asset declara el tier y ninguna textura guarda mips por encima.
+        assert_eq!(input.bake_tier, 64);
+        assert_eq!(
+            input.textures[0].width, 64,
+            "el mip 0 pasa a ser el del tier"
+        );
+        assert_eq!(input.textures[0].mips.len(), 7, "64, 32, 16, 8, 4, 2 y 1");
+        for tex in &input.textures {
+            assert!(
+                tex.width.max(tex.height) <= 64,
+                "textura por encima del tier: {}x{}",
+                tex.width,
+                tex.height
+            );
+            assert_eq!(
+                tex.mips[0].len(),
+                tex.texture_format.mip_len(tex.width, tex.height)
+            );
+        }
+
+        // Tras el contenedor: la cabecera conserva el tier y los .rtex tampoco
+        // traen niveles superiores.
+        let mut buf = Vec::new();
+        rai_engine_core::assets::write_raiasset(&mut buf, &input).expect("write");
+        let file = rai_engine_core::assets::read_raiasset(buf).expect("read");
+        assert_eq!(file.header.bake_tier, 64);
+        for entry in file.chunks_of_type(rai_engine_core::assets::ChunkType::Texture) {
+            let tex = file.read_texture(entry).expect("texture");
+            assert!(tex.width.max(tex.height) <= 64);
+            assert_eq!(
+                tex.mips[0].len(),
+                tex.texture_format.mip_len(tex.width, tex.height)
+            );
+        }
+    }
+
+    #[test]
+    fn tier_bake_is_byte_deterministic_for_the_same_model_and_tier() {
+        let parts = tier_test_parts();
+        let source = Path::new("modelo_por_tier.glb");
+        let first = build_bake_input_for_tier(source, None, &parts, None, None, 128);
+        let second = build_bake_input_for_tier(source, None, &parts, None, None, 128);
+        let mut a = Vec::new();
+        rai_engine_core::assets::write_raiasset(&mut a, &first).expect("write a");
+        let mut b = Vec::new();
+        rai_engine_core::assets::write_raiasset(&mut b, &second).expect("write b");
+        assert_eq!(a, b, "dos bakes del mismo tier difieren");
+        assert_eq!(first.bake_tier, 128);
+    }
+
     /// Normal map plano (128,128,255 lineales) con la codificación sRGB que deja
     /// el import de glTF/FBX.
     fn flat_normal_rgba(side: u32) -> Vec<u8> {
         [184u8, 184, 255, 255].repeat((side * side) as usize)
     }
 
+    /// Medición manual del bake por tier con el modelo real del repo.
+    ///
+    /// ```text
+    /// cargo test -p rai-engine-3d measure_fsb_operator_tiers -- --ignored --nocapture
+    /// ```
+    #[test]
+    #[ignore = "medición manual del bake por tier (dev/3D Models/GLB/Characters/fsb_operator.glb)"]
+    fn measure_fsb_operator_tiers() {
+        use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
+
+        let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../dev/3D Models/GLB/Characters/fsb_operator.glb");
+        if !glb.is_file() {
+            eprintln!("[medición] falta {}", glb.display());
+            return;
+        }
+
+        let started = std::time::Instant::now();
+        let (parts, anim_asset, play_parts) =
+            preload_model_cpu_bundle(&glb, ModelPreloadOptions::library(None)).expect("precarga");
+        println!(
+            "[medición] malla y texturas: {} ms (partes={})",
+            started.elapsed().as_millis(),
+            parts.len()
+        );
+
+        let started = std::time::Instant::now();
+        let prepared = PreparedBake::new(
+            &glb,
+            None,
+            &parts,
+            play_parts.as_deref(),
+            anim_asset.as_deref(),
+        );
+        println!(
+            "[medición] preparación del bake: {} ms (texturas={} materiales={})",
+            started.elapsed().as_millis(),
+            prepared.texture_count(),
+            prepared.material_count()
+        );
+
+        let dir = std::env::temp_dir().join(format!("rai_medicion_tiers_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        // `0` es el bake de cadena completa que hacía el import antes del cambio.
+        for tier in [0u16, 512, 1024, 2048, 4096] {
+            let started = std::time::Instant::now();
+            let input = prepared.input_for_tier(tier);
+            let encode_ms = started.elapsed().as_millis();
+            let path = dir.join(format!("fsb_operator_t{tier}.raiasset"));
+            let started = std::time::Instant::now();
+            bake_to_raiasset(&path, &input).expect("bake del tier");
+            let write_ms = started.elapsed().as_millis();
+            let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            println!(
+                "[medición] tier {tier:>4}: texturas {encode_ms:>6} ms, escritura {write_ms:>5} ms, {bytes} B"
+            );
+        }
+
+        // Lo que hace el import: el tier activo primero y los superiores después,
+        // todos en un solo recorrido paralelo.
+        let outputs: Vec<(u16, std::path::PathBuf)> = [2048u16, 4096]
+            .into_iter()
+            .map(|tier| (tier, dir.join(format!("lote_fsb_t{tier}.raiasset"))))
+            .collect();
+        let started = std::time::Instant::now();
+        let results = prepared.bake_tiers_to_disk(&outputs);
+        println!(
+            "[medición] lote 2048+4096 en un recorrido: {} ms (fallos={})",
+            started.elapsed().as_millis(),
+            results
+                .iter()
+                .filter(|(_, outcome)| outcome.is_err())
+                .count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn normal_maps_bake_to_bc5_and_the_rest_to_bc7() {
         let normal = material_texture(64, 64, &flat_normal_rgba(64));
 
-        let rtex = texture_to_rtex(&normal, TextureSemantic::Normal);
+        let rtex = texture_to_rtex(&normal, TextureSemantic::Normal, 4096);
         assert_eq!(rtex.texture_format, TextureFormat::Bc5Unorm);
         assert_eq!(rtex.mips[0].len(), TextureFormat::Bc5Unorm.mip_len(64, 64));
         // Ida y vuelta: el plano debe sobrevivir con el azul reconstruido.
@@ -741,12 +1099,12 @@ mod tests {
         }
 
         // La misma imagen en el canal de albedo sigue en BC7.
-        let rtex = texture_to_rtex(&normal, TextureSemantic::Albedo);
+        let rtex = texture_to_rtex(&normal, TextureSemantic::Albedo, 4096);
         assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
 
         // Y como no lleva normal map, el canal de normales tampoco va a BC5.
         let albedo = material_texture(64, 64, &[200u8, 40, 40, 255].repeat(64 * 64));
-        let rtex = texture_to_rtex(&albedo, TextureSemantic::Normal);
+        let rtex = texture_to_rtex(&albedo, TextureSemantic::Normal, 4096);
         assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
     }
 }

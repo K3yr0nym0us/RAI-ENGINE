@@ -9,11 +9,12 @@ use crate::engine3d::config_3d::static_model_cache::ModelPreloadCpuResult;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
-use super::bake::{bake_to_raiasset, build_bake_input, current_importer_version};
+use super::bake::{PreparedBake, bake_to_raiasset, current_importer_version};
 use super::registry::{
-    ImportedModelEntry, generate_model_id, raiasset_path_for_id, relative_raiasset_manifest_path,
-    source_fingerprint,
+    ImportedModelEntry, generate_model_id, imported_models_dir, missing_upper_tiers,
+    raiasset_path_for_tier, relative_manifest_path_for, source_fingerprint,
 };
+use super::tier_bake::{TierBakeReport, TierBakeTx};
 
 impl State {
     pub fn start_imported_model_pipeline(
@@ -52,18 +53,25 @@ impl State {
         let is_character = category.as_deref() == Some("character");
 
         let (size, mtime) = source_fingerprint(&path_buf);
+        let tier_side = u16::try_from(self.graphics_texture_tier.max_dimension()).unwrap_or(0);
         if let Some(groups) = groups.filter(|groups| !groups.is_empty()) {
             self.start_split_import(&key, name, category.as_deref(), groups, size, mtime);
             return;
         }
-        if let Some(existing) = self
+        let existing_entry = self
             .imported_model_registry
             .get_by_source_path(&key)
             .cloned()
-            && existing.state == AssetState::Ready
-            && existing.source_size == size
-            && existing.source_mtime_secs == mtime
-            && existing.importer_version >= current_importer_version()
+            .filter(|existing| {
+                existing.state.is_usable()
+                    && existing.source_size == size
+                    && existing.source_mtime_secs == mtime
+                    && existing.importer_version >= current_importer_version()
+            });
+        if let Some(existing) = existing_entry
+            && let Some(raiasset_path) = self
+                .retarget_model_tier_asset(&existing.model_id)
+                .filter(|path| path.is_file())
         {
             self.model_store.insert(
                 key.clone(),
@@ -71,20 +79,15 @@ impl State {
                     name: name.to_string(),
                     category: category.clone(),
                     model_id: Some(existing.model_id.clone()),
-                    raiasset_path: Some(existing.raiasset_path.to_string_lossy().into_owned()),
+                    raiasset_path: Some(raiasset_path.to_string_lossy().into_owned()),
                 },
             );
-            self.enqueue_gpu_from_raiasset(
-                &existing.model_id,
-                &existing.raiasset_path,
-                name,
-                is_character,
-            );
+            self.enqueue_gpu_from_raiasset(&existing.model_id, &raiasset_path, name, is_character);
             return;
         }
 
         let model_id = generate_model_id(name, &key);
-        let raiasset_path = raiasset_path_for_id(&model_id);
+        let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
 
         // Recursos por escena: un modelo importado en la sesión pertenece a la
         // escena activa (docs/yaml/persistence/Save_Proyect_Model.yaml).
@@ -126,6 +129,7 @@ impl State {
         self.model_preload_inflight.insert(model_id.clone());
 
         let tx = self.model_preload_tx.clone();
+        let tier_tx = self.tier_bake_tx.clone();
         let model_id_thread = model_id.clone();
         let raiasset_path_thread = raiasset_path.clone();
         let key_thread = key.clone();
@@ -149,7 +153,7 @@ impl State {
                 // hilo del motor esperando 120 s su caché GPU. Se captura para
                 // publicarlo como fallo de carga con su mensaje.
                 let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    (|| -> Result<ModelPreloadCpuResult, String> {
+                    (|| -> Result<(ModelPreloadCpuResult, PreparedBake), String> {
                         let stage = std::time::Instant::now();
                         let (parts, anim_asset, play_parts) =
                             preload_model_cpu_bundle(&path_buf, options)?;
@@ -160,8 +164,11 @@ impl State {
                             play_parts.as_ref().map_or(0, Vec::len)
                         );
 
+                        // Malla, materiales, esqueleto y clips se resuelven una
+                        // sola vez: los tiers superiores reutilizan este trabajo
+                        // en vez de volver a parsear el modelo.
                         let stage = std::time::Instant::now();
-                        let input = build_bake_input(
+                        let prepared = PreparedBake::new(
                             &path_buf,
                             category_label.as_deref(),
                             &parts,
@@ -171,12 +178,15 @@ impl State {
                         log::info!(
                             "[Import] {label}: preparación del bake en {} ms (texturas={} materiales={})",
                             stage.elapsed().as_millis(),
-                            input.textures.len(),
-                            input.materials.len()
+                            prepared.texture_count(),
+                            prepared.material_count()
                         );
 
                         let stage = std::time::Instant::now();
-                        bake_to_raiasset(&raiasset_path_thread, &input)?;
+                        bake_to_raiasset(
+                            &raiasset_path_thread,
+                            &prepared.input_for_tier(tier_side),
+                        )?;
                         let _ = super::registry::mirror_source_file(&path_buf);
                         log::info!(
                             "[Import] {label}: .raiasset escrito en {} ms (total {} ms)",
@@ -184,27 +194,41 @@ impl State {
                             started.elapsed().as_millis()
                         );
 
-                        Ok(ModelPreloadCpuResult {
-                            path: model_id_thread.clone(),
-                            parts,
-                            anim_asset,
-                            warm_play_character: options.warm_play_character,
-                            play_character_parts: play_parts,
-                            play_only: false,
-                        })
+                        Ok((
+                            ModelPreloadCpuResult {
+                                path: model_id_thread.clone(),
+                                parts,
+                                anim_asset,
+                                warm_play_character: options.warm_play_character,
+                                play_character_parts: play_parts,
+                                play_only: false,
+                            },
+                            prepared,
+                        ))
                     })()
                 }));
 
-                let result = match loaded {
-                    Ok(result) => result,
+                let (result, prepared) = match loaded {
+                    Ok(Ok((result, prepared))) => (Ok(result), Some(prepared)),
+                    Ok(Err(message)) => (Err(message), None),
                     Err(payload) => {
                         let message = panic_payload_message(payload.as_ref());
                         log::error!("[Import] {label}: pánico en la importación: {message}");
-                        Err(format!("pánico en la importación: {message}"))
+                        (Err(format!("pánico en la importación: {message}")), None)
                     }
                 };
 
-                let _ = tx.send(result.map_err(|msg| (model_id_thread, msg)));
+                // El tier activo se publica ya: la UI puede usar el modelo. Los
+                // tiers superiores se hornean después, en este mismo hilo.
+                let _ = tx.send(result.map_err(|msg| (model_id_thread.clone(), msg)));
+                if let Some(prepared) = prepared {
+                    bake_missing_upper_tiers(
+                        &prepared,
+                        &model_id_thread,
+                        u32::from(tier_side),
+                        &tier_tx,
+                    );
+                }
                 let _ = (key_thread, name_thread);
             })
         {
@@ -228,6 +252,14 @@ impl State {
         name: &str,
         is_character: bool,
     ) {
+        // Un asset por tier: se sirve el del tier activo (o el mejor disponible)
+        // aunque el llamador traiga la ruta de otro tier o la del `.save`.
+        let raiasset_path = self
+            .imported_model_registry
+            .get(model_id)
+            .map(|entry| entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()))
+            .unwrap_or_else(|| raiasset_path.to_path_buf());
+        let raiasset_path = raiasset_path.as_path();
         // El renderer necesita la categoría también mientras el modelo sigue
         // cargando, para listarlo en los selectores filtrados.
         let category = self
@@ -309,6 +341,7 @@ impl State {
         }
 
         let mut jobs: Vec<SplitJob> = Vec::new();
+        let tier_side = u16::try_from(self.graphics_texture_tier.max_dimension()).unwrap_or(0);
         for (index, group) in groups.into_iter().enumerate() {
             let parts = group.parts;
             if parts.is_empty() {
@@ -329,14 +362,20 @@ impl State {
                     .or_else(|| default_category.map(str::to_string))
                     .filter(|category| category != "character");
 
-            if let Some(existing) = self
+            let existing_entry = self
                 .imported_model_registry
                 .get_by_source_path(&variant_key)
                 .cloned()
-                && existing.state == AssetState::Ready
-                && existing.source_size == size
-                && existing.source_mtime_secs == mtime
-                && existing.importer_version >= current_importer_version()
+                .filter(|existing| {
+                    existing.state.is_usable()
+                        && existing.source_size == size
+                        && existing.source_mtime_secs == mtime
+                        && existing.importer_version >= current_importer_version()
+                });
+            if let Some(existing) = existing_entry
+                && let Some(raiasset_path) = self
+                    .retarget_model_tier_asset(&existing.model_id)
+                    .filter(|path| path.is_file())
             {
                 self.model_store.insert(
                     variant_key.clone(),
@@ -344,12 +383,12 @@ impl State {
                         name: existing.name.clone(),
                         category: existing.category.clone(),
                         model_id: Some(existing.model_id.clone()),
-                        raiasset_path: Some(existing.raiasset_path.to_string_lossy().into_owned()),
+                        raiasset_path: Some(raiasset_path.to_string_lossy().into_owned()),
                     },
                 );
                 self.enqueue_gpu_from_raiasset(
                     &existing.model_id,
-                    &existing.raiasset_path,
+                    &raiasset_path,
                     &existing.name,
                     false,
                 );
@@ -357,7 +396,7 @@ impl State {
             }
 
             let model_id = generate_model_id(&name, &variant_key);
-            let raiasset_path = raiasset_path_for_id(&model_id);
+            let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
             self.model_scene_ids
                 .insert(model_id.clone(), self.editor_scenes.active_scene_id);
             self.imported_model_registry.insert(ImportedModelEntry {
@@ -402,6 +441,7 @@ impl State {
 
         let path_buf = PathBuf::from(source_key);
         let tx = self.model_preload_tx.clone();
+        let tier_tx = self.tier_bake_tx.clone();
         let thread_jobs: Vec<(String, Option<String>, Vec<u32>, PathBuf)> = jobs
             .iter()
             .map(|job| {
@@ -436,6 +476,9 @@ impl State {
                     }
                     return;
                 }
+                // Tiers superiores pendientes: se hornean después de publicar
+                // todas las variantes, reutilizando el bake ya preparado.
+                let mut upper: Vec<(String, PreparedBake)> = Vec::new();
                 for (model_id, category, part_indices, raiasset_path) in thread_jobs {
                     let parts: Vec<_> = part_indices
                         .iter()
@@ -448,22 +491,28 @@ impl State {
                         )));
                         continue;
                     }
-                    let input =
-                        build_bake_input(&path_buf, category.as_deref(), &parts, None, None);
-                    if let Err(error) = bake_to_raiasset(&raiasset_path, &input) {
+                    let prepared =
+                        PreparedBake::new(&path_buf, category.as_deref(), &parts, None, None);
+                    if let Err(error) =
+                        bake_to_raiasset(&raiasset_path, &prepared.input_for_tier(tier_side))
+                    {
                         let _ = tx.send(Err((model_id, error)));
                         continue;
                     }
                     let _ = tx.send(Ok(ModelPreloadCpuResult {
-                        path: model_id,
+                        path: model_id.clone(),
                         parts,
                         anim_asset: None,
                         warm_play_character: false,
                         play_character_parts: None,
                         play_only: false,
                     }));
+                    upper.push((model_id, prepared));
                 }
                 let _ = super::registry::mirror_source_file(&path_buf);
+                for (model_id, prepared) in upper {
+                    bake_missing_upper_tiers(&prepared, &model_id, u32::from(tier_side), &tier_tx);
+                }
             });
         if let Err(error) = spawned {
             let message = format!("No se pudo iniciar la importación de variantes: {error}");
@@ -474,13 +523,20 @@ impl State {
     }
 
     pub fn on_import_bake_finished(&mut self, model_id: &str, source_key: &str, name: &str) {
-        let raiasset_path = raiasset_path_for_id(model_id);
-        self.imported_model_registry.mark_ready(
+        // El asset del tier activo ya está escrito; los tiers superiores siguen
+        // horneándose en segundo plano. El modelo pasa a `baking_tiers` y solo
+        // llega a `ready` cuando el último tier está en disco.
+        let raiasset_path = self.retarget_model_tier_asset(model_id).unwrap_or_else(|| {
+            raiasset_path_for_tier(model_id, self.graphics_texture_tier.max_dimension())
+        });
+        let pending = self.pending_upper_tiers(model_id);
+        self.imported_model_registry.mark_baked(
             model_id,
             raiasset_path.clone(),
             RAI_IMPORTER_VERSION,
+            pending,
         );
-        let asset_rel = relative_raiasset_manifest_path(model_id);
+        let asset_rel = relative_manifest_path_for(&raiasset_path, model_id);
         if let Some(store) = self.model_store.get_mut(source_key) {
             store.raiasset_path = Some(asset_rel.clone());
         }
@@ -499,6 +555,60 @@ impl State {
         // cambio en la biblioteca.
         self.send_models_list();
     }
+}
+
+/// Hornea los tiers superiores que falten para un modelo recién importado.
+///
+/// Corre en el hilo de importación y **después** de publicar el tier activo: la UI
+/// ya puede usar el modelo mientras esto trabaja. Todos los tiers se hornean en un
+/// único recorrido paralelo sobre `(tier, textura)` —nada de un `rayon` por tier,
+/// que sobre-suscribiría la máquina— y sin volver a parsear el modelo.
+fn bake_missing_upper_tiers(
+    prepared: &PreparedBake,
+    model_id: &str,
+    active_tier: u32,
+    tx: &TierBakeTx,
+) {
+    let tiers: Vec<u16> = missing_upper_tiers(&imported_models_dir(), model_id, active_tier)
+        .into_iter()
+        .filter_map(|side| u16::try_from(side).ok())
+        .collect();
+    if tiers.is_empty() {
+        return;
+    }
+    let outputs: Vec<(u16, PathBuf)> = tiers
+        .iter()
+        .map(|&tier| (tier, raiasset_path_for_tier(model_id, u32::from(tier))))
+        .collect();
+    log::info!(
+        "[bake] {model_id}: {} tiers superiores en un solo recorrido ({tiers:?})",
+        outputs.len()
+    );
+    let started = std::time::Instant::now();
+    let results = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        prepared.bake_tiers_to_disk(&outputs)
+    }))
+    .unwrap_or_else(|_| {
+        outputs
+            .iter()
+            .map(|(tier, _)| {
+                (
+                    *tier,
+                    Err("pánico durante el horneado del tier".to_string()),
+                )
+            })
+            .collect()
+    });
+    let failures: Vec<(u16, String)> = results
+        .into_iter()
+        .filter_map(|(tier, outcome)| outcome.err().map(|error| (tier, error)))
+        .collect();
+    let _ = tx.send(TierBakeReport {
+        model_id: model_id.to_string(),
+        tiers,
+        failures,
+        elapsed_ms: started.elapsed().as_millis(),
+    });
 }
 
 /// Texto del `payload` de un pánico para poder publicarlo como fallo de carga.

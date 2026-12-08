@@ -336,6 +336,9 @@ impl State {
                             rai_engine_core::assets::AssetState::Importing => "importing",
                             rai_engine_core::assets::AssetState::Ready => "ready",
                             rai_engine_core::assets::AssetState::Failed => "failed",
+                            // El modelo ya se usa mientras se hornean los tiers
+                            // superiores: el editor bloquea el selector.
+                            rai_engine_core::assets::AssetState::BakingTiers => "baking_tiers",
                         }
                         .to_string()
                     })

@@ -45,7 +45,7 @@ impl State {
             && self
                 .imported_model_registry
                 .get(&id)
-                .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Ready)
+                .is_some_and(|e| e.state.is_usable())
         {
             return id;
         }
@@ -118,8 +118,10 @@ impl State {
         }
         let key = self.model_cache_key(path);
         self.imported_model_registry.get(&key).is_some_and(|entry| {
-            entry.state == rai_engine_core::assets::AssetState::Ready
-                && crate::engine3d::assets::load::raiasset_has_skinned(&entry.raiasset_path)
+            entry.state.is_usable()
+                && crate::engine3d::assets::load::raiasset_has_skinned(
+                    &entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()),
+                )
         })
     }
 
@@ -176,18 +178,18 @@ impl State {
         let Some(entry) = self.imported_model_registry.get(model_id) else {
             return false;
         };
-        if entry.state != rai_engine_core::assets::AssetState::Ready {
+        if !entry.state.is_usable() {
             return false;
         }
         // Un asset sin chunks skinned no puede aportar `ModelAsset`: se decide con
         // la cabecera (128 B) en vez de releer el asset entero en cada llamada.
         // El jugador por defecto (bake estático) llegaba a abrirse tres veces
         // seguidas por esta ruta.
-        if !crate::engine3d::assets::load::raiasset_has_skinned(&entry.raiasset_path) {
+        let raiasset_path = entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension());
+        if !crate::engine3d::assets::load::raiasset_has_skinned(&raiasset_path) {
             return false;
         }
-        let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&entry.raiasset_path)
-        else {
+        let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&raiasset_path) else {
             return false;
         };
         let Some(asset) = loaded.anim_asset else {

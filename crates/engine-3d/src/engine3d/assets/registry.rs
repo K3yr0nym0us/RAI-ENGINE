@@ -18,6 +18,36 @@ pub struct ImportedModelEntry {
     pub importer_version: u16,
 }
 
+impl ImportedModelEntry {
+    /// `.raiasset` que sirve al tier pedido.
+    ///
+    /// Si el archivo al que ya apunta sirve (es de su tier, de uno superior o una
+    /// cadena completa) se reutiliza sin tocar el disco. Si no, se resuelve entre
+    /// los tiers horneados de la carpeta: no hornea ni encola nada.
+    pub fn raiasset_for_tier(&self, tier: u32) -> PathBuf {
+        let current = self
+            .raiasset_path
+            .file_name()
+            .and_then(|name| tier_side_from_file_name(&self.model_id, &name.to_string_lossy()));
+        match current {
+            // Empaquetado o legado: cadena completa, sirve a cualquier tier.
+            None => return self.raiasset_path.clone(),
+            // El tier pedido ya está cubierto por la cadena de este archivo.
+            Some(side) if side >= tier => return self.raiasset_path.clone(),
+            Some(_) => {}
+        }
+        let dir = self
+            .raiasset_path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(imported_models_dir);
+        pick_tier_asset(&dir, &self.model_id, tier)
+            .map(|(_, path)| path)
+            .unwrap_or_else(|| self.raiasset_path.clone())
+    }
+}
+
 #[derive(Default)]
 pub struct ImportedModelRegistry {
     by_id: HashMap<String, ImportedModelEntry>,
@@ -72,11 +102,27 @@ impl ImportedModelRegistry {
         }
     }
 
-    pub fn mark_ready(&mut self, model_id: &str, raiasset_path: PathBuf, importer_version: u16) {
+    /// Cierra el bake del tier activo: `baking_tiers` mientras queden tiers
+    /// superiores por hornear y `ready` cuando ya están todos en disco.
+    pub fn mark_baked(
+        &mut self,
+        model_id: &str,
+        raiasset_path: PathBuf,
+        importer_version: u16,
+        pending_upper_tiers: usize,
+    ) {
         if let Some(e) = self.by_id.get_mut(model_id) {
-            e.state = AssetState::Ready;
+            e.state =
+                crate::engine3d::assets::tier_bake::state_with_pending_tiers(pending_upper_tiers);
             e.raiasset_path = raiasset_path;
             e.importer_version = importer_version;
+        }
+    }
+
+    /// Cambia el `.raiasset` servido (asset por tier) sin tocar el estado.
+    pub fn set_raiasset_path(&mut self, model_id: &str, raiasset_path: PathBuf) {
+        if let Some(e) = self.by_id.get_mut(model_id) {
+            e.raiasset_path = raiasset_path;
         }
     }
 
@@ -182,6 +228,88 @@ pub fn relative_raiasset_manifest_path(model_id: &str) -> String {
     format!("imported/models/{model_id}.raiasset")
 }
 
+/// Ruta relativa del `.raiasset` que sirve al tier activo, tal como la guarda el
+/// manifiesto (`imported/models/<archivo>.raiasset`). Con un asset por tier el
+/// nombre lleva el sufijo `_t<lado>`: es el archivo que existe en disco.
+pub fn relative_manifest_path_for(raiasset_path: &Path, model_id: &str) -> String {
+    raiasset_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| format!("imported/models/{name}"))
+        .unwrap_or_else(|| relative_raiasset_manifest_path(model_id))
+}
+
+/// Nombre del `.raiasset` de un modelo para un tier concreto. El lado se lee en
+/// el propio nombre (`<model_id>_t1024.raiasset`) sin abrir otra estructura.
+pub fn tier_raiasset_file_name(model_id: &str, side: u32) -> String {
+    format!("{model_id}_t{side}.raiasset")
+}
+
+/// Ruta del asset de un tier en la carpeta de importados de la sesión.
+pub fn raiasset_path_for_tier(model_id: &str, side: u32) -> PathBuf {
+    imported_models_dir().join(tier_raiasset_file_name(model_id, side))
+}
+
+/// Lado del tier de un nombre `<model_id>_t<lado>.raiasset`; `None` si el archivo
+/// no es un asset por tier (legado/empaquetado).
+pub fn tier_side_from_file_name(model_id: &str, file_name: &str) -> Option<u32> {
+    let suffix = file_name
+        .strip_prefix(model_id)?
+        .strip_prefix("_t")?
+        .strip_suffix(".raiasset")?;
+    suffix.parse::<u32>().ok()
+}
+
+/// Assets por tier que existen en `dir` para `model_id`, de menor a mayor lado.
+pub fn available_tier_assets(dir: &Path, model_id: &str) -> Vec<(u32, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(u32, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let side = tier_side_from_file_name(model_id, &name)?;
+            let path = entry.path();
+            path.is_file().then_some((side, path))
+        })
+        .collect();
+    out.sort_by_key(|(side, _)| *side);
+    out.dedup_by_key(|(side, _)| *side);
+    out
+}
+
+/// Elige el asset para `desired`: el exacto, si no el menor por encima (sus mips
+/// ya cubren el tier) y si no el mayor por debajo (el array escala una cadena más
+/// pequeña). Un `.raiasset` legado (`<model_id>.raiasset`, cadena completa) solo
+/// entra cuando el modelo no tiene archivos por tier.
+pub fn pick_tier_asset(dir: &Path, model_id: &str, desired: u32) -> Option<(u32, PathBuf)> {
+    let available = available_tier_assets(dir, model_id);
+    if let Some(exact) = available.iter().find(|(side, _)| *side == desired) {
+        return Some(exact.clone());
+    }
+    if let Some(above) = available.iter().find(|(side, _)| *side > desired) {
+        return Some(above.clone());
+    }
+    if let Some(below) = available.iter().rev().find(|(side, _)| *side < desired) {
+        return Some(below.clone());
+    }
+    let legacy = dir.join(format!("{model_id}.raiasset"));
+    legacy.is_file().then_some((0, legacy))
+}
+
+/// Lados de tier que faltan por hornear por encima de `from`, sin contar los que
+/// ya cubre un asset igual o mayor.
+pub fn missing_upper_tiers(dir: &Path, model_id: &str, from: u32) -> Vec<u32> {
+    const TIER_SIDES: [u32; 4] = [512, 1024, 2048, 4096];
+    let available = available_tier_assets(dir, model_id);
+    TIER_SIDES
+        .into_iter()
+        .filter(|side| *side > from)
+        .filter(|side| !available.iter().any(|(have, _)| *have >= *side))
+        .collect()
+}
+
 pub fn relative_source_manifest_path(basename: &str) -> String {
     format!("source/models/{basename}")
 }
@@ -203,7 +331,7 @@ pub fn resolve_raiasset_on_disk(extract_dir: &Path, model_id: &str) -> PathBuf {
 /// (`scene-{id}/assets/{id}.raiasset`); ver `Save_Proyect_Model.yaml`.
 pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &str) -> PathBuf {
     let normalized = normalize_source_key(asset);
-    if !asset.is_empty() && !Path::new(asset).is_absolute() {
+    let candidate = if !asset.is_empty() && !Path::new(asset).is_absolute() {
         if extract_dir.as_os_str().is_empty() {
             // Sin extract dir (sesión sin `.save`): los imports nuevos viven en temp.
             if normalized.starts_with("imported/") {
@@ -218,7 +346,23 @@ pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &s
         PathBuf::from(asset)
     } else {
         resolve_raiasset_on_disk(extract_dir, model_id)
+    };
+    if candidate.is_file() {
+        return candidate;
     }
+    // Un `.save` guarda la ruta sin tier (`imported/models/{id}.raiasset`); el
+    // asset real es `<id>_t<lado>.raiasset`. Se devuelve cualquiera que exista y
+    // el motor elige después el del tier activo.
+    let dir = candidate
+        .parent()
+        .filter(|dir| dir.is_dir())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(imported_models_dir);
+    available_tier_assets(&dir, model_id)
+        .into_iter()
+        .map(|(_, path)| path)
+        .next()
+        .unwrap_or(candidate)
 }
 
 pub fn source_models_dir() -> PathBuf {
@@ -273,5 +417,155 @@ mod variant_key_tests {
     fn plain_model_paths_are_not_variants() {
         assert!(!is_model_variant_key("C:/models/pack.glb"));
         assert!(!is_model_variant_key("model_pack_123"));
+    }
+}
+
+#[cfg(test)]
+mod tier_asset_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
+
+    fn temp_dir() -> PathBuf {
+        let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("rai_tier_assets_{}_{id}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    fn touch(dir: &Path, model_id: &str, side: u32) -> PathBuf {
+        let path = dir.join(tier_raiasset_file_name(model_id, side));
+        std::fs::write(&path, b"x").expect("write asset");
+        path
+    }
+
+    #[test]
+    fn tier_of_tier_file_name_is_parsed_without_reading_the_file() {
+        assert_eq!(
+            tier_side_from_file_name(
+                "model_fsb_operator_0abc12",
+                "model_fsb_operator_0abc12_t1024.raiasset"
+            ),
+            Some(1024)
+        );
+        assert_eq!(
+            tier_side_from_file_name(
+                "model_fsb_operator_0abc12",
+                "model_fsb_operator_0abc12.raiasset"
+            ),
+            None
+        );
+        assert_eq!(
+            tier_side_from_file_name("model_fsb_operator_0abc12", "otro_modelo_t1024.raiasset"),
+            None
+        );
+    }
+
+    #[test]
+    fn tier_resolution_prefers_exact_then_lower_asset() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        let t512 = touch(&dir, model, 512);
+        let t1024 = touch(&dir, model, 1024);
+
+        assert_eq!(
+            pick_tier_asset(&dir, model, 1024),
+            Some((1024, t1024.clone()))
+        );
+        // Falta 2048: se sirve el inferior más cercano (la cadena ya trae esos
+        // niveles). No se hornea ni se encola nada al cambiar de tier.
+        assert_eq!(pick_tier_asset(&dir, model, 2048), Some((1024, t1024)));
+        assert_eq!(pick_tier_asset(&dir, model, 512), Some((512, t512)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tier_resolution_uses_a_bigger_asset_before_upscaling() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        touch(&dir, model, 2048);
+        // Con un asset mayor disponible, bajar de tier no reescala: sus mips ya sirven.
+        assert_eq!(
+            pick_tier_asset(&dir, model, 1024).map(|(side, _)| side),
+            Some(2048)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_tiers_skip_what_a_bigger_bake_already_covers() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        touch(&dir, model, 1024);
+        assert_eq!(missing_upper_tiers(&dir, model, 1024), vec![2048, 4096]);
+        touch(&dir, model, 4096);
+        assert!(missing_upper_tiers(&dir, model, 1024).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_full_chain_asset_is_the_last_resort() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        let legacy = dir.join(format!("{model}.raiasset"));
+        std::fs::write(&legacy, b"x").expect("write legacy");
+        assert_eq!(pick_tier_asset(&dir, model, 1024), Some((0, legacy)));
+        // Al aparecer un asset por tier, el legado deja de usarse.
+        touch(&dir, model, 512);
+        assert_eq!(
+            pick_tier_asset(&dir, model, 1024).map(|(side, _)| side),
+            Some(512)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn entry_with_path(model_id: &str, path: &str) -> ImportedModelEntry {
+        ImportedModelEntry {
+            model_id: model_id.to_string(),
+            name: "modelo".to_string(),
+            category: None,
+            state: AssetState::Ready,
+            raiasset_path: PathBuf::from(path),
+            source_path: "modelo.glb".to_string(),
+            source_size: 0,
+            source_mtime_secs: 0,
+            importer_version: 1,
+        }
+    }
+
+    #[test]
+    fn a_higher_tier_asset_serves_a_lower_tier_without_touching_disk() {
+        // La carpeta no existe: si tocara el disco, esta resolución fallaría.
+        let entry = entry_with_path(
+            "model_tier_abcdef",
+            "no/existe/model_tier_abcdef_t2048.raiasset",
+        );
+        assert_eq!(
+            entry.raiasset_for_tier(1024).file_name().unwrap(),
+            "model_tier_abcdef_t2048.raiasset"
+        );
+        // Cadena completa (empaquetado o legado): sirve a cualquier tier.
+        let legacy = entry_with_path("model_tier_abcdef", "no/existe/model_tier_abcdef.raiasset");
+        assert_eq!(
+            legacy.raiasset_for_tier(4096).file_name().unwrap(),
+            "model_tier_abcdef.raiasset"
+        );
+    }
+
+    #[test]
+    fn manifest_path_points_at_the_tier_file_that_exists_on_disk() {
+        assert_eq!(
+            relative_manifest_path_for(
+                Path::new("C:/tmp/imported/models/model_tier_abcdef_t1024.raiasset"),
+                "model_tier_abcdef"
+            ),
+            "imported/models/model_tier_abcdef_t1024.raiasset"
+        );
+        // Sin sufijo de tier (empaquetado) conserva el nombre real del archivo.
+        assert_eq!(
+            relative_manifest_path_for(Path::new("C:/tmp/models/player.raiasset"), "model_player"),
+            "imported/models/player.raiasset"
+        );
     }
 }

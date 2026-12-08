@@ -337,6 +337,8 @@ pub struct RaiassetHeaderInfo {
     /// Versión de importador con la que se horneó el archivo.
     pub importer_version: u16,
     pub flags: rai_engine_core::assets::AssetFlags,
+    /// Lado del tier horneado (`0` = cadena completa).
+    pub bake_tier: u16,
 }
 
 /// Lee solo la cabecera del `.raiasset`: versión de importador y flags.
@@ -356,6 +358,7 @@ pub fn read_raiasset_header(path: &Path) -> Option<RaiassetHeaderInfo> {
     Some(RaiassetHeaderInfo {
         importer_version: u16::from_le_bytes([header[6], header[7]]),
         flags: AssetFlags::from_bits_truncate(flags),
+        bake_tier: u16::from_le_bytes([header[14], header[15]]),
     })
 }
 
@@ -441,6 +444,7 @@ mod rtex_passthrough_tests {
             source_size: 0,
             source_mtime_secs: 0,
             source_sha256: None,
+            bake_tier: 0,
             textures: vec![texture],
             materials: vec![empty_material()],
             editor_parts: Vec::new(),
@@ -549,6 +553,7 @@ mod mesh_part_meta_tests {
             source_size: 0,
             source_mtime_secs: 0,
             source_sha256: None,
+            bake_tier: 0,
             textures: Vec::new(),
             materials: Vec::new(),
             editor_parts: vec![BakeMeshPart {
@@ -673,6 +678,7 @@ mod skinned_load_tests {
             source_size: 0,
             source_mtime_secs: 0,
             source_sha256: None,
+            bake_tier: 0,
             textures: vec![RtexData {
                 width: 1,
                 height: 1,

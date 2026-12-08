@@ -18,7 +18,6 @@ use crate::engine3d::assets::registry::{
     relative_raiasset_manifest_path, resolve_manifest_asset_path,
 };
 use crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_DURING_SAVE_LOAD;
-use rai_engine_core::assets::AssetState;
 
 const SCRIPT_FILE_PREFIX: &str = "@file:";
 const DEFAULT_LIGHT_AMBIENT: f32 = 0.06;

@@ -52,7 +52,7 @@ pub fn entity_model_cache_lookup(state: &State, entity: &SavedEntity3D) -> Resul
         && state
             .imported_model_registry
             .get(id)
-            .is_some_and(|e| e.state == AssetState::Ready)
+            .is_some_and(|e| e.state.is_usable())
     {
         return Ok(id.to_string());
     }
@@ -62,13 +62,13 @@ pub fn entity_model_cache_lookup(state: &State, entity: &SavedEntity3D) -> Resul
         && state
             .imported_model_registry
             .get(&id)
-            .is_some_and(|e| e.state == AssetState::Ready)
+            .is_some_and(|e| e.state.is_usable())
     {
         return Ok(id);
     }
     let basename = path_basename_lower(&entity.model);
     for entry in state.imported_model_registry.iter() {
-        if entry.state != AssetState::Ready {
+        if !entry.state.is_usable() {
             continue;
         }
         if path_basename_lower(&entry.source_path) == basename {

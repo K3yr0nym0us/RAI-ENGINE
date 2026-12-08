@@ -31,10 +31,10 @@ impl State {
         cache_key: &str,
     ) -> Option<Vec<CpuModelMeshPart>> {
         let entry = self.imported_model_registry.get(cache_key)?;
-        if entry.state != rai_engine_core::assets::AssetState::Ready {
+        if !entry.state.is_usable() {
             return None;
         }
-        load_raiasset_cpu(&entry.raiasset_path)
+        load_raiasset_cpu(&entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()))
             .ok()
             .and_then(|loaded| loaded.play_parts)
     }
@@ -246,10 +246,12 @@ impl State {
         }
 
         let entry = self.imported_model_registry.get(model_id)?;
-        if entry.state != rai_engine_core::assets::AssetState::Ready {
+        if !entry.state.is_usable() {
             return None;
         }
-        let loaded = load_raiasset_cpu(&entry.raiasset_path).ok()?;
+        let loaded =
+            load_raiasset_cpu(&entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()))
+                .ok()?;
         self.raiasset_material_tex
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
         for (material_index, tex_cache_key) in pending {
@@ -753,6 +755,9 @@ impl State {
     pub fn poll_and_advance_model_preloads(&mut self, gpu_parts_budget: usize) {
         self.poll_model_preloads();
         self.advance_gpu_model_preloads(gpu_parts_budget);
+        // Tiers superiores de los modelos importados: el hilo de importación los
+        // hornea en un solo recorrido paralelo y aquí se recoge el resultado.
+        self.poll_tier_bakes();
         // El swap del jugador se reparte también por frame: nada de esperar la
         // malla en el hilo del motor mientras la ventana debe seguir pintando.
         self.advance_pending_play_character_swap();
@@ -902,9 +907,7 @@ impl State {
                 })
         };
 
-        if let Some(entry) =
-            ready_entry.filter(|e| e.state == rai_engine_core::assets::AssetState::Ready)
-        {
+        if let Some(entry) = ready_entry.filter(|e| e.state.is_usable()) {
             let is_character = entry.category.as_deref() == Some("character");
             let model_id = entry.model_id.clone();
             let raiasset_path = entry.raiasset_path.clone();

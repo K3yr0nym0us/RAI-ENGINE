@@ -472,6 +472,18 @@ pub fn apply_loaded_proyect_3d_with_scene(
                 }
                 continue;
             }
+            // Un asset por tier: se sirve el del tier activo (o el más cercano)
+            // aunque el `.save` guarde la ruta sin sufijo de tier.
+            let asset_disk = match asset_disk.parent() {
+                Some(dir) => crate::engine3d::assets::registry::pick_tier_asset(
+                    dir,
+                    &res.id,
+                    state.graphics_texture_tier.max_dimension(),
+                )
+                .map(|(_, path)| path)
+                .unwrap_or(asset_disk),
+                None => asset_disk,
+            };
             log::info!(
                 "[load-pack] registro «{}» desde {} (scope: {})",
                 res.name,

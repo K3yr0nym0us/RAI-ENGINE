@@ -125,6 +125,7 @@ impl State {
 
         let (model_preload_tx, model_preload_rx) =
             crate::engine3d::config_3d::static_model_cache::create_model_preload_channel();
+        let (tier_bake_tx, tier_bake_rx) = crate::engine3d::assets::tier_bake::channel();
         let i18n = I18nRuntime::new();
         let script_engine = ScriptEngine::new(ScriptEngineProfile::Engine3d)
             .expect("Error al inicializar el motor de scripting Rhai");
@@ -348,6 +349,8 @@ impl State {
             model_preload_rx,
             model_preload_tx,
             model_preload_inflight: HashSet::new(),
+            tier_bake_tx,
+            tier_bake_rx,
             model_preload_gpu_queue: Vec::new(),
             pending_load_models: Vec::new(),
             pending_entity_model_replaces: Vec::new(),

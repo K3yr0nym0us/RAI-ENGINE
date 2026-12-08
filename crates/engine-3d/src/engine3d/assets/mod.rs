@@ -11,5 +11,6 @@ pub mod registry;
 pub mod split;
 #[cfg(test)]
 pub(crate) mod test_log;
+pub mod tier_bake;
 
 pub use registry::{ImportedModelEntry, ImportedModelRegistry};

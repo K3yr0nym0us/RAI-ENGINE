@@ -265,7 +265,7 @@ impl State {
         let Some(entry) = self.imported_model_registry.get(cache_key) else {
             return false;
         };
-        if entry.state != AssetState::Ready {
+        if !entry.state.is_usable() {
             return false;
         }
         let raiasset_path = entry.raiasset_path.clone();
