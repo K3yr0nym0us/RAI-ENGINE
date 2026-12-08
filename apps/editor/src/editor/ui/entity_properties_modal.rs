@@ -10,11 +10,11 @@ use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
-use crate::editor::assets::AssetEntry;
+use crate::editor::assets::{AssetEntry, AssetLists};
 use crate::editor::cli::Locale;
 use crate::editor::entity_properties::{
-    ConfirmAction, ConvertBlueprintDraft, EntityPropertiesState, NativeNested, ProjectileCfg,
-    PropTab,
+    ConfirmAction, ConvertBlueprintDraft, EntityPropertiesState, ModelChoice, ModelPicker,
+    NativeNested, ProjectileCfg, PropTab,
 };
 use crate::editor::i18n::tr;
 use crate::editor::theme;
@@ -599,6 +599,30 @@ fn model_picker_for(
     }
 }
 
+/// `true` si la opción se puede elegir: mismo criterio que el motor, que deja
+/// `baking_tiers` como usable (el modelo ya se dibuja).
+fn choice_is_selectable(choice: &ModelChoice) -> bool {
+    AssetLists::model_is_selectable(Some(choice.state.as_str()))
+}
+
+/// Conserva el modelo elegido en el frame anterior. La lista se reconstruye cada
+/// frame desde la biblioteca viva del motor, así que sin esto la selección se
+/// perdería; solo se descarta si el modelo desapareció o si el motor aún no lo
+/// permite (`importing`/`failed`).
+fn carry_selection(picker: &mut ModelPicker, previous: Option<&str>) {
+    let still_selectable = previous.is_some_and(|path| {
+        picker
+            .choices
+            .iter()
+            .any(|choice| choice.path == path && choice_is_selectable(choice))
+    });
+    picker.selected = if still_selectable {
+        previous.map(str::to_string)
+    } else {
+        None
+    };
+}
+
 fn model_actions(
     ui: &mut egui::Ui,
     state: &mut EntityPropertiesState,
@@ -698,9 +722,10 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut close = false;
     let mut commands: Vec<Value> = Vec::new();
 
-    // Reconstruye la lista cada frame desde la biblioteca viva del motor: los
-    // modelos en carga no entran en el combo y aparecen como spinner; cuando
-    // llega `model_asset_loaded` se vuelven elegibles sin reabrir la modal.
+    // Reconstruye la lista cada frame desde la biblioteca viva del motor. Un
+    // modelo en `baking_tiers` ya es usable (el tier activo está en disco), así
+    // que se puede elegir igual que uno `ready`; solo los que aún se importan o
+    // fallaron quedan fuera.
     let models = app.assets.models.clone();
     let mut picker = model_picker_for(
         &models,
@@ -708,20 +733,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         &previous.intent,
         &previous.current,
     );
-    let is_ready = |path: &str| {
-        picker
-            .choices
-            .iter()
-            .find(|choice| choice.path == path)
-            .is_some_and(|choice| choice.state == "ready")
-    };
-    if previous.selected.as_deref().is_some_and(is_ready) {
-        picker.selected = previous.selected;
-    } else if !is_ready(picker.selected.as_deref().unwrap_or("")) {
-        // Nunca preseleccionar un modelo en carga: el actual ya viene marcado
-        // de `model_picker_for`; si no está listo, se deja sin selección.
-        picker.selected = None;
-    }
+    carry_selection(&mut picker, previous.selected.as_deref());
 
     egui::CentralPanel::default()
         .frame(
@@ -747,11 +759,12 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .selected_text(&selected_label)
                 .show_ui(ui, |ui| {
                     for choice in &picker.choices {
+                        // Solo `importing`/`failed` bloquean la opción: un modelo
+                        // en `baking_tiers` es usable y se puede elegir.
+                        let selectable = choice_is_selectable(choice);
                         let loading = choice.state == "importing";
-                        let failed = choice.state == "failed";
-                        // Los que aún cargan (o fallaron) se muestran con
-                        // spinner pero no se pueden elegir.
-                        let enabled = !loading && !failed;
+                        // El spinner solo informa de que el modelo aún no se
+                        // puede usar: `baking_tiers` se ve como cualquier otro.
                         ui.horizontal(|ui| {
                             if loading {
                                 ui.add(egui::Spinner::new().size(12.0));
@@ -761,7 +774,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             // sobre el texto del nombre.
                             let width = ui.available_width();
                             let response = ui.add_enabled(
-                                enabled,
+                                selectable,
                                 egui::Button::selectable(
                                     picker.selected.as_deref() == Some(choice.path.as_str()),
                                     choice.label.clone(),
@@ -771,7 +784,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             );
                             // `add_enabled` ya marca el Response como deshabilitado;
                             // la guarda extra evita cualquier selección residual.
-                            if enabled && response.clicked() {
+                            if selectable && response.clicked() {
                                 changed = Some(choice.path.clone());
                             }
                         });
@@ -795,7 +808,7 @@ pub(crate) fn model_picker_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     .choices
                     .iter()
                     .find(|choice| choice.path == path)
-                    .is_some_and(|choice| !matches!(choice.state.as_str(), "importing" | "failed"))
+                    .is_some_and(choice_is_selectable)
             {
                 let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
                 commands.push(json!({
@@ -2349,5 +2362,42 @@ mod tests {
             .map(|choice| choice.state.as_str())
             .collect();
         assert_eq!(states, ["failed", "ready", "importing"]);
+    }
+
+    #[test]
+    fn baking_tiers_selection_survives_the_next_frame() {
+        let models = vec![
+            model("model_hero", "Hero", Some("character"), None),
+            model_with_state("model_rock", "Rock", Some("character"), "baking_tiers"),
+        ];
+
+        // Frame del clic: la opción está habilitada y queda seleccionada.
+        let mut picker = model_picker_for(&models, 1, "character", "model_hero");
+        let rock = picker
+            .choices
+            .iter()
+            .find(|choice| choice.path == "model_rock")
+            .expect("el modelo en baking_tiers debe estar en el combo");
+        assert!(choice_is_selectable(rock));
+        picker.selected = Some("model_rock".to_string());
+
+        // Frame siguiente: la lista se reconstruye y la selección se conserva.
+        let mut next = model_picker_for(&models, 1, "character", "model_hero");
+        carry_selection(&mut next, picker.selected.as_deref());
+        assert_eq!(next.selected.as_deref(), Some("model_rock"));
+    }
+
+    #[test]
+    fn selection_is_dropped_while_importing_or_failed() {
+        for state in ["importing", "failed"] {
+            let models = vec![
+                model("model_hero", "Hero", Some("character"), None),
+                model_with_state("model_rock", "Rock", Some("character"), state),
+            ];
+            let mut picker = model_picker_for(&models, 1, "character", "model_hero");
+            picker.selected = Some("model_rock".to_string());
+            carry_selection(&mut picker, Some("model_rock"));
+            assert_eq!(picker.selected, None, "estado {state}");
+        }
     }
 }

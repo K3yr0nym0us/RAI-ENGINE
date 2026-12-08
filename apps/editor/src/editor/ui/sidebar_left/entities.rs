@@ -27,12 +27,16 @@ fn asset_matches_entity_kind(asset: &crate::editor::assets::AssetEntry, kind: En
     }
 }
 
-/// Estado de carga del recurso (los modelos exponen `importing`/`failed`).
+/// Estado de carga del recurso. El criterio de «elegible» es el del motor
+/// (`AssetLists::model_is_selectable`): `baking_tiers` ya es usable y no muestra
+/// spinner; solo `importing` y `failed` bloquean.
 fn asset_load_state(asset: &crate::editor::assets::AssetEntry) -> widgets::ResourceState {
-    match asset.state.as_deref() {
-        Some("importing") => widgets::ResourceState::Loading,
-        Some("failed") => widgets::ResourceState::Failed,
-        _ => widgets::ResourceState::Ready,
+    if asset.is_selectable() {
+        widgets::ResourceState::Ready
+    } else if asset.state.as_deref() == Some("failed") {
+        widgets::ResourceState::Failed
+    } else {
+        widgets::ResourceState::Loading
     }
 }
 
@@ -347,11 +351,14 @@ mod tests {
         let loading = entry("model_loading", Some("importing"));
         let failed = entry("model_failed", Some("failed"));
         let ready = entry("model_ready", Some("ready"));
+        // Tiers superiores horneándose: el modelo ya se dibuja y se puede elegir.
+        let baking = entry("model_baking", Some("baking_tiers"));
         let legacy = entry("sprite_legacy", None);
 
         assert_eq!(asset_load_state(&loading), widgets::ResourceState::Loading);
         assert_eq!(asset_load_state(&failed), widgets::ResourceState::Failed);
         assert_eq!(asset_load_state(&ready), widgets::ResourceState::Ready);
+        assert_eq!(asset_load_state(&baking), widgets::ResourceState::Ready);
         // Recursos sin estado (sprites/antiguos) siguen siendo seleccionables.
         assert_eq!(asset_load_state(&legacy), widgets::ResourceState::Ready);
 

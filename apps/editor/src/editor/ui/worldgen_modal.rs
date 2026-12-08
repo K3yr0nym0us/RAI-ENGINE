@@ -842,11 +842,15 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 t(locale, "Select model…"),
                             );
                             for model in &app.assets.models {
-                                ui.selectable_value(
-                                    &mut app.worldgen.selected_model_path,
-                                    model.path.clone(),
-                                    &model.name,
-                                );
+                                // Los modelos que aún se importan (o fallaron) no
+                                // se pueden elegir; `baking_tiers` sí.
+                                ui.add_enabled_ui(model.is_selectable(), |ui| {
+                                    ui.selectable_value(
+                                        &mut app.worldgen.selected_model_path,
+                                        model.path.clone(),
+                                        &model.name,
+                                    );
+                                });
                             }
                         });
                     let can_add = !app.worldgen.selected_model_path.is_empty();

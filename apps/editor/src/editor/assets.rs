@@ -27,6 +27,12 @@ impl AssetEntry {
         self.scene_id
             .is_none_or(|id| u64::from(id) == active_scene_id)
     }
+
+    /// `true` si el modelo ya se puede elegir en el editor (mismo criterio que
+    /// [`AssetLists::model_is_selectable`]).
+    pub fn is_selectable(&self) -> bool {
+        AssetLists::model_is_selectable(self.state.as_deref())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -108,6 +114,17 @@ impl AssetLists {
         self.models
             .iter()
             .any(|model| model.state.as_deref() == Some("importing"))
+    }
+
+    /// `true` si un modelo con ese estado ya se puede seleccionar. El criterio es
+    /// el del motor: solo `importing` (aún no hay asset que instanciar) y
+    /// `failed` lo impiden; `ready` y `baking_tiers` son seleccionables, porque
+    /// `baking_tiers` significa que el tier activo ya está en disco y el modelo
+    /// se dibuja mientras los tiers superiores se hornean en segundo plano.
+    /// El selector de tier sí sigue bloqueado en `baking_tiers`
+    /// (`tier_selector_lock`): son dos decisiones distintas.
+    pub fn model_is_selectable(state: Option<&str>) -> bool {
+        !matches!(state, Some("importing" | "failed"))
     }
 
     /// Motivo por el que el selector de resolución de texturas queda bloqueado.
@@ -371,6 +388,24 @@ mod tests {
         assert_eq!(assets.models[0].path, "C:/models/hero.glb");
         assert_eq!(assets.models[0].state.as_deref(), Some("ready"));
         assert_eq!(assets.models[0].category.as_deref(), Some("character"));
+    }
+
+    #[test]
+    fn only_importing_and_failed_models_are_not_selectable() {
+        // Contrato con el motor: `baking_tiers` es usable (tier activo en disco)
+        // y seleccionable igual que `ready`.
+        for state in [None, Some("ready"), Some("baking_tiers")] {
+            assert!(
+                AssetLists::model_is_selectable(state),
+                "estado {state:?} debe ser seleccionable"
+            );
+        }
+        for state in [Some("importing"), Some("failed")] {
+            assert!(
+                !AssetLists::model_is_selectable(state),
+                "estado {state:?} no debe ser seleccionable"
+            );
+        }
     }
 
     #[test]

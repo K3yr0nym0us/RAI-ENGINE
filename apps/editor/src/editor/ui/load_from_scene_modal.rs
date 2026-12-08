@@ -31,7 +31,9 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         let Some(scene_id) = model.scene_id else {
             continue;
         };
-        if model.state.as_deref() == Some("importing") || model.state.as_deref() == Some("failed") {
+        // Solo modelos usables: mismo criterio que el resto del editor
+        // (`baking_tiers` ya sirve aunque queden tiers superiores por hornear).
+        if !model.is_selectable() {
             continue;
         }
         has_scene_models = true;
