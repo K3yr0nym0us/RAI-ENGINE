@@ -2,10 +2,11 @@
 #
 # Implementado en `crates/engine-3d/src/engine3d/texture.rs` (`TextureArray`) y en
 # `crates/vulkan/src/gpu/memory.rs` (`SharedGpu::copy_image_layers`). Todas las capas viven en un
-# único `VkImage` de tipo `TYPE_2D_ARRAY` (group 1 del shader, `sampler2DArray`). El formato es
-# fijo `R8G8B8A8_UNORM`, con la cadena completa de mips generada en GPU.
+# único `VkImage` de tipo `TYPE_2D_ARRAY` (group 1 del shader, `sampler2DArray`). El array
+# estándar es `R8G8B8A8_UNORM` con la cadena de mips generada en GPU; los de modelos y normales
+# son comprimidos (BC7/BC5) y suben sus bloques ya codificados.
 #
-# Hay DOS arrays con la misma lógica:
+# Hay TRES arrays con la misma lógica:
 #   - `texture_array` (estándar): sigue al tier, `standard_array_side_for_cap` (512 con Low,
 #     1024 como techo). TEXTURE_SIZE = 1024 es el LADO MAXIMO, no el fijo.
 #   - `model_texture_array` (4K): MODEL_TEXTURE_SIZE = 4096 px por capa, creado bajo demanda
@@ -26,8 +27,8 @@
 #   - docs/yaml/editor/Entity_Textures.yaml (tier global de texturas)
 #   - docs/yaml/engine/Engine_Runtime_Foundation.yaml
 
-version: 2
-updated: 2026-12-07
+version: 3
+updated: 2026-12-08
 status: implementado
 
 principle:
@@ -133,27 +134,59 @@ tier_hot_apply:
        `array_side_for_cap`), re-sube el terreno del worldgen en el acto
        (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
     2. `start_texture_tier_repack` recorre `used_model_texture_entries` (mallas estáticas,
-       piezas y bindings skinned), filtra con `entries_need_repack` los modelos importados
-       cuyo `texture_cache_effective_side` no coincide con el tope nuevo y lee sus mips en un
-       hilo (`load_raiasset_cpu`); un `generation` atómico invalida jobs viejos.
-    3. `poll_texture_tier_job` (cada frame del host) sube por modelo con presupuesto de 8 ms:
-       `pack_cached_mip_chain` reutiliza la capa si la resolución efectiva ya coincide,
-       re-sube en el mismo array con `reupload_chain` (512→1024/2048 dentro del estándar) o
-       cruza al array 4K con capa nueva + `swap_texture_layer` (actualiza `tex_layers`,
-       `texture_path_layers` y `part_tex_layers`). Al terminar, `relink_model_binding_texture_layers`
-       re-apunta las piezas skinned como red de seguridad.
+       piezas y bindings skinned) y, para cada modelo importado, reúne sus cinco capas
+       (`cached_material_slot_keys`) y se queda con las que `key_needs_tier_repack` marca: su
+       resolución efectiva no es `min(origen, tope)`, o nunca se subieron. Las lee en un hilo
+       (`load_raiasset_cpu`); un `generation` atómico invalida jobs viejos.
+    3. `poll_texture_tier_job` (cada frame del host) sube **una textura por paso** con un
+       presupuesto de 8 ms entre texturas. Una cadena 4K cuesta decenas de milisegundos, y
+       encadenar las cinco de un modelo en el mismo frame era el congelón que se notaba.
+       `pack_cached_texture_chain_kind` reutiliza la capa si la resolución efectiva ya coincide,
+       re-sube en el mismo array con `reupload_chain` o cruza al array 4K con capa nueva +
+       `swap_texture_layer` (actualiza `tex_layers`, `texture_path_layers` y `part_tex_layers`).
+       Un modelo se cierra en `texture_tier_apply_progress` al subir su última textura; al cerrar
+       el job, `relink_model_binding_texture_layers` re-apunta las piezas skinned como red de
+       seguridad.
     4. La lectura del `.raiasset` va en hilo; la subida GPU va por frame para no congelar la UI.
        El editor bloquea el selector con un loader mientras el motor emite
        `texture_tier_apply_started` → `texture_tier_apply_progress` → `texture_tier_apply_finished`.
     5. `resize_side` en RGBA conserva cada capa con `blit_image_layer` (capa `i` → capa `i`,
-       `resize_layer_pairs`) y regenera sus mips. Las fotos del terreno se re-suben después con
-       `reupload_layer` a la resolución nativa del tier; las páginas del atlas de splats se
-       reescalan con el blit (rejilla fija, ver `splat_atlas`). En BC7 (modelos) no hay blit: la
-       capa queda en blanco hasta que el repack la rellena.
+       `resize_layer_pairs`), regenera sus mips y sustituye la imagen en el acto. Las fotos del
+       terreno se re-suben después con `reupload_layer` a la resolución nativa del tier; las
+       páginas del atlas de splats se reescalan con el blit (rejilla fija, ver `splat_atlas`).
+    6. En BC7/BC5 no hay blit, así que el cambio de lado **no repinta las capas**: `resize_side`
+       deja la imagen nueva en `staged`, rellena solo la capa 0 (fallback) con
+       `white_block_chain` —bloques blancos ya codificados, repetidos— y **mantiene enlazada la
+       imagen del tier anterior**. El repack sube las capas del tier sobre la imagen nueva
+       (`work_image()`); al cerrarse el job, `activate_staged` deja en blanco únicamente las capas
+       que el job no cubrió (texturas embebidas del glTF, sin clave `{modelo}::matN`) y hace el
+       swap en un frame. La imagen sustituida se libera 3 frames después (`tick_retired`), cuando
+       ninguna cola en vuelo puede seguir leyéndola. `image()` sigue devolviendo la enlazada, así
+       que los descriptores no se tocan.
+  during_the_swap: |
+    Se ven las texturas del tier anterior, a su resolución anterior, hasta que el repack termina;
+    entonces se enlaza el array nuevo de golpe. Sin destellos blancos ni contenido de dos tiers
+    mezclado. Los índices de capa y los `tex_idx` del ECS no cambian.
+  if_the_tier_changes_again: |
+    `resize_side` descarta el `staged` a medias y crea otro con el lado nuevo; el job anterior se
+    invalida con el `generation` y `invalidate_block_array_layer_cache` borra la resolución
+    efectiva de las capas hi-res para que el repack nuevo las vuelva a subir. Un `reset()` de
+    escena tira el cambio pendiente y vuelve al lado de la imagen enlazada.
+  measured: |
+    `fsb_operator`, perfil debug, por array y antes de subir ninguna textura real:
+    - Camino anterior: crear el array BC7 4096 comprimía en CPU un blanco RGBA 4K con
+      `intel_tex_2` → 2,54 s de mips + 17,27 s de compresión (~19,8 s de congelón); 2048 → 4,3 s;
+      1024 → 0,94 s. El array BC5 4096 sumaba 2,54 s de mips + 0,15 s de encoder.
+    - Camino actual: `white_block_chain` en BC7 4096 → 2,86 ms y 21,33 MiB (2048: 0,87 ms;
+      1024: 0,43 ms).
+    - Repack anterior: cada textura 4K subía su cadena con un `submit` + espera de fence propio y
+      el presupuesto de 8 ms solo cortaba entre modelos.
   fallback: |
     Si el array 4K no puede crearse o no tiene capas libres, `pack_mip_chain_layer` cae al array
     estándar y `uploaded_effective_side` registra el lado real: el próximo cambio de tier
-    reintenta. Un fallo de re-subida conserva el lado efectivo anterior (no se da por aplicado).
+    reintenta. Un fallo de re-subida conserva el lado efectivo anterior (no se da por aplicado) y
+    el cierre del job lo reporta en el log: las capas que falten quedan en blanco al enlazar, que
+    es el mismo aspecto que tenían antes de diferir el swap.
 
 vram:
   texture_size_px: 1024  # techo del array estándar; el lado vivo es standard_array_side_for_cap
@@ -191,11 +224,15 @@ growth:
     1. `unsafe { gpu.device().device_wait_idle() }` para que ningun frame en vuelo muestre la vista vieja.
     2. `create_image_layers` con la nueva capacidad, mismo extent, formato, mips y flags de uso
        (SAMPLED | TRANSFER_DST | TRANSFER_SRC).
-    3. `copy_image_layers(src, dst, next_layer, mips)`: un `vk::ImageCopy` por nivel de mip con
-       `layer_count = next_layer`, barreras GENERAL->GENERAL de MEMORY_WRITE/READ a TRANSFER_READ/WRITE
-       y despues a SHADER_READ. Copia 100% en GPU; no se re-suben pixeles desde CPU.
-    4. `mem::replace` de la imagen, actualizacion de `max_layers` y `drop` de la imagen retirada.
-    5. Se reintenta la subida de la capa que disparo el crecimiento.
+    3. `copy_image_layers(src, dst, bound_packed_layers, mips)`: un `vk::ImageCopy` por nivel de mip
+       con `layer_count` = capas empaquetadas de la imagen **enlazada**, barreras
+       GENERAL->GENERAL de MEMORY_WRITE/READ a TRANSFER_READ/WRITE y despues a SHADER_READ. Copia
+       100% en GPU; no se re-suben pixeles desde CPU.
+    4. Si hay un cambio de lado pendiente, la imagen `staged` se recrea igual con la capacidad
+       nueva y se copian las `next_layer` capas que el repack ya le subió: un array que crece a
+       mitad de un cambio de tier no pierde lo subido.
+    5. `mem::replace` de la imagen, actualizacion de `max_layers` y `drop` de la imagen retirada.
+    6. Se reintenta la subida de la capa que disparo el crecimiento.
   invariants:
     - 'Capacidades potencias de 2: nunca multiplos de 6, evitan que `create_image_layers` elija una vista CUBE_ARRAY en vez de TYPE_2D_ARRAY.'
     - 'Copia 1:1 sin compactacion: `tex_idx`, `tex_layers`, `part_tex_layers` y el atlas de splats siguen apuntando a la misma capa.'
@@ -211,6 +248,9 @@ validation:
     `resize_layer_pairs` (capa i -> capa i, `tex_idx` estables) y la geometría del atlas
     (`splat_tile_px * SPLAT_ATLAS_TILES == side`, rectángulo UV idéntico a 512 y 1024, inset de
     medio texel): tests unitarios.
+    `resize_prefilled_layers` (un array comprimido solo prerrellena la capa 0),
+    `staged_layers_to_fill` (al enlazar solo se blanquean las capas que el repack no tocó) y el
+    cierre del job del repack (no se cierra con texturas pendientes): tests unitarios.
     `cargo check --workspace --all-targets`, `cargo fmt --all -- --check` y
     `cargo test --workspace --all-features`: verde.
   pending: |
@@ -219,3 +259,6 @@ validation:
     El cambio de lado del array estándar (`resize_side` 512<->1024 con capas vivas, atlas incluido)
     también requiere GPU: alternar el tier Low/High en el editor con terreno generado y comprobar
     que el splat no se desplaza ni parpadea.
+    El swap diferido de BC7/BC5 se comprueba en pantalla: Low→Ultra con un modelo importado debe
+    seguir mostrando el tier anterior mientras el repack trabaja y no congelar la UI; los tiempos
+    reales salen de los logs `[TextureArray]` y `[texturas]`.
