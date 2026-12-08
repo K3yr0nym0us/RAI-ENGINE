@@ -847,7 +847,7 @@ pub fn upload_skinned(
     indices: &[u32],
     label: &str,
 ) -> SkinnedMesh {
-    log::info!(
+    log::debug!(
         "[skinned] {label}: verts={} tris={}",
         vertices.len(),
         indices.len() / 3
