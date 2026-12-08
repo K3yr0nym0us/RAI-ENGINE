@@ -285,6 +285,9 @@ pub struct FrameInput<'a> {
     /// Los material maps lo leen del set 4 (`maps`), no de este set: pueden estar
     /// en este array aunque el albedo de la pieza viva en el estándar.
     pub model_albedo: Option<&'a GpuImage>,
+    /// Array BC5 de normales, cuando ya se creó. Solo lo leen los normal maps con
+    /// capa del lado de modelos (`v_material_maps.w` negativo) en el set 4.
+    pub normal_maps: Option<&'a GpuImage>,
     pub rt: &'a [RtBatch<'a>],
     pub materials: &'a [u8],
     pub material_count: u32,
@@ -349,6 +352,9 @@ pub struct FrameRenderer {
     /// que `albedo_image`; el centinela no decide si hay array (eso lo dice
     /// `FrameInput::model_albedo`).
     model_albedo_image: vk::Image,
+    /// Imagen enlazada en `maps` b2 (array BC5 de normales). Sin array de normales
+    /// repite la del array estándar para no dejar el binding huérfano.
+    normal_map_image: vk::Image,
     /// Imagen del atlas HUD enlazada a `sets.hud` (se escribe una sola vez por atlas).
     hud_image: vk::Image,
     rt_pipeline: vk::Pipeline,
@@ -593,6 +599,16 @@ impl FrameRenderer {
                 device,
                 sets.maps[slot],
                 1,
+                albedo.view,
+                linear,
+                vk::ImageLayout::GENERAL,
+            )?;
+            // b2: array de normales (BC5). Aún no existe; se enlaza el estándar
+            // hasta que `ensure_normal_texture_array` lo cree y se rebinde.
+            write_combined(
+                device,
+                sets.maps[slot],
+                2,
                 albedo.view,
                 linear,
                 vk::ImageLayout::GENERAL,
@@ -1181,6 +1197,7 @@ impl FrameRenderer {
             sbt,
             albedo_image: albedo.image,
             model_albedo_image: albedo.image,
+            normal_map_image: albedo.image,
             hud_image: vk::Image::null(),
             rt_pipeline,
             bvh_pipeline: bvh_pipe,
@@ -1342,12 +1359,20 @@ impl FrameRenderer {
         let model_image = model_albedo
             .map(|image| image.image)
             .unwrap_or(input.albedo.image);
-        if self.albedo_image != input.albedo.image || self.model_albedo_image != model_image {
+        let normal_image = input
+            .normal_maps
+            .map(|image| image.image)
+            .unwrap_or(input.albedo.image);
+        if self.albedo_image != input.albedo.image
+            || self.model_albedo_image != model_image
+            || self.normal_map_image != normal_image
+        {
             // Antes de grabar ningún CB de este frame, para no reescribir un set ya
             // enlazado en un command buffer en vuelo.
-            self.rebind_texture_arrays(input.albedo, model_albedo)?;
+            self.rebind_texture_arrays(input.albedo, model_albedo, input.normal_maps)?;
             self.albedo_image = input.albedo.image;
             self.model_albedo_image = model_image;
+            self.normal_map_image = normal_image;
         }
         if let Some(atlas) = input.hud_atlas
             && self.hud_image != atlas.image
@@ -1549,16 +1574,22 @@ impl FrameRenderer {
 
     /// Enlaza los arrays de texturas en TODOS los slots en vuelo. Es el ÚNICO punto de
     /// escritura de `sets.albedo`, `sets.model_albedo` y del set 4 (`maps`), así que sus
-    /// bindings no pueden desincronizarse: b0 es siempre el array estándar y b1 el de
-    /// modelos cuando existe (si no, el estándar). El estándar se recrea en cada crecimiento
-    /// del array y el de modelos puede pasar de `Some` a `None`; reenlazar los dos a la vez
-    /// evita que b1 conserve la vista de una imagen ya destruida.
+    /// bindings no pueden desincronizarse: b0 es siempre el array estándar, b1 el de
+    /// modelos y b2 el de normales cuando existen (si no, el estándar). El estándar se
+    /// recrea en cada crecimiento del array y los de bloques pueden pasar de `Some` a
+    /// `None`; reenlazar los tres a la vez evita que un binding conserve la vista de una
+    /// imagen ya destruida.
     pub fn rebind_texture_arrays(
         &self,
         albedo: &GpuImage,
         model_albedo: Option<&GpuImage>,
+        normal_maps: Option<&GpuImage>,
     ) -> Result<(), VulkanError> {
-        let bindings = texture_array_bindings(albedo.view, model_albedo.map(|image| image.view));
+        let bindings = texture_array_bindings(
+            albedo.view,
+            model_albedo.map(|image| image.view),
+            normal_maps.map(|image| image.view),
+        );
         let device = self.gpu.device();
         for slot in 0..FRAMES {
             // b0 del set de albedo: array estándar.
@@ -1597,27 +1628,42 @@ impl FrameRenderer {
                 self.samplers[0],
                 vk::ImageLayout::GENERAL,
             )?;
+            // b2 = array de normales (BC5) o el estándar mientras no exista.
+            write_combined(
+                device,
+                self.sets.maps[slot],
+                2,
+                bindings.normal,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
         }
         Ok(())
     }
 }
 
-/// Imagen que alimenta cada binding del par de arrays de texturas: `standard` es el
-/// array estándar (b0) y `model` el de modelos (b1). Sin array de modelos, `model`
-/// repite el estándar para que el descriptor nunca quede huérfano.
+/// Imagen que alimenta cada binding del set 4: `standard` es el array estándar
+/// (b0), `model` el de modelos (b1) y `normal` el de normales BC5 (b2). Sin array
+/// de modelos/normales, esos bindings repiten el estándar para no quedar huérfanos.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct TextureArrayBindings<T> {
     standard: T,
     model: T,
+    normal: T,
 }
 
-/// Decisión pura (fuera de Vulkan) de qué imagen va a cada binding. `model_albedo` sale
-/// siempre de `FrameInput::model_albedo`: el campo `model_albedo_image` arranca en el
-/// array estándar como centinela y no distingue "no hay array" de "hay uno".
-fn texture_array_bindings<T: Copy>(albedo: T, model_albedo: Option<T>) -> TextureArrayBindings<T> {
+/// Decisión pura (fuera de Vulkan) de qué imagen va a cada binding. `model_albedo` y
+/// `normal_maps` salen siempre de `FrameInput`: los campos de imagen del renderer
+/// arrancan en el array estándar como centinela y no distinguen "no hay array" de "hay uno".
+fn texture_array_bindings<T: Copy>(
+    albedo: T,
+    model_albedo: Option<T>,
+    normal_maps: Option<T>,
+) -> TextureArrayBindings<T> {
     TextureArrayBindings {
         standard: albedo,
         model: model_albedo.unwrap_or(albedo),
+        normal: normal_maps.unwrap_or(albedo),
     }
 }
 
@@ -1657,20 +1703,35 @@ mod tests {
     }
 
     #[test]
-    fn sin_array_de_modelos_los_dos_bindings_son_el_estandar() {
+    fn sin_array_de_modelos_los_bindings_reptien_el_estandar() {
         // Caso que se rompía: al crecer el array estándar b1 conservaba la vista vieja.
-        let bindings = texture_array_bindings(1u32, None);
+        let bindings = texture_array_bindings(1u32, None, None);
         assert_eq!(bindings.standard, 1, "b0 es el array estándar");
         assert_eq!(
             bindings.model, 1,
             "sin array de modelos b1 repite el estándar vigente"
         );
+        assert_eq!(
+            bindings.normal, 1,
+            "sin array de normales b2 repite el estándar vigente"
+        );
     }
 
     #[test]
     fn con_array_de_modelos_b1_es_el_de_modelos() {
-        let bindings = texture_array_bindings(1u32, Some(2));
+        let bindings = texture_array_bindings(1u32, Some(2), None);
         assert_eq!(bindings.standard, 1, "b0 sigue siendo el estándar");
         assert_eq!(bindings.model, 2, "b1 usa el array de modelos");
+        assert_eq!(
+            bindings.normal, 1,
+            "sin array de normales b2 sigue en el estándar"
+        );
+    }
+
+    #[test]
+    fn con_array_de_normales_b2_es_el_bc5() {
+        let bindings = texture_array_bindings(1u32, Some(2), Some(3));
+        assert_eq!(bindings.model, 2, "b1 usa el array de modelos");
+        assert_eq!(bindings.normal, 3, "b2 usa el array de normales");
     }
 }

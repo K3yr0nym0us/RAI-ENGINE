@@ -133,20 +133,29 @@ pub fn create_sets(
         )],
     )?;
     let empty = set_layout(device, &[])?;
-    // Material maps del forward (set 4): los dos arrays de texturas a la vez. El set
+    // Material maps del forward (set 4): los arrays de texturas a la vez. El set
     // de albedo (set 1) solo puede enlazar uno por lote, y los mapas de una pieza se
     // empaquetan por separado: su albedo puede estar en el estándar y su normal en el
-    // de modelos. Cada componente de `v_material_maps` elige binding por el signo.
+    // de normales (BC5). Cada componente de `v_material_maps` elige binding por el signo.
     let maps = set_layout(
         device,
         &[
+            // b0 = array estándar (RGBA8). MR, AO, emisivo y normales no hi-res.
             binding(
                 0,
                 vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
                 vk::ShaderStageFlags::FRAGMENT,
             ),
+            // b1 = array de modelos (BC7): MR, AO, emisivo y normales de ese lado.
             binding(
                 1,
+                vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                vk::ShaderStageFlags::FRAGMENT,
+            ),
+            // b2 = array de normales (BC5): solo normal maps hi-res. La z se
+            // reconstruye en el shader.
+            binding(
+                2,
                 vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
                 vk::ShaderStageFlags::FRAGMENT,
             ),
@@ -310,7 +319,8 @@ pub fn create_sets(
                     },
                     vk::DescriptorPoolSize {
                         ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-                        descriptor_count: 128,
+                        // 126 en uso: los tres arrays del set 4 (`maps`) suman 6.
+                        descriptor_count: 160,
                     },
                     vk::DescriptorPoolSize {
                         ty: vk::DescriptorType::STORAGE_BUFFER,

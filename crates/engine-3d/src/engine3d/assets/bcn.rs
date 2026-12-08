@@ -37,29 +37,37 @@ pub fn encode_bc5_chain(mips: &[Vec<u8>], width: u32, height: u32) -> Option<Vec
         if mip.len() < expected {
             return None;
         }
-        let (padded, padded_w, padded_h) = pad_to_blocks(&mip[..expected], w, h);
-        // BC5 comprime dos canales: se extrae R/G (x/y) a un búfer RG apretado.
-        let mut rg = vec![0u8; (padded_w * padded_h * 2) as usize];
-        for (dst, src) in rg
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(padded.as_chunks::<4>().0)
-        {
-            dst[0] = src[0];
-            dst[1] = src[1];
-        }
-        let surface = intel_tex_2::RgSurface {
-            data: &rg,
-            width: padded_w,
-            height: padded_h,
-            stride: padded_w * 2,
-        };
-        encoded.push(intel_tex_2::bc5::compress_blocks(&surface));
+        encoded.push(encode_bc5_level(&mip[..expected], w, h));
         w = (w / 2).max(1);
         h = (h / 2).max(1);
     }
     Some(encoded)
+}
+
+/// Comprime un único nivel RGBA8 a bloques BC5. Rellena a múltiplos de 4 texels
+/// replicando el borde y toma R/G (x/y) como dos canales.
+pub(crate) fn encode_bc5_level(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let width = width.max(1);
+    let height = height.max(1);
+    let (padded, padded_w, padded_h) = pad_to_blocks(rgba, width, height);
+    // BC5 comprime dos canales: se extrae R/G (x/y) a un búfer RG apretado.
+    let mut rg = vec![0u8; (padded_w * padded_h * 2) as usize];
+    for (dst, src) in rg
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(padded.as_chunks::<4>().0)
+    {
+        dst[0] = src[0];
+        dst[1] = src[1];
+    }
+    let surface = intel_tex_2::RgSurface {
+        data: &rg,
+        width: padded_w,
+        height: padded_h,
+        stride: padded_w * 2,
+    };
+    intel_tex_2::bc5::compress_blocks(&surface)
 }
 
 /// Recorre la cadena rellenando cada mip a múltiplos de 4 texels y comprimiendo
@@ -206,13 +214,11 @@ pub(crate) fn decode_bc5(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
                     }
                     let src = (y * 4 + x) * 2;
                     let dst = (ty * width as usize + tx) * 4;
-                    let nx = srgb_byte_to_normal(block[src]);
-                    let ny = srgb_byte_to_normal(block[src + 1]);
-                    let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+                    let (x_byte, y_byte) = (block[src], block[src + 1]);
                     out[dst..dst + 4].copy_from_slice(&[
-                        block[src],
-                        block[src + 1],
-                        normal_to_srgb_byte(nz),
+                        x_byte,
+                        y_byte,
+                        normal_z_byte(x_byte, y_byte),
                         255,
                     ]);
                 }
@@ -282,6 +288,21 @@ fn srgb_byte_to_normal(byte: u8) -> f32 {
 /// `z` (en [-1, 1]) → byte del canal azul con la codificación del pipeline.
 fn normal_to_srgb_byte(nz: f32) -> u8 {
     linear_to_srgb_byte(nz * 0.5 + 0.5)
+}
+
+/// Reconstruye la `z` de un normal map BC5 a partir de los bytes crudos `x`/`y`.
+///
+/// Es la MISMA operación que `sample_normal_map` de `shaders/raster/forward.frag`:
+/// deshace la curva sRGB de `x`/`y`, reconstruye la `z` del vector unitario y la
+/// vuelve a codificar como byte, que es el espacio que consume el shader al
+/// muestrear los normal maps RGBA. Los normales no se guardan lineales:
+/// `encode_linear_data_rgba_as_srgb_bytes` deja el plano (128,128,255) en
+/// (188,188,255), y por eso la curva se deshace y se re-aplica.
+pub(crate) fn normal_z_byte(x: u8, y: u8) -> u8 {
+    let nx = srgb_byte_to_normal(x);
+    let ny = srgb_byte_to_normal(y);
+    let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+    normal_to_srgb_byte(nz)
 }
 
 /// Normal map sintético con la misma codificación que el pipeline: el valor
@@ -527,6 +548,60 @@ mod tests {
             bc7_mean[0],
             bc7_mean[1]
         );
+    }
+
+    #[test]
+    fn bc5_z_reconstruction_matches_the_forward_shader_formula() {
+        // Transcripción literal de `sample_normal_map` de
+        // `shaders/raster/forward.frag`: la curva sRGB va aquí escrita a mano para
+        // que el test falle si el decodificador de CPU y el shader se separan.
+        fn shader_z(x: u8, y: u8) -> u8 {
+            fn srgb_to_linear(c: f32) -> f32 {
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            }
+            fn linear_to_srgb(c: f32) -> f32 {
+                let c = c.clamp(0.0, 1.0);
+                if c <= 0.0031308 {
+                    c * 12.92
+                } else {
+                    1.055 * c.powf(1.0 / 2.4) - 0.055
+                }
+            }
+            let nx = srgb_to_linear(x as f32 / 255.0) * 2.0 - 1.0;
+            let ny = srgb_to_linear(y as f32 / 255.0) * 2.0 - 1.0;
+            let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+            (linear_to_srgb(nz * 0.5 + 0.5) * 255.0 + 0.5) as u8
+        }
+        for x in 0..=255u8 {
+            for y in 0..=255u8 {
+                assert_eq!(
+                    normal_z_byte(x, y),
+                    shader_z(x, y),
+                    "la z reconstruida en CPU y en el shader diverge para ({x}, {y})"
+                );
+            }
+        }
+
+        // Y el decodificador completo usa esa misma fórmula: un normal plano
+        // (188,188,255) debe recuperar una z casi máxima.
+        let side = 64u32;
+        let flat = solid_rgba(side, side, [188, 188, 255, 255]);
+        let encoded = encode_bc5_chain(&[flat], side, side).expect("encode");
+        let decoded = decode_bc5(&encoded[0], side, side);
+        for px in decoded.as_chunks::<4>().0 {
+            assert_eq!(px[3], 255, "alfa opaco");
+            assert!(
+                px[2] >= 250,
+                "z de un normal plano: {} (x={}, y={})",
+                px[2],
+                px[0],
+                px[1]
+            );
+        }
     }
 
     #[test]

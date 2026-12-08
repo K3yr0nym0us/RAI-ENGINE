@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::engine3d::texture::MaterialTextureKind;
+
 impl State {
     /// Variante `::play_character` en GPU para `replace_entity_model` instantáneo.
     pub fn ensure_play_character_model_cache_warmed(&mut self, canonical_path: &str) {
@@ -277,24 +279,28 @@ impl State {
                 let _ = self.upload_material_texture_slot(
                     &format!("{model_id}::mat{material_index}::mr"),
                     tex,
+                    MaterialTextureKind::Color,
                 );
             }
             if let Some(tex) = tex_part.occlusion_texture.as_ref() {
                 let _ = self.upload_material_texture_slot(
                     &format!("{model_id}::mat{material_index}::ao"),
                     tex,
+                    MaterialTextureKind::Color,
                 );
             }
             if let Some(tex) = tex_part.emissive_texture.as_ref() {
                 let _ = self.upload_material_texture_slot(
                     &format!("{model_id}::mat{material_index}::emissive"),
                     tex,
+                    MaterialTextureKind::Color,
                 );
             }
             if let Some(tex) = tex_part.normal_texture.as_ref() {
                 let _ = self.upload_material_texture_slot(
                     &format!("{model_id}::mat{material_index}::normal"),
                     tex,
+                    MaterialTextureKind::Normal,
                 );
             }
         }
@@ -305,16 +311,22 @@ impl State {
         &mut self,
         tex_cache_key: &str,
         tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
+        kind: crate::engine3d::texture::MaterialTextureKind,
     ) -> usize {
+        // La capa cacheada solo vale si su resolución efectiva es la del tier vivo:
+        // tras un cambio de tier los arrays de bloques se reescalan (rellenando las
+        // capas), así que hay que re-subir igual que hace el camino del albedo.
+        let desired = tex.width.max(tex.height).min(self.texture_source_cap());
         if let Some(&layer) = self.texture_path_layers.get(tex_cache_key)
             && let Some(idx) = self.tex_layers.iter().position(|&l| l == layer)
+            && self.texture_cache_effective_side.get(tex_cache_key) == Some(&desired)
         {
             return idx;
         }
         let tex_idx = self.tex_layers.len();
         let mip0 = tex.effective_rgba();
         if let Some(source) = tex.chain_source() {
-            let layer = self.pack_cached_texture_chain(tex_cache_key, tex);
+            let layer = self.pack_cached_texture_chain_kind(tex_cache_key, tex, kind);
             if crate::engine3d::texture::untag_layer(layer)
                 >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
             {
@@ -338,7 +350,13 @@ impl State {
                 tex_cache_key.to_string(),
                 side.min(self.texture_source_cap()),
             );
-            let _layer = self.pack_texture_layer(Some(tex_cache_key), mip0, tex.width, tex.height);
+            let _layer = self.pack_texture_layer_kind(
+                Some(tex_cache_key),
+                mip0,
+                tex.width,
+                tex.height,
+                kind,
+            );
         }
         tex_idx
     }
@@ -347,11 +365,12 @@ impl State {
         &mut self,
         tex_cache_key: &str,
         tex: Option<&crate::engine3d::config_3d::model_asset::MaterialTextureCpu>,
+        kind: crate::engine3d::texture::MaterialTextureKind,
     ) -> usize {
         let Some(tex) = tex else {
             return usize::MAX;
         };
-        let idx = self.upload_material_texture_slot(tex_cache_key, tex);
+        let idx = self.upload_material_texture_slot(tex_cache_key, tex, kind);
         if idx == usize::MAX {
             log::warn!("[model-preload] No se pudo subir textura de material: {tex_cache_key}");
         }
@@ -364,7 +383,7 @@ impl State {
         part: &CpuModelMeshPart,
     ) -> usize {
         let tex_cache_key = format!("{cache_key}::mat{}", part.material_index);
-        self.upload_material_texture_slot(&tex_cache_key, &part.texture)
+        self.upload_material_texture_slot(&tex_cache_key, &part.texture, MaterialTextureKind::Color)
     }
 
     /// Pivote editor: base en Y=0, centrado en X/Z (misma idea que el cubo placeholder).
@@ -408,18 +427,22 @@ impl State {
                 let mr_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{canonical_path}::mat{}::mr", part.material_index),
                     part.metallic_roughness_texture.as_deref(),
+                    MaterialTextureKind::Color,
                 );
                 let ao_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{canonical_path}::mat{}::ao", part.material_index),
                     part.occlusion_texture.as_deref(),
+                    MaterialTextureKind::Color,
                 );
                 let emissive_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{canonical_path}::mat{}::emissive", part.material_index),
                     part.emissive_texture.as_deref(),
+                    MaterialTextureKind::Color,
                 );
                 let normal_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{canonical_path}::mat{}::normal", part.material_index),
                     part.normal_texture.as_deref(),
+                    MaterialTextureKind::Normal,
                 );
                 CachedStaticModelPart {
                     mesh_idx,
@@ -615,18 +638,22 @@ impl State {
                 let mr_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{}::mat{}::mr", pending.path, part.material_index),
                     part.metallic_roughness_texture.as_deref(),
+                    MaterialTextureKind::Color,
                 );
                 let ao_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{}::mat{}::ao", pending.path, part.material_index),
                     part.occlusion_texture.as_deref(),
+                    MaterialTextureKind::Color,
                 );
                 let emissive_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{}::mat{}::emissive", pending.path, part.material_index),
                     part.emissive_texture.as_deref(),
+                    MaterialTextureKind::Color,
                 );
                 let normal_tex_idx = self.upload_optional_material_texture_slot(
                     &format!("{}::mat{}::normal", pending.path, part.material_index),
                     part.normal_texture.as_deref(),
+                    MaterialTextureKind::Normal,
                 );
                 pending.uploaded.push(CachedStaticModelPart {
                     mesh_idx,

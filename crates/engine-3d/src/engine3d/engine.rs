@@ -61,6 +61,10 @@ pub struct State {
     pub texture_array: crate::engine3d::texture::TextureArray,
     /// Array 4K creado bajo demanda para albedos de modelo que superan 1024².
     pub model_texture_array: Option<crate::engine3d::texture::TextureArray>,
+    /// Array BC5 creado bajo demanda para normal maps hi-res. Los bloques del
+    /// `.raiasset` van directos (sin decodificar a RGBA ni recomprimir) y la `z`
+    /// se reconstruye en el shader.
+    pub normal_texture_array: Option<crate::engine3d::texture::TextureArray>,
     /// Índices planos en `tex_layers` cuyo albedo vive en `model_texture_array`.
     pub hi_res_tex_indices: HashSet<usize>,
     /// `tex_idx` de `MeshComponent` → capa en `texture_array`.
@@ -586,6 +590,15 @@ impl State {
                 log::error!("[textura] no se pudo ajustar el array de modelos a {cap} px: {error}");
             }
         }
+        if let Some(array) = self.normal_texture_array.as_mut() {
+            array.set_max_source_dim(cap);
+            let side = crate::engine3d::texture::array_side_for_cap(cap);
+            if let Err(error) = array.resize_side(&self.vulkan, side) {
+                log::error!(
+                    "[textura] no se pudo ajustar el array de normales a {side} px: {error}"
+                );
+            }
+        }
     }
 
     /// Crea bajo demanda el array de modelos con el lado del tier aplicado.
@@ -624,6 +637,45 @@ impl State {
         }
     }
 
+    /// Crea bajo demanda el array de normales en BC5, con el mismo lado que el de
+    /// modelos. Solo lo piden los normal maps por encima de `TEXTURE_SIZE`: con
+    /// tier Low (≤ 1024) no se crea y todo sigue en el array estándar RGBA.
+    fn ensure_normal_texture_array(&mut self) {
+        if self.normal_texture_array.is_some() {
+            return;
+        }
+        use crate::engine3d::texture::TextureArray;
+        let side = crate::engine3d::texture::array_side_for_cap(self.texture_source_cap());
+        match TextureArray::new_with_format(&self.vulkan, side, 4, TextureArray::BC5_FORMAT) {
+            Ok(mut array) => {
+                array.set_max_source_dim(self.texture_source_cap());
+                log::info!(
+                    "[textura] array de normales en BC5 {side}×{side} ({} mips, capa 0 blanca)",
+                    array.image().mips
+                );
+                self.normal_texture_array = Some(array);
+            }
+            Err(error) => {
+                log::error!(
+                    "[textura] no se pudo crear el array de normales ({error}); \
+                     los normal maps se quedan en el array estándar"
+                );
+            }
+        }
+    }
+
+    /// Array de bloques de una semántica de material, si ya existe.
+    fn block_array_mut(
+        &mut self,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+    ) -> Option<&mut crate::engine3d::texture::TextureArray> {
+        use crate::engine3d::texture::MaterialTextureKind;
+        match kind {
+            MaterialTextureKind::Normal => self.normal_texture_array.as_mut(),
+            MaterialTextureKind::Color => self.model_texture_array.as_mut(),
+        }
+    }
+
     /// Empaqueta en el array estándar (lado del tier, hasta 1024) sin panicar si
     /// Vulkan falla.
     fn pack_standard_texture_layer(&mut self, rgba: &[u8], w: u32, h: u32) -> u32 {
@@ -642,31 +694,57 @@ impl State {
         self.pack_texture_chain_layer(crate::engine3d::texture::TextureChainSource::Rgba(mips))
     }
 
-    /// Como `pack_mip_chain_layer`, admitiendo la cadena BC7 del `.raiasset`.
+    /// Como `pack_mip_chain_layer`, admitiendo la cadena BC7/BC5 del `.raiasset`.
+    /// Es el camino de los mapas de color (albedo, MR, AO, emisivo).
     pub fn pack_texture_chain_layer(
         &mut self,
         source: crate::engine3d::texture::TextureChainSource<'_>,
     ) -> u32 {
-        use crate::engine3d::texture::TextureArray;
+        self.pack_texture_chain_layer_kind(
+            source,
+            crate::engine3d::texture::MaterialTextureKind::Color,
+        )
+    }
+
+    /// Empaqueta una cadena de material en el array de su semántica: el de modelos
+    /// (BC7) para los mapas de color y el de normales (BC5) para los normal maps
+    /// hi-res. Los bloques del `.raiasset` van tal cual cuando el lado coincide.
+    /// Devuelve la capa, marcada si vive en un array de bloques.
+    pub fn pack_texture_chain_layer_kind(
+        &mut self,
+        source: crate::engine3d::texture::TextureChainSource<'_>,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+    ) -> u32 {
+        use crate::engine3d::texture::{
+            MaterialArrayTarget, MaterialTextureKind, TextureArray, material_array_target,
+        };
         let side = source.side().unwrap_or(TextureArray::TEXTURE_SIZE);
-        let effective = side.min(self.texture_source_cap());
-        if effective > TextureArray::TEXTURE_SIZE {
-            self.ensure_model_texture_array();
-            if let Some(array) = self.model_texture_array.as_mut() {
-                match array.pack_prepared_chain(&self.vulkan, source) {
-                    // El fallback del array 4K no es una capa válida: marcarlo daría
-                    // un `0x8000_0000` que choca con el blanco y no se puede re-subir.
+        let target = material_array_target(kind, side, self.texture_source_cap());
+        if target != MaterialArrayTarget::Standard {
+            match kind {
+                MaterialTextureKind::Normal => self.ensure_normal_texture_array(),
+                MaterialTextureKind::Color => self.ensure_model_texture_array(),
+            }
+            // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`
+            // mientras `array` está prestado en exclusiva.
+            let gpu = self.vulkan.clone();
+            if let Some(array) = self.block_array_mut(kind) {
+                match array.pack_prepared_chain(&gpu, source) {
+                    // El fallback del array de bloques no es una capa válida: marcarlo
+                    // daría un `0x8000_0000` que choca con el blanco y no se puede re-subir.
                     Ok(layer) if layer != TextureArray::fallback_layer() => {
                         return crate::engine3d::texture::tag_hi_res_layer(layer);
                     }
                     Ok(_) => {
                         log::warn!(
-                            "[textura] el array 4K no tiene capas libres; se usa el array estándar"
+                            "[textura] el array de bloques no tiene capas libres; se usa el estándar"
                         );
                     }
                     Err(error) => {
                         log::error!(
-                            "[textura] no se pudo subir la cadena 4K ({error}); se usa el array estándar"
+                            "[textura] no se pudo subir la cadena al array {:?} ({error}); \
+                             se usa el array estándar",
+                            target
                         );
                     }
                 }
@@ -739,24 +817,41 @@ impl State {
         self.pack_cached_chain(
             cache_key,
             crate::engine3d::texture::TextureChainSource::Rgba(mips),
+            crate::engine3d::texture::MaterialTextureKind::Color,
         )
     }
 
     /// Como `pack_cached_mip_chain`, pero acepta la textura completa: si trae la
-    /// cadena BC7 del `.raiasset` no se decodifica; si no, usa sus mips RGBA.
+    /// cadena BC7/BC5 del `.raiasset` no se decodifica; si no, usa sus mips RGBA.
     pub fn pack_cached_texture_chain(
         &mut self,
         cache_key: &str,
         tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
     ) -> crate::engine3d::texture::TextureLayer {
+        self.pack_cached_texture_chain_kind(
+            cache_key,
+            tex,
+            crate::engine3d::texture::MaterialTextureKind::Color,
+        )
+    }
+
+    /// Como `pack_cached_texture_chain`, con la semántica de la textura: los
+    /// normal maps hi-res se empaquetan en el array BC5.
+    pub fn pack_cached_texture_chain_kind(
+        &mut self,
+        cache_key: &str,
+        tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+    ) -> crate::engine3d::texture::TextureLayer {
         match tex.chain_source() {
-            Some(source) => self.pack_cached_chain(cache_key, source),
+            Some(source) => self.pack_cached_chain(cache_key, source, kind),
             // Imagen suelta sin mips (1×1 o preview): camino RGBA de siempre.
-            None => self.pack_texture_layer(
+            None => self.pack_texture_layer_kind(
                 Some(cache_key),
                 tex.effective_rgba(),
                 tex.width,
                 tex.height,
+                kind,
             ),
         }
     }
@@ -765,11 +860,13 @@ impl State {
         &mut self,
         cache_key: &str,
         source: crate::engine3d::texture::TextureChainSource<'_>,
+        kind: crate::engine3d::texture::MaterialTextureKind,
     ) -> crate::engine3d::texture::TextureLayer {
-        use crate::engine3d::texture::TextureArray;
+        use crate::engine3d::texture::{MaterialArrayTarget, TextureArray, material_array_target};
         let source_side = source.side().unwrap_or(TextureArray::TEXTURE_SIZE);
         let desired = source_side.min(self.texture_source_cap());
-        let desired_hi_res = desired > TextureArray::TEXTURE_SIZE;
+        let desired_hi_res = material_array_target(kind, source_side, self.texture_source_cap())
+            != MaterialArrayTarget::Standard;
         if let Some(layer) = self.texture_path_layers.get(cache_key).copied() {
             let current_hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
             let current_effective = self
@@ -782,20 +879,21 @@ impl State {
             }
             if current_hi_res || !desired_hi_res {
                 // Misma imagen: re-subir en el mismo array sin tocar índices.
+                let gpu = self.vulkan.clone();
                 let result = if current_hi_res {
-                    match self.model_texture_array.as_ref() {
+                    match self.block_array_mut(kind) {
                         Some(array) => array.reupload_chain_source(
-                            &self.vulkan,
+                            &gpu,
                             crate::engine3d::texture::untag_layer(layer),
                             source,
                         ),
                         None => Err(crate::engine3d::vulkan::VulkanError::new(
-                            "el array 4K ya no existe".to_string(),
+                            "el array de bloques ya no existe".to_string(),
                         )),
                     }
                 } else {
                     self.texture_array
-                        .reupload_chain_source(&self.vulkan, layer, source)
+                        .reupload_chain_source(&gpu, layer, source)
                 };
                 match result {
                     Ok(()) => {
@@ -815,7 +913,7 @@ impl State {
                 return layer;
             }
             // Cruce de 1K a 4K: capa nueva y recambio de referencias.
-            let new_layer = self.pack_texture_chain_layer(source);
+            let new_layer = self.pack_texture_chain_layer_kind(source, kind);
             self.swap_texture_layer(layer, new_layer);
             self.texture_path_layers
                 .insert(cache_key.to_string(), new_layer);
@@ -827,7 +925,7 @@ impl State {
             );
             return new_layer;
         }
-        let layer = self.pack_texture_chain_layer(source);
+        let layer = self.pack_texture_chain_layer_kind(source, kind);
         if layer != self.fallback_layer {
             self.texture_path_layers
                 .insert(cache_key.to_string(), layer);
@@ -849,6 +947,28 @@ impl State {
         w: u32,
         h: u32,
     ) -> crate::engine3d::texture::TextureLayer {
+        self.pack_texture_layer_kind(
+            cache_key,
+            rgba,
+            w,
+            h,
+            crate::engine3d::texture::MaterialTextureKind::Color,
+        )
+    }
+
+    /// Como `pack_texture_layer`, con la semántica de la textura: un normal map
+    /// hi-res sin cadena de mips también va al array BC5.
+    pub fn pack_texture_layer_kind(
+        &mut self,
+        cache_key: Option<&str>,
+        rgba: &[u8],
+        w: u32,
+        h: u32,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+    ) -> crate::engine3d::texture::TextureLayer {
+        use crate::engine3d::texture::{
+            MaterialArrayTarget, MaterialTextureKind, TextureArray, material_array_target,
+        };
         if let Some(key) = cache_key
             && let Some(&layer) = self.texture_path_layers.get(key)
         {
@@ -856,41 +976,46 @@ impl State {
         }
         let tex_idx = self.tex_layers.len();
         // Con tope 512/1024 una fuente 4K ya entra en el array estándar.
-        let effective_max = w.max(h).min(self.texture_source_cap());
-        let hi_res = effective_max > crate::engine3d::texture::TextureArray::TEXTURE_SIZE;
-        let layer = if hi_res {
-            self.ensure_model_texture_array();
-            if let Some(array) = self.model_texture_array.as_mut() {
-                match array.pack(&self.vulkan, rgba, w, h) {
-                    Ok(layer)
-                        if layer != crate::engine3d::texture::TextureArray::fallback_layer() =>
-                    {
-                        self.hi_res_tex_indices.insert(tex_idx);
+        let target = material_array_target(kind, w.max(h), self.texture_source_cap());
+        let layer = if target != MaterialArrayTarget::Standard {
+            match kind {
+                MaterialTextureKind::Normal => self.ensure_normal_texture_array(),
+                MaterialTextureKind::Color => self.ensure_model_texture_array(),
+            }
+            // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`
+            // mientras `array` está prestado en exclusiva.
+            let gpu = self.vulkan.clone();
+            let mut packed = None;
+            if let Some(array) = self.block_array_mut(kind) {
+                match array.pack(&gpu, rgba, w, h) {
+                    Ok(layer) if layer != TextureArray::fallback_layer() => {
                         // Se devuelve la capa MARCADA: viaja por `tex_layers`,
                         // `texture_path_layers` y `part_tex_layers`, donde debe ser única
                         // frente a las capas legacy con el mismo número real.
-                        crate::engine3d::texture::tag_hi_res_layer(layer)
+                        packed = Some(crate::engine3d::texture::tag_hi_res_layer(layer));
                     }
                     Ok(_) => {
                         log::warn!(
-                            "[textura] el array 4K no tiene capas libres; se usa el array estándar"
+                            "[textura] el array {:?} no tiene capas libres; se usa el estándar",
+                            target
                         );
-                        self.pack_standard_texture_layer(rgba, w, h)
                     }
                     Err(error) => {
                         log::error!(
-                            "[textura] no se pudo subir la textura 4K ({error}); se usa el array estándar"
+                            "[textura] no se pudo subir la textura al array {:?} ({error}); \
+                             se usa el estándar",
+                            target
                         );
-                        self.pack_standard_texture_layer(rgba, w, h)
                     }
                 }
-            } else {
-                // Si el array 4K no está disponible, se mantiene el camino anterior.
-                self.pack_standard_texture_layer(rgba, w, h)
             }
+            packed.unwrap_or_else(|| self.pack_standard_texture_layer(rgba, w, h))
         } else {
             self.pack_standard_texture_layer(rgba, w, h)
         };
+        if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
+            self.hi_res_tex_indices.insert(tex_idx);
+        }
         // La marca no cuenta como capa Vulkan: se desenmascara para el chequeo.
         if crate::engine3d::texture::untag_layer(layer)
             >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1

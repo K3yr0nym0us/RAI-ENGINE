@@ -1144,6 +1144,10 @@ impl State {
 
         let albedo = self.texture_array.image();
         let model_albedo = self.model_texture_array.as_ref().map(|array| array.image());
+        let normal_maps = self
+            .normal_texture_array
+            .as_ref()
+            .map(|array| array.image());
 
         let input = crate::engine3d::vulkan::FrameInput {
             scene: scene_bytes,
@@ -1179,6 +1183,7 @@ impl State {
             hud_atlas,
             albedo,
             model_albedo,
+            normal_maps,
             rt: &rt,
             materials,
             material_count,

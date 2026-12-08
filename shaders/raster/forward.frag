@@ -53,15 +53,17 @@ layout(set = 0, binding = 3) uniform VolParams {
 } vol;
 
 layout(set = 1, binding = 0) uniform sampler2DArray albedo_tex;
-// Material maps: cada mapa (MR/AO/emissive/normal) se empaqueta en el array estándar
-// o en el de modelos por separado, así que el albedo de una pieza puede vivir en uno
-// y su normal en el otro. Este set enlaza los DOS arrays a la vez para que cada mapa
-// elija con el signo de su componente (`v_material_maps`):
+// Material maps: cada mapa (MR/AO/emissive/normal) se empaqueta en el array estándar,
+// en el de modelos o en el de normales por separado, así que el albedo de una pieza
+// puede vivir en uno y su normal en otro. Este set enlaza los tres arrays a la vez
+// para que cada mapa elija con el signo de su componente (`v_material_maps`):
 //   -1      → sin mapa
 //   >= 0    → capa del array estándar (`albedo_tex`, set 1)
-//   <= -2   → capa del array de modelos (índice = -x - 2)
+//   <= -2   → capa del lado de modelos: b1 para color, b2 para normales
 layout(set = 4, binding = 0) uniform sampler2DArray map_std_tex;
 layout(set = 4, binding = 1) uniform sampler2DArray map_model_tex;
+// Normal maps hi-res: BC5 (solo x/y, sin variante sRGB). La z se reconstruye abajo.
+layout(set = 4, binding = 2) uniform sampler2DArray map_normal_tex;
 layout(set = 3, binding = 0) uniform highp samplerCubeArray probe_cube;
 layout(push_constant) uniform Push {
     uint joint_base;
@@ -164,7 +166,7 @@ vec3 terrain_layer(vec2 tuv, float layer, vec3 tint) {
 }
 
 // `v_material_maps` codifica en cada componente el array y la capa del mapa
-// (-1 = sin mapa, >= 0 = array estándar, <= -2 = array de modelos). El bit de
+// (-1 = sin mapa, >= 0 = array estándar, <= -2 = lado de modelos). El bit de
 // etiqueta de CPU (`0x8000_0000`) no se puede enviar tal cual: en `f32` el paso
 // de la mantisa a 2^31 es 256, así que la capa se perdería.
 bool has_material_map(float encoded) {
@@ -176,6 +178,33 @@ vec4 sample_material_map(float encoded, vec2 uv) {
         return texture(map_model_tex, vec3(uv, -encoded - 2.0));
     }
     return texture(map_std_tex, vec3(uv, encoded));
+}
+
+// Curvas sRGB de los normal maps: `encode_linear_data_rgba_as_srgb_bytes` guarda
+// (128,128,255) como (188,188,255), y `decode_bc5` de bcn.rs invierte la curva para
+// ir a [-1,1] y la vuelve a aplicar a la z reconstruida. Mismas constantes aquí.
+float srgb_to_linear(float c) {
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+float linear_to_srgb(float c) {
+    c = clamp(c, 0.0, 1.0);
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+// Normal map en el espacio de bytes del pipeline, igual que `decode_bc5`:
+//   - b2 (BC5) no tiene sRGB, así que llegan los bytes crudos del asset: se
+//     deshace la curva de x/y, se reconstruye z y se re-codifica como byte.
+//   - Cualquier otro binding ya trae los bytes RGBA listos (z incluida).
+vec3 sample_normal_map(float encoded, vec2 uv) {
+    if (encoded <= -1.5) {
+        vec2 xy = texture(map_normal_tex, vec3(uv, -encoded - 2.0)).rg;
+        float nx = srgb_to_linear(xy.r) * 2.0 - 1.0;
+        float ny = srgb_to_linear(xy.g) * 2.0 - 1.0;
+        float nz = sqrt(max(1.0 - nx * nx - ny * ny, 0.0));
+        return vec3(xy, linear_to_srgb(nz * 0.5 + 0.5));
+    }
+    return sample_material_map(encoded, uv).xyz;
 }
 
 float hash12(vec2 p) {
@@ -308,7 +337,7 @@ void main() {
             vec3 t = normalize(v_tangent.xyz);
             t = normalize(t - n * dot(n, t));
             vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
-            vec3 nm = sample_material_map(v_material_maps.w, v_uv).xyz * 2.0 - 1.0;
+            vec3 nm = sample_normal_map(v_material_maps.w, v_uv) * 2.0 - 1.0;
             n = normalize(mat3(t, b, n) * nm);
         }
     }

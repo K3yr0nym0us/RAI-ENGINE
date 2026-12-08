@@ -29,6 +29,44 @@ pub fn standard_array_side_for_cap(cap: u32) -> u32 {
     array_side_for_cap(cap.min(TextureArray::TEXTURE_SIZE))
 }
 
+/// Semántica de una textura de material: decide a qué array de bloques va cuando
+/// el tier la sube por encima de `TEXTURE_SIZE`. Los normal maps tienen array
+/// propio en BC5 (guarda `x`/`y`; la `z` se reconstruye en el shader).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MaterialTextureKind {
+    /// Albedo, MR, AO y emisivo: array estándar o de modelos (BC7).
+    Color,
+    /// Normal maps: array de normales (BC5) cuando son hi-res.
+    Normal,
+}
+
+/// Array al que va una textura de material con el tope de tier actual.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MaterialArrayTarget {
+    Standard,
+    Model,
+    Normal,
+}
+
+/// Decisión pura (sin GPU) del array de una textura de material: por encima de
+/// `TEXTURE_SIZE` los normal maps se separan en el array BC5 y el resto sigue en
+/// el de modelos. Con tier Low (tope ≤ 1024) todo cae en el array estándar RGBA,
+/// así que ese tier no crea los arrays de bloques ni cambia de aspecto.
+pub fn material_array_target(
+    kind: MaterialTextureKind,
+    source_side: u32,
+    cap: u32,
+) -> MaterialArrayTarget {
+    if source_side.min(cap) > TextureArray::TEXTURE_SIZE {
+        match kind {
+            MaterialTextureKind::Normal => MaterialArrayTarget::Normal,
+            MaterialTextureKind::Color => MaterialArrayTarget::Model,
+        }
+    } else {
+        MaterialArrayTarget::Standard
+    }
+}
+
 /// Bit alto usado como MARCA en los valores de capa que viajan por `tex_layers`,
 /// `texture_path_layers` y `part_tex_layers`. Los números de capa Vulkan reales
 /// caben en 8 bits (`MAX_LAYERS = 256`), así que marcar los del array 4K evita
@@ -52,7 +90,7 @@ pub struct LayerMipChain {
     pub side: u32,
 }
 
-/// Cadena de mips ya comprimida (bloques BC7) tal como viene del `.raiasset`.
+/// Cadena de mips ya comprimida (bloques BC7 o BC5) tal como viene del `.raiasset`.
 ///
 /// Permite llevar los bloques directos a la GPU: sin `bcdec_rs` a RGBA ni
 /// `intel_tex_2` de vuelta a bloques. Solo la usan los assets horneados; los
@@ -61,7 +99,8 @@ pub struct LayerMipChain {
 pub struct EncodedMipChain {
     /// Lado del mip 0 (cuadrado, potencia de 2).
     pub side: u32,
-    /// Formato de los bloques (`BC7_UNORM_BLOCK` en el array de modelos).
+    /// Formato de los bloques: BC7 en el array de modelos (mapas de color) y BC5
+    /// en el array de normales.
     pub format: TextureFormat,
     /// mip0..mipN consecutivos, con el tamaño de bloque de `format`.
     pub mips: Arc<Vec<Vec<u8>>>,
@@ -109,7 +148,8 @@ impl EncodedMipChain {
 pub enum TextureChainSource<'a> {
     /// Mips RGBA8 (importadores en caliente, arrays RGBA y texturas pequeñas).
     Rgba(&'a [Vec<u8>]),
-    /// Cadena BC7 del `.raiasset` (no se decodifica si el array es BC7).
+    /// Cadena comprimida del `.raiasset` (BC7 o BC5). No se decodifica si el
+    /// array tiene el mismo formato de bloque.
     Encoded(&'a EncodedMipChain),
 }
 
@@ -134,7 +174,8 @@ pub struct TextureArray {
     /// Tope global de resolución de origen (`TextureGraphicsTier`). Toda textura
     /// que entra al array se reduce a este lado como máximo antes del resize.
     max_source_dim: u32,
-    /// `R8G8B8A8_UNORM` (array estándar) o `BC7_UNORM_BLOCK` (modelos).
+    /// `R8G8B8A8_UNORM` (array estándar), `BC7_UNORM_BLOCK` (modelos) o
+    /// `BC5_UNORM_BLOCK` (normal maps).
     format: vk::Format,
 }
 
@@ -148,6 +189,10 @@ impl TextureArray {
     pub const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
     /// Array de modelos: BC7 (bloques 4×4 de 16 B, un cuarto de memoria que RGBA8).
     pub const BC7_FORMAT: vk::Format = vk::Format::BC7_UNORM_BLOCK;
+    /// Array de normales: BC5 (dos canales, mismos bloques de 16 B que BC7).
+    /// El hardware devuelve los bytes crudos (`BC5_UNORM` no tiene variante sRGB)
+    /// y el shader reconstruye la `z`.
+    pub const BC5_FORMAT: vk::Format = vk::Format::BC5_UNORM_BLOCK;
 
     pub fn new(gpu: &SharedGpu) -> Result<Self, VulkanError> {
         Self::new_sized(gpu, Self::TEXTURE_SIZE, Self::INITIAL_LAYERS)
@@ -166,9 +211,9 @@ impl TextureArray {
         Self::new_with_format(gpu, size, initial_layers, Self::FORMAT)
     }
 
-    /// Crea un array con formato explícito. `BC7_FORMAT` solo admite la subida
-    /// completa de la cadena de mips: los formatos comprimidos no se pueden
-    /// blitear para generarlos en GPU.
+    /// Crea un array con formato explícito. Los formatos de bloque (`BC7_FORMAT`,
+    /// `BC5_FORMAT`) solo admiten la subida completa de la cadena de mips: no se
+    /// pueden blitear para generarlos en GPU.
     pub fn new_with_format(
         gpu: &SharedGpu,
         size: u32,
@@ -205,6 +250,16 @@ impl TextureArray {
         self.format == Self::BC7_FORMAT
     }
 
+    /// Formato de bloque del array (`None` si es RGBA). Fija qué cadenas del
+    /// `.raiasset` se pueden subir tal cual.
+    fn block_format(&self) -> Option<TextureFormat> {
+        block_format_for(self.format)
+    }
+
+    fn is_compressed(&self) -> bool {
+        self.block_format().is_some()
+    }
+
     pub fn fallback_layer() -> TextureLayer {
         0
     }
@@ -228,8 +283,8 @@ impl TextureArray {
     /// Recrea la imagen con otro lado conservando capas e índices: cada capa se
     /// reescala con un blit lineal y se regeneran sus mips. Los `tex_idx` del
     /// ECS siguen vigentes; el contenido a resolución completa se re-sube
-    /// después con el repack del tier. En BC7 no hay blit posible: la capa queda
-    /// en blanco hasta que el repack la rellena.
+    /// después con el repack del tier. En un array comprimido (BC7/BC5) no hay
+    /// blit posible: la capa queda en blanco hasta que el repack la rellena.
     ///
     /// Las páginas del atlas de splats se reescalan con el resto de la imagen:
     /// su rejilla es fija (16×16 tiles por capa) y el tile absorbe el cambio de
@@ -253,14 +308,14 @@ impl TextureArray {
             "texture-array",
         )?;
         let packed = self.next_layer;
-        if self.is_bc7() {
-            let chain = white_bc7_chain(side, mip_levels);
+        if self.is_compressed() {
+            let chain = white_block_chain(self.block_format(), side, mip_levels);
             let regions: Vec<(u32, u32, &[u8])> = chain
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
             for (layer, _) in resize_layer_pairs(packed) {
-                gpu.upload_bc7_mips(&new_image, layer, &regions)?;
+                gpu.upload_block_mips(&new_image, layer, &regions)?;
             }
         } else {
             for (from, to) in resize_layer_pairs(packed) {
@@ -390,7 +445,7 @@ impl TextureArray {
         if let TextureChainSource::Encoded(chain) = source
             && let Some(regions) = self.encoded_regions(chain)
         {
-            return gpu.upload_bc7_mips(&self.image, layer, &regions);
+            return gpu.upload_block_mips(&self.image, layer, &regions);
         }
         let base = self.base_layer_rgba(source);
         self.upload_layer(gpu, &base, layer)
@@ -408,9 +463,10 @@ impl TextureArray {
         w: u32,
         h: u32,
     ) -> Result<(), VulkanError> {
-        if self.is_bc7() {
+        if self.is_compressed() {
             return Err(VulkanError::new(
-                "blit_layer_tile necesita un array RGBA (BC7 no admite tiles)".to_string(),
+                "blit_layer_tile necesita un array RGBA (los comprimidos no admiten tiles)"
+                    .to_string(),
             ));
         }
         if layer == 0 || layer >= self.next_layer {
@@ -437,15 +493,15 @@ impl TextureArray {
         let Some(layer) = self.allocate_layer(gpu)? else {
             return Ok(Self::fallback_layer());
         };
-        if self.is_bc7() {
-            // BC7 no admite blits de mips: la cadena se genera en CPU y se sube
-            // entera, terminando en 4×4 (ver `array_geometry_for`).
-            let encoded = self.encode_bc7_chain(mips);
+        if self.is_compressed() {
+            // Los formatos de bloque no admiten blits de mips: la cadena se genera
+            // en CPU y se sube entera, terminando en 4×4 (ver `array_geometry_for`).
+            let encoded = self.encode_chain_for_array(mips);
             let regions: Vec<(u32, u32, &[u8])> = encoded
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            gpu.upload_bc7_mips(&self.image, layer, &regions)?;
+            gpu.upload_block_mips(&self.image, layer, &regions)?;
         } else {
             let regions: Vec<_> = mips
                 .iter()
@@ -497,22 +553,23 @@ impl TextureArray {
         let Some(layer) = self.allocate_layer(gpu)? else {
             return Ok(Some(Self::fallback_layer()));
         };
-        gpu.upload_bc7_mips(&self.image, layer, &regions)?;
+        gpu.upload_block_mips(&self.image, layer, &regions)?;
         self.next_layer += 1;
         Ok(Some(layer))
     }
 
     /// Regiones `(lado, lado, bloques)` de la cadena codificada que encajan en
     /// este array: el mip cuyo lado coincide con el array y los siguientes hasta
-    /// 4×4. `None` si el array no es BC7, el formato es otro o la cadena es más
-    /// pequeña que el array (BC7 no se puede escalar).
+    /// 4×4. `None` si el array es RGBA, el formato de la cadena no coincide con
+    /// el del array o la cadena es más pequeña que el array (los bloques no se
+    /// pueden escalar).
     fn encoded_regions<'a>(&self, chain: &'a EncodedMipChain) -> Option<Vec<(u32, u32, &'a [u8])>> {
-        if !self.is_bc7() || chain.format != TextureFormat::Bc7Unorm {
+        if self.block_format() != Some(chain.format) {
             return None;
         }
         let (start, levels) =
             encoded_window_for_array(chain.side, chain.levels(), self.width, self.image.mips)?;
-        bc7_regions_for_window(chain, start, levels, self.width)
+        block_regions_for_window(chain, start, levels, self.width)
     }
 
     /// Mip base en RGBA a la resolución del array. Con una cadena codificada
@@ -537,14 +594,15 @@ impl TextureArray {
                     );
                     return vec![255; (self.width * self.height * 4) as usize];
                 };
-                let rgba = decode_bc7_level(&chain.mips[level], side);
+                let rgba = decode_block_level(chain.format, &chain.mips[level], side);
                 resize_rgba_vec_to_layer(rgba, side, side, self.width, self.height)
             }
         }
     }
 
-    /// Genera la cadena de mips desde `mips[0]` y la comprime a BC7.
-    fn encode_bc7_chain(&self, mips: &[Vec<u8>]) -> Vec<(u32, u32, Vec<u8>)> {
+    /// Genera la cadena de mips desde `mips[0]` y la comprime al formato de bloque
+    /// del array (BC7 o BC5).
+    fn encode_chain_for_array(&self, mips: &[Vec<u8>]) -> Vec<(u32, u32, Vec<u8>)> {
         let expected = (self.width as usize) * (self.height as usize) * 4;
         let base = mips
             .first()
@@ -553,22 +611,24 @@ impl TextureArray {
             .unwrap_or_else(|| vec![255u8; expected]);
         let chain = generate_mip_chain_owned(base, self.width, self.height);
         let levels = self.image.mips as usize;
-        let settings = intel_tex_2::bc7::alpha_basic_settings();
+        let bc7_settings = intel_tex_2::bc7::alpha_basic_settings();
         let mut encoded = Vec::with_capacity(levels);
         let mut side = self.width;
         for mip in chain.iter().take(levels) {
             let dimension = side.max(4);
-            let surface = intel_tex_2::RgbaSurface {
-                data: mip,
-                width: dimension,
-                height: dimension,
-                stride: dimension * 4,
+            let blocks = if self.is_bc7() {
+                let surface = intel_tex_2::RgbaSurface {
+                    data: mip,
+                    width: dimension,
+                    height: dimension,
+                    stride: dimension * 4,
+                };
+                intel_tex_2::bc7::compress_blocks(&bc7_settings, &surface)
+            } else {
+                // BC5: dos canales (x/y). Mismo tamaño de bloque que BC7.
+                crate::engine3d::assets::bcn::encode_bc5_level(mip, dimension, dimension)
             };
-            encoded.push((
-                dimension,
-                dimension,
-                intel_tex_2::bc7::compress_blocks(&settings, &surface),
-            ));
+            encoded.push((dimension, dimension, blocks));
             side = (side / 2).max(4);
         }
         encoded
@@ -619,13 +679,13 @@ impl TextureArray {
         rgba: &[u8],
         layer: TextureLayer,
     ) -> Result<(), VulkanError> {
-        if self.is_bc7() {
-            let encoded = self.encode_bc7_chain(&[rgba.to_vec()]);
+        if self.is_compressed() {
+            let encoded = self.encode_chain_for_array(&[rgba.to_vec()]);
             let regions: Vec<(u32, u32, &[u8])> = encoded
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            return gpu.upload_bc7_mips(&self.image, layer, &regions);
+            return gpu.upload_block_mips(&self.image, layer, &regions);
         }
         // El pixel blanco del fallback también genera sus mips en GPU.
         gpu.upload_rgba_mips(&self.image, layer, &[(self.width, self.height, rgba)])?;
@@ -904,13 +964,23 @@ fn mip_level_count(size: u32) -> u32 {
     (u32::BITS - size.leading_zeros()).max(1)
 }
 
+/// Formato de bloque del `.raiasset` que corresponde a un `VkFormat` de array.
+/// `None` si el array es RGBA8 (sin compresión).
+pub fn block_format_for(format: vk::Format) -> Option<TextureFormat> {
+    match format {
+        TextureArray::BC7_FORMAT => Some(TextureFormat::Bc7Unorm),
+        TextureArray::BC5_FORMAT => Some(TextureFormat::Bc5Unorm),
+        _ => None,
+    }
+}
+
 /// Geometría pura (sin GPU) de un array cuadrado: extent y niveles de mip.
 /// La usa `new_sized` para crear la imagen y los tests para comprobar el tamaño.
-/// Extent y niveles de mip. En BC7 la cadena se corta en 4×4: por debajo no hay
-/// bloque completo y los formatos comprimidos no se pueden blitear para
-/// generarlos.
+/// Extent y niveles de mip. En un formato de bloque (BC7/BC5) la cadena se corta
+/// en 4×4: por debajo no hay bloque completo y los formatos comprimidos no se
+/// pueden blitear para generarlos.
 fn array_geometry_for(size: u32, format: vk::Format) -> (vk::Extent2D, u32) {
-    let levels = if format == TextureArray::BC7_FORMAT {
+    let levels = if block_format_for(format).is_some() {
         mip_level_count(size).saturating_sub(2).max(1)
     } else {
         mip_level_count(size)
@@ -937,9 +1007,27 @@ fn solid_white_bc7_block() -> Vec<u8> {
     intel_tex_2::bc7::compress_blocks(&intel_tex_2::bc7::alpha_basic_settings(), &surface)
 }
 
-/// Cadena de mips BC7 blanca para rellenar una capa completa.
-fn white_bc7_chain(side: u32, levels: u32) -> Vec<(u32, u32, Vec<u8>)> {
-    let block = solid_white_bc7_block();
+/// Bloque 4×4 de relleno del formato de bloque indicado. En BC5 no hay blanco
+/// útil (255,255 da z=0): se usa el normal plano canónico (188,188,255) para que
+/// la capa de fallback del array de normales sea un normal válido.
+fn solid_white_block(format: Option<TextureFormat>) -> Vec<u8> {
+    match format {
+        Some(TextureFormat::Bc5Unorm) => crate::engine3d::assets::bcn::encode_bc5_level(
+            &[188, 188, 255, 255].repeat(4 * 4),
+            4,
+            4,
+        ),
+        _ => solid_white_bc7_block(),
+    }
+}
+
+/// Cadena de mips blanca (bloques del formato del array) para rellenar una capa.
+fn white_block_chain(
+    format: Option<TextureFormat>,
+    side: u32,
+    levels: u32,
+) -> Vec<(u32, u32, Vec<u8>)> {
+    let block = solid_white_block(format);
     let mut chain = Vec::with_capacity(levels as usize);
     let mut side = side;
     for _ in 0..levels {
@@ -1008,7 +1096,7 @@ pub fn chain_albedo_linear(source: TextureChainSource<'_>) -> Option<[f32; 3]> {
         TextureChainSource::Rgba(mips) => albedo_sample_mip(mips).map(rgba_mip0_average_linear),
         TextureChainSource::Encoded(chain) => {
             let (level, side) = encoded_sample_level(chain, 256)?;
-            let rgba = decode_bc7_level(chain.mips.get(level)?, side);
+            let rgba = decode_block_level(chain.format, chain.mips.get(level)?, side);
             Some(rgba_mip0_average_linear(&rgba))
         }
     }
@@ -1041,10 +1129,11 @@ pub fn encoded_window_for_array(
     Some((start, levels as u32))
 }
 
-/// Regiones que espera `SharedGpu::upload_bc7_mips` desde el nivel `start` de la
+/// Regiones que espera `SharedGpu::upload_block_mips` desde el nivel `start` de la
 /// cadena: `(lado, lado, bloques)` bajando de lado en lado hasta 4×4. `None` si
-/// algún nivel no tiene los bloques que le corresponden.
-fn bc7_regions_for_window(
+/// algún nivel no tiene los bloques que le corresponden. Vale para BC7 y BC5: los
+/// dos usan bloques 4×4 de 16 B.
+fn block_regions_for_window(
     chain: &EncodedMipChain,
     start: usize,
     levels: u32,
@@ -1069,7 +1158,11 @@ fn bc7_regions_for_window(
 /// grande cuyo lado no supere `cap` (el último si todos lo superan). Devuelve
 /// `(nivel, lado)`. `None` en formatos que este módulo no sabe decodificar.
 fn encoded_sample_level(chain: &EncodedMipChain, cap: u32) -> Option<(usize, u32)> {
-    if chain.format != TextureFormat::Bc7Unorm || chain.mips.is_empty() {
+    if !matches!(
+        chain.format,
+        TextureFormat::Bc7Unorm | TextureFormat::Bc5Unorm
+    ) || chain.mips.is_empty()
+    {
         return None;
     }
     let cap = cap.max(1);
@@ -1085,9 +1178,13 @@ fn encoded_sample_level(chain: &EncodedMipChain, cap: u32) -> Option<(usize, u32
     Some(chosen)
 }
 
-/// Decodifica un nivel BC7 (bloques 4×4 de 16 B) a RGBA8 cuadrado. Solo lo usan
-/// los caminos de fallback: array RGBA o cadena menor que el lado del array.
-fn decode_bc7_level(blocks: &[u8], side: u32) -> Vec<u8> {
+/// Decodifica un nivel comprimido a RGBA8 cuadrado. Solo lo usan los caminos de
+/// fallback: array RGBA o cadena de otro formato/tamaño que el del array. BC5
+/// reconstruye la `z` con la misma curva sRGB que el shader (`normal_z_byte`).
+fn decode_block_level(format: TextureFormat, blocks: &[u8], side: u32) -> Vec<u8> {
+    if format == TextureFormat::Bc5Unorm {
+        return crate::engine3d::assets::bcn::decode_bc5(blocks, side, side);
+    }
     let side = side.max(1);
     let side_usize = side as usize;
     let blocks_per_row = side_usize.div_ceil(4);
@@ -1232,11 +1329,63 @@ mod tests {
         assert_eq!(rgba_mips, 10);
         assert_eq!(bc7_mips, 8);
         // 512 … 4 → el último mip es un bloque completo.
-        let chain = white_bc7_chain(512, bc7_mips);
+        let chain = white_block_chain(Some(TextureFormat::Bc7Unorm), 512, bc7_mips);
         assert_eq!(chain.len(), 8);
         assert_eq!(chain[0].0, 512);
         assert_eq!(chain.last().expect("último").0, 4);
         assert_eq!(chain[0].2.len(), (512 / 4) * (512 / 4) * 16);
+    }
+
+    #[test]
+    fn bc5_geometry_and_blocks_match_bc7() {
+        // BC5 usa el mismo bloque 4×4 de 16 B que BC7: la geometría del array y
+        // las regiones de subida son idénticas.
+        let (extent_bc7, bc7_mips) = array_geometry_for(2048, TextureArray::BC7_FORMAT);
+        let (extent_bc5, bc5_mips) = array_geometry_for(2048, TextureArray::BC5_FORMAT);
+        assert_eq!((extent_bc5.width, extent_bc5.height), (2048, 2048));
+        assert_eq!((extent_bc7.width, extent_bc7.height), (2048, 2048));
+        assert_eq!(bc5_mips, bc7_mips);
+        assert_eq!(
+            block_format_for(TextureArray::BC5_FORMAT),
+            Some(TextureFormat::Bc5Unorm)
+        );
+        assert_eq!(
+            block_format_for(TextureArray::BC7_FORMAT),
+            Some(TextureFormat::Bc7Unorm)
+        );
+        assert_eq!(block_format_for(TextureArray::FORMAT), None);
+
+        let chain = white_block_chain(Some(TextureFormat::Bc5Unorm), 512, 8);
+        assert_eq!(chain[0].2.len(), TextureFormat::Bc5Unorm.mip_len(512, 512));
+        assert_eq!(chain.last().expect("último").2.len(), 16);
+    }
+
+    #[test]
+    fn normal_maps_go_to_the_bc5_array_only_above_the_standard_side() {
+        use MaterialArrayTarget::{Model, Normal, Standard};
+        // Tier Low (tope 512): todo al array estándar RGBA, sin crear el de normales.
+        assert_eq!(
+            material_array_target(MaterialTextureKind::Normal, 2048, 512),
+            Standard
+        );
+        // Tier alto: el normal hi-res se separa en BC5 y el resto sigue en modelos.
+        assert_eq!(
+            material_array_target(MaterialTextureKind::Normal, 2048, 4096),
+            Normal
+        );
+        assert_eq!(
+            material_array_target(MaterialTextureKind::Color, 2048, 4096),
+            Model
+        );
+        // Una fuente de 1K nunca abandona el array estándar.
+        assert_eq!(
+            material_array_target(MaterialTextureKind::Color, 1024, 4096),
+            Standard
+        );
+        assert_eq!(
+            material_array_target(MaterialTextureKind::Normal, 1024, 4096),
+            Standard
+        );
     }
 
     #[test]
@@ -1365,13 +1514,59 @@ mod tests {
         let (start, levels) =
             encoded_window_for_array(chain.side, chain.levels(), 8, array_mips).expect("ventana");
         assert_eq!((start, levels), (1, 2));
-        let regions = bc7_regions_for_window(&chain, start, levels, 8).expect("regiones");
+        let regions = block_regions_for_window(&chain, start, levels, 8).expect("regiones");
         assert_eq!(regions.len(), 2);
         assert_eq!((regions[0].0, regions[0].1), (8, 8));
         assert_eq!((regions[1].0, regions[1].1), (4, 4));
         // 8×8 son 2×2 bloques; 4×4 uno.
         assert_eq!(regions[0].2.len(), 4 * 16);
         assert_eq!(regions[1].2.len(), 16);
+    }
+
+    #[test]
+    fn bc5_chain_regions_use_the_same_window_as_bc7() {
+        // Una cadena BC5 de 2048 se sube tal cual a un array BC5 de 2048: 10 mips
+        // (2048 … 4) de bloques de 16 B, sin decodificar a RGBA en ningún punto.
+        let mut mips = Vec::new();
+        let mut current = 2048u32;
+        for _ in 0..mip_level_count(2048) {
+            mips.push(vec![0u8; TextureFormat::Bc5Unorm.mip_len(current, current)]);
+            current = (current / 2).max(1);
+        }
+        let chain =
+            EncodedMipChain::new(2048, TextureFormat::Bc5Unorm, mips).expect("cadena válida");
+        let (_, array_mips) = array_geometry_for(2048, TextureArray::BC5_FORMAT);
+        let (start, levels) =
+            encoded_window_for_array(chain.side, chain.levels(), 2048, array_mips)
+                .expect("ventana");
+        assert_eq!((start, levels), (0, 10));
+        let regions = block_regions_for_window(&chain, start, levels, 2048).expect("regiones");
+        assert_eq!((regions[0].0, regions[0].1), (2048, 2048));
+        assert_eq!(
+            regions[0].2.len(),
+            TextureFormat::Bc5Unorm.mip_len(2048, 2048)
+        );
+        assert_eq!((regions.last().expect("último").0, 4), (4, 4));
+    }
+
+    #[test]
+    fn decode_block_level_reads_bc5_as_rgba_with_reconstructed_z() {
+        // Normal plano canónico tal como lo guarda el pipeline (sRGB de 128,128,255).
+        let flat = crate::engine3d::assets::bcn::encode_bc5_level(
+            &[188, 188, 255, 255].repeat(4 * 4),
+            4,
+            4,
+        );
+        let rgba = decode_block_level(TextureFormat::Bc5Unorm, &flat, 4);
+        assert_eq!(rgba.len(), 4 * 4 * 4);
+        for px in rgba.as_chunks::<4>().0 {
+            assert_eq!(px[3], 255, "alfa opaco");
+            assert!(px[2] >= 250, "z del plano: {}", px[2]);
+            assert_eq!(
+                px[2],
+                crate::engine3d::assets::bcn::normal_z_byte(px[0], px[1])
+            );
+        }
     }
 
     #[test]

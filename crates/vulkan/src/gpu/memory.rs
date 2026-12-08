@@ -882,10 +882,11 @@ impl SharedGpu {
         Ok(())
     }
 
-    /// Sube una cadena de mips BC7 (bloques 4×4 de 16 B) a una capa del array.
-    /// Todos los niveles deben ser múltiplos de 4 px: los formatos comprimidos no
-    /// admiten blits, así que la cadena se sube completa y no se regenera en GPU.
-    pub fn upload_bc7_mips(
+    /// Sube una cadena de mips comprimida (bloques 4×4 de 16 B: BC7 o BC5) a una
+    /// capa del array. Todos los niveles deben ser múltiplos de 4 px: los formatos
+    /// comprimidos no admiten blits, así que la cadena se sube completa y no se
+    /// regenera en GPU.
+    pub fn upload_block_mips(
         &self,
         image: &GpuImage,
         layer: u32,
@@ -900,14 +901,14 @@ impl SharedGpu {
         for (level, &(width, height, blocks)) in mips.iter().enumerate() {
             if width == 0 || height == 0 || !width.is_multiple_of(4) || !height.is_multiple_of(4) {
                 return Err(VulkanError::new(format!(
-                    "mip BC7 {width}×{height}: los dos ejes deben ser múltiplos de 4"
+                    "mip comprimido {width}×{height}: los dos ejes deben ser múltiplos de 4"
                 )));
             }
             let row_bytes = (width as usize / 4) * 16;
             let needed = row_bytes * (height as usize / 4);
             if blocks.len() < needed {
                 return Err(VulkanError::new(format!(
-                    "mip BC7 {} incompleto: {} bytes, se esperaban {needed}",
+                    "mip comprimido {} incompleto: {} bytes, se esperaban {needed}",
                     level,
                     blocks.len()
                 )));
@@ -942,7 +943,7 @@ impl SharedGpu {
             &packed,
             vk::BufferUsageFlags::TRANSFER_SRC,
             MemoryLocation::CpuToGpu,
-            "tex-bc7-staging",
+            "tex-block-staging",
         )?;
         let image_handle = image.image;
         let aspect = image.aspect;

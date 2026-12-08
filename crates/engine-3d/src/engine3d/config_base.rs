@@ -80,6 +80,9 @@ impl State {
         if let Some(array) = self.model_texture_array.as_mut() {
             let _ = array.reset(&self.vulkan);
         }
+        if let Some(array) = self.normal_texture_array.as_mut() {
+            let _ = array.reset(&self.vulkan);
+        }
         self.hi_res_tex_indices.clear();
         self.worldgen.material_base = None;
         self.worldgen.fallback_tex_idx = None;

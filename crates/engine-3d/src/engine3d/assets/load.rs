@@ -75,14 +75,18 @@ fn rtex_to_material_texture(
         .find(|c| c.chunk_type == ChunkType::Texture && c.chunk_index == texture_chunk_index)
         .expect("texture chunk missing");
     let rtex = file.read_texture(entry).expect("rtex read");
-    // El `.raiasset` guarda BC7: el array de modelos ya es BC7, así que los
-    // bloques van directos a la GPU (sin `bcdec_rs` a RGBA ni recomprimir).
-    // El resto de formatos sigue por RGBA para poder escalarlos o blitearlos.
-    if rtex.texture_format == TextureFormat::Bc7Unorm
-        && EncodedMipChain::is_valid(rtex.width, rtex.texture_format, &rtex.mips)
+    // El `.raiasset` guarda BC7 (mapas de color) y BC5 (normal maps): los arrays
+    // de modelos y de normales ya tienen esos formatos, así que los bloques van
+    // directos a la GPU (sin `bcdec_rs` a RGBA ni recomprimir). El resto de
+    // formatos sigue por RGBA para poder escalarlos o blitearlos.
+    if matches!(
+        rtex.texture_format,
+        TextureFormat::Bc7Unorm | TextureFormat::Bc5Unorm
+    ) && EncodedMipChain::is_valid(rtex.width, rtex.texture_format, &rtex.mips)
     {
-        let chain = EncodedMipChain::new(rtex.width, rtex.texture_format, rtex.mips)
-            .expect("cadena BC7 validada");
+        let format = rtex.texture_format;
+        let chain = EncodedMipChain::new(rtex.width, format, rtex.mips)
+            .expect("cadena comprimida validada");
         return Arc::new(MaterialTextureCpu {
             rgba: empty_rgba_placeholder(),
             width: chain.side,
@@ -465,6 +469,29 @@ mod rtex_passthrough_tests {
         assert!(tex.layer_mips.is_none());
         assert_eq!(tex.effective_rgba(), &[] as &[u8]);
         assert_eq!(tex.width, 16);
+        assert!(tex.chain_source().is_some());
+    }
+
+    #[test]
+    fn load_keeps_bc5_normal_map_blocks_without_materializing_rgba() {
+        // Los normal maps BC5 viajan como bloques al array de normales: ni RGBA
+        // ni mips decodificados (el canal de la z se reconstruye en GPU).
+        let blocks = bc7_mips(16);
+        let file = file_with_texture(RtexData {
+            width: 16,
+            height: 16,
+            texture_format: TextureFormat::Bc5Unorm,
+            compression_type: CompressionType::None,
+            mips: blocks.clone(),
+        });
+
+        let tex = rtex_to_material_texture(&file, 0);
+        let chain = tex.encoded_chain.as_ref().expect("cadena BC5 conservada");
+        assert_eq!(chain.side, 16);
+        assert_eq!(chain.format, TextureFormat::Bc5Unorm);
+        assert_eq!(chain.mips.as_slice(), blocks.as_slice());
+        assert!(tex.rgba.is_empty());
+        assert!(tex.layer_mips.is_none());
         assert!(tex.chain_source().is_some());
     }
 
