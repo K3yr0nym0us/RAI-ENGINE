@@ -580,50 +580,102 @@ impl State {
         self.graphics_texture_tier.max_dimension()
     }
 
-    /// Propaga el tier global a los arrays de texturas. Los dos arrays ajustan
-    /// su **lado** al tope del tier: tenerlo fijo obligaba a escalar hacia
-    /// arriba cada textura (una fuente de 512 en un array de 1024 ocupa 4× de
-    /// VRAM y no gana detalle). Las capas se conservan con un blit y luego se
-    /// re-sube su contenido real.
+    /// Propaga el tier global a los arrays de texturas. Los arrays ajustan su
+    /// **lado** al tope del tier: tenerlo fijo obligaba a escalar hacia arriba
+    /// cada textura (una fuente de 512 en un array de 1024 ocupa 4× de VRAM y no
+    /// gana detalle).
+    ///
+    /// El array estándar conserva el contenido con un blit y se sustituye en el
+    /// acto. Los arrays de bloques (BC7/BC5) no admiten blit: `resize_side` deja
+    /// la imagen nueva en espera y la anterior sigue enlazada hasta que el repack
+    /// del tier termine (`activate_staged_block_arrays`).
     pub fn apply_texture_source_cap(&mut self) {
         let cap = self.texture_source_cap();
-        // Los arrays de bloques se recrean al cambiar de lado y sus capas quedan
-        // blancas: hay que re-subirlas aunque el lado pedido coincida con el que
-        // tenían (un asset cacheado en 2K en un tier de 4K). Se mira el lado
-        // antes de reescalar porque `resize_side` es un no-op si no cambia.
-        let block_side_changed = [&self.model_texture_array, &self.normal_texture_array]
-            .into_iter()
-            .flatten()
-            .any(|array| array.image().extent.width != cap);
         self.texture_array.set_max_source_dim(cap);
         let side = crate::engine3d::texture::standard_array_side_for_cap(cap);
         if let Err(error) = self.texture_array.resize_side(&self.vulkan, side) {
             log::error!("[textura] no se pudo ajustar el array estándar a {side} px: {error}");
         }
+        // Los arrays de bloques se recrean al cambiar de lado y sus capas hay que
+        // re-subirlas aunque el lado pedido coincida con el que tenían (un asset
+        // cacheado en 2K en un tier de 4K). `resize_side` dice si cambió.
+        let mut block_rebuilt = false;
         if let Some(array) = self.model_texture_array.as_mut() {
             array.set_max_source_dim(cap);
-            if let Err(error) = array.resize_side(&self.vulkan, cap) {
-                log::error!("[textura] no se pudo ajustar el array de modelos a {cap} px: {error}");
+            match array.resize_side(&self.vulkan, cap) {
+                Ok(changed) => block_rebuilt |= changed,
+                Err(error) => {
+                    log::error!(
+                        "[textura] no se pudo ajustar el array de modelos a {cap} px: {error}"
+                    )
+                }
             }
         }
         if let Some(array) = self.normal_texture_array.as_mut() {
             array.set_max_source_dim(cap);
             let side = crate::engine3d::texture::array_side_for_cap(cap);
-            if let Err(error) = array.resize_side(&self.vulkan, side) {
-                log::error!(
-                    "[textura] no se pudo ajustar el array de normales a {side} px: {error}"
-                );
+            match array.resize_side(&self.vulkan, side) {
+                Ok(changed) => block_rebuilt |= changed,
+                Err(error) => {
+                    log::error!(
+                        "[textura] no se pudo ajustar el array de normales a {side} px: {error}"
+                    )
+                }
             }
         }
-        if block_side_changed {
+        if block_rebuilt {
             self.invalidate_block_array_layer_cache();
         }
     }
 
+    /// Enlaza las imágenes nuevas de los arrays de bloques cuando el repack ya
+    /// subió las capas del tier. Hasta aquí seguía enlazada la imagen del tier
+    /// anterior: no se vio ni blanco ni contenido mezclado. Las capas que el job
+    /// no cubre se dejan en blanco al enlazar (mismo aspecto que antes).
+    pub fn activate_staged_block_arrays(&mut self) {
+        // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`.
+        let gpu = self.vulkan.clone();
+        let mut changed = false;
+        if let Some(array) = self.model_texture_array.as_mut() {
+            match array.activate_staged(&gpu) {
+                Ok(activated) => changed |= activated,
+                Err(error) => {
+                    log::error!("[textura] no se pudo enlazar el array de modelos: {error}")
+                }
+            }
+        }
+        if let Some(array) = self.normal_texture_array.as_mut() {
+            match array.activate_staged(&gpu) {
+                Ok(activated) => changed |= activated,
+                Err(error) => {
+                    log::error!("[textura] no se pudo enlazar el array de normales: {error}")
+                }
+            }
+        }
+        if changed {
+            log::info!(
+                "[textura] arrays de bloques del tier {:?} enlazados",
+                self.graphics_texture_tier
+            );
+        }
+    }
+
+    /// Libera las imágenes sustituidas cuando ya no puede quedar ninguna cola en
+    /// vuelo leyéndolas. Se llama una vez por frame.
+    pub fn tick_texture_array_retirement(&mut self) {
+        self.texture_array.tick_retired();
+        if let Some(array) = self.model_texture_array.as_mut() {
+            array.tick_retired();
+        }
+        if let Some(array) = self.normal_texture_array.as_mut() {
+            array.tick_retired();
+        }
+    }
+
     /// Olvida la resolución efectiva de las capas que viven en los arrays de
-    /// bloques: sus imágenes se acaban de recrear en blanco y `pack_cached_chain`
+    /// bloques: la imagen de trabajo se acaba de recrear y `pack_cached_chain`
     /// debe volver a subirlas desde el asset del tier (si no, las daría por
-    /// buenas y el material map se quedaría blanco).
+    /// buenas y se quedarían sin definir).
     fn invalidate_block_array_layer_cache(&mut self) {
         use crate::engine3d::texture::HI_RES_LAYER_TAG;
         let stale: Vec<String> = self
@@ -637,7 +689,7 @@ impl State {
         }
         if !stale.is_empty() {
             log::info!(
-                "[textura] arrays de bloques reescalados: {} capas se re-subirán del asset",
+                "[textura] arrays de bloques recreados: {} capas se re-subirán del asset",
                 stale.len()
             );
         }

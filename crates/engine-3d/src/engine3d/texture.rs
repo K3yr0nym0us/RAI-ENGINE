@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use ash::vk;
@@ -178,6 +179,9 @@ impl TextureChainSource<'_> {
 /// Array GPU `texture_2d_array`: una capa por material, UV [0,1] en el mesh.
 /// El array vive en un único `GpuImage` (Vista 2D_ARRAY, todas las capas + mips).
 pub struct TextureArray {
+    /// Imagen que leen los descriptores. En un array de bloques con cambio de
+    /// lado pendiente sigue siendo la del tier anterior hasta que el repack
+    /// termina (`staged` contiene la nueva).
     image: GpuImage,
     width: u32,
     height: u32,
@@ -189,7 +193,24 @@ pub struct TextureArray {
     /// `R8G8B8A8_UNORM` (array estándar), `BC7_UNORM_BLOCK` (modelos) o
     /// `BC5_UNORM_BLOCK` (normal maps).
     format: vk::Format,
+    /// Imagen del lado nuevo que recibe las capas del repack mientras `image`
+    /// sigue enlazada. Solo la usan los arrays comprimidos: no admiten blit, así
+    /// que recrear en el sitio obligaría a pintar de blanco todas las capas.
+    staged: Option<GpuImage>,
+    /// Capas que el repack ya subió a `staged`. Las que falten al activar son
+    /// texturas que el job no cubre (embebidas del glTF) y se dejan en blanco,
+    /// como hacía `resize_side` antes de diferir el enlace.
+    staged_uploaded: HashSet<TextureLayer>,
+    /// Capas empaquetadas de `image` cuando se creó `staged`: `next_layer` cuenta
+    /// las de la imagen nueva y no sirve para copiar la enlazada.
+    staged_bound_layers: u32,
+    /// Imágenes ya sustituidas que se liberan unos frames después: alguna cola
+    /// en vuelo puede seguir leyéndolas al terminar el repack.
+    retired: Vec<(GpuImage, u8)>,
 }
+
+/// Frames que se conserva una imagen sustituida antes de destruirla.
+const RETIRED_FRAMES: u8 = 3;
 
 impl TextureArray {
     pub const TEXTURE_SIZE: u32 = 1024;
@@ -232,6 +253,7 @@ impl TextureArray {
         initial_layers: u32,
         format: vk::Format,
     ) -> Result<Self, VulkanError> {
+        let started = std::time::Instant::now();
         let (extent, mip_levels) = array_geometry_for(size, format);
         let image = gpu.create_image_layers(
             extent,
@@ -244,6 +266,7 @@ impl TextureArray {
             vk::ImageAspectFlags::COLOR,
             "texture-array",
         )?;
+        let created = started.elapsed();
 
         let mut array = Self {
             image,
@@ -253,8 +276,19 @@ impl TextureArray {
             next_layer: 0,
             max_source_dim: u32::MAX,
             format,
+            staged: None,
+            staged_uploaded: HashSet::new(),
+            staged_bound_layers: 0,
+            retired: Vec::new(),
         };
+        let fill_started = std::time::Instant::now();
         array.reset(gpu)?;
+        log::info!(
+            "[TextureArray] nuevo array {size}×{size} ({initial_layers} capas, {mip_levels} mips): \
+             imagen {:.1} ms, capa 0 {:.1} ms",
+            created.as_secs_f64() * 1000.0,
+            fill_started.elapsed().as_secs_f64() * 1000.0
+        );
         Ok(array)
     }
 
@@ -287,26 +321,115 @@ impl TextureArray {
         self.max_source_dim
     }
 
-    /// Lado actual (potencia de 2) del array.
+    /// Lado actual (potencia de 2) del array (el de la imagen de trabajo).
     pub fn side(&self) -> u32 {
         self.width
     }
 
-    /// Recrea la imagen con otro lado conservando capas e índices: cada capa se
-    /// reescala con un blit lineal y se regeneran sus mips. Los `tex_idx` del
-    /// ECS siguen vigentes; el contenido a resolución completa se re-sube
-    /// después con el repack del tier. En un array comprimido (BC7/BC5) no hay
-    /// blit posible: la capa queda en blanco hasta que el repack la rellena.
+    /// Imagen que leen los descriptores. Mientras hay un cambio de lado
+    /// pendiente es la del tier anterior, no la que recibe el repack.
+    pub fn image(&self) -> &GpuImage {
+        &self.image
+    }
+
+    /// Imagen que reciben las subidas: la del lado nuevo si hay un cambio
+    /// pendiente.
+    fn work_image(&self) -> &GpuImage {
+        self.staged.as_ref().unwrap_or(&self.image)
+    }
+
+    fn work_mips(&self) -> u32 {
+        self.staged
+            .as_ref()
+            .map_or(self.image.mips, |image| image.mips)
+    }
+
+    /// Marca una capa como subida al `staged` (si hay cambio de lado pendiente).
+    fn mark_staged_uploaded(&mut self, layer: TextureLayer) {
+        if self.staged.is_some() {
+            self.staged_uploaded.insert(layer);
+        }
+    }
+
+    /// Enlaza la imagen nueva y jubila la anterior. Solo debe llamarse cuando el
+    /// repack ha subido las capas del tier: antes, las que él rellena están sin
+    /// definir y se verían como basura. Las que el job no cubre (texturas
+    /// embebidas del glTF) se dejan en blanco aquí, igual que hacía
+    /// `resize_side` al recrear la imagen.
+    pub fn activate_staged(&mut self, gpu: &SharedGpu) -> Result<bool, VulkanError> {
+        let Some(staged) = self.staged.take() else {
+            return Ok(false);
+        };
+        let pending = staged_layers_to_fill(self.next_layer, &self.staged_uploaded);
+        if !pending.is_empty() {
+            let fill_started = std::time::Instant::now();
+            let chain = white_block_chain(self.block_format(), self.width, staged.mips);
+            let regions: Vec<(u32, u32, &[u8])> = chain
+                .iter()
+                .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
+                .collect();
+            for &layer in &pending {
+                if let Err(error) = gpu.upload_block_mips(&staged, layer, &regions) {
+                    // Sin relleno no se puede enlazar: se restaura el cambio
+                    // pendiente para reintentar en el próximo frame.
+                    self.staged = Some(staged);
+                    return Err(error);
+                }
+            }
+            log::info!(
+                "[TextureArray] {} capas sin repack quedaron en blanco al enlazar ({:.1} ms): \
+                 texturas que el job del tier no re-sube",
+                pending.len(),
+                fill_started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        let retired = std::mem::replace(&mut self.image, staged);
+        self.retired.push((retired, RETIRED_FRAMES));
+        self.staged_uploaded.clear();
+        log::info!(
+            "[TextureArray] lado {} enlazado tras el repack ({} capas)",
+            self.width,
+            self.next_layer
+        );
+        Ok(true)
+    }
+
+    /// Envejece las imágenes ya sustituidas y libera las que ninguna cola en
+    /// vuelo puede estar leyendo.
+    pub fn tick_retired(&mut self) {
+        for (_, frames) in &mut self.retired {
+            *frames = frames.saturating_sub(1);
+        }
+        self.retired.retain(|(_, frames)| *frames > 0);
+    }
+
+    /// Recrea la imagen con otro lado conservando capas e índices.
+    ///
+    /// En RGBA la imagen nueva se rellena con un blit de cada capa y sus mips,
+    /// y sustituye a la anterior en el acto: el contenido es el mismo reescalado.
+    ///
+    /// En un array comprimido (BC7/BC5) no hay blit posible. La imagen nueva
+    /// queda en `staged` y la anterior **sigue enlazada** hasta que el repack
+    /// del tier termine: las capas 1..N las rellena él, así que pintarlas de
+    /// blanco antes es trabajo tirado (decenas de MiB y un submit con espera
+    /// por capa). Solo se rellena la capa 0, que es el fallback.
     ///
     /// Las páginas del atlas de splats se reescalan con el resto de la imagen:
     /// su rejilla es fija (16×16 tiles por capa) y el tile absorbe el cambio de
     /// lado (`worldgen::types::splat_tile_px`), así que no hay que remapear
     /// tiles ni índices.
-    pub fn resize_side(&mut self, gpu: &SharedGpu, side: u32) -> Result<(), VulkanError> {
+    ///
+    /// Devuelve `true` si la imagen de trabajo cambió: el llamador invalida las
+    /// resoluciones efectivas de las capas de bloques para que el repack las
+    /// vuelva a subir.
+    pub fn resize_side(&mut self, gpu: &SharedGpu, side: u32) -> Result<bool, VulkanError> {
         let side = side.clamp(4, MODEL_TEXTURE_SIZE);
         if side == self.width {
-            return Ok(());
+            return Ok(false);
         }
+        let old_side = self.width;
+        let packed = self.next_layer;
+        let started = std::time::Instant::now();
         let (extent, mip_levels) = array_geometry_for(side, self.format);
         let new_image = gpu.create_image_layers(
             extent,
@@ -319,41 +442,93 @@ impl TextureArray {
             vk::ImageAspectFlags::COLOR,
             "texture-array",
         )?;
-        let packed = self.next_layer;
+        let created = started.elapsed();
         if self.is_compressed() {
+            let fill_started = std::time::Instant::now();
             let chain = white_block_chain(self.block_format(), side, mip_levels);
+            let white_bytes: usize = chain.iter().map(|(_, _, blocks)| blocks.len()).sum();
             let regions: Vec<(u32, u32, &[u8])> = chain
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            for (layer, _) in resize_layer_pairs(packed) {
+            for layer in resize_prefilled_layers(packed) {
                 gpu.upload_block_mips(&new_image, layer, &regions)?;
             }
+            // Si ya había una imagen nueva a medias se descarta: sus capas se
+            // vuelven a subir porque el llamador invalida las resoluciones.
+            if self.staged.is_none() {
+                self.staged_bound_layers = packed;
+            }
+            self.staged_uploaded.clear();
+            if let Some(previous) = self.staged.replace(new_image) {
+                drop(previous);
+            }
+            log::info!(
+                "[TextureArray] trabajo: lado {old_side} → {side} ({packed} capas, BC): imagen \
+                 {:.1} ms, capa 0 blanca {:.1} ms ({:.1} MiB); {} capas sin rellenar (sigue \
+                 enlazada la de {} hasta que el repack termine)",
+                created.as_secs_f64() * 1000.0,
+                fill_started.elapsed().as_secs_f64() * 1000.0,
+                white_bytes as f64 / (1024.0 * 1024.0),
+                packed.saturating_sub(1),
+                self.image.extent.width
+            );
         } else {
+            let blit_started = std::time::Instant::now();
             for (from, to) in resize_layer_pairs(packed) {
                 gpu.blit_image_layer(&self.image, from, &new_image, to)?;
+            }
+            let blits = blit_started.elapsed();
+            let mip_started = std::time::Instant::now();
+            for (_, to) in resize_layer_pairs(packed) {
                 record_mip_chain(gpu, &new_image, to)?;
             }
+            let mips = mip_started.elapsed();
+            let old = std::mem::replace(&mut self.image, new_image);
+            drop(old);
+            log::info!(
+                "[TextureArray] lado {old_side} → {side} ({packed} capas, RGBA): imagen {:.1} ms, \
+                 blits {:.1} ms, mips {:.1} ms",
+                created.as_secs_f64() * 1000.0,
+                blits.as_secs_f64() * 1000.0,
+                mips.as_secs_f64() * 1000.0
+            );
         }
-        let old_side = self.width;
-        let old = std::mem::replace(&mut self.image, new_image);
         self.width = side;
         self.height = side;
-        drop(old);
-        log::info!("[TextureArray] lado {old_side} → {side} ({packed} capas conservadas)");
-        Ok(())
+        Ok(true)
     }
 
     pub fn reset(&mut self, gpu: &SharedGpu) -> Result<(), VulkanError> {
+        // Un reset de escena descarta el cambio de lado a medias: no hay capas
+        // que conservar y el repack pendiente ya no aplica.
+        self.staged = None;
+        self.staged_uploaded.clear();
+        self.staged_bound_layers = 0;
+        self.retired.clear();
+        self.width = self.image.extent.width;
+        self.height = self.image.extent.height;
         // La capa 0 queda reservada al fallback blanco: `pack*` reparte desde la 1.
         // Si empezara en 0, la primera textura pisaría el fallback y `pack` devolvería
         // `fallback_layer()`, perdiendo la capa (nunca se cachea y `reupload_chain` la
         // rechaza).
         self.next_layer = 1;
-        // El fallback debe tener el lado de ESTE array: `upload_layer` sube el buffer
-        // con `self.width`/`self.height`, y un blanco de 1024 en un array 4K dejaría
-        // la capa 0 a medias.
-        self.upload_layer(gpu, &solid_white_rgba(self.width), 0)?;
+        if self.is_compressed() {
+            // El fallback de un array de bloques se rellena con los bloques ya
+            // codificados: `upload_layer` comprimiría un RGBA 4K en CPU y eso
+            // costaba segundos al crear el array de modelos en Ultra.
+            let chain = white_block_chain(self.block_format(), self.width, self.image.mips);
+            let regions: Vec<(u32, u32, &[u8])> = chain
+                .iter()
+                .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
+                .collect();
+            gpu.upload_block_mips(&self.image, 0, &regions)?;
+        } else {
+            // El fallback debe tener el lado de ESTE array: `upload_layer` sube el buffer
+            // con `self.width`/`self.height`, y un blanco de 1024 en un array 4K dejaría
+            // la capa 0 a medias.
+            self.upload_layer(gpu, &solid_white_rgba(self.width), 0)?;
+        }
         Ok(())
     }
 
@@ -408,7 +583,7 @@ impl TextureArray {
     /// Re-sube una capa existente desde su origen RGBA (cambio de tier en
     /// caliente). Conserva el índice de capa para no invalidar `tex_idx`.
     pub fn reupload_layer(
-        &self,
+        &mut self,
         gpu: &SharedGpu,
         layer: TextureLayer,
         rgba: &[u8],
@@ -423,15 +598,21 @@ impl TextureArray {
         }
         let (rgba, w, h) = clamp_rgba_to_max_source_dim(rgba.to_vec(), w, h, self.max_source_dim);
         let base = resize_rgba_vec_to_layer(rgba, w, h, self.width, self.height);
-        gpu.upload_rgba_mips(&self.image, layer, &[(self.width, self.height, &base)])?;
-        record_mip_chain(gpu, &self.image, layer)
+        gpu.upload_rgba_mips(
+            self.work_image(),
+            layer,
+            &[(self.width, self.height, &base)],
+        )?;
+        record_mip_chain(gpu, self.work_image(), layer)?;
+        self.mark_staged_uploaded(layer);
+        Ok(())
     }
 
     /// Re-sube una cadena de mips completa en una capa existente eligiendo el
     /// mip que marca el tope actual (cambio de tier en caliente, sin mover la
     /// capa de array ni invalidar `tex_idx`).
     pub fn reupload_chain(
-        &self,
+        &mut self,
         gpu: &SharedGpu,
         layer: TextureLayer,
         mips: &[Vec<u8>],
@@ -443,7 +624,7 @@ impl TextureArray {
     /// BC7 se suben los bloques del mip que coincide con el array, sin
     /// re-comprimir: es el mismo criterio que `pack_prepared_chain`.
     pub fn reupload_chain_source(
-        &self,
+        &mut self,
         gpu: &SharedGpu,
         layer: TextureLayer,
         source: TextureChainSource<'_>,
@@ -457,7 +638,9 @@ impl TextureArray {
         if let TextureChainSource::Encoded(chain) = source
             && let Some(regions) = self.encoded_regions(chain)
         {
-            return gpu.upload_block_mips(&self.image, layer, &regions);
+            gpu.upload_block_mips(self.work_image(), layer, &regions)?;
+            self.mark_staged_uploaded(layer);
+            return Ok(());
         }
         let base = self.base_layer_rgba(source);
         self.upload_layer(gpu, &base, layer)
@@ -494,7 +677,7 @@ impl TextureArray {
                 self.width, self.height
             )));
         }
-        gpu.upload_rgba_layer_region(&self.image, 0, layer, x, y, w, h, rgba)
+        gpu.upload_rgba_layer_region(self.work_image(), 0, layer, x, y, w, h, rgba)
     }
 
     fn upload_layer_from_mips(
@@ -513,7 +696,7 @@ impl TextureArray {
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            gpu.upload_block_mips(&self.image, layer, &regions)?;
+            gpu.upload_block_mips(self.work_image(), layer, &regions)?;
         } else {
             let regions: Vec<_> = mips
                 .iter()
@@ -526,10 +709,11 @@ impl TextureArray {
                     )
                 })
                 .collect();
-            gpu.upload_rgba_mips(&self.image, layer, &regions)?;
-            record_mip_chain(gpu, &self.image, layer)?;
+            gpu.upload_rgba_mips(self.work_image(), layer, &regions)?;
+            record_mip_chain(gpu, self.work_image(), layer)?;
         }
         self.next_layer += 1;
+        self.mark_staged_uploaded(layer);
         Ok(layer)
     }
 
@@ -565,8 +749,9 @@ impl TextureArray {
         let Some(layer) = self.allocate_layer(gpu)? else {
             return Ok(Some(Self::fallback_layer()));
         };
-        gpu.upload_block_mips(&self.image, layer, &regions)?;
+        gpu.upload_block_mips(self.work_image(), layer, &regions)?;
         self.next_layer += 1;
+        self.mark_staged_uploaded(layer);
         Ok(Some(layer))
     }
 
@@ -580,7 +765,7 @@ impl TextureArray {
             return None;
         }
         let (start, levels) =
-            encoded_window_for_array(chain.side, chain.levels(), self.width, self.image.mips)?;
+            encoded_window_for_array(chain.side, chain.levels(), self.width, self.work_mips())?;
         block_regions_for_window(chain, start, levels, self.width)
     }
 
@@ -622,7 +807,7 @@ impl TextureArray {
             .cloned()
             .unwrap_or_else(|| vec![255u8; expected]);
         let chain = generate_mip_chain_owned(base, self.width, self.height);
-        let levels = self.image.mips as usize;
+        let levels = self.work_mips() as usize;
         let bc7_settings = intel_tex_2::bc7::alpha_basic_settings();
         let mut encoded = Vec::with_capacity(levels);
         let mut side = self.width;
@@ -646,12 +831,20 @@ impl TextureArray {
         encoded
     }
 
+    /// Capas empaquetadas de la imagen que leen los descriptores.
+    fn bound_packed_layers(&self) -> u32 {
+        if self.staged.is_some() {
+            self.staged_bound_layers
+        } else {
+            self.next_layer
+        }
+    }
+
     /// Duplica la capacidad conservando todas las capas ya empaquetadas.
     /// La copia es 1:1 (capa `i` → capa `i`), así que los `tex_idx` del ECS siguen vigentes.
     fn ensure_capacity(&mut self, gpu: &SharedGpu) -> Result<(), VulkanError> {
         let new_capacity = next_capacity(self.max_layers);
-        let mip_levels = self.image.mips;
-        let extent = self.image.extent;
+        let started = std::time::Instant::now();
 
         unsafe { gpu.device().device_wait_idle() }.map_err(|error| {
             VulkanError::new(format!(
@@ -659,13 +852,14 @@ impl TextureArray {
             ))
         })?;
 
-        let new_image = gpu.create_image_layers(
-            vk::Extent2D {
-                width: extent.width,
-                height: extent.height,
-            },
+        // La imagen enlazada también crece: los `tex_idx` ya en uso apuntan a sus
+        // capas y no pueden quedar fuera del rango que ve el shader.
+        let bound_packed = self.bound_packed_layers();
+        let bound_mips = self.image.mips;
+        let new_bound = gpu.create_image_layers(
+            self.image.extent,
             new_capacity,
-            mip_levels,
+            bound_mips,
             self.format,
             vk::ImageUsageFlags::SAMPLED
                 | vk::ImageUsageFlags::TRANSFER_DST
@@ -673,20 +867,40 @@ impl TextureArray {
             vk::ImageAspectFlags::COLOR,
             "texture-array",
         )?;
-        gpu.copy_image_layers(&self.image, &new_image, self.next_layer, mip_levels)?;
-
-        let old = std::mem::replace(&mut self.image, new_image);
-        self.max_layers = new_capacity;
+        gpu.copy_image_layers(&self.image, &new_bound, bound_packed, bound_mips)?;
+        let old = std::mem::replace(&mut self.image, new_bound);
         drop(old);
+
+        // La de trabajo (cambio de lado pendiente) crece igual y conserva lo que
+        // el repack ya le haya subido.
+        if let Some(staged) = self.staged.take() {
+            let new_staged = gpu.create_image_layers(
+                staged.extent,
+                new_capacity,
+                staged.mips,
+                self.format,
+                vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_DST
+                    | vk::ImageUsageFlags::TRANSFER_SRC,
+                vk::ImageAspectFlags::COLOR,
+                "texture-array",
+            )?;
+            gpu.copy_image_layers(&staged, &new_staged, self.next_layer, staged.mips)?;
+            self.staged = Some(new_staged);
+        }
+
+        self.max_layers = new_capacity;
         log::info!(
-            "[TextureArray] array ampliado a {new_capacity} capas ({} copiadas)",
-            self.next_layer
+            "[TextureArray] array ampliado a {new_capacity} capas ({bound_packed} enlazadas, \
+             {} de trabajo) en {:.1} ms",
+            self.next_layer,
+            started.elapsed().as_secs_f64() * 1000.0
         );
         Ok(())
     }
 
     fn upload_layer(
-        &self,
+        &mut self,
         gpu: &SharedGpu,
         rgba: &[u8],
         layer: TextureLayer,
@@ -697,15 +911,14 @@ impl TextureArray {
                 .iter()
                 .map(|(width, height, blocks)| (*width, *height, blocks.as_slice()))
                 .collect();
-            return gpu.upload_block_mips(&self.image, layer, &regions);
+            gpu.upload_block_mips(self.work_image(), layer, &regions)?;
+        } else {
+            // El pixel blanco del fallback también genera sus mips en GPU.
+            gpu.upload_rgba_mips(self.work_image(), layer, &[(self.width, self.height, rgba)])?;
+            record_mip_chain(gpu, self.work_image(), layer)?;
         }
-        // El pixel blanco del fallback también genera sus mips en GPU.
-        gpu.upload_rgba_mips(&self.image, layer, &[(self.width, self.height, rgba)])?;
-        record_mip_chain(gpu, &self.image, layer)
-    }
-
-    pub fn image(&self) -> &GpuImage {
-        &self.image
+        self.mark_staged_uploaded(layer);
+        Ok(())
     }
 }
 
@@ -1107,6 +1320,24 @@ fn next_capacity(current: u32) -> u32 {
 /// siguen apuntando a la misma capa después del cambio de lado.
 fn resize_layer_pairs(packed_layers: u32) -> impl Iterator<Item = (u32, u32)> {
     (0..packed_layers).map(|layer| (layer, layer))
+}
+
+/// Capas de un array comprimido que se rellenan al recrear la imagen con otro
+/// lado: solo la 0, que es el fallback blanco. Las demás las sube el repack del
+/// tier sobre la imagen nueva mientras la anterior sigue enlazada; pintarlas de
+/// blanco antes era trabajo tirado (una cadena de 21 MiB por capa en 4K, con su
+/// submit y espera).
+fn resize_prefilled_layers(_packed_layers: u32) -> std::ops::Range<u32> {
+    0..1
+}
+
+/// Capas de la imagen nueva que el repack no tocó y hay que dejar en blanco al
+/// enlazarla: son texturas que el job del tier no re-sube (las embebidas del
+/// glTF, que no tienen clave `{modelo}::matN`). La 0 ya es el fallback.
+fn staged_layers_to_fill(next_layer: u32, uploaded: &HashSet<TextureLayer>) -> Vec<TextureLayer> {
+    (1..next_layer)
+        .filter(|layer| !uploaded.contains(layer))
+        .collect()
 }
 
 fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, th: u32) -> Vec<u8> {
@@ -1769,5 +2000,36 @@ mod tests {
             );
         }
         assert_eq!(resize_layer_pairs(0).count(), 0);
+    }
+
+    #[test]
+    fn resize_only_prefills_the_fallback_layer_of_a_compressed_array() {
+        // Las capas 1..N de un array BC7/BC5 las rellena el repack del tier sobre
+        // la imagen nueva; pintarlas de blanco en `resize_side` era trabajo
+        // tirado (21 MiB por capa en 4K, con su submit y espera).
+        assert_eq!(resize_prefilled_layers(0).collect::<Vec<_>>(), vec![0]);
+        assert_eq!(resize_prefilled_layers(1).collect::<Vec<_>>(), vec![0]);
+        assert_eq!(resize_prefilled_layers(12).collect::<Vec<_>>(), vec![0]);
+        // La capa 0 sigue siendo un blanco válido: el bloque se repite, no se
+        // comprime un RGBA 4K en CPU.
+        let chain = white_block_chain(Some(TextureFormat::Bc7Unorm), 4096, 11);
+        assert_eq!(chain.len(), 11);
+        assert_eq!(chain[0].2.len(), 16 * 1024 * 1024);
+        let block = &chain[0].2[..16];
+        assert_eq!(chain[0].2, block.repeat(chain[0].2.len() / 16));
+        assert_eq!(chain.last().expect("último mip").2.len(), 16);
+    }
+
+    #[test]
+    fn staged_activation_fills_only_the_layers_the_repack_did_not_touch() {
+        // Capas 1, 2 y 4 las subió el repack; la 3 es una textura embebida del
+        // glTF que el job no cubre y se deja en blanco al enlazar (como antes).
+        let uploaded: HashSet<TextureLayer> = [1, 2, 4].into_iter().collect();
+        assert_eq!(staged_layers_to_fill(5, &uploaded), vec![3]);
+        // Sin capas pendientes no se toca nada.
+        let all: HashSet<TextureLayer> = [1, 2, 3, 4].into_iter().collect();
+        assert!(staged_layers_to_fill(5, &all).is_empty());
+        // La capa 0 (fallback) nunca entra en el repaso.
+        assert!(staged_layers_to_fill(1, &HashSet::new()).is_empty());
     }
 }

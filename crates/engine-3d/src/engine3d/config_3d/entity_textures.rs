@@ -1,7 +1,7 @@
 //! Tier global de texturas: selección de variantes GLB por tope de resolución,
 //! LOD por distancia y reparto del tope a todos los arrays de texturas.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -94,6 +94,9 @@ fn parse_material_slot_key(key: &str, model: &str) -> Option<(u32, MaterialSlot)
 /// Un modelo con sus texturas ya leídas en segundo plano, listo para subir al
 /// array GPU en el hilo del motor (cadena BC7 codificada o mips RGBA).
 pub struct TextureTierRepackModel {
+    /// Modelo al que pertenecen las texturas: su última capa cierra el modelo en
+    /// el progreso del editor.
+    pub model: String,
     pub textures: Vec<(
         String,
         std::sync::Arc<MaterialTextureCpu>,
@@ -102,7 +105,8 @@ pub struct TextureTierRepackModel {
 }
 
 /// Job de re-subida de texturas al cambiar de tier. La lectura del `.raiasset`
-/// ocurre en un hilo; el motor sube cada modelo por frame para no congelar la UI.
+/// ocurre en un hilo; el motor sube una **textura** por vuelta con presupuesto de
+/// 8 ms para no congelar la UI.
 pub struct TextureTierRepackJob {
     pub tier: TextureGraphicsTier,
     pub generation: u64,
@@ -111,6 +115,28 @@ pub struct TextureTierRepackJob {
     pub total_models: usize,
     pub done_models: usize,
     pub rx: std::sync::mpsc::Receiver<TextureTierRepackModel>,
+    /// Texturas que quedan del modelo en curso. El presupuesto se comprueba
+    /// entre texturas: una cadena 4K puede costar decenas de ms y encadenar las
+    /// cinco de un modelo en el mismo frame era un congelón.
+    pub pending: VecDeque<(
+        String,
+        std::sync::Arc<MaterialTextureCpu>,
+        MaterialTextureKind,
+    )>,
+    /// Modelo cuyas texturas están en `pending` (`None` si no hay ninguno).
+    pub current_model: Option<String>,
+    /// El worker terminó: puede quedar `pending` por subir.
+    pub rx_closed: bool,
+    /// Alguna textura no quedó en la resolución del tier: se avisa al enlazar y
+    /// su capa queda en blanco (no se puede enseñar contenido a medias).
+    pub upload_failed: bool,
+}
+
+/// El job solo puede cerrarse cuando el worker terminó y no queda ninguna
+/// textura pendiente del modelo en curso. Si se cierra antes, un cambio de tier
+/// a mitad quedaría aplicado a medias.
+fn repack_job_completed(rx_closed: bool, pending: usize, has_current_model: bool) -> bool {
+    rx_closed && pending == 0 && !has_current_model
 }
 
 #[derive(Debug, Clone)]
@@ -330,6 +356,9 @@ impl State {
             models: total_models as u32,
         });
         if models.is_empty() {
+            // Nada que re-subir: si había una imagen nueva esperando (cambio de
+            // lado de un array de bloques), ya se puede enlazar.
+            self.activate_staged_block_arrays();
             send_event(&EngineEvent::TextureTierApplyFinished {
                 tier: tier.wire().to_string(),
             });
@@ -371,7 +400,7 @@ impl State {
                             ));
                         }
                     }
-                    if tx.send(TextureTierRepackModel { textures }).is_err() {
+                    if tx.send(TextureTierRepackModel { model, textures }).is_err() {
                         break;
                     }
                 }
@@ -394,11 +423,21 @@ impl State {
             total_models,
             done_models: 0,
             rx,
+            pending: VecDeque::new(),
+            current_model: None,
+            rx_closed: false,
+            upload_failed: false,
         });
     }
 
     /// Sube por frame las texturas que el worker ya leyó del `.raiasset`.
+    /// El presupuesto de 8 ms se comprueba **entre texturas**: una cadena 4K
+    /// puede costar decenas de milisegundos y encadenar las cinco de un modelo en
+    /// el mismo frame era el congelón que se notaba al cambiar de tier.
     pub fn poll_texture_tier_job(&mut self) {
+        // Las imágenes sustituidas se liberan unos frames después de enlazar la
+        // nueva: alguna cola en vuelo puede seguir leyéndolas.
+        self.tick_texture_array_retirement();
         let Some(mut job) = self.texture_tier_job.take() else {
             return;
         };
@@ -410,44 +449,78 @@ impl State {
             return;
         }
         let started = Instant::now();
-        let mut disconnected = false;
         loop {
-            match job.rx.try_recv() {
-                Ok(model) => {
-                    for (key, tex, kind) in &model.textures {
-                        let before = self.texture_path_layers.get(key).copied();
-                        let after = self.pack_cached_texture_chain_kind(key, tex, *kind);
-                        let effective = self
-                            .texture_cache_effective_side
-                            .get(key)
-                            .copied()
-                            .unwrap_or(0);
-                        if before != Some(after) {
-                            log::info!(
-                                "[texturas] {key}: capa {} -> {after} ({}px)",
-                                before.map_or_else(|| "nueva".to_string(), |l| l.to_string()),
-                                effective
-                            );
-                        }
+            if job.pending.is_empty() {
+                match job.rx.try_recv() {
+                    Ok(model) => {
+                        job.current_model = Some(model.model);
+                        job.pending.extend(model.textures);
                     }
-                    job.done_models += 1;
-                    send_event(&EngineEvent::TextureTierApplyProgress {
-                        tier: job.tier.wire().to_string(),
-                        done: job.done_models as u32,
-                        total: job.total_models as u32,
-                    });
-                    if started.elapsed() >= Duration::from_millis(8) {
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        job.rx_closed = true;
                         break;
                     }
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    disconnected = true;
-                    break;
+                // Un modelo sin texturas no debe dejar el contador colgado.
+                if job.pending.is_empty() {
+                    Self::close_repacked_model(&mut job);
+                    continue;
                 }
             }
+            let Some((key, tex, kind)) = job.pending.pop_front() else {
+                break;
+            };
+            let texture_started = Instant::now();
+            let before = self.texture_path_layers.get(&key).copied();
+            let after = self.pack_cached_texture_chain_kind(&key, &tex, kind);
+            let effective = self
+                .texture_cache_effective_side
+                .get(&key)
+                .copied()
+                .unwrap_or(0);
+            let desired = tex
+                .chain_source()
+                .and_then(|source| source.side())
+                .unwrap_or(crate::engine3d::texture::TextureArray::TEXTURE_SIZE)
+                .min(self.texture_source_cap());
+            if effective != desired {
+                job.upload_failed = true;
+            }
+            log::info!(
+                "[texturas] {key}: capa {} -> {after} ({effective}px, objetivo {desired}px) en {:.1} ms",
+                before.map_or_else(|| "nueva".to_string(), |layer| layer.to_string()),
+                texture_started.elapsed().as_secs_f64() * 1000.0
+            );
+            if job.pending.is_empty() {
+                Self::close_repacked_model(&mut job);
+            }
+            if started.elapsed() >= Duration::from_millis(8) {
+                break;
+            }
         }
-        if disconnected || job.done_models >= job.total_models {
+        if repack_job_completed(
+            job.rx_closed,
+            job.pending.len(),
+            job.current_model.is_some(),
+        ) {
+            if job.done_models < job.total_models || job.upload_failed {
+                log::warn!(
+                    "[texturas] tier {:?} incompleto ({} de {} modelos{}): las capas que no se \
+                     re-subieron quedan en blanco al enlazar",
+                    job.tier,
+                    job.done_models,
+                    job.total_models,
+                    if job.upload_failed {
+                        ", alguna capa no quedó en su resolución"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            // El repack ya subió las capas del tier: se enlaza la imagen nueva.
+            // Las que el job no cubre (texturas embebidas) se dejan en blanco.
+            self.activate_staged_block_arrays();
             // Tras subir las capas, se re-apuntan las piezas skinned desde el caché.
             // No hace I/O: solo lee `texture_path_layers` ya actualizado por el job.
             self.relink_model_binding_texture_layers();
@@ -462,6 +535,20 @@ impl State {
             return;
         }
         self.texture_tier_job = Some(job);
+    }
+
+    /// Cierra el modelo en curso y emite el progreso que pinta el loader del
+    /// editor. Un modelo solo se da por terminado cuando su última textura subió.
+    fn close_repacked_model(job: &mut TextureTierRepackJob) {
+        if job.current_model.take().is_none() {
+            return;
+        }
+        job.done_models += 1;
+        send_event(&EngineEvent::TextureTierApplyProgress {
+            tier: job.tier.wire().to_string(),
+            done: job.done_models as u32,
+            total: job.total_models as u32,
+        });
     }
 
     /// Re-apunta `part_tex_layers` de cada binding a la capa cacheada de su modelo.
@@ -1014,5 +1101,16 @@ mod tests {
         assert_eq!(MaterialSlot::Occlusion.key_suffix(), "::ao");
         assert_eq!(MaterialSlot::Emissive.key_suffix(), "::emissive");
         assert_eq!(MaterialSlot::Normal.key_suffix(), "::normal");
+    }
+
+    #[test]
+    fn repack_job_only_closes_when_no_texture_is_pending() {
+        // El worker terminó pero queda una textura del modelo en curso: el job
+        // sigue vivo (no se queda colgado ni se da por aplicado a medias).
+        assert!(!repack_job_completed(true, 2, true));
+        assert!(!repack_job_completed(true, 0, true));
+        assert!(!repack_job_completed(false, 0, false));
+        // Terminado: worker cerrado, sin texturas y sin modelo en curso.
+        assert!(repack_job_completed(true, 0, false));
     }
 }
