@@ -68,7 +68,7 @@ impl State {
         for result in results {
             match result {
                 Ok(data) => {
-                    if data.path.starts_with("model_") {
+                    if data.path.starts_with("model_") && !data.play_only {
                         let import_meta =
                             self.imported_model_registry.get(&data.path).map(|entry| {
                                 (
@@ -85,6 +85,21 @@ impl State {
                     self.enqueue_model_preload_for_gpu(data);
                 }
                 Err((path, message)) => {
+                    // Variante `::play_character` del jugador: no toca el registro
+                    // de modelos; solo descarta el swap pendiente con el error.
+                    if let Some(base_key) =
+                        crate::engine3d::config_3d::static_model_cache::play_character_base_key(
+                            &path,
+                        )
+                    {
+                        self.play_character_variant_loads.remove(&path);
+                        log::error!(
+                            "[jugador] fallo preparando la variante del jugador: {message}"
+                        );
+                        let base_key = base_key.to_string();
+                        self.drop_pending_play_character_swap_for_path(&base_key);
+                        continue;
+                    }
                     if path.starts_with("model_") {
                         self.imported_model_registry
                             .set_state(&path, rai_engine_core::assets::AssetState::Failed);
@@ -475,6 +490,10 @@ impl State {
     pub fn finalize_play_character_warm_on_gpu(&mut self, pending: PendingGpuModelPreload) {
         let play_key = pending.path;
         if !pending.uploaded.is_empty() {
+            log::info!(
+                "[jugador] variante del jugador en GPU: {play_key} ({} piezas)",
+                pending.uploaded.len()
+            );
             self.static_model_cache
                 .insert(play_key.clone(), pending.uploaded);
         }
@@ -571,6 +590,36 @@ impl State {
 
     pub fn enqueue_model_preload_for_gpu(&mut self, data: ModelPreloadCpuResult) {
         let path = data.path.clone();
+        // Variante jugador preparada en un hilo: no repite `ModelAssetLoaded` ni
+        // toca el asset normal, solo encola su subida con presupuesto por frame.
+        if data.play_only {
+            self.play_character_variant_loads.remove(&path);
+            let base_key =
+                crate::engine3d::config_3d::static_model_cache::play_character_base_key(&path)
+                    .unwrap_or(&path)
+                    .to_string();
+            if let Some(asset) = data.anim_asset {
+                self.register_model_anim_assets(&base_key, asset, true);
+            }
+            let Some(parts) = data.play_character_parts.filter(|parts| !parts.is_empty()) else {
+                log::error!("[jugador] la variante del jugador quedó vacía: {path}");
+                self.drop_pending_play_character_swap_for_path(&base_key);
+                return;
+            };
+            self.model_preload_gpu_queue.push(PendingGpuModelPreload {
+                path,
+                parts,
+                uploaded: Vec::new(),
+                anim_asset: None,
+                warm_play_character: true,
+                pending_part_mesh_idx: None,
+                defer_flush_path: None,
+                play_character_warm_only: true,
+                play_character_parts: None,
+                texture_cache_key: Some(base_key),
+            });
+            return;
+        }
         // Collider aproximado: huella del suelo + altura completa del modelo.
         // Se guarda con el modelo en caché para que cada instancia use el mismo
         // volumen (el AABB visual incluiría la copa y generaría muros falsos).
@@ -619,6 +668,7 @@ impl State {
             defer_flush_path: None,
             play_character_warm_only: false,
             play_character_parts: data.play_character_parts,
+            texture_cache_key: None,
         });
     }
 
@@ -630,28 +680,34 @@ impl State {
                 break;
             }
             let mut pending = self.model_preload_gpu_queue.remove(0);
+            // El jugador reutiliza las capas de textura del modelo normal; la
+            // entrada de malla se guarda bajo la clave `::play_character`.
+            let tex_key = pending
+                .texture_cache_key
+                .clone()
+                .unwrap_or_else(|| pending.path.clone());
 
             if let Some(mesh_idx) = pending.pending_part_mesh_idx.take() {
                 let part_index = pending.uploaded.len();
                 let part = &pending.parts[part_index];
-                let tex_idx = self.upload_texture_for_cpu_part(&pending.path, part);
+                let tex_idx = self.upload_texture_for_cpu_part(&tex_key, part);
                 let mr_tex_idx = self.upload_optional_material_texture_slot(
-                    &format!("{}::mat{}::mr", pending.path, part.material_index),
+                    &format!("{}::mat{}::mr", tex_key, part.material_index),
                     part.metallic_roughness_texture.as_deref(),
                     MaterialTextureKind::Color,
                 );
                 let ao_tex_idx = self.upload_optional_material_texture_slot(
-                    &format!("{}::mat{}::ao", pending.path, part.material_index),
+                    &format!("{}::mat{}::ao", tex_key, part.material_index),
                     part.occlusion_texture.as_deref(),
                     MaterialTextureKind::Color,
                 );
                 let emissive_tex_idx = self.upload_optional_material_texture_slot(
-                    &format!("{}::mat{}::emissive", pending.path, part.material_index),
+                    &format!("{}::mat{}::emissive", tex_key, part.material_index),
                     part.emissive_texture.as_deref(),
                     MaterialTextureKind::Color,
                 );
                 let normal_tex_idx = self.upload_optional_material_texture_slot(
-                    &format!("{}::mat{}::normal", pending.path, part.material_index),
+                    &format!("{}::mat{}::normal", tex_key, part.material_index),
                     part.normal_texture.as_deref(),
                     MaterialTextureKind::Normal,
                 );
@@ -697,6 +753,9 @@ impl State {
     pub fn poll_and_advance_model_preloads(&mut self, gpu_parts_budget: usize) {
         self.poll_model_preloads();
         self.advance_gpu_model_preloads(gpu_parts_budget);
+        // El swap del jugador se reparte también por frame: nada de esperar la
+        // malla en el hilo del motor mientras la ventana debe seguir pintando.
+        self.advance_pending_play_character_swap();
         // El ghost de Quick Build pudo pedirse mientras la malla se precargaba:
         // se crea en cuanto está en caché, sin haber bloqueado ningún frame.
         self.try_spawn_deferred_quick_build_ghost();

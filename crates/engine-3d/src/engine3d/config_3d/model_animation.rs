@@ -32,6 +32,18 @@ pub struct ModelAnimationBinding {
     pub tex_layer: crate::engine3d::texture::TextureLayer,
 }
 
+/// Asset ya resuelto con las piezas pendientes de subir: permite repartir los
+/// buffers skinned entre varios frames sin tocar el binding vivo de la entidad.
+pub struct PendingModelAnimationUpload {
+    pub asset: Arc<ModelAsset>,
+    pub asset_key: String,
+    pub clips: Vec<ModelClipInfoEvent>,
+    /// Índices en `skinned_gpu_meshes`, una entrada por pieza subida.
+    pub part_gpu_indices: Vec<usize>,
+    /// Piezas ya subidas a GPU.
+    pub uploaded: usize,
+}
+
 #[derive(Clone)]
 pub struct ActiveModelClip {
     pub clip_name: String,
@@ -48,18 +60,44 @@ pub struct GpuSkinnedMeshEntry {
 }
 
 impl State {
+    /// Camino inmediato: resuelve el asset, sube todas las piezas y cierra el
+    /// binding en el mismo frame. El jugador en caliente no usa esto: su swap se
+    /// reparte por frame (`config_3d::play_character_swap`) sin bloquear el motor.
     pub fn try_bind_model_animations_with_gltf(
         &mut self,
         id: EntityId,
         path: &str,
         gltf_file: Option<&GltfFile>,
     ) {
+        self.reset_model_animation_state(id);
+        let Some(mut upload) = self.prepare_model_animation_upload(id, path, gltf_file, true)
+        else {
+            return;
+        };
+        self.upload_model_animation_parts(id, &mut upload, usize::MAX);
+        self.finish_model_animation_binding(id, path, upload);
+    }
+
+    /// Limpia binding y animaciones 2D de la entidad antes de sustituir su mesh.
+    pub fn reset_model_animation_state(&mut self, id: EntityId) {
         self.unbind_model_animations(id);
         // Clips embebidos 3D sustituyen animaciones 2D por hoja de sprites en esta entidad.
         self.animations.remove(&id);
         self.active_animations.remove(&id);
         self.default_animation_by_entity.remove(&id);
+    }
 
+    /// Resuelve `ModelAsset` y clips **sin tocar la GPU ni el binding vivo**.
+    /// Con `allow_source_parse = false` no se lee el archivo fuente: si el asset
+    /// no está en memoria se omite el skinning (el swap del jugador no puede
+    /// bloquear el hilo del motor con un parseo de disco).
+    pub(crate) fn prepare_model_animation_upload(
+        &mut self,
+        id: EntityId,
+        path: &str,
+        gltf_file: Option<&GltfFile>,
+        allow_source_parse: bool,
+    ) -> Option<PendingModelAnimationUpload> {
         let normalize = if self.play_character_entity == Some(id) {
             Some(PLAY_CHARACTER_BODY_HEIGHT)
         } else {
@@ -84,6 +122,11 @@ impl State {
             .map(Arc::clone);
         let asset = if let Some(cached) = cached_asset {
             cached
+        } else if !allow_source_parse {
+            log::info!(
+                "[model_anim] sin ModelAsset en caché para {asset_key}: skinning omitido (swap sin bloquear)"
+            );
+            return None;
         } else if let Some(file) = gltf_file {
             match model_asset::load_model_asset_from_gltf(file, normalize) {
                 Some(loaded) => {
@@ -109,7 +152,7 @@ impl State {
                         });
                     }
                     log::warn!("[model_anim] glTF sin skinning utilizable: {asset_key}");
-                    return;
+                    return None;
                 }
             }
         } else {
@@ -145,7 +188,7 @@ impl State {
                         }
                         None => {
                             log::warn!("[model_anim] sin model_assets para {asset_key}");
-                            return;
+                            return None;
                         }
                     }
                 }
@@ -156,10 +199,10 @@ impl State {
             // Sin piezas skinned no se crea binding: el render saltaría la malla
             // estática de la entidad y la dejaría invisible.
             log::warn!("[model_anim] asset sin piezas skinned: {asset_key}");
-            return;
+            return None;
         }
 
-        let clip_meta: Vec<ModelClipInfoEvent> = asset
+        let clips: Vec<ModelClipInfoEvent> = asset
             .clips
             .iter()
             .map(|c| ModelClipInfoEvent {
@@ -169,11 +212,30 @@ impl State {
             })
             .collect();
 
-        let fallback_layer = self.fallback_layer;
+        let parts_len = asset.parts.len();
+        Some(PendingModelAnimationUpload {
+            asset,
+            asset_key,
+            clips,
+            part_gpu_indices: Vec::with_capacity(parts_len),
+            uploaded: 0,
+        })
+    }
 
-        let mut part_gpu_indices = Vec::with_capacity(asset.parts.len());
-        for (pi, part) in asset.parts.iter().enumerate() {
+    /// Sube como mucho `budget` piezas skinned; el llamador decide con
+    /// [`crate::engine3d::config_3d::static_model_cache::play_character_skin_complete`].
+    pub fn upload_model_animation_parts(
+        &mut self,
+        id: EntityId,
+        upload: &mut PendingModelAnimationUpload,
+        budget: usize,
+    ) {
+        let total = upload.asset.parts.len();
+        let end = upload.uploaded.saturating_add(budget).min(total);
+        while upload.uploaded < end {
+            let pi = upload.uploaded;
             let mesh_label = format!("skinned-{id}-p{pi}");
+            let part = &upload.asset.parts[pi];
             let gpu_mesh = upload_skinned(
                 &self.vulkan,
                 &part.mesh.vertices,
@@ -185,8 +247,27 @@ impl State {
                 mesh: gpu_mesh,
                 joint_palette: vec![Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
             });
-            part_gpu_indices.push(gpu_idx);
+            upload.part_gpu_indices.push(gpu_idx);
+            upload.uploaded += 1;
         }
+    }
+
+    /// Cierra el binding con las piezas ya subidas y reparte texturas y pose inicial.
+    pub fn finish_model_animation_binding(
+        &mut self,
+        id: EntityId,
+        path: &str,
+        upload: PendingModelAnimationUpload,
+    ) {
+        let PendingModelAnimationUpload {
+            asset,
+            asset_key,
+            clips,
+            part_gpu_indices,
+            ..
+        } = upload;
+        let fallback_layer = self.fallback_layer;
+        let parts_len = part_gpu_indices.len();
 
         let binding = ModelAnimationBinding {
             // Clave canónica: es la que usa `model_assets`. Guardar la ruta cruda
@@ -195,17 +276,17 @@ impl State {
             // el modelo skinned desaparecía por completo.
             asset_path: asset_key.clone(),
             part_gpu_indices,
-            part_tex_layers: vec![fallback_layer; asset.parts.len()],
-            part_mr_tex_layers: vec![u32::MAX; asset.parts.len()],
-            part_ao_tex_layers: vec![u32::MAX; asset.parts.len()],
-            part_emissive_tex_layers: vec![u32::MAX; asset.parts.len()],
-            part_normal_tex_layers: vec![u32::MAX; asset.parts.len()],
+            part_tex_layers: vec![fallback_layer; parts_len],
+            part_mr_tex_layers: vec![u32::MAX; parts_len],
+            part_ao_tex_layers: vec![u32::MAX; parts_len],
+            part_emissive_tex_layers: vec![u32::MAX; parts_len],
+            part_normal_tex_layers: vec![u32::MAX; parts_len],
             tex_layer: fallback_layer,
         };
         log::info!(
             "[model_anim] binding de {asset_key}: parts={} clips={}",
             binding.part_gpu_indices.len(),
-            asset.clips.len()
+            clips.len()
         );
         self.model_animation_bindings.insert(id, binding.clone());
         crate::engine3d::config_3d::entity_textures::bootstrap_entity_model_textures(
@@ -215,7 +296,7 @@ impl State {
         send_event(&EngineEvent::ModelClipsReady {
             id,
             path: path.to_string(),
-            clips: clip_meta,
+            clips,
         });
         self.write_joint_matrices_all_parts(id, &binding.part_gpu_indices, &asset, None, 0.0);
     }

@@ -30,6 +30,7 @@ pub mod physics_3d;
 pub mod plane_tool_rotate_dbg;
 pub mod plane_tools;
 pub mod play_character;
+pub mod play_character_swap;
 pub mod play_controller;
 pub mod player_ui;
 pub mod preview_editor;

@@ -190,6 +190,7 @@ impl State {
                             anim_asset,
                             warm_play_character: options.warm_play_character,
                             play_character_parts: play_parts,
+                            play_only: false,
                         })
                     })()
                 }));
@@ -285,6 +286,7 @@ impl State {
             anim_asset: loaded.anim_asset,
             warm_play_character: is_character,
             play_character_parts: loaded.play_parts,
+            play_only: false,
         });
     }
 
@@ -458,6 +460,7 @@ impl State {
                         anim_asset: None,
                         warm_play_character: false,
                         play_character_parts: None,
+                        play_only: false,
                     }));
                 }
                 let _ = super::registry::mirror_source_file(&path_buf);

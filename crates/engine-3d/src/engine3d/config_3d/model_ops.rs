@@ -319,9 +319,12 @@ impl State {
 
     /// Sustituye el mesh visual de una entidad existente (mismo id, sin recrear entidad).
     ///
-    /// Orden: cola si precarga en curso → caché GPU (clave `::play_character` para el jugador) →
-    /// carga desde disco. No llamar `sync_player_rotation_from_look` en editor al asignar mesh:
-    /// la rotación guardada llega con `set_play_character_view` tras `entity_model_replaced`.
+    /// Jugador en caliente: se encola un swap que se completa cuando el mesh nuevo
+    /// está en GPU (la malla anterior sigue dibujándose y la física no se toca).
+    /// Resto: cola si precarga en curso → caché GPU (clave `::play_character` para
+    /// el jugador) → carga desde disco. No llamar `sync_player_rotation_from_look`
+    /// en editor al asignar mesh: la rotación guardada llega con
+    /// `set_play_character_view` tras `entity_model_replaced`.
     pub fn replace_entity_model(&mut self, id: EntityId, path: &str) {
         if self.world.get::<Transform>(id).is_none() {
             send_event(&EngineEvent::Error {
@@ -331,6 +334,14 @@ impl State {
         }
 
         let is_play_character = self.play_character_entity == Some(id);
+        // Restaurar un `.save` necesita la malla ya (camino bloqueante); el resto
+        // de cambios del jugador se aplazan para no congelar el hilo del motor.
+        if is_play_character
+            && !self.restoring_save_manifest
+            && self.queue_play_character_model_swap(id, path)
+        {
+            return;
+        }
         if self.queue_entity_model_replace_if_preloading(id, path, is_play_character) {
             return;
         }

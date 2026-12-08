@@ -27,6 +27,9 @@ pub struct ModelPreloadCpuResult {
     pub warm_play_character: bool,
     /// Mallas jugador parseadas en el hilo de precarga (sin re-leer disco al warm GPU).
     pub play_character_parts: Option<Vec<CpuModelMeshPart>>,
+    /// Job de solo variante jugador: `path` ya es la clave `::play_character` y
+    /// `parts` viene vacío. Se sube con el presupuesto por frame de la cola GPU.
+    pub play_only: bool,
 }
 
 pub type ModelPreloadRx = mpsc::Receiver<Result<ModelPreloadCpuResult, (String, String)>>;
@@ -85,6 +88,24 @@ pub fn model_cache_readiness(
     }
 }
 
+/// `¿swap ya, seguir esperando o descartar?` del reemplazo aplazado del jugador.
+///
+/// Se apoya en [`model_cache_readiness`] para la malla `::play_character`: la
+/// variante en GPU manda aunque un `Failed` posterior haya tocado el registro.
+pub fn play_character_swap_readiness(
+    play_variant_cached: bool,
+    work_in_flight: bool,
+    queued_for_gpu: bool,
+) -> ModelCacheReadiness {
+    model_cache_readiness(play_variant_cached, work_in_flight, queued_for_gpu)
+}
+
+/// `true` cuando no quedan piezas skinned por subir (o el asset no trae ninguna):
+/// solo entonces el swap puede cerrarse en un frame.
+pub fn play_character_skin_complete(parts_total: usize, parts_uploaded: usize) -> bool {
+    parts_uploaded >= parts_total
+}
+
 /// CPU listo; subida a GPU pendiente (no bloquear el event loop de winit).
 pub struct PendingGpuModelPreload {
     pub path: String,
@@ -101,6 +122,9 @@ pub struct PendingGpuModelPreload {
     pub play_character_warm_only: bool,
     /// Variante jugador ya parseada en CPU (precarga Recursos con warm).
     pub play_character_parts: Option<Vec<CpuModelMeshPart>>,
+    /// Clave base para las capas de textura (`model_id`). El jugador reutiliza las
+    /// capas del modelo normal en vez de duplicarlas bajo `::play_character`.
+    pub texture_cache_key: Option<String>,
 }
 
 /// Pasos GPU (malla o textura) por frame durante precarga en editor (event loop / IPC).
@@ -195,7 +219,15 @@ pub fn normalize_model_path(path: &str) -> String {
 }
 
 pub fn play_character_cache_key(canonical_path: &str) -> String {
-    format!("{canonical_path}::play_character")
+    format!("{canonical_path}{PLAY_CHARACTER_VARIANT_SUFFIX}")
+}
+
+/// Sufijo de la clave GPU de la variante jugador (`::play_character`).
+pub const PLAY_CHARACTER_VARIANT_SUFFIX: &str = "::play_character";
+
+/// Clave del modelo base (`model_id` / ruta) de una variante jugador.
+pub fn play_character_base_key(key: &str) -> Option<&str> {
+    key.strip_suffix(PLAY_CHARACTER_VARIANT_SUFFIX)
 }
 
 /// Clave de `model_assets` (skinning/clips); distinta de la malla estática del editor.
@@ -212,7 +244,10 @@ pub fn model_asset_cache_key(canonical_path: &str, normalize: Option<f32>) -> St
 
 #[cfg(test)]
 mod readiness_tests {
-    use super::{ModelCacheReadiness, model_cache_readiness};
+    use super::{
+        ModelCacheReadiness, model_cache_readiness, play_character_skin_complete,
+        play_character_swap_readiness,
+    };
 
     #[test]
     fn cached_model_is_ready_even_with_pending_work() {
@@ -242,6 +277,52 @@ mod readiness_tests {
             model_cache_readiness(false, false, false),
             ModelCacheReadiness::Unavailable
         );
+    }
+
+    #[test]
+    fn player_swap_waits_while_the_mesh_is_still_uploading() {
+        // Variante leyéndose en el hilo de precarga: esperar, sin bloquear.
+        assert_eq!(
+            play_character_swap_readiness(false, true, false),
+            ModelCacheReadiness::Enqueue
+        );
+        // Malla en la cola GPU: idem.
+        assert_eq!(
+            play_character_swap_readiness(false, false, true),
+            ModelCacheReadiness::Enqueue
+        );
+    }
+
+    #[test]
+    fn player_swap_runs_when_the_mesh_is_already_in_gpu() {
+        assert_eq!(
+            play_character_swap_readiness(true, false, false),
+            ModelCacheReadiness::Ready
+        );
+        // La caché ya subida gana a una precarga que siga en curso.
+        assert_eq!(
+            play_character_swap_readiness(true, true, true),
+            ModelCacheReadiness::Ready
+        );
+    }
+
+    #[test]
+    fn player_swap_aborts_when_nothing_will_complete_it() {
+        assert_eq!(
+            play_character_swap_readiness(false, false, false),
+            ModelCacheReadiness::Unavailable
+        );
+    }
+
+    #[test]
+    fn player_swap_closes_only_when_no_skinned_parts_are_left() {
+        // Sin piezas skinned (modelo estático): el swap no espera skinning.
+        assert!(play_character_skin_complete(0, 0));
+        // 41 piezas: seguir subiendo con presupuesto hasta la última.
+        assert!(!play_character_skin_complete(41, 0));
+        assert!(!play_character_skin_complete(41, 12));
+        assert!(!play_character_skin_complete(41, 40));
+        assert!(play_character_skin_complete(41, 41));
     }
 }
 

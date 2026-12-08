@@ -402,6 +402,11 @@ pub struct State {
     pub pending_load_models: Vec<crate::engine3d::config_3d::static_model_cache::PendingLoadModel>,
     pub pending_entity_model_replaces:
         Vec<crate::engine3d::config_3d::static_model_cache::PendingEntityModelReplace>,
+    /// Reemplazo del modelo del jugador aplazado hasta tener el mesh en GPU.
+    pub pending_play_character_swap:
+        Option<crate::engine3d::config_3d::play_character_swap::PendingPlayCharacterSwap>,
+    /// Variantes `::play_character` cuya lectura CPU está en un hilo de precarga.
+    pub play_character_variant_loads: std::collections::HashSet<String>,
     pub sound_store: HashMap<String, String>,
     pub font_store: HashMap<String, String>,
     /// Imágenes HUD (Resources → Images): path → metadatos para UI del jugador.

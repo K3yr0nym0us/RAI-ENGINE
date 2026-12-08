@@ -14,6 +14,16 @@ use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::EntitySaveMeta;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
+/// Cómo enlaza su skinning el mesh del jugador que se instala.
+pub(crate) enum PlayCharacterAnimation {
+    /// Reenlaza en este mismo frame (restore `.save`, spawn, rutas síncronas).
+    Rebind,
+    /// Piezas skinned ya subidas con presupuesto (`play_character_swap`).
+    Preloaded(crate::engine3d::config_3d::model_animation::PendingModelAnimationUpload),
+    /// El asset del modelo no trae piezas skinned.
+    None,
+}
+
 impl State {
     /// Centro del viewport del editor (pivote de la órbita), no delante del jugador.
     pub fn default_reflection_probe_spawn_position(&self) -> [f32; 3] {
@@ -520,6 +530,9 @@ impl State {
         desired_id: Option<EntityId>,
     ) -> EntityId {
         let desired = desired_id.filter(|&d| d != 0);
+        // Un jugador nuevo (restore `.save` / plantilla) invalida cualquier cambio
+        // de modelo aplazado del jugador anterior.
+        self.drop_pending_play_character_swap("se recrea el jugador");
         if let Some(id) = self.play_character_entity
             && self.world.get::<Transform>(id).is_some()
         {
@@ -591,6 +604,17 @@ impl State {
         id: EntityId,
         path: &str,
     ) -> Result<String, String> {
+        self.install_play_character_visual(id, path, PlayCharacterAnimation::Rebind)
+    }
+
+    /// Igual que [`Self::install_play_character_visual_from_path`], pero el skinning
+    /// puede venir ya subido con presupuesto por frame o no existir.
+    pub(crate) fn install_play_character_visual(
+        &mut self,
+        id: EntityId,
+        path: &str,
+        animation: PlayCharacterAnimation,
+    ) -> Result<String, String> {
         let cache_key = self.model_cache_key(path);
         let library_path = self.model_library_path_for(path);
         let source_for_ext = self
@@ -600,7 +624,11 @@ impl State {
             .unwrap_or_else(|| library_path.clone());
 
         self.ensure_play_character_model_cached(path)?;
-        self.ensure_play_character_model_assets_cached(&cache_key);
+        // En el swap aplazado el asset skinned ya lo registró su hilo de precarga:
+        // releer el `.raiasset` aquí volvería a bloquear el hilo del motor.
+        if matches!(&animation, PlayCharacterAnimation::Rebind) {
+            self.ensure_play_character_model_assets_cached(&cache_key);
+        }
         self.refresh_cached_model_textures(&cache_key);
         let mesh_cache_key = play_character_cache_key(&cache_key);
         let part = self
@@ -635,7 +663,16 @@ impl State {
         }
         self.physics.remove_entity_body(id);
 
-        self.try_bind_model_animations_with_gltf(id, path, None);
+        match animation {
+            PlayCharacterAnimation::Rebind => {
+                self.try_bind_model_animations_with_gltf(id, path, None);
+            }
+            PlayCharacterAnimation::Preloaded(upload) => {
+                self.reset_model_animation_state(id);
+                self.finish_model_animation_binding(id, path, upload);
+            }
+            PlayCharacterAnimation::None => self.reset_model_animation_state(id),
+        }
         let placement_bounds = self
             .play_character_visual_local_bounds(path)
             .unwrap_or(part.local_bounds);
@@ -701,6 +738,10 @@ impl State {
         self.emit_play_character_view_changed(true);
     }
 
+    /// Camino **bloqueante** de último recurso: restauración desde `.save` y
+    /// spawn del jugador, donde la malla base tiene que existir ya. El reemplazo
+    /// interactivo del modelo no lo usa: pasa por
+    /// [`Self::queue_play_character_model_swap`] sin congelar el hilo del motor.
     pub fn wait_for_play_character_model_gpu(&mut self, model_id: &str) -> bool {
         use std::time::{Duration, Instant};
 
@@ -785,6 +826,7 @@ impl State {
 
     pub fn spawn_play_character(&mut self) {
         let feet = self.camera.target;
+        self.drop_pending_play_character_swap("se crea un jugador nuevo");
         let id = self.world.spawn(Some("Player"));
 
         if !self.try_spawn_play_character_with_bundled_model(id, feet) {

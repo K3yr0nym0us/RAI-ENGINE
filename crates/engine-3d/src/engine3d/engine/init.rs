@@ -351,6 +351,8 @@ impl State {
             model_preload_gpu_queue: Vec::new(),
             pending_load_models: Vec::new(),
             pending_entity_model_replaces: Vec::new(),
+            pending_play_character_swap: None,
+            play_character_variant_loads: HashSet::new(),
             sound_store: HashMap::new(),
             font_store: HashMap::new(),
             hud_image_store: HashMap::new(),
