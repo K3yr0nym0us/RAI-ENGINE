@@ -101,6 +101,9 @@ impl State {
         }
         self.texture_tier_generation
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // La escena anterior no deja lotes en vuelo ni un cambio de tier
+        // encolado: el registro ya se vació y nadie lo aplicaría.
+        self.tier_bake_tracker.clear();
         self.glb_texture_catalog_cache.clear();
         self.entity_texture_effective_cap.clear();
         self.animations.clear();

@@ -400,6 +400,8 @@ pub struct State {
     /// Resultados del horneado de tiers superiores (hilo de importación → motor).
     pub tier_bake_tx: crate::engine3d::assets::tier_bake::TierBakeTx,
     pub tier_bake_rx: crate::engine3d::assets::tier_bake::TierBakeRx,
+    /// Lotes de horneado en vuelo y tier encolado mientras comprimen.
+    pub tier_bake_tracker: crate::engine3d::assets::tier_bake::TierBakeTracker,
     pub model_preload_gpu_queue:
         Vec<crate::engine3d::config_3d::static_model_cache::PendingGpuModelPreload>,
     pub pending_load_models: Vec<crate::engine3d::config_3d::static_model_cache::PendingLoadModel>,

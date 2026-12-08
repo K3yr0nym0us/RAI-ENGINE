@@ -288,8 +288,24 @@ impl State {
 
     pub fn set_graphics_texture_tier(&mut self, tier: TextureGraphicsTier) {
         if self.graphics_texture_tier == tier {
+            // El último pedido es el que ya está aplicado: se cancela el que
+            // estuviera encolado.
+            self.tier_bake_tracker.cancel_pending_tier();
             return;
         }
+        if let Some(tier) = self.tier_bake_tracker.request_tier(tier) {
+            self.apply_graphics_texture_tier(tier, true);
+        } else {
+            // Nunca se toca el tope de texturas ni se lanza el repack mientras
+            // el pool comprime tiers: se aplica al terminar el último lote.
+            log::info!("[texturas] cambio a {tier:?} encolado: hay tiers horneándose");
+        }
+    }
+
+    /// Aplica el tier de verdad: tope, re-apuntado de assets, readback del
+    /// script y repack. `announce` emite `GraphicsTextureTierChanged`, que solo
+    /// corresponde a los cambios que llegan por comando (no al restore del mundo).
+    fn apply_graphics_texture_tier(&mut self, tier: TextureGraphicsTier, announce: bool) {
         self.graphics_texture_tier = tier;
         self.apply_texture_source_cap();
         // Un asset por tier: se re-apunta cada modelo al archivo del tier nuevo
@@ -297,9 +313,11 @@ impl State {
         self.retarget_imported_models_for_tier();
         self.script_engine
             .sync_graphics_texture_tier_readback(tier.wire());
-        send_event(&EngineEvent::GraphicsTextureTierChanged {
-            tier: tier.wire().to_string(),
-        });
+        if announce {
+            send_event(&EngineEvent::GraphicsTextureTierChanged {
+                tier: tier.wire().to_string(),
+            });
+        }
         // Re-sube las texturas ya cargadas (modelos importados incluidos) antes
         // de recalcular los topes por distancia.
         self.start_texture_tier_repack();
@@ -487,7 +505,7 @@ impl State {
             if effective != desired {
                 job.upload_failed = true;
             }
-            log::info!(
+            log::debug!(
                 "[texturas] {key}: capa {} -> {after} ({effective}px, objetivo {desired}px) en {:.1} ms",
                 before.map_or_else(|| "nueva".to_string(), |layer| layer.to_string()),
                 texture_started.elapsed().as_secs_f64() * 1000.0
@@ -636,7 +654,7 @@ impl State {
                 }
                 binding.tex_layer = binding.part_tex_layers.first().copied().unwrap_or(fallback);
                 if binding.part_tex_layers != before {
-                    log::info!(
+                    log::debug!(
                         "[texturas] binding {id}: capas {before:?} -> {:?}",
                         binding.part_tex_layers
                     );
@@ -741,7 +759,7 @@ impl State {
         {
             return;
         }
-        log::info!(
+        log::debug!(
             "[texturas] re-aplicando tier {:?} a {model} ({} capas)",
             self.graphics_texture_tier,
             entries.len()
@@ -1029,14 +1047,14 @@ pub fn apply_graphics_settings_from_world_wire(
     detail_distance_m: Option<f32>,
 ) {
     if let Some(t) = tier.and_then(TextureGraphicsTier::from_wire) {
-        state.graphics_texture_tier = t;
-        state.apply_texture_source_cap();
-        state.retarget_imported_models_for_tier();
-        state
-            .script_engine
-            .sync_graphics_texture_tier_readback(t.wire());
-        state.start_texture_tier_repack();
-        state.repack_terrain_materials();
+        if state.tier_bake_tracker.is_in_flight() {
+            // Restore del mundo con el horneado en marcha: se encola igual que
+            // un cambio manual y se aplica cuando el último lote termine.
+            state.tier_bake_tracker.request_tier(t);
+            log::info!("[texturas] tier {t:?} del mundo encolado: hay tiers horneándose");
+        } else {
+            state.apply_graphics_texture_tier(t, false);
+        }
     }
     if let Some(d) = detail_distance_m {
         state.texture_detail_near_m = d.clamp(1.0, 500.0);

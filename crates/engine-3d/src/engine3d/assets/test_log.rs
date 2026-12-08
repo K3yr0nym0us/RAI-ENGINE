@@ -33,7 +33,10 @@ pub fn start_capture() {
     static INSTALL: std::sync::Once = std::sync::Once::new();
     INSTALL.call_once(|| {
         let _ = log::set_logger(&LOGGER);
-        log::set_max_level(log::LevelFilter::Info);
+        // Los tests comprueban el detalle del pipeline (`[raiasset]`,
+        // `skinned=2`), que vive en `debug` desde que `info` se reserva para
+        // arranque/resumen.
+        log::set_max_level(log::LevelFilter::Debug);
     });
     LOG_LINES.with(|lines| lines.borrow_mut().clear());
     CAPTURING.with(|flag| flag.set(true));

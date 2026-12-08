@@ -399,7 +399,7 @@ pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
         prepare_cpu_parts_textures_for_gpu(play);
     }
     let anim_asset = load_anim_asset(&file)?;
-    log::info!(
+    log::debug!(
         "[raiasset] {}: estaticas={} play={} skinned={}",
         path.display(),
         editor_parts.len(),

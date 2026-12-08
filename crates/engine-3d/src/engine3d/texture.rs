@@ -283,7 +283,7 @@ impl TextureArray {
         };
         let fill_started = std::time::Instant::now();
         array.reset(gpu)?;
-        log::info!(
+        log::debug!(
             "[TextureArray] nuevo array {size}×{size} ({initial_layers} capas, {mip_levels} mips): \
              imagen {:.1} ms, capa 0 {:.1} ms",
             created.as_secs_f64() * 1000.0,
@@ -376,7 +376,7 @@ impl TextureArray {
                     return Err(error);
                 }
             }
-            log::info!(
+            log::debug!(
                 "[TextureArray] {} capas sin repack quedaron en blanco al enlazar ({:.1} ms): \
                  texturas que el job del tier no re-sube",
                 pending.len(),
@@ -386,7 +386,7 @@ impl TextureArray {
         let retired = std::mem::replace(&mut self.image, staged);
         self.retired.push((retired, RETIRED_FRAMES));
         self.staged_uploaded.clear();
-        log::info!(
+        log::debug!(
             "[TextureArray] lado {} enlazado tras el repack ({} capas)",
             self.width,
             self.next_layer
@@ -463,7 +463,7 @@ impl TextureArray {
             if let Some(previous) = self.staged.replace(new_image) {
                 drop(previous);
             }
-            log::info!(
+            log::debug!(
                 "[TextureArray] trabajo: lado {old_side} → {side} ({packed} capas, BC): imagen \
                  {:.1} ms, capa 0 blanca {:.1} ms ({:.1} MiB); {} capas sin rellenar (sigue \
                  enlazada la de {} hasta que el repack termine)",
@@ -486,7 +486,7 @@ impl TextureArray {
             let mips = mip_started.elapsed();
             let old = std::mem::replace(&mut self.image, new_image);
             drop(old);
-            log::info!(
+            log::debug!(
                 "[TextureArray] lado {old_side} → {side} ({packed} capas, RGBA): imagen {:.1} ms, \
                  blits {:.1} ms, mips {:.1} ms",
                 created.as_secs_f64() * 1000.0,
@@ -890,7 +890,7 @@ impl TextureArray {
         }
 
         self.max_layers = new_capacity;
-        log::info!(
+        log::debug!(
             "[TextureArray] array ampliado a {new_capacity} capas ({bound_packed} enlazadas, \
              {} de trabajo) en {:.1} ms",
             self.next_layer,

@@ -225,7 +225,7 @@ pub fn load_fbx_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option<A
         model_asset::apply_normalize_to_skinned_vertices(&mut part.mesh.vertices, mesh_normalize);
     }
 
-    log::info!(
+    log::debug!(
         "[model_asset] esqueleto FBX: {} huesos, {} pieza(s) skinned para {}",
         skeleton.bone_to_joint.len(),
         asset_parts.len(),

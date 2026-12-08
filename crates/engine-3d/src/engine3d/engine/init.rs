@@ -351,6 +351,7 @@ impl State {
             model_preload_inflight: HashSet::new(),
             tier_bake_tx,
             tier_bake_rx,
+            tier_bake_tracker: Default::default(),
             model_preload_gpu_queue: Vec::new(),
             pending_load_models: Vec::new(),
             pending_entity_model_replaces: Vec::new(),

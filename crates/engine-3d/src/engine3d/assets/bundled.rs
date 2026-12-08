@@ -180,7 +180,7 @@ pub fn bake_default_player_raiasset_to_disk() -> Result<(), String> {
         anim_asset.as_deref(),
     );
     bake_to_raiasset(&out, &input)?;
-    log::info!(
+    log::debug!(
         "Bake jugador base: {} ({} bytes)",
         out.display(),
         std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0)

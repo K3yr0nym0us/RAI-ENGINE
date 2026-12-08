@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rayon::prelude::*;
 
@@ -14,6 +14,42 @@ use rai_engine_core::assets::{
 use crate::engine3d::config_3d::mesh_3d::CpuModelMeshPart;
 use crate::engine3d::config_3d::model_asset::{MaterialTextureCpu, ModelAsset};
 use crate::engine3d::mesh::{SkinnedVertex, Vertex};
+
+/// Hilos del pool de horneado para `cores` núcleos lógicos: siempre deja dos
+/// libres (uno cuando la máquina tiene uno o dos) para el hilo de la UI y el
+/// compositor.
+pub(crate) fn bake_threads(cores: usize) -> usize {
+    cores.saturating_sub(2).max(1)
+}
+
+static BAKE_POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
+
+/// Pool dedicado y reutilizado para todo el trabajo pesado de importación y
+/// horneado. Se crea una sola vez por proceso; cualquier `par_iter` anidado usa
+/// este pool en vez del global, que ocuparía todos los núcleos lógicos.
+pub(crate) fn bake_pool() -> &'static rayon::ThreadPool {
+    BAKE_POOL.get_or_init(|| {
+        let cores = std::thread::available_parallelism()
+            .map(|count| count.get())
+            .unwrap_or(1);
+        let threads = bake_threads(cores);
+        log::info!("[bake] pool de horneado: {threads} hilos (núcleos detectados: {cores})");
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|index| format!("rai-bake-{index}"))
+            .build()
+            .expect("no se pudo crear el pool de horneado")
+    })
+}
+
+/// Instala el pool acotado alrededor de un bloque de trabajo pesado.
+pub(crate) fn install_bake_pool<F, R>(work: F) -> R
+where
+    F: FnOnce() -> R + Send,
+    R: Send,
+{
+    bake_pool().install(work)
+}
 
 fn source_ext_from_path(path: &Path) -> SourceExt {
     match path
@@ -630,7 +666,7 @@ pub fn bake_to_raiasset(raiasset_path: &Path, input: &BakeInput) -> Result<(), S
     let bytes = std::fs::metadata(raiasset_path)
         .map(|m| m.len())
         .unwrap_or(0);
-    log::info!(
+    log::debug!(
         "[bake] {} -> {bytes} B (tier={} estaticas={} play={} skinned={} clips={})",
         raiasset_path.display(),
         if input.bake_tier == 0 {
@@ -894,6 +930,17 @@ mod tests {
     }
 
     #[test]
+    fn bake_threads_always_leave_cores_for_the_ui() {
+        // Casos del brief: nunca menos de 1 y siempre dos núcleos libres (uno
+        // cuando la máquina no tiene más).
+        assert_eq!(super::bake_threads(1), 1);
+        assert_eq!(super::bake_threads(2), 1);
+        assert_eq!(super::bake_threads(4), 2);
+        assert_eq!(super::bake_threads(8), 6);
+        assert_eq!(super::bake_threads(32), 30);
+    }
+
+    #[test]
     fn bake_is_byte_deterministic_with_parallel_texture_encoding() {
         let parts: Vec<CpuModelMeshPart> = (0..5u32).map(textured_part).collect();
         let source = Path::new("modelo_determinista.glb");
@@ -1049,7 +1096,8 @@ mod tests {
         // `0` es el bake de cadena completa que hacía el import antes del cambio.
         for tier in [0u16, 512, 1024, 2048, 4096] {
             let started = std::time::Instant::now();
-            let input = prepared.input_for_tier(tier);
+            // Mismo pool acotado que el import real.
+            let input = super::install_bake_pool(|| prepared.input_for_tier(tier));
             let encode_ms = started.elapsed().as_millis();
             let path = dir.join(format!("fsb_operator_t{tier}.raiasset"));
             let started = std::time::Instant::now();
@@ -1068,7 +1116,7 @@ mod tests {
             .map(|tier| (tier, dir.join(format!("lote_fsb_t{tier}.raiasset"))))
             .collect();
         let started = std::time::Instant::now();
-        let results = prepared.bake_tiers_to_disk(&outputs);
+        let results = super::install_bake_pool(|| prepared.bake_tiers_to_disk(&outputs));
         println!(
             "[medición] lote 2048+4096 en un recorrido: {} ms (fallos={})",
             started.elapsed().as_millis(),

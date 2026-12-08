@@ -553,7 +553,7 @@ impl State {
         let started = Instant::now();
         let timeout = Duration::from_secs(120);
         if !self.static_model_cache.contains_key(key) {
-            log::info!("[model-preload] esperando «{key}» en GPU…");
+            log::debug!("[model-preload] esperando «{key}» en GPU…");
         }
         let mut last_report = started;
         while !self.static_model_cache.contains_key(key) {
@@ -753,11 +753,12 @@ impl State {
     }
 
     pub fn poll_and_advance_model_preloads(&mut self, gpu_parts_budget: usize) {
+        // Los mensajes del horneado se recogen antes de las precargas: `Started`
+        // se envía antes de publicar el tier activo, así que un modelo con tiers
+        // en vuelo nunca se marca `ready` al procesar su precarga.
+        self.poll_tier_bakes();
         self.poll_model_preloads();
         self.advance_gpu_model_preloads(gpu_parts_budget);
-        // Tiers superiores de los modelos importados: el hilo de importación los
-        // hornea en un solo recorrido paralelo y aquí se recoge el resultado.
-        self.poll_tier_bakes();
         // El swap del jugador se reparte también por frame: nada de esperar la
         // malla en el hilo del motor mientras la ventana debe seguir pintando.
         self.advance_pending_play_character_swap();
@@ -932,7 +933,7 @@ impl State {
                     Ok(StaticModelCacheOutcome::Ready)
                 }
                 ModelCacheReadiness::Enqueue => {
-                    log::info!(
+                    log::debug!(
                         "[model-preload] «{model_id}» aún subiendo a GPU: la carga se reintenta al terminar"
                     );
                     Ok(StaticModelCacheOutcome::Pending)
@@ -956,7 +957,7 @@ impl State {
         match readiness {
             ModelCacheReadiness::Enqueue => {
                 let display_name = self.model_display_label(path);
-                log::info!(
+                log::debug!(
                     "[model-preload] importación de «{display_name}» en curso: carga encolada sin bloquear"
                 );
                 send_load_progress(
