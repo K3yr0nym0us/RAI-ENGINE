@@ -55,9 +55,9 @@ ipc:
     { id, speed, lifetime_s, affected_by_gravity?, gravity_scale?,
       align_to_velocity?, bounceable?, max_bounces?, bounce_speed_loss?, hardness? }
   set_entity_hardness: { id, hardness }
-  fire_projectile: { template_id, from_id?, dir_x, dir_y }
+  fire_projectile: { template_id, 'from_id?', dir_x, dir_y }
   event projectile_config_changed: incluye hardness
-  event projectile_hit: { projectile_id, hit_entity_id?, position, bounced }
+  event projectile_hit: { projectile_id, 'hit_entity_id?', position, bounced }
 
 ui:
   Propiedades → Projectile: Hardness, Max bounces, Hit speed loss.

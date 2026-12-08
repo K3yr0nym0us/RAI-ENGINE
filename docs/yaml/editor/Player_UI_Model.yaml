@@ -125,7 +125,7 @@ element_types:
     font_ref: fonts library
     commands: add_player_ui_text_box, remove_player_ui_text_box, set_player_ui_hud_element_props
   button:
-    fields: [id, text, font_path, texture_path?, center, size, z_index, locked, …]
+    fields: [id, text, font_path, 'texture_path?', center, size, z_index, locked, …]
     text_type: TextValue
     refs: fonts + hudImages
     config_model:

@@ -123,7 +123,7 @@ commands:
   set_reflection_probes:
     params: { enabled: bool }
   spawn_reflection_probe:
-    params: { position?: [f32; 3] }
+    params: { 'position?': [f32; 3] }
   set_reflection_debug_view:
     params: { view: final | ssr_debug | rt_debug }
 

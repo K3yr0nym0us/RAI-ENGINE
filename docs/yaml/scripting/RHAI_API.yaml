@@ -309,27 +309,6 @@ engine_3d_only:
         Permite construir el layout desde Rhai además de editarlo en el editor.
     - function: engine.ui_remove_element(key)
       description: Elimina el botón del menú abierto cuya `key` coincide.
-    ui_menu_scripts:
-      description: |
-        Cada pantalla UI Menu puede tener un script Rhai propio. Callbacks:
-        `on_ui_start()` al abrirse, `on_ui_click(key)` al pulsar un botón y
-        `on_ui_close()` al cerrarse. Las funciones auxiliares de Rhai no capturan
-        el mapa `engine`; llama a la API dentro de los callbacks.
-      example: |
-        fn on_ui_start() {
-            engine.ui_set_text("vsync", "Vsync: On");
-        }
-
-        fn on_ui_click(key) {
-            if key == "vsync" {
-                engine.set_vsync(false);
-                engine.ui_set_text("vsync", "Vsync: Off");
-            }
-        }
-
-        fn on_ui_close() {
-            engine.log("menu closed");
-        }
     - function: engine.set_reflection_mode(mode)
       description: |
         Sistema de reflejos activo: "off", "ssr" o "rt". SSR y RTX son mutuamente
@@ -369,6 +348,28 @@ engine_3d_only:
       description: Elimina el emisor de partículas con ese id (no hace nada si no existe).
     - function: engine.has_particle_emitter(id)
       description: true si existe un emisor de partículas vivo con ese id.
+
+  ui_menu_scripts:
+    description: |
+      Cada pantalla UI Menu puede tener un script Rhai propio. Callbacks:
+      `on_ui_start()` al abrirse, `on_ui_click(key)` al pulsar un botón y
+      `on_ui_close()` al cerrarse. Las funciones auxiliares de Rhai no capturan
+      el mapa `engine`; llama a la API dentro de los callbacks.
+    example: |
+      fn on_ui_start() {
+          engine.ui_set_text("vsync", "Vsync: On");
+      }
+
+      fn on_ui_click(key) {
+          if key == "vsync" {
+              engine.set_vsync(false);
+              engine.ui_set_text("vsync", "Vsync: Off");
+          }
+      }
+
+      fn on_ui_close() {
+          engine.log("menu closed");
+      }
 
   interaction_example: |
     // En el script de la entidad interactuable (ej. una puerta):

@@ -121,7 +121,7 @@ commands:
   set_default_animation:
     params: { id, name }       # name vacío = sin default
   play_animation:
-    params: { id, name, loop? }
+    params: { id, name, 'loop?' }
     behavior_2d: Avanza frames según fps; respeta is_cancelable
     behavior_3d_embedded: play_model_clip si hay binding GLTF; si no, sprite path
   play_animation_frame:

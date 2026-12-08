@@ -66,7 +66,7 @@ commands:
 
 events:
   taa_changed:
-    payload: { enabled: bool, blend: float?, jitter_scale: float? }
+    payload: { enabled: bool, blend: 'float?', jitter_scale: 'float?' }
     note: |
       Enviado al cambiar TAA. blend y jitter_scale se omiten (no se serializan)
       cuando el motor no los ha modificado (Option::None → skip_serializing).
