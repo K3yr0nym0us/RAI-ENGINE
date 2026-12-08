@@ -1,18 +1,19 @@
 //! Contenedor binario `.raiasset` — Header + tabla de chunks + blobs.
 
-use std::io::{Read, Write};
+use std::collections::HashMap;
+use std::io::Write;
 
 use super::mesh::{SkinnedMeshVertex, StaticMeshVertex};
 use super::rtex::{RtexData, read_rtex, write_rtex};
 use bytemuck::{Pod, cast_slice};
 
 pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
-pub const RAI_ASSET_VERSION: u16 = 1;
-/// Sube al cambiar el bake (glTF skinned: bind pose estático + escala de bind pose).
-pub const RAI_IMPORTER_VERSION: u16 = 6;
+/// Sube al cambiar el bake (chunks LZ4 con entrada de directorio de 32 B; sobre
+/// texturas BC7/BC5, LODs horneados, tangentes MikkTSpace y meshopt).
+pub const RAI_IMPORTER_VERSION: u16 = 12;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
-pub const CHUNK_ENTRY_SIZE: usize = 24;
+pub const CHUNK_ENTRY_SIZE: usize = 32;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,11 +55,33 @@ pub enum ChunkType {
     MeshSkinnedIdx = 9,
     Skeleton = 10,
     AnimClip = 11,
+    // Variantes simplificadas precalculadas en el bake (solo mallas estáticas).
+    MeshEditorLod1Vert = 12,
+    MeshEditorLod1Idx = 13,
+    MeshEditorLod2Vert = 14,
+    MeshEditorLod2Idx = 15,
+    MeshPlayLod1Vert = 16,
+    MeshPlayLod1Idx = 17,
+    MeshPlayLod2Vert = 18,
+    MeshPlayLod2Idx = 19,
+}
+
+impl ChunkType {
+    /// Chunks `(vértices, índices)` de la variante LOD `level` (`1`/`2`) para
+    /// `play` (variante de personaje) o para editor. `None` si el nivel no existe.
+    pub fn lod_chunks(play: bool, level: usize) -> Option<(ChunkType, ChunkType)> {
+        match (play, level) {
+            (false, 1) => Some((ChunkType::MeshEditorLod1Vert, ChunkType::MeshEditorLod1Idx)),
+            (false, 2) => Some((ChunkType::MeshEditorLod2Vert, ChunkType::MeshEditorLod2Idx)),
+            (true, 1) => Some((ChunkType::MeshPlayLod1Vert, ChunkType::MeshPlayLod1Idx)),
+            (true, 2) => Some((ChunkType::MeshPlayLod2Vert, ChunkType::MeshPlayLod2Idx)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct AssetHeader {
-    pub asset_version: u16,
     pub importer_version: u16,
     pub flags: AssetFlags,
     pub category: u8,
@@ -75,6 +98,8 @@ pub struct AssetHeader {
 pub struct ChunkEntry {
     pub chunk_type: ChunkType,
     pub chunk_index: u32,
+    /// El cuerpo va comprimido con LZ4 (`compress_prepend_size`).
+    pub compressed: bool,
     pub offset: u64,
     pub size: u64,
 }
@@ -93,6 +118,12 @@ pub struct MaterialDesc {
 }
 
 #[derive(Clone, Debug)]
+pub struct BakeLod {
+    pub vertices: Vec<StaticMeshVertex>,
+    pub indices: Vec<u32>,
+}
+
+#[derive(Clone, Debug)]
 pub struct BakeMeshPart {
     pub part_index: u16,
     pub material_index: u32,
@@ -100,6 +131,9 @@ pub struct BakeMeshPart {
     pub local_bounds: ([f32; 3], [f32; 3]),
     pub vertices: Vec<StaticMeshVertex>,
     pub indices: Vec<u32>,
+    /// LOD1 y LOD2 precalculados con meshopt. `None` si la parte no los merece
+    /// o si el asset se horneó antes de existir esta función.
+    pub lods: [Option<BakeLod>; 2],
 }
 
 #[derive(Clone, Debug)]
@@ -145,6 +179,8 @@ pub struct RaiassetFile {
     pub header: AssetHeader,
     pub chunks: Vec<ChunkEntry>,
     pub raw_bytes: Vec<u8>,
+    /// Cuerpos descomprimidos por LZ4, indexados por `ChunkEntry::offset`.
+    decompressed: HashMap<u64, Vec<u8>>,
 }
 
 fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
@@ -156,27 +192,18 @@ fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
     w.write_all(bytes)
 }
 
-fn write_pod_slice<T: Pod>(w: &mut impl Write, slice: &[T]) -> std::io::Result<()> {
-    w.write_all(cast_slice(slice))
-}
-
-fn read_pod_vec<T: Pod>(r: &mut impl Read, byte_len: usize) -> std::io::Result<Vec<T>> {
+/// Copia un bloque Pod a un `Vec<T>` con un único `memcpy`: sin buffer intermedio
+/// ni copia elemento a elemento. No exige que `data` esté alineado.
+fn read_pod_vec<T: Pod>(data: &[u8]) -> std::io::Result<Vec<T>> {
     let elem = std::mem::size_of::<T>();
-    if !byte_len.is_multiple_of(elem) {
+    if elem == 0 || !data.len().is_multiple_of(elem) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "tamaño de chunk no alineado",
         ));
     }
-    let count = byte_len / elem;
-    let mut buf = vec![0u8; byte_len];
-    r.read_exact(&mut buf)?;
-    let mut out = Vec::with_capacity(count);
-    for chunk in buf.chunks_exact(elem) {
-        // SAFETY: T is Pod and chunk is exact size
-        let val = *bytemuck::from_bytes::<T>(chunk);
-        out.push(val);
-    }
+    let mut out = vec![T::zeroed(); data.len() / elem];
+    bytemuck::cast_slice_mut::<T, u8>(&mut out).copy_from_slice(data);
     Ok(out)
 }
 
@@ -298,17 +325,19 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
         flags |= AssetFlags::HAS_SHA256;
     }
 
-    let mut chunk_bodies: Vec<(ChunkType, u32, Vec<u8>)> = Vec::new();
+    let mut chunk_bodies: Vec<(ChunkType, u32, ChunkBody<'_>)> = Vec::new();
     for (ti, tex) in input.textures.iter().enumerate() {
-        let mut body = Vec::new();
-        write_rtex(&mut body, tex)?;
-        chunk_bodies.push((ChunkType::Texture, ti as u32, body));
+        chunk_bodies.push((ChunkType::Texture, ti as u32, ChunkBody::Texture(tex)));
     }
 
     for mat in &input.materials {
         let mut body = Vec::new();
         write_material_chunk(&mut body, mat)?;
-        chunk_bodies.push((ChunkType::Material, mat.material_index, body));
+        chunk_bodies.push((
+            ChunkType::Material,
+            mat.material_index,
+            ChunkBody::Owned(body),
+        ));
     }
 
     for part in &input.editor_parts {
@@ -322,17 +351,38 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
             part.local_bounds,
             "",
         )?;
-        chunk_bodies.push((ChunkType::MeshPartMeta, part.part_index as u32, meta));
-
-        let mut vert = Vec::new();
-        write_pod_slice(&mut vert, &part.vertices)?;
-        chunk_bodies.push((ChunkType::MeshEditorVert, part.part_index as u32, vert));
-
-        let mut idx = Vec::new();
-        for i in &part.indices {
-            idx.extend_from_slice(&i.to_le_bytes());
+        chunk_bodies.push((
+            ChunkType::MeshPartMeta,
+            part.part_index as u32,
+            ChunkBody::Owned(meta),
+        ));
+        chunk_bodies.push((
+            ChunkType::MeshEditorVert,
+            part.part_index as u32,
+            ChunkBody::StaticVerts(&part.vertices),
+        ));
+        chunk_bodies.push((
+            ChunkType::MeshEditorIdx,
+            part.part_index as u32,
+            ChunkBody::Indices(&part.indices),
+        ));
+        for (level, lod) in part.lods.iter().enumerate() {
+            let (Some(lod), Some((vert_type, idx_type))) =
+                (lod, ChunkType::lod_chunks(false, level + 1))
+            else {
+                continue;
+            };
+            chunk_bodies.push((
+                vert_type,
+                part.part_index as u32,
+                ChunkBody::StaticVerts(&lod.vertices),
+            ));
+            chunk_bodies.push((
+                idx_type,
+                part.part_index as u32,
+                ChunkBody::Indices(&lod.indices),
+            ));
         }
-        chunk_bodies.push((ChunkType::MeshEditorIdx, part.part_index as u32, idx));
     }
 
     if let Some(play_parts) = &input.play_parts {
@@ -347,17 +397,38 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
                 part.local_bounds,
                 "",
             )?;
-            chunk_bodies.push((ChunkType::MeshPartMeta, part.part_index as u32, meta));
-
-            let mut vert = Vec::new();
-            write_pod_slice(&mut vert, &part.vertices)?;
-            chunk_bodies.push((ChunkType::MeshPlayVert, part.part_index as u32, vert));
-
-            let mut idx = Vec::new();
-            for i in &part.indices {
-                idx.extend_from_slice(&i.to_le_bytes());
+            chunk_bodies.push((
+                ChunkType::MeshPartMeta,
+                part.part_index as u32,
+                ChunkBody::Owned(meta),
+            ));
+            chunk_bodies.push((
+                ChunkType::MeshPlayVert,
+                part.part_index as u32,
+                ChunkBody::StaticVerts(&part.vertices),
+            ));
+            chunk_bodies.push((
+                ChunkType::MeshPlayIdx,
+                part.part_index as u32,
+                ChunkBody::Indices(&part.indices),
+            ));
+            for (level, lod) in part.lods.iter().enumerate() {
+                let (Some(lod), Some((vert_type, idx_type))) =
+                    (lod, ChunkType::lod_chunks(true, level + 1))
+                else {
+                    continue;
+                };
+                chunk_bodies.push((
+                    vert_type,
+                    part.part_index as u32,
+                    ChunkBody::StaticVerts(&lod.vertices),
+                ));
+                chunk_bodies.push((
+                    idx_type,
+                    part.part_index as u32,
+                    ChunkBody::Indices(&lod.indices),
+                ));
             }
-            chunk_bodies.push((ChunkType::MeshPlayIdx, part.part_index as u32, idx));
         }
     }
 
@@ -373,33 +444,36 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
                 ([0.0; 3], [0.0; 3]),
                 &part.name,
             )?;
-            chunk_bodies.push((ChunkType::MeshPartMeta, part.part_index as u32, meta));
-
-            let mut vert = Vec::new();
-            write_pod_slice(&mut vert, &part.vertices)?;
-            chunk_bodies.push((ChunkType::MeshSkinnedVert, part.part_index as u32, vert));
-
-            let mut idx = Vec::new();
-            for i in &part.indices {
-                idx.extend_from_slice(&i.to_le_bytes());
-            }
-            chunk_bodies.push((ChunkType::MeshSkinnedIdx, part.part_index as u32, idx));
+            chunk_bodies.push((
+                ChunkType::MeshPartMeta,
+                part.part_index as u32,
+                ChunkBody::Owned(meta),
+            ));
+            chunk_bodies.push((
+                ChunkType::MeshSkinnedVert,
+                part.part_index as u32,
+                ChunkBody::SkinnedVerts(&part.vertices),
+            ));
+            chunk_bodies.push((
+                ChunkType::MeshSkinnedIdx,
+                part.part_index as u32,
+                ChunkBody::Indices(&part.indices),
+            ));
         }
     }
 
     if let Some(sk) = &input.skeleton {
-        chunk_bodies.push((ChunkType::Skeleton, 0, sk.blob.clone()));
+        chunk_bodies.push((ChunkType::Skeleton, 0, ChunkBody::Slice(&sk.blob)));
     }
 
     for (ci, clip) in input.clips.iter().enumerate() {
-        chunk_bodies.push((ChunkType::AnimClip, ci as u32, clip.blob.clone()));
+        chunk_bodies.push((ChunkType::AnimClip, ci as u32, ChunkBody::Slice(&clip.blob)));
     }
 
     let chunk_count = u16::try_from(chunk_bodies.len())
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "demasiados chunks"))?;
 
     let header = AssetHeader {
-        asset_version: RAI_ASSET_VERSION,
         importer_version: RAI_IMPORTER_VERSION,
         flags,
         category: input.category,
@@ -412,25 +486,43 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
         source_sha256: sha,
     };
 
+    // Compresión por chunk: malla, esqueleto, clips y metadatos. Las texturas
+    // quedan fuera (BC7 ya viene compacto y LZ4 encima cuesta CPU en el bake).
+    let mut compressed_flags = vec![false; chunk_bodies.len()];
+    for (i, (ctype, _, body)) in chunk_bodies.iter_mut().enumerate() {
+        if *ctype == ChunkType::Texture {
+            continue;
+        }
+        let raw = body.to_vec()?;
+        let packed = lz4_flex::compress_prepend_size(&raw);
+        if packed.len() < raw.len() {
+            *body = ChunkBody::Owned(packed);
+            compressed_flags[i] = true;
+        }
+    }
+
     let directory_offset = ASSET_HEADER_SIZE;
     let data_offset = directory_offset + chunk_bodies.len() * CHUNK_ENTRY_SIZE;
 
     let mut offset = data_offset as u64;
     let mut directory: Vec<ChunkEntry> = Vec::with_capacity(chunk_bodies.len());
-    let mut data_blob = Vec::new();
-    for (ctype, cindex, body) in &chunk_bodies {
+    for (i, (ctype, cindex, body)) in chunk_bodies.iter().enumerate() {
+        // Alinea cada chunk a 8 B para poder castear bloques Pod sin copiar.
+        // `data_offset` ya es múltiplo de 8 (128 + 24·n).
+        offset += ((8 - (offset % 8) as usize) % 8) as u64;
+        let size = body.len() as u64;
         directory.push(ChunkEntry {
             chunk_type: *ctype,
             chunk_index: *cindex,
+            compressed: compressed_flags[i],
             offset,
-            size: body.len() as u64,
+            size,
         });
-        data_blob.extend_from_slice(body);
-        offset += body.len() as u64;
+        offset += size;
     }
 
     w.write_all(RAIA_MAGIC)?;
-    w.write_all(&header.asset_version.to_le_bytes())?;
+    w.write_all(&[0u8; 2])?; // reservado (antes asset_version)
     w.write_all(&header.importer_version.to_le_bytes())?;
     w.write_all(&header.flags.bits().to_le_bytes())?;
     w.write_all(&[header.category])?;
@@ -448,15 +540,70 @@ pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<
     for entry in &directory {
         w.write_all(&(entry.chunk_type as u32).to_le_bytes())?;
         w.write_all(&entry.chunk_index.to_le_bytes())?;
+        w.write_all(&[u8::from(entry.compressed), 0, 0, 0])?;
+        w.write_all(&[0u8; 4])?; // align → offset 16 (entrada de 32 B)
         w.write_all(&entry.offset.to_le_bytes())?;
         w.write_all(&entry.size.to_le_bytes())?;
     }
 
-    w.write_all(&data_blob)?;
+    // Los cuerpos se escriben directamente desde `BakeInput`: antes se
+    // acumulaban en `data_blob` y el bake duplicaba el asset entero en memoria.
+    let mut written = data_offset as u64;
+    for (entry, (_, _, body)) in directory.iter().zip(&chunk_bodies) {
+        let padding = (entry.offset - written) as usize;
+        if padding > 0 {
+            w.write_all(&[0u8; 8][..padding])?;
+            written += padding as u64;
+        }
+        body.write_to(w)?;
+        written += entry.size;
+    }
     Ok(())
 }
 
-pub fn read_raiasset(bytes: &[u8]) -> std::io::Result<RaiassetFile> {
+/// Cuerpo pendiente de escribir. Los bloques grandes (texturas, vértices,
+/// índices) se escriben desde `BakeInput` sin copiarlos a un buffer intermedio.
+enum ChunkBody<'a> {
+    Owned(Vec<u8>),
+    Slice(&'a [u8]),
+    Texture(&'a RtexData),
+    StaticVerts(&'a [StaticMeshVertex]),
+    SkinnedVerts(&'a [SkinnedMeshVertex]),
+    Indices(&'a [u32]),
+}
+
+impl ChunkBody<'_> {
+    fn len(&self) -> usize {
+        match self {
+            ChunkBody::Owned(bytes) => bytes.len(),
+            ChunkBody::Slice(bytes) => bytes.len(),
+            ChunkBody::Texture(tex) => super::rtex::rtex_encoded_len(tex),
+            ChunkBody::StaticVerts(verts) => std::mem::size_of_val(*verts),
+            ChunkBody::SkinnedVerts(verts) => std::mem::size_of_val(*verts),
+            ChunkBody::Indices(indices) => std::mem::size_of_val(*indices),
+        }
+    }
+
+    fn write_to(&self, w: &mut impl Write) -> std::io::Result<()> {
+        match self {
+            ChunkBody::Owned(bytes) => w.write_all(bytes),
+            ChunkBody::Slice(bytes) => w.write_all(bytes),
+            ChunkBody::Texture(tex) => write_rtex(w, tex),
+            ChunkBody::StaticVerts(verts) => w.write_all(cast_slice(verts)),
+            ChunkBody::SkinnedVerts(verts) => w.write_all(cast_slice(verts)),
+            ChunkBody::Indices(indices) => w.write_all(cast_slice(indices)),
+        }
+    }
+
+    /// Materializa el cuerpo (lo usa la compresión por chunk).
+    fn to_vec(&self) -> std::io::Result<Vec<u8>> {
+        let mut out = Vec::with_capacity(self.len());
+        self.write_to(&mut out)?;
+        Ok(out)
+    }
+}
+
+pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
     if bytes.len() < ASSET_HEADER_SIZE {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -469,7 +616,6 @@ pub fn read_raiasset(bytes: &[u8]) -> std::io::Result<RaiassetFile> {
             "magic RAIA inválido",
         ));
     }
-    let asset_version = u16::from_le_bytes([bytes[4], bytes[5]]);
     let importer_version = u16::from_le_bytes([bytes[6], bytes[7]]);
     let flags = AssetFlags::from_bits_truncate(u32::from_le_bytes([
         bytes[8], bytes[9], bytes[10], bytes[11],
@@ -495,7 +641,6 @@ pub fn read_raiasset(bytes: &[u8]) -> std::io::Result<RaiassetFile> {
     source_sha256.copy_from_slice(&bytes[40..72]);
 
     let header = AssetHeader {
-        asset_version,
         importer_version,
         flags,
         category,
@@ -533,6 +678,14 @@ pub fn read_raiasset(bytes: &[u8]) -> std::io::Result<RaiassetFile> {
             9 => ChunkType::MeshSkinnedIdx,
             10 => ChunkType::Skeleton,
             11 => ChunkType::AnimClip,
+            12 => ChunkType::MeshEditorLod1Vert,
+            13 => ChunkType::MeshEditorLod1Idx,
+            14 => ChunkType::MeshEditorLod2Vert,
+            15 => ChunkType::MeshEditorLod2Idx,
+            16 => ChunkType::MeshPlayLod1Vert,
+            17 => ChunkType::MeshPlayLod1Idx,
+            18 => ChunkType::MeshPlayLod2Vert,
+            19 => ChunkType::MeshPlayLod2Idx,
             other => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
@@ -541,25 +694,60 @@ pub fn read_raiasset(bytes: &[u8]) -> std::io::Result<RaiassetFile> {
             }
         };
         let chunk_index = u32::from_le_bytes(bytes[base + 4..base + 8].try_into().unwrap());
-        let offset = u64::from_le_bytes(bytes[base + 8..base + 16].try_into().unwrap());
-        let size = u64::from_le_bytes(bytes[base + 16..base + 24].try_into().unwrap());
+        let compressed = bytes[base + 8] != 0;
+        let offset = u64::from_le_bytes(bytes[base + 16..base + 24].try_into().unwrap());
+        let size = u64::from_le_bytes(bytes[base + 24..base + 32].try_into().unwrap());
         chunks.push(ChunkEntry {
             chunk_type,
             chunk_index,
+            compressed,
             offset,
             size,
         });
     }
 
+    // Descomprime una sola vez los chunks comprimidos: el resto de la API sigue
+    // viendo `&[u8]` con el cuerpo en claro.
+    let mut decompressed: HashMap<u64, Vec<u8>> = HashMap::new();
+    for entry in &chunks {
+        if !entry.compressed {
+            continue;
+        }
+        let start = entry.offset as usize;
+        let end = start.checked_add(entry.size as usize).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
+        let packed = bytes.get(start..end).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
+        let raw = lz4_flex::decompress_size_prepended(packed).map_err(|error| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("chunk LZ4 corrupto: {error}"),
+            )
+        })?;
+        decompressed.insert(entry.offset, raw);
+    }
+
     Ok(RaiassetFile {
         header,
         chunks,
-        raw_bytes: bytes.to_vec(),
+        raw_bytes: bytes,
+        decompressed,
     })
 }
 
 impl RaiassetFile {
     pub fn chunk_data(&self, entry: &ChunkEntry) -> std::io::Result<&[u8]> {
+        if entry.compressed {
+            return self
+                .decompressed
+                .get(&entry.offset)
+                .map(Vec::as_slice)
+                .ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk comprimido ausente")
+                });
+        }
         let start = entry.offset as usize;
         let end = start + entry.size as usize;
         self.raw_bytes.get(start..end).ok_or_else(|| {
@@ -576,31 +764,26 @@ impl RaiassetFile {
         &self,
         entry: &ChunkEntry,
     ) -> std::io::Result<Vec<StaticMeshVertex>> {
-        let data = self.chunk_data(entry)?;
-        read_pod_vec(&mut std::io::Cursor::new(data), data.len())
+        read_pod_vec(self.chunk_data(entry)?)
     }
 
     pub fn read_skinned_vertices(
         &self,
         entry: &ChunkEntry,
     ) -> std::io::Result<Vec<super::mesh::SkinnedMeshVertex>> {
-        let data = self.chunk_data(entry)?;
-        read_pod_vec(&mut std::io::Cursor::new(data), data.len())
+        read_pod_vec(self.chunk_data(entry)?)
     }
 
     pub fn read_indices(&self, entry: &ChunkEntry) -> std::io::Result<Vec<u32>> {
         let data = self.chunk_data(entry)?;
-        if data.len() % 4 != 0 {
+        if !data.len().is_multiple_of(4) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "índices mal alineados",
             ));
         }
-        let mut out = Vec::with_capacity(data.len() / 4);
-        #[allow(clippy::chunks_exact_to_as_chunks)]
-        for chunk in data.chunks_exact(4) {
-            out.push(u32::from_le_bytes(chunk.try_into().unwrap()));
-        }
+        let mut out = vec![0u32; data.len() / 4];
+        bytemuck::cast_slice_mut::<u32, u8>(&mut out).copy_from_slice(data);
         Ok(out)
     }
 
@@ -631,6 +814,59 @@ pub fn write_raiasset_atomic(path: &std::path::Path, input: &BakeInput) -> std::
 mod tests {
     use super::*;
     use crate::assets::{CompressionType, TextureFormat};
+
+    #[test]
+    fn raiasset_compresses_and_restores_chunks() {
+        // 256 vértices idénticos: LZ4 lo reduce mucho, y el lector debe devolver
+        // exactamente lo mismo por `chunk_data`.
+        let vertex = StaticMeshVertex {
+            position: [0.5, 1.0, -2.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.25, 0.75],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+        };
+        let count = 256usize;
+        let input = BakeInput {
+            category: 2,
+            source_ext: SourceExt::Glb,
+            source_size: 1,
+            source_mtime_secs: 1,
+            source_sha256: None,
+            textures: Vec::new(),
+            materials: Vec::new(),
+            editor_parts: vec![BakeMeshPart {
+                part_index: 0,
+                material_index: 0,
+                forward_xz: [0.0, 1.0],
+                local_bounds: ([0.0; 3], [1.0; 3]),
+                vertices: vec![vertex; count],
+                indices: vec![0; count],
+                lods: [None, None],
+            }],
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: vec![],
+        };
+
+        let mut buf = Vec::new();
+        write_raiasset(&mut buf, &input).unwrap();
+        let raw_len = (count * std::mem::size_of::<StaticMeshVertex>()) as u64;
+
+        let file = read_raiasset(buf).unwrap();
+        let entry = file.chunks_of_type(ChunkType::MeshEditorVert)[0];
+        assert!(entry.compressed, "el chunk de vértices debería comprimirse");
+        assert!(
+            entry.size < raw_len,
+            "no se redujo: {} vs {raw_len}",
+            entry.size
+        );
+
+        let verts = file.read_editor_vertices(entry).unwrap();
+        assert_eq!(verts.len(), count);
+        assert_eq!(verts[0].position, vertex.position);
+        assert_eq!(verts[count - 1].uv, vertex.uv);
+    }
 
     #[test]
     fn raiasset_minimal_roundtrip() {
@@ -671,6 +907,7 @@ mod tests {
                     tangent: [1.0, 0.0, 0.0, 1.0],
                 }],
                 indices: vec![0],
+                lods: [None, None],
             }],
             play_parts: None,
             skinned_parts: None,
@@ -679,8 +916,14 @@ mod tests {
         };
         let mut buf = Vec::new();
         write_raiasset(&mut buf, &input).unwrap();
-        let file = read_raiasset(&buf).unwrap();
+        let file = read_raiasset(buf).unwrap();
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
+        // Los chunks van alineados a 8 B: es lo que permite castear bloques Pod
+        // sin copiar en el siguiente paso del contenedor.
+        for entry in &file.chunks {
+            assert_eq!(entry.offset % 8, 0, "chunk desalineado: {entry:?}");
+            assert!(entry.offset + entry.size <= file.raw_bytes.len() as u64);
+        }
         assert!(!file.chunks_of_type(ChunkType::MeshEditorVert).is_empty());
         let mats = file.chunks_of_type(ChunkType::Material);
         assert_eq!(mats.len(), 1);

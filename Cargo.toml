@@ -40,6 +40,18 @@ log = "0.4"
 gltf = "1"
 ufbx = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+# Tangentes MikkTSpace (convención de Blender/Substance/glTF). `corrected-edge-sorting`
+# arregla un bug del original C que dejaba caras vecinas sin agrupar.
+bevy_mikktspace = { version = "1", features = ["corrected-edge-sorting"] }
+# Optimización GPU de mallas en el bake (orden de vértices/índices, overdraw).
+# Solo lo usa `crates/engine-3d` en el pipeline de bake; el core no lo necesita.
+meshopt = "0.7"
+# BC7: `intel_tex_2` comprime en el bake (kernels ISPC precompilados, sin SDK) y
+# `bcdec_rs` descomprime al cargar. Ambos solo en `crates/engine-3d`.
+intel_tex_2 = "0.5"
+bcdec_rs = "0.2"
+# Compresión por chunk del `.raiasset` (malla, esqueleto, clips).
+lz4_flex = { version = "0.14", default-features = false, features = ["std"] }
 rayon = "1.10"
 rapier3d = { version = "0.33", features = ["default"] }
 rodio = { version = "0.22", default-features = false, features = ["playback", "wav", "vorbis", "mp3"] }
