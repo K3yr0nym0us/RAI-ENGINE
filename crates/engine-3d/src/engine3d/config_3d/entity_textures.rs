@@ -13,11 +13,92 @@ use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::is_model_3d_asset_path;
 use crate::engine3d::ipc::{EngineEvent, send_event};
+use crate::engine3d::texture::MaterialTextureKind;
+
+/// Ranura de textura de un material. El cambio de tier re-sube las cinco: un
+/// modelo con albedo en 1K y normal map en 4K tiene capas en arrays distintos y
+/// cada una se rellena (o reescala) por separado.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum MaterialSlot {
+    Base,
+    MetallicRoughness,
+    Occlusion,
+    Emissive,
+    Normal,
+}
+
+impl MaterialSlot {
+    /// Sufijo de la clave de caché (`{model}::mat{N}` + sufijo).
+    fn key_suffix(self) -> &'static str {
+        match self {
+            Self::Base => "",
+            Self::MetallicRoughness => "::mr",
+            Self::Occlusion => "::ao",
+            Self::Emissive => "::emissive",
+            Self::Normal => "::normal",
+        }
+    }
+
+    /// Array de la ranura cuando es hi-res: los normales van a BC5.
+    fn kind(self) -> MaterialTextureKind {
+        match self {
+            Self::Normal => MaterialTextureKind::Normal,
+            Self::Base | Self::MetallicRoughness | Self::Occlusion | Self::Emissive => {
+                MaterialTextureKind::Color
+            }
+        }
+    }
+
+    fn from_suffix(suffix: &str) -> Option<Self> {
+        match suffix {
+            "" => Some(Self::Base),
+            "mr" => Some(Self::MetallicRoughness),
+            "ao" => Some(Self::Occlusion),
+            "emissive" => Some(Self::Emissive),
+            "normal" => Some(Self::Normal),
+            _ => None,
+        }
+    }
+}
+
+/// Modelo pendiente en el job de tier: clave de caché, asset de su tier y las
+/// ranuras (material, mapa) que hay que re-subir.
+type TextureTierRepackEntry = (String, std::path::PathBuf, Vec<(u32, MaterialSlot)>);
+
+/// Textura de una ranura dentro de la parte cargada del `.raiasset`.
+fn material_slot_texture(
+    part: &crate::engine3d::config_3d::mesh_3d::CpuModelMeshPart,
+    slot: MaterialSlot,
+) -> Option<&std::sync::Arc<MaterialTextureCpu>> {
+    match slot {
+        MaterialSlot::Base => Some(&part.texture),
+        MaterialSlot::MetallicRoughness => part.metallic_roughness_texture.as_ref(),
+        MaterialSlot::Occlusion => part.occlusion_texture.as_ref(),
+        MaterialSlot::Emissive => part.emissive_texture.as_ref(),
+        MaterialSlot::Normal => part.normal_texture.as_ref(),
+    }
+}
+
+/// Descompone una clave de caché `{model}::mat{N}[::ranura]`. `None` si la clave
+/// no es de un material de `model`: los mapas (`::mr`, `::ao`, `::emissive`,
+/// `::normal`) también cuentan como capas del tier.
+fn parse_material_slot_key(key: &str, model: &str) -> Option<(u32, MaterialSlot)> {
+    let rest = key.strip_prefix(model)?.strip_prefix("::mat")?;
+    let (index, slot) = match rest.split_once("::") {
+        Some((index, slot)) => (index, MaterialSlot::from_suffix(slot)?),
+        None => (rest, MaterialSlot::Base),
+    };
+    Some((index.parse().ok()?, slot))
+}
 
 /// Un modelo con sus texturas ya leídas en segundo plano, listo para subir al
 /// array GPU en el hilo del motor (cadena BC7 codificada o mips RGBA).
 pub struct TextureTierRepackModel {
-    pub textures: Vec<(String, std::sync::Arc<MaterialTextureCpu>)>,
+    pub textures: Vec<(
+        String,
+        std::sync::Arc<MaterialTextureCpu>,
+        MaterialTextureKind,
+    )>,
 }
 
 /// Job de re-subida de texturas al cambiar de tier. La lectura del `.raiasset`
@@ -206,7 +287,7 @@ impl State {
     /// frame; mientras tanto el editor bloquea el selector con un loader.
     pub fn start_texture_tier_repack(&mut self) {
         let tier = self.graphics_texture_tier;
-        let by_model = self.used_model_texture_entries();
+        let used_models = self.used_model_ids();
         let generation = self
             .texture_tier_generation
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -214,10 +295,15 @@ impl State {
         // El job anterior queda obsoleto y su worker se detiene solo.
         self.texture_tier_job = None;
 
-        let mut models: Vec<(String, std::path::PathBuf, Vec<u32>)> = Vec::new();
-        for (model, entries) in by_model {
-            // Los modelos que ya están en la resolución pedida no hacen I/O.
-            if !self.entries_need_repack(&entries) {
+        let mut models: Vec<TextureTierRepackEntry> = Vec::new();
+        for model in used_models {
+            // Todas las capas del modelo (albedo y mapas): una textura sin mips
+            // o un mapa que se quedó en el lado del tier anterior también cuenta.
+            let keys = self.cached_material_slot_keys(&model);
+            if !keys
+                .iter()
+                .any(|(key, _, _)| self.key_needs_tier_repack(key))
+            {
                 continue;
             }
             let Some(entry) = self.imported_model_registry.get(&model) else {
@@ -226,13 +312,14 @@ impl State {
             if !entry.state.is_usable() {
                 continue;
             }
-            let mut materials: Vec<u32> = Vec::new();
-            for (_, material) in &entries {
-                if !materials.contains(material) {
-                    materials.push(*material);
+            let mut slots: Vec<(u32, MaterialSlot)> = Vec::new();
+            for (_, material, slot) in &keys {
+                let slot = (*material, *slot);
+                if !slots.contains(&slot) {
+                    slots.push(slot);
                 }
             }
-            models.push((model, entry.raiasset_path.clone(), materials));
+            models.push((model, entry.raiasset_path.clone(), slots));
         }
 
         let total_models = models.len();
@@ -254,7 +341,7 @@ impl State {
         let spawned = std::thread::Builder::new()
             .name("texture-tier-repack".to_string())
             .spawn(move || {
-                for (model, raiasset_path, materials) in models {
+                for (model, raiasset_path, slots) in models {
                     if generation_shared.load(std::sync::atomic::Ordering::Relaxed) != generation {
                         break;
                     }
@@ -264,20 +351,25 @@ impl State {
                         continue;
                     };
                     let mut textures = Vec::new();
-                    let mut seen: HashSet<u32> = HashSet::new();
+                    let mut seen: HashSet<(u32, MaterialSlot)> = HashSet::new();
                     for part in &loaded.editor_parts {
-                        if !materials.contains(&part.material_index)
-                            || !seen.insert(part.material_index)
-                        {
-                            continue;
+                        for (material, slot) in &slots {
+                            if part.material_index != *material || !seen.insert((*material, *slot))
+                            {
+                                continue;
+                            }
+                            let Some(tex) = material_slot_texture(part, *slot) else {
+                                continue;
+                            };
+                            if tex.chain_source().is_none() {
+                                continue;
+                            }
+                            textures.push((
+                                format!("{model}::mat{}{}", part.material_index, slot.key_suffix()),
+                                std::sync::Arc::clone(tex),
+                                slot.kind(),
+                            ));
                         }
-                        if part.texture.chain_source().is_none() {
-                            continue;
-                        }
-                        textures.push((
-                            format!("{model}::mat{}", part.material_index),
-                            std::sync::Arc::clone(&part.texture),
-                        ));
                     }
                     if tx.send(TextureTierRepackModel { textures }).is_err() {
                         break;
@@ -322,9 +414,9 @@ impl State {
         loop {
             match job.rx.try_recv() {
                 Ok(model) => {
-                    for (key, tex) in &model.textures {
+                    for (key, tex, kind) in &model.textures {
                         let before = self.texture_path_layers.get(key).copied();
-                        let after = self.pack_cached_texture_chain(key, tex);
+                        let after = self.pack_cached_texture_chain_kind(key, tex, *kind);
                         let effective = self
                             .texture_cache_effective_side
                             .get(key)
@@ -466,8 +558,8 @@ impl State {
         }
     }
 
-    /// Modelos con texturas en uso y sus materiales (clave `{modelo}::mat{N}`).
-    fn used_model_texture_entries(&self) -> HashMap<String, Vec<(String, u32)>> {
+    /// Modelos con alguna capa de material en uso (albedo o mapas).
+    fn used_model_ids(&self) -> HashSet<String> {
         let mut used_layers: HashSet<u32> = HashSet::new();
         for (_, mesh) in self.world.query::<crate::engine3d::ecs::MeshComponent>() {
             if let Some(&layer) = self.tex_layers.get(mesh.tex_idx) {
@@ -482,23 +574,14 @@ impl State {
             }
         }
         for binding in self.model_animation_bindings.values() {
-            for &layer in &binding.part_tex_layers {
-                used_layers.insert(layer);
-            }
-            for &layer in &binding.part_mr_tex_layers {
-                if layer != u32::MAX {
-                    used_layers.insert(layer);
-                }
-            }
-            for &layer in &binding.part_ao_tex_layers {
-                if layer != u32::MAX {
-                    used_layers.insert(layer);
-                }
-            }
-            for &layer in &binding.part_emissive_tex_layers {
-                if layer != u32::MAX {
-                    used_layers.insert(layer);
-                }
+            used_layers.extend(binding.part_tex_layers.iter().copied());
+            for layers in [
+                &binding.part_mr_tex_layers,
+                &binding.part_ao_tex_layers,
+                &binding.part_emissive_tex_layers,
+                &binding.part_normal_tex_layers,
+            ] {
+                used_layers.extend(layers.iter().copied().filter(|&layer| layer != u32::MAX));
             }
         }
 
@@ -508,59 +591,54 @@ impl State {
             .filter(|(key, _)| key.contains("::mat"))
             .map(|(key, &layer)| (layer, key.clone()))
             .collect();
-        let mut by_model: HashMap<String, Vec<(String, u32)>> = HashMap::new();
+        let mut models: HashSet<String> = HashSet::new();
         for layer in used_layers {
             let Some(key) = layer_to_key.get(&layer) else {
                 continue;
             };
-            let Some((model, material)) = key.rsplit_once("::mat") else {
-                continue;
-            };
-            let Ok(material) = material.parse::<u32>() else {
-                continue;
-            };
-            by_model
-                .entry(model.to_string())
-                .or_default()
-                .push((key.clone(), material));
+            // `{modelo}::mat{N}` o `{modelo}::mat{N}::mr`: el modelo es lo que
+            // queda a la izquierda del primer `::mat`.
+            if let Some((model, _)) = key.rsplit_once("::mat") {
+                models.insert(model.to_string());
+            }
         }
-        by_model
+        models
     }
 
-    /// `true` si algún material de `entries` no está en la resolución que pide
-    /// el tier actual (lado de origen recortado al tope).
-    fn entries_need_repack(&self, entries: &[(String, u32)]) -> bool {
-        let cap = self.texture_source_cap();
-        entries.iter().any(|(key, _)| {
-            let Some(&source_side) = self.texture_cache_source_side.get(key) else {
-                return true;
-            };
-            let desired = source_side.min(cap);
-            self.texture_cache_effective_side
-                .get(key)
-                .copied()
-                .unwrap_or(0)
-                != desired
-        })
+    /// `true` si la capa cacheada bajo `key` hay que re-subirla para el tier vivo.
+    fn key_needs_tier_repack(&self, key: &str) -> bool {
+        crate::engine3d::texture::needs_tier_repack(
+            self.texture_cache_source_side.get(key).copied(),
+            self.texture_cache_effective_side.get(key).copied(),
+            self.texture_source_cap(),
+        )
+    }
+
+    /// Claves de caché ya subidas de todas las ranuras de material de `model`:
+    /// albedo y mapas (`::mr`, `::ao`, `::emissive`, `::normal`).
+    fn cached_material_slot_keys(&self, model: &str) -> Vec<(String, u32, MaterialSlot)> {
+        self.texture_path_layers
+            .keys()
+            .filter_map(|key| {
+                let (material, slot) = parse_material_slot_key(key, model)?;
+                Some((key.clone(), material, slot))
+            })
+            .collect()
     }
 
     /// Re-sube las texturas de un modelo cacheado si el tier actual pide otra
-    /// resolución (al cambiar de escena o reutilizar cachés de otro nivel).
+    /// resolución (al cambiar de escena o reutilizar cachés de otro nivel). Incluye
+    /// los mapas: una capa de array de bloques reescalada se queda en blanco.
     pub fn refresh_cached_model_textures(&mut self, model_id: &str) {
-        let prefix = format!("{model_id}::mat");
-        let entries: Vec<(String, u32)> = self
-            .texture_path_layers
-            .keys()
-            .filter_map(|key| {
-                key.strip_prefix(&prefix)
-                    .and_then(|suffix| suffix.parse::<u32>().ok())
-                    .map(|material_index| (key.clone(), material_index))
-            })
-            .collect();
+        let entries = self.cached_material_slot_keys(model_id);
         self.repack_model_textures_if_stale(model_id, &entries);
     }
 
-    fn repack_model_textures_if_stale(&mut self, model: &str, entries: &[(String, u32)]) {
+    fn repack_model_textures_if_stale(
+        &mut self,
+        model: &str,
+        entries: &[(String, u32, MaterialSlot)],
+    ) {
         // Si el job asíncrono ya incluye el modelo, no duplicar la carga.
         if entries.is_empty()
             || self
@@ -570,11 +648,14 @@ impl State {
         {
             return;
         }
-        if !self.entries_need_repack(entries) {
+        if !entries
+            .iter()
+            .any(|(key, _, _)| self.key_needs_tier_repack(key))
+        {
             return;
         }
         log::info!(
-            "[texturas] re-aplicando tier {:?} a {model} ({} materiales)",
+            "[texturas] re-aplicando tier {:?} a {model} ({} capas)",
             self.graphics_texture_tier,
             entries.len()
         );
@@ -589,7 +670,7 @@ impl State {
             log::warn!("[textura] no se pudo recargar {model} para el cambio de tier");
             return;
         };
-        for (key, material_index) in entries {
+        for (key, material_index, slot) in entries {
             let Some(part) = loaded
                 .editor_parts
                 .iter()
@@ -597,10 +678,13 @@ impl State {
             else {
                 continue;
             };
-            if part.texture.chain_source().is_none() {
+            let Some(tex) = material_slot_texture(part, *slot) else {
+                continue;
+            };
+            if tex.chain_source().is_none() {
                 continue;
             }
-            self.pack_cached_texture_chain(key, &part.texture);
+            self.pack_cached_texture_chain_kind(key, tex, slot.kind());
         }
     }
 
@@ -874,4 +958,61 @@ pub fn apply_graphics_settings_from_world_wire(
 
 pub fn default_texture_detail_near_m() -> f32 {
     DEFAULT_TEXTURE_DETAIL_NEAR_M
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn material_slot_keys_map_to_their_layer_semantics() {
+        let model = "model_demo";
+        assert_eq!(
+            parse_material_slot_key("model_demo::mat3", model),
+            Some((3, MaterialSlot::Base))
+        );
+        assert_eq!(
+            parse_material_slot_key("model_demo::mat0::mr", model),
+            Some((0, MaterialSlot::MetallicRoughness))
+        );
+        assert_eq!(
+            parse_material_slot_key("model_demo::mat0::ao", model),
+            Some((0, MaterialSlot::Occlusion))
+        );
+        assert_eq!(
+            parse_material_slot_key("model_demo::mat1::emissive", model),
+            Some((1, MaterialSlot::Emissive))
+        );
+        assert_eq!(
+            parse_material_slot_key("model_demo::mat1::normal", model),
+            Some((1, MaterialSlot::Normal))
+        );
+        // Una clave del modelo que no es de material (textura embebida del glTF).
+        assert_eq!(parse_material_slot_key("model_demo#part2", model), None);
+        // Ranura desconocida.
+        assert_eq!(
+            parse_material_slot_key("model_demo::mat0::desconocida", model),
+            None
+        );
+        // Otro modelo con el mismo prefijo.
+        assert_eq!(parse_material_slot_key("model_demo2::mat0", model), None);
+    }
+
+    #[test]
+    fn only_normal_maps_use_the_bc5_semantics() {
+        assert_eq!(MaterialSlot::Normal.kind(), MaterialTextureKind::Normal);
+        for slot in [
+            MaterialSlot::Base,
+            MaterialSlot::MetallicRoughness,
+            MaterialSlot::Occlusion,
+            MaterialSlot::Emissive,
+        ] {
+            assert_eq!(slot.kind(), MaterialTextureKind::Color);
+        }
+        assert_eq!(MaterialSlot::Base.key_suffix(), "");
+        assert_eq!(MaterialSlot::MetallicRoughness.key_suffix(), "::mr");
+        assert_eq!(MaterialSlot::Occlusion.key_suffix(), "::ao");
+        assert_eq!(MaterialSlot::Emissive.key_suffix(), "::emissive");
+        assert_eq!(MaterialSlot::Normal.key_suffix(), "::normal");
+    }
 }

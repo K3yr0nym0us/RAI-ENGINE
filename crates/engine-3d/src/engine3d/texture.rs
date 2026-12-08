@@ -67,6 +67,18 @@ pub fn material_array_target(
     }
 }
 
+/// Decisión pura del cambio de tier: una textura cacheada hay que volver a
+/// subirla cuando su resolución efectiva no es la que pide el tier para su
+/// origen (`min(origen, tope)`), o cuando nunca se subió (`None`). El `None` de
+/// `effective_side` cubre las capas de los arrays de bloques que `resize_side`
+/// dejó en blanco: se invalidan a propósito para que el repack las rellene.
+pub fn needs_tier_repack(source_side: Option<u32>, effective_side: Option<u32>, cap: u32) -> bool {
+    match (source_side, effective_side) {
+        (Some(source), Some(effective)) => effective != source.min(cap.max(1)),
+        _ => true,
+    }
+}
+
 /// Bit alto usado como MARCA en los valores de capa que viajan por `tex_layers`,
 /// `texture_path_layers` y `part_tex_layers`. Los números de capa Vulkan reales
 /// caben en 8 bits (`MAX_LAYERS = 256`), así que marcar los del array 4K evita
@@ -1472,6 +1484,22 @@ mod tests {
             material_array_target(MaterialTextureKind::Normal, 1024, 4096),
             Standard
         );
+    }
+
+    #[test]
+    fn tier_repack_decision_follows_the_effective_layer_side() {
+        // Tier que baja: la capa subida a 2048 no sirve para un tope de 1024.
+        assert!(needs_tier_repack(Some(2048), Some(2048), 1024));
+        assert!(!needs_tier_repack(Some(2048), Some(1024), 1024));
+        // Tier que sube con un asset que solo trae 512: nada que re-subir.
+        assert!(!needs_tier_repack(Some(512), Some(512), 4096));
+        // Capa de array de bloques invalidada por el reescalado (2K → 4K).
+        assert!(needs_tier_repack(Some(2048), None, 4096));
+        // Textura que nunca llegó a subirse.
+        assert!(needs_tier_repack(None, None, 1024));
+        assert!(needs_tier_repack(None, Some(512), 1024));
+        // Origen que ya cabe en el tier: no hay nada que re-subir.
+        assert!(!needs_tier_repack(Some(1024), Some(1024), 4096));
     }
 
     #[test]

@@ -587,6 +587,14 @@ impl State {
     /// re-sube su contenido real.
     pub fn apply_texture_source_cap(&mut self) {
         let cap = self.texture_source_cap();
+        // Los arrays de bloques se recrean al cambiar de lado y sus capas quedan
+        // blancas: hay que re-subirlas aunque el lado pedido coincida con el que
+        // tenían (un asset cacheado en 2K en un tier de 4K). Se mira el lado
+        // antes de reescalar porque `resize_side` es un no-op si no cambia.
+        let block_side_changed = [&self.model_texture_array, &self.normal_texture_array]
+            .into_iter()
+            .flatten()
+            .any(|array| array.image().extent.width != cap);
         self.texture_array.set_max_source_dim(cap);
         let side = crate::engine3d::texture::standard_array_side_for_cap(cap);
         if let Err(error) = self.texture_array.resize_side(&self.vulkan, side) {
@@ -606,6 +614,32 @@ impl State {
                     "[textura] no se pudo ajustar el array de normales a {side} px: {error}"
                 );
             }
+        }
+        if block_side_changed {
+            self.invalidate_block_array_layer_cache();
+        }
+    }
+
+    /// Olvida la resolución efectiva de las capas que viven en los arrays de
+    /// bloques: sus imágenes se acaban de recrear en blanco y `pack_cached_chain`
+    /// debe volver a subirlas desde el asset del tier (si no, las daría por
+    /// buenas y el material map se quedaría blanco).
+    fn invalidate_block_array_layer_cache(&mut self) {
+        use crate::engine3d::texture::HI_RES_LAYER_TAG;
+        let stale: Vec<String> = self
+            .texture_path_layers
+            .iter()
+            .filter(|&(_, &layer)| layer & HI_RES_LAYER_TAG != 0)
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &stale {
+            self.texture_cache_effective_side.remove(key);
+        }
+        if !stale.is_empty() {
+            log::info!(
+                "[textura] arrays de bloques reescalados: {} capas se re-subirán del asset",
+                stale.len()
+            );
         }
     }
 
