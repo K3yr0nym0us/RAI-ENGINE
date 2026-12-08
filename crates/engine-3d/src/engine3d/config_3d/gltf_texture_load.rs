@@ -6,6 +6,7 @@ use std::path::Path;
 
 use gltf::image::Source;
 use image::ImageReader;
+use rayon::prelude::*;
 
 /// Dimensiones leyendo solo la cabecera a través del decoder de `image` (sin decodificar píxeles).
 ///
@@ -335,21 +336,23 @@ pub fn decode_gltf_image_at_index(
 }
 
 /// Decodifica la variante embebida más pequeña del `baseColor` de cada material.
+///
+/// Los materiales son independientes: la decodificación corre en paralelo y los
+/// resultados se recogen en el orden de índice de material (el mapa final no
+/// depende de qué hilo termine antes).
 pub fn import_material_smallest_albedos_profiled(
     doc: &gltf::Document,
     buffers: &[gltf::buffer::Data],
     base: Option<&Path>,
     _model_path: Option<&str>,
 ) -> HashMap<usize, gltf::image::Data> {
-    let mut out = HashMap::new();
-    for (mi, _mat) in doc.materials().enumerate() {
-        let Some(img_idx) = pick_smallest_embedded_for_material(doc, buffers, base, mi) else {
-            continue;
-        };
-        let Ok(data) = decode_gltf_image_at_index(doc, buffers, base, img_idx) else {
-            continue;
-        };
-        out.insert(mi, data);
-    }
-    out
+    let decoded: Vec<(usize, gltf::image::Data)> = (0..doc.materials().len())
+        .into_par_iter()
+        .filter_map(|mi| {
+            let img_idx = pick_smallest_embedded_for_material(doc, buffers, base, mi)?;
+            let data = decode_gltf_image_at_index(doc, buffers, base, img_idx).ok()?;
+            Some((mi, data))
+        })
+        .collect();
+    decoded.into_iter().collect()
 }

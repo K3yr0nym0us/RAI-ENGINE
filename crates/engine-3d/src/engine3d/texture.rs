@@ -697,7 +697,8 @@ impl TextureArray {
     }
 }
 
-/// Cadena de mips para el bake/precarga: reutiliza `imageops` en vez de un filtro propio.
+/// Cadena de mips para el bake/precarga. Cada nivel se reduce exactamente a la
+/// mitad con un promedio 2×2 (`downsample_2x`), no con el remuestreador general.
 fn generate_mip_chain_owned(base: Vec<u8>, base_w: u32, base_h: u32) -> Vec<Vec<u8>> {
     let level_count = mip_level_count(base_w.max(base_h)) as usize;
     let mut chain = Vec::with_capacity(level_count);
@@ -705,17 +706,59 @@ fn generate_mip_chain_owned(base: Vec<u8>, base_w: u32, base_h: u32) -> Vec<Vec<
     let mut ch = base_h;
     let mut current = base;
     for _ in 0..level_count {
-        chain.push(current.clone());
         if cw <= 1 && ch <= 1 {
+            chain.push(current);
             break;
         }
         let nw = (cw / 2).max(1);
         let nh = (ch / 2).max(1);
-        current = resize_rgba_vec_to_layer(current, cw, ch, nw, nh);
+        // El nivel siguiente se calcula desde el actual y se guarda el actual sin
+        // clonarlo (antes se clonaba cada nivel entero solo para conservarlo).
+        let next = downsample_2x(&current, cw, ch, nw, nh);
+        chain.push(current);
+        current = next;
         cw = nw;
         ch = nh;
     }
     chain
+}
+
+/// Reduce a la mitad con promedio 2×2: cuatro lecturas y tres sumas por canal.
+/// Es el filtro correcto cuando el factor es exactamente 2 (mipmaps); el
+/// remuestreador general de `imageops` (pesos en coma flotante + ventana de
+/// soporte) solo hace falta para cambios de tamaño arbitrarios.
+///
+/// Los lados impares o de 1 píxel replican el último texel, igual que
+/// `pad_to_blocks` al comprimir. Como `resize_rgba_vec_to_layer`, no corrige
+/// gamma: los bytes se promedian tal cual.
+fn downsample_2x(rgba: &[u8], w: u32, h: u32, nw: u32, nh: u32) -> Vec<u8> {
+    let mut out = vec![0u8; (nw * nh * 4) as usize];
+    if w == 0 || h == 0 || nw == 0 || nh == 0 || rgba.len() < (w * h * 4) as usize {
+        out.fill(255);
+        return out;
+    }
+    let stride = (w * 4) as usize;
+    let last_x = (w as usize - 1) * 4;
+    let last_y = h as usize - 1;
+    for y in 0..nh as usize {
+        let y0 = (y * 2).min(last_y) * stride;
+        let y1 = (y * 2 + 1).min(last_y) * stride;
+        let row0 = &rgba[y0..y0 + stride];
+        let row1 = &rgba[y1..y1 + stride];
+        for x in 0..nw as usize {
+            let x0 = (x * 2 * 4).min(last_x);
+            let x1 = (x * 2 * 4 + 4).min(last_x);
+            let dst = (y * nw as usize + x) * 4;
+            for c in 0..4 {
+                let sum = u32::from(row0[x0 + c])
+                    + u32::from(row0[x1 + c])
+                    + u32::from(row1[x0 + c])
+                    + u32::from(row1[x1 + c]);
+                out[dst + c] = ((sum + 2) / 4) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// Genera los mips 1..N de una capa con `vkCmdBlitImage` y deja la imagen en GENERAL.
@@ -1269,6 +1312,49 @@ mod tests {
             assert_eq!(layer_mip_chain_base_side(&mips), Some(side));
             assert!(layer_mip_chain_valid_for_array(&mips));
         }
+    }
+
+    #[test]
+    fn downsample_2x_averages_each_2x2_block() {
+        // Damero 4×4: cada bloque 2×2 mezcla dos 0 y dos 255 → 127,5 redondeado.
+        let mut rgba = Vec::with_capacity(4 * 4 * 4);
+        for y in 0..4u32 {
+            for x in 0..4u32 {
+                let value = if (x + y) % 2 == 0 { 0u8 } else { 255u8 };
+                rgba.extend_from_slice(&[value, value / 2, value.saturating_add(1), 200]);
+            }
+        }
+        let out = downsample_2x(&rgba, 4, 4, 2, 2);
+        assert_eq!(out.len(), 2 * 2 * 4);
+        for px in out.as_chunks::<4>().0 {
+            assert_eq!(px[0], 128, "256/2 redondeado");
+            assert_eq!(px[1], 64);
+            assert_eq!(px[2], 128);
+            // El alfa no se toca: 200 en las cuatro muestras.
+            assert_eq!(px[3], 200);
+        }
+    }
+
+    #[test]
+    fn downsample_2x_replicates_edges_on_odd_sides() {
+        // 3×1 → 2×1: la columna derecha repite el último texel (no inventa negro).
+        let rgba = [10u8, 0, 0, 255, 20, 0, 0, 255, 40, 0, 0, 255];
+        let out = downsample_2x(&rgba, 3, 1, 2, 1);
+        assert_eq!(out, vec![15, 0, 0, 255, 40, 0, 0, 255]);
+    }
+
+    #[test]
+    fn mip_chain_sides_halve_down_to_one() {
+        let mips = generate_mip_chain_owned(vec![128u8; 16 * 16 * 4], 16, 16);
+        let sides: Vec<u32> = mips
+            .iter()
+            .map(|mip| ((mip.len() / 4) as f64).sqrt() as u32)
+            .collect();
+        assert_eq!(sides, vec![16, 8, 4, 2, 1]);
+        // 4×1: `mip_level_count` usa el lado mayor y la altura se queda en 1.
+        let mips = generate_mip_chain_owned(vec![128u8; 4 * 4], 4, 1);
+        let lens: Vec<usize> = mips.iter().map(Vec::len).collect();
+        assert_eq!(lens, vec![16, 8, 4]);
     }
 
     #[test]

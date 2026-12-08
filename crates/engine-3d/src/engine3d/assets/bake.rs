@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use rayon::prelude::*;
+
 use rai_engine_core::assets::{
     BakeInput, BakeMeshPart, BakeSkinnedPart, CompressionType, MaterialDesc, RAI_IMPORTER_VERSION,
     RtexData, SourceExt, TextureFormat, write_raiasset_atomic,
@@ -74,7 +76,12 @@ fn texture_to_rtex(tex: &MaterialTextureCpu, semantic: TextureSemantic) -> RtexD
             mips: encoded,
         };
     }
-    if let Some(encoded) = super::bcn::encode_bc7_chain(&mips, tex.width, tex.height) {
+    // El alfa solo puede importar en el albedo; MR, AO y emisivo van opacos.
+    let alpha_mode = match semantic {
+        TextureSemantic::Albedo => super::bcn::Bc7AlphaMode::Alpha,
+        _ => super::bcn::Bc7AlphaMode::Opaque,
+    };
+    if let Some(encoded) = super::bcn::encode_bc7_chain(&mips, tex.width, tex.height, alpha_mode) {
         return RtexData {
             width: tex.width,
             height: tex.height,
@@ -96,27 +103,20 @@ fn collect_textures_from_editor_and_play(
     editor_parts: &[CpuModelMeshPart],
     play_parts: Option<&[CpuModelMeshPart]>,
 ) -> (Vec<RtexData>, Vec<MaterialDesc>) {
-    fn tex_key(
-        tex: &Arc<MaterialTextureCpu>,
-        semantic: TextureSemantic,
-    ) -> (usize, TextureSemantic) {
-        (Arc::as_ptr(tex) as usize, semantic)
-    }
-    fn ensure_tex(
-        textures: &mut Vec<RtexData>,
-        tex_index: &mut HashMap<(usize, TextureSemantic), u32>,
-        tex: &Arc<MaterialTextureCpu>,
-        semantic: TextureSemantic,
-    ) -> u32 {
-        let key = tex_key(tex, semantic);
+    // Textura pendiente de comprimir. El orden de este `Vec` es el orden de
+    // chunk del `.raiasset`; la compresión paralela lo respeta.
+    let mut pending: Vec<(Arc<MaterialTextureCpu>, TextureSemantic)> = Vec::new();
+    let mut tex_index: HashMap<(usize, TextureSemantic), u32> = HashMap::new();
+    let mut ensure_tex = |tex: &Arc<MaterialTextureCpu>, semantic: TextureSemantic| -> u32 {
+        let key = (Arc::as_ptr(tex) as usize, semantic);
         if let Some(&idx) = tex_index.get(&key) {
             return idx;
         }
-        let idx = textures.len() as u32;
-        textures.push(texture_to_rtex(tex.as_ref(), semantic));
+        let idx = pending.len() as u32;
+        pending.push((Arc::clone(tex), semantic));
         tex_index.insert(key, idx);
         idx
-    }
+    };
 
     let mut by_material: HashMap<u32, &CpuModelMeshPart> = HashMap::new();
     for part in editor_parts.iter().chain(play_parts.into_iter().flatten()) {
@@ -125,44 +125,30 @@ fn collect_textures_from_editor_and_play(
     let mut material_indices: Vec<u32> = by_material.keys().copied().collect();
     material_indices.sort_unstable();
 
-    let mut textures: Vec<RtexData> = Vec::new();
-    let mut tex_index: HashMap<(usize, TextureSemantic), u32> = HashMap::new();
     let mut materials: Vec<MaterialDesc> = Vec::with_capacity(material_indices.len());
 
     for mi in material_indices {
         let part = by_material[&mi];
-        let texture_chunk_index = ensure_tex(
-            &mut textures,
-            &mut tex_index,
-            &part.texture,
-            TextureSemantic::Albedo,
-        );
+        let texture_chunk_index = ensure_tex(&part.texture, TextureSemantic::Albedo);
         let metallic_roughness_texture_chunk_index = part
             .metallic_roughness_texture
             .as_ref()
-            .map(|t| {
-                ensure_tex(
-                    &mut textures,
-                    &mut tex_index,
-                    t,
-                    TextureSemantic::MetallicRoughness,
-                )
-            })
+            .map(|t| ensure_tex(t, TextureSemantic::MetallicRoughness))
             .unwrap_or(u32::MAX);
         let occlusion_texture_chunk_index = part
             .occlusion_texture
             .as_ref()
-            .map(|t| ensure_tex(&mut textures, &mut tex_index, t, TextureSemantic::Occlusion))
+            .map(|t| ensure_tex(t, TextureSemantic::Occlusion))
             .unwrap_or(u32::MAX);
         let emissive_texture_chunk_index = part
             .emissive_texture
             .as_ref()
-            .map(|t| ensure_tex(&mut textures, &mut tex_index, t, TextureSemantic::Emissive))
+            .map(|t| ensure_tex(t, TextureSemantic::Emissive))
             .unwrap_or(u32::MAX);
         let normal_texture_chunk_index = part
             .normal_texture
             .as_ref()
-            .map(|t| ensure_tex(&mut textures, &mut tex_index, t, TextureSemantic::Normal))
+            .map(|t| ensure_tex(t, TextureSemantic::Normal))
             .unwrap_or(u32::MAX);
         if normal_texture_chunk_index != u32::MAX
             || metallic_roughness_texture_chunk_index != u32::MAX
@@ -190,6 +176,14 @@ fn collect_textures_from_editor_and_play(
             emissive_factor: part.emissive_factor,
         });
     }
+
+    // Las texturas son independientes: se comprimen en paralelo. `collect` de
+    // `par_iter` conserva el orden de `pending`, así que dos bakes del mismo
+    // modelo producen los mismos índices y bytes de chunk.
+    let textures: Vec<RtexData> = pending
+        .par_iter()
+        .map(|(tex, semantic)| texture_to_rtex(tex.as_ref(), *semantic))
+        .collect();
 
     (textures, materials)
 }
@@ -658,6 +652,68 @@ mod tests {
             layer_mips: None,
             encoded_chain: None,
         }
+    }
+
+    /// Imagen con variación espacial para que BC7 no comprima todo a un color.
+    fn pattern_rgba(seed: u32, side: u32) -> Vec<u8> {
+        let mut rgba = Vec::with_capacity((side * side * 4) as usize);
+        for y in 0..side {
+            for x in 0..side {
+                rgba.extend_from_slice(&[
+                    ((x * 7 + seed * 13) % 256) as u8,
+                    ((y * 11 + seed * 5) % 256) as u8,
+                    ((x * y + seed * 3) % 256) as u8,
+                    255,
+                ]);
+            }
+        }
+        rgba
+    }
+
+    fn textured_part(material_index: u32) -> CpuModelMeshPart {
+        CpuModelMeshPart {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+            lods: [None, None],
+            material_index,
+            texture: Arc::new(material_texture(64, 64, &pattern_rgba(material_index, 64))),
+            metallic_roughness_texture: Some(Arc::new(material_texture(
+                64,
+                64,
+                &pattern_rgba(material_index + 20, 64),
+            ))),
+            occlusion_texture: None,
+            emissive_texture: Some(Arc::new(material_texture(
+                64,
+                64,
+                &pattern_rgba(material_index + 40, 64),
+            ))),
+            normal_texture: Some(Arc::new(material_texture(64, 64, &flat_normal_rgba(64)))),
+            forward_xz: glam::Vec2::new(0.0, 1.0),
+            local_bounds: ([0.0; 3], [1.0; 3]),
+            roughness: 0.5,
+            metallic: 0.0,
+            ior: 1.5,
+            base_color_factor: [1.0; 4],
+            emissive_factor: [0.0; 3],
+        }
+    }
+
+    #[test]
+    fn bake_is_byte_deterministic_with_parallel_texture_encoding() {
+        let parts: Vec<CpuModelMeshPart> = (0..5u32).map(textured_part).collect();
+        let source = Path::new("modelo_determinista.glb");
+        let first = build_bake_input(source, None, &parts, None, None);
+        // Otra pasada: la compresión BC7/BC5 corre en paralelo; el orden de los
+        // chunks debe depender del orden de aparición, no del fin de cada hilo.
+        let second = build_bake_input(source, None, &parts, None, None);
+        assert_eq!(first.textures.len(), second.textures.len());
+
+        let mut a = Vec::new();
+        rai_engine_core::assets::write_raiasset(&mut a, &first).expect("write a");
+        let mut b = Vec::new();
+        rai_engine_core::assets::write_raiasset(&mut b, &second).expect("write b");
+        assert_eq!(a, b, "dos bakes del mismo modelo difieren");
     }
 
     /// Normal map plano (128,128,255 lineales) con la codificación sRGB que deja

@@ -11,11 +11,31 @@
 
 use rai_engine_core::assets::{RtexData, TextureFormat};
 
+/// Qué ajustes BC7 usar. El canal alfa solo importa en el albedo (un material
+/// puede ser transparente); MR, AO y emisivo son opacos y se comprimen con 3
+/// canales, que deja más bits efectivos al color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bc7AlphaMode {
+    /// Albedo: conserva el alfa (`alpha_basic_settings`).
+    Alpha,
+    /// MR, AO y emisivo: sin alfa (`opaque_basic_settings`).
+    Opaque,
+}
+
 /// Comprime una cadena de mips RGBA8 a BC7. Devuelve `None` si algún mip no
 /// tiene los bytes que le corresponden (el llamador conserva el RGBA).
-pub fn encode_bc7_chain(mips: &[Vec<u8>], width: u32, height: u32) -> Option<Vec<Vec<u8>>> {
+pub fn encode_bc7_chain(
+    mips: &[Vec<u8>],
+    width: u32,
+    height: u32,
+    alpha: Bc7AlphaMode,
+) -> Option<Vec<Vec<u8>>> {
+    let settings = match alpha {
+        Bc7AlphaMode::Alpha => intel_tex_2::bc7::alpha_basic_settings(),
+        Bc7AlphaMode::Opaque => intel_tex_2::bc7::opaque_basic_settings(),
+    };
     encode_chain(mips, width, height, |surface| {
-        intel_tex_2::bc7::compress_blocks(&intel_tex_2::bc7::alpha_basic_settings(), surface)
+        intel_tex_2::bc7::compress_blocks(&settings, surface)
     })
 }
 
@@ -348,7 +368,7 @@ mod tests {
             solid_rgba(64, 64, [30, 120, 200, 255]),
         ];
 
-        let encoded = encode_bc7_chain(&mips, width, height).expect("encode");
+        let encoded = encode_bc7_chain(&mips, width, height, Bc7AlphaMode::Alpha).expect("encode");
         assert_eq!(encoded.len(), mips.len());
         for (level, blocks) in encoded.iter().enumerate() {
             let side = (width >> level).max(1);
@@ -393,7 +413,7 @@ mod tests {
             }
             side /= 2;
         }
-        let encoded = encode_bc7_chain(&mips, 64, 64).expect("encode");
+        let encoded = encode_bc7_chain(&mips, 64, 64, Bc7AlphaMode::Alpha).expect("encode");
         let rtex = RtexData {
             width: 64,
             height: 64,
@@ -410,8 +430,8 @@ mod tests {
 
     #[test]
     fn bc7_rejects_incomplete_chains() {
-        assert!(encode_bc7_chain(&[vec![0u8; 8]], 64, 64).is_none());
-        assert!(encode_bc7_chain(&[], 64, 64).is_none());
+        assert!(encode_bc7_chain(&[vec![0u8; 8]], 64, 64, Bc7AlphaMode::Alpha).is_none());
+        assert!(encode_bc7_chain(&[], 64, 64, Bc7AlphaMode::Alpha).is_none());
     }
 
     /// Cadena de mips RGBA8 con mitades sucesivas a partir de `base`.
@@ -527,7 +547,7 @@ mod tests {
 
         // BC5 conserva los dos canales mejor de lo que BC7 los destroza cuando
         // se comprime con el mismo presupuesto de bits.
-        let bc7 = encode_bc7_chain(&mips, side, side).expect("encode bc7");
+        let bc7 = encode_bc7_chain(&mips, side, side, Bc7AlphaMode::Alpha).expect("encode bc7");
         let bc7_flat = decode_bc7(&bc7[0], side, side);
         let mut bc7_sum = [0f64; 3];
         for i in 0..pixels {

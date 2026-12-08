@@ -3,9 +3,11 @@
 use crate::engine3d::config_3d::model_asset::{
     MaterialTextureCpu, empty_rgba_placeholder, shared_white_material_texture,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+
+use rayon::prelude::*;
 
 use crate::engine3d::config_3d::model_asset::{self, GltfFile};
 use crate::engine3d::config_3d::skin_diag;
@@ -68,8 +70,12 @@ pub struct CpuModelMeshPart {
 /// Mip-chain a la resolución de origen (hasta `MODEL_TEXTURE_SIZE`) por material.
 /// Así una textura 2K/4K horneada llega intacta al tier que la pida.
 pub fn prepare_cpu_parts_textures_for_gpu(parts: &mut [CpuModelMeshPart]) {
-    let mut shared_by_material: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
-    for part in parts.iter_mut() {
+    // La cadena se genera una vez por material: la primera pieza que la necesita
+    // marca la textura compartida. Se recogen antes de paralelizar para no
+    // recorrer `parts` mientras se escribe en él.
+    let mut first_by_material: Vec<(u32, Arc<MaterialTextureCpu>)> = Vec::new();
+    let mut seen: HashSet<u32> = HashSet::new();
+    for part in parts.iter() {
         // Una cadena ya codificada (.raiasset) no se decodifica ni se regenera.
         if part.texture.encoded_chain.is_some() {
             continue;
@@ -82,23 +88,49 @@ pub fn prepare_cpu_parts_textures_for_gpu(parts: &mut [CpuModelMeshPart]) {
         {
             continue;
         }
-        let shared = shared_by_material
-            .entry(part.material_index)
-            .or_insert_with(|| {
-                let chain = crate::engine3d::texture::build_layer_mip_chain_timed(
-                    part.texture.effective_rgba().to_vec(),
-                    part.texture.width,
-                    part.texture.height,
-                );
+        if seen.insert(part.material_index) {
+            first_by_material.push((part.material_index, Arc::clone(&part.texture)));
+        }
+    }
+
+    // Las texturas son independientes: una cadena por material en paralelo.
+    let chains: Vec<(u32, Arc<MaterialTextureCpu>)> = first_by_material
+        .par_iter()
+        .map(|(material_index, texture)| {
+            let chain = crate::engine3d::texture::build_layer_mip_chain_timed(
+                texture.effective_rgba().to_vec(),
+                texture.width,
+                texture.height,
+            );
+            (
+                *material_index,
                 Arc::new(MaterialTextureCpu {
                     rgba: empty_rgba_placeholder(),
                     width: chain.side,
                     height: chain.side,
                     layer_mips: Some(Arc::new(chain.mips)),
                     encoded_chain: None,
-                })
-            });
-        part.texture = Arc::clone(shared);
+                }),
+            )
+        })
+        .collect();
+    let by_material: HashMap<u32, Arc<MaterialTextureCpu>> = chains.into_iter().collect();
+
+    for part in parts.iter_mut() {
+        if part.texture.encoded_chain.is_some() {
+            continue;
+        }
+        if part
+            .texture
+            .layer_mips
+            .as_ref()
+            .is_some_and(|mips| crate::engine3d::texture::layer_mip_chain_valid_for_array(mips))
+        {
+            continue;
+        }
+        if let Some(shared) = by_material.get(&part.material_index) {
+            part.texture = Arc::clone(shared);
+        }
     }
 }
 
@@ -524,6 +556,50 @@ impl MaterialPbrCache {
         let maps = gltf_material_pbr_maps(file, material_index, &mut self.images);
         self.maps.insert(material_index, maps.clone());
         maps
+    }
+
+    /// Decodifica por adelantado (en paralelo) las imágenes de los mapas PBR de
+    /// estos materiales. `gltf_material_pbr_maps` sigue siendo el único que
+    /// decide qué textura usa cada canal, pero al encontrar la imagen en caché
+    /// no repite decode ni cadena de mips (≈1 s por textura 2K en debug).
+    fn preload(&mut self, file: &model_asset::GltfFile, material_indices: &[u32]) {
+        let mut keys: Vec<(usize, bool)> = Vec::new();
+        let mut seen: HashSet<(usize, bool)> = self.images.keys().copied().collect();
+        let mut push = |key: (usize, bool)| {
+            if seen.insert(key) {
+                keys.push(key);
+            }
+        };
+        for mi in material_indices {
+            let Some(material) = file.doc.materials().nth(*mi as usize) else {
+                continue;
+            };
+            if let Some(info) = material
+                .pbr_metallic_roughness()
+                .metallic_roughness_texture()
+            {
+                push((info.texture().source().index(), true));
+            }
+            if let Some(occ) = material.occlusion_texture() {
+                push((occ.texture().source().index(), true));
+            }
+            if let Some(info) = material.emissive_texture() {
+                push((info.texture().source().index(), false));
+            }
+            if let Some(info) = material.normal_texture() {
+                push((info.texture().source().index(), true));
+            }
+        }
+        // Imágenes independientes entre sí: mismo orden de claves, resultados en
+        // su posición (no depende de qué hilo termine antes).
+        let decoded: Vec<((usize, bool), Arc<MaterialTextureCpu>)> = keys
+            .par_iter()
+            .filter_map(|&(image_index, linear)| {
+                gltf_image_to_material_texture(file, image_index, linear)
+                    .map(|tex| ((image_index, linear), tex))
+            })
+            .collect();
+        self.images.extend(decoded);
     }
 }
 
@@ -1078,6 +1154,13 @@ fn cpu_parts_from_skinned_asset(
     let inv_norm = asset.mesh_normalize.inverse();
     let mut albedo_cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
     let mut out = Vec::with_capacity(asset.parts.len());
+    // Los mapas PBR (imágenes 2K/4K) se decodifican en paralelo antes del
+    // recorrido serial de piezas; cada material los pide una sola vez.
+    let mut material_indices: Vec<u32> =
+        asset.parts.iter().map(|part| part.material_index).collect();
+    material_indices.sort_unstable();
+    material_indices.dedup();
+    pbr_cache.preload(file, &material_indices);
     log::info!(
         "[GLTF] Convirtiendo partes skinned a CPU: {} partes",
         asset.parts.len()
