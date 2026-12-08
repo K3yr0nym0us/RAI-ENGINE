@@ -1028,6 +1028,8 @@ pub fn read_skinned_gltf_primitive(
         .read_indices()
         .map(|i| i.into_u32().collect())
         .unwrap_or_else(|| (0..positions.len() as u32).collect());
+    // El glTF puede traer TANGENT: se respeta (misma convención que MikkTSpace).
+    let tangents: Option<Vec<[f32; 4]>> = reader.read_tangents().map(|t| t.collect());
 
     let mut vertices = Vec::with_capacity(positions.len());
     for i in 0..positions.len() {
@@ -1045,7 +1047,10 @@ pub fn read_skinned_gltf_primitive(
             position: positions[i],
             normal: normals[i],
             uv: uvs[i],
-            tangent: [0.0, 0.0, 0.0, 1.0],
+            tangent: tangents
+                .as_ref()
+                .and_then(|t| t.get(i).copied())
+                .unwrap_or(crate::engine3d::mesh::MISSING_TANGENT),
             joints: [j0, j1, j2, j3],
             weights: [w0, w1, w2, w3],
         });
@@ -1087,6 +1092,8 @@ pub fn read_gltf_rigid_primitive(
         .read_indices()
         .map(|i| i.into_u32().collect())
         .unwrap_or_else(|| (0..positions.len() as u32).collect());
+    // El glTF puede traer TANGENT: se respeta (misma convención que MikkTSpace).
+    let tangents: Option<Vec<[f32; 4]>> = reader.read_tangents().map(|t| t.collect());
     let mut vertices: Vec<SkinnedVertex> = positions
         .into_iter()
         .enumerate()
@@ -1094,7 +1101,10 @@ pub fn read_gltf_rigid_primitive(
             position,
             normal: normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0]),
             uv: uvs.get(i).copied().unwrap_or([0.0, 0.0]),
-            tangent: [0.0, 0.0, 0.0, 1.0],
+            tangent: tangents
+                .as_ref()
+                .and_then(|t| t.get(i).copied())
+                .unwrap_or(crate::engine3d::mesh::MISSING_TANGENT),
             joints: [joint_ui, 0, 0, 0],
             weights: [1.0, 0.0, 0.0, 0.0],
         })

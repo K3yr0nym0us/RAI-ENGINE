@@ -1,6 +1,7 @@
 //! Pipeline de assets importados (.raiasset) en el motor 3D.
 
 pub mod bake;
+pub mod bcn;
 pub mod bundled;
 pub mod import;
 pub mod load;

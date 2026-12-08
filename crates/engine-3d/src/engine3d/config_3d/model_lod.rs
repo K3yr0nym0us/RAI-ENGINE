@@ -177,7 +177,7 @@ pub fn decimate_mesh(
             ],
             normal,
             uv: [(g.uv[0] / n) as f32, (g.uv[1] / n) as f32],
-            tangent: [1.0, 0.0, 0.0, 1.0],
+            tangent: crate::engine3d::mesh::MISSING_TANGENT,
         });
     }
     crate::engine3d::mesh::generate_tangents(&mut out_vertices, &out_indices);

@@ -52,9 +52,12 @@ layout(location = 10) out vec4 v_tangent;
 void main() {
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 world = model * vec4(position, 1.0);
-    mat3 normal_m = mat3(model);
-    vec3 n = normal_m * normal;
-    vec3 t = normal_m * tangent.xyz;
+    mat3 linear_m = mat3(model);
+    // La normal se transforma con la inversa traspuesta: con `mat3(model)` se
+    // deforma mal bajo escala no uniforme. La tangente es una dirección de la
+    // superficie y usa la parte lineal.
+    vec3 n = transpose(inverse(linear_m)) * normal;
+    vec3 t = linear_m * tangent.xyz;
     v_world = world.xyz;
     v_normal = n;
     v_tangent = vec4(t, tangent.w);

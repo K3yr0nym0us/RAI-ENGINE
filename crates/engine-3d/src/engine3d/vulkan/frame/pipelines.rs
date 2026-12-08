@@ -94,9 +94,11 @@ pub fn skinned_vertex() -> VertexSpec {
             attr(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
             attr(1, 0, vk::Format::R32G32B32_SFLOAT, 12),
             attr(2, 0, vk::Format::R32G32_SFLOAT, 24),
-            attr(3, 0, vk::Format::R32G32B32A32_UINT, 32),
-            attr(4, 0, vk::Format::R32G32B32A32_SFLOAT, 48),
-            attr(5, 0, vk::Format::R32G32B32A32_SFLOAT, 64),
+            // `SkinnedVertex` coloca `tangent` entre `uv` y `joints`, así que los
+            // offsets 32/48/64 son tangent/joints/weights, no joints/weights/tangent.
+            attr(3, 0, vk::Format::R32G32B32A32_UINT, 48),
+            attr(4, 0, vk::Format::R32G32B32A32_SFLOAT, 64),
+            attr(5, 0, vk::Format::R32G32B32A32_SFLOAT, 32),
             attr(6, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
             attr(7, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
             attr(8, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
@@ -758,6 +760,33 @@ mod tests {
             locations(&hud_instance_vertex()),
             vec![0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         );
+    }
+
+    /// El VBO skinned mete `tangent` entre `uv` y `joints`; si el layout conserva
+    /// los offsets del formato sin tangente, el shader lee los joints de la
+    /// tangente y los pesos de los joints (≈0) y la malla colapsa al origen.
+    #[test]
+    fn skinned_vertex_offsets_match_the_vertex_buffer() {
+        use crate::engine3d::mesh::SkinnedVertex;
+        use std::mem::{offset_of, size_of};
+        let spec = skinned_vertex();
+        assert_eq!(spec.bindings[0].stride as usize, size_of::<SkinnedVertex>());
+        let expected = [
+            (0u32, offset_of!(SkinnedVertex, position)),
+            (1, offset_of!(SkinnedVertex, normal)),
+            (2, offset_of!(SkinnedVertex, uv)),
+            (3, offset_of!(SkinnedVertex, joints)),
+            (4, offset_of!(SkinnedVertex, weights)),
+            (5, offset_of!(SkinnedVertex, tangent)),
+        ];
+        for (location, offset) in expected {
+            let attribute = spec
+                .attributes
+                .iter()
+                .find(|attribute| attribute.location == location)
+                .expect("atributo por localización");
+            assert_eq!(attribute.offset as usize, offset, "location {location}");
+        }
     }
 
     #[test]

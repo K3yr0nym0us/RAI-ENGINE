@@ -419,6 +419,7 @@ impl FrameRenderer {
                         albedo,
                         self.sets.empty,
                         self.sets.probe[slot],
+                        self.sets.maps[slot],
                     ],
                     &[],
                 );
@@ -471,6 +472,7 @@ impl FrameRenderer {
                             albedo,
                             self.sets.joints[slot],
                             self.sets.probe[slot],
+                            self.sets.maps[slot],
                         ],
                         &[],
                     );

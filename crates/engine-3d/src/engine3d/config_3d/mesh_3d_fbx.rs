@@ -64,6 +64,7 @@ fn texture_to_material(
         width,
         height,
         layer_mips: None,
+        encoded_chain: None,
     })
 }
 
@@ -86,6 +87,9 @@ fn push_fbx_mesh_triangles(
 
     let mut tri_indices = vec![0u32; mesh.max_face_triangles * 3];
     let world3 = Mat3::from_mat4(world);
+    // ufbx solo expone tangentes si el FBX las trae: sin este chequeo,
+    // `get_vertex_vec3` hace panic sobre un stream vacío.
+    let has_authored_tangents = mesh.vertex_tangent.exists && mesh.vertex_bitangent.exists;
 
     let face_iter: Box<dyn Iterator<Item = u32>> = if !mesh.material_parts.is_empty() {
         Box::new(
@@ -109,11 +113,26 @@ fn push_fbx_mesh_triangles(
             let wp = world.transform_point3(Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32));
             let wn = (world3 * Vec3::new(norm.x as f32, norm.y as f32, norm.z as f32))
                 .normalize_or_zero();
+            // Tangente/bitangente autorales en espacio de mundo. Sin ellas queda
+            // MISSING_TANGENT y MikkTSpace las genera después.
+            let tangent = if has_authored_tangents {
+                let tang = ufbx::get_vertex_vec3(&mesh.vertex_tangent, ix);
+                let bitang = ufbx::get_vertex_vec3(&mesh.vertex_bitangent, ix);
+                let wt = world3 * Vec3::new(tang.x as f32, tang.y as f32, tang.z as f32);
+                let wb = world3 * Vec3::new(bitang.x as f32, bitang.y as f32, bitang.z as f32);
+                crate::engine3d::mesh::tangent_from_bitangent(
+                    wt.to_array(),
+                    wb.to_array(),
+                    wn.to_array(),
+                )
+            } else {
+                crate::engine3d::mesh::MISSING_TANGENT
+            };
             vertices.push(Vertex {
                 position: wp.to_array(),
                 normal: wn.to_array(),
                 uv: [uv.x as f32, uv.y as f32],
-                tangent: [0.0, 0.0, 0.0, 1.0],
+                tangent,
             });
             indices.push(vertices.len() as u32 - 1);
         }
@@ -228,6 +247,7 @@ fn compose_metallic_roughness_texture(
         width: w,
         height: h,
         layer_mips: None,
+        encoded_chain: None,
     }))
 }
 
@@ -341,12 +361,14 @@ pub fn load_fbx_cpu(
         local_bounds: vertex_local_bounds(&vertices),
         vertices,
         indices,
+        lods: [None, None],
         material_index: 0,
         texture: Arc::new(MaterialTextureCpu {
             rgba: Arc::from(rgba.into_boxed_slice()),
             width: tex_w,
             height: tex_h,
             layer_mips: None,
+            encoded_chain: None,
         }),
         metallic_roughness_texture,
         occlusion_texture,

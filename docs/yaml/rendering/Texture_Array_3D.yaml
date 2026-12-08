@@ -11,6 +11,11 @@
 #     cuando el tier global pide un lado > 1024 y enlazado por un segundo descriptor set
 #     (`model_albedo`) sin cambiar el shader: se sigue leyendo la capa directa (`v_tex.x`).
 #
+# Los MATERIAL MAPS (MR/AO/emissive/normal) no siguen ese camino: cada mapa se empaqueta
+# en un array u otro por separado (el albedo de una pieza puede estar en el estándar y su
+# normal en el 4K), así que el forward los lee de un set propio (set 4, `maps`) que enlaza
+# los DOS arrays a la vez. Ver `material_maps_set` más abajo.
+#
 # Relacionado con:
 #   - docs/yaml/assets/Raiasset_Format.yaml
 #   - docs/yaml/rendering/MSAA_3D.yaml
@@ -44,6 +49,33 @@ principle:
     7. `FrameRenderer::record` detecta un handle de imagen distinto en `input.albedo`/`model_albedo`
        y vuelve a enlazarlo en los FRAMES slots (`albedo_set_image`/`model_albedo_set_image`),
        incluido el array 4K creado en caliente. No hace falta tocar frame/*.rs.
+
+material_maps_set:
+  # Material maps del forward (`shaders/raster/forward.frag`, set 4).
+  problem: |
+    El albedo usa el set 1 y el renderer enlaza `albedo` o `model_albedo` según `hi_res` del
+    lote. Los material maps NO se pueden servir así: MR/AO/emissive/normal se empaquetan cada
+    uno en el array que le toca (`texture_path_layers["...::mr"]`, `::normal`, ...), así que un
+    mismo lote puede tener el albedo en el estándar y la normal en el 4K. Un solo array
+    enlazado por lote no basta.
+  design: |
+    Set 4 (`SetLayouts::maps`, `DescriptorSets::maps`) con dos bindings:
+    0 = array estándar (`map_std_tex`), 1 = array de modelos (`map_model_tex`). Se enlaza
+    SIEMPRE el mismo set en los pipelines forward y skinned: no depende de `hi_res`.
+    `albedo_set_image` refresca el binding 0 y `model_albedo_set_image` el 1; sin array de
+    modelos los dos apuntan al álbum estándar (nada llega marcado, la imagen no cambia).
+  encoding: |
+    Cada componente de `v_material_maps` (x = MR, y = AO, z = emissive, w = normal) lleva
+    array + capa en el mismo `f32` (`mesh::material_map_layer_f32`):
+      -1     -> sin mapa
+      >= 0   -> capa del array estándar
+      <= -2  -> capa del array de modelos, índice = -valor - 2
+    La etiqueta `0x8000_0000` NO se puede enviar con el índice: `2^31 + capa` no es
+    representable en `f32` (a exponente 31 la mantisa avanza de 256 en 256, así que toda capa
+    < 256 se redondearía a `2^31` y se perdería). El signo sí es exacto.
+  tier_low: |
+    Con el tier Low (512) nada supera los 1024, el array de modelos no existe y todos los mapas
+    quedan >= 0 (array estándar, el mismo `GpuImage` que enlaza el set 1): la imagen es idéntica.
 
 tier_hot_apply:
   # Cambio del tier global en caliente (low 512 / medium 1024 / high 2048 / ultra 4096).

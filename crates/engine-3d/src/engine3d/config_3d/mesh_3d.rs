@@ -34,11 +34,21 @@ pub fn vertex_local_bounds(vertices: &[Vertex]) -> ([f32; 3], [f32; 3]) {
     (min, max)
 }
 
+/// Variante LOD precalculada por el bake (LOD1/LOD2). Las partes importadas
+/// en caliente no las traen: llegan al cargar el `.raiasset`.
+#[derive(Clone)]
+pub struct CpuModelLod {
+    pub vertices: Vec<Vertex>,
+    pub indices: Vec<u32>,
+}
+
 /// Malla parseada en CPU (sin upload GPU); usada por precarga en segundo plano.
 #[derive(Clone)]
 pub struct CpuModelMeshPart {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    /// Variantes LOD1/LOD2 horneadas; `None` si el asset no las incluye.
+    pub lods: [Option<CpuModelLod>; 2],
     pub material_index: u32,
     /// Textura compartida por material (`Arc`); mips precalculados en import GLB.
     pub texture: Arc<MaterialTextureCpu>,
@@ -60,6 +70,10 @@ pub struct CpuModelMeshPart {
 pub fn prepare_cpu_parts_textures_for_gpu(parts: &mut [CpuModelMeshPart]) {
     let mut shared_by_material: HashMap<u32, Arc<MaterialTextureCpu>> = HashMap::new();
     for part in parts.iter_mut() {
+        // Una cadena ya codificada (.raiasset) no se decodifica ni se regenera.
+        if part.texture.encoded_chain.is_some() {
+            continue;
+        }
         if part
             .texture
             .layer_mips
@@ -81,6 +95,7 @@ pub fn prepare_cpu_parts_textures_for_gpu(parts: &mut [CpuModelMeshPart]) {
                     width: chain.side,
                     height: chain.side,
                     layer_mips: Some(Arc::new(chain.mips)),
+                    encoded_chain: None,
                 })
             });
         part.texture = Arc::clone(shared);
@@ -114,6 +129,7 @@ pub fn full_res_gltf_material_texture(
         width: chain.side,
         height: chain.side,
         layer_mips: Some(Arc::new(chain.mips)),
+        encoded_chain: None,
     }))
 }
 
@@ -565,6 +581,7 @@ fn gltf_image_to_material_texture(
         width: chain.side,
         height: chain.side,
         layer_mips: Some(Arc::new(chain.mips)),
+        encoded_chain: None,
     }))
 }
 
@@ -688,7 +705,6 @@ fn read_gltf_primitive(
         .unwrap_or_else(|| vec![[0.0, 0.0]; positions.len()]);
 
     let tangents: Option<Vec<[f32; 4]>> = reader.read_tangents().map(|t| t.collect());
-    let had_tangents = tangents.is_some();
 
     let indices: Vec<u32> = reader
         .read_indices()
@@ -722,9 +738,7 @@ fn read_gltf_primitive(
             }
         })
         .collect();
-    if !had_tangents {
-        crate::engine3d::mesh::generate_tangents(&mut vertices, &indices);
-    }
+    crate::engine3d::mesh::generate_tangents(&mut vertices, &indices);
 
     let material = primitive.material();
     let mat_idx = material.index().unwrap_or(0);
@@ -747,7 +761,7 @@ fn read_gltf_primitive(
         "[GLTF] Primitiva lista (material {mat_idx}, verts={}, tris={}, tangentes={})",
         vertices.len(),
         indices.len() / 3,
-        if had_tangents {
+        if tangents.is_some() {
             "del fichero"
         } else {
             "generadas"
@@ -795,6 +809,7 @@ fn resolve_gltf_primitive_texture(
         width,
         height,
         layer_mips: None,
+        encoded_chain: None,
     });
     albedo_cache.insert(mat_idx, Arc::clone(&arc));
     arc
@@ -1156,6 +1171,7 @@ fn cpu_parts_from_skinned_asset(
             local_bounds: vertex_local_bounds(&vertices),
             vertices,
             indices: part.mesh.indices.clone(),
+            lods: [None, None],
             material_index,
             texture,
             metallic_roughness_texture: maps.metallic_roughness,
@@ -1295,6 +1311,7 @@ fn gltf_cpu_parts(
             local_bounds: vertex_local_bounds(&p.vertices),
             vertices: p.vertices,
             indices: p.indices,
+            lods: [None, None],
             material_index: p.material_index,
             texture: p.texture,
             metallic_roughness_texture: p.metallic_roughness_texture,

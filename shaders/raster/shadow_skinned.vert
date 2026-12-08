@@ -17,6 +17,12 @@ layout(location = 8) in vec4 model2;
 layout(location = 9) in vec4 model3;
 layout(location = 10) in vec4 flag_pad;
 layout(location = 11) in vec4 tex_layer_pad;
+// El pipeline de sombras reutiliza la spec completa de vértices skinned (stride 144), así que
+// entrega también el material de instancia. Este pase solo escribe profundidad: los inputs se
+// declaran para que la capa de validación no avise de atributos no consumidos, pero no se leen.
+layout(location = 12) in vec4 base_color_factor;
+layout(location = 13) in vec4 emissive_factor;
+layout(location = 14) in vec4 material_maps;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;

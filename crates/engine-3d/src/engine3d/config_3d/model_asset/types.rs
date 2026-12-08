@@ -93,7 +93,7 @@ pub struct ModelAsset {
     pub bind_pose_from_ibm: bool,
 }
 
-/// Textura CPU compartida por material (RGBA + mips precalculados una sola vez).
+/// Textura CPU compartida por material: RGBA + mips, o bloques BC7 tal cual.
 #[derive(Clone)]
 pub struct MaterialTextureCpu {
     /// Solo se usa cuando `layer_mips` es `None`. Con mips precalculados, leer `effective_rgba()`.
@@ -101,6 +101,10 @@ pub struct MaterialTextureCpu {
     pub width: u32,
     pub height: u32,
     pub layer_mips: Option<Arc<Vec<Vec<u8>>>>,
+    /// Cadena BC7 sin decodificar (`.raiasset` horneado). El array de modelos ya
+    /// es BC7, así que se sube tal cual y se evita materializar RGBA + recomprimir.
+    /// Los importadores en caliente (glTF/FBX) dejan `None`.
+    pub encoded_chain: Option<Arc<crate::engine3d::texture::EncodedMipChain>>,
 }
 
 impl MaterialTextureCpu {
@@ -111,6 +115,18 @@ impl MaterialTextureCpu {
             .and_then(|mips| mips.first())
             .map(Vec::as_slice)
             .unwrap_or(&self.rgba)
+    }
+
+    /// Cadena lista para el array GPU: los bloques si vienen del asset, si no los
+    /// mips RGBA. `None` cuando la textura es una imagen suelta sin mips.
+    pub fn chain_source(&self) -> Option<crate::engine3d::texture::TextureChainSource<'_>> {
+        use crate::engine3d::texture::TextureChainSource;
+        if let Some(chain) = self.encoded_chain.as_deref() {
+            return Some(TextureChainSource::Encoded(chain));
+        }
+        self.layer_mips
+            .as_deref()
+            .map(|mips| TextureChainSource::Rgba(mips.as_slice()))
     }
 }
 

@@ -282,6 +282,8 @@ pub struct FrameInput<'a> {
     pub albedo: &'a GpuImage,
     /// Array 4K de modelos, cuando ya se creó. Se enlaza en un set propio para
     /// los lotes con `hi_res = true`; el shader sigue usando `v_tex.x` directo.
+    /// Los material maps lo leen del set 4 (`maps`), no de este set: pueden estar
+    /// en este array aunque el albedo de la pieza viva en el estándar.
     pub model_albedo: Option<&'a GpuImage>,
     pub rt: &'a [RtBatch<'a>],
     pub materials: &'a [u8],
@@ -312,8 +314,8 @@ pub struct FrameRenderer {
     pipelines: Vec<vk::Pipeline>,
     pool: vk::DescriptorPool,
     /// Los `VkDescriptorSetLayout` del renderer. Se guardan porque hay que destruirlos: el leak que
-    /// reportaba `vkDestroyDevice(): N leaked objects` al cerrar eran exactamente estos. Son 14
-    /// campos pero 13 objetos (`taa` comparte layout con `full`; `sky_bg` y `ssr` son propios).
+    /// reportaba `vkDestroyDevice(): N leaked objects` al cerrar eran exactamente estos. Son 15
+    /// campos pero 14 objetos (`taa` comparte layout con `full`; `sky_bg` y `ssr` son propios).
     set_layouts: SetLayouts,
     samplers: Vec<vk::Sampler>,
     sets: DescriptorSets,
@@ -343,8 +345,9 @@ pub struct FrameRenderer {
     sbt: Option<GpuBuffer>,
     /// Imagen de albedo con la que está enlazado el descriptor set; evita reescribirlo cada frame.
     albedo_image: vk::Image,
-    /// Imagen enlazada en el set 4K. Arranca apuntando al álbum estándar para que el
-    /// set siempre sea válido (el array de modelos es lazy).
+    /// Imagen enlazada en el set 4K y en `maps` b1. Sin array de modelos vale lo mismo
+    /// que `albedo_image`; el centinela no decide si hay array (eso lo dice
+    /// `FrameInput::model_albedo`).
     model_albedo_image: vk::Image,
     /// Imagen del atlas HUD enlazada a `sets.hud` (se escribe una sola vez por atlas).
     hud_image: vk::Image,
@@ -438,6 +441,9 @@ pub struct DescriptorSets {
     albedo: [vk::DescriptorSet; FRAMES],
     /// Segundo juego con la MISMA layout que `albedo`, para el array 4K de modelos.
     model_albedo: [vk::DescriptorSet; FRAMES],
+    /// Arrays de los material maps (set 4 del forward): b0 = array estándar,
+    /// b1 = array de modelos. Se enlazan los dos y el shader elige por mapa.
+    maps: [vk::DescriptorSet; FRAMES],
     probe: [vk::DescriptorSet; FRAMES],
     joints: [vk::DescriptorSet; FRAMES],
     empty: vk::DescriptorSet,
@@ -572,6 +578,25 @@ impl FrameRenderer {
                 linear,
                 vk::ImageLayout::GENERAL,
             )?;
+            // Set 4 (material maps): b0 = array estándar y b1 = array de modelos. Sin
+            // array de modelos los dos apuntan al estándar: ningún mapa llega marcado
+            // como hi-res hasta que exista, así que la imagen no cambia.
+            write_combined(
+                device,
+                sets.maps[slot],
+                0,
+                albedo.view,
+                linear,
+                vk::ImageLayout::GENERAL,
+            )?;
+            write_combined(
+                device,
+                sets.maps[slot],
+                1,
+                albedo.view,
+                linear,
+                vk::ImageLayout::GENERAL,
+            )?;
             write_combined(
                 device,
                 sets.probe[slot],
@@ -654,6 +679,7 @@ impl FrameRenderer {
                 set_layouts.albedo,
                 set_layouts.empty,
                 set_layouts.probe,
+                set_layouts.maps,
             ],
             8,
         )?;
@@ -664,6 +690,7 @@ impl FrameRenderer {
                 set_layouts.albedo,
                 set_layouts.joints,
                 set_layouts.probe,
+                set_layouts.maps,
             ],
             8,
         )?;
@@ -1307,17 +1334,20 @@ impl FrameRenderer {
             drop(retired_shadow);
             log::info!("[sombras] array de {SHADOW_LAYERS} capas reasignado a {size}x{size} px");
         }
-        if self.albedo_image != input.albedo.image {
-            self.albedo_set_image(input.albedo)?;
+        // Los dos arrays se reenlazan juntos: el estándar se recrea al crecer
+        // (`TextureArray::ensure_capacity`/`resize_side`) y el de modelos puede aparecer o
+        // desaparecer. Se compara la imagen efectiva de b1 (`None` ⇒ el estándar) y se
+        // decide con `input.model_albedo`, no con el centinela del campo.
+        let model_albedo = input.model_albedo;
+        let model_image = model_albedo
+            .map(|image| image.image)
+            .unwrap_or(input.albedo.image);
+        if self.albedo_image != input.albedo.image || self.model_albedo_image != model_image {
+            // Antes de grabar ningún CB de este frame, para no reescribir un set ya
+            // enlazado en un command buffer en vuelo.
+            self.rebind_texture_arrays(input.albedo, model_albedo)?;
             self.albedo_image = input.albedo.image;
-        }
-        // Igual que el álbum estándar: antes de grabar ningún CB de este frame, para
-        // no reescribir un set ya enlazado en un command buffer en vuelo.
-        if let Some(model_albedo) = input.model_albedo
-            && self.model_albedo_image != model_albedo.image
-        {
-            self.model_albedo_set_image(model_albedo)?;
-            self.model_albedo_image = model_albedo.image;
+            self.model_albedo_image = model_image;
         }
         if let Some(atlas) = input.hud_atlas
             && self.hud_image != atlas.image
@@ -1517,34 +1547,77 @@ impl FrameRenderer {
             .unwrap_or(self.dummy_rg16f.view)
     }
 
-    /// Enlaza el álbum de álbedos nuevo en TODOS los slots en vuelo.
-    pub fn albedo_set_image(&self, albedo: &GpuImage) -> Result<(), VulkanError> {
+    /// Enlaza los arrays de texturas en TODOS los slots en vuelo. Es el ÚNICO punto de
+    /// escritura de `sets.albedo`, `sets.model_albedo` y del set 4 (`maps`), así que sus
+    /// bindings no pueden desincronizarse: b0 es siempre el array estándar y b1 el de
+    /// modelos cuando existe (si no, el estándar). El estándar se recrea en cada crecimiento
+    /// del array y el de modelos puede pasar de `Some` a `None`; reenlazar los dos a la vez
+    /// evita que b1 conserve la vista de una imagen ya destruida.
+    pub fn rebind_texture_arrays(
+        &self,
+        albedo: &GpuImage,
+        model_albedo: Option<&GpuImage>,
+    ) -> Result<(), VulkanError> {
+        let bindings = texture_array_bindings(albedo.view, model_albedo.map(|image| image.view));
+        let device = self.gpu.device();
         for slot in 0..FRAMES {
+            // b0 del set de albedo: array estándar.
             write_combined(
-                self.gpu.device(),
+                device,
                 self.sets.albedo[slot],
                 0,
-                albedo.view,
+                bindings.standard,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
+            // b0 del set 4K: array de modelos si existe; si no, el estándar.
+            write_combined(
+                device,
+                self.sets.model_albedo[slot],
+                0,
+                bindings.model,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
+            // Set 4 (material maps): b0 = array estándar, b1 = array de modelos o el
+            // estándar. El índice de b1 viene de `v_material_maps`, no del set de albedo.
+            write_combined(
+                device,
+                self.sets.maps[slot],
+                0,
+                bindings.standard,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
+            write_combined(
+                device,
+                self.sets.maps[slot],
+                1,
+                bindings.model,
                 self.samplers[0],
                 vk::ImageLayout::GENERAL,
             )?;
         }
         Ok(())
     }
+}
 
-    /// Enlaza el array 4K de modelos en TODOS los slots del segundo juego de sets.
-    pub fn model_albedo_set_image(&self, albedo: &GpuImage) -> Result<(), VulkanError> {
-        for slot in 0..FRAMES {
-            write_combined(
-                self.gpu.device(),
-                self.sets.model_albedo[slot],
-                0,
-                albedo.view,
-                self.samplers[0],
-                vk::ImageLayout::GENERAL,
-            )?;
-        }
-        Ok(())
+/// Imagen que alimenta cada binding del par de arrays de texturas: `standard` es el
+/// array estándar (b0) y `model` el de modelos (b1). Sin array de modelos, `model`
+/// repite el estándar para que el descriptor nunca quede huérfano.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct TextureArrayBindings<T> {
+    standard: T,
+    model: T,
+}
+
+/// Decisión pura (fuera de Vulkan) de qué imagen va a cada binding. `model_albedo` sale
+/// siempre de `FrameInput::model_albedo`: el campo `model_albedo_image` arranca en el
+/// array estándar como centinela y no distingue "no hay array" de "hay uno".
+fn texture_array_bindings<T: Copy>(albedo: T, model_albedo: Option<T>) -> TextureArrayBindings<T> {
+    TextureArrayBindings {
+        standard: albedo,
+        model: model_albedo.unwrap_or(albedo),
     }
 }
 
@@ -1581,5 +1654,23 @@ mod tests {
         );
         assert_eq!(capped.width, 2000);
         assert_eq!(capped.height, 1000);
+    }
+
+    #[test]
+    fn sin_array_de_modelos_los_dos_bindings_son_el_estandar() {
+        // Caso que se rompía: al crecer el array estándar b1 conservaba la vista vieja.
+        let bindings = texture_array_bindings(1u32, None);
+        assert_eq!(bindings.standard, 1, "b0 es el array estándar");
+        assert_eq!(
+            bindings.model, 1,
+            "sin array de modelos b1 repite el estándar vigente"
+        );
+    }
+
+    #[test]
+    fn con_array_de_modelos_b1_es_el_de_modelos() {
+        let bindings = texture_array_bindings(1u32, Some(2));
+        assert_eq!(bindings.standard, 1, "b0 sigue siendo el estándar");
+        assert_eq!(bindings.model, 2, "b1 usa el array de modelos");
     }
 }

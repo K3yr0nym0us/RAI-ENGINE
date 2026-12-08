@@ -77,6 +77,32 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
     let model_id = DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string();
     if let Some(entry) = state.imported_model_registry.get(&model_id).cloned() {
         if entry.state == AssetState::Ready && entry.raiasset_path.is_file() {
+            // Los `.raiasset` empaquetados no se re-hornean solos: sin esta
+            // comprobación, un bake viejo sobrevive a cualquier cambio del
+            // pipeline. Si la fuente sigue disponible, se regenera.
+            if entry.importer_version < RAI_IMPORTER_VERSION
+                && let Some(fbx_path) = bundled_fbx_path().filter(|p| p.is_file())
+            {
+                let source_key = normalize_source_key(fbx_path.to_string_lossy().as_ref());
+                log::info!(
+                    "Modelo base del jugador: bake v{} obsoleto (actual v{RAI_IMPORTER_VERSION}), \
+                     re-horneando desde {}",
+                    entry.importer_version,
+                    fbx_path.display()
+                );
+                // Se quita la entrada obsoleta para que la nueva importación sea
+                // dueña del id y esta rama no se repita en cada llamada.
+                state.imported_model_registry.remove(&model_id);
+                state.start_imported_model_pipeline(
+                    &source_key,
+                    DEFAULT_PLAY_CHARACTER_NAME,
+                    Some("character"),
+                );
+                return state
+                    .imported_model_registry
+                    .model_id_for_path(&source_key)
+                    .or(Some(model_id));
+            }
             use crate::engine3d::config_3d::static_model_cache::play_character_cache_key;
             let play_key = play_character_cache_key(&model_id);
             let needs_gpu = !state.static_model_cache.contains_key(&model_id)

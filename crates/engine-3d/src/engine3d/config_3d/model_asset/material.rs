@@ -16,6 +16,7 @@ pub fn shared_white_material_texture() -> Arc<MaterialTextureCpu> {
                 width: 1,
                 height: 1,
                 layer_mips: None,
+                encoded_chain: None,
             })
         })
         .clone()
@@ -43,6 +44,7 @@ pub fn build_material_textures_with_mips(
                 width: chain.side,
                 height: chain.side,
                 layer_mips: Some(Arc::new(chain.mips)),
+                encoded_chain: None,
             });
             (mi as u32, tex)
         })

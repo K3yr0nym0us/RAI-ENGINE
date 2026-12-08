@@ -258,14 +258,25 @@ impl State {
     }
 
     pub fn load_quick_build_ghost_3d(&mut self, path: &str, scale: [f32; 3]) -> Option<EntityId> {
+        use crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome;
+
         if !is_model_file_path(path) {
             log::warn!("[quick_build] ruta no es modelo 3D: {path}");
             return None;
         }
 
-        if self.ensure_static_model_cached(path).is_err() {
-            log::warn!("[quick_build] no se pudo precargar ghost desde {path}");
-            return None;
+        match self.try_ensure_static_model_cached(path) {
+            Ok(StaticModelCacheOutcome::Ready) => {}
+            Ok(StaticModelCacheOutcome::Pending) => {
+                // La precarga sigue: el ghost se crea en un frame posterior
+                // (`try_spawn_deferred_quick_build_ghost`), sin bloquear aquí.
+                log::info!("[quick_build] ghost en espera de la precarga: {path}");
+                return None;
+            }
+            Err(e) => {
+                log::warn!("[quick_build] no se pudo precargar ghost desde {path}: {e}");
+                return None;
+            }
         }
         let part = *self.cached_static_model_parts(path)?.first()?;
 
@@ -287,6 +298,30 @@ impl State {
         );
         self.world.insert(ghost_id, NonSelectable);
         Some(ghost_id)
+    }
+
+    /// Si Quick Build pidió el ghost mientras la malla se precargaba, lo crea en
+    /// cuanto está en caché (sustituye a la espera bloqueante anterior).
+    pub fn try_spawn_deferred_quick_build_ghost(&mut self) {
+        if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. })
+            || self.quick_build_ghost_id.is_some()
+        {
+            return;
+        }
+        let Some(path) = self.quick_build_preview_path.clone() else {
+            return;
+        };
+        if !self
+            .static_model_cache
+            .contains_key(&self.model_cache_key(&path))
+        {
+            return;
+        }
+        let scale = self.quick_build_preview_scale.unwrap_or([1.0, 1.0, 1.0]);
+        self.quick_build_ghost_id = self.load_quick_build_ghost_3d(&path, scale);
+        if self.quick_build_ghost_id.is_some() {
+            log::info!("[quick_build] ghost creado al terminar la precarga: {path}");
+        }
     }
 
     pub fn update_tool_overlay_cursor_3d(&mut self, pixel_x: f32, pixel_y: f32) {
@@ -474,10 +509,21 @@ impl State {
         scale: [f32; 3],
     ) -> Option<EntityId> {
         let preview_path = self.quick_build_preview_path.clone()?;
-        if let Err(e) = self.ensure_static_model_cached(&preview_path) {
-            log::error!("[quick_build] error cargando modelo: {e}");
-            send_event(&EngineEvent::Error { message: e });
-            return None;
+        match self.try_ensure_static_model_cached(&preview_path) {
+            Ok(crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome::Ready) => {}
+            Ok(
+                crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome::Pending,
+            ) => {
+                // La precarga sigue: no se bloquea el hilo. El ghost ya se crea
+                // al terminar y desde ahí el usuario puede volver a colocar.
+                log::info!("[quick_build] colocación en espera de la precarga: {preview_path}");
+                return None;
+            }
+            Err(e) => {
+                log::error!("[quick_build] error cargando modelo: {e}");
+                send_event(&EngineEvent::Error { message: e });
+                return None;
+            }
         }
         let bp = self.quick_build_blueprint.clone();
         let rotation = bp.as_ref().map(|b| b.rotation).unwrap_or(DEFAULT_ROTATION);
@@ -642,13 +688,23 @@ impl State {
 
     /// Instancia un modelo 3D como una sola entidad con todas sus piezas.
     pub fn load_model_single(&mut self, path: &str, entity_category: Option<&str>, kind: &str) {
+        use crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome;
+
         if self.queue_load_model_if_preloading(path, entity_category, true, kind) {
             return;
         }
-        if let Err(e) = self.ensure_static_model_cached(path) {
-            log::error!("Error cargando modelo: {e}");
-            send_event(&EngineEvent::Error { message: e });
-            return;
+        // Sin espera: si la precarga sigue, se encola y se reintenta al terminar.
+        match self.try_ensure_static_model_cached(path) {
+            Ok(StaticModelCacheOutcome::Ready) => {}
+            Ok(StaticModelCacheOutcome::Pending) => {
+                self.queue_load_model(path, entity_category, true, kind);
+                return;
+            }
+            Err(e) => {
+                log::error!("Error cargando modelo: {e}");
+                send_event(&EngineEvent::Error { message: e });
+                return;
+            }
         }
         if self
             .cached_static_model_parts(path)

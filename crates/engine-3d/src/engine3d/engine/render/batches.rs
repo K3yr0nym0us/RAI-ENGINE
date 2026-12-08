@@ -31,7 +31,7 @@ fn tex_layer_f32(state: &super::State, tex_idx: usize) -> f32 {
     if tex_idx == usize::MAX {
         return -1.0;
     }
-    crate::engine3d::texture::untag_layer(state.texture_layer_for(tex_idx)) as f32
+    crate::engine3d::mesh::material_map_layer_f32(state.texture_layer_for(tex_idx))
 }
 
 fn apply_material_maps(

@@ -53,6 +53,15 @@ layout(set = 0, binding = 3) uniform VolParams {
 } vol;
 
 layout(set = 1, binding = 0) uniform sampler2DArray albedo_tex;
+// Material maps: cada mapa (MR/AO/emissive/normal) se empaqueta en el array estándar
+// o en el de modelos por separado, así que el albedo de una pieza puede vivir en uno
+// y su normal en el otro. Este set enlaza los DOS arrays a la vez para que cada mapa
+// elija con el signo de su componente (`v_material_maps`):
+//   -1      → sin mapa
+//   >= 0    → capa del array estándar (`albedo_tex`, set 1)
+//   <= -2   → capa del array de modelos (índice = -x - 2)
+layout(set = 4, binding = 0) uniform sampler2DArray map_std_tex;
+layout(set = 4, binding = 1) uniform sampler2DArray map_model_tex;
 layout(set = 3, binding = 0) uniform highp samplerCubeArray probe_cube;
 layout(push_constant) uniform Push {
     uint joint_base;
@@ -152,6 +161,21 @@ vec3 sample_array_layer(vec2 uv, float layer) {
 
 vec3 terrain_layer(vec2 tuv, float layer, vec3 tint) {
     return mix(tint, sample_array_layer(tuv, layer), 0.62);
+}
+
+// `v_material_maps` codifica en cada componente el array y la capa del mapa
+// (-1 = sin mapa, >= 0 = array estándar, <= -2 = array de modelos). El bit de
+// etiqueta de CPU (`0x8000_0000`) no se puede enviar tal cual: en `f32` el paso
+// de la mantisa a 2^31 es 256, así que la capa se perdería.
+bool has_material_map(float encoded) {
+    return encoded >= -0.5 || encoded <= -1.5;
+}
+
+vec4 sample_material_map(float encoded, vec2 uv) {
+    if (encoded <= -1.5) {
+        return texture(map_model_tex, vec3(uv, -encoded - 2.0));
+    }
+    return texture(map_std_tex, vec3(uv, encoded));
 }
 
 float hash12(vec2 p) {
@@ -265,26 +289,26 @@ void main() {
         albedo_s = texture(albedo_tex, vec3(v_uv, layer));
         albedo_s *= v_base_color_factor;
         albedo = albedo_s.rgb;
-        if (v_material_maps.z >= -0.5) {
-            emissive = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.z + 0.5))).rgb * v_emissive_factor.rgb;
+        if (has_material_map(v_material_maps.z)) {
+            emissive = sample_material_map(v_material_maps.z, v_uv).rgb * v_emissive_factor.rgb;
         } else {
             emissive = v_emissive_factor.rgb;
         }
-        if (v_material_maps.y >= -0.5) {
-            ao = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.y + 0.5))).r;
+        if (has_material_map(v_material_maps.y)) {
+            ao = sample_material_map(v_material_maps.y, v_uv).r;
         }
-        if (v_material_maps.w >= -0.5) {
+        if (has_material_map(v_material_maps.w)) {
             vec3 t = normalize(v_tangent.xyz);
             t = normalize(t - n * dot(n, t));
             vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
-            vec3 nm = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.w + 0.5))).xyz * 2.0 - 1.0;
+            vec3 nm = sample_material_map(v_material_maps.w, v_uv).xyz * 2.0 - 1.0;
             n = normalize(mat3(t, b, n) * nm);
         }
     }
     float roughness = clamp(v_flag.w < 0.0 ? 0.5 : v_flag.w, 0.04, 1.0);
     float metallic = terrain ? 0.0 : clamp(v_tex.y, 0.0, 1.0);
-    if (!terrain && v_material_maps.x >= -0.5) {
-        vec4 mr = texture(albedo_tex, vec3(v_uv, floor(v_material_maps.x + 0.5)));
+    if (!terrain && has_material_map(v_material_maps.x)) {
+        vec4 mr = sample_material_map(v_material_maps.x, v_uv);
         // glTF: G = roughness, B = metallic; factors are already in roughness/metallic.
         roughness = clamp(roughness * mr.g, 0.04, 1.0);
         metallic = clamp(metallic * mr.b, 0.0, 1.0);

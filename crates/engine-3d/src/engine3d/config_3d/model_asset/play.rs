@@ -25,6 +25,7 @@ pub fn apply_normalize_to_skinned_vertices(vertices: &mut [SkinnedVertex], norm:
 
 pub fn transform_skinned_vertices(vertices: &mut [SkinnedVertex], transform: Mat4) {
     let normal_xform = transform.inverse().transpose();
+    let tangent_xform = glam::Mat3::from_mat4(transform);
     for v in vertices.iter_mut() {
         v.position = transform
             .transform_point3(Vec3::from_array(v.position))
@@ -34,6 +35,13 @@ pub fn transform_skinned_vertices(vertices: &mut [SkinnedVertex], transform: Mat
             .normalize_or_zero();
         if n.length_squared() > 1e-8 {
             v.normal = n.to_array();
+        }
+        // La tangente es una dirección de la superficie: se transforma con la
+        // parte lineal, no con la inversa traspuesta. La handedness no cambia.
+        let t = (tangent_xform * Vec3::from_array([v.tangent[0], v.tangent[1], v.tangent[2]]))
+            .normalize_or_zero();
+        if t.length_squared() > 1e-8 {
+            v.tangent = [t.x, t.y, t.z, v.tangent[3]];
         }
     }
 }

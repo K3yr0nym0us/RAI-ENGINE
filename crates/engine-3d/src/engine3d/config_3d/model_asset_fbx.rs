@@ -506,6 +506,10 @@ fn read_skinned_fbx_mesh(
     bone_to_joint: &HashMap<u32, usize>,
 ) -> Option<SkinnedMeshData> {
     let normal_mat = world.inverse().transpose();
+    let tangent_mat = glam::Mat3::from_mat4(world);
+    // ufbx solo expone tangentes si el FBX las trae: sin este chequeo,
+    // `get_vertex_vec3` hace panic sobre un stream vacío.
+    let has_authored_tangents = mesh.vertex_tangent.exists && mesh.vertex_bitangent.exists;
     let mut vertices: Vec<SkinnedVertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
 
@@ -545,6 +549,31 @@ fn read_skinned_fbx_mesh(
             let pos = pos4.truncate();
             let norm = norm4.truncate().normalize_or_zero();
             let uv = ufbx::get_vertex_vec2(&mesh.vertex_uv, ix);
+            // Tangente/bitangente autorales en espacio de mundo. Sin ellas queda
+            // MISSING_TANGENT y MikkTSpace las genera después.
+            let tangent = if has_authored_tangents {
+                let tang_local = ufbx::get_vertex_vec3(&mesh.vertex_tangent, ix);
+                let bitang_local = ufbx::get_vertex_vec3(&mesh.vertex_bitangent, ix);
+                let wt = tangent_mat
+                    * Vec3::new(
+                        tang_local.x as f32,
+                        tang_local.y as f32,
+                        tang_local.z as f32,
+                    );
+                let wb = tangent_mat
+                    * Vec3::new(
+                        bitang_local.x as f32,
+                        bitang_local.y as f32,
+                        bitang_local.z as f32,
+                    );
+                crate::engine3d::mesh::tangent_from_bitangent(
+                    wt.to_array(),
+                    wb.to_array(),
+                    [norm.x, norm.y, norm.z],
+                )
+            } else {
+                crate::engine3d::mesh::MISSING_TANGENT
+            };
 
             let vert_index = mesh.vertex_indices[ix] as usize;
             let mut joints = [0u32, 0, 0, 0];
@@ -575,7 +604,7 @@ fn read_skinned_fbx_mesh(
                 position: [pos.x, pos.y, pos.z],
                 normal: [norm.x, norm.y, norm.z],
                 uv: [uv.x as f32, uv.y as f32],
-                tangent: [0.0, 0.0, 0.0, 1.0],
+                tangent,
                 joints,
                 weights,
             });

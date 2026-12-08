@@ -121,20 +121,31 @@ impl State {
         let mesh_idx = self.upload_mesh_for_cpu_part(part, part_index, label);
         let mut variants: [Option<usize>; 2] = [None, None];
         for level in 1..=2 {
-            let Some((vertices, indices)) =
-                crate::engine3d::config_3d::model_lod::decimate_part_for_level(
-                    &part.vertices,
-                    &part.indices,
-                    level,
-                )
-            else {
-                continue;
+            // Preferencia: LOD horneado con meshopt. Respaldo: decimado en carga
+            // para assets horneados antes de que existieran estos chunks.
+            let baked = part.lods[level - 1]
+                .as_ref()
+                .map(|lod| (lod.vertices.as_slice(), lod.indices.as_slice()));
+            let decimated;
+            let (vertices, indices) = match baked {
+                Some(pair) => pair,
+                None => {
+                    let Some(pair) = crate::engine3d::config_3d::model_lod::decimate_part_for_level(
+                        &part.vertices,
+                        &part.indices,
+                        level,
+                    ) else {
+                        continue;
+                    };
+                    decimated = pair;
+                    (decimated.0.as_slice(), decimated.1.as_slice())
+                }
             };
             let lod_mesh_idx = self.meshes.len();
             self.meshes.push(crate::engine3d::mesh::upload(
                 &self.vulkan,
-                &vertices,
-                &indices,
+                vertices,
+                indices,
                 &format!("{label}-{part_index}-lod{level}"),
                 None,
             ));
@@ -155,7 +166,7 @@ impl State {
         let Ok(bytes) = std::fs::read(raiasset_path) else {
             return;
         };
-        let Ok(file) = read_raiasset(&bytes) else {
+        let Ok(file) = read_raiasset(bytes) else {
             return;
         };
         self.raiasset_material_tex
@@ -234,8 +245,8 @@ impl State {
             };
             let tex = std::sync::Arc::clone(&tex_part.texture);
             let mip0 = tex.effective_rgba();
-            let layer = if let Some(mips) = &tex.layer_mips {
-                let layer = self.pack_cached_mip_chain(&tex_cache_key, mips);
+            let layer = if tex.chain_source().is_some() {
+                let layer = self.pack_cached_texture_chain(&tex_cache_key, &tex);
                 if crate::engine3d::texture::untag_layer(layer)
                     >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
                 {
@@ -302,8 +313,8 @@ impl State {
         }
         let tex_idx = self.tex_layers.len();
         let mip0 = tex.effective_rgba();
-        if let Some(mips) = &tex.layer_mips {
-            let layer = self.pack_cached_mip_chain(tex_cache_key, mips);
+        if let Some(source) = tex.chain_source() {
+            let layer = self.pack_cached_texture_chain(tex_cache_key, tex);
             if crate::engine3d::texture::untag_layer(layer)
                 >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
             {
@@ -315,9 +326,9 @@ impl State {
             if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
                 self.hi_res_tex_indices.insert(tex_idx);
             }
-            let albedo_mip = crate::engine3d::texture::albedo_sample_mip(mips)
-                .map(crate::engine3d::texture::rgba_mip0_average_linear)
-                .unwrap_or([0.75, 0.75, 0.75]);
+            // Cadena codificada: se decodifica solo el mip de muestra (≤256²).
+            let albedo_mip =
+                crate::engine3d::texture::chain_albedo_linear(source).unwrap_or([0.75, 0.75, 0.75]);
             self.tex_layer_albedo.push(albedo_mip);
         } else {
             let side = tex.width.max(tex.height);
@@ -659,6 +670,20 @@ impl State {
     pub fn poll_and_advance_model_preloads(&mut self, gpu_parts_budget: usize) {
         self.poll_model_preloads();
         self.advance_gpu_model_preloads(gpu_parts_budget);
+        // El ghost de Quick Build pudo pedirse mientras la malla se precargaba:
+        // se crea en cuanto está en caché, sin haber bloqueado ningún frame.
+        self.try_spawn_deferred_quick_build_ghost();
+    }
+
+    /// Identidad estable para emparejar colas: `model_id` cuando la ruta
+    /// (fuente, alias o id) pertenece a un modelo importado; si no, la ruta
+    /// normalizada. Evita que una carga pedida por ruta fuente no se reintente
+    /// cuando la precarga termina con la clave `model_…`.
+    pub fn model_queue_identity(&self, path: &str) -> String {
+        let key = self.model_path_key(path);
+        self.imported_model_registry
+            .model_id_for_path(&key)
+            .unwrap_or(key)
     }
 
     pub fn queue_entity_model_replace_if_preloading(
@@ -667,7 +692,7 @@ impl State {
         path: &str,
         _is_play_character: bool,
     ) -> bool {
-        let key = self.model_path_key(path);
+        let key = self.model_queue_identity(path);
         if !self.model_preload_inflight.contains(&key) {
             return false;
         }
@@ -681,15 +706,26 @@ impl State {
     }
 
     pub fn flush_pending_entity_model_replaces_for_path(&mut self, path: &str) {
-        let key = self.model_path_key(path);
+        let key = self.model_queue_identity(path);
         let pending: Vec<_> = std::mem::take(&mut self.pending_entity_model_replaces);
         let (for_path, rest): (Vec<_>, Vec<_>) = pending
             .into_iter()
-            .partition(|req| self.model_path_key(&req.path) == key);
+            .partition(|req| self.model_queue_identity(&req.path) == key);
         self.pending_entity_model_replaces = rest;
         for req in for_path {
             self.replace_entity_model(req.id, &req.path);
         }
+    }
+
+    /// Descarta los `replace_entity_model` en cola de un modelo que falló:
+    /// nunca deben quedarse esperando una precarga que ya no va a terminar.
+    pub fn drop_pending_entity_model_replaces_for_path(&mut self, path: &str) {
+        let key = self.model_queue_identity(path);
+        let pending: Vec<_> = std::mem::take(&mut self.pending_entity_model_replaces);
+        self.pending_entity_model_replaces = pending
+            .into_iter()
+            .filter(|req| self.model_queue_identity(&req.path) != key)
+            .collect();
     }
 
     pub fn queue_load_model_if_preloading(
@@ -699,10 +735,24 @@ impl State {
         single_instance: bool,
         kind: &str,
     ) -> bool {
-        let key = self.model_path_key(path);
+        let key = self.model_queue_identity(path);
         if !self.model_preload_inflight.contains(&key) {
             return false;
         }
+        self.queue_load_model(path, entity_category, single_instance, kind);
+        true
+    }
+
+    /// Encola `load_model`/`load_model_single` para reintentarlo cuando termine
+    /// la precarga (sin esperar en el hilo del motor).
+    pub fn queue_load_model(
+        &mut self,
+        path: &str,
+        entity_category: Option<&str>,
+        single_instance: bool,
+        kind: &str,
+    ) {
+        let key = self.model_queue_identity(path);
         self.pending_load_models.push(PendingLoadModel {
             path: path.to_string(),
             entity_category: entity_category.map(str::to_owned),
@@ -710,21 +760,23 @@ impl State {
             kind: kind.to_string(),
         });
         log::info!("load_model en cola (precarga en curso): {key}");
-        true
     }
 
     pub fn drop_pending_load_models_for_path(&mut self, path: &str) {
-        let key = self.model_path_key(path);
-        self.pending_load_models
-            .retain(|req| normalize_model_path(&req.path) != key);
+        let key = self.model_queue_identity(path);
+        let pending: Vec<_> = std::mem::take(&mut self.pending_load_models);
+        self.pending_load_models = pending
+            .into_iter()
+            .filter(|req| self.model_queue_identity(&req.path) != key)
+            .collect();
     }
 
     pub fn flush_pending_load_models_for_path(&mut self, path: &str) {
-        let key = self.model_path_key(path);
+        let key = self.model_queue_identity(path);
         let pending: Vec<_> = std::mem::take(&mut self.pending_load_models);
         let (ready, still_pending): (Vec<_>, Vec<_>) = pending
             .into_iter()
-            .partition(|req| normalize_model_path(&req.path) == key);
+            .partition(|req| self.model_queue_identity(&req.path) == key);
         self.pending_load_models = still_pending;
         for req in ready {
             let category = req.entity_category.as_deref();
@@ -736,10 +788,16 @@ impl State {
         }
     }
 
-    pub fn ensure_static_model_cached(&mut self, path: &str) -> Result<(), String> {
+    /// Intenta dejar el modelo en la caché GPU **sin** esperar en el hilo del
+    /// motor. `Pending` = importación/precarga en curso: el llamador debe
+    /// encolar su trabajo y el flush de la precarga lo reintentará.
+    pub fn try_ensure_static_model_cached(
+        &mut self,
+        path: &str,
+    ) -> Result<StaticModelCacheOutcome, String> {
         let cache_key = self.model_cache_key(path);
         if self.static_model_cache.contains_key(&cache_key) {
-            return Ok(());
+            return Ok(StaticModelCacheOutcome::Ready);
         }
 
         let ready_entry = if path.starts_with("model_") {
@@ -772,33 +830,89 @@ impl State {
                 ));
             }
             self.enqueue_gpu_from_raiasset(&model_id, &raiasset_path, &entry_name, is_character);
-            if !self.static_model_cache.contains_key(&model_id)
-                && !self.model_preload_inflight.contains(&model_id)
-            {
-                return Err(format!(
+            let readiness = model_cache_readiness(
+                self.static_model_cache.contains_key(&model_id),
+                self.model_preload_inflight.contains(&model_id),
+                self.model_preload_gpu_queue
+                    .iter()
+                    .any(|p| p.path == model_id),
+            );
+            return match readiness {
+                ModelCacheReadiness::Ready => {
+                    self.finish_static_model_cache_side_assets(path, &model_id, is_character);
+                    Ok(StaticModelCacheOutcome::Ready)
+                }
+                ModelCacheReadiness::Enqueue => {
+                    log::info!(
+                        "[model-preload] «{model_id}» aún subiendo a GPU: la carga se reintenta al terminar"
+                    );
+                    Ok(StaticModelCacheOutcome::Pending)
+                }
+                ModelCacheReadiness::Unavailable => Err(format!(
                     "No se pudo iniciar carga GPU desde .raiasset: {model_id}"
-                ));
-            }
-            self.wait_for_static_model_cache(&model_id)?;
-            if is_character {
-                self.ensure_play_character_model_assets_cached(&model_id);
-            } else if self.model_needs_skinned_bind(path) {
-                self.ensure_model_anim_assets_from_raiasset(&model_id, false);
-            }
-            return Ok(());
+                )),
+            };
         }
 
-        let display_name = self.model_display_label(path);
-        if self.model_preload_inflight.contains(&cache_key) {
-            let wait_msg = format!("Esperando importación de «{display_name}»…");
-            log::info!("{wait_msg}");
-            send_load_progress(&wait_msg, None, None);
-            self.wait_for_static_model_cache(&cache_key)?;
-            return Ok(());
+        // La entrada importada todavía no está `Ready`: importación en curso.
+        let identity = self.model_queue_identity(path);
+        let readiness = model_cache_readiness(
+            false,
+            self.model_preload_inflight.contains(&cache_key)
+                || self.model_preload_inflight.contains(&identity),
+            self.model_preload_gpu_queue
+                .iter()
+                .any(|p| p.path == cache_key || p.path == identity),
+        );
+        match readiness {
+            ModelCacheReadiness::Enqueue => {
+                let display_name = self.model_display_label(path);
+                log::info!(
+                    "[model-preload] importación de «{display_name}» en curso: carga encolada sin bloquear"
+                );
+                send_load_progress(
+                    &format!("Importando «{display_name}»: aparecerá al terminar…"),
+                    None,
+                    None,
+                );
+                Ok(StaticModelCacheOutcome::Pending)
+            }
+            ModelCacheReadiness::Ready | ModelCacheReadiness::Unavailable => Err(format!(
+                "Modelo «{}» no importado (requiere .raiasset). Importa el GLB/GLTF/FBX en Recursos.",
+                self.model_display_label(path)
+            )),
         }
+    }
 
-        Err(format!(
-            "Modelo «{display_name}» no importado (requiere .raiasset). Importa el GLB/GLTF/FBX en Recursos."
-        ))
+    /// Assets laterales (variante jugador / skinning) tras dejar la malla en GPU.
+    fn finish_static_model_cache_side_assets(
+        &mut self,
+        path: &str,
+        model_id: &str,
+        is_character: bool,
+    ) {
+        if is_character {
+            self.ensure_play_character_model_assets_cached(model_id);
+        } else if self.model_needs_skinned_bind(path) {
+            self.ensure_model_anim_assets_from_raiasset(model_id, false);
+        }
+    }
+
+    /// Camino bloqueante (último recurso para llamadores que necesitan la malla
+    /// ya: restaurar `.save`, worldgen, spawn inmediato). Los flujos
+    /// interactivos usan [`Self::try_ensure_static_model_cached`] y encolan.
+    pub fn ensure_static_model_cached(&mut self, path: &str) -> Result<(), String> {
+        let cache_key = self.model_cache_key(path);
+        match self.try_ensure_static_model_cached(path)? {
+            StaticModelCacheOutcome::Ready => Ok(()),
+            StaticModelCacheOutcome::Pending => {
+                self.wait_for_static_model_cache(&cache_key)?;
+                if let Some(entry) = self.imported_model_registry.get(&cache_key).cloned() {
+                    let is_character = entry.category.as_deref() == Some("character");
+                    self.finish_static_model_cache_side_assets(path, &cache_key, is_character);
+                }
+                Ok(())
+            }
+        }
     }
 }

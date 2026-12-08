@@ -6,6 +6,9 @@ pub struct SetLayouts {
     pub probe: vk::DescriptorSetLayout,
     pub joints: vk::DescriptorSetLayout,
     pub empty: vk::DescriptorSetLayout,
+    /// Arrays de texturas de los material maps (set 4 del forward): 0 = estándar,
+    /// 1 = array de modelos. Los dos a la vez porque cada mapa elige el suyo.
+    pub maps: vk::DescriptorSetLayout,
     pub gizmo: vk::DescriptorSetLayout,
     pub hud: vk::DescriptorSetLayout,
     pub full: vk::DescriptorSetLayout,
@@ -30,6 +33,7 @@ impl SetLayouts {
             self.probe,
             self.joints,
             self.empty,
+            self.maps,
             self.gizmo,
             self.hud,
             self.full,
@@ -129,6 +133,25 @@ pub fn create_sets(
         )],
     )?;
     let empty = set_layout(device, &[])?;
+    // Material maps del forward (set 4): los dos arrays de texturas a la vez. El set
+    // de albedo (set 1) solo puede enlazar uno por lote, y los mapas de una pieza se
+    // empaquetan por separado: su albedo puede estar en el estándar y su normal en el
+    // de modelos. Cada componente de `v_material_maps` elige binding por el signo.
+    let maps = set_layout(
+        device,
+        &[
+            binding(
+                0,
+                vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                vk::ShaderStageFlags::FRAGMENT,
+            ),
+            binding(
+                1,
+                vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                vk::ShaderStageFlags::FRAGMENT,
+            ),
+        ],
+    )?;
     let gizmo = set_layout(
         device,
         &[binding(
@@ -312,6 +335,7 @@ pub fn create_sets(
         probe,
         joints,
         empty,
+        maps,
         gizmo,
         hud,
         full,
@@ -345,6 +369,10 @@ pub fn create_sets(
             alloc_set(device, pool, joints)?,
         ],
         empty: alloc_set(device, pool, empty)?,
+        maps: [
+            alloc_set(device, pool, maps)?,
+            alloc_set(device, pool, maps)?,
+        ],
         gizmo: [
             alloc_set(device, pool, gizmo)?,
             alloc_set(device, pool, gizmo)?,

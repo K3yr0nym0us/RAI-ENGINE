@@ -67,9 +67,11 @@ void main() {
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 local = skin * vec4(position, 1.0);
     vec4 world = model * local;
-    mat3 normal_m = mat3(model) * mat3(skin);
-    vec3 n = normal_m * normal;
-    vec3 t = normal_m * tangent.xyz;
+    mat3 linear_m = mat3(model) * mat3(skin);
+    // Normal por inversa traspuesta (escala no uniforme del modelo o del hueso);
+    // la tangente usa la parte lineal.
+    vec3 n = transpose(inverse(linear_m)) * normal;
+    vec3 t = linear_m * tangent.xyz;
     v_world = world.xyz;
     v_normal = n;
     v_tangent = vec4(t, tangent.w);

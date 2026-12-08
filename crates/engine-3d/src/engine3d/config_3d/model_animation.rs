@@ -189,7 +189,11 @@ impl State {
         }
 
         let binding = ModelAnimationBinding {
-            asset_path: path.to_string(),
+            // Clave canónica: es la que usa `model_assets`. Guardar la ruta cruda
+            // (con `\` en Windows) hacía que `collect_skinned_trace_targets`
+            // descartara la entidad al no encontrarla en el mapa, y con RT activo
+            // el modelo skinned desaparecía por completo.
+            asset_path: asset_key.clone(),
             part_gpu_indices,
             part_tex_layers: vec![fallback_layer; asset.parts.len()],
             part_mr_tex_layers: vec![u32::MAX; asset.parts.len()],
@@ -198,6 +202,11 @@ impl State {
             part_normal_tex_layers: vec![u32::MAX; asset.parts.len()],
             tex_layer: fallback_layer,
         };
+        log::info!(
+            "[model_anim] binding de {asset_key}: parts={} clips={}",
+            binding.part_gpu_indices.len(),
+            asset.clips.len()
+        );
         self.model_animation_bindings.insert(id, binding.clone());
         crate::engine3d::config_3d::entity_textures::bootstrap_entity_model_textures(
             self, id, path,

@@ -568,28 +568,47 @@ impl State {
         self.graphics_texture_tier.max_dimension()
     }
 
-    /// Propaga el tier global a los arrays de texturas. Los datos ya subidos no
-    /// cambian hasta que se reempaqueten (el terreno se re-sube en el acto).
+    /// Propaga el tier global a los arrays de texturas. El array de modelos
+    /// además ajusta su **lado** al tope del tier: tenerlo fijo a 4K obligaba a
+    /// escalar hacia arriba cada textura (una de 512 ocupaba 85 MiB por capa).
+    /// Las capas se conservan con un blit y luego se re-sube su contenido real.
     pub fn apply_texture_source_cap(&mut self) {
         let cap = self.texture_source_cap();
         self.texture_array.set_max_source_dim(cap);
         if let Some(array) = self.model_texture_array.as_mut() {
             array.set_max_source_dim(cap);
+            if let Err(error) = array.resize_side(&self.vulkan, cap) {
+                log::error!("[textura] no se pudo ajustar el array de modelos a {cap} px: {error}");
+            }
         }
     }
 
-    /// Crea bajo demanda el array 4K con el tope del tier aplicado.
+    /// Crea bajo demanda el array de modelos con el lado del tier aplicado.
     fn ensure_model_texture_array(&mut self) {
         if self.model_texture_array.is_some() {
             return;
         }
-        match crate::engine3d::texture::TextureArray::new_sized(
+        let side = crate::engine3d::texture::array_side_for_cap(self.texture_source_cap());
+        // BC7 ACTIVO: el array de modelos vive en `BC7_UNORM_BLOCK` (16 B por
+        // bloque 4×4, un cuarto de VRAM que RGBA8). La subida se verificó leyendo
+        // de vuelta con `vkCmdCopyImageToBuffer`: los bloques en la imagen eran
+        // idénticos a los comprimidos (0 bytes distintos en los 5 mips). Ojo al
+        // depurar un modelo invisible: el pipeline opaque descarta todo fragmento
+        // con `alpha < 0.98` (forward.frag), así que una subida corrupta no se ve
+        // "mal", no se ve nada.
+        // El `.raiasset` también guarda BC7 (5.1), que da el −68 % en disco.
+        match crate::engine3d::texture::TextureArray::new_with_format(
             &self.vulkan,
-            crate::engine3d::texture::MODEL_TEXTURE_SIZE,
+            side,
             4,
+            crate::engine3d::texture::TextureArray::BC7_FORMAT,
         ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
+                log::info!(
+                    "[textura] array de modelos en BC7 {side}×{side} ({} mips, capa 0 blanca)",
+                    array.image().mips
+                );
                 self.model_texture_array = Some(array);
             }
             Err(error) => {
@@ -611,17 +630,24 @@ impl State {
         }
     }
 
-    /// Empaqueta una cadena de mips (1K, 2K o 4K) en el array que le corresponde
-    /// según su lado y el tope del tier. Devuelve la capa (marcada si es 4K).
+    /// Empaqueta una cadena de mips RGBA (1K, 2K o 4K) en el array que le
+    /// corresponde según su lado y el tope del tier. Devuelve la capa (marcada si es 4K).
     pub fn pack_mip_chain_layer(&mut self, mips: &[Vec<u8>]) -> u32 {
+        self.pack_texture_chain_layer(crate::engine3d::texture::TextureChainSource::Rgba(mips))
+    }
+
+    /// Como `pack_mip_chain_layer`, admitiendo la cadena BC7 del `.raiasset`.
+    pub fn pack_texture_chain_layer(
+        &mut self,
+        source: crate::engine3d::texture::TextureChainSource<'_>,
+    ) -> u32 {
         use crate::engine3d::texture::TextureArray;
-        let side = crate::engine3d::texture::layer_mip_chain_base_side(mips)
-            .unwrap_or(TextureArray::TEXTURE_SIZE);
+        let side = source.side().unwrap_or(TextureArray::TEXTURE_SIZE);
         let effective = side.min(self.texture_source_cap());
         if effective > TextureArray::TEXTURE_SIZE {
             self.ensure_model_texture_array();
             if let Some(array) = self.model_texture_array.as_mut() {
-                match array.pack_prepared_mips(&self.vulkan, mips) {
+                match array.pack_prepared_chain(&self.vulkan, source) {
                     // El fallback del array 4K no es una capa válida: marcarlo daría
                     // un `0x8000_0000` que choca con el blanco y no se puede re-subir.
                     Ok(layer) if layer != TextureArray::fallback_layer() => {
@@ -640,7 +666,7 @@ impl State {
                 }
             }
         }
-        match self.texture_array.pack_prepared_mips(&self.vulkan, mips) {
+        match self.texture_array.pack_prepared_chain(&self.vulkan, source) {
             Ok(layer) => layer,
             Err(error) => {
                 log::error!("[textura] no se pudo subir la cadena de mips ({error})");
@@ -696,17 +722,46 @@ impl State {
         }
     }
 
-    /// Empaqueta o re-sube una cadena de mips bajo una clave de caché según el
-    /// tier actual. Mantiene la misma capa si la resolución efectiva ya coincide;
-    /// re-sube en el mismo array o cruza al 4K solo cuando el tier lo exige.
+    /// Empaqueta o re-sube una cadena de mips RGBA bajo una clave de caché según
+    /// el tier actual. Mantiene la misma capa si la resolución efectiva ya
+    /// coincide; re-sube en el mismo array o cruza al 4K solo cuando el tier lo exige.
     pub fn pack_cached_mip_chain(
         &mut self,
         cache_key: &str,
         mips: &[Vec<u8>],
     ) -> crate::engine3d::texture::TextureLayer {
+        self.pack_cached_chain(
+            cache_key,
+            crate::engine3d::texture::TextureChainSource::Rgba(mips),
+        )
+    }
+
+    /// Como `pack_cached_mip_chain`, pero acepta la textura completa: si trae la
+    /// cadena BC7 del `.raiasset` no se decodifica; si no, usa sus mips RGBA.
+    pub fn pack_cached_texture_chain(
+        &mut self,
+        cache_key: &str,
+        tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
+    ) -> crate::engine3d::texture::TextureLayer {
+        match tex.chain_source() {
+            Some(source) => self.pack_cached_chain(cache_key, source),
+            // Imagen suelta sin mips (1×1 o preview): camino RGBA de siempre.
+            None => self.pack_texture_layer(
+                Some(cache_key),
+                tex.effective_rgba(),
+                tex.width,
+                tex.height,
+            ),
+        }
+    }
+
+    fn pack_cached_chain(
+        &mut self,
+        cache_key: &str,
+        source: crate::engine3d::texture::TextureChainSource<'_>,
+    ) -> crate::engine3d::texture::TextureLayer {
         use crate::engine3d::texture::TextureArray;
-        let source_side = crate::engine3d::texture::layer_mip_chain_base_side(mips)
-            .unwrap_or(TextureArray::TEXTURE_SIZE);
+        let source_side = source.side().unwrap_or(TextureArray::TEXTURE_SIZE);
         let desired = source_side.min(self.texture_source_cap());
         let desired_hi_res = desired > TextureArray::TEXTURE_SIZE;
         if let Some(layer) = self.texture_path_layers.get(cache_key).copied() {
@@ -723,17 +778,18 @@ impl State {
                 // Misma imagen: re-subir en el mismo array sin tocar índices.
                 let result = if current_hi_res {
                     match self.model_texture_array.as_ref() {
-                        Some(array) => array.reupload_chain(
+                        Some(array) => array.reupload_chain_source(
                             &self.vulkan,
                             crate::engine3d::texture::untag_layer(layer),
-                            mips,
+                            source,
                         ),
                         None => Err(crate::engine3d::vulkan::VulkanError::new(
                             "el array 4K ya no existe".to_string(),
                         )),
                     }
                 } else {
-                    self.texture_array.reupload_chain(&self.vulkan, layer, mips)
+                    self.texture_array
+                        .reupload_chain_source(&self.vulkan, layer, source)
                 };
                 match result {
                     Ok(()) => {
@@ -753,7 +809,7 @@ impl State {
                 return layer;
             }
             // Cruce de 1K a 4K: capa nueva y recambio de referencias.
-            let new_layer = self.pack_mip_chain_layer(mips);
+            let new_layer = self.pack_texture_chain_layer(source);
             self.swap_texture_layer(layer, new_layer);
             self.texture_path_layers
                 .insert(cache_key.to_string(), new_layer);
@@ -765,7 +821,7 @@ impl State {
             );
             return new_layer;
         }
-        let layer = self.pack_mip_chain_layer(mips);
+        let layer = self.pack_texture_chain_layer(source);
         if layer != self.fallback_layer {
             self.texture_path_layers
                 .insert(cache_key.to_string(), layer);

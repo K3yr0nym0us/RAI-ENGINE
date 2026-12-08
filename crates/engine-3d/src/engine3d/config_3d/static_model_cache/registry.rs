@@ -15,6 +15,7 @@ impl State {
         self.model_store.remove(&key);
         self.model_preload_gpu_queue.retain(|p| p.path != key);
         self.drop_pending_load_models_for_path(&key);
+        self.drop_pending_entity_model_replaces_for_path(&key);
         log::error!("error cargando modelo {key}: {message}");
         let model_id = self.imported_model_registry.model_id_for_path(&key);
         if let Some(ref id) = model_id {

@@ -4,14 +4,16 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rai_engine_core::assets::{ChunkType, RaiassetFile, read_raiasset};
+use rai_engine_core::assets::{ChunkType, RaiassetFile, TextureFormat, read_raiasset};
 
-use crate::engine3d::config_3d::mesh_3d::{CpuModelMeshPart, prepare_cpu_parts_textures_for_gpu};
+use crate::engine3d::config_3d::mesh_3d::{
+    CpuModelLod, CpuModelMeshPart, prepare_cpu_parts_textures_for_gpu,
+};
 use crate::engine3d::config_3d::model_asset::{
     MaterialTextureCpu, ModelAsset, SkinnedMeshData, SkinnedMeshPart, empty_rgba_placeholder,
 };
 use crate::engine3d::mesh::{SkinnedVertex, Vertex};
-use crate::engine3d::texture::layer_mip_chain_base_side;
+use crate::engine3d::texture::{EncodedMipChain, layer_mip_chain_base_side};
 
 use super::model_asset_blob::{deserialize_animation_clip, deserialize_skeleton};
 
@@ -73,16 +75,33 @@ fn rtex_to_material_texture(
         .find(|c| c.chunk_type == ChunkType::Texture && c.chunk_index == texture_chunk_index)
         .expect("texture chunk missing");
     let rtex = file.read_texture(entry).expect("rtex read");
-    if let Some(side) = layer_mip_chain_base_side(&rtex.mips) {
+    // El `.raiasset` guarda BC7: el array de modelos ya es BC7, así que los
+    // bloques van directos a la GPU (sin `bcdec_rs` a RGBA ni recomprimir).
+    // El resto de formatos sigue por RGBA para poder escalarlos o blitearlos.
+    if rtex.texture_format == TextureFormat::Bc7Unorm
+        && EncodedMipChain::is_valid(rtex.width, rtex.texture_format, &rtex.mips)
+    {
+        let chain = EncodedMipChain::new(rtex.width, rtex.texture_format, rtex.mips)
+            .expect("cadena BC7 validada");
+        return Arc::new(MaterialTextureCpu {
+            rgba: empty_rgba_placeholder(),
+            width: chain.side,
+            height: chain.side,
+            layer_mips: None,
+            encoded_chain: Some(Arc::new(chain)),
+        });
+    }
+    let mips = super::bcn::decode_rtex_mips(&rtex);
+    if let Some(side) = layer_mip_chain_base_side(&mips) {
         Arc::new(MaterialTextureCpu {
             rgba: empty_rgba_placeholder(),
             width: side,
             height: side,
-            layer_mips: Some(Arc::new(rtex.mips)),
+            layer_mips: Some(Arc::new(mips)),
+            encoded_chain: None,
         })
     } else {
-        let rgba = rtex
-            .mips
+        let rgba = mips
             .first()
             .cloned()
             .filter(|m| !m.is_empty())
@@ -92,6 +111,7 @@ fn rtex_to_material_texture(
             width: rtex.width,
             height: rtex.height,
             layer_mips: None,
+            encoded_chain: None,
         })
     }
 }
@@ -158,16 +178,29 @@ fn load_static_parts(
         let static_verts = file
             .read_editor_vertices(vert_entry)
             .map_err(|e| e.to_string())?;
-        let vertices: Vec<Vertex> = static_verts
-            .iter()
-            .map(|v| Vertex {
-                position: v.position,
-                normal: v.normal,
-                uv: v.uv,
-                tangent: v.tangent,
-            })
-            .collect();
+        // `StaticMeshVertex` y `Vertex` tienen el mismo layout Pod: se reutiliza
+        // la asignación en vez de copiar vértice a vértice.
+        let vertices: Vec<Vertex> = bytemuck::cast_vec(static_verts);
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
+        // LOD1/LOD2 horneados. Si el asset no los trae, el runtime cae al
+        // decimado en carga (`model_lod::decimate_part_for_level`).
+        let lods = [1, 2].map(|level| {
+            let (vert_ty, idx_ty) = ChunkType::lod_chunks(variant == 1, level)?;
+            let vert_entry = file
+                .chunks
+                .iter()
+                .find(|c| c.chunk_type == vert_ty && c.chunk_index == part_index)?;
+            let idx_entry = file
+                .chunks
+                .iter()
+                .find(|c| c.chunk_type == idx_ty && c.chunk_index == part_index)?;
+            let verts = file.read_editor_vertices(vert_entry).ok()?;
+            let indices = file.read_indices(idx_entry).ok()?;
+            Some(CpuModelLod {
+                vertices: bytemuck::cast_vec(verts),
+                indices,
+            })
+        });
         let texture = material_texture_for_index(file, material_index);
         let desc = material_descs.get(&material_index);
         let (base_color_factor, emissive_factor) = desc
@@ -194,6 +227,7 @@ fn load_static_parts(
         parts.push(CpuModelMeshPart {
             vertices,
             indices,
+            lods,
             material_index,
             texture,
             metallic_roughness_texture,
@@ -229,17 +263,8 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
         let skinned_verts = file
             .read_skinned_vertices(vert_entry)
             .map_err(|e| e.to_string())?;
-        let vertices: Vec<SkinnedVertex> = skinned_verts
-            .iter()
-            .map(|v| SkinnedVertex {
-                position: v.position,
-                normal: v.normal,
-                uv: v.uv,
-                tangent: v.tangent,
-                joints: v.joints,
-                weights: v.weights,
-            })
-            .collect();
+        // `SkinnedMeshVertex` y `SkinnedVertex` comparten layout Pod.
+        let vertices: Vec<SkinnedVertex> = bytemuck::cast_vec(skinned_verts);
         let indices = file.read_indices(idx_entry).map_err(|e| e.to_string())?;
 
         let material_index = mesh_part_meta(file, part_index, 2)
@@ -248,9 +273,14 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
             .unwrap_or(0);
 
         let tex = material_texture_for_index(file, material_index);
-        let rgba = tex.effective_rgba().to_vec();
-        let width = tex.width;
-        let height = tex.height;
+        // Con la cadena BC7 sin decodificar no hay RGBA embebido que copiar: la
+        // capa real la sube `imported_layers` desde la misma cadena. Se deja 1×1
+        // para no duplicar la textura en RAM (ni subir un buffer vacío).
+        let (rgba, width, height) = if tex.encoded_chain.is_some() {
+            (Vec::new(), 1, 1)
+        } else {
+            (tex.effective_rgba().to_vec(), tex.width, tex.height)
+        };
         let (base_color_factor, emissive_factor) = material_desc_map(file)
             .get(&material_index)
             .map(|d| (d.base_color_factor, d.emissive_factor))
@@ -318,7 +348,7 @@ pub fn raiasset_has_skinned(path: &Path) -> bool {
 
 pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let file = read_raiasset(&bytes).map_err(|e| e.to_string())?;
+    let file = read_raiasset(bytes).map_err(|e| e.to_string())?;
     let material_tex_chunks = material_texture_chunk_map(&file);
 
     let mut editor_parts =
@@ -341,6 +371,13 @@ pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
         prepare_cpu_parts_textures_for_gpu(play);
     }
     let anim_asset = load_anim_asset(&file)?;
+    log::info!(
+        "[raiasset] {}: estaticas={} play={} skinned={}",
+        path.display(),
+        editor_parts.len(),
+        play_parts.as_ref().map_or(0, Vec::len),
+        anim_asset.as_ref().map_or(0, |a| a.parts.len())
+    );
 
     let loaded = LoadedRaiassetCpu {
         editor_parts,
@@ -349,6 +386,105 @@ pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
         material_tex_chunks,
     };
     Ok(loaded)
+}
+
+#[cfg(test)]
+mod rtex_passthrough_tests {
+    use super::*;
+    use rai_engine_core::assets::{
+        BakeInput, CompressionType, MaterialDesc, RtexData, SourceExt, write_raiasset,
+    };
+
+    fn empty_material() -> MaterialDesc {
+        MaterialDesc {
+            material_index: 0,
+            texture_chunk_index: 0,
+            metallic_roughness_texture_chunk_index: u32::MAX,
+            occlusion_texture_chunk_index: u32::MAX,
+            emissive_texture_chunk_index: u32::MAX,
+            normal_texture_chunk_index: u32::MAX,
+            name: String::new(),
+            base_color_factor: [1.0; 4],
+            emissive_factor: [0.0; 3],
+        }
+    }
+
+    fn file_with_texture(texture: RtexData) -> RaiassetFile {
+        let input = BakeInput {
+            category: 0,
+            source_ext: SourceExt::Glb,
+            source_size: 0,
+            source_mtime_secs: 0,
+            source_sha256: None,
+            textures: vec![texture],
+            materials: vec![empty_material()],
+            editor_parts: Vec::new(),
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: Vec::new(),
+        };
+        let mut buf = Vec::new();
+        write_raiasset(&mut buf, &input).expect("write");
+        read_raiasset(buf).expect("read")
+    }
+
+    /// Cadena BC7 de ceros 16 → 1 con el tamaño de bloque de cada nivel.
+    fn bc7_mips(side: u32) -> Vec<Vec<u8>> {
+        let mut mips = Vec::new();
+        let mut current = side;
+        while current >= 1 {
+            let blocks = (current as usize).div_ceil(4).pow(2) * 16;
+            mips.push(vec![7u8; blocks]);
+            if current == 1 {
+                break;
+            }
+            current /= 2;
+        }
+        mips
+    }
+
+    #[test]
+    fn load_keeps_bc7_blocks_without_materializing_rgba() {
+        let blocks = bc7_mips(16);
+        let file = file_with_texture(RtexData {
+            width: 16,
+            height: 16,
+            texture_format: TextureFormat::Bc7Unorm,
+            compression_type: CompressionType::None,
+            mips: blocks.clone(),
+        });
+
+        let tex = rtex_to_material_texture(&file, 0);
+        let chain = tex.encoded_chain.as_ref().expect("cadena BC7 conservada");
+        assert_eq!(chain.side, 16);
+        assert_eq!(chain.format, TextureFormat::Bc7Unorm);
+        assert_eq!(chain.mips.as_slice(), blocks.as_slice());
+        // Ni RGBA ni mips decodificados: solo los bloques del asset.
+        assert!(tex.rgba.is_empty());
+        assert!(tex.layer_mips.is_none());
+        assert_eq!(tex.effective_rgba(), &[] as &[u8]);
+        assert_eq!(tex.width, 16);
+        assert!(tex.chain_source().is_some());
+    }
+
+    #[test]
+    fn load_still_decodes_non_bc7_textures() {
+        let mips = vec![vec![9u8; 4 * 4 * 4], vec![9u8; 2 * 2 * 4], vec![9u8; 4]];
+        let file = file_with_texture(RtexData {
+            width: 4,
+            height: 4,
+            texture_format: TextureFormat::Rgba8UnormSrgb,
+            compression_type: CompressionType::None,
+            mips,
+        });
+
+        let tex = rtex_to_material_texture(&file, 0);
+        assert!(tex.encoded_chain.is_none());
+        let layer = tex.layer_mips.as_ref().expect("mips RGBA");
+        assert_eq!(layer.len(), 3);
+        assert_eq!(tex.width, 4);
+    }
 }
 
 #[cfg(test)]
@@ -374,6 +510,7 @@ mod mesh_part_meta_tests {
                 local_bounds: ([0.0; 3], [1.0; 3]),
                 vertices: Vec::new(),
                 indices: Vec::new(),
+                lods: [None, None],
             }],
             play_parts: None,
             skinned_parts: Some(vec![BakeSkinnedPart {
@@ -398,7 +535,7 @@ mod mesh_part_meta_tests {
         // material skinned salía del chunk del editor (textura equivocada).
         let mut buf = Vec::new();
         write_raiasset(&mut buf, &bake_input()).expect("write");
-        let file = read_raiasset(&buf).expect("read");
+        let file = read_raiasset(buf).expect("read");
 
         let editor = mesh_part_meta(&file, 0, 0).expect("editor meta");
         assert_eq!(material_of(editor), 7);

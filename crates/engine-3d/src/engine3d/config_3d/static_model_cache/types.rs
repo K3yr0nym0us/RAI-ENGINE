@@ -49,6 +49,42 @@ pub struct PendingEntityModelReplace {
     pub path: String,
 }
 
+/// Resultado de intentar dejar un modelo en la caché GPU **sin** esperar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaticModelCacheOutcome {
+    /// La malla ya está en la caché GPU: se puede instanciar de inmediato.
+    Ready,
+    /// La importación/precarga sigue en curso: el llamador encola su trabajo y
+    /// el flush de la precarga lo reintentará en un frame posterior.
+    Pending,
+}
+
+/// `¿listo o encolar?` para una carga que puede llegar durante una precarga.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelCacheReadiness {
+    /// Ya está en GPU.
+    Ready,
+    /// Hay una importación/subida en curso que la completará: encolar.
+    Enqueue,
+    /// No hay trabajo pendiente que vaya a completarla: error visible.
+    Unavailable,
+}
+
+/// Decisión pura (sin estado del motor) entre instanciar, encolar o fallar.
+pub fn model_cache_readiness(
+    cached: bool,
+    preload_inflight: bool,
+    queued_for_gpu: bool,
+) -> ModelCacheReadiness {
+    if cached {
+        ModelCacheReadiness::Ready
+    } else if preload_inflight || queued_for_gpu {
+        ModelCacheReadiness::Enqueue
+    } else {
+        ModelCacheReadiness::Unavailable
+    }
+}
+
 /// CPU listo; subida a GPU pendiente (no bloquear el event loop de winit).
 pub struct PendingGpuModelPreload {
     pub path: String,
@@ -171,6 +207,41 @@ pub fn model_asset_cache_key(canonical_path: &str, normalize: Option<f32>) -> St
             play_character_cache_key(canonical_path)
         }
         Some(h) => format!("{canonical_path}::norm_{h:.3}"),
+    }
+}
+
+#[cfg(test)]
+mod readiness_tests {
+    use super::{ModelCacheReadiness, model_cache_readiness};
+
+    #[test]
+    fn cached_model_is_ready_even_with_pending_work() {
+        assert_eq!(
+            model_cache_readiness(true, true, true),
+            ModelCacheReadiness::Ready
+        );
+    }
+
+    #[test]
+    fn model_importing_or_in_gpu_queue_is_enqueued() {
+        // Importación en curso (sin malla todavía).
+        assert_eq!(
+            model_cache_readiness(false, true, false),
+            ModelCacheReadiness::Enqueue
+        );
+        // CPU lista y subida GPU esperando turno.
+        assert_eq!(
+            model_cache_readiness(false, false, true),
+            ModelCacheReadiness::Enqueue
+        );
+    }
+
+    #[test]
+    fn model_without_pending_work_is_unavailable() {
+        assert_eq!(
+            model_cache_readiness(false, false, false),
+            ModelCacheReadiness::Unavailable
+        );
     }
 }
 

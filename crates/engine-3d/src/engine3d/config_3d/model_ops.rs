@@ -1,6 +1,7 @@
 //! Carga y reemplazo de modelos, física derivada de la malla y AABB de picking.
 
 use super::*;
+use crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome;
 
 impl State {
     /// AABB de **todas** las mallas cacheadas del modelo (no solo la primera).
@@ -290,10 +291,18 @@ impl State {
         if self.queue_load_model_if_preloading(path, entity_category, false, kind) {
             return;
         }
-        if let Err(e) = self.ensure_static_model_cached(path) {
-            log::error!("Error cargando modelo: {e}");
-            send_event(&EngineEvent::Error { message: e });
-            return;
+        // Sin espera: si la precarga sigue, se encola y se reintenta al terminar.
+        match self.try_ensure_static_model_cached(path) {
+            Ok(StaticModelCacheOutcome::Ready) => {}
+            Ok(StaticModelCacheOutcome::Pending) => {
+                self.queue_load_model(path, entity_category, false, kind);
+                return;
+            }
+            Err(e) => {
+                log::error!("Error cargando modelo: {e}");
+                send_event(&EngineEvent::Error { message: e });
+                return;
+            }
         }
         let key = self.model_path_key(path);
         let count = self
@@ -367,10 +376,23 @@ impl State {
                 return false;
             }
             crate::engine3d::config_3d::static_model_cache::play_character_cache_key(&cache_key)
-        } else if self.ensure_static_model_cached(path).is_err() {
-            return false;
         } else {
-            cache_key.clone()
+            match self.try_ensure_static_model_cached(path) {
+                Ok(StaticModelCacheOutcome::Ready) => cache_key.clone(),
+                Ok(StaticModelCacheOutcome::Pending) => {
+                    // La precarga sigue en curso: se reintenta con el flush en
+                    // vez de bloquear el hilo del motor (return `true` = atendido).
+                    self.pending_entity_model_replaces.push(
+                        crate::engine3d::config_3d::static_model_cache::PendingEntityModelReplace {
+                            id,
+                            path: path.to_string(),
+                        },
+                    );
+                    log::info!("replace_entity_model en cola (precarga en curso): {path}");
+                    return true;
+                }
+                Err(_) => return false,
+            }
         };
         let Some(parts) = self.static_model_cache.get(&mesh_cache_key).cloned() else {
             return false;

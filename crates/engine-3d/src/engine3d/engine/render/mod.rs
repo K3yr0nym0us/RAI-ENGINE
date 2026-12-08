@@ -668,10 +668,12 @@ impl State {
                 let hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
                 let mut inst =
                     crate::engine3d::mesh::InstanceData::new(transform.to_matrix(), flag, layer);
+                // Cada material map puede vivir en el array estándar o en el de modelos
+                // (independiente del albedo): la capa viaja marcada y el shader elige set.
                 let map_layer = |v: Option<&u32>| -> f32 {
                     match v.copied() {
                         Some(u32::MAX) | None => -1.0,
-                        Some(l) => crate::engine3d::texture::untag_layer(l) as f32,
+                        Some(l) => crate::engine3d::mesh::material_map_layer_f32(l),
                     }
                 };
                 inst.material_maps[0] = map_layer(binding.part_mr_tex_layers.get(part));

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::engine3d::config_3d::model_asset::MaterialTextureCpu;
 use crate::engine3d::config_3d::texture_graphics::{
     self, DEFAULT_TEXTURE_DETAIL_NEAR_M, TextureGraphicsTier,
 };
@@ -13,10 +14,10 @@ use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::is_model_3d_asset_path;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
-/// Un modelo con sus cadenas de mips ya leídas en segundo plano, listo para
-/// subir al array GPU en el hilo del motor.
+/// Un modelo con sus texturas ya leídas en segundo plano, listo para subir al
+/// array GPU en el hilo del motor (cadena BC7 codificada o mips RGBA).
 pub struct TextureTierRepackModel {
-    pub textures: Vec<(String, std::sync::Arc<Vec<Vec<u8>>>)>,
+    pub textures: Vec<(String, std::sync::Arc<MaterialTextureCpu>)>,
 }
 
 /// Job de re-subida de texturas al cambiar de tier. La lectura del `.raiasset`
@@ -267,12 +268,12 @@ impl State {
                         {
                             continue;
                         }
-                        let Some(mips) = part.texture.layer_mips.as_ref() else {
+                        if part.texture.chain_source().is_none() {
                             continue;
-                        };
+                        }
                         textures.push((
                             format!("{model}::mat{}", part.material_index),
-                            std::sync::Arc::clone(mips),
+                            std::sync::Arc::clone(&part.texture),
                         ));
                     }
                     if tx.send(TextureTierRepackModel { textures }).is_err() {
@@ -318,9 +319,9 @@ impl State {
         loop {
             match job.rx.try_recv() {
                 Ok(model) => {
-                    for (key, mips) in &model.textures {
+                    for (key, tex) in &model.textures {
                         let before = self.texture_path_layers.get(key).copied();
-                        let after = self.pack_cached_mip_chain(key, mips);
+                        let after = self.pack_cached_texture_chain(key, tex);
                         let effective = self
                             .texture_cache_effective_side
                             .get(key)
@@ -593,10 +594,10 @@ impl State {
             else {
                 continue;
             };
-            let Some(mips) = part.texture.layer_mips.as_ref() else {
+            if part.texture.chain_source().is_none() {
                 continue;
-            };
-            self.pack_cached_mip_chain(key, mips);
+            }
+            self.pack_cached_texture_chain(key, &part.texture);
         }
     }
 

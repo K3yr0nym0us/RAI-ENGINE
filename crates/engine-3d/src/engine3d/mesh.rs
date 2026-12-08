@@ -45,6 +45,14 @@ pub struct SkinnedVertex {
     pub weights: [f32; 4],
 }
 
+/// `tangent` con el que un importador marca "sin tangente autoral".
+/// `generate_tangents` solo rellena los vértices que lo llevan.
+pub const MISSING_TANGENT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+fn has_tangent(tangent: [f32; 4]) -> bool {
+    tangent[0] * tangent[0] + tangent[1] * tangent[1] + tangent[2] * tangent[2] > 1e-12
+}
+
 fn tangent_or_default(t: glam::Vec3, n: glam::Vec3, sign: f32) -> [f32; 4] {
     let n = if n.length_squared() > 1e-20 {
         n.normalize()
@@ -65,88 +73,190 @@ fn tangent_or_default(t: glam::Vec3, n: glam::Vec3, sign: f32) -> [f32; 4] {
     [t.x, t.y, t.z, w]
 }
 
-pub fn generate_tangents(vertices: &mut [Vertex], indices: &[u32]) {
-    let mut tan1 = vec![glam::Vec3::ZERO; vertices.len()];
-    let mut tan2 = vec![glam::Vec3::ZERO; vertices.len()];
-    for tri in indices.as_chunks::<3>().0 {
-        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-        if i0 >= vertices.len() || i1 >= vertices.len() || i2 >= vertices.len() {
-            continue;
-        }
-        let p0 = glam::Vec3::from_array(vertices[i0].position);
-        let p1 = glam::Vec3::from_array(vertices[i1].position);
-        let p2 = glam::Vec3::from_array(vertices[i2].position);
-        let w0 = glam::Vec2::from_array(vertices[i0].uv);
-        let w1 = glam::Vec2::from_array(vertices[i1].uv);
-        let w2 = glam::Vec2::from_array(vertices[i2].uv);
-        let e1 = p1 - p0;
-        let e2 = p2 - p0;
-        let s = w1 - w0;
-        let t = w2 - w0;
-        let r = s.x * t.y - s.y * t.x;
-        if r.abs() < 1e-12 {
-            continue;
-        }
-        let r = 1.0 / r;
-        let sdir = (e1 * t.y - e2 * s.y) * r;
-        let tdir = (e2 * s.x - e1 * t.x) * r;
-        for &i in &[i0, i1, i2] {
-            tan1[i] += sdir;
-            tan2[i] += tdir;
-        }
+/// Tangente autoral + handedness derivada del bitangente: `w = sign(dot(cross(n, t), b))`,
+/// la misma convención que MikkTSpace y glTF. Devuelve [`MISSING_TANGENT`] si la
+/// tangente de origen es nula.
+pub fn tangent_from_bitangent(t: [f32; 3], b: [f32; 3], n: [f32; 3]) -> [f32; 4] {
+    let t = glam::Vec3::from_array(t);
+    if t.length_squared() < 1e-12 {
+        return MISSING_TANGENT;
     }
-    for i in 0..vertices.len() {
-        let n = glam::Vec3::from_array(vertices[i].normal);
-        let t = tan1[i];
-        let sign = if n.cross(t).dot(tan2[i]) < 0.0 {
-            -1.0
-        } else {
-            1.0
-        };
-        vertices[i].tangent = tangent_or_default(t, n, sign);
+    let t = t.normalize();
+    let n = glam::Vec3::from_array(n);
+    let sign = if n.cross(t).dot(glam::Vec3::from_array(b)) < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    [t.x, t.y, t.z, sign]
+}
+
+/// Atributos que necesita MikkTSpace, compartidos por los vértices estáticos y
+/// los skinned para tener un único generador.
+trait TangentVertex {
+    fn position(&self) -> [f32; 3];
+    fn normal(&self) -> [f32; 3];
+    fn uv(&self) -> [f32; 2];
+    fn tangent(&self) -> [f32; 4];
+    fn set_tangent(&mut self, tangent: [f32; 4]);
+}
+
+impl TangentVertex for Vertex {
+    fn position(&self) -> [f32; 3] {
+        self.position
+    }
+    fn normal(&self) -> [f32; 3] {
+        self.normal
+    }
+    fn uv(&self) -> [f32; 2] {
+        self.uv
+    }
+    fn tangent(&self) -> [f32; 4] {
+        self.tangent
+    }
+    fn set_tangent(&mut self, tangent: [f32; 4]) {
+        self.tangent = tangent;
     }
 }
 
-pub fn generate_tangents_skinned(vertices: &mut [SkinnedVertex], indices: &[u32]) {
-    let mut tan1 = vec![glam::Vec3::ZERO; vertices.len()];
-    let mut tan2 = vec![glam::Vec3::ZERO; vertices.len()];
-    for tri in indices.as_chunks::<3>().0 {
-        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
-        if i0 >= vertices.len() || i1 >= vertices.len() || i2 >= vertices.len() {
-            continue;
-        }
-        let p0 = glam::Vec3::from_array(vertices[i0].position);
-        let p1 = glam::Vec3::from_array(vertices[i1].position);
-        let p2 = glam::Vec3::from_array(vertices[i2].position);
-        let w0 = glam::Vec2::from_array(vertices[i0].uv);
-        let w1 = glam::Vec2::from_array(vertices[i1].uv);
-        let w2 = glam::Vec2::from_array(vertices[i2].uv);
-        let e1 = p1 - p0;
-        let e2 = p2 - p0;
-        let s = w1 - w0;
-        let t = w2 - w0;
-        let r = s.x * t.y - s.y * t.x;
-        if r.abs() < 1e-12 {
-            continue;
-        }
-        let r = 1.0 / r;
-        let sdir = (e1 * t.y - e2 * s.y) * r;
-        let tdir = (e2 * s.x - e1 * t.x) * r;
-        for &i in &[i0, i1, i2] {
-            tan1[i] += sdir;
-            tan2[i] += tdir;
+impl TangentVertex for SkinnedVertex {
+    fn position(&self) -> [f32; 3] {
+        self.position
+    }
+    fn normal(&self) -> [f32; 3] {
+        self.normal
+    }
+    fn uv(&self) -> [f32; 2] {
+        self.uv
+    }
+    fn tangent(&self) -> [f32; 4] {
+        self.tangent
+    }
+    fn set_tangent(&mut self, tangent: [f32; 4]) {
+        self.tangent = tangent;
+    }
+}
+
+/// Adaptador entre la malla indexada y `bevy_mikktspace::Geometry`. Las
+/// tangentes se acumulan por índice de vértice: dos esquinas del mismo índice
+/// pertenecen al mismo grupo de soldadura, así que escriben el mismo valor.
+struct TangentGeometry<'a, V: TangentVertex> {
+    vertices: &'a [V],
+    indices: &'a [u32],
+    tangents: Vec<Option<[f32; 4]>>,
+}
+
+impl<V: TangentVertex> TangentGeometry<'_, V> {
+    fn vertex_index(&self, face: usize, vert: usize) -> usize {
+        self.indices[face * 3 + vert] as usize
+    }
+}
+
+impl<V: TangentVertex> bevy_mikktspace::Geometry for TangentGeometry<'_, V> {
+    fn num_faces(&self) -> usize {
+        self.indices.len() / 3
+    }
+
+    fn num_vertices_of_face(&self, _face: usize) -> usize {
+        3
+    }
+
+    fn position(&self, face: usize, vert: usize) -> [f32; 3] {
+        self.vertices[self.vertex_index(face, vert)].position()
+    }
+
+    fn normal(&self, face: usize, vert: usize) -> [f32; 3] {
+        self.vertices[self.vertex_index(face, vert)].normal()
+    }
+
+    fn tex_coord(&self, face: usize, vert: usize) -> [f32; 2] {
+        self.vertices[self.vertex_index(face, vert)].uv()
+    }
+
+    fn set_tangent(
+        &mut self,
+        tangent_space: Option<bevy_mikktspace::TangentSpace>,
+        face: usize,
+        vert: usize,
+    ) {
+        if let Some(ts) = tangent_space {
+            let index = self.vertex_index(face, vert);
+            self.tangents[index] = Some(ts.tangent_encoded());
         }
     }
-    for i in 0..vertices.len() {
-        let n = glam::Vec3::from_array(vertices[i].normal);
-        let t = tan1[i];
-        let sign = if n.cross(t).dot(tan2[i]) < 0.0 {
-            -1.0
-        } else {
-            1.0
+}
+
+/// Rellena con MikkTSpace los vértices que llegan con [`MISSING_TANGENT`].
+///
+/// Es el mismo espacio de tangentes que usan Blender, Substance y glTF, así que
+/// los normal maps coinciden con lo que se ve en esas herramientas. Las
+/// tangentes autorales ya presentes se respetan. Los vértices que el algoritmo
+/// no puede resolver (primitivas degeneradas sin vecinos) reciben un basis
+/// perpendicular derivado de la normal.
+fn generate_missing_tangents<V: TangentVertex>(vertices: &mut [V], indices: &[u32]) {
+    if vertices.is_empty() || indices.len() < 3 {
+        return;
+    }
+    // Nada que hacer si todas las tangentes llegan autorales.
+    if !vertices.iter().any(|v| !has_tangent(v.tangent())) {
+        return;
+    }
+
+    // MikkTSpace no tolera índices fuera de rango: se descartan esos triángulos.
+    let in_range = indices.iter().all(|&i| (i as usize) < vertices.len());
+    let filtered: Vec<u32>;
+    let indices: &[u32] = if in_range {
+        indices
+    } else {
+        filtered = indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|tri| tri.iter().all(|&i| (i as usize) < vertices.len()))
+            .flatten()
+            .copied()
+            .collect();
+        &filtered
+    };
+    let face_count = indices.len() / 3;
+
+    let computed = (face_count > 0).then(|| {
+        let mut geometry = TangentGeometry {
+            vertices: &*vertices,
+            indices: &indices[..face_count * 3],
+            tangents: vec![None; vertices.len()],
         };
-        vertices[i].tangent = tangent_or_default(t, n, sign);
+        // El error de `bevy_mikktspace` es un enum vacío: no puede ocurrir.
+        let _ = bevy_mikktspace::generate_tangents(&mut geometry);
+        geometry.tangents
+    });
+
+    for (index, vertex) in vertices.iter_mut().enumerate() {
+        if has_tangent(vertex.tangent()) {
+            continue;
+        }
+        let tangent = computed
+            .as_ref()
+            .and_then(|computed| computed[index])
+            .unwrap_or_else(|| {
+                tangent_or_default(
+                    glam::Vec3::ZERO,
+                    glam::Vec3::from_array(vertex.normal()),
+                    1.0,
+                )
+            });
+        vertex.set_tangent(tangent);
     }
+}
+
+/// Genera tangentes MikkTSpace en los vértices que no traen una autoral.
+pub fn generate_tangents(vertices: &mut [Vertex], indices: &[u32]) {
+    generate_missing_tangents(vertices, indices);
+}
+
+/// Igual que [`generate_tangents`], para vértices skinned.
+pub fn generate_tangents_skinned(vertices: &mut [SkinnedVertex], indices: &[u32]) {
+    generate_missing_tangents(vertices, indices);
 }
 
 // ---------------------------------------------------------------------------
@@ -429,7 +539,11 @@ pub const RENDER_KIND_GHOST: f32 = 5.0;
 ///   offset  80..96  → tex_layer_pad  (x = capa albedo; y = metallic; z = probe index; w = ior/terrain base)
 ///   offset  96..112 → base_color_factor
 ///   offset 112..128 → emissive_factor (xyz emissive, w reserved)
-///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = reserved; -1 = none)
+///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = normal layer)
+///
+/// Los material maps codifican array + capa en el MISMO float (ver
+/// [`material_map_layer_f32`]): `-1` = sin mapa, `>= 0` = capa del array
+/// estándar y `<= -2` = capa del array de modelos.
 ///
 /// Coincide con las locations 3..11 de `InstanceInput` en `shaders/raster/forward.vert`.
 #[repr(C)]
@@ -440,7 +554,26 @@ pub struct InstanceData {
     pub tex_layer_pad: [f32; 4], // x: capa albedo; y: metallic; z probe; w ior/terrain base
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 4], // xyz emissive, w reserved
-    pub material_maps: [f32; 4],   // x: MR layer, y: AO layer, z: emissive layer, w: reserved
+    pub material_maps: [f32; 4], // x: MR, y: AO, z: emissive, w: normal (ver `material_map_layer_f32`)
+}
+
+/// Codifica una capa de material map para `InstanceData::material_maps`.
+///
+/// Los dos arrays (estándar y de modelos) numeran sus capas desde 0, así que la
+/// capa sola no dice de dónde leer. `HI_RES_LAYER_TAG` no viaja en el float tal
+/// cual: `2^31 + capa` no es representable en `f32` (a exponente 31 la mantisa
+/// avanza de 256 en 256, y cualquier capa < 256 se redondearía a `2^31`). Por eso
+/// el array se marca con el signo, que sí es exacto:
+/// `capa` (>= 0) para el array estándar y `-(capa + 2)` para el de modelos, con
+/// `-1` reservado a "sin mapa". `layer` debe ser una capa real, no el centinela
+/// `u32::MAX`.
+#[must_use]
+pub fn material_map_layer_f32(layer: u32) -> f32 {
+    if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
+        -(crate::engine3d::texture::untag_layer(layer) as f32 + 2.0)
+    } else {
+        layer as f32
+    }
 }
 
 impl InstanceData {
@@ -501,22 +634,31 @@ pub fn upload_skinned(
     indices: &[u32],
     label: &str,
 ) -> SkinnedMesh {
-    let vertex_buffer = gpu
-        .create_buffer_with_data(
-            bytemuck::cast_slice(vertices),
-            VERTEX_USAGE_RAW,
-            gpu_allocator::MemoryLocation::CpuToGpu,
-            &format!("{label}-skinned-vbo"),
-        )
-        .expect("no se pudo crear el buffer de vértices skinned");
-    let index_buffer = gpu
-        .create_buffer_with_data(
-            bytemuck::cast_slice(indices),
-            INDEX_USAGE_RAW,
-            gpu_allocator::MemoryLocation::CpuToGpu,
-            &format!("{label}-skinned-ibo"),
-        )
-        .expect("no se pudo crear el buffer de índices skinned");
+    log::info!(
+        "[skinned] {label}: verts={} tris={}",
+        vertices.len(),
+        indices.len() / 3
+    );
+    let vbo_name = format!("{label}-skinned-vbo");
+    let ibo_name = format!("{label}-skinned-ibo");
+    // VBO e IBO en una sola tanda: un staging, un submit y una espera.
+    let mut buffers = gpu
+        .create_buffers_with_data_device_local(&[
+            (
+                bytemuck::cast_slice(vertices),
+                VERTEX_USAGE_RAW,
+                vbo_name.as_str(),
+            ),
+            (
+                bytemuck::cast_slice(indices),
+                INDEX_USAGE_RAW,
+                ibo_name.as_str(),
+            ),
+        ])
+        .expect("no se pudieron crear los buffers skinned")
+        .into_iter();
+    let vertex_buffer = buffers.next().expect("falta el buffer de vértices skinned");
+    let index_buffer = buffers.next().expect("falta el buffer de índices skinned");
     SkinnedMesh {
         vertex_buffer,
         index_buffer,
@@ -536,32 +678,39 @@ pub fn upload(
         .unwrap_or_else(|| indices.to_vec());
     let rt_positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
     let rt_uvs: Vec<[f32; 2]> = vertices.iter().map(|v| v.uv).collect();
-    let vertex_buffer = gpu
-        .create_buffer_with_data(
+    // VBO, IBO y el IBO alternativo de RT comparten staging y submit: una malla
+    // cuesta un `one_shot` en vez de 2-3.
+    let has_rt_ibo = rt_indices.is_some() && rt_indices_vec.len() != indices.len();
+    let vbo_name = format!("{label}-vbo");
+    let ibo_name = format!("{label}-ibo");
+    let rt_ibo_name = format!("{label}-rt-ibo");
+    let mut uploads: Vec<(&[u8], vk::BufferUsageFlags, &str)> = vec![
+        (
             bytemuck::cast_slice(vertices),
             VERTEX_USAGE_RAW,
-            gpu_allocator::MemoryLocation::CpuToGpu,
-            &format!("{label}-vbo"),
-        )
-        .expect("no se pudo crear el buffer de vértices");
-    let index_buffer = gpu
-        .create_buffer_with_data(
+            vbo_name.as_str(),
+        ),
+        (
             bytemuck::cast_slice(indices),
             INDEX_USAGE_RAW,
-            gpu_allocator::MemoryLocation::CpuToGpu,
-            &format!("{label}-ibo"),
-        )
-        .expect("no se pudo crear el buffer de índices");
-    let rt_index_buffer = if rt_indices.is_some() && rt_indices_vec.len() != indices.len() {
-        Some(
-            gpu.create_buffer_with_data(
-                bytemuck::cast_slice(&rt_indices_vec),
-                INDEX_USAGE_RAW,
-                gpu_allocator::MemoryLocation::CpuToGpu,
-                &format!("{label}-rt-ibo"),
-            )
-            .expect("no se pudo crear el buffer de índices RT"),
-        )
+            ibo_name.as_str(),
+        ),
+    ];
+    if has_rt_ibo {
+        uploads.push((
+            bytemuck::cast_slice(&rt_indices_vec),
+            INDEX_USAGE_RAW,
+            rt_ibo_name.as_str(),
+        ));
+    }
+    let mut buffers = gpu
+        .create_buffers_with_data_device_local(&uploads)
+        .expect("no se pudieron crear los buffers de la malla")
+        .into_iter();
+    let vertex_buffer = buffers.next().expect("falta el buffer de vértices");
+    let index_buffer = buffers.next().expect("falta el buffer de índices");
+    let rt_index_buffer = if has_rt_ibo {
+        Some(buffers.next().expect("falta el buffer de índices RT"))
     } else {
         None
     };
@@ -615,6 +764,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn material_map_layer_encoding_is_exact_and_distinguishes_arrays() {
+        // Array estándar: la capa va directa y se recupera con el mismo float.
+        for layer in [0u32, 7, 255] {
+            let encoded = material_map_layer_f32(layer);
+            assert_eq!(encoded, layer as f32);
+            assert!(
+                encoded >= -0.5,
+                "un map del array estándar nunca es 'sin map'"
+            );
+        }
+        // Array de modelos: el signo marca el array y la capa sale exacta.
+        for layer in [0u32, 7, 255] {
+            let encoded = material_map_layer_f32(crate::engine3d::texture::tag_hi_res_layer(layer));
+            assert_eq!(encoded, -(layer as f32) - 2.0);
+            assert!(encoded <= -1.5, "el shader lo trata como capa de modelos");
+            assert_eq!(-encoded - 2.0, layer as f32);
+        }
+        // La etiqueta cruda (2^31 + capa) se redondearía a 2^31 en f32: se perdería
+        // la capa y el shader leería siempre la capa 0.
+        let tag = crate::engine3d::texture::HI_RES_LAYER_TAG;
+        assert_eq!((tag + 7) as f32, tag as f32, "2^31 + capa no cabe en f32");
+    }
+
+    #[test]
     fn generate_tangents_produces_orthonormal_basis() {
         let mut vertices = vec![
             Vertex {
@@ -653,6 +826,68 @@ mod tests {
             // For this quad, tangent should point along +X (U direction)
             assert!(t.x > 0.9, "expected +X tangent, got {t:?}");
         }
+    }
+
+    #[test]
+    fn generate_tangents_keeps_authored_tangents() {
+        let authored = [0.0, 0.0, 1.0, -1.0];
+        let mut vertices = vec![
+            Vertex {
+                position: [0.0, 0.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0, 0.0],
+                tangent: authored,
+            },
+            Vertex {
+                position: [1.0, 0.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [1.0, 0.0],
+                tangent: MISSING_TANGENT,
+            },
+            Vertex {
+                position: [1.0, 1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [1.0, 1.0],
+                tangent: MISSING_TANGENT,
+            },
+            Vertex {
+                position: [0.0, 1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0, 1.0],
+                tangent: MISSING_TANGENT,
+            },
+        ];
+        let indices = vec![0, 1, 2, 2, 3, 0];
+
+        generate_tangents(&mut vertices, &indices);
+
+        assert_eq!(
+            vertices[0].tangent, authored,
+            "la tangente autoral no se pisa"
+        );
+        for vertex in &vertices[1..] {
+            let t =
+                glam::Vec3::from_array([vertex.tangent[0], vertex.tangent[1], vertex.tangent[2]]);
+            assert!((t.length() - 1.0).abs() < 1e-3, "tangente sin rellenar");
+        }
+    }
+
+    #[test]
+    fn tangent_from_bitangent_derives_handedness() {
+        let right = tangent_from_bitangent([2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 1.0]);
+        assert!(
+            (right[0] - 1.0).abs() < 1e-6,
+            "la tangente debe normalizarse"
+        );
+        assert_eq!(right[3], 1.0);
+
+        let mirrored = tangent_from_bitangent([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]);
+        assert_eq!(mirrored[3], -1.0);
+
+        assert_eq!(
+            tangent_from_bitangent([0.0; 3], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            MISSING_TANGENT
+        );
     }
 
     #[test]
