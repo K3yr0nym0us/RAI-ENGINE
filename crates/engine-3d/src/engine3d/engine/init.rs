@@ -135,7 +135,7 @@ impl State {
             i18n_snapshot.active_language,
             i18n_snapshot.formatting_locale,
         );
-        let state = Self {
+        let mut state = Self {
             window,
             vulkan: vulkan.clone(),
             size,
@@ -458,6 +458,12 @@ impl State {
             fp_baseline_defer_frames: 0,
             editor_scenes: crate::engine3d::engine::editor_scenes::EditorSceneStore::new(),
         };
+        // El bake del raptor de la demo se registra al arrancar el motor, no al
+        // sembrar la fila demo: al abrir un `.save` el restore resuelve los modelos
+        // antes de esa siembra y, sin el alias, importaría el GLB entero una vez.
+        // Idempotente y opcional: sin `.raiasset` (o de otra versión) devuelve
+        // `false` y la carga cae al GLB como siempre.
+        let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(&mut state);
         Ok(state)
     }
 }

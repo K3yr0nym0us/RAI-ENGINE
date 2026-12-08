@@ -77,6 +77,17 @@ fn first_line(message: &str) -> &str {
     message.lines().next().unwrap_or(message)
 }
 
+/// Paso del VBO estático que se entrega al BLAS del trazado de rayos.
+///
+/// El BLAS lee las posiciones con este paso; el raster las lee con el binding de
+/// `pipelines::static_vertex()`. Si el layout de [`crate::engine3d::mesh::GpuVertex`]
+/// cambia, este paso sigue al tipo pero el binding del pipeline es un literal: un
+/// desfase entre ambos dibuja bien y traza mal, sin error de compilación. El test
+/// `rt_blas_vertex_stride_matches_the_gpu_layout` lo ancla a `cargo test`.
+fn rt_blas_vertex_stride() -> u64 {
+    std::mem::size_of::<crate::engine3d::mesh::GpuVertex>() as u64
+}
+
 impl State {
     /// Reconfigura el swapchain de Ash al nuevo tamaño del viewport.
     pub fn resize(&mut self, new_size: PhysicalSize<u32>) {
@@ -1080,7 +1091,7 @@ impl State {
                 key: rec.mesh_idx as u64,
                 vertex: &mesh.vertex_buffer,
                 index: mesh.rt_index_buffer(),
-                vertex_stride: std::mem::size_of::<crate::engine3d::mesh::GpuVertex>() as u64,
+                vertex_stride: rt_blas_vertex_stride(),
                 vertex_count: mesh.rt_positions.len() as u32,
                 index_count: mesh.rt_index_count(),
                 transform: mat4_to_tlas_transform(rec.transform),
@@ -1299,6 +1310,31 @@ mod tests {
                 0.0, 0.0, 1.0, 3.0,
             ]
         );
+    }
+
+    /// El BLAS del RT y el pipeline de raster comparten el VBO estático: el paso
+    /// que recibe el BLAS tiene que ser el tamaño de `GpuVertex` y el `stride` del
+    /// binding 0 (24 B, literal en `pipelines::static_vertex()`, que a su vez tiene
+    /// su propio test contra `size_of::<GpuVertex>()`). Si alguien cambia el layout
+    /// y solo actualiza uno de los dos, el trazado lee posiciones desfasadas sin
+    /// fallar la compilación.
+    #[test]
+    fn rt_blas_vertex_stride_matches_the_gpu_layout() {
+        use crate::engine3d::mesh::GpuVertex;
+        use std::mem::{offset_of, size_of};
+
+        assert_eq!(
+            rt_blas_vertex_stride(),
+            size_of::<GpuVertex>() as u64,
+            "el paso del BLAS debe ser el tamaño del vértice que sube a la GPU"
+        );
+        assert_eq!(
+            rt_blas_vertex_stride(),
+            24,
+            "el paso del BLAS debe seguir al binding estático de `pipelines::static_vertex()`"
+        );
+        // El BLAS lee el vértice desde el inicio del struct: la posición va primero.
+        assert_eq!(offset_of!(GpuVertex, position), 0);
     }
 
     fn test_view_proj() -> Mat4 {

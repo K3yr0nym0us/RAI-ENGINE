@@ -31,12 +31,25 @@ const PLAY_CHARACTER_SWAP_TIMEOUT: Duration = Duration::from_secs(120);
 /// Cadencia del progreso visible mientras la GPU termina.
 const PLAY_CHARACTER_SWAP_REPORT_EVERY: Duration = Duration::from_secs(1);
 
+/// Cómo se coloca la malla cuando termina de subirse.
+#[derive(Debug, Clone, Copy)]
+enum PlayCharacterSwapPlacement {
+    /// Reemplazo interactivo y spawn: auto-escala a la altura de cuerpo, apoya
+    /// los pies en el suelo y deja solo el giro en Y (comportamiento de siempre).
+    BodyHeight,
+    /// Restore de `.save`: la malla aterriza en los pies actuales de la entidad
+    /// sin tocar la escala ni la rotación que ya aplicó el restore.
+    SavedFeet,
+}
+
 /// Reemplazo en caliente del modelo del jugador pendiente de GPU.
 pub struct PendingPlayCharacterSwap {
     pub id: EntityId,
     pub path: String,
     /// Identidad de cola (`model_id` o ruta normalizada) para descartar el trabajo correcto.
     pub identity: String,
+    /// Cómo se coloca la malla al terminar (interactivo vs restore de `.save`).
+    placement: PlayCharacterSwapPlacement,
     /// Piezas skinned por subir; `None` cuando el asset no trae skinning.
     skin: Option<PendingModelAnimationUpload>,
     /// Ya se intentó resolver el skinning (`skin == None` = «sin piezas»).
@@ -60,6 +73,21 @@ impl State {
     /// Devuelve `false` si el modelo no es un asset importado (`.raiasset`): esos
     /// casos siguen por el camino síncrono de siempre (ruta suelta en disco).
     pub fn queue_play_character_model_swap(&mut self, id: EntityId, path: &str) -> bool {
+        self.queue_play_character_swap(id, path, PlayCharacterSwapPlacement::BodyHeight)
+    }
+
+    /// Restore de `.save`: misma cola diferida que el reemplazo interactivo, pero
+    /// la malla aterriza en los pies actuales sin reescalar ni regirar el cuerpo.
+    pub fn queue_play_character_model_restore(&mut self, id: EntityId, path: &str) -> bool {
+        self.queue_play_character_swap(id, path, PlayCharacterSwapPlacement::SavedFeet)
+    }
+
+    fn queue_play_character_swap(
+        &mut self,
+        id: EntityId,
+        path: &str,
+        placement: PlayCharacterSwapPlacement,
+    ) -> bool {
         let cache_key = self.model_cache_key(path);
         let Some(state) = self
             .imported_model_registry
@@ -86,9 +114,14 @@ impl State {
             log::info!("[jugador] el cambio a «{label}» ya estaba en cola");
             return true;
         }
-        log::info!(
-            "[jugador] cambio de modelo en cola (se instala cuando el mesh esté en GPU): «{label}»"
-        );
+        match placement {
+            PlayCharacterSwapPlacement::BodyHeight => log::info!(
+                "[jugador] cambio de modelo en cola (se instala cuando el mesh esté en GPU): «{label}»"
+            ),
+            PlayCharacterSwapPlacement::SavedFeet => log::info!(
+                "[restore] mesh del jugador diferido (se instala cuando esté en GPU): «{label}»"
+            ),
+        }
         send_load_progress(
             &format!("Preparando «{label}» para el jugador…"),
             None,
@@ -98,6 +131,7 @@ impl State {
             id,
             path: path.to_string(),
             identity: cache_key,
+            placement,
             skin: None,
             skin_resolved: false,
             started: Instant::now(),
@@ -197,6 +231,7 @@ impl State {
     fn finish_play_character_model_swap(&mut self, swap: &mut PendingPlayCharacterSwap) {
         let id = swap.id;
         let path = swap.path.clone();
+        let placement = swap.placement;
         let play_key = play_character_cache_key(&self.model_cache_key(&path));
         let library_path = self.model_library_path_for(&path);
         let local_bounds = self
@@ -209,7 +244,17 @@ impl State {
             None => PlayCharacterAnimation::None,
         };
 
-        if let Err(error) = self.install_play_character_visual(id, &path, animation) {
+        // El restore del `.save` aplica las animaciones 2D antes de que llegue la
+        // malla: instalar aquí no puede volver a resetearlas.
+        let installed = match placement {
+            PlayCharacterSwapPlacement::BodyHeight => {
+                self.install_play_character_visual(id, &path, animation)
+            }
+            PlayCharacterSwapPlacement::SavedFeet => {
+                self.install_play_character_visual_keeping_animations(id, &path, animation)
+            }
+        };
+        if let Err(error) = installed {
             log::error!("[jugador] no se pudo instalar «{library_path}»: {error}");
             send_event(&EngineEvent::Error {
                 message: format!("No se pudo instalar el modelo del jugador: {error}"),
@@ -217,14 +262,31 @@ impl State {
             return;
         }
 
-        if self.should_apply_play_character_mesh_collision(id, &path) {
-            if let Some(bounds) = local_bounds {
-                self.apply_play_character_model_placement_after_load(id, &path, bounds);
-            } else {
-                self.sync_play_character_scale_to_body_height(id, &path);
+        match placement {
+            PlayCharacterSwapPlacement::BodyHeight => {
+                if self.should_apply_play_character_mesh_collision(id, &path) {
+                    if let Some(bounds) = local_bounds {
+                        self.apply_play_character_model_placement_after_load(id, &path, bounds);
+                    } else {
+                        self.sync_play_character_scale_to_body_height(id, &path);
+                    }
+                    self.sync_play_character_body_rotation_after_mesh_assign();
+                    self.finish_play_character_model_replace(id, &path);
+                }
             }
-            self.sync_play_character_body_rotation_after_mesh_assign();
-            self.finish_play_character_model_replace(id, &path);
+            PlayCharacterSwapPlacement::SavedFeet => {
+                // El restore ya aplicó escala y rotación del manifiesto: aquí solo
+                // se apoya la malla en los pies actuales (los del manifiesto, o los
+                // que fijó el terreno al generar) sin reescalar ni girar. La cápsula
+                // y la cámara salen del AABB nuevo: no quedan desincronizadas.
+                let feet = self.play_character_feet_position();
+                if let Some(bounds) = local_bounds {
+                    self.place_play_character_at_world_feet_with_bounds(id, bounds, feet, false);
+                } else {
+                    self.place_play_character_at_world_feet(id, &path, feet, false);
+                }
+                self.emit_play_character_view_changed(true);
+            }
         }
         self.emit_entity_model_replaced_for_play_character(id, &library_path);
 

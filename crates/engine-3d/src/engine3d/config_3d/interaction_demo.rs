@@ -192,8 +192,10 @@ fn spawn_demo_label(state: &mut State, label: &str, accent: [f32; 3], z: f32) {
 pub fn ensure_interaction_demo(state: &mut State) {
     // El raptor se sirve desde su `.raiasset` empaquetado cuando existe: el
     // registro hace que `replace_entity_model` lo resuelva por `model_id` sin
-    // reimportar el GLB. Debe correr también con la fila ya creada; si el bake
-    // falta o es de otra versión, se cae al import del GLB.
+    // reimportar el GLB. El arranque del motor y el restore de `.save` ya lo
+    // registran antes de resolver modelos; aquí queda como red de seguridad tras
+    // vaciar la escena, porque el reset borra el registro. Si el bake falta o es
+    // de otra versión, se cae al import del GLB.
     let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(state);
     if demo_current(state) {
         return;

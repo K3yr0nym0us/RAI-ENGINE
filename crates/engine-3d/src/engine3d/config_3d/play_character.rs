@@ -615,6 +615,28 @@ impl State {
         path: &str,
         animation: PlayCharacterAnimation,
     ) -> Result<String, String> {
+        self.install_play_character_visual_ex(id, path, animation, true)
+    }
+
+    /// Igual que [`Self::install_play_character_visual`], pero **conserva** las
+    /// animaciones 2D de la entidad. Lo usa el restore diferido del `.save`: el
+    /// manifiesto ya las aplicó antes de que la malla llegue de la cola GPU.
+    pub(crate) fn install_play_character_visual_keeping_animations(
+        &mut self,
+        id: EntityId,
+        path: &str,
+        animation: PlayCharacterAnimation,
+    ) -> Result<String, String> {
+        self.install_play_character_visual_ex(id, path, animation, false)
+    }
+
+    fn install_play_character_visual_ex(
+        &mut self,
+        id: EntityId,
+        path: &str,
+        animation: PlayCharacterAnimation,
+        reset_entity_animations: bool,
+    ) -> Result<String, String> {
         let cache_key = self.model_cache_key(path);
         let library_path = self.model_library_path_for(path);
         let source_for_ext = self
@@ -668,10 +690,20 @@ impl State {
                 self.try_bind_model_animations_with_gltf(id, path, None);
             }
             PlayCharacterAnimation::Preloaded(upload) => {
-                self.reset_model_animation_state(id);
+                if reset_entity_animations {
+                    self.reset_model_animation_state(id);
+                } else {
+                    self.unbind_model_animations(id);
+                }
                 self.finish_model_animation_binding(id, path, upload);
             }
-            PlayCharacterAnimation::None => self.reset_model_animation_state(id),
+            PlayCharacterAnimation::None => {
+                if reset_entity_animations {
+                    self.reset_model_animation_state(id);
+                } else {
+                    self.unbind_model_animations(id);
+                }
+            }
         }
         let placement_bounds = self
             .play_character_visual_local_bounds(path)
@@ -738,10 +770,20 @@ impl State {
         self.emit_play_character_view_changed(true);
     }
 
+    /// `true` si la variante `::play_character` ya está en GPU: instalarla solo
+    /// enlaza mallas, sin leer el `.raiasset` ni subir nada en el hilo del motor.
+    pub fn play_character_visual_cached(&self, path: &str) -> bool {
+        let play_key = play_character_cache_key(&self.model_cache_key(path));
+        self.static_model_cache.contains_key(&play_key)
+    }
+
     /// Camino **bloqueante** de último recurso: restauración desde `.save` y
     /// spawn del jugador, donde la malla base tiene que existir ya. El reemplazo
     /// interactivo del modelo no lo usa: pasa por
     /// [`Self::queue_play_character_model_swap`] sin congelar el hilo del motor.
+    ///
+    /// Solo se llama cuando la variante ya está en GPU ([`Self::play_character_visual_cached`]):
+    /// en frío la lectura del `.raiasset` y la subida se aplazan por la cola.
     pub fn wait_for_play_character_model_gpu(&mut self, model_id: &str) -> bool {
         use std::time::{Duration, Instant};
 
@@ -811,6 +853,18 @@ impl State {
         else {
             return false;
         };
+        // En frío, leer el `.raiasset` y subirlo aquí congela el frame: la entidad
+        // nace con su transform y la malla se instala por la misma cola diferida
+        // que el reemplazo interactivo.
+        if !self.play_character_visual_cached(&model_id) {
+            if !self.queue_play_character_model_swap(id, &model_id) {
+                return false;
+            }
+            self.init_play_character_entity_core(id, feet);
+            self.finish_play_character_entity_setup(id);
+            log::info!("Jugador creado sin esperar mesh base (instalación diferida): {model_id}");
+            return true;
+        }
         if !self.wait_for_play_character_model_gpu(&model_id) {
             return false;
         }

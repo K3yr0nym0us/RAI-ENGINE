@@ -125,8 +125,17 @@ pub fn restore_player_from_manifest(
 
     let pending = build_player_pending_restore_from_entity(player);
     let cache_key = resolve_player_restore_model_id(state, player);
+    let feet = player_manifest_position_as_feet(state, player);
+    let feet_v = glam::Vec3::from_array(feet);
+    // En frío, precargar la malla aquí lee y sube el `.raiasset` entero en el hilo
+    // del motor. Se decide antes de crear la entidad: caliente se instala como
+    // siempre; frío se encola y la malla llega por el camino diferido del swap.
+    let visual_cold = cache_key
+        .as_deref()
+        .is_some_and(|model_id| !state.play_character_visual_cached(model_id));
 
-    if let Some(ref id) = cache_key
+    if !visual_cold
+        && let Some(ref id) = cache_key
         && !state.wait_for_play_character_model_gpu(id)
     {
         log::warn!("[restore] no se pudo precargar modelo jugador: {id}");
@@ -139,17 +148,23 @@ pub fn restore_player_from_manifest(
         Some(player.id),
     );
 
+    let mut visual_deferred = false;
     if let Some(ref model_id) = cache_key {
-        match state.install_play_character_visual_from_path(id, model_id) {
-            Ok(asset_key) => {
-                state.emit_entity_model_replaced_for_play_character(id, &asset_key);
+        visual_deferred = visual_cold && state.queue_play_character_model_restore(id, model_id);
+        if !visual_deferred {
+            // Caliente, o la cola rechazó el asset (ruta suelta): camino síncrono.
+            if visual_cold {
+                let _ = state.wait_for_play_character_model_gpu(model_id);
             }
-            Err(e) => log::error!("[restore] mesh jugador: {e}"),
+            match state.install_play_character_visual_from_path(id, model_id) {
+                Ok(asset_key) => {
+                    state.emit_entity_model_replaced_for_play_character(id, &asset_key);
+                }
+                Err(e) => log::error!("[restore] mesh jugador: {e}"),
+            }
         }
     }
 
-    let feet = player_manifest_position_as_feet(state, player);
-    let feet_v = glam::Vec3::from_array(feet);
     let rot_q = player
         .rotation
         .map(|r| glam::Quat::from_xyzw(r[0], r[1], r[2], r[3]));
@@ -192,7 +207,11 @@ pub fn restore_player_from_manifest(
     state.ensure_play_character_kinematic_only();
     state.reconcile_entity_physics_with_mesh(id);
 
-    if !state.model_animation_bindings.contains_key(&id) {
+    if visual_deferred {
+        log::info!(
+            "[restore] malla del jugador en cola diferida; el binding de animación se cierra al instalarla"
+        );
+    } else if !state.model_animation_bindings.contains_key(&id) {
         log::warn!(
             "[SHADER_MAT] ent={id} jugador sin animation binding tras restore — personaje puede verse sin texturas correctas"
         );
@@ -290,6 +309,11 @@ pub fn apply_loaded_proyect_3d_with_scene(
             "Escena anterior vaciada, leyendo mundo",
         );
     }
+    // El registro del bake tiene que existir **antes** de resolver los modelos del
+    // manifiesto: el restore consulta el registro por la ruta canónica del GLB y,
+    // si falta, importa el GLB entero. El reset de escena vacía el registro, así
+    // que se vuelve a registrar aquí (idempotente, sin bake cae al GLB como antes).
+    let _ = crate::engine3d::assets::raptor_bake::ensure_demo_raptor_model(state);
     let game_style = project.gameStyle.as_str();
     let blueprints = &project.blueprints;
     let burst_load = needs_scene_burst_load(game_style, &view);
