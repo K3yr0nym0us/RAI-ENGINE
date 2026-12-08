@@ -157,7 +157,7 @@ impl State {
                         let stage = std::time::Instant::now();
                         let (parts, anim_asset, play_parts) =
                             preload_model_cpu_bundle(&path_buf, options)?;
-                        log::info!(
+                        log::debug!(
                             "[Import] {label}: malla y texturas en {} ms (partes={} variantes={})",
                             stage.elapsed().as_millis(),
                             parts.len(),
@@ -175,7 +175,7 @@ impl State {
                             play_parts.as_deref(),
                             anim_asset.as_deref(),
                         );
-                        log::info!(
+                        log::debug!(
                             "[Import] {label}: preparación del bake en {} ms (texturas={} materiales={})",
                             stage.elapsed().as_millis(),
                             prepared.texture_count(),

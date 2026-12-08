@@ -210,7 +210,7 @@ fn collect_pending_textures(
             || occlusion_texture_chunk_index != u32::MAX
             || emissive_texture_chunk_index != u32::MAX
         {
-            log::info!(
+            log::debug!(
                 "[bake] material {mi}: albedo={} mr={} ao={} emissive={} normal={}",
                 texture_chunk_index,
                 metallic_roughness_texture_chunk_index,

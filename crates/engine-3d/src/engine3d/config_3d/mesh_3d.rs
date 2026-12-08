@@ -674,7 +674,7 @@ fn gltf_material_pbr_maps(
         log::warn!("[GLTF] material_index {material_index} fuera de rango al cargar mapas PBR");
         return MaterialPbrMaps::default();
     };
-    log::info!("[GLTF] Cargando mapas PBR para material {material_index}");
+    log::debug!("[GLTF] Cargando mapas PBR para material {material_index}");
     let metallic_roughness = material
         .pbr_metallic_roughness()
         .metallic_roughness_texture()
@@ -683,7 +683,7 @@ fn gltf_material_pbr_maps(
             if let Some(cached) = image_cache.get(&(idx, true)) {
                 return Some(Arc::clone(cached));
             }
-            log::info!("[GLTF] Decodificando MR map material {material_index} image {idx}");
+            log::debug!("[GLTF] Decodificando MR map material {material_index} image {idx}");
             let tex = gltf_image_to_material_texture(file, idx, true);
             if let Some(t) = &tex {
                 image_cache.insert((idx, true), Arc::clone(t));
@@ -691,7 +691,7 @@ fn gltf_material_pbr_maps(
             tex
         });
     if metallic_roughness.is_some() {
-        log::info!("[GLTF] MR map cargado para material {material_index}");
+        log::debug!("[GLTF] MR map cargado para material {material_index}");
     }
     let occlusion = material
         .occlusion_texture()
@@ -700,7 +700,7 @@ fn gltf_material_pbr_maps(
             if let Some(cached) = image_cache.get(&(idx, true)) {
                 return Some(Arc::clone(cached));
             }
-            log::info!("[GLTF] Decodificando AO map material {material_index} image {idx}");
+            log::debug!("[GLTF] Decodificando AO map material {material_index} image {idx}");
             let tex = gltf_image_to_material_texture(file, idx, true);
             if let Some(t) = &tex {
                 image_cache.insert((idx, true), Arc::clone(t));
@@ -708,7 +708,7 @@ fn gltf_material_pbr_maps(
             tex
         });
     if occlusion.is_some() {
-        log::info!("[GLTF] AO map cargado para material {material_index}");
+        log::debug!("[GLTF] AO map cargado para material {material_index}");
     }
     let emissive = material
         .emissive_texture()
@@ -717,7 +717,7 @@ fn gltf_material_pbr_maps(
             if let Some(cached) = image_cache.get(&(idx, false)) {
                 return Some(Arc::clone(cached));
             }
-            log::info!("[GLTF] Decodificando emissive map material {material_index} image {idx}");
+            log::debug!("[GLTF] Decodificando emissive map material {material_index} image {idx}");
             let tex = gltf_image_to_material_texture(file, idx, false);
             if let Some(t) = &tex {
                 image_cache.insert((idx, false), Arc::clone(t));
@@ -725,14 +725,14 @@ fn gltf_material_pbr_maps(
             tex
         });
     if emissive.is_some() {
-        log::info!("[GLTF] Emissive map cargado para material {material_index}");
+        log::debug!("[GLTF] Emissive map cargado para material {material_index}");
     }
     let normal = material
         .normal_texture()
         .map(|info| info.texture().source().index())
         .and_then(|idx| {
             if let Some(cached) = image_cache.get(&(idx, true)) { return Some(Arc::clone(cached)); }
-            log::info!("[GLTF] Decodificando normal map material {material_index} image {idx}");
+            log::debug!("[GLTF] Decodificando normal map material {material_index} image {idx}");
             let tex = gltf_image_to_material_texture(file, idx, true);
             if tex.is_none() {
                 log::warn!("[GLTF] No se pudo decodificar normalTexture (material {material_index}, image {idx})");
@@ -741,7 +741,7 @@ fn gltf_material_pbr_maps(
             tex
         });
     if normal.is_some() {
-        log::info!("[GLTF] Normal map cargado para material {material_index}");
+        log::debug!("[GLTF] Normal map cargado para material {material_index}");
     }
     MaterialPbrMaps {
         metallic_roughness,
@@ -762,7 +762,7 @@ fn read_gltf_primitive(
     file_for_maps: Option<&model_asset::GltfFile>,
 ) -> Result<GltfRawPrim, String> {
     use glam::{Mat3, Vec3};
-    log::info!(
+    log::debug!(
         "[GLTF] Leyendo primitiva (material {:?})",
         primitive.material().index()
     );
@@ -837,7 +837,7 @@ fn read_gltf_primitive(
         MaterialPbrMaps::default()
     };
 
-    log::info!(
+    log::debug!(
         "[GLTF] Primitiva lista (material {mat_idx}, verts={}, tris={}, tangentes={})",
         vertices.len(),
         indices.len() / 3,
@@ -1165,7 +1165,7 @@ fn cpu_parts_from_skinned_asset(
     material_indices.sort_unstable();
     material_indices.dedup();
     pbr_cache.preload(file, &material_indices);
-    log::info!(
+    log::debug!(
         "[GLTF] Convirtiendo partes skinned a CPU: {} partes",
         asset.parts.len()
     );
@@ -1271,12 +1271,12 @@ fn cpu_parts_from_skinned_asset(
             base_color_factor,
             emissive_factor,
         });
-        log::info!(
+        log::debug!(
             "[GLTF] Parte skinned {part_i} lista (material {material_index}, verts={})",
             out.last().map(|p| p.vertices.len()).unwrap_or(0)
         );
     }
-    log::info!(
+    log::debug!(
         "[GLTF] Conversión skinned->CPU completada: {} partes",
         out.len()
     );

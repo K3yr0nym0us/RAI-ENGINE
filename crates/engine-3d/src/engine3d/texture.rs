@@ -1116,7 +1116,7 @@ pub fn build_layer_mip_chain_timed(rgba: Vec<u8>, w: u32, h: u32) -> LayerMipCha
     let side = w.max(h).clamp(1, MODEL_TEXTURE_SIZE);
     let base = resize_rgba_vec_to_layer(rgba, w, h, side, side);
     let mips = generate_mip_chain_owned(base, side, side);
-    log::info!(
+    log::debug!(
         "[Textura] cadena de mips {side}×{side} ({} niveles) en {} ms",
         mips.len(),
         started.elapsed().as_millis()
