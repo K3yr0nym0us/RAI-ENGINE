@@ -95,7 +95,11 @@ raiasset:
       el selector de tier del editor está bloqueado.
     baking_tiers: |
       El tier activo ya está en disco y el modelo es usable, pero se están horneando
-      los tiers superiores en segundo plano. El selector de tier sigue bloqueado.
+      los tiers superiores en segundo plano. El selector de tier sigue bloqueado y un
+      cambio pedido se encola hasta el último `Finished`. El estado lo manda el trabajo
+      (`TierBakeMsg::Started` / `Finished` por el canal del bake), no un listado del
+      directorio: el hilo que escribe los `.raiasset` no puede cerrar el estado antes
+      de tiempo.
     ready: Todos los tiers en disco.
     failed: Error visible; el trabajo en cola se descarta y el selector se libera.
 

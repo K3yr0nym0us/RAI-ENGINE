@@ -133,6 +133,8 @@ tier_hot_apply:
        `standard_array_side_for_cap`, el de modelos al tope y el de normales a
        `array_side_for_cap`), re-sube el terreno del worldgen en el acto
        (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
+       Si hay un lote de horneado de tiers en vuelo no se aplica nada: ver
+       `contested_by_a_bake`.
     2. `start_texture_tier_repack` recorre `used_model_texture_entries` (mallas estáticas,
        piezas y bindings skinned) y, para cada modelo importado, reúne sus cinco capas
        (`cached_material_slot_keys`) y se queda con las que `key_needs_tier_repack` marca: su
@@ -154,6 +156,22 @@ tier_hot_apply:
        `resize_layer_pairs`), regenera sus mips y sustituye la imagen en el acto. Las fotos del
        terreno se re-suben después con `reupload_layer` a la resolución nativa del tier; las
        páginas del atlas de splats se reescalan con el blit (rejilla fija, ver `splat_atlas`).
+  contested_by_a_bake: |
+    Un cambio de tier pedido mientras el motor hornea tiers de un modelo **no se aplica**: se
+    encola en `TierBakeTracker` y se aplica al llegar el último `Finished`, cuando ya no queda
+    ningún lote en vuelo. Entonces sí se ejecutan el tope, el re-apuntado de assets, el readback
+    del script, `GraphicsTextureTierChanged`, el repack y el terreno. Si se piden varios gana el
+    último, y pedir el tier que ya está aplicado cancela la cola. El encolado cubre el clic que
+    llega antes de que el editor reciba el `baking_tiers`, y garantiza que el repack nunca
+    compite con la compresión: eso (pool saturado + recrear los arrays a la vez) era el
+    congelón.
+  bake_pool: |
+    El horneado de tiers e importación corre en un pool de rayon dedicado, creado una vez por
+    proceso (`OnceLock`, hilos `rai-bake-N`), con `available_parallelism - 2` hilos (mínimo 1):
+    el pool global usa todos los núcleos lógicos y dejaba al hilo de la UI compitiendo con 17 s
+    de compresión BC7. Medido en una máquina de 32 núcleos: 32 → 30 hilos, sin cambio
+    significativo en el tiempo (4096: 20,4 s global vs 18,2 s acotado; lote 2048+4096 ~28 vs
+    ~30 s, dentro del ruido).
     6. En BC7/BC5 no hay blit, así que el cambio de lado **no repinta las capas**: `resize_side`
        deja la imagen nueva en `staged`, rellena solo la capa 0 (fallback) con
        `white_block_chain` —bloques blancos ya codificados, repetidos— y **mantiene enlazada la

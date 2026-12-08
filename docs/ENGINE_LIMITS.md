@@ -51,6 +51,14 @@ del checker** (sub-píxel). El terreno real va clampado a `[0, 1]` y no lo nota.
 registrarlo. Es una lectura de un archivo pequeño y ya empaquetado; se dejó así. Los
 241 MB de un modelo importado sí van por la ruta diferida.
 
+### El horneado deja dos núcleos libres, y en una máquina pequeña va más lento
+
+El horneado de tiers e importación corre en un pool de rayon propio con
+`available_parallelism − 2` hilos (mínimo 1). Con 32 núcleos son 30 y el tiempo no
+cambia de forma apreciable; con 4 son 2, y el bake tarda más que usando la máquina
+entera. Es el precio de que la ventana siga respondiendo: el pool global ocupaba todos
+los núcleos lógicos (17 s de BC7 a 4096 en debug) y el hilo de la UI no corría.
+
 ## Notas
 
 ### Los `.save` antiguos de `dev/` están obsoletos
@@ -79,6 +87,10 @@ El motor loguea en español y el editor prefija cada línea con su capa (`[3D]`,
 - El narrado del pipeline de importación (una línea por material, primitiva, pieza y
   cadena de mips) vive en `debug`. En `info` solo salen el arranque, el resumen y los
   errores. Subir la verbosidad de la consola a Debug o Trace lo devuelve entero.
+- Un import completo con tres tiers horneados deja **tres líneas `info`** (resumen del
+  import, arranque del lote y cierre del lote) más la del pool la primera vez. Todo lo
+  que sea por textura, por capa, por tier o por modelo está en `debug`: el repack del
+  tier y los arrays de texturas incluidos.
 
 ### No commitear los `.spv` junto a los shaders
 
