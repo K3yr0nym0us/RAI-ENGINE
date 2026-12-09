@@ -335,14 +335,12 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
 
     // Bubble/settings placement anchors to the mascot rect itself.
     let (rect, gear_clicked, gear_hovered) = area.inner;
-    // Keep the last dragged rect: fixed_pos rewrites the Area pivot on the
-    // release frame too, so pinning only at drag end would snap back to the
-    // corner. A plain click never reaches dragged()/drag_stopped().
+    // Keep the last dragged rect in pet_pinned_pos (the single pinned
+    // source): fixed_pos rewrites the Area pivot on the release frame too,
+    // so pinning only at drag end would snap back to the corner. A plain
+    // click never reaches dragged(), so it never pins.
     if area.response.dragged() {
         app.assistant.pet_pinned_pos = Some(rect.min);
-    }
-    if area.response.drag_stopped() {
-        app.assistant.pet_pos_pinned = true;
     }
     if gear_clicked {
         app.assistant.settings_open = !app.assistant.settings_open;

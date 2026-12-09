@@ -1023,9 +1023,9 @@ pub struct AssistantState {
     pub collapsed: bool,
     /// An assistant answer arrived while the bubble was closed.
     pub unread: bool,
-    /// User dragged the mascot: its position no longer follows the corner.
-    pub pet_pos_pinned: bool,
-    /// Last dragged mascot position (top-left), captured while dragging.
+    /// Dragged mascot position (top-left), captured while dragging: the
+    /// single pinned-position source. Once set, the mascot stays here
+    /// instead of following the window corner.
     pub pet_pinned_pos: Option<egui::Pos2>,
     /// Composer contents.
     pub input: String,
@@ -1070,7 +1070,6 @@ impl Default for AssistantState {
             open: false,
             collapsed: false,
             unread: false,
-            pet_pos_pinned: false,
             pet_pinned_pos: None,
             input: String::new(),
             messages: Vec::new(),
