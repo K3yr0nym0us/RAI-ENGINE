@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::engine3d::assets::texture_work::{WorkKey, WorkKind};
 use crate::engine3d::config_3d::model_asset::MaterialTextureCpu;
 use crate::engine3d::config_3d::static_model_cache::{
     CachedStaticModelPart, play_character_base_key, play_character_cache_key,
@@ -214,6 +215,7 @@ pub struct TextureTierRepackModel {
         String,
         std::sync::Arc<MaterialTextureCpu>,
         MaterialTextureKind,
+        crate::engine3d::texture::MaterialTextureRole,
     )>,
 }
 
@@ -325,6 +327,7 @@ pub struct TextureTierRepackJob {
         String,
         std::sync::Arc<MaterialTextureCpu>,
         MaterialTextureKind,
+        crate::engine3d::texture::MaterialTextureRole,
     )>,
     /// Modelo cuyas texturas están en `pending` (`None` si no hay ninguno).
     pub current_model: Option<String>,
@@ -506,15 +509,18 @@ impl State {
             // El último pedido es el que ya está aplicado: se cancela el que
             // estuviera encolado.
             self.tier_bake_tracker.cancel_pending_tier();
+            self.sync_texture_work_flag();
             return;
         }
-        if let Some(tier) = self.tier_bake_tracker.request_tier(tier) {
+        let busy = self.texture_work_busy();
+        if let Some(tier) = self.tier_bake_tracker.request_tier(tier, busy) {
             self.apply_graphics_texture_tier(tier, true);
         } else {
             // Nunca se toca el tope de texturas ni se lanza el repack mientras
-            // el pool comprime tiers: se aplica al terminar el último lote.
-            log::info!("[texturas] cambio a {tier:?} encolado: hay tiers horneándose");
+            // haya trabajo de texturas en vuelo: se aplica al terminar el último.
+            log::info!("[texturas] cambio a {tier:?} encolado: hay trabajo de texturas en vuelo");
         }
+        self.sync_texture_work_flag();
     }
 
     /// Aplica el tier de verdad: tope, re-apuntado de assets, readback del
@@ -617,6 +623,18 @@ impl State {
         let total_models = models.len();
         let job_models: HashSet<String> =
             models.iter().map(|(model, _, _)| model.clone()).collect();
+        // El job se saca de `self` mientras se procesa: el refresh diferido
+        // consulta esta copia para no releer el `.raiasset` en el hilo del motor.
+        self.texture_tier_models = job_models.clone();
+        // Un item por modelo afectado: el selector sigue bloqueado hasta que el
+        // job cierre (o lo sustituya otro cambio de tier, que drena estos).
+        let tier_side = u16::try_from(tier.max_dimension()).unwrap_or(0);
+        self.texture_work_queue.drain_kind(WorkKind::TierApply);
+        self.texture_work_queue.drain_kind(WorkKind::Repack);
+        let keys = models
+            .iter()
+            .map(|(model, _, _)| WorkKey::tier_apply(model, tier_side));
+        self.begin_texture_work_batch(keys);
         send_event(&EngineEvent::TextureTierApplyStarted {
             tier: tier.wire().to_string(),
             models: total_models as u32,
@@ -667,6 +685,11 @@ impl State {
                                     ),
                                     std::sync::Arc::clone(tex),
                                     slot.kind(),
+                                    if *slot == MaterialSlot::Base {
+                                        crate::engine3d::texture::MaterialTextureRole::Albedo
+                                    } else {
+                                        crate::engine3d::texture::MaterialTextureRole::Map
+                                    },
                                 ));
                             }
                         }
@@ -708,6 +731,9 @@ impl State {
             terrain_done: false,
             timing: *timing,
         });
+        // El job ya está en vuelo: si la cola no tenía items (sin modelos que
+        // re-subir) el flag debe reflejarlo igualmente.
+        self.sync_texture_work_flag();
     }
 
     /// Sube por frame las texturas que el worker ya leyó del `.raiasset`.
@@ -738,6 +764,8 @@ impl State {
                 if job.pending.is_empty() {
                     match job.rx.try_recv() {
                         Ok(model) => {
+                            let tier_side = u16::try_from(job.tier.max_dimension()).unwrap_or(0);
+                            self.begin_texture_work(WorkKey::repack(&model.model, tier_side));
                             job.current_model = Some(model.model);
                             job.pending.extend(model.textures);
                         }
@@ -749,16 +777,19 @@ impl State {
                     }
                     // Un modelo sin texturas no debe dejar el contador colgado.
                     if job.pending.is_empty() {
-                        Self::close_repacked_model(&mut job);
+                        if let Some(model) = Self::close_repacked_model(&mut job) {
+                            let tier_side = u16::try_from(job.tier.max_dimension()).unwrap_or(0);
+                            self.finish_texture_work(&WorkKey::repack(&model, tier_side));
+                        }
                         continue;
                     }
                 }
-                let Some((key, tex, kind)) = job.pending.pop_front() else {
+                let Some((key, tex, kind, role)) = job.pending.pop_front() else {
                     break;
                 };
                 let texture_started = Instant::now();
                 let before = self.texture_path_layers.get(&key).copied();
-                let after = self.pack_cached_texture_chain_kind(&key, &tex, kind);
+                let after = self.pack_cached_texture_chain_for_tier_switch(&key, &tex, kind, role);
                 if let Some(before) = before
                     && before != after
                 {
@@ -784,8 +815,11 @@ impl State {
                     before.map_or_else(|| "nueva".to_string(), |layer| layer.to_string()),
                     texture_started.elapsed().as_secs_f64() * 1000.0
                 );
-                if job.pending.is_empty() {
-                    Self::close_repacked_model(&mut job);
+                if job.pending.is_empty()
+                    && let Some(model) = Self::close_repacked_model(&mut job)
+                {
+                    let tier_side = u16::try_from(job.tier.max_dimension()).unwrap_or(0);
+                    self.finish_texture_work(&WorkKey::repack(&model, tier_side));
                 }
                 if started.elapsed() >= Duration::from_millis(8) {
                     break;
@@ -864,6 +898,13 @@ impl State {
         send_event(&EngineEvent::TextureTierApplyFinished {
             tier: job.tier.wire().to_string(),
         });
+        // El cambio de tier cierra aquí: no quedan items de aplicación/repack que
+        // mantengan bloqueado el selector (si otro cambio lo sustituyó, ya los
+        // drenó al arrancar).
+        self.texture_work_queue.drain_kind(WorkKind::TierApply);
+        self.texture_work_queue.drain_kind(WorkKind::Repack);
+        self.texture_tier_models.clear();
+        self.sync_texture_work_flag();
         log::debug!(
             "[texturas] refresh diferido: {} entidades ({} sin repack) en {:.0} ms",
             job.deferred_refresh.applied,
@@ -899,16 +940,16 @@ impl State {
 
     /// Cierra el modelo en curso y emite el progreso que pinta el loader del
     /// editor. Un modelo solo se da por terminado cuando su última textura subió.
-    fn close_repacked_model(job: &mut TextureTierRepackJob) {
-        if job.current_model.take().is_none() {
-            return;
-        }
+    /// Devuelve el modelo cerrado para cerrar su trabajo en la cola global.
+    fn close_repacked_model(job: &mut TextureTierRepackJob) -> Option<String> {
+        let model = job.current_model.take()?;
         job.done_models += 1;
         send_event(&EngineEvent::TextureTierApplyProgress {
             tier: job.tier.wire().to_string(),
             done: job.done_models as u32,
             total: job.total_models as u32,
         });
+        Some(model)
     }
 
     /// Re-apunta `part_tex_layers` de cada binding (y las piezas del jugador) a
@@ -1256,7 +1297,16 @@ impl State {
                 continue;
             }
             let before = self.texture_path_layers.get(key).copied();
-            let after = self.pack_cached_texture_chain_kind(key, tex, slot.kind());
+            let after = self.pack_cached_texture_chain_for_tier_switch(
+                key,
+                tex,
+                slot.kind(),
+                if *slot == MaterialSlot::Base {
+                    crate::engine3d::texture::MaterialTextureRole::Albedo
+                } else {
+                    crate::engine3d::texture::MaterialTextureRole::Map
+                },
+            );
             if let Some(before) = before
                 && before != after
             {
@@ -1472,8 +1522,14 @@ impl State {
         }
         let idx = self.tex_layers.len();
         self.tex_layers.push(layer);
-        if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
-            self.hi_res_tex_indices.insert(idx);
+        match crate::engine3d::texture::layer_block_array_slot(layer) {
+            Some(crate::engine3d::texture::BlockArraySlot::Main) => {
+                self.hi_res_tex_indices.insert(idx);
+            }
+            Some(crate::engine3d::texture::BlockArraySlot::Mid) => {
+                self.mid_res_tex_indices.insert(idx);
+            }
+            None => {}
         }
         idx
     }
@@ -1539,11 +1595,13 @@ pub fn apply_graphics_settings_from_world_wire(
     detail_distance_m: Option<f32>,
 ) {
     if let Some(t) = tier.and_then(TextureGraphicsTier::from_wire) {
-        if state.tier_bake_tracker.is_in_flight() {
-            // Restore del mundo con el horneado en marcha: se encola igual que
-            // un cambio manual y se aplica cuando el último lote termine.
-            state.tier_bake_tracker.request_tier(t);
-            log::info!("[texturas] tier {t:?} del mundo encolado: hay tiers horneándose");
+        let busy = state.texture_work_busy();
+        if state.tier_bake_tracker.request_tier(t, busy).is_none() {
+            // Restore del mundo con trabajo de texturas en marcha: se encola
+            // igual que un cambio manual y se aplica cuando el último termine.
+            log::info!(
+                "[texturas] tier {t:?} del mundo encolado: hay trabajo de texturas en vuelo"
+            );
         } else {
             state.apply_graphics_texture_tier(t, false);
         }

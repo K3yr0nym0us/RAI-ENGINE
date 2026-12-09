@@ -782,7 +782,7 @@ pub struct InstanceData {
 /// `u32::MAX`.
 #[must_use]
 pub fn material_map_layer_f32(layer: u32) -> f32 {
-    if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
+    if crate::engine3d::texture::layer_block_array_slot(layer).is_some() {
         -(crate::engine3d::texture::untag_layer(layer) as f32 + 2.0)
     } else {
         layer as f32

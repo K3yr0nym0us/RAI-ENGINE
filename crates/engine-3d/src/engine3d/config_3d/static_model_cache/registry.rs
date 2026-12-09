@@ -23,6 +23,12 @@ impl State {
             self.imported_model_registry
                 .set_state(id, rai_engine_core::assets::AssetState::Failed);
         }
+        // Un fallo de carga no puede dejar trabajo de texturas colgado del modelo
+        // (bake, subida GPU o repack): se drena y el selector se libera.
+        self.drain_texture_work_for_model(&key);
+        if let Some(ref id) = model_id {
+            self.drain_texture_work_for_model(id);
+        }
         send_event(&EngineEvent::ModelAssetLoadFailed {
             path: key,
             message: message.clone(),

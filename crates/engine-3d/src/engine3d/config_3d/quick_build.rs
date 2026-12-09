@@ -413,10 +413,14 @@ impl State {
         true
     }
 
-    /// `(mesh_idx, instancia, hi_res)` para cada malla del fantasma.
+    /// `(mesh_idx, instancia, array de albedo)` para cada malla del fantasma.
     pub fn build_tool_ghost_overlay(
         &self,
-    ) -> Vec<(usize, crate::engine3d::mesh::InstanceData, bool)> {
+    ) -> Vec<(
+        usize,
+        crate::engine3d::mesh::InstanceData,
+        crate::engine3d::texture::AlbedoArray,
+    )> {
         self.build_plane_tool_ghost_overlay()
             .into_iter()
             .chain(self.build_quick_build_ghost_overlay())
@@ -427,7 +431,11 @@ impl State {
     /// Overlay del ghost del emisor de partículas (marcador coloreado).
     pub fn build_particle_ghost_overlay(
         &self,
-    ) -> Option<(usize, crate::engine3d::mesh::InstanceData, bool)> {
+    ) -> Option<(
+        usize,
+        crate::engine3d::mesh::InstanceData,
+        crate::engine3d::texture::AlbedoArray,
+    )> {
         if !matches!(self.active_tool, ActiveTool::PlaceParticleEmitter { .. }) {
             return None;
         }
@@ -438,10 +446,10 @@ impl State {
             return None;
         }
         let layer = self.texture_layer_for(mc.tex_idx);
-        let hi_res = self.hi_res_tex_indices.contains(&mc.tex_idx);
+        let albedo = self.albedo_array_for(mc.tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
         inst.flag_pad[1] = GHOST_ALPHA + 0.2;
-        Some((mc.mesh_idx, inst, hi_res))
+        Some((mc.mesh_idx, inst, albedo))
     }
 
     /// Fantasma de colocación estático. Dibuja **todas** las mallas del modelo
@@ -450,7 +458,11 @@ impl State {
     /// sola vez en vez de acumular capas (parches "sólidos" en modelos multiparte).
     pub fn build_quick_build_ghost_overlay(
         &self,
-    ) -> Vec<(usize, crate::engine3d::mesh::InstanceData, bool)> {
+    ) -> Vec<(
+        usize,
+        crate::engine3d::mesh::InstanceData,
+        crate::engine3d::texture::AlbedoArray,
+    )> {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
             return Vec::new();
         }
@@ -472,7 +484,12 @@ impl State {
         };
         let model = t.to_matrix();
         let eye = self.camera_world_position();
-        let mut overlay: Vec<(f32, usize, crate::engine3d::mesh::InstanceData, bool)> = parts
+        let mut overlay: Vec<(
+            f32,
+            usize,
+            crate::engine3d::mesh::InstanceData,
+            crate::engine3d::texture::AlbedoArray,
+        )> = parts
             .iter()
             .map(|part| {
                 let (min, max) = part.local_bounds;
@@ -483,17 +500,17 @@ impl State {
                 );
                 let distance = model.transform_point3(center).distance_squared(eye);
                 let layer = self.texture_layer_for(part.tex_idx);
-                let hi_res = self.hi_res_tex_indices.contains(&part.tex_idx);
+                let albedo = self.albedo_array_for(part.tex_idx);
                 let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
                 inst.flag_pad[1] = GHOST_ALPHA;
                 inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
-                (distance, part.mesh_idx, inst, hi_res)
+                (distance, part.mesh_idx, inst, albedo)
             })
             .collect();
         overlay.sort_by(|a, b| a.0.total_cmp(&b.0));
         overlay
             .into_iter()
-            .map(|(_, mesh_idx, inst, hi_res)| (mesh_idx, inst, hi_res))
+            .map(|(_, mesh_idx, inst, albedo)| (mesh_idx, inst, albedo))
             .collect()
     }
 

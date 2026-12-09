@@ -17,6 +17,7 @@ use std::sync::mpsc;
 
 use rai_engine_core::assets::AssetState;
 
+use crate::engine3d::assets::texture_work::WorkKey;
 use crate::engine3d::config_3d::texture_graphics::TextureGraphicsTier;
 use crate::engine3d::engine::State;
 
@@ -99,10 +100,16 @@ impl TierBakeTracker {
         self.in_flight.remove(model_id)
     }
 
-    /// Encola el tier si hay un lote en vuelo; si no, lo devuelve para aplicarlo
-    /// en el acto. Si se pide otro tier mientras hay uno encolado, gana el último.
-    pub fn request_tier(&mut self, tier: TextureGraphicsTier) -> Option<TextureGraphicsTier> {
-        if self.is_in_flight() {
+    /// Encola el tier si hay trabajo de texturas en vuelo; si no, lo devuelve
+    /// para aplicarlo en el acto. Si se pide otro tier mientras hay uno
+    /// encolado, gana el último. `busy` lo decide el llamador con la cola
+    /// global, no este tracker.
+    pub fn request_tier(
+        &mut self,
+        tier: TextureGraphicsTier,
+        busy: bool,
+    ) -> Option<TextureGraphicsTier> {
+        if busy {
             self.pending_tier = Some(tier);
             None
         } else {
@@ -110,12 +117,17 @@ impl TierBakeTracker {
         }
     }
 
-    /// Tier pendiente, solo cuando ya no queda ningún lote en vuelo.
-    pub fn take_pending_tier_if_idle(&mut self) -> Option<TextureGraphicsTier> {
-        if self.is_in_flight() {
+    /// Tier pendiente, solo cuando no queda trabajo de texturas en vuelo.
+    pub fn take_pending_tier_if_idle(&mut self, busy: bool) -> Option<TextureGraphicsTier> {
+        if busy {
             return None;
         }
         self.pending_tier.take()
+    }
+
+    /// Hay un cambio de tier esperando a que termine el trabajo en vuelo.
+    pub fn has_pending_tier(&self) -> bool {
+        self.pending_tier.is_some()
     }
 
     /// Descarta el tier encolado (el usuario volvió al que ya está aplicado).
@@ -148,13 +160,23 @@ impl State {
             }
         }
         self.apply_pending_tier_change_if_idle();
+        self.sync_texture_work_flag();
     }
 
-    /// El lote empezó de verdad: el modelo pasa a `baking_tiers` y el editor
-    /// bloquea el selector de resolución. Idempotente si llega dos veces.
+    /// El lote empezó de verdad: cada tier pasa a la cola global como trabajo en
+    /// ejecución y el modelo a `baking_tiers`. Idempotente si llega dos veces:
+    /// la segunda suma una referencia que cerrará su propio `Finished`.
     fn on_tier_bake_started(&mut self, model_id: &str, tiers: &[u16]) {
         let was_baking = self.tier_bake_tracker.is_baking(model_id);
         self.tier_bake_tracker.mark_started(model_id);
+        let keys: Vec<WorkKey> = tiers
+            .iter()
+            .map(|tier| WorkKey::tier_bake(model_id, *tier))
+            .collect();
+        let ids = self.begin_texture_work_batch(keys);
+        for id in ids {
+            self.texture_work_queue.mark_running(id);
+        }
         if was_baking {
             return;
         }
@@ -171,6 +193,17 @@ impl State {
 
     fn on_tier_bake_report(&mut self, report: TierBakeReport) {
         self.tier_bake_tracker.mark_finished(&report.model_id);
+        for tier in &report.tiers {
+            let key = WorkKey::tier_bake(&report.model_id, *tier);
+            match report.failures.iter().find(|(failed, _)| failed == tier) {
+                Some((_, error)) => {
+                    self.fail_texture_work(&key, format!("tier {tier}px: {error}"));
+                }
+                None => {
+                    self.finish_texture_work(&key);
+                }
+            }
+        }
         for (tier, error) in &report.failures {
             log::error!(
                 "[bake] {}: el tier {tier}px no se horneó: {error}",
@@ -202,13 +235,15 @@ impl State {
         self.send_models_list();
     }
 
-    /// Aplica el cambio de tier que esperó a que terminara el último lote.
+    /// Aplica el cambio de tier que esperó a que terminara el último trabajo de
+    /// texturas (bake, subida GPU o repack).
     fn apply_pending_tier_change_if_idle(&mut self) {
-        let Some(tier) = self.tier_bake_tracker.take_pending_tier_if_idle() else {
+        let in_flight = self.texture_work_in_flight();
+        let Some(tier) = self.tier_bake_tracker.take_pending_tier_if_idle(in_flight) else {
             return;
         };
-        log::info!("[texturas] horneado terminado: se aplica el tier {tier:?} encolado");
-        // Sin lotes en vuelo: `set_graphics_texture_tier` aplica en el acto y
+        log::info!("[texturas] trabajo de texturas terminado: se aplica el tier {tier:?} encolado");
+        // Sin trabajo en vuelo: `set_graphics_texture_tier` aplica en el acto y
         // emite el evento y el readback del script cuando de verdad se aplica.
         self.set_graphics_texture_tier(tier);
     }
@@ -359,24 +394,25 @@ mod tests {
     fn a_tier_requested_during_a_batch_waits_for_the_last_one() {
         let mut tracker = TierBakeTracker::default();
         tracker.mark_started("model_a");
+        let busy = tracker.is_in_flight();
         assert_eq!(
-            tracker.request_tier(TextureGraphicsTier::Ultra),
+            tracker.request_tier(TextureGraphicsTier::Ultra, busy),
             None,
             "con un lote en vuelo no se aplica el tier"
         );
-        assert_eq!(tracker.take_pending_tier_if_idle(), None);
+        assert_eq!(tracker.take_pending_tier_if_idle(true), None);
 
         tracker.mark_started("model_b");
         tracker.mark_finished("model_a");
         assert_eq!(
-            tracker.take_pending_tier_if_idle(),
+            tracker.take_pending_tier_if_idle(true),
             None,
             "todavía queda un lote en vuelo"
         );
 
         tracker.mark_finished("model_b");
         assert_eq!(
-            tracker.take_pending_tier_if_idle(),
+            tracker.take_pending_tier_if_idle(false),
             Some(TextureGraphicsTier::Ultra),
             "al vaciarse los lotes se aplica el tier pedido"
         );
@@ -386,11 +422,11 @@ mod tests {
     fn the_last_tier_request_wins() {
         let mut tracker = TierBakeTracker::default();
         tracker.mark_started("model_a");
-        assert_eq!(tracker.request_tier(TextureGraphicsTier::High), None);
-        assert_eq!(tracker.request_tier(TextureGraphicsTier::Ultra), None);
+        assert_eq!(tracker.request_tier(TextureGraphicsTier::High, true), None);
+        assert_eq!(tracker.request_tier(TextureGraphicsTier::Ultra, true), None);
         tracker.mark_finished("model_a");
         assert_eq!(
-            tracker.take_pending_tier_if_idle(),
+            tracker.take_pending_tier_if_idle(false),
             Some(TextureGraphicsTier::Ultra)
         );
     }
@@ -399,9 +435,9 @@ mod tests {
     fn a_tier_requested_without_batches_is_applied_at_once() {
         let mut tracker = TierBakeTracker::default();
         assert_eq!(
-            tracker.request_tier(TextureGraphicsTier::Medium),
+            tracker.request_tier(TextureGraphicsTier::Medium, false),
             Some(TextureGraphicsTier::Medium)
         );
-        assert_eq!(tracker.take_pending_tier_if_idle(), None);
+        assert_eq!(tracker.take_pending_tier_if_idle(false), None);
     }
 }

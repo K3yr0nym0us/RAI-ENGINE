@@ -21,6 +21,17 @@ use crate::engine3d::mesh::Mesh;
 use crate::engine3d::scripting::{EntitySnapshot, ScriptEngine};
 use crate::i18n::I18nRuntime;
 
+/// Qué puede hacer el empaquetado de una cadena de textura ya cacheada.
+///
+/// Una carga normal puede recodificar una vez (un import en caliente no trae
+/// bloques). Un cambio de tier **nunca**: BC7 a 4K son segundos por textura en
+/// el hilo del motor, y el bake por tier ya deja la cadena al lado del array.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChainPackMode {
+    Load,
+    TierSwitch,
+}
+
 pub struct State {
     pub window: Arc<Window>,
     /// Contexto Ash (Vulkan) del motor 3D. Es dueño del swapchain y presenta el frame.
@@ -61,12 +72,20 @@ pub struct State {
     pub texture_array: crate::engine3d::texture::TextureArray,
     /// Array 4K creado bajo demanda para albedos de modelo que superan 1024².
     pub model_texture_array: Option<crate::engine3d::texture::TextureArray>,
+    /// Array intermedio (2048) para las cadenas hi-res que no caben en el
+    /// principal del tier (fuente 2K con tier Ultra). Nunca se escala hacia
+    /// arriba: la cadena entra tal cual.
+    pub mid_model_texture_array: Option<crate::engine3d::texture::TextureArray>,
     /// Array BC5 creado bajo demanda para normal maps hi-res. Los bloques del
     /// `.raiasset` van directos (sin decodificar a RGBA ni recomprimir) y la `z`
     /// se reconstruye en el shader.
     pub normal_texture_array: Option<crate::engine3d::texture::TextureArray>,
+    /// Array BC5 intermedio (2048), mismo criterio que `mid_model_texture_array`.
+    pub mid_normal_texture_array: Option<crate::engine3d::texture::TextureArray>,
     /// Índices planos en `tex_layers` cuyo albedo vive en `model_texture_array`.
     pub hi_res_tex_indices: HashSet<usize>,
+    /// Índices planos en `tex_layers` cuyo albedo vive en `mid_model_texture_array`.
+    pub mid_res_tex_indices: HashSet<usize>,
     /// `tex_idx` de `MeshComponent` → capa en `texture_array`.
     pub tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     /// Albedo promedio por `tex_idx` (paralelo a `tex_layers`).
@@ -402,6 +421,11 @@ pub struct State {
     pub tier_bake_rx: crate::engine3d::assets::tier_bake::TierBakeRx,
     /// Lotes de horneado en vuelo y tier encolado mientras comprimen.
     pub tier_bake_tracker: crate::engine3d::assets::tier_bake::TierBakeTracker,
+    /// Cola global y autoritativa del trabajo de texturas (bake, subida GPU,
+    /// cambio de tier). El selector de resolución del editor se bloquea con ella.
+    pub texture_work_queue: crate::engine3d::assets::texture_work::TextureWorkQueue,
+    /// Último valor del flag global enviado al editor (`models_list`).
+    pub texture_work_last_busy: bool,
     pub model_preload_gpu_queue:
         Vec<crate::engine3d::config_3d::static_model_cache::PendingGpuModelPreload>,
     pub pending_load_models: Vec<crate::engine3d::config_3d::static_model_cache::PendingLoadModel>,
@@ -541,6 +565,10 @@ pub struct State {
     pub texture_cache_effective_side: HashMap<String, u32>,
     /// Job asíncrono de re-subida de texturas al cambiar de tier.
     pub texture_tier_job: Option<crate::engine3d::config_3d::entity_textures::TextureTierRepackJob>,
+    /// Modelos que cubre el repack del tier en curso. `poll_texture_tier_job`
+    /// saca el job de `texture_tier_job` mientras lo procesa, así que el refresh
+    /// diferido no puede consultarlo ahí: esta copia dura lo que dura el job.
+    pub texture_tier_models: HashSet<String>,
     /// Generación del job; al cambiar de tier se invalida el anterior.
     pub texture_tier_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Assets de animación 3D por ruta de archivo (parseo aparte de mesh_3d).
@@ -557,11 +585,11 @@ pub struct State {
     pub bind_pose_uploaded: std::collections::HashSet<u32>,
 }
 
-/// Resolución realmente subida: si el 4K no pudo crearse y la capa cayó al
-/// array estándar, se registra 1K para reintentar en otro cambio de tier.
+/// Resolución realmente subida: si el array de bloques no pudo crearse y la capa
+/// cayó al array estándar, se registra 1K para reintentar en otro cambio de tier.
 fn uploaded_effective_side(layer: u32, desired: u32) -> u32 {
-    use crate::engine3d::texture::{HI_RES_LAYER_TAG, TextureArray};
-    if desired > TextureArray::TEXTURE_SIZE && layer & HI_RES_LAYER_TAG == 0 {
+    use crate::engine3d::texture::{TextureArray, layer_block_array_slot};
+    if desired > TextureArray::TEXTURE_SIZE && layer_block_array_slot(layer).is_none() {
         TextureArray::TEXTURE_SIZE
     } else {
         desired
@@ -574,6 +602,19 @@ impl State {
             .get(tex_idx)
             .copied()
             .unwrap_or(self.fallback_layer)
+    }
+
+    /// Array del que lee el albedo un `tex_idx`: principal (lado del tier),
+    /// intermedio (2048) o estándar.
+    pub fn albedo_array_for(&self, tex_idx: usize) -> crate::engine3d::texture::AlbedoArray {
+        use crate::engine3d::texture::AlbedoArray;
+        if self.hi_res_tex_indices.contains(&tex_idx) {
+            AlbedoArray::Main
+        } else if self.mid_res_tex_indices.contains(&tex_idx) {
+            AlbedoArray::Mid
+        } else {
+            AlbedoArray::Standard
+        }
     }
 
     /// Tope de resolución de origen para TODAS las texturas del motor
@@ -615,6 +656,25 @@ impl State {
                 }
             }
         }
+        // El intermedio es de 2048 fijo: su razón de ser es no escalar hacia
+        // arriba cuando el tier pide 4K y la fuente trae 2K.
+        for array in [
+            self.mid_model_texture_array.as_mut(),
+            self.mid_normal_texture_array.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            array.set_max_source_dim(cap);
+            match array.resize_side(&self.vulkan, crate::engine3d::texture::MID_TEXTURE_SIZE) {
+                Ok(changed) => block_rebuilt |= changed,
+                Err(error) => {
+                    log::error!(
+                        "[textura] no se pudo ajustar el array intermedio a 2048 px: {error}"
+                    )
+                }
+            }
+        }
         if let Some(array) = self.normal_texture_array.as_mut() {
             array.set_max_source_dim(cap);
             let side = crate::engine3d::texture::array_side_for_cap(cap);
@@ -627,37 +687,102 @@ impl State {
                 }
             }
         }
-        if block_rebuilt {
-            self.invalidate_block_array_layer_cache();
-        }
+        // Un cambio de tope puede mover capas entre el array principal y el
+        // intermedio aunque su lado efectivo no cambie (2K en ambos): se olvida
+        // la resolución efectiva siempre para que el repack las reubique.
+        self.invalidate_block_array_layer_cache();
         log::debug!(
             "[textura] arrays ajustados al tope {cap} px en {:.1} ms (blits+mips del array \
-             estándar en un submit)",
+             estándar en un submit, bloques re-subidos={block_rebuilt})",
             started.elapsed().as_secs_f64() * 1000.0
         );
     }
 
-    /// Enlaza las imágenes nuevas de los arrays de bloques cuando el repack ya
-    /// subió las capas del tier. Hasta aquí seguía enlazada la imagen del tier
-    /// anterior: no se vio ni blanco ni contenido mezclado. Las capas que el job
-    /// no cubre se dejan en blanco al enlazar (mismo aspecto que antes).
-    pub fn activate_staged_block_arrays(&mut self) {
-        // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`.
-        let gpu = self.vulkan.clone();
-        let mut changed = false;
-        if let Some(array) = self.model_texture_array.as_mut() {
-            match array.activate_staged(&gpu) {
-                Ok(activated) => changed |= activated,
-                Err(error) => {
-                    log::error!("[textura] no se pudo enlazar el array de modelos: {error}")
-                }
+    /// Capas que el render puede muestrear ahora mismo: `tex_layers` (todas las
+    /// mallas llegan por su `tex_idx`), las capas directas de cada binding y las
+    /// de la caché (el re-apuntado posterior al enlace las puede volver a usar).
+    /// Es la lista con la que `activate_staged` decide qué capas merecen relleno.
+    fn live_texture_layers(&self) -> HashSet<crate::engine3d::texture::TextureLayer> {
+        let mut live: HashSet<_> = self.tex_layers.iter().copied().collect();
+        live.extend(self.texture_path_layers.values().copied());
+        live.extend(
+            [self.parkour_wall_layer, self.ball_layer]
+                .into_iter()
+                .flatten(),
+        );
+        for binding in self.model_animation_bindings.values() {
+            live.insert(binding.tex_layer);
+            live.extend(binding.part_tex_layers.iter().copied());
+            for layers in [
+                &binding.part_mr_tex_layers,
+                &binding.part_ao_tex_layers,
+                &binding.part_emissive_tex_layers,
+                &binding.part_normal_tex_layers,
+            ] {
+                live.extend(layers.iter().copied().filter(|&layer| layer != u32::MAX));
             }
         }
-        if let Some(array) = self.normal_texture_array.as_mut() {
-            match array.activate_staged(&gpu) {
+        live
+    }
+
+    /// Enlaza las imágenes nuevas de los arrays de bloques cuando el repack ya
+    /// subió las capas del tier. Hasta aquí seguía enlazada la imagen del tier
+    /// anterior: no se vio ni blanco ni contenido mezclado. Las capas vivas que
+    /// el job no cubre se dejan en blanco al enlazar (mismo aspecto que antes).
+    pub fn activate_staged_block_arrays(&mut self) {
+        use crate::engine3d::texture::{
+            BlockArraySlot, MaterialTextureKind, NORMAL_ARRAY_LAYER_TAG, layer_block_array_slot,
+            untag_layer,
+        };
+        // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`.
+        let gpu = self.vulkan.clone();
+        let live = self.live_texture_layers();
+        // Una capa viva de un array concreto: su marca de slot coincide y, en
+        // los normales, también la de semántica (el número real es único dentro
+        // de cada array).
+        let live_for = |kind: MaterialTextureKind, slot: BlockArraySlot| {
+            live.iter()
+                .filter(|&&layer| {
+                    layer_block_array_slot(layer) == Some(slot)
+                        && (kind == MaterialTextureKind::Normal)
+                            == (layer & NORMAL_ARRAY_LAYER_TAG != 0)
+                })
+                .map(|&layer| untag_layer(layer))
+                .collect::<HashSet<u32>>()
+        };
+        let mut changed = false;
+        for (name, kind, slot, array) in [
+            (
+                "modelos",
+                MaterialTextureKind::Color,
+                BlockArraySlot::Main,
+                self.model_texture_array.as_mut(),
+            ),
+            (
+                "modelos intermedio",
+                MaterialTextureKind::Color,
+                BlockArraySlot::Mid,
+                self.mid_model_texture_array.as_mut(),
+            ),
+            (
+                "normales",
+                MaterialTextureKind::Normal,
+                BlockArraySlot::Main,
+                self.normal_texture_array.as_mut(),
+            ),
+            (
+                "normales intermedio",
+                MaterialTextureKind::Normal,
+                BlockArraySlot::Mid,
+                self.mid_normal_texture_array.as_mut(),
+            ),
+        ] {
+            let Some(array) = array else { continue };
+            let live_layers = live_for(kind, slot);
+            match array.activate_staged(&gpu, &live_layers) {
                 Ok(activated) => changed |= activated,
                 Err(error) => {
-                    log::error!("[textura] no se pudo enlazar el array de normales: {error}")
+                    log::error!("[textura] no se pudo enlazar el array de {name}: {error}")
                 }
             }
         }
@@ -673,10 +798,15 @@ impl State {
     /// vuelo leyéndolas. Se llama una vez por frame.
     pub fn tick_texture_array_retirement(&mut self) {
         self.texture_array.tick_retired();
-        if let Some(array) = self.model_texture_array.as_mut() {
-            array.tick_retired();
-        }
-        if let Some(array) = self.normal_texture_array.as_mut() {
+        for array in [
+            self.model_texture_array.as_mut(),
+            self.mid_model_texture_array.as_mut(),
+            self.normal_texture_array.as_mut(),
+            self.mid_normal_texture_array.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        {
             array.tick_retired();
         }
     }
@@ -686,11 +816,11 @@ impl State {
     /// debe volver a subirlas desde el asset del tier (si no, las daría por
     /// buenas y se quedarían sin definir).
     fn invalidate_block_array_layer_cache(&mut self) {
-        use crate::engine3d::texture::HI_RES_LAYER_TAG;
+        use crate::engine3d::texture::layer_block_array_slot;
         let stale: Vec<String> = self
             .texture_path_layers
             .iter()
-            .filter(|&(_, &layer)| layer & HI_RES_LAYER_TAG != 0)
+            .filter(|&(_, &layer)| layer_block_array_slot(layer).is_some())
             .map(|(key, _)| key.clone())
             .collect();
         for key in &stale {
@@ -767,16 +897,103 @@ impl State {
         }
     }
 
-    /// Array de bloques de una semántica de material, si ya existe.
+    /// Crea bajo demanda el array intermedio BC7 (2048) para las cadenas que no
+    /// caben en el principal del tier sin escalarlas hacia arriba.
+    fn ensure_mid_model_texture_array(&mut self) {
+        if self.mid_model_texture_array.is_some() {
+            return;
+        }
+        let side = crate::engine3d::texture::MID_TEXTURE_SIZE;
+        match crate::engine3d::texture::TextureArray::new_with_format(
+            &self.vulkan,
+            side,
+            4,
+            crate::engine3d::texture::TextureArray::BC7_FORMAT,
+        ) {
+            Ok(mut array) => {
+                array.set_max_source_dim(self.texture_source_cap());
+                log::info!(
+                    "[textura] array intermedio en BC7 {side}×{side} ({} mips, capa 0 blanca)",
+                    array.image().mips
+                );
+                self.mid_model_texture_array = Some(array);
+            }
+            Err(error) => {
+                log::error!(
+                    "[textura] no se pudo crear el array intermedio 2K ({error}); \
+                     la cadena se queda en el array estándar"
+                );
+            }
+        }
+    }
+
+    /// Crea bajo demanda el array intermedio BC5 (2048) de normal maps.
+    fn ensure_mid_normal_texture_array(&mut self) {
+        if self.mid_normal_texture_array.is_some() {
+            return;
+        }
+        use crate::engine3d::texture::TextureArray;
+        let side = crate::engine3d::texture::MID_TEXTURE_SIZE;
+        match TextureArray::new_with_format(&self.vulkan, side, 4, TextureArray::BC5_FORMAT) {
+            Ok(mut array) => {
+                array.set_max_source_dim(self.texture_source_cap());
+                log::info!(
+                    "[textura] array intermedio de normales en BC5 {side}×{side} ({} mips, \
+                     capa 0 blanca)",
+                    array.image().mips
+                );
+                self.mid_normal_texture_array = Some(array);
+            }
+            Err(error) => {
+                log::error!(
+                    "[textura] no se pudo crear el array intermedio de normales ({error}); \
+                     el normal map se queda en el array estándar"
+                );
+            }
+        }
+    }
+
+    /// Array de bloques de una semántica de material y un slot, si ya existe.
     fn block_array_mut(
         &mut self,
         kind: crate::engine3d::texture::MaterialTextureKind,
+        slot: crate::engine3d::texture::BlockArraySlot,
     ) -> Option<&mut crate::engine3d::texture::TextureArray> {
-        use crate::engine3d::texture::MaterialTextureKind;
-        match kind {
-            MaterialTextureKind::Normal => self.normal_texture_array.as_mut(),
-            MaterialTextureKind::Color => self.model_texture_array.as_mut(),
+        use crate::engine3d::texture::{BlockArraySlot, MaterialTextureKind};
+        match (kind, slot) {
+            (MaterialTextureKind::Color, BlockArraySlot::Main) => self.model_texture_array.as_mut(),
+            (MaterialTextureKind::Color, BlockArraySlot::Mid) => {
+                self.mid_model_texture_array.as_mut()
+            }
+            (MaterialTextureKind::Normal, BlockArraySlot::Main) => {
+                self.normal_texture_array.as_mut()
+            }
+            (MaterialTextureKind::Normal, BlockArraySlot::Mid) => {
+                self.mid_normal_texture_array.as_mut()
+            }
         }
+    }
+
+    /// Asegura el array del slot y lo devuelve.
+    fn block_array_mut_ensured(
+        &mut self,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+        slot: crate::engine3d::texture::BlockArraySlot,
+    ) -> Option<&mut crate::engine3d::texture::TextureArray> {
+        use crate::engine3d::texture::{BlockArraySlot, MaterialTextureKind};
+        match (kind, slot) {
+            (MaterialTextureKind::Color, BlockArraySlot::Main) => self.ensure_model_texture_array(),
+            (MaterialTextureKind::Color, BlockArraySlot::Mid) => {
+                self.ensure_mid_model_texture_array()
+            }
+            (MaterialTextureKind::Normal, BlockArraySlot::Main) => {
+                self.ensure_normal_texture_array()
+            }
+            (MaterialTextureKind::Normal, BlockArraySlot::Mid) => {
+                self.ensure_mid_normal_texture_array()
+            }
+        }
+        self.block_array_mut(kind, slot)
     }
 
     /// Empaqueta en el array estándar (lado del tier, hasta 1024) sin panicar si
@@ -818,38 +1035,62 @@ impl State {
         source: crate::engine3d::texture::TextureChainSource<'_>,
         kind: crate::engine3d::texture::MaterialTextureKind,
     ) -> u32 {
+        self.pack_texture_chain_layer_role(
+            source,
+            kind,
+            crate::engine3d::texture::MaterialTextureRole::Albedo,
+        )
+    }
+
+    /// Como `pack_texture_chain_layer_kind`, distinguiendo albedo de mapa: los
+    /// mapas comparten el array intermedio en los tiers > 2048 (ver
+    /// `block_array_slot_for_texture`).
+    pub fn pack_texture_chain_layer_role(
+        &mut self,
+        source: crate::engine3d::texture::TextureChainSource<'_>,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+        role: crate::engine3d::texture::MaterialTextureRole,
+    ) -> u32 {
         use crate::engine3d::texture::{
-            MaterialArrayTarget, MaterialTextureKind, TextureArray, material_array_target,
+            MaterialArrayTarget, TextureArray, block_array_slot_for_texture, material_array_target,
+            tag_block_layer,
         };
         let side = source.side().unwrap_or(TextureArray::TEXTURE_SIZE);
-        let target = material_array_target(kind, side, self.texture_source_cap());
+        let cap = self.texture_source_cap();
+        let target = material_array_target(kind, side, cap);
         if target != MaterialArrayTarget::Standard {
-            match kind {
-                MaterialTextureKind::Normal => self.ensure_normal_texture_array(),
-                MaterialTextureKind::Color => self.ensure_model_texture_array(),
-            }
-            // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`
-            // mientras `array` está prestado en exclusiva.
-            let gpu = self.vulkan.clone();
-            if let Some(array) = self.block_array_mut(kind) {
-                match array.pack_prepared_chain(&gpu, source) {
-                    // El fallback del array de bloques no es una capa válida: marcarlo
-                    // daría un `0x8000_0000` que choca con el blanco y no se puede re-subir.
-                    Ok(layer) if layer != TextureArray::fallback_layer() => {
-                        return crate::engine3d::texture::tag_hi_res_layer(layer);
+            match block_array_slot_for_texture(role, side, cap) {
+                Some(slot) => {
+                    // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de
+                    // `self` mientras `array` está prestado en exclusiva.
+                    let gpu = self.vulkan.clone();
+                    if let Some(array) = self.block_array_mut_ensured(kind, slot) {
+                        match array.pack_prepared_chain(&gpu, source) {
+                            // El fallback del array de bloques no es una capa válida:
+                            // marcarlo daría un `0x8000_0000` que choca con el blanco.
+                            Ok(layer) if layer != TextureArray::fallback_layer() => {
+                                return tag_block_layer(kind, slot, layer);
+                            }
+                            Ok(_) => {
+                                log::warn!(
+                                    "[textura] el array de bloques no tiene capas libres; \
+                                     se usa el estándar"
+                                );
+                            }
+                            Err(error) => {
+                                log::error!(
+                                    "[textura] no se pudo subir la cadena al array {slot:?} \
+                                     ({error}); se usa el array estándar"
+                                );
+                            }
+                        }
                     }
-                    Ok(_) => {
-                        log::warn!(
-                            "[textura] el array de bloques no tiene capas libres; se usa el estándar"
-                        );
-                    }
-                    Err(error) => {
-                        log::error!(
-                            "[textura] no se pudo subir la cadena al array {:?} ({error}); \
-                             se usa el array estándar",
-                            target
-                        );
-                    }
+                }
+                None => {
+                    log::warn!(
+                        "[textura] la cadena de {side}px no tiene array de bloques de su lado; \
+                         se usa el estándar"
+                    );
                 }
             }
         }
@@ -883,10 +1124,18 @@ impl State {
             }
         }
         for binding in self.model_animation_bindings.values_mut() {
-            for layer in binding.part_tex_layers.iter_mut() {
-                if *layer == old {
-                    *layer = new;
-                    replaced += 1;
+            for layers in [
+                &mut binding.part_tex_layers,
+                &mut binding.part_mr_tex_layers,
+                &mut binding.part_ao_tex_layers,
+                &mut binding.part_emissive_tex_layers,
+                &mut binding.part_normal_tex_layers,
+            ] {
+                for layer in layers.iter_mut() {
+                    if *layer == old {
+                        *layer = new;
+                        replaced += 1;
+                    }
                 }
             }
             if binding.tex_layer == old {
@@ -900,10 +1149,26 @@ impl State {
                  {new:#010x} no se enlaza a ningún modelo"
             );
         }
-        if new & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
-            for (idx, &layer) in self.tex_layers.iter().enumerate() {
-                if layer == new {
-                    self.hi_res_tex_indices.insert(idx);
+        // El set de batching del array de bloques sigue al valor nuevo: una capa
+        // que baja al array estándar (asset viejo servido a ≤1K) no puede quedarse
+        // marcada leyendo un array de bloques, y una que pasa del principal al
+        // intermedio debe leer el set correcto.
+        let new_slot = crate::engine3d::texture::layer_block_array_slot(new);
+        for (idx, &layer) in self.tex_layers.iter().enumerate() {
+            if layer == new {
+                match new_slot {
+                    Some(crate::engine3d::texture::BlockArraySlot::Main) => {
+                        self.hi_res_tex_indices.insert(idx);
+                        self.mid_res_tex_indices.remove(&idx);
+                    }
+                    Some(crate::engine3d::texture::BlockArraySlot::Mid) => {
+                        self.mid_res_tex_indices.insert(idx);
+                        self.hi_res_tex_indices.remove(&idx);
+                    }
+                    None => {
+                        self.hi_res_tex_indices.remove(&idx);
+                        self.mid_res_tex_indices.remove(&idx);
+                    }
                 }
             }
         }
@@ -921,6 +1186,8 @@ impl State {
             cache_key,
             crate::engine3d::texture::TextureChainSource::Rgba(mips),
             crate::engine3d::texture::MaterialTextureKind::Color,
+            crate::engine3d::texture::MaterialTextureRole::Albedo,
+            ChainPackMode::Load,
         )
     }
 
@@ -935,6 +1202,7 @@ impl State {
             cache_key,
             tex,
             crate::engine3d::texture::MaterialTextureKind::Color,
+            crate::engine3d::texture::MaterialTextureRole::Albedo,
         )
     }
 
@@ -945,9 +1213,41 @@ impl State {
         cache_key: &str,
         tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
         kind: crate::engine3d::texture::MaterialTextureKind,
+        role: crate::engine3d::texture::MaterialTextureRole,
+    ) -> crate::engine3d::texture::TextureLayer {
+        self.pack_cached_texture_chain_with_mode(cache_key, tex, kind, role, ChainPackMode::Load)
+    }
+
+    /// Igual que `pack_cached_texture_chain_kind`, pero para el repack de un
+    /// cambio de tier: una cadena que no cubre el array de bloques se sirve del
+    /// array estándar en vez de recodificarse (BC7 a 4K son segundos por textura
+    /// en el hilo del motor).
+    pub fn pack_cached_texture_chain_for_tier_switch(
+        &mut self,
+        cache_key: &str,
+        tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+        role: crate::engine3d::texture::MaterialTextureRole,
+    ) -> crate::engine3d::texture::TextureLayer {
+        self.pack_cached_texture_chain_with_mode(
+            cache_key,
+            tex,
+            kind,
+            role,
+            ChainPackMode::TierSwitch,
+        )
+    }
+
+    fn pack_cached_texture_chain_with_mode(
+        &mut self,
+        cache_key: &str,
+        tex: &crate::engine3d::config_3d::model_asset::MaterialTextureCpu,
+        kind: crate::engine3d::texture::MaterialTextureKind,
+        role: crate::engine3d::texture::MaterialTextureRole,
+        mode: ChainPackMode,
     ) -> crate::engine3d::texture::TextureLayer {
         match tex.chain_source() {
-            Some(source) => self.pack_cached_chain(cache_key, source, kind),
+            Some(source) => self.pack_cached_chain(cache_key, source, kind, role, mode),
             // Imagen suelta sin mips (1×1 o preview): camino RGBA de siempre.
             None => self.pack_texture_layer_kind(
                 Some(cache_key),
@@ -955,6 +1255,7 @@ impl State {
                 tex.width,
                 tex.height,
                 kind,
+                role,
             ),
         }
     }
@@ -964,39 +1265,113 @@ impl State {
         cache_key: &str,
         source: crate::engine3d::texture::TextureChainSource<'_>,
         kind: crate::engine3d::texture::MaterialTextureKind,
+        role: crate::engine3d::texture::MaterialTextureRole,
+        mode: ChainPackMode,
     ) -> crate::engine3d::texture::TextureLayer {
-        use crate::engine3d::texture::{MaterialArrayTarget, TextureArray, material_array_target};
+        use crate::engine3d::texture::{
+            MaterialArrayTarget, TextureArray, block_array_slot_for_texture,
+            layer_block_array_slot, material_array_target,
+        };
         let source_side = source.side().unwrap_or(TextureArray::TEXTURE_SIZE);
-        let desired = source_side.min(self.texture_source_cap());
-        let desired_hi_res = material_array_target(kind, source_side, self.texture_source_cap())
-            != MaterialArrayTarget::Standard;
+        let cap = self.texture_source_cap();
+        let desired = source_side.min(cap);
+        // Slot de array de bloques que pide la cadena. `None` = array estándar.
+        let mut desired_slot =
+            if material_array_target(kind, source_side, cap) != MaterialArrayTarget::Standard {
+                block_array_slot_for_texture(role, source_side, cap)
+            } else {
+                None
+            };
+        // Una cadena que no cubre el array elegido no se recodifica jamás: en el
+        // cambio de tier es el congelón de segundos por textura y en una carga es
+        // el mismo trabajo caro. Solo un import en caliente con RGBA puede
+        // comprimir (hacia ABAJO, al lado del array) una vez.
+        let block_fits = desired_slot.is_some_and(|slot| self.chain_fits_block_array(source, slot));
+        let may_encode = mode == ChainPackMode::Load
+            && matches!(
+                source,
+                crate::engine3d::texture::TextureChainSource::Rgba(_)
+            );
+        if desired_slot.is_some() && !block_fits && !may_encode {
+            log::warn!(
+                "[textura] {cache_key}: la cadena de {source_side}px no cubre el array de bloques; \
+                 se sirve del array estándar (re-importa el modelo para recuperar la resolución)"
+            );
+            desired_slot = None;
+        }
         if let Some(layer) = self.texture_path_layers.get(cache_key).copied() {
-            let current_hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
+            let current_slot = layer_block_array_slot(layer);
             let current_effective = self
                 .texture_cache_effective_side
                 .get(cache_key)
                 .copied()
                 .unwrap_or(0);
-            if current_effective == desired {
+            if current_effective == desired && current_slot == desired_slot {
                 return layer;
             }
-            if current_hi_res || !desired_hi_res {
+            if current_slot.is_some() && desired_slot.is_none() && !block_fits {
+                // Baja al array estándar sin recodificar: la cadena no cubre
+                // ningún array de bloques y comprimirla aquí congela el motor.
+                match self.texture_array.pack_prepared_chain(&self.vulkan, source) {
+                    Ok(new_layer) => {
+                        self.swap_texture_layer(layer, new_layer);
+                        self.texture_path_layers
+                            .insert(cache_key.to_string(), new_layer);
+                        self.texture_cache_source_side
+                            .insert(cache_key.to_string(), source_side);
+                        // El array estándar sigue al tier: su lado es
+                        // `standard_array_side_for_cap(cap)`, así que la
+                        // resolución efectiva es `desired`, no `min(origen, 1024)`.
+                        // Registrar 1024 con tope 512 marcaba la capa como
+                        // incompleta para siempre (y el repack la rebajaba en
+                        // cada cambio de tier).
+                        self.texture_cache_effective_side
+                            .insert(cache_key.to_string(), desired);
+                        return new_layer;
+                    }
+                    Err(error) => {
+                        log::error!(
+                            "[textura] no se pudo bajar {cache_key} al array estándar ({error})"
+                        );
+                        return layer;
+                    }
+                }
+            }
+            if let Some(current_slot) = current_slot
+                && Some(current_slot) == desired_slot
+            {
+                // La capa cacheada solo se re-sube en su sitio si sigue dentro
+                // de las empaquetadas del array: tras recrear la imagen (o si el
+                // valor vino de otro array) el número de capa ya no existe.
+                let packed = self
+                    .block_array_mut(kind, current_slot)
+                    .map(|array| array.packed_layers());
+                if !packed
+                    .is_some_and(|packed| crate::engine3d::texture::layer_is_packed(layer, packed))
+                {
+                    let new_layer = self.pack_texture_chain_layer_role(source, kind, role);
+                    self.swap_texture_layer(layer, new_layer);
+                    self.texture_path_layers
+                        .insert(cache_key.to_string(), new_layer);
+                    self.texture_cache_source_side
+                        .insert(cache_key.to_string(), source_side);
+                    self.texture_cache_effective_side.insert(
+                        cache_key.to_string(),
+                        uploaded_effective_side(new_layer, desired),
+                    );
+                    return new_layer;
+                }
                 // Misma imagen: re-subir en el mismo array sin tocar índices.
                 let gpu = self.vulkan.clone();
-                let result = if current_hi_res {
-                    match self.block_array_mut(kind) {
-                        Some(array) => array.reupload_chain_source(
-                            &gpu,
-                            crate::engine3d::texture::untag_layer(layer),
-                            source,
-                        ),
-                        None => Err(crate::engine3d::vulkan::VulkanError::new(
-                            "el array de bloques ya no existe".to_string(),
-                        )),
-                    }
-                } else {
-                    self.texture_array
-                        .reupload_chain_source(&gpu, layer, source)
+                let result = match self.block_array_mut(kind, current_slot) {
+                    Some(array) => array.reupload_chain_source(
+                        &gpu,
+                        crate::engine3d::texture::untag_layer(layer),
+                        source,
+                    ),
+                    None => Err(crate::engine3d::vulkan::VulkanError::new(
+                        "el array de bloques ya no existe".to_string(),
+                    )),
                 };
                 match result {
                     Ok(()) => {
@@ -1015,8 +1390,30 @@ impl State {
                 }
                 return layer;
             }
-            // Cruce de 1K a 4K: capa nueva y recambio de referencias.
-            let new_layer = self.pack_texture_chain_layer_kind(source, kind);
+            if current_slot.is_none() && desired_slot.is_none() {
+                // Sigue en el array estándar: re-subir ahí.
+                let gpu = self.vulkan.clone();
+                match self
+                    .texture_array
+                    .reupload_chain_source(&gpu, layer, source)
+                {
+                    Ok(()) => {
+                        self.texture_cache_source_side
+                            .insert(cache_key.to_string(), source_side);
+                        self.texture_cache_effective_side
+                            .insert(cache_key.to_string(), desired);
+                    }
+                    Err(error) => {
+                        log::error!(
+                            "[textura] no se pudo re-subir {cache_key} al array estándar ({error})"
+                        );
+                    }
+                }
+                return layer;
+            }
+            // Cruce entre arrays (estándar ↔ bloques, o principal ↔ intermedio):
+            // capa nueva y recambio de referencias.
+            let new_layer = self.pack_texture_chain_layer_role(source, kind, role);
             self.swap_texture_layer(layer, new_layer);
             self.texture_path_layers
                 .insert(cache_key.to_string(), new_layer);
@@ -1028,7 +1425,16 @@ impl State {
             );
             return new_layer;
         }
-        let layer = self.pack_texture_chain_layer_kind(source, kind);
+        let layer = match desired_slot {
+            Some(_) => self.pack_texture_chain_layer_role(source, kind, role),
+            None => match self.texture_array.pack_prepared_chain(&self.vulkan, source) {
+                Ok(layer) => layer,
+                Err(error) => {
+                    log::error!("[textura] no se pudo subir la cadena de mips ({error})");
+                    self.fallback_layer
+                }
+            },
+        };
         if layer != self.fallback_layer {
             self.texture_path_layers
                 .insert(cache_key.to_string(), layer);
@@ -1040,6 +1446,36 @@ impl State {
             uploaded_effective_side(layer, desired),
         );
         layer
+    }
+
+    /// ¿La cadena encaja tal cual en el array de bloques del slot? Solo las
+    /// codificadas pueden hacerlo: una cadena RGBA habría que comprimirla.
+    fn chain_fits_block_array(
+        &self,
+        source: crate::engine3d::texture::TextureChainSource<'_>,
+        slot: crate::engine3d::texture::BlockArraySlot,
+    ) -> bool {
+        use crate::engine3d::texture::{
+            TextureChainSource, block_array_mip_levels, encoded_window_for_array,
+        };
+        let TextureChainSource::Encoded(chain) = source else {
+            return false;
+        };
+        let side = match slot {
+            crate::engine3d::texture::BlockArraySlot::Main => {
+                crate::engine3d::texture::array_side_for_cap(self.texture_source_cap())
+            }
+            crate::engine3d::texture::BlockArraySlot::Mid => {
+                crate::engine3d::texture::MID_TEXTURE_SIZE
+            }
+        };
+        encoded_window_for_array(
+            chain.side,
+            chain.levels(),
+            side,
+            block_array_mip_levels(side),
+        )
+        .is_some()
     }
 
     /// Empaqueta RGBA en el array GPU; reutiliza capa si `cache_key` ya existe.
@@ -1056,6 +1492,7 @@ impl State {
             w,
             h,
             crate::engine3d::texture::MaterialTextureKind::Color,
+            crate::engine3d::texture::MaterialTextureRole::Albedo,
         )
     }
 
@@ -1068,56 +1505,89 @@ impl State {
         w: u32,
         h: u32,
         kind: crate::engine3d::texture::MaterialTextureKind,
+        role: crate::engine3d::texture::MaterialTextureRole,
     ) -> crate::engine3d::texture::TextureLayer {
         use crate::engine3d::texture::{
-            MaterialArrayTarget, MaterialTextureKind, TextureArray, material_array_target,
+            MaterialArrayTarget, TextureArray, block_array_slot_for_texture,
+            layer_block_array_slot, material_array_target, tag_block_layer,
         };
         if let Some(key) = cache_key
             && let Some(&layer) = self.texture_path_layers.get(key)
         {
-            return layer;
+            let cap = self.texture_source_cap();
+            let side = w.max(h);
+            let desired_slot =
+                if material_array_target(kind, side, cap) != MaterialArrayTarget::Standard {
+                    block_array_slot_for_texture(role, side, cap)
+                } else {
+                    None
+                };
+            // La capa cacheada sigue valiendo si ya está en el estándar (no se
+            // comprime RGBA a BC7 en caliente: sería el congelón que el cambio
+            // de tier evita) o si su array de bloques sigue siendo el del tier.
+            // Una capa de bloques que el tier ya no usa se bajaría con el array,
+            // que se reescala y se rellena de blanco: se re-empaqueta aquí.
+            if layer_block_array_slot(layer).is_none() || desired_slot.is_some() {
+                return layer;
+            }
+            let new_layer = self.pack_standard_texture_layer(rgba, w, h);
+            self.swap_texture_layer(layer, new_layer);
+            self.texture_path_layers.insert(key.to_string(), new_layer);
+            self.texture_cache_source_side.insert(key.to_string(), side);
+            self.texture_cache_effective_side
+                .insert(key.to_string(), side.min(self.texture_array.side()));
+            return new_layer;
         }
         let tex_idx = self.tex_layers.len();
         // Con tope 512/1024 una fuente 4K ya entra en el array estándar.
-        let target = material_array_target(kind, w.max(h), self.texture_source_cap());
+        let cap = self.texture_source_cap();
+        let side = w.max(h);
+        let target = material_array_target(kind, side, cap);
         let layer = if target != MaterialArrayTarget::Standard {
-            match kind {
-                MaterialTextureKind::Normal => self.ensure_normal_texture_array(),
-                MaterialTextureKind::Color => self.ensure_model_texture_array(),
-            }
-            // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de `self`
-            // mientras `array` está prestado en exclusiva.
-            let gpu = self.vulkan.clone();
-            let mut packed = None;
-            if let Some(array) = self.block_array_mut(kind) {
-                match array.pack(&gpu, rgba, w, h) {
-                    Ok(layer) if layer != TextureArray::fallback_layer() => {
-                        // Se devuelve la capa MARCADA: viaja por `tex_layers`,
-                        // `texture_path_layers` y `part_tex_layers`, donde debe ser única
-                        // frente a las capas legacy con el mismo número real.
-                        packed = Some(crate::engine3d::texture::tag_hi_res_layer(layer));
+            match block_array_slot_for_texture(role, side, cap) {
+                Some(slot) => {
+                    // `SharedGpu` es un `Arc`: se copia para liberar el préstamo de
+                    // `self` mientras `array` está prestado en exclusiva.
+                    let gpu = self.vulkan.clone();
+                    let mut packed = None;
+                    if let Some(array) = self.block_array_mut_ensured(kind, slot) {
+                        match array.pack(&gpu, rgba, w, h) {
+                            Ok(layer) if layer != TextureArray::fallback_layer() => {
+                                // Se devuelve la capa MARCADA: viaja por `tex_layers`,
+                                // `texture_path_layers` y `part_tex_layers`, donde debe ser
+                                // única frente a las capas legacy y a las de los otros arrays
+                                // con el mismo número real.
+                                packed = Some(tag_block_layer(kind, slot, layer));
+                            }
+                            Ok(_) => {
+                                log::warn!(
+                                    "[textura] el array {slot:?} no tiene capas libres; \
+                                     se usa el estándar"
+                                );
+                            }
+                            Err(error) => {
+                                log::error!(
+                                    "[textura] no se pudo subir la textura al array {slot:?} \
+                                     ({error}); se usa el estándar"
+                                );
+                            }
+                        }
                     }
-                    Ok(_) => {
-                        log::warn!(
-                            "[textura] el array {:?} no tiene capas libres; se usa el estándar",
-                            target
-                        );
-                    }
-                    Err(error) => {
-                        log::error!(
-                            "[textura] no se pudo subir la textura al array {:?} ({error}); \
-                             se usa el estándar",
-                            target
-                        );
-                    }
+                    packed.unwrap_or_else(|| self.pack_standard_texture_layer(rgba, w, h))
                 }
+                None => self.pack_standard_texture_layer(rgba, w, h),
             }
-            packed.unwrap_or_else(|| self.pack_standard_texture_layer(rgba, w, h))
         } else {
             self.pack_standard_texture_layer(rgba, w, h)
         };
-        if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
-            self.hi_res_tex_indices.insert(tex_idx);
+        match crate::engine3d::texture::layer_block_array_slot(layer) {
+            Some(crate::engine3d::texture::BlockArraySlot::Main) => {
+                self.hi_res_tex_indices.insert(tex_idx);
+            }
+            Some(crate::engine3d::texture::BlockArraySlot::Mid) => {
+                self.mid_res_tex_indices.insert(tex_idx);
+            }
+            None => {}
         }
         // La marca no cuenta como capa Vulkan: se desenmascara para el chequeo.
         if crate::engine3d::texture::untag_layer(layer)

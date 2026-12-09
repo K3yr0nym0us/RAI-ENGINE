@@ -296,6 +296,20 @@ pub enum EngineEvent {
     },
     ModelsList {
         models: Vec<ModelInfo>,
+        /// Hay trabajo de texturas pendiente (bake, subida a GPU o cambio de
+        /// tier): el editor bloquea el selector de resolución con este valor.
+        texture_work_busy: bool,
+        /// Trabajos pendientes en la cola global (sin el cambio de tier en vuelo).
+        texture_work_pending: usize,
+    },
+    /// Un trabajo de texturas se cerró como fallido: se elimina de la cola y el
+    /// selector no queda bloqueado esperándolo.
+    TextureWorkFailed {
+        model_id: String,
+        work: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tier: Option<u16>,
+        reason: String,
     },
     /// Emitido cuando un archivo de audio se registró en el almacén.
     SoundLoaded {

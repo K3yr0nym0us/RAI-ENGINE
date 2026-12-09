@@ -562,7 +562,7 @@ impl State {
                     index_count: mesh.index_count,
                     instances: bytemuck::cast_slice(instances),
                     instance_count: instances.len() as u32,
-                    hi_res: b.hi_res,
+                    albedo: b.albedo,
                 });
             }
             shadow_static_batches.push(MeshBatch {
@@ -571,7 +571,7 @@ impl State {
                 index_count: mesh.index_count,
                 instances: bytemuck::cast_slice(&b.instances),
                 instance_count: b.instances.len() as u32,
-                hi_res: b.hi_res,
+                albedo: b.albedo,
             });
         }
         for b in &partitioned.opaque_no_shadow {
@@ -584,7 +584,7 @@ impl State {
                 index_count: mesh.index_count,
                 instances: bytemuck::cast_slice(&b.instances),
                 instance_count: b.instances.len() as u32,
-                hi_res: b.hi_res,
+                albedo: b.albedo,
             });
         }
         let mut static_transparent_batches: Vec<MeshBatch> = Vec::new();
@@ -599,13 +599,13 @@ impl State {
                 index_count: mesh.index_count,
                 instances: instances_bytes,
                 instance_count: b.instances.len() as u32,
-                hi_res: b.hi_res,
+                albedo: b.albedo,
             });
         }
         // Fantasma de colocación (quick build / plano): entra por el pase blend.
         // Los instancias deben vivir hasta que se consuman los lotes.
         let ghost_instances = self.build_tool_ghost_overlay();
-        for (mesh_idx, ghost, hi_res) in &ghost_instances {
+        for (mesh_idx, ghost, albedo) in &ghost_instances {
             let Some(mesh) = self.meshes.get(*mesh_idx) else {
                 continue;
             };
@@ -615,7 +615,7 @@ impl State {
                 index_count: mesh.index_count,
                 instances: bytemuck::cast_slice(std::slice::from_ref(ghost)),
                 instance_count: 1,
-                hi_res: *hi_res,
+                albedo: *albedo,
             });
         }
 
@@ -623,9 +623,20 @@ impl State {
         // Una sola arena: forward y shadow apuntan al mismo bloque si la
         // entidad es visible y caster.
         let mut skinned_arena: Vec<u8> = Vec::new();
-        // (gpu_idx, offset, len, transparent, hi_res)
-        let mut skinned_specs: Vec<(usize, usize, usize, bool, bool)> = Vec::new();
-        let mut shadow_skinned_specs: Vec<(usize, usize, usize, bool)> = Vec::new();
+        // (gpu_idx, offset, len, transparent, albedo)
+        let mut skinned_specs: Vec<(
+            usize,
+            usize,
+            usize,
+            bool,
+            crate::engine3d::texture::AlbedoArray,
+        )> = Vec::new();
+        let mut shadow_skinned_specs: Vec<(
+            usize,
+            usize,
+            usize,
+            crate::engine3d::texture::AlbedoArray,
+        )> = Vec::new();
         for (&id, binding) in &self.model_animation_bindings {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
                 continue;
@@ -672,11 +683,11 @@ impl State {
                     .get(part)
                     .copied()
                     .unwrap_or(binding.tex_layer);
-                // El número de capa se repite entre el array 1024 y el 4K: resolverlo
-                // por búsqueda en `tex_layers` daría el primer índice (legacy) y
-                // enlazaría el set equivocado. Cada pieza trae su capa marcada:
-                // el tag 4K decide el descriptor set por pieza, no por entidad.
-                let hi_res = layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0;
+                // El número de capa se repite entre el array estándar y los de
+                // bloques: resolverlo por búsqueda en `tex_layers` daría el primer
+                // índice (legacy) y enlazaría el set equivocado. Cada pieza trae su
+                // capa marcada: la marca decide el descriptor set por pieza.
+                let albedo = crate::engine3d::texture::AlbedoArray::from_layer(layer);
                 let mut inst =
                     crate::engine3d::mesh::InstanceData::new(transform.to_matrix(), flag, layer);
                 // Cada material map puede vivir en el array estándar o en el de modelos
@@ -714,17 +725,17 @@ impl State {
                     let offset = skinned_arena.len();
                     skinned_arena.extend_from_slice(bytes);
                     if needs_forward {
-                        skinned_specs.push((gpu_idx, offset, bytes.len(), transparent, hi_res));
+                        skinned_specs.push((gpu_idx, offset, bytes.len(), transparent, albedo));
                     }
                     if needs_shadow {
-                        shadow_skinned_specs.push((gpu_idx, offset, bytes.len(), hi_res));
+                        shadow_skinned_specs.push((gpu_idx, offset, bytes.len(), albedo));
                     }
                 }
             }
         }
         let mut skinned_batches: Vec<SkinnedBatch> = Vec::new();
         let mut skinned_transparent_batches: Vec<SkinnedBatch> = Vec::new();
-        for (gpu_idx, offset, len, transparent, hi_res) in &skinned_specs {
+        for (gpu_idx, offset, len, transparent, albedo) in &skinned_specs {
             let Some(entry) = self.skinned_gpu_meshes.get(*gpu_idx) else {
                 continue;
             };
@@ -735,7 +746,7 @@ impl State {
                 instances: &skinned_arena[*offset..*offset + *len],
                 instance_count: 1,
                 palette: &entry.joint_palette,
-                hi_res: *hi_res,
+                albedo: *albedo,
             };
             if *transparent {
                 skinned_transparent_batches.push(batch);
@@ -744,7 +755,7 @@ impl State {
             }
         }
         let mut shadow_skinned_batches: Vec<SkinnedBatch> = Vec::new();
-        for (gpu_idx, offset, len, hi_res) in &shadow_skinned_specs {
+        for (gpu_idx, offset, len, albedo) in &shadow_skinned_specs {
             let Some(entry) = self.skinned_gpu_meshes.get(*gpu_idx) else {
                 continue;
             };
@@ -755,7 +766,7 @@ impl State {
                 instances: &skinned_arena[*offset..*offset + *len],
                 instance_count: 1,
                 palette: &entry.joint_palette,
-                hi_res: *hi_res,
+                albedo: *albedo,
             });
         }
 
@@ -1159,6 +1170,14 @@ impl State {
             .normal_texture_array
             .as_ref()
             .map(|array| array.image());
+        let mid_model_albedo = self
+            .mid_model_texture_array
+            .as_ref()
+            .map(|array| array.image());
+        let mid_normal_maps = self
+            .mid_normal_texture_array
+            .as_ref()
+            .map(|array| array.image());
 
         let input = crate::engine3d::vulkan::FrameInput {
             scene: scene_bytes,
@@ -1195,6 +1214,9 @@ impl State {
             albedo,
             model_albedo,
             normal_maps,
+            mid_model_albedo,
+            mid_normal_maps,
+            maps_in_mid: self.texture_source_cap() > crate::engine3d::texture::MID_TEXTURE_SIZE,
             rt: &rt,
             materials,
             material_count,

@@ -394,19 +394,25 @@ impl FrameRenderer {
         } else {
             &self.static_transparent_offsets
         };
-        // El set de albedo se enlaza por tramos consecutivos de `hi_res`: los lotes
-        // estándar siguen usando `sets.albedo` y solo los 4K cambian al segundo juego.
+        // El set de albedo se enlaza por tramos consecutivos del array de origen:
+        // los lotes estándar siguen usando `sets.albedo` y los de bloque cambian
+        // al set del principal o del intermedio.
+        let maps = if input.maps_in_mid {
+            self.sets.mid_maps[slot]
+        } else {
+            self.sets.maps[slot]
+        };
         let mut start = 0;
         while start < static_batches.len() {
-            let hi_res = static_batches[start].hi_res;
+            let albedo = static_batches[start].albedo;
             let mut end = start + 1;
-            while end < static_batches.len() && static_batches[end].hi_res == hi_res {
+            while end < static_batches.len() && static_batches[end].albedo == albedo {
                 end += 1;
             }
-            let albedo = if hi_res {
-                self.sets.model_albedo[slot]
-            } else {
-                self.sets.albedo[slot]
+            let albedo = match albedo {
+                crate::engine3d::texture::AlbedoArray::Main => self.sets.model_albedo[slot],
+                crate::engine3d::texture::AlbedoArray::Mid => self.sets.mid_albedo[slot],
+                crate::engine3d::texture::AlbedoArray::Standard => self.sets.albedo[slot],
             };
             unsafe {
                 device.cmd_bind_descriptor_sets(
@@ -419,7 +425,7 @@ impl FrameRenderer {
                         albedo,
                         self.sets.empty,
                         self.sets.probe[slot],
-                        self.sets.maps[slot],
+                        maps,
                     ],
                     &[],
                 );
@@ -453,13 +459,13 @@ impl FrameRenderer {
         } else {
             &self.skinned_transparent_offsets
         };
-        let mut bound_hi_res: Option<bool> = None;
+        let mut bound_albedo: Option<crate::engine3d::texture::AlbedoArray> = None;
         for (index, batch) in skinned_batches.iter().enumerate() {
-            if bound_hi_res != Some(batch.hi_res) {
-                let albedo = if batch.hi_res {
-                    self.sets.model_albedo[slot]
-                } else {
-                    self.sets.albedo[slot]
+            if bound_albedo != Some(batch.albedo) {
+                let albedo = match batch.albedo {
+                    crate::engine3d::texture::AlbedoArray::Main => self.sets.model_albedo[slot],
+                    crate::engine3d::texture::AlbedoArray::Mid => self.sets.mid_albedo[slot],
+                    crate::engine3d::texture::AlbedoArray::Standard => self.sets.albedo[slot],
                 };
                 unsafe {
                     device.cmd_bind_descriptor_sets(
@@ -472,12 +478,12 @@ impl FrameRenderer {
                             albedo,
                             self.sets.joints[slot],
                             self.sets.probe[slot],
-                            self.sets.maps[slot],
+                            maps,
                         ],
                         &[],
                     );
                 }
-                bound_hi_res = Some(batch.hi_res);
+                bound_albedo = Some(batch.albedo);
             }
             let push = push_bytes(joint_bases.get(index).copied().unwrap_or(0), pass_kind);
             unsafe {

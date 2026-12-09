@@ -127,6 +127,9 @@ impl State {
             return;
         }
         self.model_preload_inflight.insert(model_id.clone());
+        // El bake del tier activo es trabajo de texturas desde ya: el selector
+        // no puede cambiar de tier mientras se escribe este `.raiasset`.
+        self.begin_texture_work(super::texture_work::WorkKey::active_bake(&model_id));
 
         let tx = self.model_preload_tx.clone();
         let tier_tx = self.tier_bake_tx.clone();
@@ -245,6 +248,7 @@ impl State {
             self.imported_model_registry
                 .set_state(&model_id, AssetState::Failed);
             self.model_store.remove(&key);
+            self.drain_texture_work_for_model(&model_id);
             let message = format!("No se pudo importar {name}: {e}");
             send_event(&EngineEvent::ModelAssetLoadFailed {
                 path: key,
@@ -301,6 +305,7 @@ impl State {
         let loaded = match super::load::load_raiasset_cpu(raiasset_path) {
             Ok(cpu) => cpu,
             Err(e) => {
+                self.drain_texture_work_for_model(model_id);
                 send_event(&EngineEvent::ModelAssetLoadFailed {
                     path: model_id.to_string(),
                     message: e,
@@ -444,6 +449,11 @@ impl State {
         if jobs.is_empty() {
             return;
         }
+        let active_bakes: Vec<super::texture_work::WorkKey> = jobs
+            .iter()
+            .map(|job| super::texture_work::WorkKey::active_bake(&job.model_id))
+            .collect();
+        self.begin_texture_work_batch(active_bakes);
         for job in &jobs {
             self.model_preload_inflight.insert(job.model_id.clone());
         }
@@ -546,6 +556,9 @@ impl State {
     }
 
     pub fn on_import_bake_finished(&mut self, model_id: &str, source_key: &str, name: &str) {
+        // El bake del tier activo ya escribió su `.raiasset`: se cierra su item.
+        // Los tiers superiores y la subida a GPU siguen contando por separado.
+        self.finish_texture_work(&super::texture_work::WorkKey::active_bake(model_id));
         // El asset del tier activo ya está escrito; los tiers superiores siguen
         // horneándose en segundo plano. El modelo pasa a `baking_tiers` y solo
         // llega a `ready` cuando el último tier está en disco.

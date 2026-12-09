@@ -404,7 +404,11 @@ impl State {
 
     pub fn build_plane_tool_ghost_overlay(
         &self,
-    ) -> Option<(usize, crate::engine3d::mesh::InstanceData, bool)> {
+    ) -> Option<(
+        usize,
+        crate::engine3d::mesh::InstanceData,
+        crate::engine3d::texture::AlbedoArray,
+    )> {
         let ActiveTool::PlacePlaneTool { .. } = self.active_tool else {
             return None;
         };
@@ -415,12 +419,12 @@ impl State {
             return None;
         }
         let layer = self.texture_layer_for(mc.tex_idx);
-        let hi_res = self.hi_res_tex_indices.contains(&mc.tex_idx);
+        let albedo = self.albedo_array_for(mc.tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(t.to_matrix(), 0.0, layer);
         inst.flag_pad[1] = GHOST_ALPHA;
         // Mismo tratamiento que el muro colocado: alpha plano en ambas caras.
         inst.flag_pad[2] = PLANE_WALL_RENDER_KIND;
-        Some((mc.mesh_idx, inst, hi_res))
+        Some((mc.mesh_idx, inst, albedo))
     }
 
     pub fn sync_plane_wall_physics(&mut self, id: EntityId) {

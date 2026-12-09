@@ -54,8 +54,8 @@ pub struct SceneInstanceBatch {
     pub mesh_idx: usize,
     pub texture_layer: u32,
     pub probe_layer: i32,
-    /// Índice plano en `State::tex_layers` marcado en `State::hi_res_tex_indices`.
-    pub hi_res: bool,
+    /// Array del que se lee el albedo: estándar, principal del tier o intermedio.
+    pub albedo: crate::engine3d::texture::AlbedoArray,
     pub instances: Vec<crate::engine3d::mesh::InstanceData>,
     pub entity_ids: Vec<crate::engine3d::ecs::EntityId>,
     /// Prefijo de `instances` que entra en el pase forward opaco.
@@ -152,7 +152,7 @@ pub fn partition_scene_batches(
                 mesh_idx: batch.mesh_idx,
                 texture_layer: batch.texture_layer,
                 probe_layer: batch.probe_layer,
-                hi_res: batch.hi_res,
+                albedo: batch.albedo,
                 instances: forward_cast,
                 entity_ids: forward_cast_ids,
                 forward_count,
@@ -164,7 +164,7 @@ pub fn partition_scene_batches(
                 mesh_idx: batch.mesh_idx,
                 texture_layer: batch.texture_layer,
                 probe_layer: batch.probe_layer,
-                hi_res: batch.hi_res,
+                albedo: batch.albedo,
                 instances: forward_skip,
                 entity_ids: forward_skip_ids,
                 forward_count,
@@ -176,7 +176,7 @@ pub fn partition_scene_batches(
                 mesh_idx: batch.mesh_idx,
                 texture_layer: batch.texture_layer,
                 probe_layer: batch.probe_layer,
-                hi_res: batch.hi_res,
+                albedo: batch.albedo,
                 instances: transparent_inst,
                 entity_ids: transparent_ids,
                 forward_count,
@@ -215,7 +215,7 @@ pub fn build_scene_instance_batches(
         let is_hovered = state.hovered_entity == Some(*entity_id);
         let flag = state.editor_selection_flag(*entity_id, is_selected, is_hovered);
         let layer = state.texture_layer_for(*tex_idx);
-        let hi_res = state.hi_res_tex_indices.contains(tex_idx);
+        let albedo = state.albedo_array_for(*tex_idx);
         let mut inst = crate::engine3d::mesh::InstanceData::new(*model_matrix, flag, layer);
         let is_terrain = state
             .world
@@ -275,7 +275,7 @@ pub fn build_scene_instance_batches(
             b.mesh_idx == *mesh_idx
                 && b.texture_layer == layer
                 && b.probe_layer == probe_layer
-                && b.hi_res == hi_res
+                && b.albedo == albedo
         });
         if can_extend {
             batches.last_mut().unwrap().instances.push(inst);
@@ -285,7 +285,7 @@ pub fn build_scene_instance_batches(
                 mesh_idx: *mesh_idx,
                 texture_layer: layer,
                 probe_layer,
-                hi_res,
+                albedo,
                 instances: vec![inst],
                 entity_ids: vec![*entity_id],
                 forward_count: 0,
@@ -309,8 +309,10 @@ pub fn append_static_model_part_batches(
 ) {
     // Agrupa por malla/capa/sonda: el scatter de worldgen crea miles de
     // entidades con el mismo modelo y no debe multiplicar los draw calls.
-    let mut grouped: std::collections::HashMap<(usize, u32, i32, bool), SceneInstanceBatch> =
-        std::collections::HashMap::new();
+    let mut grouped: std::collections::HashMap<
+        (usize, u32, i32, crate::engine3d::texture::AlbedoArray),
+        SceneInstanceBatch,
+    > = std::collections::HashMap::new();
     for (entity_id, _, _, model_matrix, _) in entities {
         let Some(model_parts) = state
             .world
@@ -334,7 +336,7 @@ pub fn append_static_model_part_batches(
 
         for part in model_parts.parts.iter().skip(1) {
             let layer = state.texture_layer_for(part.tex_idx);
-            let hi_res = state.hi_res_tex_indices.contains(&part.tex_idx);
+            let albedo = state.albedo_array_for(part.tex_idx);
             let mut inst = crate::engine3d::mesh::InstanceData::new(*model_matrix, flag, layer);
             if part.roughness >= 0.0 {
                 inst.flag_pad[3] = part.roughness;
@@ -350,12 +352,12 @@ pub fn append_static_model_part_batches(
             ];
             apply_material_maps(state, &mut inst, part);
             inst.tex_layer_pad[2] = probe_layer as f32;
-            let key = (part.mesh_idx, layer, probe_layer, hi_res);
+            let key = (part.mesh_idx, layer, probe_layer, albedo);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {
                 mesh_idx: part.mesh_idx,
                 texture_layer: layer,
                 probe_layer,
-                hi_res,
+                albedo,
                 instances: Vec::new(),
                 entity_ids: Vec::new(),
                 forward_count: 0,
@@ -397,7 +399,7 @@ mod tests {
             mesh_idx: 0,
             texture_layer: 0,
             probe_layer: -1,
-            hi_res: false,
+            albedo: crate::engine3d::texture::AlbedoArray::Standard,
             instances: ids.iter().map(|_| inst).collect(),
             entity_ids: ids.to_vec(),
             forward_count: 0,
@@ -411,7 +413,7 @@ mod tests {
             mesh_idx: 0,
             texture_layer: 0,
             probe_layer: -1,
-            hi_res: false,
+            albedo: crate::engine3d::texture::AlbedoArray::Standard,
             instances: ids.iter().map(|_| inst).collect(),
             entity_ids: ids.to_vec(),
             forward_count: 0,

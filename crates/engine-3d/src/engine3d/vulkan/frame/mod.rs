@@ -135,9 +135,9 @@ pub struct MeshBatch<'a> {
     pub index_count: u32,
     pub instances: &'a [u8],
     pub instance_count: u32,
-    /// El albedo de este lote vive en el array 4K: enlazar el set de descriptores
-    /// de modelo en vez del estándar.
-    pub hi_res: bool,
+    /// Array del que se lee el albedo de este lote: estándar, principal del tier
+    /// o intermedio. El shader no cambia: se enlaza el set con la imagen.
+    pub albedo: crate::engine3d::texture::AlbedoArray,
 }
 
 /// Lote de partículas de un emisor para este frame. `read_is_a` ya viene decidido por el
@@ -189,8 +189,8 @@ pub struct SkinnedBatch<'a> {
     pub instances: &'a [u8],
     pub instance_count: u32,
     pub palette: &'a [[[f32; 4]; 4]],
-    /// Ver `MeshBatch::hi_res`.
-    pub hi_res: bool,
+    /// Ver `MeshBatch::albedo`.
+    pub albedo: crate::engine3d::texture::AlbedoArray,
 }
 
 pub struct GizmoBatch<'a> {
@@ -288,6 +288,14 @@ pub struct FrameInput<'a> {
     /// Array BC5 de normales, cuando ya se creó. Solo lo leen los normal maps con
     /// capa del lado de modelos (`v_material_maps.w` negativo) en el set 4.
     pub normal_maps: Option<&'a GpuImage>,
+    /// Array intermedio BC7 (2048), cuando ya se creó. Se enlaza en el set de
+    /// albedo para los lotes con `albedo = Mid` y en el set 4 para los mapas.
+    pub mid_model_albedo: Option<&'a GpuImage>,
+    /// Array intermedio BC5 (2048) de normales.
+    pub mid_normal_maps: Option<&'a GpuImage>,
+    /// `true` si los material maps del frame viven en el array intermedio. El
+    /// set 4 es único por frame y no puede mezclar arrays entre componentes.
+    pub maps_in_mid: bool,
     pub rt: &'a [RtBatch<'a>],
     pub materials: &'a [u8],
     pub material_count: u32,
@@ -355,6 +363,10 @@ pub struct FrameRenderer {
     /// Imagen enlazada en `maps` b2 (array BC5 de normales). Sin array de normales
     /// repite la del array estándar para no dejar el binding huérfano.
     normal_map_image: vk::Image,
+    /// Imagen enlazada en el set intermedio de albedo y en `mid_maps` b1.
+    mid_albedo_image: vk::Image,
+    /// Imagen enlazada en `mid_maps` b2 (normales intermedias).
+    mid_normal_image: vk::Image,
     /// Imagen del atlas HUD enlazada a `sets.hud` (se escribe una sola vez por atlas).
     hud_image: vk::Image,
     rt_pipeline: vk::Pipeline,
@@ -447,9 +459,13 @@ pub struct DescriptorSets {
     albedo: [vk::DescriptorSet; FRAMES],
     /// Segundo juego con la MISMA layout que `albedo`, para el array 4K de modelos.
     model_albedo: [vk::DescriptorSet; FRAMES],
+    /// Tercer juego con la misma layout, para el array intermedio (2048).
+    mid_albedo: [vk::DescriptorSet; FRAMES],
     /// Arrays de los material maps (set 4 del forward): b0 = array estándar,
     /// b1 = array de modelos. Se enlazan los dos y el shader elige por mapa.
     maps: [vk::DescriptorSet; FRAMES],
+    /// Misma layout que `maps`, con el array intermedio en b1/b2.
+    mid_maps: [vk::DescriptorSet; FRAMES],
     probe: [vk::DescriptorSet; FRAMES],
     joints: [vk::DescriptorSet; FRAMES],
     empty: vk::DescriptorSet,
@@ -584,6 +600,14 @@ impl FrameRenderer {
                 linear,
                 vk::ImageLayout::GENERAL,
             )?;
+            write_combined(
+                device,
+                sets.mid_albedo[slot],
+                0,
+                albedo.view,
+                linear,
+                vk::ImageLayout::GENERAL,
+            )?;
             // Set 4 (material maps): b0 = array estándar y b1 = array de modelos. Sin
             // array de modelos los dos apuntan al estándar: ningún mapa llega marcado
             // como hi-res hasta que exista, así que la imagen no cambia.
@@ -613,6 +637,17 @@ impl FrameRenderer {
                 linear,
                 vk::ImageLayout::GENERAL,
             )?;
+            // Set 4 intermedio: arranca igual que el principal (todo el estándar).
+            for binding in 0..3 {
+                write_combined(
+                    device,
+                    sets.mid_maps[slot],
+                    binding,
+                    albedo.view,
+                    linear,
+                    vk::ImageLayout::GENERAL,
+                )?;
+            }
             write_combined(
                 device,
                 sets.probe[slot],
@@ -1198,6 +1233,8 @@ impl FrameRenderer {
             albedo_image: albedo.image,
             model_albedo_image: albedo.image,
             normal_map_image: albedo.image,
+            mid_albedo_image: albedo.image,
+            mid_normal_image: albedo.image,
             hud_image: vk::Image::null(),
             rt_pipeline,
             bvh_pipeline: bvh_pipe,
@@ -1363,16 +1400,32 @@ impl FrameRenderer {
             .normal_maps
             .map(|image| image.image)
             .unwrap_or(input.albedo.image);
+        let mid_albedo = input.mid_model_albedo;
+        let mid_albedo_image = mid_albedo.map(|image| image.image).unwrap_or(model_image);
+        let mid_normal_image = input
+            .mid_normal_maps
+            .map(|image| image.image)
+            .unwrap_or(normal_image);
         if self.albedo_image != input.albedo.image
             || self.model_albedo_image != model_image
             || self.normal_map_image != normal_image
+            || self.mid_albedo_image != mid_albedo_image
+            || self.mid_normal_image != mid_normal_image
         {
             // Antes de grabar ningún CB de este frame, para no reescribir un set ya
             // enlazado en un command buffer en vuelo.
-            self.rebind_texture_arrays(input.albedo, model_albedo, input.normal_maps)?;
+            self.rebind_texture_arrays(
+                input.albedo,
+                model_albedo,
+                input.normal_maps,
+                mid_albedo,
+                input.mid_normal_maps,
+            )?;
             self.albedo_image = input.albedo.image;
             self.model_albedo_image = model_image;
             self.normal_map_image = normal_image;
+            self.mid_albedo_image = mid_albedo_image;
+            self.mid_normal_image = mid_normal_image;
         }
         if let Some(atlas) = input.hud_atlas
             && self.hud_image != atlas.image
@@ -1573,22 +1626,26 @@ impl FrameRenderer {
     }
 
     /// Enlaza los arrays de texturas en TODOS los slots en vuelo. Es el ÚNICO punto de
-    /// escritura de `sets.albedo`, `sets.model_albedo` y del set 4 (`maps`), así que sus
-    /// bindings no pueden desincronizarse: b0 es siempre el array estándar, b1 el de
-    /// modelos y b2 el de normales cuando existen (si no, el estándar). El estándar se
-    /// recrea en cada crecimiento del array y los de bloques pueden pasar de `Some` a
-    /// `None`; reenlazar los tres a la vez evita que un binding conserve la vista de una
-    /// imagen ya destruida.
+    /// escritura de `sets.albedo`, `sets.model_albedo`, `sets.mid_albedo` y del set 4
+    /// (`maps`/`mid_maps`), así que sus bindings no pueden desincronizarse: b0 es siempre
+    /// el array estándar, b1 el de modelos y b2 el de normales cuando existen (si no, el
+    /// estándar). El estándar se recrea en cada crecimiento del array y los de bloques
+    /// pueden pasar de `Some` a `None`; reenlazar todos a la vez evita que un binding
+    /// conserve la vista de una imagen ya destruida.
     pub fn rebind_texture_arrays(
         &self,
         albedo: &GpuImage,
         model_albedo: Option<&GpuImage>,
         normal_maps: Option<&GpuImage>,
+        mid_model_albedo: Option<&GpuImage>,
+        mid_normal_maps: Option<&GpuImage>,
     ) -> Result<(), VulkanError> {
         let bindings = texture_array_bindings(
             albedo.view,
             model_albedo.map(|image| image.view),
             normal_maps.map(|image| image.view),
+            mid_model_albedo.map(|image| image.view),
+            mid_normal_maps.map(|image| image.view),
         );
         let device = self.gpu.device();
         for slot in 0..FRAMES {
@@ -1607,6 +1664,15 @@ impl FrameRenderer {
                 self.sets.model_albedo[slot],
                 0,
                 bindings.model,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
+            // b0 del set intermedio: array 2K si existe; si no, el de modelos.
+            write_combined(
+                device,
+                self.sets.mid_albedo[slot],
+                0,
+                bindings.mid_model,
                 self.samplers[0],
                 vk::ImageLayout::GENERAL,
             )?;
@@ -1637,6 +1703,32 @@ impl FrameRenderer {
                 self.samplers[0],
                 vk::ImageLayout::GENERAL,
             )?;
+            // Set 4 intermedio: mismos bindings con los arrays de 2048. El shader
+            // no distingue: el set decide el array de cada componente.
+            write_combined(
+                device,
+                self.sets.mid_maps[slot],
+                0,
+                bindings.standard,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
+            write_combined(
+                device,
+                self.sets.mid_maps[slot],
+                1,
+                bindings.mid_model,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
+            write_combined(
+                device,
+                self.sets.mid_maps[slot],
+                2,
+                bindings.mid_normal,
+                self.samplers[0],
+                vk::ImageLayout::GENERAL,
+            )?;
         }
         Ok(())
     }
@@ -1645,11 +1737,14 @@ impl FrameRenderer {
 /// Imagen que alimenta cada binding del set 4: `standard` es el array estándar
 /// (b0), `model` el de modelos (b1) y `normal` el de normales BC5 (b2). Sin array
 /// de modelos/normales, esos bindings repiten el estándar para no quedar huérfanos.
+/// `mid_model`/`mid_normal` son los arrays intermedios (2048) del set 4 alternativo.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct TextureArrayBindings<T> {
     standard: T,
     model: T,
     normal: T,
+    mid_model: T,
+    mid_normal: T,
 }
 
 /// Decisión pura (fuera de Vulkan) de qué imagen va a cada binding. `model_albedo` y
@@ -1659,11 +1754,17 @@ fn texture_array_bindings<T: Copy>(
     albedo: T,
     model_albedo: Option<T>,
     normal_maps: Option<T>,
+    mid_model_albedo: Option<T>,
+    mid_normal_maps: Option<T>,
 ) -> TextureArrayBindings<T> {
+    let model = model_albedo.unwrap_or(albedo);
+    let normal = normal_maps.unwrap_or(albedo);
     TextureArrayBindings {
         standard: albedo,
-        model: model_albedo.unwrap_or(albedo),
-        normal: normal_maps.unwrap_or(albedo),
+        model,
+        normal,
+        mid_model: mid_model_albedo.unwrap_or(model),
+        mid_normal: mid_normal_maps.unwrap_or(normal),
     }
 }
 
@@ -1705,7 +1806,7 @@ mod tests {
     #[test]
     fn sin_array_de_modelos_los_bindings_reptien_el_estandar() {
         // Caso que se rompía: al crecer el array estándar b1 conservaba la vista vieja.
-        let bindings = texture_array_bindings(1u32, None, None);
+        let bindings = texture_array_bindings(1u32, None, None, None, None);
         assert_eq!(bindings.standard, 1, "b0 es el array estándar");
         assert_eq!(
             bindings.model, 1,
@@ -1715,23 +1816,41 @@ mod tests {
             bindings.normal, 1,
             "sin array de normales b2 repite el estándar vigente"
         );
+        assert_eq!(
+            bindings.mid_model, 1,
+            "sin array intermedio b1 del set intermedio repite el de modelos"
+        );
+        assert_eq!(bindings.mid_normal, 1);
     }
 
     #[test]
     fn con_array_de_modelos_b1_es_el_de_modelos() {
-        let bindings = texture_array_bindings(1u32, Some(2), None);
+        let bindings = texture_array_bindings(1u32, Some(2), None, None, None);
         assert_eq!(bindings.standard, 1, "b0 sigue siendo el estándar");
         assert_eq!(bindings.model, 2, "b1 usa el array de modelos");
         assert_eq!(
             bindings.normal, 1,
             "sin array de normales b2 sigue en el estándar"
         );
+        assert_eq!(
+            bindings.mid_model, 2,
+            "sin array intermedio se usa el de modelos en su lugar"
+        );
     }
 
     #[test]
     fn con_array_de_normales_b2_es_el_bc5() {
-        let bindings = texture_array_bindings(1u32, Some(2), Some(3));
+        let bindings = texture_array_bindings(1u32, Some(2), Some(3), None, None);
         assert_eq!(bindings.model, 2, "b1 usa el array de modelos");
         assert_eq!(bindings.normal, 3, "b2 usa el array de normales");
+    }
+
+    #[test]
+    fn el_array_intermedio_se_enlaza_en_su_set_y_no_pisa_al_principal() {
+        let bindings = texture_array_bindings(1u32, Some(2), Some(3), Some(4), Some(5));
+        assert_eq!(bindings.model, 2, "el principal sigue en su binding");
+        assert_eq!(bindings.normal, 3);
+        assert_eq!(bindings.mid_model, 4, "el intermedio va al set intermedio");
+        assert_eq!(bindings.mid_normal, 5);
     }
 }

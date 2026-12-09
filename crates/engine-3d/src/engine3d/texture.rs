@@ -80,20 +80,169 @@ pub fn needs_tier_repack(source_side: Option<u32>, effective_side: Option<u32>, 
     }
 }
 
+/// Lado del array **intermedio** de bloques. Existe para las cadenas hi-res que
+/// no caben en el array principal del tier: con el tier en Ultra (4096) una
+/// fuente 2K no se puede subir al array 4K (BC7/BC5 no se escalan) y tampoco se
+/// debe reescalar hacia arriba. El intermedio las guarda tal cual.
+pub const MID_TEXTURE_SIZE: u32 = 2048;
+
 /// Bit alto usado como MARCA en los valores de capa que viajan por `tex_layers`,
 /// `texture_path_layers` y `part_tex_layers`. Los números de capa Vulkan reales
-/// caben en 8 bits (`MAX_LAYERS = 256`), así que marcar los del array 4K evita
-/// que colisionen con los legacy en búsquedas por valor (`iter().position()`).
+/// caben en 8 bits (`MAX_LAYERS = 256`), así que marcar las capas de los arrays de
+/// bloques evita que colisionen con las legacy en búsquedas por valor
+/// (`iter().position()`).
 pub const HI_RES_LAYER_TAG: u32 = 0x8000_0000;
 
-/// Etiqueta una capa del array 4K para que sea distinta de cualquier capa legacy.
+/// Marca de las capas del array intermedio (2048). Es un bit distinto del de las
+/// del array principal: una capa `5` del intermedio y una `5` del principal son
+/// valores diferentes y no se confunden al re-apuntar ni al buscar por valor.
+pub const MID_RES_LAYER_TAG: u32 = 0x4000_0000;
+
+/// Marca de las capas de los arrays de normales (principal o intermedio). El
+/// número de capa solo es único DENTRO de un array, pero `swap_texture_layer`
+/// recambia por valor en todas las referencias: sin esta marca, la capa
+/// `HI_RES|3` del array de modelos y la `HI_RES|3` del de normales son el mismo
+/// valor y el recambio de una pisa la otra. El array de normales es otro
+/// espacio de nombres y la marca lo separa.
+pub const NORMAL_ARRAY_LAYER_TAG: u32 = 0x2000_0000;
+
+/// Máscara de todas las marcas de array de bloques.
+pub const BLOCK_ARRAY_LAYER_TAGS: u32 =
+    HI_RES_LAYER_TAG | MID_RES_LAYER_TAG | NORMAL_ARRAY_LAYER_TAG;
+
+/// Etiqueta una capa del array principal de modelos (lado del tier).
 pub fn tag_hi_res_layer(layer: u32) -> u32 {
     layer | HI_RES_LAYER_TAG
 }
 
-/// Recupera el número de capa Vulkan real (sin marca).
+/// Etiqueta una capa del array intermedio de modelos (2048).
+pub fn tag_mid_res_layer(layer: u32) -> u32 {
+    layer | MID_RES_LAYER_TAG
+}
+
+/// Etiqueta una capa del array de normales (principal o intermedio).
+pub fn tag_normal_layer(slot: BlockArraySlot, layer: u32) -> u32 {
+    let slot_tag = match slot {
+        BlockArraySlot::Main => HI_RES_LAYER_TAG,
+        BlockArraySlot::Mid => MID_RES_LAYER_TAG,
+    };
+    layer | NORMAL_ARRAY_LAYER_TAG | slot_tag
+}
+
+/// Etiqueta una capa del array concreto (semántica + slot). Es el único punto
+/// que decide la marca: dos arrays distintos nunca comparten un valor.
+pub fn tag_block_layer(kind: MaterialTextureKind, slot: BlockArraySlot, layer: u32) -> u32 {
+    match kind {
+        MaterialTextureKind::Color => match slot {
+            BlockArraySlot::Main => tag_hi_res_layer(layer),
+            BlockArraySlot::Mid => tag_mid_res_layer(layer),
+        },
+        MaterialTextureKind::Normal => tag_normal_layer(slot, layer),
+    }
+}
+
+/// Recupera el número de capa Vulkan real (sin marcas).
 pub fn untag_layer(layer: u32) -> u32 {
-    layer & !HI_RES_LAYER_TAG
+    layer & !BLOCK_ARRAY_LAYER_TAGS
+}
+
+/// Array de bloques al que pertenece una capa marcada.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum BlockArraySlot {
+    /// Array principal, del lado del tier.
+    Main,
+    /// Array intermedio, 2048 fijo.
+    Mid,
+}
+
+/// Array de una capa por sus marcas (`None` = array estándar RGBA).
+pub fn layer_block_array_slot(layer: u32) -> Option<BlockArraySlot> {
+    if layer & HI_RES_LAYER_TAG != 0 {
+        Some(BlockArraySlot::Main)
+    } else if layer & MID_RES_LAYER_TAG != 0 {
+        Some(BlockArraySlot::Mid)
+    } else {
+        None
+    }
+}
+
+/// ¿La capa marcada se puede re-subir en su sitio en un array con
+/// `packed_layers` capas empaquetadas? Los números de capa válidos son
+/// `1..packed_layers`: una capa de la imagen anterior a un cambio de lado (o de
+/// otro array) no debe llegar al validador de `reupload_chain_source`.
+pub fn layer_is_packed(layer: u32, packed_layers: u32) -> bool {
+    layer_block_array_slot(layer).is_some()
+        && untag_layer(layer) != 0
+        && untag_layer(layer) < packed_layers
+}
+
+/// Array del que lee el albedo un lote del forward: el estándar, el principal
+/// del tier o el intermedio de 2048.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum AlbedoArray {
+    #[default]
+    Standard,
+    Main,
+    Mid,
+}
+
+impl AlbedoArray {
+    pub fn from_layer(layer: u32) -> Self {
+        match layer_block_array_slot(layer) {
+            Some(BlockArraySlot::Main) => Self::Main,
+            Some(BlockArraySlot::Mid) => Self::Mid,
+            None => Self::Standard,
+        }
+    }
+
+    /// `true` si el albedo vive en un array de bloques (no en el estándar).
+    pub fn is_block(self) -> bool {
+        !matches!(self, Self::Standard)
+    }
+}
+
+/// Elige el array de bloques de una cadena de lado `chain_side` con el tope de
+/// tier `cap`: el principal si la cadena lo cubre, el intermedio si solo cubre
+/// 2048. `None` = se sirve del array estándar (lado efectivo ≤ `TEXTURE_SIZE`) o
+/// no hay array de su lado (entre 1025 y 2047): nunca se escala hacia arriba.
+pub fn block_array_slot_for_chain(chain_side: u32, cap: u32) -> Option<BlockArraySlot> {
+    if chain_side.min(cap) <= TextureArray::TEXTURE_SIZE {
+        return None;
+    }
+    let main_side = array_side_for_cap(cap);
+    if chain_side >= main_side {
+        Some(BlockArraySlot::Main)
+    } else if chain_side >= MID_TEXTURE_SIZE.min(main_side) {
+        Some(BlockArraySlot::Mid)
+    } else {
+        None
+    }
+}
+
+/// Papel de una textura de material: albedo (set 1 del forward) o mapa
+/// (MR/AO/emisivo/normal, set 4).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MaterialTextureRole {
+    Albedo,
+    Map,
+}
+
+/// Array de bloques que le toca a una textura según su papel. Los mapas van
+/// TODOS al intermedio cuando el tier pasa de 2048: el set 4 es único por frame
+/// y no puede mezclar arrays entre componentes. Así una cadena 4K se sirve de
+/// sus mips de 2K en el intermedio (sin re-codificar) y una 2K entra exacta.
+/// El albedo sí elige por cadena: 4K al principal, 2K al intermedio.
+pub fn block_array_slot_for_texture(
+    role: MaterialTextureRole,
+    chain_side: u32,
+    cap: u32,
+) -> Option<BlockArraySlot> {
+    let slot = block_array_slot_for_chain(chain_side, cap)?;
+    match role {
+        MaterialTextureRole::Albedo => Some(slot),
+        MaterialTextureRole::Map if cap > MID_TEXTURE_SIZE => Some(BlockArraySlot::Mid),
+        MaterialTextureRole::Map => Some(slot),
+    }
 }
 
 /// Resultado de resize + mips en CPU (precarga de modelos).
@@ -332,6 +481,12 @@ impl TextureArray {
         &self.image
     }
 
+    /// Capas empaquetadas de la imagen de trabajo: los números de capa válidos
+    /// para re-subir en el sitio son `1..packed_layers`.
+    pub fn packed_layers(&self) -> u32 {
+        self.next_layer
+    }
+
     /// Imagen que reciben las subidas: la del lado nuevo si hay un cambio
     /// pendiente.
     fn work_image(&self) -> &GpuImage {
@@ -353,14 +508,19 @@ impl TextureArray {
 
     /// Enlaza la imagen nueva y jubila la anterior. Solo debe llamarse cuando el
     /// repack ha subido las capas del tier: antes, las que él rellena están sin
-    /// definir y se verían como basura. Las que el job no cubre (texturas
-    /// embebidas del glTF) se dejan en blanco aquí, igual que hacía
-    /// `resize_side` al recrear la imagen.
-    pub fn activate_staged(&mut self, gpu: &SharedGpu) -> Result<bool, VulkanError> {
+    /// definir y se verían como basura. Las capas vivas que el job no cubre
+    /// (texturas embebidas del glTF) se dejan en blanco aquí, igual que hacía
+    /// `resize_side` al recrear la imagen; las que ya no referencia nadie no se
+    /// tocan (`live` son las capas que el render puede muestrear).
+    pub fn activate_staged(
+        &mut self,
+        gpu: &SharedGpu,
+        live: &HashSet<TextureLayer>,
+    ) -> Result<bool, VulkanError> {
         let Some(staged) = self.staged.take() else {
             return Ok(false);
         };
-        let pending = staged_layers_to_fill(self.next_layer, &self.staged_uploaded);
+        let pending = staged_layers_to_fill(self.next_layer, &self.staged_uploaded, live);
         if !pending.is_empty() {
             let fill_started = std::time::Instant::now();
             let chain = white_block_chain(self.block_format(), self.width, staged.mips);
@@ -458,7 +618,30 @@ impl TextureArray {
             if self.staged.is_none() {
                 self.staged_bound_layers = packed;
             }
+            // Un ciclo de tiers puede volver al lado que ya está enlazado: en ese
+            // caso las capas de la imagen vieja siguen siendo válidas y se copian
+            // tal cual antes de que el repack re-escriba las suyas. Sin esto,
+            // `activate_staged` pintaría de blanco contenido bueno.
+            let copied = new_image.extent == self.image.extent
+                && self.staged_bound_layers > 0
+                && mip_levels <= self.image.mips;
+            if copied {
+                gpu.copy_image_layers(
+                    &self.image,
+                    &new_image,
+                    self.staged_bound_layers,
+                    mip_levels,
+                )?;
+            }
             self.staged_uploaded.clear();
+            if copied {
+                self.staged_uploaded.extend(1..self.staged_bound_layers);
+                log::debug!(
+                    "[TextureArray] lado {side} recreado con el mismo extent: {} capas \
+                     copiadas de la imagen enlazada",
+                    self.staged_bound_layers
+                );
+            }
             if let Some(previous) = self.staged.replace(new_image) {
                 drop(previous);
             }
@@ -1074,6 +1257,14 @@ pub fn block_format_for(format: vk::Format) -> Option<TextureFormat> {
     }
 }
 
+/// Niveles de mip de un array de bloques de lado `side`: la cadena se corta en
+/// 4×4 (por debajo no hay bloque completo y los comprimidos no se pueden blitear
+/// para generarlos). Es la ventana que `encoded_window_for_array` espera de una
+/// cadena codificada.
+pub fn block_array_mip_levels(side: u32) -> u32 {
+    mip_level_count(side).saturating_sub(2).max(1)
+}
+
 /// Geometría pura (sin GPU) de un array cuadrado: extent y niveles de mip.
 /// La usa `new_sized` para crear la imagen y los tests para comprobar el tamaño.
 /// Extent y niveles de mip. En un formato de bloque (BC7/BC5) la cadena se corta
@@ -1081,7 +1272,7 @@ pub fn block_format_for(format: vk::Format) -> Option<TextureFormat> {
 /// pueden blitear para generarlos.
 fn array_geometry_for(size: u32, format: vk::Format) -> (vk::Extent2D, u32) {
     let levels = if block_format_for(format).is_some() {
-        mip_level_count(size).saturating_sub(2).max(1)
+        block_array_mip_levels(size)
     } else {
         mip_level_count(size)
     };
@@ -1163,12 +1354,17 @@ fn resize_prefilled_layers(_packed_layers: u32) -> std::ops::Range<u32> {
     0..1
 }
 
-/// Capas de la imagen nueva que el repack no tocó y hay que dejar en blanco al
-/// enlazarla: son texturas que el job del tier no re-sube (las embebidas del
-/// glTF, que no tienen clave `{modelo}::matN`). La 0 ya es el fallback.
-fn staged_layers_to_fill(next_layer: u32, uploaded: &HashSet<TextureLayer>) -> Vec<TextureLayer> {
+/// Capas de la imagen nueva que el repack no tocó y que hay que dejar en blanco
+/// al enlazarla: son texturas vivas que el job del tier no re-sube (las
+/// embebidas del glTF, que no tienen clave `{modelo}::matN`). La 0 ya es el
+/// fallback y las capas que no referencia nadie no se pintan.
+fn staged_layers_to_fill(
+    next_layer: u32,
+    uploaded: &HashSet<TextureLayer>,
+    live: &HashSet<TextureLayer>,
+) -> Vec<TextureLayer> {
     (1..next_layer)
-        .filter(|layer| !uploaded.contains(layer))
+        .filter(|layer| !uploaded.contains(layer) && live.contains(layer))
         .collect()
 }
 
@@ -1566,6 +1762,24 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_lowered_to_the_standard_array_records_the_tier_side() {
+        // El array estándar sigue al tier (`standard_array_side_for_cap`): con
+        // Low mide 512, no 1024. Registrar `min(origen, TEXTURE_SIZE)` dejaba la
+        // capa marcada como incompleta para siempre y el repack la volvía a
+        // bajar en cada cambio de tier.
+        let (source, cap) = (2048u32, 512u32);
+        let desired = source.min(cap);
+        assert_eq!(desired, 512);
+        assert!(!needs_tier_repack(Some(source), Some(desired), cap));
+        // El valor que se registraba antes sí se consideraba pendiente.
+        assert!(needs_tier_repack(
+            Some(source),
+            Some(source.min(TextureArray::TEXTURE_SIZE)),
+            cap
+        ));
+    }
+
+    #[test]
     fn new_sized_model_array_geometry_is_4k_with_13_mips() {
         let (extent, mips) = array_geometry_for(MODEL_TEXTURE_SIZE, TextureArray::FORMAT);
         assert_eq!(MODEL_TEXTURE_SIZE, 4096);
@@ -1607,6 +1821,180 @@ mod tests {
         assert!(
             untag_layer(tagged) < TextureArray::MAX_LAYERS,
             "la capa desenmascarada debe seguir siendo un índice Vulkan válido"
+        );
+        // El array intermedio usa otro bit: la misma capa real en los dos arrays
+        // no colisiona, y `untag_layer` limpia las dos marcas.
+        let mid = tag_mid_res_layer(legacy_layer);
+        assert_ne!(mid, tagged);
+        assert_ne!(mid, legacy_layer);
+        assert_eq!(untag_layer(mid), legacy_layer);
+        assert_eq!(layer_block_array_slot(tagged), Some(BlockArraySlot::Main));
+        assert_eq!(layer_block_array_slot(mid), Some(BlockArraySlot::Mid));
+        assert_eq!(layer_block_array_slot(legacy_layer), None);
+    }
+
+    #[test]
+    fn every_block_array_has_its_own_layer_namespace() {
+        use super::{MaterialTextureKind, tag_block_layer};
+        // Un mismo número de capa en los cuatro arrays de bloques debe dar
+        // cuatro valores distintos: `swap_texture_layer` recambia por valor y no
+        // puede distinguir el array de destino.
+        let layer = 7u32;
+        let arrays = [
+            (MaterialTextureKind::Color, BlockArraySlot::Main),
+            (MaterialTextureKind::Color, BlockArraySlot::Mid),
+            (MaterialTextureKind::Normal, BlockArraySlot::Main),
+            (MaterialTextureKind::Normal, BlockArraySlot::Mid),
+        ];
+        let tags: Vec<u32> = arrays
+            .iter()
+            .map(|&(kind, slot)| tag_block_layer(kind, slot, layer))
+            .collect();
+        for (index, &tag) in tags.iter().enumerate() {
+            assert_eq!(untag_layer(tag), layer, "la capa real se recupera intacta");
+            assert_eq!(
+                layer_block_array_slot(tag),
+                Some(arrays[index].1),
+                "el slot se lee de la marca"
+            );
+            for (other_index, &other) in tags.iter().enumerate() {
+                if index != other_index {
+                    assert_ne!(
+                        tag, other,
+                        "{:?} y {:?} no pueden compartir valor de capa",
+                        arrays[index], arrays[other_index]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_layer_is_only_reuploadable_while_it_is_packed() {
+        // Capa 3 de un array con 4 capas empaquetadas: se puede re-subir.
+        assert!(layer_is_packed(tag_hi_res_layer(3), 4));
+        assert!(layer_is_packed(tag_mid_res_layer(3), 4));
+        // El array se recreó con menos capas empaquetadas: la capa 3 ya no está.
+        assert!(!layer_is_packed(tag_hi_res_layer(3), 2));
+        assert!(!layer_is_packed(tag_mid_res_layer(3), 2));
+        // El límite es exclusivo y la capa 0 (fallback) nunca se re-sube.
+        assert!(layer_is_packed(tag_hi_res_layer(2), 3));
+        assert!(!layer_is_packed(tag_hi_res_layer(3), 3));
+        assert!(!layer_is_packed(tag_hi_res_layer(0), 4));
+        // Una capa legacy del array estándar no tiene marca de array de bloques.
+        assert!(!layer_is_packed(3, 4));
+    }
+
+    #[test]
+    fn swapping_a_layer_only_touches_its_own_array() {
+        use super::{MaterialTextureKind, tag_block_layer};
+        // Mismo recambio por valor que `swap_texture_layer` sobre las claves del
+        // caché: la capa 3 del array de modelos no debe arrastrar a la capa 3 del
+        // array de normales (el fallo que dejaba `::normal` apuntando a una capa
+        // fuera de las empaquetadas del array BC5).
+        let model_main = tag_block_layer(MaterialTextureKind::Color, BlockArraySlot::Main, 3);
+        let normal_main = tag_block_layer(MaterialTextureKind::Normal, BlockArraySlot::Main, 3);
+        let mut layers = std::collections::HashMap::from([
+            ("model::mat0".to_string(), model_main),
+            ("model::mat1".to_string(), model_main),
+            ("model::mat0::normal".to_string(), normal_main),
+        ]);
+        let replacement = tag_block_layer(MaterialTextureKind::Color, BlockArraySlot::Mid, 9);
+        for value in layers.values_mut() {
+            if *value == model_main {
+                *value = replacement;
+            }
+        }
+        assert_eq!(layers["model::mat0"], replacement);
+        assert_eq!(layers["model::mat1"], replacement);
+        assert_eq!(
+            layers["model::mat0::normal"], normal_main,
+            "la capa del array de normales no se recambia"
+        );
+    }
+
+    #[test]
+    fn albedo_array_follows_the_layer_tags() {
+        use super::{AlbedoArray, tag_hi_res_layer, tag_mid_res_layer};
+        assert_eq!(AlbedoArray::from_layer(3), AlbedoArray::Standard);
+        assert_eq!(
+            AlbedoArray::from_layer(tag_hi_res_layer(3)),
+            AlbedoArray::Main
+        );
+        assert_eq!(
+            AlbedoArray::from_layer(tag_mid_res_layer(3)),
+            AlbedoArray::Mid
+        );
+        assert!(!AlbedoArray::Standard.is_block());
+        assert!(AlbedoArray::Main.is_block());
+        assert!(AlbedoArray::Mid.is_block());
+    }
+
+    #[test]
+    fn chain_routing_never_picks_an_array_bigger_than_the_chain() {
+        // Ultra (array principal 4096): una cadena 2K va al intermedio, una 4K al
+        // principal y una 1K al estándar.
+        assert_eq!(
+            block_array_slot_for_chain(2048, 4096),
+            Some(BlockArraySlot::Mid)
+        );
+        assert_eq!(
+            block_array_slot_for_chain(4096, 4096),
+            Some(BlockArraySlot::Main)
+        );
+        assert_eq!(block_array_slot_for_chain(1024, 4096), None);
+        // High (array 2048): la 2K cabe exacta en el principal y la 4K se sirve
+        // de sus mips bajos (ventana), nunca del intermedio.
+        assert_eq!(
+            block_array_slot_for_chain(2048, 2048),
+            Some(BlockArraySlot::Main)
+        );
+        assert_eq!(
+            block_array_slot_for_chain(4096, 2048),
+            Some(BlockArraySlot::Main)
+        );
+        // Medium (1024): el lado efectivo es 1K y se sirve del array estándar.
+        assert_eq!(block_array_slot_for_chain(2048, 1024), None);
+        // Lado sin array (entre 1025 y 2047) con tier 4K: mejor estándar que
+        // escalar hacia arriba.
+        assert_eq!(block_array_slot_for_chain(1500, 4096), None);
+    }
+
+    #[test]
+    fn material_maps_share_the_mid_array_at_ultra_and_albedo_keeps_its_side() {
+        use super::{BlockArraySlot, MaterialTextureRole};
+        // Ultra: el albedo 4K va al principal y el 2K al intermedio.
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Albedo, 4096, 4096),
+            Some(BlockArraySlot::Main)
+        );
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Albedo, 2048, 4096),
+            Some(BlockArraySlot::Mid)
+        );
+        // Los mapas comparten array (el set 4 es único por frame): una cadena 4K
+        // se sirve de los mips 2K del intermedio, sin re-codificar.
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Map, 4096, 4096),
+            Some(BlockArraySlot::Mid)
+        );
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Map, 2048, 4096),
+            Some(BlockArraySlot::Mid)
+        );
+        // High: el principal ya es 2K y no hace falta el intermedio.
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Map, 2048, 2048),
+            Some(BlockArraySlot::Main)
+        );
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Albedo, 4096, 2048),
+            Some(BlockArraySlot::Main)
+        );
+        // Una textura de 1K sigue en el array estándar.
+        assert_eq!(
+            block_array_slot_for_texture(MaterialTextureRole::Map, 1024, 4096),
+            None
         );
     }
 
@@ -1678,10 +2066,44 @@ mod tests {
     fn encoded_window_rejects_sources_smaller_than_the_array() {
         // BC7 no se puede escalar: 256 en un array 512 debe caer al camino RGBA.
         assert_eq!(encoded_window_for_array(256, 9, 512, 8), None);
+        // El caso del congelón: una fuente 2K en el array 4K de Ultra no se puede
+        // subir como bloques, y el camino anterior la recomprimía a 4K.
+        assert_eq!(
+            encoded_window_for_array(2048, 12, 4096, block_array_mip_levels(4096)),
+            None
+        );
         // Una cadena que no llega a 4×4 tampoco sirve.
         assert_eq!(encoded_window_for_array(2048, 5, 512, 8), None);
         // Lados no potencia de dos.
         assert_eq!(encoded_window_for_array(300, 9, 512, 8), None);
+    }
+
+    #[test]
+    fn a_tier_switch_always_finds_a_block_window_without_encoding() {
+        use super::{
+            BlockArraySlot, MaterialTextureRole, array_side_for_cap, block_array_mip_levels,
+            block_array_slot_for_texture, encoded_window_for_array, mip_level_count,
+        };
+        // Pares (lado de la cadena, tope del tier) que llegan al array de bloques:
+        // una 2K en Ultra debe tener ventana en el intermedio sin re-codificar.
+        for (chain_side, cap) in [(2048u32, 4096u32), (4096, 4096), (2048, 2048), (4096, 2048)] {
+            let slot = block_array_slot_for_texture(MaterialTextureRole::Map, chain_side, cap)
+                .expect("una cadena hi-res siempre tiene array");
+            let array_side = match slot {
+                BlockArraySlot::Main => array_side_for_cap(cap),
+                BlockArraySlot::Mid => super::MID_TEXTURE_SIZE,
+            };
+            assert!(
+                encoded_window_for_array(
+                    chain_side,
+                    mip_level_count(chain_side),
+                    array_side,
+                    block_array_mip_levels(array_side),
+                )
+                .is_some(),
+                "cadena {chain_side} en array {array_side}: la ventana debe existir sin escalar"
+            );
+        }
     }
 
     #[test]
@@ -1853,35 +2275,41 @@ mod tests {
     }
 
     #[test]
-    fn staged_activation_fills_only_the_layers_the_repack_did_not_touch() {
+    fn staged_activation_fills_only_the_live_layers_the_repack_did_not_touch() {
         // Capas 1, 2 y 4 las subió el repack; la 3 es una textura embebida del
         // glTF que el job no cubre y se deja en blanco al enlazar (como antes).
         let uploaded: HashSet<TextureLayer> = [1, 2, 4].into_iter().collect();
-        assert_eq!(staged_layers_to_fill(5, &uploaded), vec![3]);
+        let live: HashSet<TextureLayer> = [1, 2, 3, 4].into_iter().collect();
+        assert_eq!(staged_layers_to_fill(5, &uploaded, &live), vec![3]);
         // Sin capas pendientes no se toca nada.
         let all: HashSet<TextureLayer> = [1, 2, 3, 4].into_iter().collect();
-        assert!(staged_layers_to_fill(5, &all).is_empty());
+        assert!(staged_layers_to_fill(5, &all, &live).is_empty());
         // La capa 0 (fallback) nunca entra en el repaso.
-        assert!(staged_layers_to_fill(1, &HashSet::new()).is_empty());
+        assert!(staged_layers_to_fill(1, &HashSet::new(), &live).is_empty());
+        // Una capa que el repack no subió pero ya no referencia nadie no se
+        // pinta: el relleno solo protege lo que el shader puede muestrear.
+        let live: HashSet<TextureLayer> = [1, 2, 4].into_iter().collect();
+        assert!(staged_layers_to_fill(5, &uploaded, &live).is_empty());
     }
 
     #[test]
-    fn a_new_tier_change_refills_every_layer_again() {
+    fn a_new_tier_change_refills_every_live_layer_again() {
         // `resize_side` vacía `staged_uploaded` al recrear la imagen de trabajo:
-        // el plan de relleno vuelve a cubrir todas las capas y no se queda con
-        // las del tier anterior ni deja capas sin rellenar si el tier cambia dos
-        // veces seguidas (el relleno anterior ya no aplica a la imagen nueva).
+        // el plan de relleno vuelve a cubrir todas las capas vivas y no se queda
+        // con las del tier anterior ni deja capas sin rellenar si el tier cambia
+        // dos veces seguidas (el relleno anterior ya no aplica a la imagen nueva).
+        let live: HashSet<TextureLayer> = [1, 2, 3, 4, 5].into_iter().collect();
         let previous_tier: HashSet<TextureLayer> = [1, 2, 3].into_iter().collect();
-        assert!(staged_layers_to_fill(4, &previous_tier).is_empty());
+        assert!(staged_layers_to_fill(4, &previous_tier, &live).is_empty());
         assert_eq!(
-            staged_layers_to_fill(4, &HashSet::new()),
+            staged_layers_to_fill(4, &HashSet::new(), &live),
             vec![1, 2, 3],
-            "un cambio de tier nuevo vuelve a rellenar todas las capas"
+            "un cambio de tier nuevo vuelve a rellenar todas las capas vivas"
         );
         // Con más capas empaquetadas, el plan crece con ellas y sigue empezando
         // por la 1 (la 0 es el fallback).
         assert_eq!(
-            staged_layers_to_fill(6, &HashSet::new()),
+            staged_layers_to_fill(6, &HashSet::new(), &live),
             vec![1, 2, 3, 4, 5]
         );
     }

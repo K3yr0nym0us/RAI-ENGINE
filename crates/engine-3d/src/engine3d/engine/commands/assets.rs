@@ -359,7 +359,16 @@ impl State {
                 }
             })
             .collect();
-        send_event(&EngineEvent::ModelsList { models });
+        // El flag global sale en el mismo snapshot que la lista: el editor
+        // bloquea el selector con un único valor autoritativo.
+        let texture_work_busy = self.texture_work_busy();
+        let texture_work_pending = self.texture_work_pending();
+        self.texture_work_last_busy = texture_work_busy;
+        send_event(&EngineEvent::ModelsList {
+            models,
+            texture_work_busy,
+            texture_work_pending,
+        });
     }
 
     /// «Cargar desde otra escena» / «Globalizar»: referencia por `model_id` sin

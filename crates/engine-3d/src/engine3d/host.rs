@@ -14,7 +14,7 @@ use winit::{
     window::{CursorGrabMode, Window, WindowId},
 };
 
-use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
+use crate::engine3d::ipc::{EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EngineEvent};
 use rai_engine_core::backend_policy::{EngineGpuProfile, resolve_backend};
 use rai_engine_core::platform::{query_ctrl_held_os, query_shift_held_os};
 use rai_engine_core::surface::SurfacePresentError;
@@ -852,6 +852,15 @@ impl App {
         // El IPC thread envió un comando vía EventLoopProxy — procesar de inmediato.
         if matches!(cmd, EngineCommand::Common(EngineCommandCommon::Shutdown)) {
             return true;
+        }
+        // Carrera de un frame: el `Started`/`Finished` de un bake pendiente debe
+        // drenarse ANTES de decidir si el cambio de tier se aplica o se encola.
+        if matches!(
+            &cmd,
+            EngineCommand::Only3d(EngineCommand3dOnly::SetGraphicsTextureTier { .. })
+        ) && let Some(state) = self.state.as_mut()
+        {
+            state.poll_tier_bakes();
         }
         if let EngineCommand::Common(EngineCommandCommon::SetTargetFps { fps }) = &cmd {
             self.target_fps = if *fps == 0 { 0 } else { (*fps).clamp(1, 1000) };

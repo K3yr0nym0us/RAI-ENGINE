@@ -83,7 +83,14 @@ impl State {
         if let Some(array) = self.normal_texture_array.as_mut() {
             let _ = array.reset(&self.vulkan);
         }
+        if let Some(array) = self.mid_model_texture_array.as_mut() {
+            let _ = array.reset(&self.vulkan);
+        }
+        if let Some(array) = self.mid_normal_texture_array.as_mut() {
+            let _ = array.reset(&self.vulkan);
+        }
         self.hi_res_tex_indices.clear();
+        self.mid_res_tex_indices.clear();
         self.worldgen.material_base = None;
         self.worldgen.fallback_tex_idx = None;
         self.worldgen.columns.clear();
@@ -104,6 +111,7 @@ impl State {
         // La escena anterior no deja lotes en vuelo ni un cambio de tier
         // encolado: el registro ya se vació y nadie lo aplicaría.
         self.tier_bake_tracker.clear();
+        self.drain_all_texture_work();
         self.glb_texture_catalog_cache.clear();
         self.entity_texture_effective_cap.clear();
         self.animations.clear();

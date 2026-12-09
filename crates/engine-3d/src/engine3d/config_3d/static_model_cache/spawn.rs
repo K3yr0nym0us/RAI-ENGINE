@@ -340,6 +340,8 @@ impl State {
             // Sin rastro de alcance por escena ni override global.
             self.model_scene_ids.remove(id);
             self.globalized_models.remove(id);
+            // Tampoco puede quedar trabajo de texturas colgado del modelo.
+            self.drain_texture_work_for_model(id);
         }
 
         let canonical = model_id

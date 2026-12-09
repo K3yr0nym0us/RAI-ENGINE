@@ -2,6 +2,7 @@
 
 use super::*;
 
+use crate::engine3d::assets::texture_work::WorkKey;
 use crate::engine3d::texture::MaterialTextureKind;
 
 impl State {
@@ -98,6 +99,7 @@ impl State {
                         );
                         let base_key = base_key.to_string();
                         self.drop_pending_play_character_swap_for_path(&base_key);
+                        self.drain_texture_work_for_model(&path);
                         continue;
                     }
                     if path.starts_with("model_") {
@@ -199,12 +201,10 @@ impl State {
         material_indices: &[u32],
     ) -> Option<HashMap<u32, crate::engine3d::texture::TextureLayer>> {
         // Si el job de tier ya incluye este modelo, no releer el asset aquí: el
-        // motor re-subirá en el frame correspondiente sin bloquear.
-        if self
-            .texture_tier_job
-            .as_ref()
-            .is_some_and(|job| job.models.contains(model_id))
-        {
+        // motor re-subirá en el frame correspondiente sin bloquear. Se consulta
+        // la copia persistente porque el job está fuera de `self` mientras se
+        // procesa (justo cuando corre el refresh diferido).
+        if self.texture_tier_models.contains(model_id) {
             let mut current = HashMap::new();
             for &material_index in material_indices {
                 let key = format!("{model_id}::mat{material_index}");
@@ -352,7 +352,12 @@ impl State {
         let tex_idx = self.tex_layers.len();
         let mip0 = tex.effective_rgba();
         if let Some(source) = tex.chain_source() {
-            let layer = self.pack_cached_texture_chain_kind(tex_cache_key, tex, kind);
+            let layer = self.pack_cached_texture_chain_kind(
+                tex_cache_key,
+                tex,
+                kind,
+                crate::engine3d::texture::MaterialTextureRole::Map,
+            );
             if crate::engine3d::texture::untag_layer(layer)
                 >= crate::engine3d::texture::TextureArray::MAX_LAYERS - 1
             {
@@ -361,8 +366,14 @@ impl State {
                 });
             }
             self.tex_layers.push(layer);
-            if layer & crate::engine3d::texture::HI_RES_LAYER_TAG != 0 {
-                self.hi_res_tex_indices.insert(tex_idx);
+            match crate::engine3d::texture::layer_block_array_slot(layer) {
+                Some(crate::engine3d::texture::BlockArraySlot::Main) => {
+                    self.hi_res_tex_indices.insert(tex_idx);
+                }
+                Some(crate::engine3d::texture::BlockArraySlot::Mid) => {
+                    self.mid_res_tex_indices.insert(tex_idx);
+                }
+                None => {}
             }
             // Cadena codificada: se decodifica solo el mip de muestra (≤256²).
             let albedo_mip =
@@ -382,6 +393,7 @@ impl State {
                 tex.width,
                 tex.height,
                 kind,
+                crate::engine3d::texture::MaterialTextureRole::Map,
             );
         }
         tex_idx
@@ -528,6 +540,7 @@ impl State {
 
     pub fn finalize_play_character_warm_on_gpu(&mut self, pending: PendingGpuModelPreload) {
         let play_key = pending.path;
+        self.finish_texture_work(&WorkKey::gpu_upload(&play_key));
         if !pending.uploaded.is_empty() {
             log::info!(
                 "[jugador] variante del jugador en GPU: {play_key} ({} piezas)",
@@ -584,6 +597,7 @@ impl State {
         }
         self.flush_pending_load_models_for_path(&path);
         self.flush_pending_entity_model_replaces_for_path(&path);
+        self.finish_texture_work(&WorkKey::gpu_upload(&path));
     }
 
     pub fn wait_for_static_model_cache(&mut self, key: &str) -> Result<(), String> {
@@ -645,6 +659,7 @@ impl State {
                 self.drop_pending_play_character_swap_for_path(&base_key);
                 return;
             };
+            self.begin_texture_work(WorkKey::gpu_upload(&path));
             self.model_preload_gpu_queue.push(PendingGpuModelPreload {
                 path,
                 parts,
@@ -697,6 +712,7 @@ impl State {
             return;
         }
 
+        self.begin_texture_work(WorkKey::gpu_upload(&path));
         self.model_preload_gpu_queue.push(PendingGpuModelPreload {
             path: data.path,
             parts: data.parts,

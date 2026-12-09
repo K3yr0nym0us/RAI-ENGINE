@@ -370,6 +370,10 @@ pub fn create_sets(
             alloc_set(device, pool, albedo)?,
             alloc_set(device, pool, albedo)?,
         ],
+        mid_albedo: [
+            alloc_set(device, pool, albedo)?,
+            alloc_set(device, pool, albedo)?,
+        ],
         probe: [
             alloc_set(device, pool, probe)?,
             alloc_set(device, pool, probe)?,
@@ -380,6 +384,10 @@ pub fn create_sets(
         ],
         empty: alloc_set(device, pool, empty)?,
         maps: [
+            alloc_set(device, pool, maps)?,
+            alloc_set(device, pool, maps)?,
+        ],
+        mid_maps: [
             alloc_set(device, pool, maps)?,
             alloc_set(device, pool, maps)?,
         ],

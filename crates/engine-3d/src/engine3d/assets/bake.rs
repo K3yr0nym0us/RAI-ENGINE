@@ -93,7 +93,9 @@ enum TextureSemantic {
 /// dos canales al `x`/`y` y deja que el loader reconstruya la `z`.
 fn texture_to_rtex(tex: &MaterialTextureCpu, semantic: TextureSemantic, max_side: u32) -> RtexData {
     // Solo se hornea lo que el tier puede muestrear: los niveles por encima de
-    // su lado no se comprimen ni se guardan (un asset por tier).
+    // su lado no se comprimen ni se guardan (un asset por tier). Nunca se
+    // reescala hacia arriba: si la fuente es 2K y el tier 4K, el asset del tier
+    // guarda la cadena 2K tal cual y el runtime la sirve desde un array de 2K.
     let (mips, width, height) = tier_capped_mips(tex, max_side);
     // BC5 solo si el canal trae de verdad un normal map; si no, sigue en BC7.
     if semantic == TextureSemantic::Normal
@@ -1154,5 +1156,53 @@ mod tests {
         let albedo = material_texture(64, 64, &[200u8, 40, 40, 255].repeat(64 * 64));
         let rtex = texture_to_rtex(&albedo, TextureSemantic::Normal, 4096);
         assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
+    }
+
+    /// Textura con cadena de mips completa de `side` (como las del importador GLB).
+    fn chain_texture(side: u32) -> MaterialTextureCpu {
+        let chain = crate::engine3d::texture::build_layer_mip_chain_timed(
+            pattern_rgba(3, side),
+            side,
+            side,
+        );
+        MaterialTextureCpu {
+            rgba: std::sync::Arc::from(chain.mips[0].as_slice()),
+            width: side,
+            height: side,
+            layer_mips: Some(std::sync::Arc::new(chain.mips)),
+            encoded_chain: None,
+        }
+    }
+
+    #[test]
+    fn a_2k_source_is_never_upscaled_to_the_4k_tier() {
+        let tex = chain_texture(2048);
+        // Tier Ultra: la cadena se guarda 2K tal cual, no se estira a 4K.
+        let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 4096);
+        assert_eq!((rtex.width, rtex.height), (2048, 2048));
+        assert_eq!(
+            rtex.mips[0].len(),
+            TextureFormat::Bc7Unorm.mip_len(2048, 2048)
+        );
+        // Y en un tier mayor que la fuente imaginaria tampoco cambiaría.
+        assert_eq!(rtex.width, 2048);
+    }
+
+    #[test]
+    fn lower_tiers_are_still_baked_from_a_larger_source() {
+        let tex = chain_texture(2048);
+        // Tier 1024: se recorta la misma cadena al mip 1024 y se comprime.
+        let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 1024);
+        assert_eq!((rtex.width, rtex.height), (1024, 1024));
+        assert_eq!(
+            rtex.mips[0].len(),
+            TextureFormat::Bc7Unorm.mip_len(1024, 1024)
+        );
+        // Tier 2K: la fuente entera.
+        let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 2048);
+        assert_eq!((rtex.width, rtex.height), (2048, 2048));
+        // Tier 512: el más bajo sigue disponible.
+        let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 512);
+        assert_eq!((rtex.width, rtex.height), (512, 512));
     }
 }
