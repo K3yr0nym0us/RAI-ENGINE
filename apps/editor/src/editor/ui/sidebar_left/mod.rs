@@ -60,12 +60,13 @@ pub struct SidebarLeftState {
     selected_model: Option<String>,
     pub(crate) active_tool: Option<&'static str>,
     pub(crate) active_ui_screen: Option<String>,
-    /// Sub-acordeón abierto dentro de Recursos → Modelos (una categoría).
-    pub(crate) open_model_category: Option<&'static str>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.
     pub(crate) globalize_model: Option<GlobalizeModelDraft>,
     /// Modal nativa «Cargar desde otra escena» abierta (lista de recursos ajenos).
     pub(crate) load_from_scene_open: bool,
+    /// Categoría de la pestaña que abrió «Cargar desde otra escena»: la modal
+    /// lista solo modelos de esa categoría (`None` = sin filtro).
+    pub(crate) load_from_scene_category: Option<String>,
     /// Cambio de escena pendiente de confirmar en la modal nativa.
     pub(crate) pending_scene_switch: Option<SceneSwitchDraft>,
     /// «Limpiar escena» pendiente de confirmar en la modal nativa.
@@ -104,6 +105,10 @@ pub struct SidebarLeftState {
     pub(crate) quick_build_open: bool,
     /// Pestaña activa del selector de blueprints (persiste entre frames).
     pub(crate) quick_build_tab: usize,
+    /// Biblioteca de modelos abierta en su ventana nativa.
+    pub(crate) model_library_open: bool,
+    /// Pestaña activa de la biblioteca de modelos (persiste entre frames).
+    pub(crate) model_library_tab: usize,
     /// Borrado de blueprint pendiente de confirmar en la ventana nativa.
     pub(crate) quick_build_delete: Option<QuickBuildDeleteDraft>,
     /// Script de escena abierto en su ventana nativa (id de escena).
@@ -262,11 +267,8 @@ enum LeftAction {
     /// Activa/desactiva la pantalla HUD que se muestra en play.
     SetActiveUiScreen(Option<String>),
     ImportAsset(AssetKind),
-    /// Importa un modelo 3D directamente en la categoría elegida en el
-    /// sub-acordeón de Recursos → Modelos (sin modal intermedia).
-    ImportModelCategory(&'static str),
-    /// Resources → modelos: modal «Cargar desde otra escena» (referencia por path).
-    OpenLoadFromScene,
+    /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
+    OpenModelLibrary,
     /// Resources → modelos: convierte el modelo de la escena activa en global.
     GlobalizeModel {
         path: String,
@@ -757,13 +759,8 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             }));
         }
         LeftAction::ImportAsset(kind) => import_asset(app, kind),
-        LeftAction::ImportModelCategory(category) => import_model_category(app, category),
-        LeftAction::OpenLoadFromScene => {
-            // Lista nativa de modelos de otras escenas; al elegir uno se abre la
-            // confirmación de globalización (misma lógica que el botón globo).
-            // Refresco para tener el `scene_id` al día antes de listar.
-            app.send_engine(json!({ "cmd": "get_models_list" }));
-            app.left_sidebar.load_from_scene_open = true;
+        LeftAction::OpenModelLibrary => {
+            app.left_sidebar.model_library_open = true;
         }
         LeftAction::GlobalizeModel { path, name } => {
             // La modal nativa pide confirmación antes de enviar el comando.
@@ -841,24 +838,6 @@ fn import_asset(app: &mut EditorApp, kind: AssetKind) {
         "name": name,
     }));
     app.push_log(format!("[Recursos] Importando «{name}»…"), false);
-}
-
-/// Importa un modelo directamente a la categoría del sub-acordeón pulsado.
-/// No hay modal intermedia: el botón ya dice en qué categoría se va a cargar.
-fn import_model_category(app: &mut EditorApp, category: &'static str) {
-    let Some(path) = rfd::FileDialog::new()
-        .add_filter("Modelo 3D", AssetKind::Model.extensions())
-        .pick_file()
-    else {
-        return;
-    };
-    let path_text = path.to_string_lossy().to_string();
-    let name = path
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or("modelo")
-        .to_string();
-    app.request_model_import(path_text, name, Some(category.to_string()));
 }
 
 /// Comando para iniciar la colocación con ghost de una entidad nueva.

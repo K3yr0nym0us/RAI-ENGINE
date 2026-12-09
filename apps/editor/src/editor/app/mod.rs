@@ -126,6 +126,8 @@ pub struct EditorApp {
     pub right_sidebar: SidebarRightState,
     /// Importación de modelos con varias variantes internas.
     pub model_split: crate::editor::model_split::ModelSplitState,
+    /// Miniaturas de los modelos de la biblioteca (cache por `model_id`).
+    pub model_thumbnails: crate::editor::model_thumbnails::ModelThumbnailCache,
     /// Rectángulo central (en puntos) donde el motor dibuja la escena.
     pub viewport_rect: Option<egui::Rect>,
     /// Canal de comandos hacia el motor in-process (se drena en cada frame).
@@ -273,6 +275,7 @@ impl EditorApp {
             left_sidebar: SidebarLeftState::default(),
             right_sidebar: SidebarRightState::default(),
             model_split: crate::editor::model_split::ModelSplitState::default(),
+            model_thumbnails: crate::editor::model_thumbnails::ModelThumbnailCache::default(),
             viewport_rect: None,
             pending_engine: std::cell::RefCell::new(Vec::new()),
             engine_loading: false,

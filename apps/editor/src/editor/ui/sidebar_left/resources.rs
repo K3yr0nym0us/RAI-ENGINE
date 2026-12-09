@@ -1,59 +1,5 @@
 use super::*;
 
-/// Categorías de la biblioteca de modelos. Cada una es un sub-acordeón dentro
-/// de Recursos → Modelos con su propio botón de importación directa.
-const MODEL_CATEGORIES: [(&str, &str, &str, &str, &str); 7] = [
-    (
-        "character",
-        "res_models_character",
-        icons::USER,
-        "Personajes",
-        "Characters",
-    ),
-    (
-        "environment",
-        "res_models_environment",
-        icons::TREE,
-        "Entorno",
-        "Environment",
-    ),
-    (
-        "object",
-        "res_models_object",
-        icons::CUBE,
-        "Objetos",
-        "Objects",
-    ),
-    (
-        "weapon",
-        "res_models_weapon",
-        icons::SHIELD,
-        "Armas",
-        "Weapons",
-    ),
-    (
-        "projectile",
-        "res_models_projectile",
-        icons::CIRCLE,
-        "Proyectiles",
-        "Projectiles",
-    ),
-    (
-        "animal",
-        "res_models_animal",
-        icons::PAW_PRINT,
-        "Animales",
-        "Animals",
-    ),
-    (
-        "creature",
-        "res_models_creature",
-        icons::ALIEN,
-        "Criaturas",
-        "Creatures",
-    ),
-];
-
 pub(super) fn resources_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
@@ -149,61 +95,21 @@ pub(super) fn asset_section(
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
 ) {
-    // Préstamos disjuntos: el acordeón de recursos usa `open_sub` y los
-    // sub-acordeones de categoría usan `open_model_category`.
-    let SidebarLeftState {
-        open_sub,
-        open_model_category,
-        ..
-    } = state;
-    sub_at(ui, open_sub, kind.id(), icon, title, |ui| {
+    sub_at(ui, &mut state.open_sub, kind.id(), icon, title, |ui| {
         let width = ui.available_width();
 
         if kind == AssetKind::Model {
-            // Referencia un recurso de otra escena por path, sin reimportar.
+            // Single entry point: the model library modal holds the category
+            // tabs, the imported-model grid and the import action.
             if widgets::wide_button_click_sized(
                 ui,
                 width,
-                icons::STACK,
-                crate::editor::i18n::tr(locale, "Load from another scene"),
+                icons::PLUS,
+                crate::editor::i18n::tr(locale, "Import models"),
                 "",
-                crate::editor::theme::OUTLINE_SECONDARY,
+                crate::editor::theme::ACCENT,
             ) {
-                actions.push(LeftAction::OpenLoadFromScene);
-            }
-            ui.add_space(4.0);
-
-            // Un acordeón por categoría: el botón carga directamente en ella,
-            // sin pedir la categoría en una modal intermedia.
-            for (category, id, cat_icon, _, title_en) in MODEL_CATEGORIES {
-                let cat_title = crate::editor::i18n::tr(locale, title_en);
-                sub_at(ui, open_model_category, id, cat_icon, cat_title, |ui| {
-                    if widgets::wide_button_click_sized(
-                        ui,
-                        ui.available_width(),
-                        icons::PLUS,
-                        cat_title,
-                        "",
-                        crate::editor::theme::ACCENT,
-                    ) {
-                        actions.push(LeftAction::ImportModelCategory(category));
-                    }
-                    ui.add_space(4.0);
-
-                    let list: Vec<&crate::editor::assets::AssetEntry> = assets
-                        .assets(kind)
-                        .iter()
-                        .filter(|asset| asset.is_visible_in_scene(active_scene_id))
-                        .filter(|asset| {
-                            rai_engine_3d::ipc::normalize_model_library_category(
-                                asset.category.as_deref(),
-                            )
-                            .unwrap_or_else(|| "object".to_string())
-                                == category
-                        })
-                        .collect();
-                    asset_rows(ui, list, kind, locale, active_scene_id, actions);
-                });
+                actions.push(LeftAction::OpenModelLibrary);
             }
             return;
         }

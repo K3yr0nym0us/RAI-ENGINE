@@ -14,6 +14,7 @@ pub(crate) mod hud_editor;
 mod i18n;
 mod modal_window;
 pub(crate) mod model_split;
+pub(crate) mod model_thumbnails;
 pub(crate) mod plugin_runtime;
 pub(crate) mod plugins;
 mod project_state;

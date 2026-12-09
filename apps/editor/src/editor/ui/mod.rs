@@ -33,6 +33,8 @@ pub(crate) mod interaction_tooltip_modal;
 mod load_from_scene_modal;
 /// Overlay de métricas sobre el viewport del motor.
 pub(crate) mod metrics_overlay;
+/// Cuerpo de la ventana nativa de la biblioteca de modelos.
+pub(crate) mod model_library_modal;
 pub(crate) mod model_split_modal;
 mod number_draft;
 /// Modal flotante del editor de emisores de partículas (F5), dentro del viewport.

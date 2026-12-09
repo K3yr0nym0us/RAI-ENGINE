@@ -49,6 +49,8 @@ pub(crate) enum NativeModal {
     HudEditor,
     UserGuide,
     QuickBuild,
+    /// Biblioteca de modelos: pestañas por categoría, rejilla e importación.
+    ModelLibrary,
     /// Varios modelos dentro de un mismo archivo: elegir agrupación/categoría.
     ModelSplit,
     SocketConfig,
@@ -86,6 +88,10 @@ const GUIDE_HEIGHT: f64 = 560.0;
 /// El selector de blueprints también usa tamaño fijo.
 const QUICKBUILD_WIDTH: f64 = 720.0;
 const QUICKBUILD_HEIGHT: f64 = 520.0;
+/// La biblioteca de modelos reutiliza el tamaño ancho del selector de
+/// blueprints para las siete pestañas y la rejilla de tarjetas.
+const MODEL_LIBRARY_WIDTH: f64 = QUICKBUILD_WIDTH;
+const MODEL_LIBRARY_HEIGHT: f64 = QUICKBUILD_HEIGHT;
 /// Variantes de un modelo: tabla de piezas + categorías por variante.
 const MODEL_SPLIT_WIDTH: f64 = 680.0;
 /// Alto inicial holgado para que el primer layout no recorte contenido; el
@@ -194,6 +200,7 @@ impl ModalWindow {
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
             NativeModal::UserGuide => (GUIDE_WIDTH, GUIDE_HEIGHT),
             NativeModal::QuickBuild => (QUICKBUILD_WIDTH, QUICKBUILD_HEIGHT),
+            NativeModal::ModelLibrary => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_WIDTH, MODEL_SPLIT_HEIGHT),
             NativeModal::SocketConfig => (SOCKETS_WIDTH, SOCKETS_INITIAL_HEIGHT),
             NativeModal::SceneScript => (SCRIPT_WIDTH, SCRIPT_HEIGHT),
@@ -446,6 +453,9 @@ impl ModalWindow {
             NativeModal::UserGuide => crate::editor::ui::user_guide_modal::show_in_window(ui, app),
             NativeModal::QuickBuild => {
                 crate::editor::ui::quick_build_modal::show_in_window(ui, app)
+            }
+            NativeModal::ModelLibrary => {
+                crate::editor::ui::model_library_modal::show_in_window(ui, app)
             }
             NativeModal::ModelSplit => {
                 crate::editor::ui::model_split_modal::show_in_window(ui, app)

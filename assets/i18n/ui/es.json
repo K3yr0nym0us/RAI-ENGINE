@@ -6244,6 +6244,86 @@
       "template": {
         "text": "Importando modelo..."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import models"
+      },
+      "source": "Import models",
+      "template": {
+        "text": "Importar modelos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import in this category"
+      },
+      "source": "Import in this category",
+      "template": {
+        "text": "Importar en esta categoría"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import in"
+      },
+      "source": "Import in",
+      "template": {
+        "text": "Importar en"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "this category"
+      },
+      "source": "this category",
+      "template": {
+        "text": "esta categoría"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category"
+      },
+      "source": "No models in this category",
+      "template": {
+        "text": "No hay modelos en esta categoría"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Import failed"
+      },
+      "source": "Import failed",
+      "template": {
+        "text": "Error al importar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models in this category in other scenes."
+      },
+      "source": "No models in this category in other scenes.",
+      "template": {
+        "text": "No hay modelos de esta categoría en otras escenas."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No usable models in other scenes."
+      },
+      "source": "No usable models in other scenes.",
+      "template": {
+        "text": "No hay modelos utilizables en otras escenas."
+      }
     }
   ]
 }
