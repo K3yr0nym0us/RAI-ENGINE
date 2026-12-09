@@ -495,18 +495,28 @@ fn greeting_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
                     GREETING_MARGIN_Y as i8,
                 ))
                 .show(ui, |ui| {
-                    ui.set_width(GREETING_WIDTH - GREETING_MARGIN_X * 2.0);
-                    ui.set_height(GREETING_HEIGHT - GREETING_MARGIN_Y * 2.0);
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(tr(locale, "Hi!"))
-                                .size(16.0)
-                                .strong()
-                                .color(egui::Color32::BLACK),
-                        );
-                    });
+                    // Reserve the exact inner box so the frame is the
+                    // greeting size; the text itself is painted below.
+                    ui.allocate_exact_size(
+                        egui::vec2(
+                            GREETING_WIDTH - GREETING_MARGIN_X * 2.0,
+                            GREETING_HEIGHT - GREETING_MARGIN_Y * 2.0,
+                        ),
+                        egui::Sense::hover(),
+                    );
                 });
             let rect = frame.response.rect;
+            // Painted (not a label) so the text box centers on the bubble
+            // rect instead of hanging from the content area's top edge.
+            // rai-bold is the theme's real bold font (RichText::strong only
+            // brightens the color in egui).
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                tr(locale, "Hi!"),
+                egui::FontId::new(16.0, egui::FontFamily::Name("rai-bold".into())),
+                egui::Color32::BLACK,
+            );
             let tip_y = pet.center().y.clamp(rect.top() + 9.0, rect.bottom() - 9.0);
             speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE);
         });
