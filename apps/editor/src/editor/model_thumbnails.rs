@@ -1,13 +1,15 @@
 //! Thumbnails of the models shown in the model library cards.
 //!
-//! The engine does not render per-model previews yet (the editor draws the
-//! scene straight into the swapchain, with no offscreen model path), so the
-//! editor owns the cache and the card layout: [`ModelThumbnailCache`] keeps one
-//! entry per `model_id`, asks the [`ModelPreviewSource`] for at most one image
-//! per frame and stores the RGBA result as an egui texture. When the engine
-//! exposes a preview render, only a new source needs to be plugged in here.
+//! [`ModelThumbnailCache`] keeps one entry per `model_id`, asks the
+//! [`ModelPreviewSource`] for at most one image per frame and stores the RGBA
+//! result as an egui texture. [`EnginePreviewSource`] is the real backend: it
+//! sends `render_model_thumbnail` to the in-process engine and matches the
+//! asynchronous `model_thumbnail` replies, so the cards show the rendered model
+//! instead of the generic cube once it is ready.
 
 use std::collections::HashMap;
+
+use serde_json::{Value, json};
 
 use crate::editor::assets::AssetEntry;
 
@@ -43,13 +45,108 @@ pub(crate) struct PreviewResult {
     pub image: Result<egui::ColorImage, ()>,
 }
 
-/// No preview backend: keeps the cube icon until the engine can render one.
-pub(crate) struct NoPreviewSource;
+/// Backend backed by the in-process engine: each request becomes a
+/// `render_model_thumbnail` command and the engine answers later with a
+/// `model_thumbnail` event.
+#[derive(Default)]
+struct EnginePreviewSource {
+    next_request: u64,
+    /// `model_id` → (`request_id`, fingerprint at request time).
+    in_flight: HashMap<String, (u64, String)>,
+    results: Vec<PreviewResult>,
+    /// Commands to flush to the engine after the frame.
+    commands: Vec<Value>,
+}
 
-impl ModelPreviewSource for NoPreviewSource {
-    fn request(&mut self, _model: &AssetEntry) -> bool {
-        false
+impl EnginePreviewSource {
+    fn queue(&mut self, model: &AssetEntry) -> bool {
+        let Some(model_id) = model.model_id.as_deref() else {
+            return false;
+        };
+        // Same model data already requested: the cache keeps it pending.
+        // A changed fingerprint (re-import/state change) supersedes the old
+        // request; its late reply is discarded by the request id.
+        let current = fingerprint(model);
+        if self
+            .in_flight
+            .get(model_id)
+            .is_some_and(|(_, pending)| *pending == current)
+        {
+            return true;
+        }
+        self.next_request = self.next_request.wrapping_add(1);
+        let request_id = self.next_request;
+        self.in_flight
+            .insert(model_id.to_string(), (request_id, current));
+        self.commands.push(json!({
+            "cmd": "render_model_thumbnail",
+            "model_id": model_id,
+            "size": THUMBNAIL_SIZE,
+            "request_id": request_id,
+        }));
+        true
     }
+
+    /// Matches a `model_thumbnail` event with the request that produced it.
+    /// Stale replies (another request id) are dropped.
+    fn accept_event(&mut self, event: &Value) {
+        let Some(model_id) = event.get("model_id").and_then(Value::as_str) else {
+            return;
+        };
+        let Some(request_id) = event.get("request_id").and_then(Value::as_u64) else {
+            return;
+        };
+        let Some((expected, fingerprint)) = self.in_flight.get(model_id) else {
+            return;
+        };
+        if *expected != request_id {
+            return;
+        }
+        let fingerprint = fingerprint.clone();
+        self.in_flight.remove(model_id);
+        self.results.push(PreviewResult {
+            model_id: model_id.to_string(),
+            fingerprint,
+            image: decode_thumbnail(event),
+        });
+    }
+}
+
+impl ModelPreviewSource for EnginePreviewSource {
+    fn request(&mut self, model: &AssetEntry) -> bool {
+        self.queue(model)
+    }
+
+    fn drain(&mut self) -> Vec<PreviewResult> {
+        std::mem::take(&mut self.results)
+    }
+}
+
+/// RGBA8 payload of a `model_thumbnail` event; `Err` keeps the card icon.
+fn decode_thumbnail(event: &Value) -> Result<egui::ColorImage, ()> {
+    if event.get("error").is_some_and(|error| !error.is_null()) {
+        return Err(());
+    }
+    let size = event.get("size").and_then(Value::as_array).ok_or(())?;
+    let width = size.first().and_then(Value::as_u64).ok_or(())? as usize;
+    let height = size.get(1).and_then(Value::as_u64).ok_or(())? as usize;
+    if width == 0 || height == 0 {
+        return Err(());
+    }
+    let rgba: Vec<u8> = event
+        .get("rgba")
+        .and_then(Value::as_array)
+        .ok_or(())?
+        .iter()
+        .map(|value| value.as_u64().unwrap_or(0) as u8)
+        .collect();
+    if rgba.len() < width * height * 4 {
+        return Err(());
+    }
+    Ok(egui::ColorImage::from_rgba_unmultiplied(
+        [width, height],
+        &rgba[..width * height * 4],
+    ))
 }
 
 #[derive(Debug, Clone)]
@@ -74,12 +171,39 @@ struct ThumbnailEntry {
 pub(crate) struct ModelThumbnailCache {
     entries: HashMap<String, ThumbnailEntry>,
     budget: usize,
+    /// Engine-backed preview backend shared by every modal.
+    source: EnginePreviewSource,
 }
 
 impl ModelThumbnailCache {
     /// Resets the per-frame request budget.
     pub(crate) fn begin_frame(&mut self) {
         self.budget = REQUESTS_PER_FRAME;
+    }
+
+    /// One frame of thumbnail work for the visible models: sync the cache with
+    /// the live asset list, request at most one preview and apply finished
+    /// ones. Returns the engine commands to send (already deduplicated).
+    pub(crate) fn pump<'a>(
+        &mut self,
+        models: &[AssetEntry],
+        visible: impl IntoIterator<Item = &'a AssetEntry>,
+    ) -> Vec<Value> {
+        self.begin_frame();
+        self.sync(models);
+        let mut source = std::mem::take(&mut self.source);
+        self.request_visible(visible, &mut source);
+        self.apply_results(source.drain());
+        let commands = std::mem::take(&mut source.commands);
+        self.source = source;
+        commands
+    }
+
+    /// Routes an engine `model_thumbnail` event to the request that asked for it.
+    pub(crate) fn handle_engine_event(&mut self, event: &Value) {
+        self.source.accept_event(event);
+        let results = self.source.drain();
+        self.apply_results(results);
     }
 
     /// Drops cached thumbnails whose model disappeared or changed (a re-import
@@ -418,5 +542,74 @@ mod tests {
         // Closing the native window drops the handles for its context.
         cache.clear_textures();
         assert!(cache.texture(&ctx, "model_a").is_some());
+    }
+
+    #[test]
+    fn engine_source_requests_once_and_matches_the_reply() {
+        use serde_json::json;
+
+        let model = model("a", "a.raiasset", "ready");
+        let mut source = EnginePreviewSource::default();
+        assert!(source.request(&model));
+        assert_eq!(source.commands.len(), 1);
+        let command = source.commands[0].clone();
+        assert_eq!(command["cmd"], json!("render_model_thumbnail"));
+        assert_eq!(command["size"], json!(THUMBNAIL_SIZE));
+        let request_id = command["request_id"].as_u64().unwrap();
+
+        // While in flight the same model is not requested twice.
+        assert!(source.request(&model));
+        assert_eq!(source.commands.len(), 1);
+
+        // A reply for another request id is stale and ignored.
+        source.accept_event(&json!({
+            "event": "model_thumbnail",
+            "model_id": "model_a",
+            "request_id": request_id + 1,
+            "size": [1, 1],
+            "rgba": [1, 2, 3, 4],
+        }));
+        assert!(source.drain().is_empty());
+
+        // The matching reply carries the fingerprint captured at request time.
+        source.accept_event(&json!({
+            "event": "model_thumbnail",
+            "model_id": "model_a",
+            "request_id": request_id,
+            "size": [1, 1],
+            "rgba": [1, 2, 3, 4],
+        }));
+        let results = source.drain();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].fingerprint, fingerprint(&model));
+        assert!(results[0].image.is_ok());
+    }
+
+    #[test]
+    fn engine_error_reply_keeps_the_card_icon() {
+        use serde_json::json;
+
+        let model = model("a", "a.raiasset", "ready");
+        let mut cache = ModelThumbnailCache::default();
+        let commands = cache.pump(std::slice::from_ref(&model), [&model]);
+        assert_eq!(commands.len(), 1);
+        let request_id = commands[0]["request_id"].as_u64().unwrap();
+        cache.handle_engine_event(&json!({
+            "event": "model_thumbnail",
+            "model_id": "model_a",
+            "request_id": request_id,
+            "size": [0, 0],
+            "rgba": [],
+            "error": "boom",
+        }));
+        assert!(matches!(
+            cache.state("model_a"),
+            Some(ThumbnailState::Failed)
+        ));
+        assert!(
+            cache
+                .texture(&egui::Context::default(), "model_a")
+                .is_none()
+        );
     }
 }

@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use crate::editor::ui::sidebar_left::QuickBuildDeleteDraft;
 
 use crate::editor::app::EditorApp;
+use crate::editor::assets::AssetEntry;
 use crate::editor::i18n::{t_ctx, tr};
+use crate::editor::model_thumbnails::ModelThumbnailCache;
 use crate::editor::theme;
 
 use super::widgets;
@@ -22,7 +24,20 @@ struct BlueprintItem {
     name: String,
     category: &'static str,
     is_3d: bool,
+    /// Modelo de la biblioteca que representa el blueprint, si se pudo resolver.
+    model_id: Option<String>,
     raw: Value,
+}
+
+/// Modelo de la biblioteca al que apunta un blueprint (por `model_id` o ruta).
+fn blueprint_model<'a>(models: &'a [AssetEntry], blueprint: &Value) -> Option<&'a AssetEntry> {
+    let reference = ["model", "model_id", "visualModelPath", "path"]
+        .iter()
+        .filter_map(|key| blueprint.get(*key).and_then(Value::as_str))
+        .find(|value| !value.is_empty())?;
+    models
+        .iter()
+        .find(|model| model.path == reference || model.model_id.as_deref() == Some(reference))
 }
 
 fn text_field(value: &Value, key: &str) -> String {
@@ -74,6 +89,7 @@ fn category_of(value: &Value) -> &'static str {
 fn blueprint_card(
     ui: &mut egui::Ui,
     blueprint: &BlueprintItem,
+    thumbnails: &mut ModelThumbnailCache,
     on_delete: &mut dyn FnMut(),
 ) -> bool {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(80.0, 80.0), egui::Sense::click());
@@ -90,20 +106,38 @@ fn blueprint_card(
         egui::Stroke::new(1.0, theme::OUTLINE_SECONDARY),
         egui::StrokeKind::Inside,
     );
-    // El preview de sprite no está disponible en la ventana nativa: se usa el
+    // Miniatura renderizada por el motor cuando está lista; mientras tanto, el
     // icono de rejilla (2D) o de caja (3D), igual que el fallback de React.
-    let icon = if blueprint.is_3d {
-        icons::CUBE
-    } else {
-        icons::GRID_NINE
-    };
-    painter.text(
-        egui::pos2(rect.center().x, rect.min.y + 28.0),
-        egui::Align2::CENTER_CENTER,
-        icon,
-        egui::FontId::proportional(24.0),
-        theme::TEXT,
+    let preview_side = 44.0;
+    let preview_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.min.y + 6.0 + preview_side * 0.5),
+        egui::vec2(preview_side, preview_side),
     );
+    let texture = blueprint
+        .model_id
+        .as_deref()
+        .and_then(|model_id| thumbnails.texture(ui.ctx(), model_id));
+    if let Some(texture) = texture {
+        painter.image(
+            texture.id(),
+            preview_rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+    } else {
+        let icon = if blueprint.is_3d {
+            icons::CUBE
+        } else {
+            icons::GRID_NINE
+        };
+        painter.text(
+            egui::pos2(rect.center().x, rect.min.y + 28.0),
+            egui::Align2::CENTER_CENTER,
+            icon,
+            egui::FontId::proportional(24.0),
+            theme::TEXT,
+        );
+    }
     let name = if blueprint.name.chars().count() > 12 {
         format!("{}…", blueprint.name.chars().take(11).collect::<String>())
     } else {
@@ -309,9 +343,22 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         || path.starts_with("model_")
                         || path.contains("#v")
                 }),
+            model_id: blueprint_model(&app.assets.models, value)
+                .and_then(|model| model.model_id.clone()),
             raw: value.clone(),
         })
         .collect();
+    // Las tarjetas comparten la caché de miniaturas con la biblioteca de modelos.
+    let preview_models: Vec<AssetEntry> = blueprints
+        .iter()
+        .filter_map(|blueprint| blueprint_model(&app.assets.models, &blueprint.raw).cloned())
+        .collect();
+    for command in app
+        .model_thumbnails
+        .pump(&app.assets.models, preview_models.iter())
+    {
+        app.send_engine(command);
+    }
     let mut selected: Option<BlueprintItem> = None;
     let mut delete_clicked: Option<BlueprintItem> = None;
     tab = tab.min(6);
@@ -380,7 +427,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         for blueprint in filtered {
-                            if blueprint_card(ui, blueprint, &mut || {
+                            if blueprint_card(ui, blueprint, &mut app.model_thumbnails, &mut || {
                                 delete_clicked = Some(blueprint.clone());
                             }) {
                                 selected = Some(blueprint.clone());

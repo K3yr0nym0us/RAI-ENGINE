@@ -1619,6 +1619,15 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::EngineEvent(value) => {
+                // Las miniaturas llevan píxeles RGBA: se enrutan al backend de
+                // previews y no pasan por el log ni por el handler general.
+                if value.get("event").and_then(Value::as_str) == Some("model_thumbnail") {
+                    if let Some(editor) = self.editor.as_mut() {
+                        editor.app.model_thumbnails.handle_engine_event(&value);
+                        editor.window.request_redraw();
+                    }
+                    return;
+                }
                 self.handle_engine_save_event(&value);
                 if let Some(editor) = self.editor.as_mut() {
                     editor.app.log_engine_event(&value);

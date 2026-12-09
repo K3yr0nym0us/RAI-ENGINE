@@ -12,9 +12,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::assets::{AssetEntry, AssetKind};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
-use crate::editor::model_thumbnails::{
-    ModelPreviewSource, ModelThumbnailCache, NoPreviewSource, THUMBNAIL_SIZE, ThumbnailState,
-};
+use crate::editor::model_thumbnails::{ModelThumbnailCache, THUMBNAIL_SIZE, ThumbnailState};
 use crate::editor::theme;
 
 use super::sidebar_left::RemoveAssetDraft;
@@ -342,12 +340,12 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             let category = MODEL_CATEGORIES[tab];
             let filtered = models_in_category(&app.assets.models, category, active_scene_id);
             // Lazy previews: at most a small budget per frame, cached by model.
-            app.model_thumbnails.begin_frame();
-            app.model_thumbnails.sync(&app.assets.models);
-            let mut preview_source = NoPreviewSource;
-            app.model_thumbnails
-                .request_visible(filtered.iter().copied(), &mut preview_source);
-            app.model_thumbnails.apply_results(preview_source.drain());
+            for command in app
+                .model_thumbnails
+                .pump(&app.assets.models, filtered.iter().copied())
+            {
+                app.send_engine(command);
+            }
             ui.horizontal(|ui| {
                 widgets::modal_title(
                     ui,
