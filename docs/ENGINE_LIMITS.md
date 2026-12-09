@@ -26,6 +26,17 @@ completa: la misma que se horneaba antes. Medido en `fsb_operator` (debug):
 El ahorro vive en los tiers **por debajo** de la resolución de origen. Un modelo que
 importas con el tier ya en Ultra tarda lo mismo que antes.
 
+### El array intermedio cuesta VRAM y los material maps comparten su tope
+
+Con el tier en Ultra (array principal 4096), una fuente 2K no se puede subir al
+array 4K (BC7/BC5 no se escalan) y escalarla en el bake estaba prohibido. El
+motor mantiene un array intermedio de 2048 por formato (~21 MiB con 4 capas):
+el albedo 2K va ahí y el 4K sigue en el principal. Los material maps (MR/AO/
+emisivo/normal) comparten un único set 4 por frame, así que cuando el tier pasa
+de 2048 todos van al intermedio: un mapa 4K se sirve de sus mips 2K, sin
+recodificar. Es el precio de no escalar hacia arriba ni servir 1K desde el
+estándar; separar los mapas por material exigiría otro binding en el shader.
+
 ### El splat del terreno baja a 32 px por tile en Low
 
 El atlas de splats vive dentro del array estándar y su rejilla es fija (16×16 tiles

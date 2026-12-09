@@ -6,20 +6,29 @@
 # estándar es `R8G8B8A8_UNORM` con la cadena de mips generada en GPU; los de modelos y normales
 # son comprimidos (BC7/BC5) y suben sus bloques ya codificados.
 #
-# Hay TRES arrays con la misma lógica:
+# Hay hasta CINCO arrays con la misma lógica:
 #   - `texture_array` (estándar): sigue al tier, `standard_array_side_for_cap` (512 con Low,
 #     1024 como techo). TEXTURE_SIZE = 1024 es el LADO MAXIMO, no el fijo.
 #   - `model_texture_array` (4K): MODEL_TEXTURE_SIZE = 4096 px por capa, creado bajo demanda
 #     cuando el tier global pide un lado > 1024 y enlazado por un segundo descriptor set
 #     (`model_albedo`) sin cambiar el shader: se sigue leyendo la capa directa (`v_tex.x`).
+#   - `mid_model_texture_array` (BC7 2K): lado 2048 fijo. Existe para las cadenas que no
+#     caben en el principal del tier y que NUNCA se deben escalar hacia arriba (fuente 2K
+#     con tier Ultra). El albedo elige array por lote (set propio con la misma layout).
 #   - `normal_texture_array` (BC5): mismo lado que el de modelos, creado bajo demanda solo
 #     para normal maps hi-res. Los bloques BC5 del `.raiasset` se suben tal cual y el shader
 #     reconstruye la `z`.
+#   - `mid_normal_texture_array` (BC5 2K): mismo criterio que el BC7 intermedio.
 #
 # Los MATERIAL MAPS (MR/AO/emissive/normal) no siguen ese camino: cada mapa se empaqueta
 # en un array u otro por separado (el albedo de una pieza puede estar en el estándar y su
 # normal en el de normales), así que el forward los lee de un set propio (set 4, `maps`)
 # que enlaza los TRES arrays a la vez. Ver `material_maps_set` más abajo.
+#
+# Las capas viajan MARCADAS (`HI_RES_LAYER_TAG`/`MID_RES_LAYER_TAG` para el array principal
+# o intermedio y `NORMAL_ARRAY_LAYER_TAG` para el de normales): el número de capa solo es
+# único dentro de un array y el recambio por valor (`swap_texture_layer`) no puede
+# confundir una capa del array de modelos con la de normales del mismo número.
 #
 # Relacionado con:
 #   - docs/yaml/assets/Raiasset_Format.yaml
@@ -101,15 +110,18 @@ material_maps_set:
     2 = array de normales BC5 (`map_normal_tex`). Se enlaza SIEMPRE el mismo set en los
     pipelines forward y skinned: no depende de `hi_res`. `rebind_texture_arrays` refresca los
     tres a la vez en todos los slots; sin array de modelos/normales esos bindings apuntan al
-    álbum estándar (nada llega marcado, la imagen no cambia).
+    álbum estándar (nada llega marcado, la imagen no cambia). Hay un segundo set 4 idéntico
+    (`mid_maps`) que enlaza los arrays intermedios de 2048: el forward enlaza uno u otro por
+    frame (`FrameInput::maps_in_mid`), nunca los dos.
   encoding: |
     Cada componente de `v_material_maps` (x = MR, y = AO, z = emissive, w = normal) lleva
     array + capa en el mismo `f32` (`mesh::material_map_layer_f32`):
       -1     -> sin mapa
       >= 0   -> capa del array estándar
-      <= -2  -> capa del lado de modelos, índice = -valor - 2
+      <= -2  -> capa de un array de bloques, índice = -valor - 2
     El signo se comparte entre los arrays de bloques; el componente decide cuál: x/y/z leen
-    `map_model_tex` (BC7) y w lee `map_normal_tex` (BC5). La etiqueta `0x8000_0000` NO se puede
+    `map_model_tex` (BC7) y w lee `map_normal_tex` (BC5). El set 4 enlazado decide si esos
+    bindings son los arrays del tier o los intermedios de 2048. La etiqueta `0x8000_0000` NO se puede
     enviar con el índice: `2^31 + capa` no es representable en `f32` (a exponente 31 la mantisa
     avanza de 256 en 256, así que toda capa < 256 se redondearía a `2^31` y se perdería). El
     signo sí es exacto.
@@ -129,10 +141,10 @@ tier_hot_apply:
   # Cambio del tier global en caliente (low 512 / medium 1024 / high 2048 / ultra 4096).
   pipeline: |
     1. `State::set_graphics_texture_tier` propaga el tope con `apply_texture_source_cap`
-       (`set_max_source_dim` en los tres arrays y `resize_side` al lado del tier: el estándar a
-       `standard_array_side_for_cap`, el de modelos al tope y el de normales a
-       `array_side_for_cap`), re-sube el terreno del worldgen en el acto
-       (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
+       (`set_max_source_dim` en todos los arrays y `resize_side`: el estándar a
+       `standard_array_side_for_cap`, el principal de modelos al tope, el de normales a
+       `array_side_for_cap` y los intermedios a `MID_TEXTURE_SIZE`), re-sube el terreno del
+       worldgen en el acto (`repack_terrain_materials`) y lanza `start_texture_tier_repack`.
        Si hay un lote de horneado de tiers en vuelo no se aplica nada: ver
        `contested_by_a_bake`.
     2. `start_texture_tier_repack` recorre `used_model_texture_entries` (mallas estáticas,
@@ -143,11 +155,12 @@ tier_hot_apply:
     3. `poll_texture_tier_job` (cada frame del host) sube **una textura por paso** con un
        presupuesto de 8 ms entre texturas. Una cadena 4K cuesta decenas de milisegundos, y
        encadenar las cinco de un modelo en el mismo frame era el congelón que se notaba.
-       `pack_cached_texture_chain_kind` reutiliza la capa si la resolución efectiva ya coincide,
-       re-sube en el mismo array con `reupload_chain` o cruza al array 4K con capa nueva +
-       `swap_texture_layer` (actualiza `tex_layers`, `texture_path_layers` y `part_tex_layers`).
-       Un modelo se cierra en `texture_tier_apply_progress` al subir su última textura; al cerrar
-       el job, `relink_model_binding_texture_layers` re-apunta las piezas skinned como red de
+       `pack_cached_texture_chain_for_tier_switch` reutiliza la capa si el lado efectivo y el
+       array ya coinciden, re-sube en el mismo array con `reupload_chain` o cruza de array con
+       capa nueva + `swap_texture_layer` (actualiza `tex_layers`, `texture_path_layers`,
+       `part_tex_layers` y los sets de batching). Un modelo se cierra en
+       `texture_tier_apply_progress` al subir su última textura; al cerrar el job,
+       `relink_model_binding_texture_layers` re-apunta las piezas skinned como red de
        seguridad.
     4. La lectura del `.raiasset` va en hilo; la subida GPU va por frame para no congelar la UI.
        El editor bloquea el selector con un loader mientras el motor emite
@@ -157,6 +170,26 @@ tier_hot_apply:
        la imagen en el acto. Las fotos del
        terreno se re-suben después con `reupload_layer` a la resolución nativa del tier; las
        páginas del atlas de splats se reescalan con el blit (rejilla fija, ver `splat_atlas`).
+  native_bake: |
+    El bake por tier NUNCA escala hacia arriba: guarda la cadena a la resolución de
+    origen, topada por el lado del tier. Una fuente 2K con tier Ultra guarda 2K y el
+    runtime la sirve del array intermedio de 2048; una fuente 4K con tier High guarda
+    2K (los mips por encima del tier no se comprimen ni se guardan). Los tiers
+    inferiores son mips de la misma cadena, así que bajar de tier solo sube bloques
+    ya comprimidos.
+  array_routing: |
+    Cada cadena va al array MÁS GRANDE que no supere su lado: principal (lado del
+    tier), intermedio (2048) o estándar (≤1024). Así `encoded_window_for_array`
+    nunca rechaza una cadena por ser más pequeña que el array y el cambio de tier
+    no recodifica ni escala. El albedo elige array por lote; los material maps
+    comparten el intermedio cuando el tier pasa de 2048 (el set 4 es único por
+    frame y no puede mezclar arrays por componente): una cadena 4K de mapa se
+    sirve de sus mips 2K, sin re-codificar.
+  tier_switch: |
+    `pack_cached_chain` compara lado efectivo Y array: si la capa vive en otro
+    array (p. ej. principal→intermedio al subir a Ultra) la mueve con capa nueva y
+    `swap_texture_layer`. Nunca recomprime hacia arriba: un asset viejo sin la
+    cadena nativa se sirve del array estándar (≤1K) hasta re-importar.
   contested_by_a_bake: |
     Un cambio de tier pedido mientras el motor hornea tiers de un modelo **no se aplica**: se
     encola en `TierBakeTracker` y se aplica al llegar el último `Finished`, cuando ya no queda
@@ -223,6 +256,18 @@ vram:
     per_layer_mib: ~85.3  # RGBA 4096² + cadena de mips
     initial_budget_mib: ~341
     created: bajo demanda (solo si el tier pide un lado > 1024)
+  mid_res_array:
+    texture_size_px: 2048
+    format: BC7_UNORM_BLOCK / BC5_UNORM_BLOCK (modelos y normales)
+    initial_layers: 4
+    per_layer_mib: ~5.33  # mip0 + cadena completa (hasta 4×4)
+    initial_budget_mib: ~21 por array
+    created: bajo demanda (solo si una cadena no cabe en el principal sin escalar)
+    tradeoff: |
+      Un array extra por formato cuesta ~21 MiB con 4 capas, pero evita dos males:
+      escalar una fuente 2K a 4K en el bake (4× de disco y de VRAM) o servirla a
+      1K desde el array estándar (pérdida de detalle). En escenas mixtas, los
+      material maps comparten el intermedio: un mapa 4K se sirve a 2K.
   normal_array:
     format: BC5_UNORM_BLOCK  # 8 bpp: mismos bloques 4×4 de 16 B que BC7
     texture_size_px: igual al de modelos (array_side_for_cap del tier)
@@ -270,6 +315,11 @@ validation:
     `resize_prefilled_layers` (un array comprimido solo prerrellena la capa 0),
     `staged_layers_to_fill` (al enlazar solo se blanquean las capas que el repack no tocó) y el
     cierre del job del repack (no se cierra con texturas pendientes): tests unitarios.
+    `encoded_window_for_array` rechaza una cadena 2K para un array 4K (por eso existe el
+    intermedio) y `block_array_slot_for_chain`/`block_array_slot_for_texture` deciden el
+    array sin elegir nunca uno mayor que la cadena: tests unitarios. El bake no escala
+    hacia arriba (`a_2k_source_is_never_upscaled_to_the_4k_tier`) y sigue horneando los
+    tiers menores (`lower_tiers_are_still_baked_from_a_larger_source`).
     `cargo check --workspace --all-targets`, `cargo fmt --all -- --check` y
     `cargo test --workspace --all-features`: verde.
   pending: |

@@ -118,6 +118,11 @@ tier_bake:
     3. Los tiers menores no necesitan horneado propio: son mips de la misma cadena.
     4. Al cambiar de tier se sirve el asset de ese tier. Los empaquetados (jugador,
        raptor) se quedan con la cadena completa para servir a cualquiera.
+    5. Sin escalado hacia arriba: el asset de cada tier guarda la cadena a la resolución
+       de origen, topada por el lado del tier. Una fuente 2K con tier Ultra guarda 2K
+       (no se estira a 4K); el runtime la sirve del array intermedio de 2048. Una fuente
+       4K con tier 2K guarda 2K. Los tiers menores son mips de la misma cadena y ya no
+       se recodifican al cambiar de tier: solo se suben bloques.
   resolution: |
     `pick_tier_asset` resuelve exacto → el menor por encima (sus mips ya cubren el
     tier) → el mayor por debajo (el array escala) → el legado sin sufijo.

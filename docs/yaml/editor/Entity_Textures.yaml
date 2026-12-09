@@ -45,11 +45,16 @@ graphics_tiers:
   hot_apply: |
     Cambiar el tier en caliente (comando `set_graphics_texture_tier` o el `.save`)
     re-aplica las texturas ya cargadas sin reiniciar:
-      1. `apply_texture_source_cap` fija el tope en ambos arrays (estándar 1K y 4K).
+      1. `apply_texture_source_cap` fija el tope en todos los arrays (estándar 1K,
+         principal del tier e intermedio 2K) y ajusta sus lados.
       2. `start_texture_tier_repack` lee en un hilo los mips de los modelos importados
          en uso y `poll_texture_tier_job` los re-sube por frame (reutiliza la capa si
-         ya coincide; re-sube en el mismo array o cruza al array 4K con
-         `swap_texture_layer`).
+         el lado efectivo y el array ya coinciden; re-sube en el mismo array o cruza
+         entre el principal, el intermedio 2K y el estándar con `swap_texture_layer`).
+         Nunca recodifica ni escala hacia arriba: el bake por tier guarda la cadena a
+         su resolución de origen (topada por el tier) y cada cadena va al array que
+         la cubre. Si un asset viejo no la trae, esa textura se sirve del array
+         estándar (≤1K) hasta que el modelo se re-importe.
       3. El editor bloquea el selector con un loader mientras recibe
          `texture_tier_apply_started` / `_progress` / `_finished`.
     Modelos directos GLB (no importados) se re-resuelven por el catálogo de
