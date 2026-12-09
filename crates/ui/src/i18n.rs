@@ -312,4 +312,31 @@ mod tests {
     fn catalogs_key_set() -> Vec<&'static str> {
         strings().maps[0].keys().map(|(key, _)| *key).collect()
     }
+
+    #[test]
+    fn no_catalog_has_orphan_keys_missing_from_english() {
+        // Localized text accidentally used as id.key/source creates dead
+        // entries the maps above never consult; every non-EN key must
+        // exist in the EN catalog (EN keys missing elsewhere fall back).
+        let en = Catalog::from_json_str(EN).expect("en catalog");
+        let en_keys: std::collections::HashSet<&str> =
+            en.entries.keys().map(|id| id.key.as_str()).collect();
+        for (code, source) in [
+            ("es", ES),
+            ("de", DE),
+            ("pt-BR", PT_BR),
+            ("zh-Hans", ZH_HANS),
+            ("ja", JA),
+        ] {
+            let catalog = Catalog::from_json_str(source).expect("catalog");
+            for id in catalog.entries.keys() {
+                assert!(
+                    en_keys.contains(id.key.as_str()),
+                    "orphan key {:?} in {} (missing from en)",
+                    id.key,
+                    code
+                );
+            }
+        }
+    }
 }

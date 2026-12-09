@@ -33,8 +33,9 @@ const TAIL_LENGTH: f32 = 10.0;
 const BUBBLE_WIDTH: f32 = 400.0;
 /// Max history height inside the chat bubble; beyond it history scrolls.
 const HISTORY_MAX_HEIGHT: f32 = 320.0;
-/// History height with only the greeting shown (empty conversation).
-const HISTORY_EMPTY_HEIGHT: f32 = 44.0;
+/// History height with only the rich greeting shown (empty conversation:
+/// 8px top space + up to 3 wrapped lines at ~17px + item spacing).
+const HISTORY_EMPTY_HEIGHT: f32 = 60.0;
 /// Hard cap for the total expanded bubble height.
 const BUBBLE_MAX_HEIGHT: f32 = 560.0;
 /// Header row height (bare icon buttons).
@@ -490,7 +491,7 @@ fn history_allowance(
     has_error: bool,
     loading: bool,
 ) -> f32 {
-    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 9.0 + 40.0;
+    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + 40.0;
     let room = BUBBLE_MAX_HEIGHT
         - fixed
         - bubble_extras_height(
@@ -514,7 +515,7 @@ fn chat_bubble_height(
     has_error: bool,
     loading: bool,
 ) -> f32 {
-    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 9.0 + 40.0;
+    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + 40.0;
     let height = fixed
         + history_allowance(
             messages,
@@ -631,6 +632,13 @@ fn greeting_visible(state: &AssistantState) -> bool {
 fn close_models_picker(state: &mut AssistantState) {
     state.models_picker_open = false;
     state.settings_bootstrap_attempted = false;
+    // Picker closed while the chat stays open: hand focus back to the
+    // composer unconditionally (egui already surrendered it on Enter /
+    // outside clicks, so gating on prior focus would never fire).
+    // Closing the chat itself sets open=false first, so it never refocuses.
+    if state.open {
+        state.composer_refocus = true;
+    }
 }
 
 /// Outcome of a mascot click (see [`on_mascot_clicked`]).
@@ -964,8 +972,6 @@ fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool)
         return;
     }
     ui.add_space(4.0);
-    ui.separator();
-    ui.add_space(4.0);
 
     history(ui, app, locale);
     proposal_card(ui, app, locale);
@@ -978,38 +984,43 @@ fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool)
 }
 
 fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool) {
-    // Bare icon buttons only (no title, no backend marker, no containers).
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if ui_kit::icon_action(
-            ui,
-            icons::X,
-            22.0,
-            theme::TEXT_ON_WHITE,
-            tr(locale, "Close"),
-        ) {
-            app.assistant.open = false;
-            close_models_picker(&mut app.assistant);
-        }
-        let (icon, hint) = if collapsed {
-            (icons::CARET_UP, "Expand")
-        } else {
-            (icons::CARET_DOWN, "Collapse")
-        };
-        if ui_kit::icon_action(ui, icon, 22.0, theme::TEXT_ON_WHITE, tr(locale, hint)) {
-            app.assistant.collapsed = !collapsed;
-        }
-        if !app.assistant.messages.is_empty()
-            && !app.assistant.status.is_busy()
-            && ui_kit::icon_action(
+    // Bare icon buttons only (no title, no backend marker, no containers),
+    // in a slim horizontal row snug in the bubble's top-right corner. The
+    // horizontal wrapper is load-bearing: a bare right-to-left with_layout
+    // would center the buttons in the full remaining height.
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui_kit::icon_action(
                 ui,
-                icons::TRASH,
+                icons::X,
                 22.0,
                 theme::TEXT_ON_WHITE,
-                tr(locale, "Clear conversation"),
-            )
-        {
-            app.assistant.messages.clear();
-        }
+                tr(locale, "Close"),
+            ) {
+                app.assistant.open = false;
+                close_models_picker(&mut app.assistant);
+            }
+            let (icon, hint) = if collapsed {
+                (icons::CARET_UP, "Expand")
+            } else {
+                (icons::CARET_DOWN, "Collapse")
+            };
+            if ui_kit::icon_action(ui, icon, 22.0, theme::TEXT_ON_WHITE, tr(locale, hint)) {
+                app.assistant.collapsed = !collapsed;
+            }
+            if !app.assistant.messages.is_empty()
+                && !app.assistant.status.is_busy()
+                && ui_kit::icon_action(
+                    ui,
+                    icons::TRASH,
+                    22.0,
+                    theme::TEXT_ON_WHITE,
+                    tr(locale, "Clear conversation"),
+                )
+            {
+                app.assistant.messages.clear();
+            }
+        });
     });
 }
 
@@ -1040,10 +1051,13 @@ fn history(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 fn empty_state(ui: &mut egui::Ui, locale: Locale) {
     ui.add_space(8.0);
     ui.label(
-        RichText::new(tr(locale, "Ask me anything about the engine."))
-            .size(13.0)
-            .strong()
-            .color(theme::TEXT_ON_WHITE),
+        RichText::new(tr(
+            locale,
+            "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
+        ))
+        .size(13.0)
+        .strong()
+        .color(theme::TEXT_ON_WHITE),
     );
 }
 
@@ -1321,19 +1335,36 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         &app.assistant.input,
     );
     let suggestion_shown = models_suggestion_shown(&app.assistant);
-    if suggestion_shown
-        && ui_kit::modal_button(
-            ui,
-            "",
-            &format!("/models — {}", tr(locale, "Select model")),
-            ModalButtonStyle::Secondary,
-            ui.available_width(),
-            !busy,
-        )
-    {
-        activate_suggestion = true;
-    }
     if suggestion_shown {
+        // Passive suggestion row: Sense::CLICK only (not focusable, never
+        // grabs focus) so typing /m… keeps the caret in the composer.
+        // A focusable button appearing before the field also used to shift
+        // the TextEdit's auto id and drop its focus state.
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), egui::Sense::CLICK);
+        let fill = if response.hovered() && !busy {
+            theme::BUBBLE_USER_BG
+        } else {
+            theme::BUBBLE_ASSISTANT_BG
+        };
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect(
+            rect,
+            egui::CornerRadius::same(6),
+            fill,
+            egui::Stroke::new(1.0, theme::INFO_ON_WHITE),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            egui::pos2(rect.left() + 8.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            format!("/models — {}", tr(locale, "Select model")),
+            egui::FontId::proportional(12.5),
+            theme::TEXT_ON_WHITE,
+        );
+        if !busy && response.clicked() {
+            activate_suggestion = true;
+        }
         ui.add_space(4.0);
     }
     ui.horizontal(|ui| {
@@ -1352,6 +1383,10 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                         ui.add_sized(
                             [width, 26.0],
                             egui::TextEdit::singleline(&mut app.assistant.input)
+                                // Stable id: suggestion/picker insertions
+                                // above must never re-id this field (that
+                                // reset its focus state when typing "/").
+                                .id(egui::Id::new("editor_assistant_composer"))
                                 .desired_width(width)
                                 .background_color(egui::Color32::WHITE)
                                 .margin(egui::Margin::symmetric(8, 4))
@@ -1363,6 +1398,10 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             .inner;
         if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
             submitted = true;
+        }
+        if app.assistant.composer_refocus {
+            field.request_focus();
+            app.assistant.composer_refocus = false;
         }
         if suggestion_shown && field.has_focus() {
             if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
@@ -1565,6 +1604,8 @@ mod tests {
         assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Close);
         assert!(!state.models_picker_open);
         assert!(!state.settings_bootstrap_attempted);
+        // Closing the chat itself never refocuses the composer.
+        assert!(!state.composer_refocus);
 
         // Reopening the chat must not resurrect the stale picker.
         assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Open);
@@ -1580,6 +1621,16 @@ mod tests {
         assert!(state.settings_open);
         assert!(!state.models_picker_open);
         assert!(!state.settings_bootstrap_attempted);
+
+        // Picker close with the chat open requests composer refocus
+        // unconditionally (egui already surrendered field focus on
+        // Enter/outside clicks, so prior-focus gating never fired).
+        let mut state = AssistantState::default();
+        state.open = true;
+        state.models_picker_open = true;
+        close_models_picker(&mut state);
+        assert!(!state.models_picker_open);
+        assert!(state.composer_refocus);
     }
 
     #[test]
@@ -1639,7 +1690,7 @@ mod tests {
     #[test]
     fn chat_bubble_height_compact_growing_and_capped() {
         let empty_h = chat_bubble_height(&[], false, false, false, false, false);
-        assert!((empty_h - 139.0).abs() < 0.01, "empty height {empty_h}");
+        assert!((empty_h - 150.0).abs() < 0.01, "empty height {empty_h}");
 
         let one = [ChatMessage {
             role: Role::User,
@@ -1668,8 +1719,8 @@ mod tests {
         assert!((estimated_history_height(&many) - HISTORY_MAX_HEIGHT).abs() < 0.01);
 
         // Picker-open cap: history allowance shrinks so the TOTAL still
-        // respects the cap (fixed 95 + picker 196 + history 269 = 560).
-        assert!((history_allowance(&many, true, false, false, false, false) - 269.0).abs() < 0.01);
+        // respects the cap (fixed 90 + picker 196 + history 274 = 560).
+        assert!((history_allowance(&many, true, false, false, false, false) - 274.0).abs() < 0.01);
         let picker_capped = chat_bubble_height(&many, true, false, false, false, false);
         assert!(
             (picker_capped - BUBBLE_MAX_HEIGHT).abs() < 0.01,

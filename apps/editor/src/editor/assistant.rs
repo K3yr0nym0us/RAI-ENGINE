@@ -997,6 +997,8 @@ pub struct AssistantState {
     /// Composer text for which the `/models` autocomplete suggestion was
     /// dismissed with Esc (reappears only when the input changes).
     pub models_suggestion_dismissed_for: Option<String>,
+    /// Composer should regain focus after the picker closes.
+    pub composer_refocus: bool,
     stub: StubBackend,
     opencode: OpenCodeBackend,
     active: BackendKind,
@@ -1029,6 +1031,7 @@ impl Default for AssistantState {
             server_was_running: false,
             models_picker_open: false,
             models_suggestion_dismissed_for: None,
+            composer_refocus: false,
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,

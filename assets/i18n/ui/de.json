@@ -6338,21 +6338,21 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Ask me anything about the engine."
-      },
-      "source": "Ask me anything about the engine.",
-      "template": {
-        "text": "Frag mich alles über die Engine."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "OpenCode is not connected in this build, so I cannot answer with a model yet."
       },
       "source": "OpenCode is not connected in this build, so I cannot answer with a model yet.",
       "template": {
         "text": "OpenCode ist in diesem Build nicht verbunden, daher kann ich noch nicht mit einem Modell antworten."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine."
+      },
+      "source": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
+      "template": {
+        "text": "Hallo! Ich bin RAI-AGENT, dein KI-Assistent. Wenn du etwas brauchst, frag mich einfach zu allem rund um die Engine."
       }
     }
   ]

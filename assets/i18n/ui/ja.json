@@ -6338,21 +6338,21 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Ask me anything about the engine."
-      },
-      "source": "Ask me anything about the engine.",
-      "template": {
-        "text": "エンジンについて何でも質問してください。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "OpenCode is not connected in this build, so I cannot answer with a model yet."
       },
       "source": "OpenCode is not connected in this build, so I cannot answer with a model yet.",
       "template": {
         "text": "このビルドではOpenCodeが接続されていないため、まだモデルで回答できません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine."
+      },
+      "source": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
+      "template": {
+        "text": "こんにちは！私はRAI-AGENT、あなたのAIアシスタントです。エンジンについて何でも質問してください。"
       }
     }
   ]
