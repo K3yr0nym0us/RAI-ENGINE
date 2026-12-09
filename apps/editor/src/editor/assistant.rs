@@ -1049,8 +1049,6 @@ pub struct AssistantState {
     pub settings_token: String,
     /// A settings action (bootstrap/connect/server/…) is running.
     pub settings_busy: bool,
-    /// OpenCode download/install in progress (progress lives in plugins state).
-    pub settings_installing: bool,
     /// Last settings failure shown in the popup.
     pub settings_error: Option<String>,
     /// Model catalog failure from the last bootstrap.
@@ -1081,7 +1079,6 @@ impl Default for AssistantState {
             settings_go_connected: false,
             settings_token: String::new(),
             settings_busy: false,
-            settings_installing: false,
             settings_error: None,
             settings_models_error: None,
             settings_bootstrap_requested: false,

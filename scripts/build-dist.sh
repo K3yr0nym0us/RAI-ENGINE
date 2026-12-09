@@ -55,6 +55,19 @@ cp -R "assets/Models" "$dist/Models"
 cp "assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
 cp "assets/FootBall_BaseColor.jpg" "$dist/assets/"
 
+# The assistant docs ship next to the editor exe: the packaged editor reads
+# docs/ai from its own directory (see docs_ai_source in plugin_runtime.rs).
+mkdir -p "$dist/docs/ai"
+cp -R "docs/ai/." "$dist/docs/ai/"
+
+# NOTE (Linux gap): the OpenCode binary is NOT bundled on Linux yet. Unlike
+# Windows (see build-dist.ps1, size-verified fetch next to the editor exe),
+# no verified SHA-256/size is pinned for opencode-linux-x64.zip, so this
+# script does not fetch it and the editor never downloads it at runtime.
+# The runtime resolves a bundled binary next to the editor first, then the
+# legacy user-data copy; with neither present the settings popup shows an
+# explanatory message instead of a download button.
+
 echo "==> dist listo en $dist (version $version)"
 
 if [ "$skip_pack" = "--skip-pack" ]; then

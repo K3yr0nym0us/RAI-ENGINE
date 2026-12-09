@@ -1,9 +1,10 @@
 # RAI-ENGINE — Plugin Asistente RAI-AGENT (OpenCode)
 # Noviembre 2026 — v2 (reemplaza la IA local Qwen3 + llama.cpp)
 #
-# NOTA: la instalación, el servidor OpenCode y la UI son 100% Rust
-# (`editor/plugin_runtime.rs` + `editor/ui/plugins_modal.rs`). Las rutas
-# `plugins/...` que aparecían en versiones anteriores ya no existen.
+# NOTA: el servidor OpenCode y la UI son 100% Rust
+# (`editor/plugin_runtime.rs` + `editor/ui/plugins_modal.rs`). OpenCode viene
+# empaquetado dentro del editor (sin descarga en runtime); las rutas
+# `plugins/...` de versiones anteriores ya no existen.
 
 version: 2
 plugin_id: local-ai-assistant
@@ -12,13 +13,31 @@ runtime:
   name: OpenCode standalone
   binary: "opencode.exe (Windows); opencode (Linux, pendiente de publicación)"
   version_pinned: 2.2.x
-  download: |
-    Windows: https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip
-    Linux: opencode-linux-x64.zip (planificado; todavía sin asset/hash publicado)
-    (~125 MB; binario autocontenido, sin Node/Bun/npm ni VC++)
+  bundled: |
+    Windows: scripts/build-dist.ps1 descarga en tiempo de empaquetado
+    https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip
+    (tamaño verificado contra 124800929 bytes; no hay SHA-256 de Windows fijado
+    en el código), lo extrae y copia opencode.exe junto a rai_engine_editor.exe
+    en dist/ (raíz del paquete Velopack), y docs/ai/ en dist/docs/ai/. El ZIP se
+    cachea en target-release/opencode-cache/ (gitignored: el binario de ~125 MB
+    nunca se commitea). Linux: todavía sin asset/hash publicado, no se empaqueta.
+  resolution: |
+    Orden en runtime (resolved_opencode_exe/bundled_opencode_exe en
+    plugin_runtime.rs): 1) opencode(.exe) junto al ejecutable del editor
+    (copia bundled de builds empaquetados), 2) copia legacy en
+    {userData}/plugins/local-ai-assistant/bin/ (máquinas dev que lo descargaron
+    antes del bundling). Sin ninguna de las dos, el popup de ajustes muestra un
+    mensaje explicativo y no ofrece descarga alguna. La copia bundled nunca se
+    desinstala (UI oculta + guard en uninstall_plugin); solo la copia legacy
+    de user_data puede desinstalarse. Al arrancar el servidor,
+    activate_assistant prepara el workspace y registra el estado en la primera
+    ejecución (sin paso de instalación previo).
   install_layout: |
+    Junto a rai_engine_editor.exe (builds empaquetados):
+      opencode.exe          ← binario bundled (Windows)
+      docs/ai/              ← documentación del sandbox, copiada al workspace
     {userData}/plugins/local-ai-assistant/
-      bin/opencode.exe
+      bin/opencode.exe      ← solo la copia legacy descargada en dev (fallback)
       workspace/            ← sandbox (Location de OpenCode)
       xdg/{config,data,cache,state}   ← perfil XDG aislado
       logs/opencode-serve.log
@@ -34,8 +53,10 @@ runtime:
   linux_status: |
     La publicación del artefacto Linux está pendiente: no existe todavía el
     asset opencode-linux-x64.zip con su hash en el release, así que no se da
-    por terminada. El editor ya contempla el nombre `opencode` y la variante
-    Linux, pero el catálogo no debe anunciarla como disponible.
+    por terminada. El editor ya contempla el nombre `opencode` junto al
+    ejecutable del editor y la copia legacy de user_data, pero ni
+    build-dist.sh empaqueta el binario ni el runtime lo descarga jamás;
+    sin binario, el popup muestra el mensaje de desarrollo empaquetado.
 
 sandbox:
   workspace: |
@@ -57,10 +78,11 @@ sandbox:
       - { action: grep, resource: '*', effect: allow }
       - { action: 'rai_ui_*', resource: '*', effect: allow }
   docs_source: |
-    `docs_ai_source()` en editor/plugin_runtime.rs busca `docs/ai` junto al crate
-    (`CARGO_MANIFEST_DIR/../../docs/ai`) o relativo al directorio de trabajo, y lo
-    copia al sandbox al preparar el workspace. (Histórico: antes se empaquetaba
-    con electron-builder extraResources.)
+    `docs_ai_source()` en editor/plugin_runtime.rs busca `docs/ai` junto al
+    ejecutable del editor (builds empaquetados), junto al crate
+    (`CARGO_MANIFEST_DIR/../../docs/ai`, dev) o relativo al directorio de
+    trabajo, y lo copia al sandbox al preparar el workspace. (Histórico: antes
+    se empaquetaba con electron-builder extraResources.)
   module: apps/editor/src/editor/plugin_runtime.rs
 
 models:
@@ -73,8 +95,9 @@ models:
     de la mascota flotante): combo con los modelos de `list_models()` y
     preferencia persistida en plugins.json (preferences.selectedModel).
     El mismo popup gestiona el token de OpenCode Go, el login y el ciclo de
-    vida del servidor (instalar, iniciar, detener, desinstalar); el modal de
-    Plugins no contiene tarjeta del asistente.
+    vida del servidor (iniciar/detener; desinstalar solo la copia legacy de
+    user_data, nunca la bundled); el modal de Plugins no contiene tarjeta
+    del asistente.
   free_no_login: |
     F0 (2026-11-12): los modelos free están disponibles sin credenciales con el
     perfil aislado. El login device OAuth queda como fallback si cambia.
@@ -124,10 +147,11 @@ ui:
   plugins_modal: |
     Sin tarjeta ni sección del asistente: `local-ai-assistant` no está en el
     catálogo de `crates/plugin-api`. El modal solo contiene el catálogo de
-    plugins (world-gen). Todo el ciclo del asistente (instalar, modelo, token
-    de OpenCode Go, login, servidor) vive en el popup de ajustes abiertos con
+    plugins (world-gen). Todo el ciclo del asistente (modelo, token de
+    OpenCode Go, login, servidor) vive en el popup de ajustes abiertos con
     el engranaje de la mascota; el id `local-ai-assistant` se conserva solo
-    como clave interna de estado/directorio en `plugin_runtime.rs`.
+    como clave interna de estado/directorio en `plugin_runtime.rs`. OpenCode
+    viene empaquetado con el editor (build-dist), sin botón de instalación.
   files:
     native:
       - apps/editor/src/editor/plugin_runtime.rs

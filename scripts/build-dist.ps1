@@ -60,6 +60,39 @@ Copy-Item (Join-Path $root "assets\Models") (Join-Path $dist "Models") -Recurse
 Copy-Item (Join-Path $root "assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
 Copy-Item (Join-Path $root "assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
 
+# The assistant docs ship next to the editor exe: the packaged editor reads
+# docs/ai from its own directory (see docs_ai_source in plugin_runtime.rs).
+Copy-Item (Join-Path $root "docs\ai") (Join-Path $dist "docs\ai") -Recurse
+
+# Bundle OpenCode inside the package, next to rai_engine_editor.exe, so a
+# fresh install needs no download or install step. The ZIP is fetched at
+# packaging time and cached under target-release (git-ignored, never commit
+# the binary); the versionless "latest" URL is pinned only by expected size
+# (no Windows SHA-256 is published in the editor code to verify against).
+$opencodeUrl = "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip"
+$opencodeExpectedSize = 124800929
+$opencodeCache = Join-Path $target "opencode-cache"
+$opencodeZip = Join-Path $opencodeCache "opencode-windows-x64.zip"
+if ((-not (Test-Path $opencodeZip)) -or ((Get-Item $opencodeZip).Length -ne $opencodeExpectedSize)) {
+    New-Item -ItemType Directory -Path $opencodeCache -Force | Out-Null
+    Write-Host "==> downloading bundled OpenCode ($opencodeUrl)"
+    $previousProgressPreference = $ProgressPreference
+    $ProgressPreference = "SilentlyContinue"
+    Invoke-WebRequest -Uri $opencodeUrl -OutFile $opencodeZip
+    $ProgressPreference = $previousProgressPreference
+    $downloadedSize = (Get-Item $opencodeZip).Length
+    if ($downloadedSize -ne $opencodeExpectedSize) {
+        throw "bundled OpenCode ZIP size mismatch: got $downloadedSize bytes, expected $opencodeExpectedSize"
+    }
+}
+$opencodeExtract = Join-Path $opencodeCache "extracted"
+if (Test-Path $opencodeExtract) { Remove-Item $opencodeExtract -Recurse -Force }
+Expand-Archive -Path $opencodeZip -DestinationPath $opencodeExtract -Force
+Copy-Item (Join-Path $opencodeExtract "opencode.exe") (Join-Path $dist "opencode.exe")
+if (-not (Test-Path (Join-Path $dist "opencode.exe"))) {
+    throw "bundled OpenCode extraction did not produce opencode.exe"
+}
+
 Write-Host "==> dist listo en $dist (version $Version)"
 
 if ($SkipPack) {

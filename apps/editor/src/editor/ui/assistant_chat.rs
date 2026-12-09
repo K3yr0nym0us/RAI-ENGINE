@@ -47,8 +47,12 @@ const PROPOSAL_RESERVE: f32 = 124.0;
 const ERROR_RESERVE: f32 = 96.0;
 /// Height reserved for the thinking line.
 const THINKING_RESERVE: f32 = 22.0;
-/// Size of the round gear button at the mascot's bottom-right corner.
-const GEAR_BUTTON_SIZE: f32 = 28.0;
+/// Size of the round gear button overlapped on the mascot's bottom-right
+/// corner (small, with the glyph filling most of the circle).
+const GEAR_BUTTON_SIZE: f32 = 24.0;
+/// Distance from the mascot corner to the gear center: the circle overlaps
+/// the corner instead of floating inside the mascot with a gap.
+const GEAR_CORNER_INSET: f32 = 2.0;
 /// Width of the assistant settings popup.
 const SETTINGS_WIDTH: f32 = 340.0;
 /// Estimated height of the settings popup, used to place it next to the pet.
@@ -132,6 +136,19 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     }
 }
 
+/// Gear rect overlapped on the mascot's bottom-right corner: its center sits
+/// [`GEAR_CORNER_INSET`] inside the corner, so the circle covers the corner
+/// point and protrudes past the mascot edge with no floating gap.
+fn gear_rect(pet: egui::Rect) -> egui::Rect {
+    egui::Rect::from_center_size(
+        egui::pos2(
+            pet.right() - GEAR_CORNER_INSET,
+            pet.bottom() - GEAR_CORNER_INSET,
+        ),
+        egui::vec2(GEAR_BUTTON_SIZE, GEAR_BUTTON_SIZE),
+    )
+}
+
 /// Floating mascot. Returns its on-screen rect so the bubble can attach to it.
 fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
     let mood = pet_mood(app);
@@ -144,12 +161,20 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         .sense(egui::Sense::click_and_drag())
         .default_pos(default_pet_pos(ctx))
         .show(ctx, |ui| {
-            let (rect, _) =
-                ui.allocate_exact_size(egui::vec2(PET_SIZE, PET_SIZE), egui::Sense::hover());
+            // Allocate the mascot plus the gear protrusion past its
+            // bottom-right corner, so the overlapped gear stays inside the
+            // draggable area (clicks/drags keep working on the protruding
+            // part). Bubble placement below uses the mascot rect itself.
+            let protrusion = GEAR_BUTTON_SIZE * 0.5 - GEAR_CORNER_INSET;
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(PET_SIZE + protrusion, PET_SIZE + protrusion),
+                egui::Sense::hover(),
+            );
+            let pet_rect = egui::Rect::from_min_size(rect.min, egui::vec2(PET_SIZE, PET_SIZE));
             let hovered = ui.rect_contains_pointer(rect);
             if hovered || app.assistant.open {
                 ui.painter().circle_filled(
-                    rect.center(),
+                    pet_rect.center(),
                     PET_SIZE * 0.46,
                     theme::INFO.linear_multiply(0.10),
                 );
@@ -160,7 +185,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
             } else {
                 0.0
             };
-            let image_rect = rect.translate(egui::vec2(0.0, bob));
+            let image_rect = pet_rect.translate(egui::vec2(0.0, bob));
             match &texture {
                 Some(texture) => {
                     ui.painter().image(
@@ -180,12 +205,9 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                     );
                 }
             }
-            // Small round gray gear at the bottom-right corner: opens the
-            // settings popup without toggling the chat bubble.
-            let gear_rect = egui::Rect::from_center_size(
-                egui::pos2(rect.right() - 16.0, rect.bottom() - 16.0),
-                egui::vec2(GEAR_BUTTON_SIZE, GEAR_BUTTON_SIZE),
-            );
+            // Small round gray gear overlapped on the bottom-right corner:
+            // opens the settings popup without toggling the chat bubble.
+            let gear_rect = gear_rect(image_rect);
             let mut gear_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(gear_rect)
@@ -212,14 +234,15 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                 gear_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 icons::GEAR_SIX,
-                egui::FontId::proportional(15.0),
+                egui::FontId::proportional(14.0),
                 egui::Color32::WHITE,
             );
-            (rect, gear_response.clicked())
+            (pet_rect, gear_response.clicked())
         });
 
-    let (_, gear_clicked) = area.inner;
-    let rect = area.response.rect;
+    // Bubble/settings placement anchors to the mascot rect, not the
+    // allocation that also contains the protruding gear.
+    let (rect, gear_clicked) = area.inner;
     if gear_clicked {
         app.assistant.settings_open = !app.assistant.settings_open;
         return rect;
@@ -377,7 +400,7 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.separator();
     ui.add_space(6.0);
     connection_section(ui, app, locale);
-    if app.assistant.settings_busy && !app.assistant.settings_installing {
+    if app.assistant.settings_busy {
         ui.add_space(6.0);
         ui_kit::inline_loader(ui, tr(locale, "Loading…"));
     }
@@ -388,7 +411,10 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 }
 
 fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    let installed = plugin_runtime::assistant_installed();
+    // OpenCode is bundled with the packaged editor (legacy user-data copy
+    // still resolves on dev machines). No download/install step exists.
+    let available = plugin_runtime::assistant_installed();
+    let bundled = plugin_runtime::assistant_bundled();
     let running = plugin_runtime::server_running();
     let (icon, text, color) = if running {
         (
@@ -410,87 +436,16 @@ fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     );
     ui.add_space(4.0);
 
-    if app.assistant.settings_installing {
-        let progress = app
-            .plugins_modal
-            .progress
-            .as_ref()
-            .filter(|item| item.plugin_id == plugin_runtime::ASSISTANT_ID)
-            .cloned();
-        let phase = progress.as_ref().map(|item| item.phase.as_str());
-        let label = match phase {
-            Some("opencode") => tr(locale, "Downloading OpenCode…"),
-            Some("extracting") => tr(locale, "Installing…"),
-            Some("preparing") => tr(locale, "Preparing assistant workspace…"),
-            _ => tr(locale, "Preparing download…"),
-        };
-        ui.label(RichText::new(label).size(12.0).strong().color(theme::TEXT));
-        let indeterminate = matches!(phase, Some("extracting" | "preparing"));
-        let percent = progress.as_ref().map_or(0, |item| item.overall_percent);
-        ui.add(
-            egui::ProgressBar::new(if indeterminate {
-                0.35
-            } else {
-                percent as f32 / 100.0
-            })
-            .desired_width(ui.available_width())
-            .text(RichText::new(if indeterminate {
-                "…".to_string()
-            } else {
-                format!("{percent}%")
-            }))
-            .animate(indeterminate),
-        );
-        ui.add_space(6.0);
-        if ui_kit::modal_button(
-            ui,
-            icons::X,
-            tr(locale, "Cancel"),
-            ModalButtonStyle::Secondary,
-            ui.available_width(),
-            !app.plugins_modal.cancelling,
-        ) {
-            plugins::action(app, "cancel", json!({}));
-        }
-        return;
-    }
-
     let busy = app.assistant.settings_busy;
-    if !installed {
-        if plugin_runtime::assistant_install_available() {
-            if ui_kit::modal_button(
-                ui,
-                icons::DOWNLOAD,
-                tr(locale, "Install OpenCode"),
-                ModalButtonStyle::Primary,
-                ui.available_width(),
-                !busy,
-            ) {
-                app.assistant.settings_installing = true;
-                app.plugins_modal.busy_id = Some(plugin_runtime::ASSISTANT_ID.to_string());
-                app.plugins_modal.cancelling = false;
-                app.plugins_modal.progress = None;
-                plugins::action(
-                    app,
-                    "install",
-                    json!({ "plugin_id": plugin_runtime::ASSISTANT_ID }),
-                );
-            }
-        } else {
-            let _ = ui_kit::modal_button(
-                ui,
-                icons::DOWNLOAD,
-                tr(locale, "Publication pending"),
-                ModalButtonStyle::Secondary,
-                ui.available_width(),
-                false,
-            );
-            ui.label(
-                RichText::new(tr(locale, "The Linux artifact is not published yet."))
-                    .size(11.0)
-                    .color(theme::TEXT_MUTED),
-            );
-        }
+    if !available {
+        ui.label(
+            RichText::new(tr(
+                locale,
+                "OpenCode is bundled with the packaged editor. This development build does not include it; use a packaged build or reinstall RAI-ENGINE to enable the assistant server.",
+            ))
+            .size(11.0)
+            .color(theme::TEXT_MUTED),
+        );
         return;
     }
 
@@ -516,29 +471,33 @@ fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             plugins::action(app, "assistant_server_stop", json!({}));
         }
     });
-    ui.add_space(6.0);
-    if ui_kit::modal_button(
-        ui,
-        icons::TRASH,
-        tr(locale, "Uninstall OpenCode"),
-        ModalButtonStyle::Danger,
-        ui.available_width(),
-        !running && !busy,
-    ) {
-        app.assistant.settings_installing = true;
-        app.plugins_modal.busy_id = Some(plugin_runtime::ASSISTANT_ID.to_string());
-        plugins::action(
-            app,
-            "uninstall",
-            json!({ "plugin_id": plugin_runtime::ASSISTANT_ID }),
-        );
-    }
-    if running {
-        ui.label(
-            RichText::new(tr(locale, "Stop the OpenCode server before uninstalling."))
-                .size(10.0)
-                .color(theme::TEXT_MUTED),
-        );
+    // Only the legacy user-data copy can be removed; the bundled copy ships
+    // with the editor and is never offered for uninstall.
+    if !bundled {
+        ui.add_space(6.0);
+        if ui_kit::modal_button(
+            ui,
+            icons::TRASH,
+            tr(locale, "Uninstall OpenCode"),
+            ModalButtonStyle::Danger,
+            ui.available_width(),
+            !running && !busy,
+        ) {
+            app.assistant.settings_busy = true;
+            app.plugins_modal.busy_id = Some(plugin_runtime::ASSISTANT_ID.to_string());
+            plugins::action(
+                app,
+                "uninstall",
+                json!({ "plugin_id": plugin_runtime::ASSISTANT_ID }),
+            );
+        }
+        if running {
+            ui.label(
+                RichText::new(tr(locale, "Stop the OpenCode server before uninstalling."))
+                    .size(10.0)
+                    .color(theme::TEXT_MUTED),
+            );
+        }
     }
 }
 
@@ -1102,6 +1061,18 @@ mod tests {
         assert!(pos.x + BUBBLE_WIDTH <= content.right() - EDGE_MARGIN);
         assert!(pos.y >= content.top() + EDGE_MARGIN);
         assert!(pos.y + 280.0 <= content.bottom() - EDGE_MARGIN);
+    }
+
+    #[test]
+    fn gear_overlaps_the_mascot_bottom_right_corner() {
+        let pet = rect(800.0, 600.0, PET_SIZE, PET_SIZE);
+        let gear = gear_rect(pet);
+
+        assert!((gear.center().x - (pet.right() - GEAR_CORNER_INSET)).abs() < 0.01);
+        assert!((gear.center().y - (pet.bottom() - GEAR_CORNER_INSET)).abs() < 0.01);
+        // The corner point is covered by the circle: no floating gap.
+        assert!(gear.contains(pet.max));
+        assert!(gear.right() > pet.right() && gear.bottom() > pet.bottom());
     }
 
     #[test]

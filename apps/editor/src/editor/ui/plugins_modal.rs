@@ -112,7 +112,6 @@ fn paint_dashed_border(ui: &egui::Ui, rect: egui::Rect, color: Color32) {
 /// Espejo de `pluginInstallStatusLabel` del renderer, por fase de descarga.
 fn install_status_label(progress: Option<&DownloadProgress>, locale: Locale) -> String {
     match progress.map(|item| item.phase.as_str()) {
-        Some("opencode") => tr(locale, "Downloading OpenCode…").to_string(),
         Some("extracting") => tr(locale, "Installing…").to_string(),
         Some("preparing") => tr(locale, "Preparing assistant workspace…").to_string(),
         Some("artifact") => tr(locale, "Downloading…").to_string(),

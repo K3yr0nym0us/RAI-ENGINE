@@ -6,7 +6,6 @@
 
 use std::{
     fs,
-    io::{Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -27,22 +26,12 @@ use rai_plugin_host::WORLDGEN_ID;
 /// install directory). It is intentionally not a plugins-catalog entry: the
 /// assistant lifecycle lives in its settings popup, not in the catalog modal.
 pub(crate) const ASSISTANT_ID: &str = "local-ai-assistant";
-#[cfg(windows)]
-const OPENCODE_URL: &str =
-    "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip";
-#[cfg(windows)]
-const OPENCODE_SIZE: u64 = 124_800_929;
-
-// Los artefactos Linux aún no tienen hashes publicados. No se descargan hasta
-// configurar un SHA-256 verificado; nunca se recurre al ZIP de Windows.
-#[cfg(not(windows))]
-const OPENCODE_URL_LINUX: &str =
-    "https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64.zip";
-#[cfg(not(windows))]
-const OPENCODE_SHA256_LINUX: Option<&str> = None;
-// Sin tamaño verificado: download() usa Content-Length cuando está disponible.
-#[cfg(not(windows))]
-const OPENCODE_SIZE_LINUX: u64 = 0;
+// OpenCode ships inside the packaged editor: `scripts/build-dist.ps1` fetches
+// the Windows artifact at packaging time (size-verified) and places
+// `opencode.exe` next to `rai_engine_editor.exe`. The runtime never downloads
+// it; a legacy user-data copy (see `user_opencode_exe`) is the fallback for
+// dev machines that downloaded it before bundling. Linux packaging does not
+// bundle yet: no verified SHA-256/size is pinned for `opencode-linux-x64.zip`.
 #[cfg(windows)]
 const OPENCODE_EXE_NAME: &str = "opencode.exe";
 #[cfg(not(windows))]
@@ -86,8 +75,39 @@ fn assistant_bin_dir() -> PathBuf {
     plugin_dir(ASSISTANT_ID).join("bin")
 }
 
-fn opencode_exe() -> PathBuf {
+/// Directory holding the editor executable. In the packaged layout this is
+/// also where `build-dist` places the bundled OpenCode binary and `docs/ai`.
+fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Bundled binary shipped next to the editor executable (packaged builds).
+fn bundled_opencode_exe() -> PathBuf {
+    exe_dir().join(OPENCODE_EXE_NAME)
+}
+
+/// Legacy per-user copy downloaded by dev builds before bundling
+/// (`{userData}/plugins/local-ai-assistant/bin`).
+fn user_opencode_exe() -> PathBuf {
     assistant_bin_dir().join(OPENCODE_EXE_NAME)
+}
+
+/// Resolution order: bundled binary next to the editor, then the legacy
+/// user-data copy. `None` means no runtime is available (plain dev build).
+fn resolved_opencode_exe() -> Option<PathBuf> {
+    let bundled = bundled_opencode_exe();
+    if bundled.is_file() {
+        return Some(bundled);
+    }
+    let user = user_opencode_exe();
+    user.is_file().then_some(user)
+}
+
+fn opencode_exe() -> PathBuf {
+    resolved_opencode_exe().unwrap_or_else(user_opencode_exe)
 }
 
 fn workspace_dir() -> PathBuf {
@@ -103,8 +123,11 @@ fn service_json() -> PathBuf {
 }
 
 fn docs_ai_source() -> Option<PathBuf> {
+    // Packaged builds bundle `docs/ai` next to the editor executable (see
+    // `build-dist`); dev builds resolve it from the repo checkout.
+    let packaged = exe_dir().join("docs/ai");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/ai");
-    [repo, PathBuf::from("docs/ai")]
+    [packaged, repo, PathBuf::from("docs/ai")]
         .into_iter()
         .find(|dir| dir.is_dir())
 }
@@ -132,22 +155,11 @@ pub fn worldgen_library_path() -> Option<String> {
 }
 
 /// Indica si el catálogo puede ofrecer instalación on-demand en esta plataforma.
-/// Linux no descarga nada hasta publicar un SHA-256 verificable; una instalación
-/// local creada por `install-worldgen-dev.mjs` sigue siendo utilizable.
-#[cfg(windows)]
+/// El asistente nunca se descarga en runtime: OpenCode viene empaquetado con
+/// el editor (o en la copia legacy de user_data) y no es entrada del catálogo.
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
         WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
-        ASSISTANT_ID => true,
-        _ => false,
-    }
-}
-
-#[cfg(not(windows))]
-pub fn plugin_install_available(plugin_id: &str) -> bool {
-    match plugin_id {
-        WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
-        ASSISTANT_ID => OPENCODE_SHA256_LINUX.is_some(),
         _ => false,
     }
 }
@@ -221,135 +233,21 @@ fn install_worldgen(
     .map(|_| ())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn download(
-    url: &str,
-    destination: &Path,
-    plugin_id: &str,
-    phase: &str,
-    expected: u64,
-    cancel: &Arc<AtomicBool>,
-    proxy: &winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    let response = ureq::get(url)
-        .call()
-        .map_err(|error| format!("Download failed: {error}"))?;
-    let total = response
-        .header("Content-Length")
-        .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(expected);
-    let mut reader = response.into_reader();
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    let mut file = fs::File::create(destination).map_err(|error| error.to_string())?;
-    let mut buffer = [0u8; 64 * 1024];
-    let mut received = 0u64;
-    let mut last_report = Instant::now();
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err("__CANCELLED__".to_string());
-        }
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| error.to_string())?;
-        if read == 0 {
-            break;
-        }
-        file.write_all(&buffer[..read])
-            .map_err(|error| error.to_string())?;
-        received += read as u64;
-        if last_report.elapsed() >= Duration::from_millis(120) {
-            let percent = (received * 100).checked_div(total).unwrap_or(0).min(99) as u32;
-            progress(
-                proxy,
-                plugin_id,
-                phase,
-                percent,
-                received,
-                total.max(expected),
-            );
-            last_report = Instant::now();
-        }
-    }
-    progress(
-        proxy,
-        plugin_id,
-        phase,
-        100,
-        received.max(expected),
-        total.max(expected),
-    );
-    Ok(())
+/// Prepares the assistant workspace and records the resolved runtime in
+/// state.json. There is no download: the binary is either bundled next to
+/// the editor or the legacy user-data copy. Errors when neither exists.
+fn install_assistant() -> Result<(), String> {
+    let exe = resolved_opencode_exe().ok_or_else(|| {
+        "OpenCode runtime not found next to the editor or in the user data directory".to_string()
+    })?;
+    activate_assistant(&exe)
 }
 
-fn install_assistant(
-    cancel: Arc<AtomicBool>,
-    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    if docs_ai_source().is_none() {
-        return Err("docs/ai bundle not found; cannot prepare assistant workspace".to_string());
-    }
-    let bin_dir = assistant_bin_dir();
-    fs::create_dir_all(&bin_dir).map_err(|error| error.to_string())?;
-    #[cfg(windows)]
-    let (url, expected_size) = (OPENCODE_URL, OPENCODE_SIZE);
-    #[cfg(not(windows))]
-    let (url, expected_size) = (OPENCODE_URL_LINUX, OPENCODE_SIZE_LINUX);
-    let exe = opencode_exe();
-    if !exe.is_file() {
-        #[cfg(not(windows))]
-        let expected_sha256 = match OPENCODE_SHA256_LINUX {
-            Some(hash) => hash,
-            None => {
-                return Err(format!(
-                    "No trusted SHA-256 is configured for {OPENCODE_URL_LINUX}; refusing to download the Linux artifact"
-                ));
-            }
-        };
-
-        let zip_path = bin_dir.join("opencode.zip");
-        download(
-            url,
-            &zip_path,
-            ASSISTANT_ID,
-            "opencode",
-            expected_size,
-            &cancel,
-            &proxy,
-        )?;
-        if cancel.load(Ordering::Relaxed) {
-            return Err("__CANCELLED__".to_string());
-        }
-        #[cfg(not(windows))]
-        rai_plugin_host::install::verify_sha256(&zip_path, expected_sha256)?;
-        progress(
-            &proxy,
-            ASSISTANT_ID,
-            "extracting",
-            100,
-            expected_size,
-            expected_size,
-        );
-        let archive = fs::File::open(&zip_path).map_err(|error| error.to_string())?;
-        let mut zip = zip::ZipArchive::new(archive).map_err(|error| error.to_string())?;
-        zip.extract(&bin_dir).map_err(|error| error.to_string())?;
-        drop(zip);
-        let _ = fs::remove_file(&zip_path);
-        if !exe.is_file() {
-            return Err(format!(
-                "{OPENCODE_EXE_NAME} was not extracted from runtime archive"
-            ));
-        }
-    }
-    progress(
-        &proxy,
-        ASSISTANT_ID,
-        "preparing",
-        100,
-        expected_size,
-        expected_size,
-    );
+/// Shared by install_assistant and start_server: creates the bin dir
+/// (spawn working directory), prepares the workspace and writes the state
+/// record (bundled=true marks the packaged copy, never uninstallable).
+fn activate_assistant(exe: &Path) -> Result<(), String> {
+    fs::create_dir_all(assistant_bin_dir()).map_err(|error| error.to_string())?;
     prepare_workspace()?;
 
     // Preferencias obsoletas de otros proveedores.
@@ -362,6 +260,7 @@ fn install_assistant(
         update_preferences(ASSISTANT_ID, json!({ "selectedModel": null }));
     }
 
+    let bundled = exe == bundled_opencode_exe();
     let mut state = read_state();
     let installed = state
         .as_object_mut()
@@ -378,6 +277,7 @@ fn install_assistant(
                 "opencodePath": exe.to_string_lossy(),
                 "workspaceDir": workspace_dir().to_string_lossy(),
                 "installedAt": now_iso(),
+                "bundled": bundled,
             }),
         );
     let enabled = state
@@ -441,7 +341,7 @@ pub fn install_async(app: &mut super::app::EditorApp, plugin_id: &str, uninstall
             } else {
                 match id.as_str() {
                     WORLDGEN_ID => install_worldgen(cancel, proxy.clone()).map(|_| json!({})),
-                    ASSISTANT_ID => install_assistant(cancel, proxy.clone()).map(|_| json!({})),
+                    ASSISTANT_ID => install_assistant().map(|_| json!({})),
                     _ => Err("Unknown plugin".to_string()),
                 }
             };
@@ -460,6 +360,11 @@ pub fn install_async(app: &mut super::app::EditorApp, plugin_id: &str, uninstall
 }
 
 fn uninstall_plugin(id: &str) -> Result<(), String> {
+    // The bundled copy ships with the editor and must never be deleted;
+    // only the legacy user-data copy can be uninstalled.
+    if id == ASSISTANT_ID && assistant_bundled() {
+        return Err("OpenCode is bundled with the editor and cannot be uninstalled".to_string());
+    }
     host().uninstall(id)
 }
 
@@ -612,6 +517,11 @@ pub fn llm_snapshot_value() -> Value {
 }
 
 fn is_installed(id: &str) -> bool {
+    // The assistant counts as installed whenever a runtime resolves, even
+    // before any state record exists (fresh packaged install).
+    if id == ASSISTANT_ID {
+        return resolved_opencode_exe().is_some();
+    }
     let state = read_state();
     let Some(record) = state
         .get("installed")
@@ -636,6 +546,11 @@ fn is_installed(id: &str) -> bool {
 }
 
 fn is_enabled(id: &str) -> bool {
+    // Bundled/user runtime presence alone enables the assistant; the
+    // persisted enabled list only gates catalog plugins.
+    if id == ASSISTANT_ID {
+        return is_installed(id);
+    }
     is_installed(id)
         && (id == WORLDGEN_ID
             || read_state()
@@ -660,8 +575,14 @@ pub fn start_server() -> Result<(), String> {
     }
     let exe = opencode_exe();
     if !exe.is_file() {
-        return Err("OpenCode runtime not installed".to_string());
+        return Err(
+            "OpenCode runtime not found next to the editor or in the user data directory"
+                .to_string(),
+        );
     }
+    // Fresh packaged installs have no workspace/state yet: prepare them now
+    // (idempotent) instead of requiring a separate install step.
+    activate_assistant(&exe)?;
     let port = free_port();
     let child = Command::new(&exe)
         .args([
@@ -797,14 +718,17 @@ pub(crate) fn assistant_selected_model() -> Option<String> {
         .map(str::to_string)
 }
 
-/// Whether the OpenCode binary is installed (state record + exe on disk).
+/// Whether an OpenCode runtime resolves (bundled next to the editor first,
+/// then the legacy user-data copy). This is the settings popup's
+/// "runtime available" signal; no install step exists anymore.
 pub fn assistant_installed() -> bool {
     is_installed(ASSISTANT_ID)
 }
 
-/// Whether the OpenCode runtime can be downloaded on this platform.
-pub fn assistant_install_available() -> bool {
-    plugin_install_available(ASSISTANT_ID)
+/// Whether the resolved runtime is the copy bundled with the packaged
+/// editor. Bundled copies are never uninstalled from the editor.
+pub fn assistant_bundled() -> bool {
+    bundled_opencode_exe().is_file()
 }
 
 /// Persisted assistant settings plus the live OpenCode Go connection state.

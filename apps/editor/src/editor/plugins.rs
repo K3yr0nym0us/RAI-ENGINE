@@ -322,7 +322,6 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
                     .or_else(|| Some("Install failed".to_string()));
             }
             if was_assistant {
-                app.assistant.settings_installing = false;
                 app.assistant.settings_busy = false;
                 app.assistant.settings_bootstrap_requested = false;
                 if failed {

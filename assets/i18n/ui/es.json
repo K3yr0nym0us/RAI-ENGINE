@@ -1835,16 +1835,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Downloading OpenCode…"
-      },
-      "source": "Downloading OpenCode…",
-      "template": {
-        "text": "Descargando OpenCode…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Downloading update…"
       },
       "source": "Downloading update…",
@@ -6748,16 +6738,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Install OpenCode"
-      },
-      "source": "Install OpenCode",
-      "template": {
-        "text": "Instalar OpenCode"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Start OpenCode server"
       },
       "source": "Start OpenCode server",
@@ -6803,6 +6783,16 @@
       "source": "Stop the OpenCode server before uninstalling.",
       "template": {
         "text": "Detén el servidor OpenCode antes de desinstalar."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode is bundled with the packaged editor. This development build does not include it; use a packaged build or reinstall RAI-ENGINE to enable the assistant server."
+      },
+      "source": "OpenCode is bundled with the packaged editor. This development build does not include it; use a packaged build or reinstall RAI-ENGINE to enable the assistant server.",
+      "template": {
+        "text": "OpenCode viene incluido con el editor empaquetado. Esta compilación de desarrollo no lo incluye; usa una compilación empaquetada o reinstala RAI-ENGINE para activar el servidor del asistente."
       }
     }
   ]
