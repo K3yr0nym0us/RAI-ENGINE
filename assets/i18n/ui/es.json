@@ -6248,6 +6248,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Pending tier change"
+      },
+      "source": "Pending tier change",
+      "template": {
+        "text": "Cambio de nivel pendiente"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Import models"
       },
       "source": "Import models",

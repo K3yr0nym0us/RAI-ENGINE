@@ -43,6 +43,12 @@ pub struct AssetLists {
     pub hud_images: Vec<AssetEntry>,
     pub backgrounds: Vec<AssetEntry>,
     pub models: Vec<AssetEntry>,
+    /// Flag global autoritativo del último snapshot `models_list`: hay trabajo
+    /// de texturas (bake, subida, repack o tier encolado). Bloquea el selector
+    /// de resolución sin mirar el estado de cada modelo.
+    pub texture_work_busy: bool,
+    /// Trabajos pendientes en la cola global (sin el cambio de tier en vuelo).
+    pub texture_work_pending: usize,
 }
 
 impl AssetLists {
@@ -70,7 +76,20 @@ impl AssetLists {
             "fonts_list" => self.fonts = parse_list(event.get("fonts")),
             "hud_images_list" => self.hud_images = parse_list(event.get("images")),
             "backgrounds_list" => self.backgrounds = parse_list(event.get("backgrounds")),
-            "models_list" => self.models = parse_list(event.get("models")),
+            "models_list" => {
+                self.models = parse_list(event.get("models"));
+                // El flag global viaja en el mismo snapshot que la lista: es la
+                // única fuente de verdad del bloqueo del selector de tier.
+                self.texture_work_busy = event
+                    .get("texture_work_busy")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                self.texture_work_pending = event
+                    .get("texture_work_pending")
+                    .and_then(Value::as_u64)
+                    .and_then(|pending| usize::try_from(pending).ok())
+                    .unwrap_or(0);
+            }
             "sprite_loaded" => upsert(&mut self.sprites, entry_from_event(event)),
             "sound_loaded" => upsert(&mut self.sounds, entry_from_event(event)),
             "font_loaded" => upsert(&mut self.fonts, entry_from_event(event)),
@@ -121,26 +140,28 @@ impl AssetLists {
     /// `failed` lo impiden; `ready` y `baking_tiers` son seleccionables, porque
     /// `baking_tiers` significa que el tier activo ya está en disco y el modelo
     /// se dibuja mientras los tiers superiores se hornean en segundo plano.
-    /// El selector de tier sí sigue bloqueado en `baking_tiers`
-    /// (`tier_selector_lock`): son dos decisiones distintas.
+    /// El selector de tier se decide aparte (`tier_selector_lock`), con el flag
+    /// global de trabajo de texturas: son dos decisiones distintas.
     pub fn model_is_selectable(state: Option<&str>) -> bool {
         !matches!(state, Some("importing" | "failed"))
     }
 
     /// Motivo por el que el selector de resolución de texturas queda bloqueado.
-    /// `baking_tiers` no impide usar el modelo (ya se dibuja), pero el horneado
-    /// de los tiers superiores se orienta al tier activo y no debe cambiar.
-    pub fn tier_selector_lock(&self) -> Option<TierSelectorLock> {
+    /// El bloqueo lo decide el flag global del último `models_list`
+    /// (`texture_work_busy`), no el estado de cada modelo; `applying_tier` es el
+    /// cambio de tier que el editor ya sigue con `texture_tier_apply`. El estado
+    /// por modelo solo elige el texto (`Importing` frente a `BakingTiers`).
+    pub fn tier_selector_lock(&self, applying_tier: bool) -> Option<TierSelectorLock> {
+        if applying_tier {
+            return Some(TierSelectorLock::ApplyingTier);
+        }
+        if !self.texture_work_busy {
+            return None;
+        }
         if self.models_importing() {
             Some(TierSelectorLock::Importing)
-        } else if self
-            .models
-            .iter()
-            .any(|model| model.state.as_deref() == Some("baking_tiers"))
-        {
-            Some(TierSelectorLock::BakingTiers)
         } else {
-            None
+            Some(TierSelectorLock::BakingTiers)
         }
     }
 
@@ -170,8 +191,10 @@ impl AssetLists {
 pub enum TierSelectorLock {
     /// Import en curso: parseo, bake inicial o subida a GPU.
     Importing,
-    /// Tiers superiores horneándose en segundo plano; el modelo ya es usable.
+    /// Bake/repack de texturas en segundo plano; el modelo ya es usable.
     BakingTiers,
+    /// Cambio de tier en curso o encolado: el motor re-sube texturas.
+    ApplyingTier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -451,22 +474,24 @@ mod tests {
             "message": "bake roto"
         }));
         assert!(!assets.models_importing());
-        assert_eq!(assets.tier_selector_lock(), None);
+        assert_eq!(assets.tier_selector_lock(false), None);
     }
 
     #[test]
-    fn baking_tiers_keeps_the_tier_selector_locked_until_ready() {
+    fn baking_tiers_keeps_the_tier_selector_locked_until_the_global_flag_clears() {
         let mut assets = AssetLists::default();
         assets.apply_event(&json!({
             "event": "models_list",
             "models": [
                 { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "baking_tiers" }
-            ]
+            ],
+            "texture_work_busy": true,
+            "texture_work_pending": 1
         }));
         // El modelo ya es usable, pero no se puede cambiar de tier.
         assert!(!assets.models_importing());
         assert_eq!(
-            assets.tier_selector_lock(),
+            assets.tier_selector_lock(false),
             Some(TierSelectorLock::BakingTiers)
         );
 
@@ -479,7 +504,7 @@ mod tests {
             "model_id": "model_a"
         }));
         assert_eq!(
-            assets.tier_selector_lock(),
+            assets.tier_selector_lock(false),
             Some(TierSelectorLock::BakingTiers)
         );
 
@@ -489,22 +514,73 @@ mod tests {
             "models": [
                 { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "baking_tiers" },
                 { "path": "C:/models/b.glb", "name": "B", "model_id": "model_b", "state": "importing" }
-            ]
+            ],
+            "texture_work_busy": true
         }));
         assert_eq!(
-            assets.tier_selector_lock(),
+            assets.tier_selector_lock(false),
             Some(TierSelectorLock::Importing)
         );
 
-        // Al cerrar el bake de los tiers superiores se libera el selector.
+        // El flag global cerrado libera aunque el estado por modelo se quede
+        // atrás: el snapshot es la única fuente de verdad del bloqueo.
         assets.apply_event(&json!({
             "event": "models_list",
             "models": [
-                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "ready" },
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "baking_tiers" },
                 { "path": "C:/models/b.glb", "name": "B", "model_id": "model_b", "state": "ready" }
-            ]
+            ],
+            "texture_work_busy": false,
+            "texture_work_pending": 0
         }));
-        assert_eq!(assets.tier_selector_lock(), None);
+        assert_eq!(assets.tier_selector_lock(false), None);
+    }
+
+    #[test]
+    fn tier_selector_lock_covers_every_busy_and_apply_combination() {
+        let mut assets = AssetLists::default();
+        // Libre: sin trabajo global ni aplicación en vuelo.
+        assert_eq!(assets.tier_selector_lock(false), None);
+        // Aplicación en vuelo: bloquea aunque el snapshot aún no marque busy.
+        assert_eq!(
+            assets.tier_selector_lock(true),
+            Some(TierSelectorLock::ApplyingTier)
+        );
+
+        // El flag global bloquea sin ningún modelo importando.
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "ready" }
+            ],
+            "texture_work_busy": true,
+            "texture_work_pending": 3
+        }));
+        assert_eq!(assets.texture_work_pending, 3);
+        assert_eq!(
+            assets.tier_selector_lock(false),
+            Some(TierSelectorLock::BakingTiers)
+        );
+        // Aplicación y trabajo global a la vez: manda el motivo explícito.
+        assert_eq!(
+            assets.tier_selector_lock(true),
+            Some(TierSelectorLock::ApplyingTier)
+        );
+
+        // El snapshot con el flag a false libera las dos vías.
+        assets.apply_event(&json!({
+            "event": "models_list",
+            "models": [
+                { "path": "C:/models/a.glb", "name": "A", "model_id": "model_a", "state": "ready" }
+            ],
+            "texture_work_busy": false,
+            "texture_work_pending": 0
+        }));
+        assert_eq!(assets.tier_selector_lock(false), None);
+        assert_eq!(
+            assets.tier_selector_lock(true),
+            Some(TierSelectorLock::ApplyingTier)
+        );
     }
 
     #[test]

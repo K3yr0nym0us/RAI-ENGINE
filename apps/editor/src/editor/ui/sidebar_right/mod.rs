@@ -152,7 +152,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let enabled = app.status == EditorStatus::Ready;
     let world = app.world;
     let backgrounds = app.assets.backgrounds.clone();
-    let tier_selector_lock = app.assets.tier_selector_lock();
+    let tier_selector_lock = app
+        .assets
+        .tier_selector_lock(app.world.texture_tier_apply.is_some());
     let background_path = app.background_path.clone();
     let mut actions = Vec::new();
 
@@ -578,7 +580,9 @@ fn apply_action(app: &mut EditorApp, action: WorldAction) {
             ));
         }
         WorldAction::SetTextureTier(tier) => {
-            app.world.graphics_texture_tier = tier;
+            // Optimista solo el pendiente: la pastilla se mueve cuando el motor
+            // confirma con `graphics_texture_tier_changed`.
+            app.world.request_texture_tier(tier);
             app.send_engine(json!({ "cmd": "set_graphics_texture_tier", "tier": tier.as_str() }));
             app.push_log(format!("[Texturas] Nivel: {}", tier.as_str()), false);
         }
@@ -753,5 +757,26 @@ mod tests {
         assert_eq!(tier_label(Locale::parse("es"), "low"), "Bajo");
         assert_eq!(tier_label(Locale::parse("en"), "low"), "Low");
         assert_eq!(tier_label(Locale::parse("es"), "ultra"), "Ultra");
+    }
+
+    #[test]
+    fn tier_pill_stays_on_the_confirmed_tier_while_the_change_is_queued() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        app.world.graphics_texture_tier = TextureTier::Low;
+
+        apply_action(&mut app, WorldAction::SetTextureTier(TextureTier::High));
+        // El clic no mueve la pastilla: sigue el tier confirmado y se marca el
+        // pedido como pendiente.
+        assert_eq!(app.world.graphics_texture_tier, TextureTier::Low);
+        assert_eq!(app.world.texture_tier_pending, Some(TextureTier::High));
+        assert!(app.pending_engine.borrow().iter().any(|command| {
+            command["cmd"] == json!("set_graphics_texture_tier") && command["tier"] == json!("high")
+        }));
+
+        // La confirmación del motor mueve la pastilla y limpia el pendiente.
+        app.world
+            .apply_event(&json!({ "event": "graphics_texture_tier_changed", "tier": "high" }));
+        assert_eq!(app.world.graphics_texture_tier, TextureTier::High);
+        assert_eq!(app.world.texture_tier_pending, None);
     }
 }

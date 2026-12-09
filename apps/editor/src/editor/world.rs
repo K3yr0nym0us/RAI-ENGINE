@@ -260,6 +260,10 @@ pub struct WorldSettings {
     /// Fase del ciclo [0,1), sincronizada desde el motor.
     pub sun_cycle_phase: f32,
     pub graphics_texture_tier: TextureTier,
+    /// Último tier pedido desde el selector que el motor aún no confirmó. La
+    /// pastilla sigue mostrando `graphics_texture_tier` hasta que llega
+    /// `graphics_texture_tier_changed`.
+    pub texture_tier_pending: Option<TextureTier>,
     /// `Some((aplicados, total))` mientras el motor re-sube texturas al cambiar
     /// de tier; `None` cuando el control está libre.
     pub texture_tier_apply: Option<(u32, u32)>,
@@ -322,6 +326,7 @@ impl Default for WorldSettings {
                 rai_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
             sun_cycle_phase: 0.0,
             graphics_texture_tier: TextureTier::Low,
+            texture_tier_pending: None,
             texture_tier_apply: None,
             texture_detail_distance: 10.0,
             reflection_tier: ReflectionTier::Off,
@@ -767,6 +772,13 @@ impl WorldSettings {
         }
     }
 
+    /// Registra el tier pedido desde el selector: la pastilla no se mueve hasta
+    /// que el motor confirma con `graphics_texture_tier_changed`. Pedir el tier
+    /// ya confirmado cancela el pendiente (el motor descarta el encolado igual).
+    pub fn request_texture_tier(&mut self, tier: TextureTier) {
+        self.texture_tier_pending = (tier != self.graphics_texture_tier).then_some(tier);
+    }
+
     /// Aplica eventos de confirmación del motor (`*_changed`).
     pub fn apply_event(&mut self, event: &Value) {
         let name = event.get("event").and_then(Value::as_str).unwrap_or("");
@@ -779,7 +791,12 @@ impl WorldSettings {
             }
             "graphics_texture_tier_changed" => {
                 if let Some(value) = event.get("tier").and_then(Value::as_str) {
-                    self.graphics_texture_tier = TextureTier::parse(value);
+                    let tier = TextureTier::parse(value);
+                    self.graphics_texture_tier = tier;
+                    // Confirmado el pedido pendiente: la pastilla ya lo refleja.
+                    if self.texture_tier_pending == Some(tier) {
+                        self.texture_tier_pending = None;
+                    }
                 }
             }
             "texture_tier_apply_started" => {
@@ -1184,5 +1201,35 @@ mod tests {
         assert_eq!(synced.sun_cycle_phase, 0.25);
         synced.apply_event(&json!({ "event": "debug_metrics", "sun_cycle_phase": 0.5 }));
         assert_eq!(synced.sun_cycle_phase, 0.5);
+    }
+
+    #[test]
+    fn tier_pill_keeps_the_confirmed_tier_until_the_engine_confirms() {
+        let mut world = WorldSettings::default();
+        assert_eq!(world.graphics_texture_tier, TextureTier::Low);
+
+        // Pedido encolado: la pastilla no se mueve, solo se marca el pendiente.
+        world.request_texture_tier(TextureTier::High);
+        assert_eq!(world.graphics_texture_tier, TextureTier::Low);
+        assert_eq!(world.texture_tier_pending, Some(TextureTier::High));
+
+        // El motor confirma: la pastilla se actualiza y el pendiente se limpia.
+        world.apply_event(&json!({ "event": "graphics_texture_tier_changed", "tier": "high" }));
+        assert_eq!(world.graphics_texture_tier, TextureTier::High);
+        assert_eq!(world.texture_tier_pending, None);
+
+        // Pedir el tier ya confirmado cancela el pendiente (el motor descarta
+        // el cambio encolado con el mismo criterio).
+        world.request_texture_tier(TextureTier::Ultra);
+        assert_eq!(world.texture_tier_pending, Some(TextureTier::Ultra));
+        world.request_texture_tier(TextureTier::High);
+        assert_eq!(world.texture_tier_pending, None);
+        assert_eq!(world.graphics_texture_tier, TextureTier::High);
+
+        // Una confirmación de otro tier no borra un pedido aún encolado.
+        world.request_texture_tier(TextureTier::Ultra);
+        world.apply_event(&json!({ "event": "graphics_texture_tier_changed", "tier": "medium" }));
+        assert_eq!(world.graphics_texture_tier, TextureTier::Medium);
+        assert_eq!(world.texture_tier_pending, Some(TextureTier::Ultra));
     }
 }
