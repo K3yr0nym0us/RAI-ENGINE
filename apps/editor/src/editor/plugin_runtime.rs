@@ -18,9 +18,6 @@ use std::{
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-#[cfg(windows)]
-use std::io::{Read, Write};
-
 use super::user_event::UserEvent;
 
 use rai_plugin_host::WORLDGEN_ID;
@@ -29,13 +26,11 @@ use rai_plugin_host::WORLDGEN_ID;
 /// install directory). It is intentionally not a plugins-catalog entry: the
 /// assistant lifecycle lives in its settings popup, not in the catalog modal.
 pub(crate) const ASSISTANT_ID: &str = "local-ai-assistant";
-// OpenCode ships inside the packaged editor: `scripts/build-dist.ps1` fetches
-// the Windows artifact at packaging time (size-verified) and places
-// `opencode.exe` next to `rai_engine_editor.exe`; packaged builds never
-// download at runtime. Dev builds without any resolved binary auto-provision
-// on settings open (Windows only, see `provision_assistant`): they download
-// the same pinned ZIP into the user-data install dir. Linux has no pinned
-// artifact yet, so auto-provision leaves a platform message instead.
+// OpenCode is installed next to the editor at BUILD time: build-dist places
+// the bundled sibling for packaged builds and scripts/run.mjs does the same
+// for yarn dev/start. The runtime NEVER downloads it; resolution is the
+// bundled sibling first, then the legacy user-data copy as fallback. Linux
+// has no pinned artifact yet, so nothing is placed there automatically.
 #[cfg(windows)]
 const OPENCODE_EXE_NAME: &str = "opencode.exe";
 #[cfg(not(windows))]
@@ -159,9 +154,8 @@ pub fn worldgen_library_path() -> Option<String> {
 }
 
 /// Indica si el catálogo puede ofrecer instalación on-demand en esta plataforma.
-/// El asistente no es entrada del catálogo: viene empaquetado con el editor
-/// y, en builds dev de Windows sin binario, se auto-aprovisiona al abrir el
-/// popup de ajustes (ver `provision_assistant`).
+/// El asistente no es entrada del catálogo: el binario se instala junto al
+/// editor en tiempo de build (build-dist / run.mjs); el runtime no descarga.
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
         WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
@@ -209,26 +203,6 @@ fn finish(proxy: &winit::event_loop::EventLoopProxy<UserEvent>, action: &str, re
 pub fn apply_finished(app: &mut super::app::EditorApp, payload: &Value) {
     let action = payload.get("action").and_then(Value::as_str).unwrap_or("");
     let result = payload.get("result").cloned().unwrap_or(Value::Null);
-    if action == "assistant_provision" {
-        // Settings-popup provisioning owns its busy/progress state here
-        // (not plugins_modal); success refreshes the model bootstrap.
-        app.plugins_modal.progress = None;
-        app.assistant.settings_provisioning = false;
-        app.assistant.settings_busy = false;
-        let cancelled = result.get("cancelled").and_then(Value::as_bool) == Some(true);
-        if result.get("ok").and_then(Value::as_bool) == Some(true) {
-            app.assistant.settings_error = None;
-            app.assistant.settings_bootstrap_requested = false;
-            super::plugins::action(app, "assistant_bootstrap", json!({}));
-        } else if !cancelled {
-            app.assistant.settings_error = result
-                .get("error")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-                .or_else(|| Some("OpenCode provisioning failed".to_string()));
-        }
-        return;
-    }
     super::plugins::apply_result(app, 0, action, &result);
 }
 
@@ -259,204 +233,14 @@ fn install_worldgen(
 }
 
 /// Prepares the assistant workspace and records the resolved runtime in
-/// state.json. There is no download here: the binary is either bundled next
-/// to the editor or the legacy user-data copy. Errors when neither exists.
-/// (Settings-open auto-provisioning downloads on Windows dev instead; see
-/// `provision_assistant`.)
+/// state.json. There is no download here (or anywhere at runtime): the
+/// binary is either bundled next to the editor or the legacy user-data
+/// copy. Errors when neither exists.
 fn install_assistant() -> Result<(), String> {
     let exe = resolved_opencode_exe().ok_or_else(|| {
         "OpenCode runtime not found next to the editor or in the user data directory".to_string()
     })?;
     activate_assistant(&exe)
-}
-
-// Dev auto-provisioning: pinned Windows artifact, same URL/exact size as
-// scripts/build-dist.ps1 (packaged builds bundle it and never reach here).
-#[cfg(windows)]
-const OPENCODE_URL_WINDOWS: &str =
-    "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip";
-#[cfg(windows)]
-const OPENCODE_SIZE_WINDOWS: u64 = 124_800_929;
-
-#[cfg(windows)]
-#[allow(clippy::too_many_arguments)]
-fn download(
-    url: &str,
-    destination: &Path,
-    plugin_id: &str,
-    phase: &str,
-    expected: u64,
-    cancel: &Arc<AtomicBool>,
-    proxy: &winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    let response = ureq::get(url)
-        .call()
-        .map_err(|error| format!("Download failed: {error}"))?;
-    let total = response
-        .header("Content-Length")
-        .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(expected);
-    let mut reader = response.into_reader();
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    let mut file = fs::File::create(destination).map_err(|error| error.to_string())?;
-    let mut buffer = [0u8; 64 * 1024];
-    let mut received = 0u64;
-    let mut last_report = Instant::now();
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err("__CANCELLED__".to_string());
-        }
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| error.to_string())?;
-        if read == 0 {
-            break;
-        }
-        file.write_all(&buffer[..read])
-            .map_err(|error| error.to_string())?;
-        received += read as u64;
-        if last_report.elapsed() >= Duration::from_millis(120) {
-            let percent = (received * 100).checked_div(total).unwrap_or(0).min(99) as u32;
-            progress(
-                proxy,
-                plugin_id,
-                phase,
-                percent,
-                received,
-                total.max(expected),
-            );
-            last_report = Instant::now();
-        }
-    }
-    progress(
-        proxy,
-        plugin_id,
-        phase,
-        100,
-        received.max(expected),
-        total.max(expected),
-    );
-    Ok(())
-}
-
-/// Downloads the pinned Windows ZIP into the user-data bin dir and extracts
-/// `opencode.exe` from it (archive root, like build-dist). Exact-size
-/// verification mirrors build-dist.ps1. Linux: no pinned artifact exists,
-/// so provisioning stops with a platform message (no download invented).
-#[cfg(windows)]
-fn download_opencode_windows_dev(
-    cancel: &Arc<AtomicBool>,
-    proxy: &winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    let bin_dir = assistant_bin_dir();
-    fs::create_dir_all(&bin_dir).map_err(|error| error.to_string())?;
-    let zip_path = bin_dir.join("opencode.zip");
-    download(
-        OPENCODE_URL_WINDOWS,
-        &zip_path,
-        ASSISTANT_ID,
-        "downloading",
-        OPENCODE_SIZE_WINDOWS,
-        cancel,
-        proxy,
-    )?;
-    if cancel.load(Ordering::Relaxed) {
-        return Err("__CANCELLED__".to_string());
-    }
-    let actual = fs::metadata(&zip_path)
-        .map(|metadata| metadata.len())
-        .unwrap_or(0);
-    if actual != OPENCODE_SIZE_WINDOWS {
-        let _ = fs::remove_file(&zip_path);
-        return Err(format!(
-            "Downloaded OpenCode archive size mismatch: got {actual} bytes, expected {OPENCODE_SIZE_WINDOWS}"
-        ));
-    }
-    progress(
-        proxy,
-        ASSISTANT_ID,
-        "extracting",
-        100,
-        OPENCODE_SIZE_WINDOWS,
-        OPENCODE_SIZE_WINDOWS,
-    );
-    // bsdtar ships with Windows 10/11 and extracts ZIP roots verbatim.
-    let status = Command::new("tar")
-        .args(["-xf"])
-        .arg(&zip_path)
-        .arg("-C")
-        .arg(&bin_dir)
-        .status()
-        .map_err(|error| format!("Failed to run tar: {error}"))?;
-    let _ = fs::remove_file(&zip_path);
-    if !status.success() {
-        return Err("Failed to extract the OpenCode archive".to_string());
-    }
-    if !user_opencode_exe().is_file() {
-        return Err("opencode.exe was not extracted from the runtime archive".to_string());
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn download_opencode_windows_dev(
-    _cancel: &Arc<AtomicBool>,
-    _proxy: &winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    Err(
-        "Automatic OpenCode download is not available on Linux yet (no pinned artifact). \
-         Install OpenCode manually, place the binary next to the editor executable, and reopen settings."
-            .to_string(),
-    )
-}
-
-/// Dev auto-provision: download the runtime when none resolves (Windows),
-/// activate the workspace, then start the server. Worker-thread only.
-fn provision_assistant(
-    cancel: &Arc<AtomicBool>,
-    proxy: &winit::event_loop::EventLoopProxy<UserEvent>,
-) -> Result<(), String> {
-    if resolved_opencode_exe().is_none() {
-        download_opencode_windows_dev(cancel, proxy)?;
-    }
-    if cancel.load(Ordering::Relaxed) {
-        return Err("__CANCELLED__".to_string());
-    }
-    let exe = opencode_exe();
-    activate_assistant(&exe)?;
-    progress(proxy, ASSISTANT_ID, "starting", 100, 0, 0);
-    start_server()
-}
-
-/// Kicks off [`provision_assistant`] on a worker thread; progress and the
-/// final result come back through the usual PluginProgress/PluginFinished
-/// events under the `assistant_provision` action.
-pub fn provision_assistant_async(app: &mut super::app::EditorApp) {
-    let Some(proxy) = app.proxy.clone() else {
-        return;
-    };
-    let cancel = RUNTIME.lock().expect("runtime").cancel.clone();
-    cancel.store(false, Ordering::Relaxed);
-    std::thread::Builder::new()
-        .name("rai-assistant-provision".to_string())
-        .spawn(move || {
-            let outcome = provision_assistant(&cancel, &proxy);
-            let result = match outcome {
-                Ok(()) => json!({
-                    "ok": true,
-                    "plugins": read_state(),
-                    "llm": llm_snapshot_value(),
-                }),
-                Err(error) if error == "__CANCELLED__" => {
-                    json!({ "ok": false, "cancelled": true })
-                }
-                Err(error) => json!({ "ok": false, "error": error }),
-            };
-            finish(&proxy, "assistant_provision", result);
-        })
-        .expect("hilo de provisioning");
 }
 
 /// Shared by install_assistant and start_server: creates the bin dir
@@ -775,7 +559,33 @@ fn is_enabled(id: &str) -> bool {
                 .is_some_and(|list| list.iter().any(|value| value.as_str() == Some(id))))
 }
 
+/// Single-flight guard: the startup auto-start and the settings Start
+/// button must never spawn two server children at once.
+static SERVER_START_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
 pub fn start_server() -> Result<(), String> {
+    if SERVER_START_IN_FLIGHT.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let result = start_server_inner();
+    SERVER_START_IN_FLIGHT.store(false, Ordering::SeqCst);
+    result
+}
+
+/// Starts the server on a background thread (editor startup readiness);
+/// failures land in the runtime status/error the settings popup shows.
+pub fn start_server_async() {
+    if let Ok(handle) = std::thread::Builder::new()
+        .name("rai-opencode-start".to_string())
+        .spawn(|| {
+            let _ = start_server();
+        })
+    {
+        drop(handle);
+    }
+}
+
+fn start_server_inner() -> Result<(), String> {
     let mut runtime = RUNTIME.lock().expect("runtime");
     if let Some(endpoint) = runtime.endpoint.clone()
         && probe(&endpoint)
@@ -789,6 +599,20 @@ pub fn start_server() -> Result<(), String> {
             .clone()
             .unwrap_or_else(|| "OpenCode server did not exit in time".to_string()));
     }
+    // Reattach to a still-running `--service` server from a previous editor
+    // run (its registration persists in xdg/state) instead of stacking a
+    // second child on every launch.
+    drop(runtime);
+    if let Some(registration) = read_service_registration()
+        && probe(&registration)
+    {
+        let mut runtime = RUNTIME.lock().expect("runtime");
+        runtime.endpoint = Some(registration);
+        runtime.status = "running".to_string();
+        runtime.error = None;
+        return Ok(());
+    }
+    let mut runtime = RUNTIME.lock().expect("runtime");
     let exe = opencode_exe();
     if !exe.is_file() {
         return Err(

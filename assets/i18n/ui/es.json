@@ -6798,11 +6798,21 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Installing OpenCode"
+        "key": "OpenCode is not installed next to this editor build. Run it through yarn dev/yarn start (they install OpenCode next to the editor) or use the packaged build."
       },
-      "source": "Installing OpenCode",
+      "source": "OpenCode is not installed next to this editor build. Run it through yarn dev/yarn start (they install OpenCode next to the editor) or use the packaged build.",
       "template": {
-        "text": "Instalando OpenCode"
+        "text": "OpenCode no está instalado junto a esta compilación del editor. Ejecútalo con `yarn dev`/`yarn start` (instalan OpenCode junto al editor) o usa la compilación empaquetada."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings."
+      },
+      "source": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
+      "template": {
+        "text": "OpenCode no está instalado junto a esta compilación del editor. Coloca el binario de opencode junto al ejecutable del editor y reabre los ajustes."
       }
     }
   ]

@@ -70,7 +70,7 @@ Copy-Item (Join-Path $root "docs\ai") (Join-Path $dist "docs\ai") -Recurse
 # the binary); the versionless "latest" URL is pinned only by expected size
 # (no Windows SHA-256 is published in the editor code to verify against).
 $opencodeUrl = "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip"
-$opencodeExpectedSize = 124800929
+$opencodeExpectedSize = 135308214
 $opencodeCache = Join-Path $target "opencode-cache"
 $opencodeZip = Join-Path $opencodeCache "opencode-windows-x64.zip"
 if ((-not (Test-Path $opencodeZip)) -or ((Get-Item $opencodeZip).Length -ne $opencodeExpectedSize)) {

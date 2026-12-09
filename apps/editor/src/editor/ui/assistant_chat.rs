@@ -147,7 +147,18 @@ fn ensure_mood_icon(ctx: &egui::Context, state: &mut AssistantState, mood: PetMo
 /// Draws the mascot, the chat bubble and (when open) the settings popup.
 /// Called every frame: streaming continues even when the bubble is closed,
 /// so reopening it shows the reply.
+/// Startup auto-start kick, fired once on the first frame (the binary is
+/// placed next to the editor at build time by run.mjs/build-dist).
+static SERVER_AUTO_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
+    if !SERVER_AUTO_STARTED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        && plugin_runtime::assistant_installed()
+        && !plugin_runtime::server_running()
+    {
+        plugin_runtime::start_server_async();
+    }
     app.assistant.poll();
     if app.assistant.open {
         app.assistant.unread = false;
@@ -511,7 +522,6 @@ fn on_mascot_clicked(state: &mut AssistantState, configured: bool) -> MascotClic
     }
     if state.settings_open {
         state.settings_open = false;
-        state.settings_provision_requested = false;
         return MascotClickAction::CloseSettings;
     }
     if configured {
@@ -527,14 +537,11 @@ fn on_mascot_clicked(state: &mut AssistantState, configured: bool) -> MascotClic
 }
 
 /// Gear click: toggles the settings popup; opening it also dismisses the
-/// greeting permanently. Closing it re-arms auto-provisioning for the
-/// next open (one attempt per open, never per frame).
+/// greeting permanently.
 fn on_gear_clicked(state: &mut AssistantState) {
     state.settings_open = !state.settings_open;
     if state.settings_open {
         state.greeting_dismissed = true;
-    } else {
-        state.settings_provision_requested = false;
     }
 }
 
@@ -639,53 +646,12 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
         });
 }
 
-/// What showing the settings popup should auto-provision (once per open).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ProvisionAction {
-    None,
-    DownloadAndStart,
-    StartServer,
-}
-
-/// Pure trigger decision: packaged (bundled) builds are a no-op (their
-/// zero-click path already works); a legacy dev binary only needs the
-/// server started; no binary at all needs the Windows dev download (the
-/// worker reports the platform message on Linux). In-flight or already
-/// attempted this open never re-triggers.
-fn provision_action(
-    bundled_resolves: bool,
-    legacy_resolves: bool,
-    server_running: bool,
-    in_flight: bool,
-    already_requested: bool,
-) -> ProvisionAction {
-    if in_flight || already_requested || server_running || bundled_resolves {
-        ProvisionAction::None
-    } else if legacy_resolves {
-        ProvisionAction::StartServer
-    } else {
-        ProvisionAction::DownloadAndStart
-    }
-}
-
 /// Settings popup opened from the mascot gear. Anchored where the chat
-/// bubble sits (left of the pet), drawn last so it stays on top.
+/// bubble sits (left of the pet), drawn last so it stays on top. Opening
+/// it never downloads or installs anything: the binary ships next to the
+/// editor (build time) and the server auto-starts at editor startup.
 fn settings_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     let locale = app.cli.locale;
-    let provision = provision_action(
-        plugin_runtime::assistant_bundled(),
-        plugin_runtime::assistant_installed() && !plugin_runtime::assistant_bundled(),
-        plugin_runtime::server_running(),
-        app.assistant.settings_provisioning || app.assistant.settings_busy,
-        app.assistant.settings_provision_requested,
-    );
-    if provision != ProvisionAction::None {
-        app.assistant.settings_provision_requested = true;
-        app.assistant.settings_provisioning = true;
-        app.assistant.settings_busy = true;
-        app.assistant.settings_error = None;
-        plugin_runtime::provision_assistant_async(app);
-    }
     if plugin_runtime::server_running() && !app.assistant.settings_bootstrap_requested {
         app.assistant.settings_bootstrap_requested = true;
         plugins::action(app, "assistant_bootstrap", json!({}));
@@ -715,7 +681,6 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui_kit::small_icon_button_click(ui, icons::X, tr(locale, "Close")) {
                 app.assistant.settings_open = false;
-                app.assistant.settings_provision_requested = false;
             }
         });
     });
@@ -729,37 +694,7 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.separator();
     ui.add_space(6.0);
     connection_section(ui, app, locale);
-    if app.assistant.settings_provisioning {
-        ui.add_space(6.0);
-        let percent = app
-            .plugins_modal
-            .progress
-            .as_ref()
-            .filter(|progress| progress.plugin_id == plugin_runtime::ASSISTANT_ID)
-            .map(|progress| progress.overall_percent)
-            .unwrap_or(0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} — {}%",
-                    tr(locale, "Installing OpenCode"),
-                    percent
-                ))
-                .size(11.0)
-                .color(theme::TEXT_MUTED),
-            );
-            if ui_kit::modal_button(
-                ui,
-                icons::X,
-                tr(locale, "Cancel"),
-                ModalButtonStyle::Secondary,
-                90.0,
-                true,
-            ) {
-                plugin_runtime::cancel_install();
-            }
-        });
-    } else if app.assistant.settings_busy {
+    if app.assistant.settings_busy {
         ui.add_space(6.0);
         ui_kit::inline_loader(ui, tr(locale, "Loading…"));
     }
@@ -770,9 +705,8 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 }
 
 fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    // Packaged builds bundle OpenCode; dev builds without a resolved binary
-    // auto-provision in the background (see provision_action/settings_area).
-    // There is intentionally no Install button in either case.
+    // The binary is installed next to the editor at build time (run.mjs /
+    // build-dist); the runtime never downloads it. No Install button.
     let available = plugin_runtime::assistant_installed();
     let bundled = plugin_runtime::assistant_bundled();
     let running = plugin_runtime::server_running();
@@ -798,14 +732,19 @@ fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 
     let busy = app.assistant.settings_busy;
     if !available {
-        // Auto-provisioning is in flight (or failed into settings_error
-        // below): progress/error surface in settings_body, never a
-        // "reinstall" dead end — dev downloads it by itself on Windows.
-        ui.label(
-            RichText::new(tr(locale, "Installing OpenCode"))
-                .size(11.0)
-                .color(theme::TEXT_MUTED),
+        // Editor exe copied/run without run.mjs or packaging placed the
+        // sibling binary: actionable message, never reinstall/download.
+        #[cfg(windows)]
+        let message = tr(
+            locale,
+            "OpenCode is not installed next to this editor build. Run it through yarn dev/yarn start (they install OpenCode next to the editor) or use the packaged build.",
         );
+        #[cfg(not(windows))]
+        let message = tr(
+            locale,
+            "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
+        );
+        ui.label(RichText::new(message).size(11.0).color(theme::TEXT_MUTED));
         return;
     }
 
@@ -1493,7 +1432,6 @@ mod tests {
         let mut state = AssistantState::default();
         state.greeting_dismissed = true;
         state.settings_open = true;
-        state.settings_provision_requested = true;
 
         assert_eq!(
             on_mascot_clicked(&mut state, true),
@@ -1501,7 +1439,6 @@ mod tests {
         );
         assert!(!state.settings_open);
         assert!(!state.open);
-        assert!(!state.settings_provision_requested);
     }
 
     #[test]
@@ -1517,39 +1454,6 @@ mod tests {
         // Explicit selected model, cached free model.
         assert!(assistant_configured_parts(true, true, true, false, false));
         assert!(assistant_configured_parts(true, true, false, false, true));
-    }
-
-    #[test]
-    fn provision_action_covers_bundled_legacy_and_guards() {
-        // Packaged builds: bundled binary resolves -> no-op even if stopped.
-        assert_eq!(
-            provision_action(true, false, false, false, false),
-            ProvisionAction::None
-        );
-        // Server already running -> nothing to provision.
-        assert_eq!(
-            provision_action(false, true, true, false, false),
-            ProvisionAction::None
-        );
-        // Single-flight / once-per-open guards.
-        assert_eq!(
-            provision_action(false, true, false, true, false),
-            ProvisionAction::None
-        );
-        assert_eq!(
-            provision_action(false, false, false, false, true),
-            ProvisionAction::None
-        );
-        // Dev legacy binary: only the server needs starting.
-        assert_eq!(
-            provision_action(false, true, false, false, false),
-            ProvisionAction::StartServer
-        );
-        // Dev without any binary: download, then start (worker decides).
-        assert_eq!(
-            provision_action(false, false, false, false, false),
-            ProvisionAction::DownloadAndStart
-        );
     }
 
     #[test]
