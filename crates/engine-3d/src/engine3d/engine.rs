@@ -418,6 +418,9 @@ pub struct State {
     pub model_preload_rx: crate::engine3d::config_3d::static_model_cache::ModelPreloadRx,
     pub model_preload_tx: crate::engine3d::config_3d::static_model_cache::ModelPreloadTx,
     pub model_preload_inflight: std::collections::HashSet<String>,
+    /// `model_id`s whose `ModelAssetPreloadStarted` was already emitted and are
+    /// still in flight (see [`crate::engine3d::assets::import::PreloadAnnouncements`]).
+    pub model_preload_announced: crate::engine3d::assets::import::PreloadAnnouncements,
     /// Resultados del horneado de tiers superiores (hilo de importación → motor).
     pub tier_bake_tx: crate::engine3d::assets::tier_bake::TierBakeTx,
     pub tier_bake_rx: crate::engine3d::assets::tier_bake::TierBakeRx,

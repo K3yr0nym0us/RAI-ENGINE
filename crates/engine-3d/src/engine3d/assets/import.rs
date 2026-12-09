@@ -1,5 +1,6 @@
 //! Hilo de importación: GLB/FBX → bake `.raiasset` → precarga GPU.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use rai_engine_core::assets::{AssetState, RAI_IMPORTER_VERSION};
@@ -15,6 +16,34 @@ use super::registry::{
     raiasset_path_for_tier, relative_manifest_path_for, source_fingerprint,
 };
 use super::tier_bake::{TierBakeMsg, TierBakeReport, TierBakeTx};
+
+/// Dedupe of `ModelAssetPreloadStarted` notices.
+///
+/// Callers poll the preload every frame while a model stays in flight, so
+/// without this the same notice was re-sent on each poll. A notice is released
+/// when the model leaves `model_preload_inflight` (finished, failed or
+/// removed), so a later retry or re-import announces again.
+#[derive(Debug, Default)]
+pub struct PreloadAnnouncements {
+    announced: HashSet<String>,
+}
+
+impl PreloadAnnouncements {
+    /// Marks `model_id` as announced and returns `true` only the first time.
+    pub fn announce(&mut self, model_id: &str) -> bool {
+        self.announced.insert(model_id.to_string())
+    }
+
+    /// Drops the notice of `model_id`: the next attempt announces again.
+    pub fn release(&mut self, model_id: &str) {
+        self.announced.remove(model_id);
+    }
+
+    /// Forgets every notice (scene reset).
+    pub fn clear(&mut self) {
+        self.announced.clear();
+    }
+}
 
 impl State {
     pub fn start_imported_model_pipeline(
@@ -244,7 +273,7 @@ impl State {
                 let _ = (key_thread, name_thread);
             })
         {
-            self.model_preload_inflight.remove(&model_id);
+            self.release_model_preload_inflight(&model_id);
             self.imported_model_registry
                 .set_state(&model_id, AssetState::Failed);
             self.model_store.remove(&key);
@@ -256,6 +285,25 @@ impl State {
                 model_id: Some(model_id),
             });
         }
+    }
+
+    /// Emits `ModelAssetPreloadStarted` once per model and preload attempt.
+    fn announce_model_preload(&mut self, model_id: &str, name: &str, category: Option<String>) {
+        if !self.model_preload_announced.announce(model_id) {
+            return;
+        }
+        send_event(&EngineEvent::ModelAssetPreloadStarted {
+            path: model_id.to_string(),
+            name: name.to_string(),
+            model_id: Some(model_id.to_string()),
+            category,
+        });
+    }
+
+    /// Drops an in-flight preload marker together with its announcement.
+    pub(crate) fn release_model_preload_inflight(&mut self, path: &str) {
+        self.model_preload_inflight.remove(path);
+        self.model_preload_announced.release(path);
     }
 
     pub fn enqueue_gpu_from_raiasset(
@@ -293,12 +341,7 @@ impl State {
             return;
         }
         if self.model_preload_inflight.contains(model_id) {
-            send_event(&EngineEvent::ModelAssetPreloadStarted {
-                path: model_id.to_string(),
-                name: name.to_string(),
-                model_id: Some(model_id.to_string()),
-                category: category.clone(),
-            });
+            self.announce_model_preload(model_id, name, category.clone());
             return;
         }
 
@@ -306,6 +349,7 @@ impl State {
             Ok(cpu) => cpu,
             Err(e) => {
                 self.drain_texture_work_for_model(model_id);
+                self.release_model_preload_inflight(model_id);
                 send_event(&EngineEvent::ModelAssetLoadFailed {
                     path: model_id.to_string(),
                     message: e,
@@ -319,12 +363,7 @@ impl State {
             .insert(model_id.to_string(), loaded.material_tex_chunks.clone());
 
         self.model_preload_inflight.insert(model_id.to_string());
-        send_event(&EngineEvent::ModelAssetPreloadStarted {
-            path: model_id.to_string(),
-            name: name.to_string(),
-            model_id: Some(model_id.to_string()),
-            category,
-        });
+        self.announce_model_preload(model_id, name, category);
 
         self.enqueue_model_preload_for_gpu(ModelPreloadCpuResult {
             path: model_id.to_string(),
@@ -670,5 +709,50 @@ fn panic_payload_message(payload: &(dyn std::any::Any + Send)) -> String {
         text.clone()
     } else {
         "motivo desconocido".to_string()
+    }
+}
+
+#[cfg(test)]
+mod preload_announcement_tests {
+    use super::*;
+
+    #[test]
+    fn preload_notice_is_sent_once_while_the_model_is_in_flight() {
+        let mut announced = PreloadAnnouncements::default();
+        assert!(announced.announce("model_a"));
+        // Per-frame polls while the preload stays in flight: no repeat.
+        assert!(!announced.announce("model_a"));
+        assert!(!announced.announce("model_a"));
+    }
+
+    #[test]
+    fn releasing_the_inflight_entry_allows_a_new_notice() {
+        let mut announced = PreloadAnnouncements::default();
+        assert!(announced.announce("model_a"));
+        // Finished, failed or removed: the next attempt announces again.
+        announced.release("model_a");
+        assert!(announced.announce("model_a"));
+        assert!(!announced.announce("model_a"));
+    }
+
+    #[test]
+    fn models_are_tracked_independently() {
+        let mut announced = PreloadAnnouncements::default();
+        assert!(announced.announce("model_a"));
+        assert!(announced.announce("model_b"));
+        assert!(!announced.announce("model_a"));
+        announced.release("model_a");
+        assert!(!announced.announce("model_b"));
+        assert!(announced.announce("model_a"));
+    }
+
+    #[test]
+    fn clear_resets_every_notice() {
+        let mut announced = PreloadAnnouncements::default();
+        assert!(announced.announce("model_a"));
+        assert!(announced.announce("model_b"));
+        announced.clear();
+        assert!(announced.announce("model_a"));
+        assert!(announced.announce("model_b"));
     }
 }

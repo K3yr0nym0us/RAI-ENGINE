@@ -73,6 +73,7 @@ impl State {
         self.model_store.clear();
         self.imported_model_registry = crate::engine3d::assets::ImportedModelRegistry::default();
         self.model_preload_inflight.clear();
+        self.model_preload_announced.clear();
         self.model_preload_gpu_queue.clear();
         self.pending_load_models.clear();
         self.pending_entity_model_replaces.clear();

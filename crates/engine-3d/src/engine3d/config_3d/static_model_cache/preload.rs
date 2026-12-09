@@ -558,7 +558,7 @@ impl State {
     pub fn finalize_model_preload_on_gpu(&mut self, pending: PendingGpuModelPreload) {
         let path = pending.path;
         let _display_name = self.model_display_label(&path);
-        self.model_preload_inflight.remove(&path);
+        self.release_model_preload_inflight(&path);
 
         if pending.uploaded.is_empty() {
             self.emit_model_asset_load_failed(&path, format!("Modelo vacío: {path}"));
@@ -682,7 +682,7 @@ impl State {
         }
 
         if self.static_model_cache.contains_key(&path) {
-            self.model_preload_inflight.remove(&path);
+            self.release_model_preload_inflight(&path);
             self.ensure_play_character_model_cache_warmed(&path);
             if path.starts_with("model_") {
                 self.ensure_play_character_model_assets_cached(&path);

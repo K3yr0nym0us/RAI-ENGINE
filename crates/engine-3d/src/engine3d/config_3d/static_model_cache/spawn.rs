@@ -300,10 +300,10 @@ impl State {
             .remove(&play_character_cache_key(&key));
         self.model_collision_bounds.remove(&key);
         self.model_assets.remove(&key);
-        self.model_preload_inflight.remove(&key);
+        self.release_model_preload_inflight(&key);
         if let Some(source) = self.imported_model_registry.get(&key) {
             let source_key = self.model_path_key(&source.source_path);
-            self.model_preload_inflight.remove(&source_key);
+            self.release_model_preload_inflight(&source_key);
         }
     }
 

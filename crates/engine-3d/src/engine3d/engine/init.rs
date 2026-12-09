@@ -353,6 +353,7 @@ impl State {
             model_preload_rx,
             model_preload_tx,
             model_preload_inflight: HashSet::new(),
+            model_preload_announced: Default::default(),
             tier_bake_tx,
             tier_bake_rx,
             tier_bake_tracker: Default::default(),

@@ -5,7 +5,7 @@ use super::*;
 impl State {
     pub fn emit_model_asset_load_failed(&mut self, path: &str, message: String) {
         let key = self.model_path_key(path);
-        self.model_preload_inflight.remove(&key);
+        self.release_model_preload_inflight(&key);
         if path.starts_with("model_")
             && let Some(entry) = self.imported_model_registry.get(path)
         {
