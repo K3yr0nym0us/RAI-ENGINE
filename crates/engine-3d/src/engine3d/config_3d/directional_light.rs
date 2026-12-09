@@ -162,11 +162,20 @@ pub fn sun_world_y(bounds: &WorldBounds3D, dir: Vec3, orbit_distance: f32) -> f3
     sun_orbit_center(bounds).y + dir.y * orbit_distance
 }
 
-/// Factor de luz diurna [0,1] según la altura real del sol: 1 de día, 0 de
-/// noche, con crepúsculo suave alrededor del suelo (`y = 0`).
+/// Fracción del radio orbital que ocupa el crepúsculo por DEBAJO del suelo.
+/// 0.20 ≈ 11.5°: el cielo se apaga entre el ocaso y la hora azul, no antes.
+const TWILIGHT_BAND_FRACTION: f32 = 0.20;
+
+/// Factor de luz diurna [0,1] según la altura real del sol: 1 con el sol sobre
+/// el suelo (`y >= 0`), 0 de noche, y el crepúsculo repartido bajo el horizonte.
+///
+/// La luz directa ya se atenúa con N·L (`sin` de la elevación), así que este
+/// factor gobierna el cielo y el ambiente: no debe caer mientras el sol todavía
+/// está alto. Con la banda simétrica anterior el cielo perdía la mitad de su
+/// brillo en el horizonte y se apagaba en ±4.6°, justo cuando el sol aún se veía.
 pub fn day_factor(sun_y: f32, orbit_distance: f32) -> f32 {
-    let band = (orbit_distance * 0.08).max(1.0);
-    let t = ((sun_y + band) / (2.0 * band)).clamp(0.0, 1.0);
+    let band = (orbit_distance * TWILIGHT_BAND_FRACTION).max(1.0);
+    let t = (1.0 + sun_y / band).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
@@ -865,12 +874,12 @@ impl State {
 mod tests {
     use super::{
         DEFAULT_LIGHT_COLOR, SHADOW_CASTER_MARGIN_MIN_M, SUN_CYCLE_SECONDS_PER_UNIT,
-        SUN_HALO_REFERENCE_DISTANCE_M, SunRiseCardinal, day_factor, light_shadow_extent_for,
-        light_up_for_cardinal, light_view_proj_for_bounds, light_view_proj_from,
-        shadow_caster_margin_from, shadow_grazing_scale, shadow_ortho_extent_m,
-        shadow_world_texel_from, sun_color_for_sun_height, sun_cycle_direction, sun_halo_radius_m,
-        sun_local_direction, sun_orbit_center, sun_orbit_distance_from, sun_phase_from_direction,
-        sun_position_from_bounds, sun_world_y,
+        SUN_HALO_REFERENCE_DISTANCE_M, SunRiseCardinal, TWILIGHT_BAND_FRACTION, day_factor,
+        light_shadow_extent_for, light_up_for_cardinal, light_view_proj_for_bounds,
+        light_view_proj_from, shadow_caster_margin_from, shadow_grazing_scale,
+        shadow_ortho_extent_m, shadow_world_texel_from, sun_color_for_sun_height,
+        sun_cycle_direction, sun_halo_radius_m, sun_local_direction, sun_orbit_center,
+        sun_orbit_distance_from, sun_phase_from_direction, sun_position_from_bounds, sun_world_y,
     };
     use crate::engine3d::config_3d::world_bounds::{SKY_SPHERE_RADIUS, WorldBounds3D};
     use glam::{Mat4, Vec3};
@@ -1151,12 +1160,14 @@ mod tests {
         assert!(noon_y > 0.0);
         assert!((day_factor(noon_y, distance) - 1.0).abs() < 1e-5);
 
-        // Fase 0.5: puesta exacta en el suelo → crepúsculo (0.5).
+        // Fase 0.5: puesta exacta en el suelo (y = 0) → el sol todavía está
+        // arriba, así que el cielo sigue a pleno día; el crepúsculo empieza a
+        // partir del horizonte, no medio cielo antes.
         let horizon = sun_cycle_direction(0.5, SunRiseCardinal::East);
         let horizon_y = sun_world_y(&bounds, horizon, distance);
         // f32 redondea π, así que sin(π) no es exactamente 0 (≈1e-4 m a 1360 m).
         assert!(horizon_y.abs() < 1e-2);
-        assert!((day_factor(horizon_y, distance) - 0.5).abs() < 1e-5);
+        assert!((day_factor(horizon_y, distance) - 1.0).abs() < 1e-5);
 
         // Solo se oscurece del todo cuando el sol baja bajo el suelo.
         let dusk = sun_cycle_direction(0.62, SunRiseCardinal::East);
@@ -1183,20 +1194,61 @@ mod tests {
     }
 
     #[test]
-    fn twilight_bands_scale_with_the_fixed_orbit() {
+    fn sun_tint_band_scales_with_the_fixed_orbit() {
         let bounds = WorldBounds3D::default();
         let distance = sun_orbit_distance_from(&bounds);
         let band = distance * 0.08;
         assert!((band - 108.8).abs() < 1e-3);
-        assert!((day_factor(0.0, distance) - 0.5).abs() < 1e-6);
-        assert!(day_factor(-band, distance) < 1e-5);
-        assert!(day_factor(band, distance) > 1.0 - 1e-5);
 
         // El tinte solo aparece cerca del suelo (~109 m), no desde 400 m.
         let tint = |y: f32| sun_color_for_sun_height(y, distance, Vec3::NEG_X).z;
         assert!((tint(band) - DEFAULT_LIGHT_COLOR.z).abs() < 1e-3);
         assert!(tint(0.0) < DEFAULT_LIGHT_COLOR.z);
         assert!((tint(band * 5.0) - DEFAULT_LIGHT_COLOR.z).abs() < 1e-6);
+    }
+
+    #[test]
+    fn day_factor_keeps_the_day_lit_until_the_sun_sets_and_fades_below() {
+        let bounds = WorldBounds3D::default();
+        let distance = sun_orbit_distance_from(&bounds);
+
+        // Mientras el sol está sobre el suelo (dir.y >= 0) no hay
+        // oscurecimiento del cielo: la luz directa ya cae con N·L.
+        for dir_y in [1.0_f32, 0.8, 0.6, 0.4, 0.2, 0.0] {
+            let factor = day_factor(dir_y * distance, distance);
+            assert!(
+                (factor - 1.0).abs() < 1e-5,
+                "dir.y={dir_y}: el cielo se apaga con el sol sobre el suelo ({factor})"
+            );
+        }
+
+        // Bajo el horizonte el crepúsculo es monótono, sin saltos, y acaba en noche.
+        let mut previous = 1.0;
+        let mut y = 0.0;
+        while y >= -distance * 0.25 {
+            let factor = day_factor(y, distance);
+            assert!(
+                factor <= previous + 1e-6,
+                "el crepúsculo se encendió al bajar el sol en y={y}: {previous} → {factor}"
+            );
+            assert!(
+                previous - factor < 0.2,
+                "salto de brillo en y={y}: {previous} → {factor}"
+            );
+            previous = factor;
+            y -= distance * 0.01;
+        }
+        assert!(
+            previous < 1e-4,
+            "de noche debería quedar apagado: {previous}"
+        );
+
+        // El punto medio cae bajo el suelo, no en el horizonte.
+        let half = day_factor(-distance * TWILIGHT_BAND_FRACTION * 0.5, distance);
+        assert!(
+            (half - 0.5).abs() < 1e-5,
+            "el crepúsculo debe repartirse bajo el horizonte: {half}"
+        );
     }
 
     #[test]
