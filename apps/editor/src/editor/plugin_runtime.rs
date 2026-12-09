@@ -785,12 +785,41 @@ pub fn assistant_bundled() -> bool {
     bundled_opencode_exe().is_file()
 }
 
-/// Persisted assistant settings plus the live OpenCode Go connection state.
+/// Credential id of the opencode-go credential in a GET /api/credential
+/// payload (`{data: Credential.Entry[]}`), preferring an active entry.
+/// Malformed entries are tolerated (skipped); ids with path-unsafe
+/// characters never reach the DELETE route.
+fn go_credential_id(response: &Value) -> Option<String> {
+    let list = response.get("data")?.as_array()?;
+    let is_go =
+        |entry: &Value| entry.get("integrationID").and_then(Value::as_str) == Some("opencode-go");
+    let id_of = |entry: &Value| -> Option<String> {
+        let id = entry.get("id")?.as_str()?;
+        if !id.is_empty()
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+        {
+            Some(id.to_string())
+        } else {
+            None
+        }
+    };
+    list.iter()
+        .filter(|entry| is_go(entry) && entry.get("active").and_then(Value::as_bool) == Some(true))
+        .find_map(id_of)
+        .or_else(|| list.iter().filter(|entry| is_go(entry)).find_map(id_of))
+}
+
+/// Persisted assistant settings plus the live OpenCode Go connection
+/// state. Connected is derived live from GET /api/credential on every
+/// bootstrap; the persisted `goConnected` flag is only an offline cache
+/// fallback when the credential fetch fails.
 pub fn assistant_settings() -> Value {
     let prefs = preferences(ASSISTANT_ID);
     let go_connected = endpoint()
-        .and_then(|endpoint| api(&endpoint, "/api/go", "GET", None).ok())
-        .and_then(|value| value.get("connected").and_then(Value::as_bool))
+        .and_then(|endpoint| api(&endpoint, "/api/credential", "GET", None).ok())
+        .map(|value| go_credential_id(&value).is_some())
         .unwrap_or_else(|| {
             prefs
                 .get("goConnected")
@@ -804,13 +833,32 @@ pub fn assistant_settings() -> Value {
     })
 }
 
-pub fn list_models() -> Result<Vec<Value>, String> {
-    let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
-    let response = api(&endpoint, "/api/model", "GET", None)?;
-    let models = response
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "Model catalog unavailable".to_string())?;
+/// Free-model detection for one catalog entry: EVERY numeric cost leaf
+/// must be zero (input, output, cache.read, cache.write, in object or
+/// array form). The live server sends `cost` as an OBJECT; accepting only
+/// the array shape marked every free model as paid, and checking only
+/// `input` would label input-free/output-paid models as free.
+fn model_is_free(model: &Value) -> bool {
+    fn all_numbers_zero(value: &Value, found: &mut bool) -> bool {
+        match value {
+            Value::Number(number) => {
+                *found = true;
+                number.as_f64().is_some_and(|value| value == 0.0)
+            }
+            Value::Array(items) => items.iter().all(|item| all_numbers_zero(item, found)),
+            Value::Object(map) => map.values().all(|item| all_numbers_zero(item, found)),
+            _ => true,
+        }
+    }
+    let Some(cost) = model.get("cost") else {
+        return false;
+    };
+    let mut found = false;
+    all_numbers_zero(cost, &mut found) && found
+}
+
+/// Filters/maps raw `/api/model` entries into combo options (free first).
+fn parse_model_options(models: &[Value]) -> Vec<Value> {
     let mut options: Vec<Value> = models
         .iter()
         .filter(|model| model.get("enabled").and_then(Value::as_bool) != Some(false))
@@ -828,17 +876,10 @@ pub fn list_models() -> Result<Vec<Value>, String> {
                 return None;
             }
             let id = model.get("id")?.as_str()?;
-            let free = model
-                .get("cost")
-                .and_then(Value::as_array)
-                .and_then(|cost| cost.first())
-                .and_then(|entry| entry.get("input"))
-                .and_then(Value::as_f64)
-                .is_some_and(|value| value == 0.0);
             Some(json!({
                 "ref": format!("{provider}/{id}"),
                 "name": model.get("name").and_then(Value::as_str).unwrap_or(id),
-                "free": free,
+                "free": model_is_free(model),
             }))
         })
         .collect();
@@ -852,7 +893,17 @@ pub fn list_models() -> Result<Vec<Value>, String> {
                 .cmp(b.get("name").and_then(Value::as_str).unwrap_or(""))
         })
     });
-    Ok(options)
+    options
+}
+
+pub fn list_models() -> Result<Vec<Value>, String> {
+    let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
+    let response = api(&endpoint, "/api/model", "GET", None)?;
+    let models = response
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Model catalog unavailable".to_string())?;
+    Ok(parse_model_options(models))
 }
 
 /// Persists the model chosen in the assistant settings (`selectedModel`).
@@ -860,53 +911,108 @@ pub fn set_model(model: Option<String>) {
     update_preferences(ASSISTANT_ID, json!({ "selectedModel": model }));
 }
 
-/// Connects an OpenCode Go API key against the running server.
+/// Request expecting an empty-body 2xx (204 connect-key / credential
+/// DELETE routes); transport failures map to a clean message upstream.
+fn api_expect_empty(
+    endpoint: &(String, String),
+    path: &str,
+    method: &str,
+    body: Option<Value>,
+) -> Result<(), String> {
+    let url = format!("{}{path}", endpoint.0.trim_end_matches('/'));
+    let mut request = match method {
+        "POST" => ureq::post(&url),
+        "DELETE" => ureq::delete(&url),
+        _ => ureq::get(&url),
+    };
+    request = request
+        .timeout(Duration::from_secs(30))
+        .set("Authorization", &basic_auth(&endpoint.1))
+        .set("Content-Type", "application/json");
+    let sent = match body {
+        Some(value) => request.send_string(&value.to_string()),
+        None => request.call(),
+    };
+    sent.map_err(|error| format!("HTTP error: {error}"))?;
+    Ok(())
+}
+
+/// Connects an OpenCode Go API key against the running server:
+/// POST /api/integration/opencode-go/connect/key {key} (204).
 pub fn connect_go(api_key: &str) -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
     if api_key.trim().len() < 8 {
         return Err("Enter a valid OpenCode Go token".to_string());
     }
-    let response = api(
+    api_expect_empty(
         &endpoint,
-        "/api/go/connect",
+        "/api/integration/opencode-go/connect/key",
         "POST",
-        Some(json!({ "apiKey": api_key.trim() })),
-    )?;
-    let ok = response.get("ok").and_then(Value::as_bool).unwrap_or(true);
-    update_preferences(ASSISTANT_ID, json!({ "goConnected": ok }));
-    if ok {
-        Ok(())
-    } else {
-        Err(response
-            .get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("Connection failed")
-            .to_string())
-    }
+        Some(json!({ "key": api_key.trim() })),
+    )
+    .map_err(|_| "Connection failed".to_string())?;
+    update_preferences(ASSISTANT_ID, json!({ "goConnected": true }));
+    Ok(())
 }
 
-/// Disconnects the OpenCode Go credential from the running server.
+/// Disconnects the OpenCode Go credential: looks its id up in
+/// GET /api/credential, then DELETE /api/credential/{id}. Not connected
+/// is a clean no-op.
 pub fn disconnect_go() -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
-    api(&endpoint, "/api/go/disconnect", "POST", Some(json!({})))?;
+    let credentials = api(&endpoint, "/api/credential", "GET", None)
+        .map_err(|_| "Disconnect failed".to_string())?;
+    if let Some(id) = go_credential_id(&credentials) {
+        api_expect_empty(&endpoint, &format!("/api/credential/{id}"), "DELETE", None)
+            .map_err(|_| "Disconnect failed".to_string())?;
+    }
     update_preferences(ASSISTANT_ID, json!({ "goConnected": false }));
     Ok(())
 }
 
-/// Starts the OpenCode account login flow (opens the browser).
+/// Browser URL of an OAuth device attempt (`{location, data:{url,...}}`
+/// per the server's Integration.AttemptEncoded schema), validated to
+/// http(s) before it ever reaches a shell opener.
+fn login_url_from_response(response: &Value) -> Option<String> {
+    let url = response.get("data")?.get("url")?.as_str()?;
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}
+
+/// Starts the OpenCode account device-OAuth login (opens the browser).
+/// Real route (server OpenAPI + the old TS client): POST
+/// /api/integration/opencode/connect/oauth {methodID:"device"}.
 pub fn start_login() -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
-    let response = api(&endpoint, "/api/account/login", "POST", Some(json!({})))?;
-    if let Some(url) = response.get("url").and_then(Value::as_str) {
-        #[cfg(windows)]
-        let _ = Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        #[cfg(not(windows))]
-        let _ = Command::new("xdg-open").arg(url).spawn();
-    }
+    let response = api(
+        &endpoint,
+        "/api/integration/opencode/connect/oauth",
+        "POST",
+        Some(json!({ "methodID": "device" })),
+    )
+    .map_err(|error| {
+        if error.contains("status code 404") {
+            "Account login is not available in this server build".to_string()
+        } else {
+            error
+        }
+    })?;
+    let url = login_url_from_response(&response)
+        .ok_or_else(|| "Account login is not available in this server build".to_string())?;
+    // No shell: rundll32 receives the validated URL as a single argument
+    // (cmd /C start would re-parse unquoted &/^ in device URLs).
+    #[cfg(windows)]
+    let _ = Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &url])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    #[cfg(not(windows))]
+    let _ = Command::new("xdg-open").arg(&url).spawn();
     Ok(())
 }
 
@@ -943,3 +1049,168 @@ export default Plugin.define({
   },
 })
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Sanitized fixture replicating the REAL /api/model entry shape:
+    // `cost` is an object {input,output,cache}, not an array.
+    fn catalog_entry(id: &str, provider: &str, cost: Value) -> Value {
+        json!({
+            "id": id,
+            "name": id,
+            "providerID": provider,
+            "type": "chat",
+            "enabled": true,
+            "capabilities": { "tools": true },
+            "cost": cost,
+        })
+    }
+
+    #[test]
+    fn free_detection_accepts_object_and_array_cost_shapes() {
+        let object_free = catalog_entry(
+            "free-one",
+            "opencode",
+            json!({ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }),
+        );
+        let array_free = catalog_entry("free-two", "opencode", json!([{ "input": 0 }]));
+        let object_paid = catalog_entry(
+            "paid-one",
+            "opencode-go",
+            json!({ "input": 2, "output": 4, "cache": { "read": 0, "write": 0 } }),
+        );
+        let no_cost = {
+            let mut entry = catalog_entry("unknown", "opencode", json!(null));
+            entry.as_object_mut().expect("object").remove("cost");
+            entry
+        };
+
+        assert!(model_is_free(&object_free));
+        assert!(model_is_free(&array_free));
+        assert!(!model_is_free(&object_paid));
+        assert!(!model_is_free(&no_cost));
+
+        // Paid by output (or any later array entry) is never free, even
+        // with input == 0.
+        let paid_by_output = catalog_entry(
+            "paid-output",
+            "opencode",
+            json!({ "input": 0, "output": 2, "cache": { "read": 0, "write": 0 } }),
+        );
+        assert!(!model_is_free(&paid_by_output));
+        let paid_array_tail = catalog_entry(
+            "paid-array",
+            "opencode",
+            json!([{ "input": 0, "output": 0 }, { "input": 0, "output": 3 }]),
+        );
+        assert!(!model_is_free(&paid_array_tail));
+    }
+
+    #[test]
+    fn parse_model_options_filters_and_sorts_free_first() {
+        let mut disabled = catalog_entry(
+            "off",
+            "opencode",
+            json!({ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }),
+        );
+        disabled["enabled"] = json!(false);
+        let mut other_type = catalog_entry(
+            "embed",
+            "opencode",
+            json!({ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }),
+        );
+        other_type["type"] = json!("embedding");
+        let models = vec![
+            catalog_entry(
+                "paid-one",
+                "opencode-go",
+                json!({ "input": 2, "output": 4, "cache": { "read": 0, "write": 0 } }),
+            ),
+            catalog_entry(
+                "free-one",
+                "opencode",
+                json!({ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }),
+            ),
+            catalog_entry("foreign", "anthropic", json!({ "input": 0, "output": 0 })),
+            disabled,
+            other_type,
+        ];
+
+        let options = parse_model_options(&models);
+
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0]["ref"], "opencode/free-one");
+        assert_eq!(options[0]["free"], true);
+        assert_eq!(options[1]["ref"], "opencode-go/paid-one");
+        assert_eq!(options[1]["free"], false);
+    }
+
+    #[test]
+    fn go_credential_id_prefers_active_and_tolerates_malformed() {
+        // Sanitized Credential.Entry shape (id/integrationID/active).
+        let connected = json!({
+            "data": [
+                { "id": "cred-other", "integrationID": "opencode", "label": "x", "active": true, "value": {} },
+                { "id": "cred-go-1", "integrationID": "opencode-go", "label": "Go", "active": true, "value": {} },
+            ]
+        });
+        assert_eq!(go_credential_id(&connected).as_deref(), Some("cred-go-1"));
+
+        // Inactive-only still counts (fallback), active wins when present.
+        let inactive_only = json!({
+            "data": [
+                { "id": "cred-go-old", "integrationID": "opencode-go", "active": false },
+            ]
+        });
+        assert_eq!(
+            go_credential_id(&inactive_only).as_deref(),
+            Some("cred-go-old")
+        );
+
+        // Not connected: empty list, other integrations only, malformed.
+        assert_eq!(go_credential_id(&json!({ "data": [] })), None);
+        assert_eq!(
+            go_credential_id(
+                &json!({ "data": [{ "id": "c1", "integrationID": "opencode", "active": true }] })
+            ),
+            None
+        );
+        assert_eq!(
+            go_credential_id(
+                &json!({ "data": [{ "integrationID": "opencode-go" }, { "id": 7 }, "junk"] })
+            ),
+            None
+        );
+        assert_eq!(go_credential_id(&json!({})), None);
+    }
+
+    #[test]
+    fn login_url_extracts_attempt_url_and_rejects_unsafe_payloads() {
+        let response = json!({
+            "location": {},
+            "data": {
+                "attemptID": "attempt-1",
+                "url": "https://opencode.ai/console/device",
+                "instructions": "Open this URL and enter the code",
+                "mode": "auto",
+                "time": { "created": 0, "expires": 0 },
+            },
+        });
+        assert_eq!(
+            login_url_from_response(&response).as_deref(),
+            Some("https://opencode.ai/console/device")
+        );
+        // Non-http(s) and missing-url payloads never reach the opener.
+        assert_eq!(
+            login_url_from_response(&json!({ "data": { "url": "javascript:alert(1)" } })),
+            None
+        );
+        assert_eq!(
+            login_url_from_response(&json!({ "data": { "attemptID": "x" } })),
+            None
+        );
+        assert_eq!(login_url_from_response(&json!({})), None);
+    }
+}

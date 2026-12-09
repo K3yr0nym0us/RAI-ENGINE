@@ -140,9 +140,6 @@ pub struct PluginsModalState {
 pub fn request_snapshot(app: &mut EditorApp) {
     app.plugins_modal.plugins = PluginsState::from_value(&runtime::read_state());
     app.plugins_modal.llm = LlmStatus::from_value(&runtime::llm_snapshot_value());
-    if runtime::server_running() {
-        app.assistant.settings_bootstrap_requested = false;
-    }
 }
 
 /// Ejecuta una acción del modal 100 % en Rust (o en hilos propios del editor).
@@ -288,8 +285,10 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
         }
         "assistant_server_start" => {
             if app.assistant.finish_settings_action(result) {
-                // Models become reachable once the server is up.
-                app.assistant.settings_bootstrap_requested = false;
+                // Server transitioned stopped->running within this popup
+                // opening: allow exactly one bootstrap retry in-place.
+                // (Other resets happen only when the popup closes.)
+                app.assistant.settings_bootstrap_attempted = false;
             }
             return;
         }
@@ -323,7 +322,6 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
             }
             if was_assistant {
                 app.assistant.settings_busy = false;
-                app.assistant.settings_bootstrap_requested = false;
                 if failed {
                     app.assistant.settings_error = result
                         .get("error")
@@ -347,4 +345,27 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
         _ => {}
     }
     let _ = id;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn server_start_success_rearms_bootstrap_once() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        app.assistant.settings_bootstrap_attempted = true;
+        app.assistant.settings_busy = true;
+
+        apply_result(
+            &mut app,
+            0,
+            "assistant_server_start",
+            &json!({ "ok": true }),
+        );
+
+        assert!(!app.assistant.settings_busy);
+        assert!(!app.assistant.settings_bootstrap_attempted);
+    }
 }

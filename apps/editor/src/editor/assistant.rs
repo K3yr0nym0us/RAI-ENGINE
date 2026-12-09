@@ -1060,8 +1060,10 @@ pub struct AssistantState {
     pub settings_error: Option<String>,
     /// Model catalog failure from the last bootstrap.
     pub settings_models_error: Option<String>,
-    /// Bootstrap already requested for the current server run.
-    pub settings_bootstrap_requested: bool,
+    /// Bootstrap already attempted for the current settings-popup opening
+    /// (reset only when the popup closes, so a failure never re-fetches
+    /// every frame; reopening retries).
+    pub settings_bootstrap_attempted: bool,
     stub: StubBackend,
     opencode: OpenCodeBackend,
     active: BackendKind,
@@ -1090,7 +1092,7 @@ impl Default for AssistantState {
             settings_busy: false,
             settings_error: None,
             settings_models_error: None,
-            settings_bootstrap_requested: false,
+            settings_bootstrap_attempted: false,
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,
@@ -1209,6 +1211,10 @@ impl AssistantState {
                 .unwrap_or_default();
             self.settings_models_error = None;
         } else {
+            // Fetch failed (e.g. server still starting): keep
+            // settings_bootstrap_attempted=true so the open popup does not
+            // re-request every frame. Closing the popup resets it; the
+            // next open retries exactly once.
             self.settings_models.clear();
             self.settings_models_error = result
                 .get("error")
@@ -1712,7 +1718,10 @@ mod tests {
 
     #[test]
     fn settings_bootstrap_failure_clears_models() {
-        let mut state = AssistantState::default();
+        let mut state = AssistantState {
+            settings_bootstrap_attempted: true,
+            ..AssistantState::default()
+        };
         state.settings_models.push(AssistantModelOption {
             name: "Stale".to_string(),
             reference: "opencode/stale".to_string(),
@@ -1727,6 +1736,9 @@ mod tests {
 
         assert!(state.settings_models.is_empty());
         assert_eq!(state.settings_models_error.as_deref(), Some("boom"));
+        // Failure keeps attempted=true: no per-frame retry storm while the
+        // popup stays open (close resets it; reopen retries once).
+        assert!(state.settings_bootstrap_attempted);
     }
 
     #[test]

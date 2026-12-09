@@ -81,7 +81,7 @@ const VISUAL_MASCOT_TOP: f32 = 0.2051;
 const VISUAL_MASCOT_RIGHT: f32 = 0.8115;
 const VISUAL_MASCOT_BOTTOM: f32 = 0.7539;
 /// Width of the assistant settings popup.
-const SETTINGS_WIDTH: f32 = 340.0;
+const SETTINGS_WIDTH: f32 = 360.0;
 /// Estimated height of the settings popup, used to place it next to the pet.
 const SETTINGS_HEIGHT_ESTIMATE: f32 = 460.0;
 
@@ -522,6 +522,7 @@ fn on_mascot_clicked(state: &mut AssistantState, configured: bool) -> MascotClic
     }
     if state.settings_open {
         state.settings_open = false;
+        state.settings_bootstrap_attempted = false;
         return MascotClickAction::CloseSettings;
     }
     if configured {
@@ -537,11 +538,13 @@ fn on_mascot_clicked(state: &mut AssistantState, configured: bool) -> MascotClic
 }
 
 /// Gear click: toggles the settings popup; opening it also dismisses the
-/// greeting permanently.
+/// greeting permanently. Closing it resets the per-open bootstrap gate.
 fn on_gear_clicked(state: &mut AssistantState) {
     state.settings_open = !state.settings_open;
     if state.settings_open {
         state.greeting_dismissed = true;
+    } else {
+        state.settings_bootstrap_attempted = false;
     }
 }
 
@@ -652,8 +655,8 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
 /// editor (build time) and the server auto-starts at editor startup.
 fn settings_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     let locale = app.cli.locale;
-    if plugin_runtime::server_running() && !app.assistant.settings_bootstrap_requested {
-        app.assistant.settings_bootstrap_requested = true;
+    if plugin_runtime::server_running() && !app.assistant.settings_bootstrap_attempted {
+        app.assistant.settings_bootstrap_attempted = true;
         plugins::action(app, "assistant_bootstrap", json!({}));
     }
     let size = egui::vec2(SETTINGS_WIDTH, SETTINGS_HEIGHT_ESTIMATE);
@@ -681,6 +684,7 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui_kit::small_icon_button_click(ui, icons::X, tr(locale, "Close")) {
                 app.assistant.settings_open = false;
+                app.assistant.settings_bootstrap_attempted = false;
             }
         });
     });
@@ -748,28 +752,38 @@ fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         return;
     }
 
-    ui.horizontal(|ui| {
-        if ui_kit::modal_button(
-            ui,
-            icons::PLAY,
-            tr(locale, "Start OpenCode server"),
-            ModalButtonStyle::Primary,
-            150.0,
-            !running && !busy,
-        ) {
+    // One contextual full-width action: Start when stopped, Stop when
+    // running (never both side by side).
+    let server_clicked = ui
+        .add_enabled_ui(!busy, |ui| {
+            if running {
+                ui_kit::wide_button_click_sized(
+                    ui,
+                    ui.available_width(),
+                    icons::STOP,
+                    tr(locale, "Stop OpenCode server"),
+                    "",
+                    theme::DANGER,
+                )
+            } else {
+                ui_kit::wide_button_click_sized(
+                    ui,
+                    ui.available_width(),
+                    icons::PLAY,
+                    tr(locale, "Start OpenCode server"),
+                    "",
+                    theme::SUCCESS,
+                )
+            }
+        })
+        .inner;
+    if server_clicked {
+        if running {
+            plugins::action(app, "assistant_server_stop", json!({}));
+        } else {
             plugins::action(app, "assistant_server_start", json!({}));
         }
-        if ui_kit::modal_button(
-            ui,
-            icons::STOP,
-            tr(locale, "Stop OpenCode server"),
-            ModalButtonStyle::Secondary,
-            150.0,
-            running && !busy,
-        ) {
-            plugins::action(app, "assistant_server_stop", json!({}));
-        }
-    });
+    }
     // Only the legacy user-data copy can be removed; the bundled copy ships
     // with the editor and is never offered for uninstall.
     if !bundled {
@@ -804,7 +818,8 @@ fn model_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.label(
         RichText::new(tr(locale, "Model"))
             .size(12.0)
-            .color(theme::TEXT_MUTED),
+            .strong()
+            .color(theme::TEXT),
     );
     ui.add_space(4.0);
     if !plugin_runtime::server_running() {
@@ -844,7 +859,12 @@ fn model_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     if let Some(error) = &app.assistant.settings_models_error {
         ui.label(RichText::new(error).size(11.0).color(theme::WARNING));
     }
-    if !app.assistant.settings_models.iter().any(|model| model.free) {
+    // Zero-free warning only after a successful fetch: a fetch failure
+    // shows its real error above, never this claim.
+    if app.assistant.settings_models_error.is_none()
+        && !app.assistant.settings_busy
+        && !app.assistant.settings_models.iter().any(|model| model.free)
+    {
         ui.add_space(4.0);
         ui.label(
             RichText::new(tr(
@@ -895,15 +915,16 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             }
         });
     } else {
+        ui.label(
+            RichText::new(tr(locale, "OpenCode Go token"))
+                .size(12.0)
+                .color(theme::TEXT_MUTED),
+        );
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(tr(locale, "OpenCode Go token"))
-                    .size(12.0)
-                    .color(theme::TEXT_MUTED),
-            );
-            // No password variant exists in the widget catalog (and crates/ui
-            // is out of scope here): mirror the old panel's password field.
-            let width = (ui.available_width() - 88.0).max(110.0);
+            // No password variant exists in the widget catalog: mirror the
+            // old panel's password field, sized to the remaining row width.
+            let width = (ui.available_width() - 92.0).max(110.0);
             ui.add(
                 egui::TextEdit::singleline(&mut app.assistant.settings_token)
                     .password(true)
@@ -915,7 +936,7 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                 icons::PLUG,
                 tr(locale, "Connect"),
                 ModalButtonStyle::Primary,
-                80.0,
+                84.0,
                 running && !busy && app.assistant.settings_token.trim().len() >= 8,
             ) {
                 let key = app.assistant.settings_token.trim().to_string();
@@ -933,14 +954,19 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         .color(theme::TEXT_MUTED),
     );
     ui.add_space(6.0);
-    if ui_kit::modal_button(
-        ui,
-        icons::ARROW_COUNTER_CLOCKWISE,
-        tr(locale, "Connect OpenCode account"),
-        ModalButtonStyle::Secondary,
-        200.0,
-        running && !busy,
-    ) {
+    let login_clicked = ui
+        .add_enabled_ui(running && !busy, |ui| {
+            ui_kit::wide_button_click_sized(
+                ui,
+                ui.available_width(),
+                icons::ARROW_COUNTER_CLOCKWISE,
+                tr(locale, "Connect OpenCode account"),
+                "",
+                theme::OUTLINE_SECONDARY,
+            )
+        })
+        .inner;
+    if login_clicked {
         plugins::action(app, "start_login", json!({}));
     }
 }
@@ -1432,6 +1458,7 @@ mod tests {
         let mut state = AssistantState::default();
         state.greeting_dismissed = true;
         state.settings_open = true;
+        state.settings_bootstrap_attempted = true;
 
         assert_eq!(
             on_mascot_clicked(&mut state, true),
@@ -1439,6 +1466,16 @@ mod tests {
         );
         assert!(!state.settings_open);
         assert!(!state.open);
+        // Closing the popup re-arms exactly one bootstrap on next open.
+        assert!(!state.settings_bootstrap_attempted);
+
+        // Gear close path resets it too.
+        let mut state = AssistantState::default();
+        state.settings_open = true;
+        state.settings_bootstrap_attempted = true;
+        on_gear_clicked(&mut state);
+        assert!(!state.settings_open);
+        assert!(!state.settings_bootstrap_attempted);
     }
 
     #[test]
