@@ -10,8 +10,18 @@
 //! Tri      = 96 B (v0, v1, v2, uv0, uv1, uv2; v0.w guarda el slot como bits de f32)
 //! Material = 48 B (albedo, pbr, probe)
 //! ```
+//!
+//! La construcción usa el crate `bvh` (SAH, partición en paralelo con rayon) y aquí se
+//! convierte al layout plano que consume el shader, agrupando hojas hasta el tamaño que pide
+//! el tier RT.
 
+use bvh::{
+    aabb::{Aabb, Bounded},
+    bounding_hierarchy::{BHShape, BoundingHierarchy},
+    bvh::{Bvh, BvhNode},
+};
 use glam::Vec3;
+use nalgebra::Point3;
 
 /// Cota de triángulos que se aceptan en el BVH software. Por encima se trunca con un
 /// aviso: el fallback es para GPUs sin RT, donde un BVH mayor costaría más que el frame.
@@ -128,6 +138,232 @@ impl RtSceneBlob {
     }
 }
 
+/// Profundidad máxima del BVH software. El shader reserva `stack[32]` y deja de apilar hijos
+/// cuando `sp` llega a 30, así que un nodo a profundidad 31 o mayor quedaría inalcanzable.
+const MAX_BVH_DEPTH: usize = 31;
+
+/// Forma mínima que necesita el constructor SAH del crate `bvh`: su AABB y el índice de nodo
+/// que el constructor escribe (no se usa para el layout final).
+#[derive(Clone, Copy)]
+struct SahShape {
+    aabb: Aabb<f32, 3>,
+    node_index: usize,
+}
+
+impl Bounded<f32, 3> for SahShape {
+    fn aabb(&self) -> Aabb<f32, 3> {
+        self.aabb
+    }
+}
+
+impl BHShape<f32, 3> for SahShape {
+    fn set_bh_node_index(&mut self, index: usize) {
+        self.node_index = index;
+    }
+
+    fn bh_node_index(&self) -> usize {
+        self.node_index
+    }
+}
+
+fn triangle_aabb(triangle: &RtTriangle) -> Aabb<f32, 3> {
+    let min = triangle.v0.min(triangle.v1).min(triangle.v2);
+    let max = triangle.v0.max(triangle.v1).max(triangle.v2);
+    Aabb::with_bounds(
+        Point3::new(min.x, min.y, min.z),
+        Point3::new(max.x, max.y, max.z),
+    )
+}
+
+/// Profundidad máxima (en nodos, raíz = 1) del árbol del crate.
+fn bvh_depth(nodes: &[BvhNode<f32, 3>]) -> usize {
+    let mut max_depth = 0;
+    let mut stack = vec![(0usize, 1usize)];
+    while let Some((index, depth)) = stack.pop() {
+        max_depth = max_depth.max(depth);
+        if let BvhNode::Node {
+            child_l_index,
+            child_r_index,
+            ..
+        } = nodes[index]
+        {
+            stack.push((child_l_index, depth + 1));
+            stack.push((child_r_index, depth + 1));
+        }
+    }
+    max_depth
+}
+
+/// Triángulos bajo cada nodo. Los hijos siempre tienen índice mayor que el padre en el
+/// layout del crate, así que un recorrido inverso basta.
+fn shape_counts(nodes: &[BvhNode<f32, 3>]) -> Vec<u32> {
+    let mut counts = vec![0u32; nodes.len()];
+    for (index, node) in nodes.iter().enumerate().rev() {
+        counts[index] = match *node {
+            BvhNode::Leaf { .. } => 1,
+            BvhNode::Node {
+                child_l_index,
+                child_r_index,
+                ..
+            } => counts[child_l_index] + counts[child_r_index],
+        };
+    }
+    counts
+}
+
+fn push_subtree_triangles(
+    source: &[BvhNode<f32, 3>],
+    triangles: &[RtTriangle],
+    ordered: &mut Vec<RtTriangle>,
+    index: usize,
+) {
+    match source[index] {
+        BvhNode::Leaf { shape_index, .. } => ordered.push(triangles[shape_index]),
+        BvhNode::Node {
+            child_l_index,
+            child_r_index,
+            ..
+        } => {
+            push_subtree_triangles(source, triangles, ordered, child_l_index);
+            push_subtree_triangles(source, triangles, ordered, child_r_index);
+        }
+    }
+}
+
+fn gpu_node(aabb: Aabb<f32, 3>, first: u32, second: u32, leaf: bool) -> BvhNodeGpu {
+    BvhNodeGpu {
+        bbox_min: [aabb.min.x, aabb.min.y, aabb.min.z, 0.0],
+        bbox_max: [aabb.max.x, aabb.max.y, aabb.max.z, 0.0],
+        left_or_tri_offset: first,
+        right_or_tri_count: second,
+        flags: u32::from(leaf),
+        _pad: 0,
+    }
+}
+
+/// Convierte el árbol del crate al layout plano del shader. Un subárbol con
+/// `counts[index] <= leaf_triangles` se emite como una sola hoja con su rango contiguo de
+/// triángulos; el resto se emite nodo a nodo.
+fn convert_sah_node(
+    source: &[BvhNode<f32, 3>],
+    counts: &[u32],
+    shapes: &[SahShape],
+    triangles: &[RtTriangle],
+    leaf_triangles: u32,
+    nodes: &mut Vec<BvhNodeGpu>,
+    ordered: &mut Vec<RtTriangle>,
+    index: usize,
+) -> u32 {
+    let gpu_index = nodes.len() as u32;
+    let node = source[index];
+    if counts[index] <= leaf_triangles || matches!(node, BvhNode::Leaf { .. }) {
+        let start = ordered.len() as u32;
+        push_subtree_triangles(source, triangles, ordered, index);
+        let count = ordered.len() as u32 - start;
+        nodes.push(gpu_node(node.get_node_aabb(shapes), start, count, true));
+        return gpu_index;
+    }
+
+    let BvhNode::Node {
+        child_l_index,
+        child_l_aabb,
+        child_r_index,
+        child_r_aabb,
+        ..
+    } = node
+    else {
+        unreachable!("las hojas se resuelven arriba");
+    };
+
+    // El padre se reserva antes de los hijos para que sus índices sean siempre mayores.
+    nodes.push(BvhNodeGpu::default());
+    let left = convert_sah_node(
+        source,
+        counts,
+        shapes,
+        triangles,
+        leaf_triangles,
+        nodes,
+        ordered,
+        child_l_index,
+    );
+    let right = convert_sah_node(
+        source,
+        counts,
+        shapes,
+        triangles,
+        leaf_triangles,
+        nodes,
+        ordered,
+        child_r_index,
+    );
+    nodes[gpu_index as usize] = gpu_node(child_l_aabb.join(&child_r_aabb), left, right, false);
+    gpu_index
+}
+
+/// Construye el BVH software con SAH (crate `bvh`) y lo convierte al layout plano del shader.
+///
+/// Devuelve nodos y triángulos reordenados de forma que cada hoja referencia un rango
+/// contiguo `[left_or_tri_offset, left_or_tri_offset + right_or_tri_count)`. Menos triángulos
+/// por hoja dan un árbol más profundo y rápido de recorrer (tiers Altos); más, uno más barato
+/// de construir.
+pub fn build_bvh_with_quality(
+    mut triangles: Vec<RtTriangle>,
+    leaf_triangles: usize,
+) -> (Vec<BvhNodeGpu>, Vec<RtTriangleGpu>) {
+    if triangles.is_empty() {
+        let node = BvhNodeGpu {
+            flags: 1,
+            ..BvhNodeGpu::default()
+        };
+        return (vec![node], Vec::new());
+    }
+    if triangles.len() > MAX_RT_TRIANGLES {
+        log::warn!(
+            "[RT] BVH software truncado: {} > {MAX_RT_TRIANGLES} triángulos",
+            triangles.len()
+        );
+        triangles.truncate(MAX_RT_TRIANGLES);
+    }
+
+    let leaf_triangles = leaf_triangles.max(1) as u32;
+    let mut shapes: Vec<SahShape> = triangles
+        .iter()
+        .map(|triangle| SahShape {
+            aabb: triangle_aabb(triangle),
+            node_index: 0,
+        })
+        .collect();
+    let sah: Bvh<f32, 3> = Bvh::build_par(&mut shapes);
+
+    // El shader descarta hijos a profundidad 31: el SAH puede desbalancear escenas con
+    // outliers, así que en ese caso se usa el árbol balanceado por mediana.
+    let depth = bvh_depth(&sah.nodes);
+    if depth >= MAX_BVH_DEPTH {
+        log::warn!(
+            "[RT] BVH SAH con profundidad {depth} no cabe en la pila del shader; usando el BVH por mediana"
+        );
+        return build_median_bvh(triangles, leaf_triangles as usize);
+    }
+
+    let counts = shape_counts(&sah.nodes);
+    let mut nodes = Vec::with_capacity(sah.nodes.len());
+    let mut ordered = Vec::with_capacity(triangles.len());
+    convert_sah_node(
+        &sah.nodes,
+        &counts,
+        &shapes,
+        &triangles,
+        leaf_triangles,
+        &mut nodes,
+        &mut ordered,
+        0,
+    );
+
+    let gpu_tris: Vec<RtTriangleGpu> = ordered.into_iter().map(RtTriangleGpu::from).collect();
+    (nodes, gpu_tris)
+}
+
 #[derive(Clone, Copy)]
 struct BuildNode {
     bbox_min: Vec3,
@@ -163,31 +399,15 @@ fn longest_axis(min: Vec3, max: Vec3) -> usize {
     }
 }
 
-/// Construye un BVH binario balanceado por la mediana del centroide.
+/// Constructor de respaldo: BVH binario balanceado por la mediana del centroide.
 ///
-/// Devuelve nodos y triángulos reordenados de forma que cada hoja referencia un rango
-/// contiguo `[left_or_tri_offset, left_or_tri_offset + right_or_tri_count)`.
-/// Construye la BVH con un número de triángulos por hoja distinto. Menos triángulos por hoja
-/// dan un árbol más profundo y rápido de recorrer (tiers Altos); más, uno más barato de construir.
-pub fn build_bvh_with_quality(
-    mut triangles: Vec<RtTriangle>,
+/// Acota la profundidad a `ceil(log2(n))`, así que siempre cabe en la pila del shader. Se usa
+/// solo si el árbol SAH del crate `bvh` resulta más profundo de lo que admite `stack[32]`.
+/// Espera triángulos ya truncados a `MAX_RT_TRIANGLES` y una lista no vacía.
+fn build_median_bvh(
+    triangles: Vec<RtTriangle>,
     leaf_triangles: usize,
 ) -> (Vec<BvhNodeGpu>, Vec<RtTriangleGpu>) {
-    if triangles.is_empty() {
-        let node = BvhNodeGpu {
-            flags: 1,
-            ..BvhNodeGpu::default()
-        };
-        return (vec![node], Vec::new());
-    }
-    if triangles.len() > MAX_RT_TRIANGLES {
-        log::warn!(
-            "[RT] BVH software truncado: {} > {MAX_RT_TRIANGLES} triángulos",
-            triangles.len()
-        );
-        triangles.truncate(MAX_RT_TRIANGLES);
-    }
-
     let centroids: Vec<Vec3> = triangles
         .iter()
         .map(|t| (t.v0.min(t.v1).min(t.v2) + t.v0.max(t.v1).max(t.v2)) * 0.5)
@@ -401,7 +621,7 @@ mod tests {
 
     #[test]
     fn tree_depth_fits_shader_stack() {
-        // 65 536 triángulos → 16 384 hojas → profundidad 14; el shader reserva 32.
+        // El shader reserva stack[32]; con SAH la profundidad depende de la geometría.
         let triangles: Vec<RtTriangle> = (0..65_536).map(|i| tri(i as f32, 0)).collect();
         let (nodes, _) = build_bvh(triangles);
         let mut depth = vec![0u32; nodes.len()];
@@ -432,5 +652,169 @@ mod tests {
         assert_eq!(blob.tri_count as usize, tris.len());
         assert_eq!(blob.tris.len(), tris.len() * 96);
         assert_eq!(blob.materials.len(), 2 * 48);
+    }
+
+    /// LCG determinista para escenas reproducibles.
+    struct Lcg(u32);
+
+    impl Lcg {
+        fn unit(&mut self) -> f32 {
+            self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (self.0 >> 8) as f32 / 16_777_216.0
+        }
+    }
+
+    fn tri_from_aabb(min: Vec3, max: Vec3, slot: u32) -> RtTriangle {
+        RtTriangle {
+            v0: min,
+            v1: Vec3::new(max.x, min.y, min.z),
+            v2: Vec3::new(min.x, max.y, max.z),
+            uv0: [0.0, 0.0],
+            uv1: [0.0, 0.0],
+            uv2: [0.0, 0.0],
+            material_slot: slot,
+        }
+    }
+
+    fn ray_aabb_hit(
+        origin: Vec3,
+        inv_dir: Vec3,
+        min: &[f32; 4],
+        max: &[f32; 4],
+        t_max: f32,
+    ) -> bool {
+        let mut t_min = 0.0f32;
+        let mut t_max = t_max;
+        for (origin, inv, lo, hi) in [
+            (origin.x, inv_dir.x, min[0], max[0]),
+            (origin.y, inv_dir.y, min[1], max[1]),
+            (origin.z, inv_dir.z, min[2], max[2]),
+        ] {
+            let mut t0 = (lo - origin) * inv;
+            let mut t1 = (hi - origin) * inv;
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            t_min = t_min.max(t0);
+            t_max = t_max.min(t1);
+            if t_max < t_min {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn ray_triangle(origin: Vec3, direction: Vec3, triangle: &RtTriangleGpu) -> Option<f32> {
+        let v0 = Vec3::from_slice(&triangle.v0[..3]);
+        let v1 = Vec3::from_slice(&triangle.v1[..3]);
+        let v2 = Vec3::from_slice(&triangle.v2[..3]);
+        let edge1 = v1 - v0;
+        let edge2 = v2 - v0;
+        let pvec = direction.cross(edge2);
+        let det = edge1.dot(pvec);
+        if det.abs() < 1e-8 {
+            return None;
+        }
+        let inv_det = 1.0 / det;
+        let tvec = origin - v0;
+        let u = tvec.dot(pvec) * inv_det;
+        if !(0.0..=1.0).contains(&u) {
+            return None;
+        }
+        let qvec = tvec.cross(edge1);
+        let v = direction.dot(qvec) * inv_det;
+        if v < 0.0 || u + v > 1.0 {
+            return None;
+        }
+        let t = edge2.dot(qvec) * inv_det;
+        (t > 0.0).then_some(t)
+    }
+
+    /// Nodos que probaría el shader: cada nodo sacado de la pila cuenta como visitado y los
+    /// impactos de triángulo recortan `best_t` igual que en `trace.comp`.
+    fn visited_nodes(
+        nodes: &[BvhNodeGpu],
+        triangles: &[RtTriangleGpu],
+        origin: Vec3,
+        direction: Vec3,
+    ) -> usize {
+        let inv_dir = Vec3::new(1.0 / direction.x, 1.0 / direction.y, 1.0 / direction.z);
+        let mut stack = vec![0u32];
+        let mut visited = 0;
+        let mut best_t = f32::INFINITY;
+        while let Some(index) = stack.pop() {
+            let node = &nodes[index as usize];
+            visited += 1;
+            if !ray_aabb_hit(origin, inv_dir, &node.bbox_min, &node.bbox_max, best_t) {
+                continue;
+            }
+            if node.flags == 0 {
+                stack.push(node.left_or_tri_offset);
+                stack.push(node.right_or_tri_count);
+            } else {
+                for i in 0..node.right_or_tri_count {
+                    let triangle = &triangles[(node.left_or_tri_offset + i) as usize];
+                    if let Some(t) = ray_triangle(origin, direction, triangle) {
+                        best_t = best_t.min(t);
+                    }
+                }
+            }
+        }
+        visited
+    }
+
+    #[test]
+    fn sah_visits_no_more_nodes_than_median_split() {
+        let mut rng = Lcg(0x5eed_1234);
+        // Ocho mallas/instancias agrupadas: el caso real de una escena RT, no ruido uniforme.
+        let clusters: Vec<Vec3> = (0..8)
+            .map(|_| Vec3::new(rng.unit(), rng.unit(), rng.unit()))
+            .collect();
+        let triangles: Vec<RtTriangle> = (0..512)
+            .map(|slot| {
+                let center = clusters[slot % clusters.len()] + Vec3::splat(rng.unit() * 0.1 - 0.05);
+                let half = Vec3::splat(0.005 + 0.01 * rng.unit());
+                tri_from_aabb(center - half, center + half, slot as u32)
+            })
+            .collect();
+
+        let mut rng = Lcg(0xc0ff_ee01);
+        let rays: Vec<(Vec3, Vec3)> = (0..64)
+            .map(|_| {
+                let origin = Vec3::new(
+                    rng.unit() * 6.0 - 3.0,
+                    rng.unit() * 6.0 - 3.0,
+                    rng.unit() * 6.0 - 3.0,
+                );
+                let target = Vec3::new(rng.unit(), rng.unit(), rng.unit());
+                (origin, (target - origin).normalize())
+            })
+            .collect();
+
+        // Los tres valores que devuelve `bvh_leaf_for_rt_tier`.
+        for leaf_triangles in [2, 4, 8] {
+            let (sah_nodes, sah_triangles) =
+                build_bvh_with_quality(triangles.clone(), leaf_triangles);
+            let (median_nodes, median_triangles) =
+                build_median_bvh(triangles.clone(), leaf_triangles);
+
+            let sah_visited: usize = rays
+                .iter()
+                .map(|&(origin, direction)| {
+                    visited_nodes(&sah_nodes, &sah_triangles, origin, direction)
+                })
+                .sum();
+            let median_visited: usize = rays
+                .iter()
+                .map(|&(origin, direction)| {
+                    visited_nodes(&median_nodes, &median_triangles, origin, direction)
+                })
+                .sum();
+
+            assert!(
+                sah_visited <= median_visited,
+                "con {leaf_triangles} triángulos por hoja el SAH visitó {sah_visited} nodos y la mediana {median_visited}"
+            );
+        }
     }
 }
