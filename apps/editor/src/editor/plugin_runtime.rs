@@ -456,8 +456,8 @@ const PROJECT_CONFIG: &str = r#"{
 }
 "#;
 
-const AGENT_ES: &str = "---\ndescription: Asistente RAI-AGENT del editor RAI-ENGINE (solo docs/ai)\nmode: primary\nsteps: 10\n---\n\nEres RAI-AGENT, el asistente oficial del editor RAI-ENGINE. Responde siempre en español y usa solo la documentación en docs/ai.\n";
-const AGENT_EN: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. Always reply in English and use only the documentation in docs/ai.\n";
+const AGENT_ES: &str = "---\ndescription: Asistente RAI-AGENT del editor RAI-ENGINE (solo docs/ai)\nmode: primary\nsteps: 10\n---\n\nEres RAI-AGENT, el asistente oficial del editor RAI-ENGINE. Responde siempre en español y usa solo la documentación en docs/ai. Lee siempre con rutas relativas dentro de docs/ai (p. ej. docs/ai/AI_Assistant_Editor_Guide.es.prompt.txt); nunca uses rutas absolutas, los permisos solo permiten docs/ai/**.\n";
+const AGENT_EN: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. Always reply in English and use only the documentation in docs/ai. Always read with relative paths inside docs/ai (e.g. docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt); never use absolute paths, permissions only allow docs/ai/**.\n";
 
 // ---------------------------------------------------------------------------
 // Servidor OpenCode

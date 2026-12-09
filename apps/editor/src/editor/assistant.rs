@@ -621,10 +621,7 @@ fn run_turn_inner(
                 continue;
             }
         };
-        let assistant: Vec<&Value> = messages
-            .iter()
-            .filter(|message| is_assistant(message))
-            .collect();
+        let assistant = chronological_assistant(&messages);
         let turn: &[&Value] = if assistant.len() > baseline {
             &assistant[baseline..]
         } else {
@@ -654,6 +651,11 @@ fn run_turn_inner(
         let tools_open = turn
             .iter()
             .any(|message| message_has_pending_tools(message));
+        if tools_open {
+            // A legitimately running tool renews the no-growth window:
+            // the 45s abort must never kill a turn mid-tool-execution.
+            last_growth = Instant::now();
+        }
         if !turn.is_empty()
             && !tools_open
             && last_growth.elapsed() > Duration::from_millis(STABILITY_MS)
@@ -784,6 +786,25 @@ fn assistant_count(messages: &[Value]) -> usize {
         .count()
 }
 
+/// Assistant messages in chronological order. The 2.5 server returns the
+/// message list NEWEST FIRST (verified live), so baseline slicing and
+/// last-message finish checks must sort by `time.created` (id tiebreak)
+/// instead of trusting wire order.
+fn chronological_assistant(messages: &[Value]) -> Vec<&Value> {
+    fn sort_key(message: &Value) -> (i64, &str) {
+        let created = message
+            .get("time")
+            .and_then(|time| time.get("created"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let id = message.get("id").and_then(Value::as_str).unwrap_or("");
+        (created, id)
+    }
+    let mut assistant: Vec<&Value> = messages.iter().filter(|m| is_assistant(m)).collect();
+    assistant.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
+    assistant
+}
+
 /// Concatenated text parts of one message.
 fn message_text(message: &Value) -> String {
     message
@@ -817,19 +838,28 @@ fn message_has_pending_tools(message: &Value) -> bool {
         })
 }
 
-/// `stop`, `length`, `error`… close the turn once no tool is still open.
+/// Only a genuinely final finish closes the turn, and only once no tool
+/// is still open. `tool-calls` means more steps are coming (never final),
+/// even when every tool part already completed.
 fn turn_finished(message: &Value) -> bool {
     let finish = message
         .get("finish")
         .and_then(Value::as_str)
         .unwrap_or("")
         .trim();
-    !finish.is_empty() && !message_has_pending_tools(message)
+    matches!(finish, "stop" | "length" | "error") && !message_has_pending_tools(message)
 }
 
 fn finish_error(message: &Value) -> Option<String> {
-    (message.get("finish").and_then(Value::as_str) == Some("error"))
-        .then(|| "The assistant reported an error".to_string())
+    if message.get("finish").and_then(Value::as_str) != Some("error") {
+        return None;
+    }
+    message
+        .get("error")
+        .and_then(|error| error.get("message"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| Some("The assistant reported an error".to_string()))
 }
 
 /// Maps a `rai_ui_*` tool call to a catalog command.
@@ -1575,6 +1605,40 @@ mod tests {
                 key: "scenes".to_string()
             })
         );
+
+        // tool-calls with every tool completed is NOT final: more steps
+        // are coming (the stuck-turn bug: ending here dropped the answer).
+        let tool_calls_done = json!({
+            "id": "m2b",
+            "type": "assistant",
+            "finish": "tool-calls",
+            "content": [{
+                "type": "tool",
+                "name": "read",
+                "state": { "status": "completed", "input": { "path": "docs/ai/x.md" } }
+            }]
+        });
+        assert!(!turn_finished(&tool_calls_done));
+        assert!(!message_has_pending_tools(&tool_calls_done));
+    }
+
+    #[test]
+    fn chronological_assistant_sorts_newest_first_wire_order() {
+        // Live server shape: newest first, with idle/user interleaved.
+        let messages = vec![
+            json!({ "id": "m3", "type": "assistant", "time": { "created": 3000 } }),
+            json!({ "id": "x1", "type": "idle", "time": { "created": 4000 } }),
+            json!({ "id": "m2", "type": "assistant", "time": { "created": 2000 } }),
+            json!({ "id": "u1", "type": "user", "time": { "created": 1000 } }),
+            json!({ "id": "m1", "type": "assistant", "time": { "created": 1000 } }),
+        ];
+
+        let sorted = chronological_assistant(&messages);
+        let ids: Vec<&str> = sorted
+            .iter()
+            .map(|m| m["id"].as_str().expect("id"))
+            .collect();
+        assert_eq!(ids, ["m1", "m2", "m3"]);
     }
 
     #[test]
@@ -1583,6 +1647,14 @@ mod tests {
 
         assert!(turn_finished(&message));
         assert!(finish_error(&message).is_some());
+
+        let detailed = json!({
+            "id": "m4",
+            "type": "assistant",
+            "finish": "error",
+            "error": { "message": "model exploded" }
+        });
+        assert_eq!(finish_error(&detailed).as_deref(), Some("model exploded"));
     }
 
     #[test]
