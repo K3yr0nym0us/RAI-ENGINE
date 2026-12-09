@@ -1,4 +1,4 @@
-//! Guardado `.save` en Rust: ensamblado del manifiesto + empaquetado ZIP.
+//! Guardado del proyecto en Rust: ensamblado del manifiesto + contenedor `.raisave`.
 
 pub mod manifest;
 pub mod pack;
@@ -22,13 +22,13 @@ impl SaveSuccess {
         self.save_path
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("project.save")
+            .unwrap_or("project.raisave")
             .to_string()
     }
 }
 
-/// Ensambla y escribe el `.save` a partir del snapshot del motor y del estado
-/// que respondió la UI React.
+/// Ensambla y escribe el `.raisave` a partir del snapshot del motor y del
+/// estado que respondió la UI React.
 pub fn write_save(
     engine_scene: &Value,
     state: &ProjectState,
@@ -62,7 +62,6 @@ mod tests {
     use rai_engine_core::i18n::I18nConfig;
     use serde_json::json;
     use std::fs;
-    use std::io::Read;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -101,7 +100,7 @@ mod tests {
         )
         .unwrap();
 
-        let save_path = dir.join("project.save");
+        let save_path = dir.join("project.raisave");
         let state = ProjectState {
             project_type: Some("2D".into()),
             game_style: Some("top-down".into()),
@@ -129,30 +128,24 @@ mod tests {
         .unwrap();
         assert!(result.files >= 3);
 
+        // The saved file is a `.raisave` container, not a ZIP.
+        let raw_head = fs::read(&save_path).unwrap();
+        assert!(rai_engine_core::save_container::has_container_magic(
+            &raw_head
+        ));
         let file = fs::File::open(&save_path).unwrap();
-        let mut archive = zip::ZipArchive::new(file).unwrap();
-        let mut names = Vec::new();
-        for index in 0..archive.len() {
-            names.push(
-                archive
-                    .by_index(index)
-                    .unwrap()
-                    .name()
-                    .unwrap()
-                    .into_owned(),
-            );
-        }
+        let mut archive = rai_engine_core::save_container::ContainerReader::open(file).unwrap();
+        let names: Vec<String> = archive
+            .entries()
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
         assert!(names.contains(&"manifest.json".to_string()));
         assert!(names.contains(&"sounds/hit.wav".to_string()));
         assert!(names.contains(&"i18n/ui.json".to_string()));
         assert!(!names.contains(&"assets/ui.json".to_string()));
 
-        let mut manifest_bytes = Vec::new();
-        archive
-            .by_name("manifest.json")
-            .unwrap()
-            .read_to_end(&mut manifest_bytes)
-            .unwrap();
+        let manifest_bytes = archive.read_entry("manifest.json").unwrap();
         let manifest: Value = rai_engine_core::save_format::decode_value(&manifest_bytes).unwrap();
         assert_eq!(manifest["sounds"][0]["path"], json!("sounds/hit.wav"));
         assert!(manifest.get("version").is_none());
@@ -165,12 +158,7 @@ mod tests {
                 "catalogPaths": ["i18n/ui.json"]
             })
         );
-        let mut catalog_bytes = Vec::new();
-        archive
-            .by_name("i18n/ui.json")
-            .unwrap()
-            .read_to_end(&mut catalog_bytes)
-            .unwrap();
+        let catalog_bytes = archive.read_entry("i18n/ui.json").unwrap();
         assert_eq!(
             catalog_bytes,
             br#"{"locale":"es","namespace":"ui","entries":[]}"#
@@ -188,7 +176,7 @@ mod tests {
             vec![PathBuf::from("i18n/ui.json")]
         );
 
-        let roundtrip_path = dir.join("roundtrip.save");
+        let roundtrip_path = dir.join("roundtrip.raisave");
         write_save(
             &engine_scene(),
             &restored,
@@ -198,14 +186,10 @@ mod tests {
             Some(&opened.extract_dir),
         )
         .unwrap();
-        let roundtrip = fs::File::open(&roundtrip_path).unwrap();
-        let mut roundtrip = zip::ZipArchive::new(roundtrip).unwrap();
-        let mut roundtrip_catalog = Vec::new();
-        roundtrip
-            .by_name("i18n/ui.json")
-            .unwrap()
-            .read_to_end(&mut roundtrip_catalog)
-            .unwrap();
+        let roundtrip_file = fs::File::open(&roundtrip_path).unwrap();
+        let mut roundtrip =
+            rai_engine_core::save_container::ContainerReader::open(roundtrip_file).unwrap();
+        let roundtrip_catalog = roundtrip.read_entry("i18n/ui.json").unwrap();
         assert_eq!(roundtrip_catalog, catalog_bytes);
         let _ = std::fs::remove_dir_all(&opened.extract_dir);
 

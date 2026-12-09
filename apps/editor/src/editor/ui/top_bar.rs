@@ -3,7 +3,7 @@
 //! Play/Debug controlan el motor directamente en Rust. No hay botón de Stop:
 //! en modo juego el motor captura el cursor, así que se sale con ESC.
 //! Guardar/Auto se ejecutan también en Rust: el editor mantiene el estado del
-//! proyecto y escribe el `.save` (manifiesto + assets + ZIP).
+//! proyecto y escribe el `.raisave` (manifiesto + assets en contenedor RAIS).
 
 use egui::{Align, Color32, Layout, RichText};
 use egui_phosphor::regular as icons;

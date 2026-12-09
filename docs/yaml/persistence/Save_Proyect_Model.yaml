@@ -1,15 +1,17 @@
-# Modelo de recursos y empaquetado del .save
+# Modelo de recursos y empaquetado del .raisave
 #
 # Principio: el acordeón **Resources** del sidebar es la puerta de entrada de
-# todos los archivos externos del proyecto. En disco (.save) cada archivo se
-# empaqueta una vez; en runtime un path lógico comparte import CPU y cachés GPU.
-# El editor Rust construye el manifiesto, abre el diálogo del sistema y
-# empaqueta o extrae el ZIP. No hay shell Electron.
+# todos los archivos externos del proyecto. En disco (.raisave) cada archivo es
+# una entrada del contenedor binario; en runtime un path lógico comparte import
+# CPU y cachés GPU. El editor Rust construye el manifiesto, abre el diálogo del
+# sistema y escribe/lee el contenedor. No hay shell Electron.
 #
 # Relacionado con:
 #   - docs/I18N_AND_TEXT.md
+#   - crates/core/src/save_container.rs (contenedor .raisave: magic RAIS, índice, LZ4 por entrada)
+#   - crates/core/src/save_format.rs    (documento manifiesto: magic RAISAVE\0 + MessagePack)
 #   - apps/editor/src/editor/save/     (build_manifest + pack_and_write)
-#   - apps/editor/src/editor/save_open.rs (extrae el .save y decide 2D/3D)
+#   - apps/editor/src/editor/save_open.rs (lee el .raisave, importa .save ZIP legacy y decide 2D/3D)
 #   - crates/engine-2d/src/engine2d/.../load_proyect.rs y crates/engine-3d/src/engine3d/.../load_proyect.rs (carga en stores del motor)
 
 principle:
@@ -21,11 +23,15 @@ principle:
        store en memoria (path absoluto en disco mientras no hay .save).
     2. El resto del editor (entidades, HUD, animaciones) **referencia** esos paths;
        no vuelve a importar el archivo ni lo duplica en el manifest como asset propio.
-    3. Al guardar .save, el editor Rust construye manifest.json, copia cada archivo
-       **una sola vez** a carpetas por categoría y escribe rutas relativas.
-    4. Al abrir .save, Rust extrae el ZIP, lee el manifest, decide 2D/3D y resuelve
-       las rutas relativas → extract_dir antes de registrarlas en los stores del motor.
-       La ruta llega desde el diálogo nativo del editor o desde `--save-path`.
+    3. Al guardar .raisave, el editor Rust construye manifest.json, copia cada archivo
+       **una sola vez** a carpetas por categoría (staging), reescribe rutas relativas
+       y escribe el contenedor binario RAIS con el manifiesto como una entrada más.
+    4. Al abrir, Rust detecta la firma del archivo: `RAIS` → contenedor .raisave
+       (lee el manifiesto por índice y extrae las entradas); `PK` → .save ZIP
+       anterior, que se importa una vez y al guardar pasa a .raisave. Después
+       decide 2D/3D y resuelve las rutas relativas → extract_dir antes de
+       registrarlas en los stores del motor. La ruta llega desde el diálogo
+       nativo del editor o desde `--save-path`.
 
 # ---------------------------------------------------------------------------
 # Bibliotecas (Resources accordion ↔ manifest ↔ store del motor)
@@ -200,9 +206,16 @@ save_flow:
         I18nConfig. pack_into_staging copia y remapea assets; copy_catalogs copia los JSON
         a i18n/ con nombres seguros/únicos y rewrite_catalog_paths deja rutas relativas.
         copy_raiasset_models copia los assets importados referenciados por resources.models[].
-    3_write_zip:
-      file: apps/editor/src/editor/save/pack.rs
-      output: "*.save (ZIP con manifest.json + carpetas empaquetadas)"
+    3_write_container:
+      file: apps/editor/src/editor/save/pack.rs (+ crates/core/src/save_container.rs)
+      output: "*.raisave (contenedor RAIS: cabecera 128 B + directorio de entradas + blob de nombres + datos alineados a 8 B)"
+      codec_policy: |
+        Por tipo de entrada (classify_entry en pack.rs): manifiesto/catálogos/scripts/assets
+        intentan LZ4 (con fallback a stored si no reduce); modelos .raiasset siempre stored
+        (ya vienen horneados/comprimidos). El writer lee el staging entrada a entrada.
+      index: |
+        El directorio (64 B por entrada: nombre, tipo, códec, tamaños raw/stored, offset)
+        permite abrir solo el manifiesto sin inflar el proyecto entero.
   pack_layout:
     "assets/": "sprites, fondos genéricos y frames de animación"
     imported/models/: .raiasset
@@ -215,8 +228,22 @@ save_flow:
     scripting/: scripts Rhai extraídos de entity.controls (@file:scripting/...)
   dedup: "Cada asset se copia una vez; los nombres de catálogo repetidos se hacen únicos."
   scope: |
-    El .save es un paquete de proyecto editable. No es un exportador de juego final,
+    El .raisave es un paquete de proyecto editable. No es un exportador de juego final,
     no genera un ejecutable y no promete renderer runtime de menús.
+
+container:
+  file: crates/core/src/save_container.rs
+  magic: "RAIS + versión u16 LE (formato 1) — capa distinta del manifiesto RAISAVE\\0"
+  header: "128 B: magic, versión, tamaño de cabecera, nº de entradas, offsets de directorio/nombres/datos (alineados a 8 B)"
+  entries: "manifest.json (documento save_format) + assets por carpeta de pack_layout; nombres relativos con /, sin .. ni absolutos"
+  legacy_policy: |
+    Un .save anterior es un ZIP (firma PK). save_open.rs lo importa una sola vez
+    (extracción clásica); al guardar, el destino cambia la extensión a .raisave
+    (misma ruta/raíz) y se escribe el contenedor — nunca bytes RAIS en un *.save.
+    Cualquier otro archivo
+    se rechaza: el error de contenedor dice «contenedor .raisave»/RAIS y el del
+    manifiesto dice «manifiesto»/RAISAVE, para no confundirlos.
+  pending: "Asociación de archivo del SO / doble clic (registro del instalador); el diálogo del launcher ya acepta .raisave y .save."
 
 root_manifest:
   encoding: |
@@ -357,7 +384,8 @@ load_flow:
   editor_rust:
     file: apps/editor/src/editor/save_open.rs
     steps:
-      - open_save: extrae el ZIP a un directorio temporal
+      - open_save: detecta la firma (RAIS = .raisave por índice; PK = .save ZIP legacy importado una vez; otro = error claro de contenedor)
+      - en .raisave lee manifest.json selectivamente desde el índice y extrae el resto de entradas a un directorio temporal
       - lee type / gameStyle / i18n del manifest.json y decide el motor
       - RAI_PROJECT_EXTRACT_DIR / RAI_PROJECT_SAVE_PATH al arrancar el motor in-process
   motor_3d:
@@ -413,6 +441,7 @@ compliance:
     - "Manifiesto raíz sin version/language; i18n obligatorio con catálogos JSON empaquetados."
     - "Catálogos copiados a i18n/ con nombres seguros/únicos y catalogPaths relativo."
     - "Import pipeline: bake atómico, importer_version 2 del .raiasset con skeleton + anim clips."
+    - "Contenedor .raisave (RAIS, versión 1): índice de entradas, alineación 8 B, LZ4 por tipo (modelos stored); el .save ZIP anterior se importa una vez al abrir."
   notes:
     - "frames de animación y algunos assets de entidad se empaquetan desde sus referencias porque no son fila en Resources."
     - "entity.model/path se empaqueta junto a models[] sin duplicar el archivo en disco."

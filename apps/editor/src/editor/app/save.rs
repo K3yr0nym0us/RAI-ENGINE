@@ -12,9 +12,25 @@ pub struct PendingSave {
 
 fn pick_save_path() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("RAI Save", &["save"])
-        .set_file_name("RAI-Project.save")
+        .add_filter("RAI Project", &["raisave"])
+        .set_file_name("RAI-Project.raisave")
         .save_file()
+}
+
+/// Saving always writes a `.raisave` container: a project opened from a
+/// legacy ZIP `.save` switches its target to the same stem with the
+/// `.raisave` extension on the first save, instead of writing RAIS bytes
+/// into a `*.save` file.
+fn raisave_target_path(path: PathBuf) -> PathBuf {
+    if path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("save"))
+    {
+        path.with_extension("raisave")
+    } else {
+        path
+    }
 }
 
 impl EditorApp {
@@ -29,11 +45,11 @@ impl EditorApp {
             return None;
         }
 
-        let save_path = match self.save_path.clone() {
+        let save_path = raisave_target_path(match self.save_path.clone() {
             Some(path) => path,
             None if silent => return None,
             None => pick_save_path()?,
-        };
+        });
 
         self.request_seq = self.request_seq.wrapping_add(1);
         let id = self.request_seq;
@@ -185,5 +201,31 @@ impl EditorApp {
             "cmd": "notify_project_saved",
             "extract_dir": extract_dir.to_string_lossy(),
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::raisave_target_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn legacy_save_extension_switches_to_raisave() {
+        assert_eq!(
+            raisave_target_path(PathBuf::from("game.save")),
+            PathBuf::from("game.raisave")
+        );
+        assert_eq!(
+            raisave_target_path(PathBuf::from("C:/projects/game.SAVE")),
+            PathBuf::from("C:/projects/game.raisave")
+        );
+        assert_eq!(
+            raisave_target_path(PathBuf::from("game.raisave")),
+            PathBuf::from("game.raisave")
+        );
+        assert_eq!(
+            raisave_target_path(PathBuf::from("game")),
+            PathBuf::from("game")
+        );
     }
 }

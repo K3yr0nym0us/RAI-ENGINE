@@ -13,6 +13,7 @@ pub mod player_ui;
 pub mod preferences;
 pub mod process_metrics;
 pub mod projectile_hardness;
+pub mod save_container;
 pub mod save_format;
 pub mod scripting;
 pub mod surface;

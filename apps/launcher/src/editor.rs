@@ -28,8 +28,9 @@ pub fn spawn(request: &LaunchRequest) -> Result<Child, String> {
 }
 
 /// Arguments forwarded to the editor. New projects carry `--project-type`;
-/// `.save` projects only carry the path so the editor extracts the ZIP and
-/// decides 2D/3D from its manifest.
+/// `.raisave` projects only carry the path so the editor reads the container
+/// (importing a legacy ZIP `.save` if needed) and decides 2D/3D from its
+/// manifest.
 fn args_for(request: &LaunchRequest) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::with_capacity(4);
     if request.project_type != ProjectType::Save {

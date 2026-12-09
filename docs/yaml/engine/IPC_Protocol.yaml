@@ -15,13 +15,14 @@ updated: 2026-12-07
 
 summary: |
   El launcher nativo arranca `rai_engine_editor` con `--project-type` (proyecto
-  nuevo) o `--save-path` (`.save`), más `--confirm-exit`. El editor egui hospeda
+  nuevo) o `--save-path` (`.raisave`; un `.save` ZIP anterior también se importa), más `--confirm-exit`. El editor egui hospeda
   el motor in-process y usa sus comandos/eventos directamente; no hay proceso
   intermediario ni protocolo por stdin.
 
-  Al abrir un `.save`, el launcher solo entrega la ruta. Rust extrae el ZIP, lee
-  el `manifest.json` y decide si arranca 2D o 3D; el launcher no abre,
-  descomprime ni parsea el archivo.
+  Al abrir un proyecto, el launcher solo entrega la ruta. Rust lee el
+  contenedor `.raisave` (magic RAIS, por índice) — o extrae un `.save` ZIP
+  anterior importándolo una vez — lee el `manifest.json` y decide si arranca
+  2D o 3D; el launcher no abre, descomprime ni parsea el archivo.
 
   El idioma se comparte por `rai_engine_core::preferences` (`settings.json` en el
   directorio de datos del usuario): el launcher y el editor lo leen al arrancar
@@ -71,7 +72,7 @@ transport:
     payload: '--project-type <2D|3D> | --save-path <ruta absoluta>, más --confirm-exit'
     effect: spawn de `rai_engine_editor`; el launcher oculta su ventana hasta que el editor sale
     note: |
-      Con `--save-path` no se pasa tipo: Rust extrae el ZIP y lo deduce del
+      Con `--save-path` no se pasa tipo: Rust lee el contenedor `.raisave` (o importa el `.save` ZIP) y lo deduce del
       manifest. El launcher no envía estilos de cámara; Rust los decide (manifest
       o default por tipo). No hay protocolo por stdout ni por stdin: la selección
       viaja en los argumentos.

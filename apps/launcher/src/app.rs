@@ -166,7 +166,7 @@ impl LauncherApplication {
             .spawn(move || {
                 let path = rfd::FileDialog::new()
                     .set_title(i18n::open_dialog_title(locale))
-                    .add_filter("Proyecto RAI Save", &["save"])
+                    .add_filter("Proyecto RAI", &["raisave", "save"])
                     .pick_file();
                 let _ = proxy.send_event(UserEvent::SavePicked(path));
             });

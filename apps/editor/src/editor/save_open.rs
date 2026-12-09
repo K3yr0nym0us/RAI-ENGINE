@@ -1,8 +1,17 @@
-//! Apertura de `.save` en Rust: extrae el ZIP y decide el tipo de proyecto.
+//! Apertura de proyectos en Rust: lee el contenedor `.raisave` y decide el
+//! tipo de proyecto.
 //!
-//! El launcher solo entrega la ruta del archivo. Todo lo demás (descomprimir,
-//! leer `manifest.json` y elegir 2D/3D) ocurre aquí, en el editor.
+//! El launcher solo entrega la ruta del archivo. Todo lo demás (leer el
+//! índice del contenedor, extraer, leer `manifest.json` y elegir 2D/3D)
+//! ocurre aquí, en el editor.
+//!
+//! Política legacy: un `.save` anterior es un ZIP plano. Se detecta por su
+//! firma `PK` y se importa una sola vez (se extrae igual que antes); al
+//! volver a guardar, el proyecto queda como `.raisave`. Cualquier otro
+//! archivo se rechaza con un error que distingue el fallo de contenedor
+//! (`RAIS`) del fallo del manifiesto (`RAISAVE`, en `save_format`).
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 use rai_engine_core::i18n::I18nConfig;
+use rai_engine_core::save_container::{CONTAINER_MAGIC, ContainerReader, MANIFEST_ENTRY};
 
 use crate::editor::context::{GameStyle, ProjectType};
 
@@ -17,7 +27,7 @@ use crate::editor::context::{GameStyle, ProjectType};
 /// (la resolución de `SystemTime` en Windows puede ser demasiado gruesa).
 static EXTRACT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-/// Resultado de abrir un `.save`.
+/// Resultado de abrir un proyecto (`.raisave` o `.save` legacy importado).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenedSave {
     /// Carpeta temporal con `manifest.json` + assets extraídos.
@@ -26,14 +36,24 @@ pub struct OpenedSave {
     pub game_style: Option<GameStyle>,
 }
 
-/// Extrae `save_path` a un directorio temporal y lee `type` / `gameStyle`
-/// del `manifest.json` para decidir con qué motor arranca el editor.
-pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
-    let file = std::fs::File::open(save_path)
+fn peek_magic(save_path: &Path) -> Result<[u8; 4], String> {
+    let mut file = std::fs::File::open(save_path)
         .map_err(|error| format!("No se pudo abrir '{}': {error}", save_path.display()))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|error| format!("'{}' no es un .save válido: {error}", save_path.display()))?;
+    let mut magic = [0u8; 4];
+    // `read_exact` so a short read on a valid container is never misreported
+    // as a foreign file; only a genuinely shorter-than-4-bytes file (EOF)
+    // falls through as zero-padded and is classified as foreign below.
+    match file.read_exact(&mut magic) {
+        Ok(()) => Ok(magic),
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok([0u8; 4]),
+        Err(error) => Err(format!(
+            "No se pudo leer '{}': {error}",
+            save_path.display()
+        )),
+    }
+}
 
+fn extract_dir() -> Result<PathBuf, String> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
@@ -45,7 +65,90 @@ pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
     ));
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("No se pudo crear el directorio temporal: {error}"))?;
+    Ok(dir)
+}
 
+fn finish_open(dir: PathBuf, manifest: &Value) -> Result<OpenedSave, String> {
+    let cleanup = |error: String| {
+        let _ = std::fs::remove_dir_all(&dir);
+        error
+    };
+    if let Err(error) = validate_i18n_manifest(manifest) {
+        return Err(cleanup(error));
+    }
+    let project_type = manifest
+        .get("type")
+        .and_then(Value::as_str)
+        .and_then(ProjectType::parse)
+        .ok_or_else(|| cleanup("El manifest no tiene un 'type' válido (2D o 3D)".to_string()))?;
+    let game_style = manifest
+        .get("gameStyle")
+        .and_then(Value::as_str)
+        .and_then(GameStyle::parse);
+    Ok(OpenedSave {
+        extract_dir: dir,
+        project_type,
+        game_style,
+    })
+}
+
+fn decode_manifest(raw: &[u8]) -> Result<Value, String> {
+    rai_engine_core::save_format::decode_value(raw)
+}
+
+/// Extrae `save_path` a un directorio temporal y lee `type` / `gameStyle`
+/// del `manifest.json` para decidir con qué motor arranca el editor.
+///
+/// `.raisave` (magic `RAIS`) se lee por índice: el manifiesto se obtiene sin
+/// inflar el resto del proyecto y luego se extraen todas las entradas.
+/// Un `.save` ZIP anterior se importa tal cual (una sola vez).
+pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
+    let magic = peek_magic(save_path)?;
+    if &magic == CONTAINER_MAGIC {
+        open_container(save_path)
+    } else if &magic[..2] == b"PK" {
+        open_legacy_zip(save_path)
+    } else {
+        Err(format!(
+            "'{}' no es un contenedor .raisave válido ni un .save ZIP anterior \
+             (falta la cabecera RAIS)",
+            save_path.display()
+        ))
+    }
+}
+
+fn open_container(save_path: &Path) -> Result<OpenedSave, String> {
+    let file = std::fs::File::open(save_path)
+        .map_err(|error| format!("No se pudo abrir '{}': {error}", save_path.display()))?;
+    let mut container = ContainerReader::open(file)?;
+    if container.entry(MANIFEST_ENTRY).is_none() {
+        return Err("El .raisave no contiene manifest.json".to_string());
+    }
+    // Selective read: the manifest comes from the index alone.
+    let raw = container.read_entry(MANIFEST_ENTRY)?;
+    let manifest = decode_manifest(&raw)?;
+    let dir = extract_dir()?;
+    if let Err(error) = container.extract_to(&dir) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(error);
+    }
+    finish_open(dir, &manifest)
+}
+
+/// Importador de una sola vez para proyectos legacy: un `.save` es un ZIP
+/// con `manifest.json` en la raíz. Se extrae igual que antes; el próximo
+/// guardado ya escribe el contenedor `.raisave`.
+fn open_legacy_zip(save_path: &Path) -> Result<OpenedSave, String> {
+    let file = std::fs::File::open(save_path)
+        .map_err(|error| format!("No se pudo abrir '{}': {error}", save_path.display()))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|error| {
+        format!(
+            "'{}' no es un .save ZIP válido ni un .raisave: {error}",
+            save_path.display()
+        )
+    })?;
+
+    let dir = extract_dir()?;
     if let Err(error) = archive.extract(&dir) {
         let _ = std::fs::remove_dir_all(&dir);
         return Err(format!("No se pudo extraer el .save: {error}"));
@@ -59,37 +162,14 @@ pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
             return Err("El .save no contiene manifest.json".to_string());
         }
     };
-    let manifest: Value = match rai_engine_core::save_format::decode_value(&raw) {
+    let manifest = match decode_manifest(&raw) {
         Ok(value) => value,
         Err(error) => {
             let _ = std::fs::remove_dir_all(&dir);
             return Err(error);
         }
     };
-
-    if let Err(error) = validate_i18n_manifest(&manifest) {
-        let _ = std::fs::remove_dir_all(&dir);
-        return Err(error);
-    }
-
-    let project_type = manifest
-        .get("type")
-        .and_then(Value::as_str)
-        .and_then(ProjectType::parse)
-        .ok_or_else(|| {
-            let _ = std::fs::remove_dir_all(&dir);
-            "El manifest no tiene un 'type' válido (2D o 3D)".to_string()
-        })?;
-    let game_style = manifest
-        .get("gameStyle")
-        .and_then(Value::as_str)
-        .and_then(GameStyle::parse);
-
-    Ok(OpenedSave {
-        extract_dir: dir,
-        project_type,
-        game_style,
-    })
+    finish_open(dir, &manifest)
 }
 
 fn validate_i18n_manifest(manifest: &Value) -> Result<(), String> {
@@ -118,6 +198,34 @@ mod tests {
     fn write_save(dir: &Path, name: &str, manifest: &serde_json::Value) -> PathBuf {
         let bytes = rai_engine_core::save_format::encode(manifest).expect("manifest codificado");
         write_raw_save(dir, name, &bytes)
+    }
+
+    fn write_container_save(
+        dir: &Path,
+        name: &str,
+        manifest: &serde_json::Value,
+        extra: &[(&str, &[u8])],
+    ) -> PathBuf {
+        use rai_engine_core::save_container::{EntryKind, write_container};
+        let manifest_bytes =
+            rai_engine_core::save_format::encode(manifest).expect("manifest codificado");
+        let mut entries = vec![rai_engine_core::save_container::EntryInput::bytes(
+            MANIFEST_ENTRY,
+            EntryKind::Manifest,
+            &manifest_bytes,
+        )];
+        for (entry_name, data) in extra {
+            entries.push(rai_engine_core::save_container::EntryInput::bytes(
+                entry_name,
+                EntryKind::Asset,
+                data,
+            ));
+        }
+        let path = dir.join(name);
+        let mut out = Vec::new();
+        write_container(&mut out, &entries).expect("escribir contenedor de prueba");
+        std::fs::write(&path, &out).expect("crear .raisave de prueba");
+        path
     }
 
     fn write_raw_save(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
@@ -229,6 +337,81 @@ mod tests {
         let error = open_save(&save).expect_err("un .save anterior al cambio debe fallar");
         assert!(error.contains("JSON anterior"), "{error}");
         assert!(error.contains("no es compatible"), "{error}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn opens_a_raisave_container_and_extracts_entries() {
+        let base =
+            std::env::temp_dir().join(format!("rai-save-open-container-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("crear directorio de prueba");
+        let manifest = serde_json::json!({"type":"3D","gameStyle":"first-person","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}});
+        let save = write_container_save(
+            &base,
+            "project.raisave",
+            &manifest,
+            &[("sounds/hit.wav", b"RIFFdata")],
+        );
+        let opened = open_save(&save).expect("abrir .raisave de prueba");
+        assert_eq!(opened.project_type, ProjectType::ThreeD);
+        assert_eq!(opened.game_style, Some(GameStyle::FirstPerson));
+        assert!(opened.extract_dir.join("manifest.json").is_file());
+        assert_eq!(
+            std::fs::read(opened.extract_dir.join("sounds").join("hit.wav")).unwrap(),
+            b"RIFFdata"
+        );
+        let _ = std::fs::remove_dir_all(&opened.extract_dir);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rejects_a_foreign_file_with_a_container_error() {
+        let base =
+            std::env::temp_dir().join(format!("rai-save-open-foreign-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("crear directorio de prueba");
+        let path = base.join("notes.raisave");
+        std::fs::write(&path, b"this is not a project at all").unwrap();
+        let error = open_save(&path).expect_err("un archivo ajeno debe fallar");
+        assert!(error.contains("contenedor .raisave"), "{error}");
+        assert!(error.contains("RAIS"), "{error}");
+        assert!(!error.contains("RAISAVE"), "{error}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rejects_a_container_without_manifest() {
+        use rai_engine_core::save_container::{EntryKind, write_container};
+        let base =
+            std::env::temp_dir().join(format!("rai-save-open-nomanifest-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("crear directorio de prueba");
+        let path = base.join("empty.raisave");
+        let entries = [rai_engine_core::save_container::EntryInput::bytes(
+            "sounds/hit.wav",
+            EntryKind::Asset,
+            b"RIFF",
+        )];
+        let mut out = Vec::new();
+        write_container(&mut out, &entries).unwrap();
+        std::fs::write(&path, &out).unwrap();
+        let error = open_save(&path).expect_err("sin manifest debe fallar");
+        assert!(error.contains("manifest.json"), "{error}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rejects_an_unknown_container_version() {
+        let base =
+            std::env::temp_dir().join(format!("rai-save-open-version-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("crear directorio de prueba");
+        let manifest = serde_json::json!({"type":"2D","gameStyle":"top-down","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}});
+        let save = write_container_save(&base, "future.raisave", &manifest, &[]);
+        let mut bytes = std::fs::read(&save).unwrap();
+        bytes[4..6].copy_from_slice(
+            &(rai_engine_core::save_container::CONTAINER_FORMAT_VERSION + 1).to_le_bytes(),
+        );
+        std::fs::write(&save, &bytes).unwrap();
+        let error = open_save(&save).expect_err("versión futura debe fallar");
+        assert!(error.contains("versión de contenedor .raisave"), "{error}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

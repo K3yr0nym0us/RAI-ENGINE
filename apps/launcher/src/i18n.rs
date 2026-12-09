@@ -25,7 +25,10 @@ pub fn open_title(locale: Locale) -> &'static str {
 }
 
 pub fn open_description(locale: Locale) -> &'static str {
-    tr(locale, "Load a previously saved project from a .save file.")
+    tr(
+        locale,
+        "Load a previously saved project from a .raisave file.",
+    )
 }
 
 pub fn two_d_title(locale: Locale) -> &'static str {

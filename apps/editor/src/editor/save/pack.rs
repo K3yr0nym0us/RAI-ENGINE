@@ -1,17 +1,18 @@
-//! Empaquetado del `.save` (ZIP con `manifest.json` + assets) en Rust.
+//! Empaquetado del proyecto (`.raisave`) en Rust.
 //!
 //! Copia los assets referenciados por el manifiesto a un directorio temporal,
-//! reescribe las rutas absolutas a relativas y comprime todo.
+//! reescribe las rutas absolutas a relativas y escribe el contenedor binario
+//! del core (`rai_engine_core::save_container`, magic `RAIS`), con el
+//! manifiesto como una entrada más.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use rai_engine_3d::assets::registry::tier_side_from_file_name;
 use rai_engine_core::i18n::I18nConfig;
+use rai_engine_core::save_container::{EntryKind, write_container_from_dir};
 use serde_json::Value;
-use zip::write::SimpleFileOptions;
 
 const AUDIO_EXTS: [&str; 6] = ["wav", "ogg", "mp3", "flac", "aac", "m4a"];
 const FONT_EXTS: [&str; 2] = ["ttf", "otf"];
@@ -27,7 +28,7 @@ pub struct PackReport {
     pub packed_scripts: usize,
 }
 
-/// Copia los assets a un staging temporal, reescribe el manifiesto y escribe el ZIP.
+/// Copia los assets a un staging temporal, reescribe el manifiesto y escribe el `.raisave`.
 pub fn pack_and_write(
     manifest: &mut Value,
     extract_dir: Option<&Path>,
@@ -42,7 +43,7 @@ pub fn pack_and_write(
         rewrite_catalog_paths(manifest, relative_catalogs);
         copy_raiasset_models(manifest, extract_dir, &staging)?;
         write_manifest(manifest, &staging)?;
-        write_zip(&staging, save_path, &mut report)?;
+        write_container_file(&staging, save_path, &mut report)?;
         Ok(report)
     })();
     let _ = fs::remove_dir_all(&staging);
@@ -534,61 +535,32 @@ fn write_manifest(manifest: &Value, staging: &Path) -> Result<(), String> {
     fs::write(&path, bytes).map_err(|err| format!("no se pudo escribir manifest: {err}"))
 }
 
-fn write_zip(staging: &Path, save_path: &Path, report: &mut PackReport) -> Result<(), String> {
-    if let Some(parent) = save_path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)
-            .map_err(|err| format!("no se pudo crear {}: {err}", parent.display()))?;
-    }
-
-    let file = fs::File::create(save_path)
-        .map_err(|err| format!("no se pudo crear {}: {err}", save_path.display()))?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
-        .unix_permissions(0o644);
-
-    add_entries(&mut zip, staging, staging, options, report)?;
-    zip.finish()
-        .map_err(|err| format!("no se pudo finalizar el ZIP: {err}"))?;
+fn write_container_file(
+    staging: &Path,
+    save_path: &Path,
+    report: &mut PackReport,
+) -> Result<(), String> {
+    let container = write_container_from_dir(staging, save_path, classify_entry)?;
+    report.files = container.entries;
+    report.bytes = container.raw_bytes;
     Ok(())
 }
 
-fn add_entries(
-    zip: &mut zip::ZipWriter<fs::File>,
-    root: &Path,
-    dir: &Path,
-    options: SimpleFileOptions,
-    report: &mut PackReport,
-) -> Result<(), String> {
-    let mut entries: Vec<_> = fs::read_dir(dir)
-        .map_err(|err| format!("no se pudo leer {}: {err}", dir.display()))?
-        .filter_map(Result::ok)
-        .collect();
-    entries.sort_by_key(|entry| entry.file_name());
-
-    for entry in entries {
-        let path = entry.path();
-        if path.is_dir() {
-            add_entries(zip, root, &path, options, report)?;
-            continue;
-        }
-        let Ok(relative) = path.strip_prefix(root) else {
-            continue;
-        };
-        let name = relative.to_string_lossy().replace('\\', "/");
-        zip.start_file(name, options)
-            .map_err(|err| format!("no se pudo añadir {} al ZIP: {err}", path.display()))?;
-        let bytes =
-            fs::read(&path).map_err(|err| format!("no se pudo leer {}: {err}", path.display()))?;
-        zip.write_all(&bytes)
-            .map_err(|err| format!("no se pudo escribir {} en el ZIP: {err}", path.display()))?;
-        report.files += 1;
-        report.bytes += bytes.len() as u64;
+/// Compression policy input: the container writer stores baked models and
+/// tries LZ4 for everything else, based on the entry path.
+fn classify_entry(name: &str) -> EntryKind {
+    use rai_engine_core::save_container::MANIFEST_ENTRY;
+    if name == MANIFEST_ENTRY {
+        EntryKind::Manifest
+    } else if name.starts_with("i18n/") {
+        EntryKind::Catalog
+    } else if name.starts_with("scripting/") {
+        EntryKind::Script
+    } else if name.ends_with(".raiasset") {
+        EntryKind::Model
+    } else {
+        EntryKind::Asset
     }
-
-    Ok(())
 }
 
 /// Recorre todas las cadenas de un JSON y permite reescribirlas.

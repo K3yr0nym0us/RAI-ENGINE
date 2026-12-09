@@ -52,7 +52,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [Save_Proyect_Model.yaml](./yaml/persistence/Save_Proyect_Model.yaml) | `.save` ZIP, Resources, manifiesto raíz sin `version`/`language`, `i18n`, guardar/cargar |
+| [Save_Proyect_Model.yaml](./yaml/persistence/Save_Proyect_Model.yaml) | Contenedor `.raisave` (RAIS; importa `.save` ZIP legacy), Resources, manifiesto raíz sin `version`/`language`, `i18n`, guardar/cargar |
 | [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga `.save` 3D: `.raiasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
 | [Escenes_Model_3D.yaml](./yaml/persistence/Escenes_Model_3D.yaml) | Multi-escena editor 3D, dirty, `switch_editor_scene` |
 
