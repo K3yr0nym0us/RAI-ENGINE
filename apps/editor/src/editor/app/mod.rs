@@ -90,6 +90,8 @@ pub struct EditorApp {
     pub worldgen: crate::editor::worldgen::WorldGenState,
     /// Estado de la ventana nativa del catálogo de plugins.
     pub plugins_modal: crate::editor::plugins::PluginsModalState,
+    /// Chat flotante de RAI-AGENT (estado, backend y comandos pendientes).
+    pub assistant: crate::editor::assistant::AssistantState,
     /// Estado de la ventana nativa del editor de HUD.
     pub hud_editor: crate::editor::hud_editor::HudEditorState,
     /// Elementos del HUD que envía el motor.
@@ -253,6 +255,7 @@ impl EditorApp {
             control_bindings: crate::editor::control_bindings::ControlBindingsState::default(),
             worldgen: crate::editor::worldgen::WorldGenState::default(),
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),
+            assistant: crate::editor::assistant::AssistantState::default(),
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),
             assets: AssetLists::default(),

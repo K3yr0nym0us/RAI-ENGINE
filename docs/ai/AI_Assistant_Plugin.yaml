@@ -69,8 +69,8 @@ models:
     GET /api/model filtrando type=chat, enabled, capabilities.tools,
     providers opencode (free) y opencode-go (pago).
   selector: |
-    El usuario elige el modelo antes de enviar; popover en el header del panel
-    del chat y sección "Modelo y conexión" en el modal de Plugins.
+    El usuario elige el modelo antes de enviar; sección "Modelo y conexión" en
+    el modal de Plugins (el header del chat nativo abre ese modal).
     Preferencia persistida en plugins.json (preferences.selectedModel).
   free_no_login: |
     F0 (2026-11-12): los modelos free están disponibles sin credenciales con el
@@ -92,34 +92,41 @@ assistant_tools:
     ({userData}/plugins/local-ai-assistant/workspace/ui-actions.log) y se inyecta
     como `__LOG__` en el plugin rai-ui al preparar el workspace.
     Fallback: el texto del modelo puede traer etiquetas OPEN_ACCORDION/HIGHLIGHT,
-    que assistantChat.ts sigue parseando.
+    que apps/editor/src/editor/assistant.rs sigue parseando.
 
 chat_flow:
   session: |
-    Una sesión OpenCode por conversación del overlay (location = workspace,
+    Una sesión OpenCode por conversación del chat nativo (location = workspace,
     agent = rai-assistant-es|en, model = selección del usuario).
     POST /api/session + POST /api/session/{id}/prompt.
   streaming: |
     Polling de GET /api/session/{id}/message cada 800 ms con deltas incrementales
-    por mensaje (assistantChat.ts). Eventos emitidos por IPC `plugins:chat-delta`
-    (kind: text | tool | done | error).
+    por mensaje (apps/editor/src/editor/assistant.rs, OpenCodeBackend; corre en un
+    hilo de trabajo y la UI solo drena un canal).
   finish: |
-    Turno terminado cuando el último mensaje assistant trae finish=stop.
-    Estabilización a 45 s sin crecimiento y tope de 240 s como salvavidas.
-  cancel: POST /api/session/{id}/interrupt vía plugins:chat-cancel.
+    Turno terminado cuando el último mensaje assistant trae finish no vacío y no
+    quedan tools pendientes. Estabilización a 45 s sin crecimiento y tope de
+    240 s como salvavidas.
+  cancel: |
+    POST /api/session/{id}/interrupt desde OpenCodeBackend::cancel.
+    La sesión se descarta para no reutilizar un id que puede recibir el interrupt;
+    el siguiente turno abre una sesión nueva (sin contexto del servidor).
 
 ui:
   note: |
     El overlay React y la ventana del asistente fueron eliminados. El editor
-    nativo gestiona el plugin, el servidor OpenCode y la configuración de modelos.
+    nativo gestiona el plugin, el servidor OpenCode y la configuración de modelos;
+    el chat es una ventana flotante de egui (apps/editor/src/editor/ui/assistant_chat.rs).
   plugins_modal: |
     Sección "Modelo y conexión" en la ventana nativa de plugins: selector de
     modelos (Free/OpenCode Go) y token de OpenCode Go (conectar/desconectar).
   files:
     native:
       - apps/editor/src/editor/plugin_runtime.rs
-      - apps/editor/src/editor/ui/plugins_modal.rs
       - apps/editor/src/editor/plugins.rs
+      - apps/editor/src/editor/assistant.rs
+      - apps/editor/src/editor/ui/assistant_chat.rs
+      - apps/editor/src/editor/ui/plugins_modal.rs
     note: Toda la gestión del plugin es Rust; no hay módulos en Electron main ni overlay React.
 
 ipc:
@@ -137,10 +144,48 @@ f0_validated:
     - tools rai_ui ejecutadas y registradas en ui-actions.log
 
 out_of_scope_v1:
-  - comandos del motor / crear entidades desde la IA
+  - comandos del motor sin confirmación del usuario (el catálogo confirmado ya existe, ver native_chat)
+  - crear entidades desde la IA
   - embeddings / RAG vectorial
   - macOS / WSL binary for opencode (fuera de alcance)
   - login device OAuth automático (fallback manual)
+
+native_chat:
+  entry: SidebarRight (sección inferior) → icono AI-AGENT → botón "Chatear conmigo"
+  window: |
+    Ventana flotante de egui sobre todo el editor (abrir, mover, redimensionar,
+    colapsar y cerrar); no está atrapada en el sidebar. Muestra historial
+    desplazable y estados vacío / cargando / streaming / error / cancelado.
+  backend_boundary: |
+    `AssistantBackend` en apps/editor/src/editor/assistant.rs (send → poll → cancel).
+    OpenCodeBackend implementa el flujo session/prompt/message/interrupt de
+    chat_flow contra el servidor de plugin_runtime (HTTP en un hilo de trabajo).
+    StubBackend es solo el fallback offline cuando el servidor no está arrancado.
+    El header muestra por separado el estado del servidor y el backend del chat.
+  context_limits: |
+    Prompt de usuario acotado (MAX_PROMPT_CHARS), historial de la UI acotado
+    (MAX_MESSAGES) y turno acotado por tiempo (45 s de estabilidad / 240 s tope;
+    ~270 s reales contando la petición HTTP en curso).
+    Cambiar de modelo o de agente abre una sesión nueva: el cambio de modelo en
+    caliente (POST /api/session/{id}/model) no forma parte del flujo documentado.
+    Cancelar también descarta la sesión (el interrupt puede llegar tarde): el
+    siguiente turno empieza sin contexto del servidor.
+  commands:
+    confirmation: |
+      Toda propuesta se muestra antes de ejecutarse (comando + parámetros) y el
+      usuario debe confirmarla. Las destructivas se enrutan a la modal nativa de
+      confirmación existente, que pregunta una segunda vez.
+    catalog:
+      - open_panel(scenes|resources|entities|ui|herramientas|controles|camera|mundo)
+      - set_grid_visible(on|off)
+      - clear_scene (destructiva; modal nativa)
+    restrictions: |
+      Solo comandos del catálogo: sin shell, sin acceso libre al sistema de
+      archivos. La lectura del modelo se limita a docs/ai (sandbox del workspace).
+  model_tags: |
+    OPEN_ACCORDION:<clave> se separa de la respuesta visible y se convierte en
+    una propuesta de comando; HIGHLIGHT se descarta por ahora. Claves y tags
+    desconocidos nunca se ejecutan.
 
 removed_v2:
   - Qwen3-1.7B GGUF (~1.83 GB) y descarga de modelos

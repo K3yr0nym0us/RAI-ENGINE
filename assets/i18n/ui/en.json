@@ -6334,6 +6334,386 @@
       "template": {
         "text": "No usable models in other scenes."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "RAI-AGENT assistant"
+      },
+      "source": "RAI-AGENT assistant",
+      "template": {
+        "text": "RAI-AGENT assistant"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode running"
+      },
+      "source": "OpenCode running",
+      "template": {
+        "text": "OpenCode running"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode stopped"
+      },
+      "source": "OpenCode stopped",
+      "template": {
+        "text": "OpenCode stopped"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chat with me"
+      },
+      "source": "Chat with me",
+      "template": {
+        "text": "Chat with me"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server running"
+      },
+      "source": "OpenCode server running",
+      "template": {
+        "text": "OpenCode server running"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server stopped"
+      },
+      "source": "OpenCode server stopped",
+      "template": {
+        "text": "OpenCode server stopped"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assistant settings"
+      },
+      "source": "Assistant settings",
+      "template": {
+        "text": "Assistant settings"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Thinking…"
+      },
+      "source": "Thinking…",
+      "template": {
+        "text": "Thinking…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi, I'm RAI-AGENT"
+      },
+      "source": "Hi, I'm RAI-AGENT",
+      "template": {
+        "text": "Hi, I'm RAI-AGENT"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask me about the engine or type /open <panel>, /grid on|off, /clear."
+      },
+      "source": "Ask me about the engine or type /open <panel>, /grid on|off, /clear.",
+      "template": {
+        "text": "Ask me about the engine or type /open <panel>, /grid on|off, /clear."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode."
+      },
+      "source": "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode.",
+      "template": {
+        "text": "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You"
+      },
+      "source": "You",
+      "template": {
+        "text": "You"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant wants to run a command"
+      },
+      "source": "The assistant wants to run a command",
+      "template": {
+        "text": "The assistant wants to run a command"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This action is destructive: it will ask for confirmation again."
+      },
+      "source": "This action is destructive: it will ask for confirmation again.",
+      "template": {
+        "text": "This action is destructive: it will ask for confirmation again."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Run"
+      },
+      "source": "Run",
+      "template": {
+        "text": "Run"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Command failed"
+      },
+      "source": "Command failed",
+      "template": {
+        "text": "Command failed"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The assistant failed"
+      },
+      "source": "The assistant failed",
+      "template": {
+        "text": "The assistant failed"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Dismiss"
+      },
+      "source": "Dismiss",
+      "template": {
+        "text": "Dismiss"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask RAI-AGENT…"
+      },
+      "source": "Ask RAI-AGENT…",
+      "template": {
+        "text": "Ask RAI-AGENT…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send"
+      },
+      "source": "Send",
+      "template": {
+        "text": "Send"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open panel"
+      },
+      "source": "Open panel",
+      "template": {
+        "text": "Open panel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Turn grid on"
+      },
+      "source": "Turn grid on",
+      "template": {
+        "text": "Turn grid on"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Turn grid off"
+      },
+      "source": "Turn grid off",
+      "template": {
+        "text": "Turn grid off"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear the current scene"
+      },
+      "source": "Clear the current scene",
+      "template": {
+        "text": "Clear the current scene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Entities"
+      },
+      "source": "Entities",
+      "template": {
+        "text": "Entities"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "World settings"
+      },
+      "source": "World settings",
+      "template": {
+        "text": "World settings"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unknown panel"
+      },
+      "source": "Unknown panel",
+      "template": {
+        "text": "Unknown panel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Opening the requested panel…"
+      },
+      "source": "Opening the requested panel…",
+      "template": {
+        "text": "Opening the requested panel…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unknown panel."
+      },
+      "source": "Unknown panel.",
+      "template": {
+        "text": "Unknown panel."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo."
+      },
+      "source": "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo.",
+      "template": {
+        "text": "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Showing the grid."
+      },
+      "source": "Showing the grid.",
+      "template": {
+        "text": "Showing the grid."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hiding the grid."
+      },
+      "source": "Hiding the grid.",
+      "template": {
+        "text": "Hiding the grid."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clearing a scene is destructive: I will only open the confirmation dialog."
+      },
+      "source": "Clearing a scene is destructive: I will only open the confirmation dialog.",
+      "template": {
+        "text": "Clearing a scene is destructive: I will only open the confirmation dialog."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear."
+      },
+      "source": "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear.",
+      "template": {
+        "text": "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Offline placeholder"
+      },
+      "source": "Offline placeholder",
+      "template": {
+        "text": "Offline placeholder"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chat backend"
+      },
+      "source": "Chat backend",
+      "template": {
+        "text": "Chat backend"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Commands always ask for confirmation before running."
+      },
+      "source": "Commands always ask for confirmation before running.",
+      "template": {
+        "text": "Commands always ask for confirmation before running."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The message is too long: shorten it and try again."
+      },
+      "source": "The message is too long: shorten it and try again.",
+      "template": {
+        "text": "The message is too long: shorten it and try again."
+      }
     }
   ]
 }

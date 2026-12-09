@@ -40,6 +40,20 @@ impl Section {
             Self::InteractionTooltips => "interaction_tooltips",
         }
     }
+
+    /// Maps a documented assistant panel key (`OPEN_ACCORDION:<key>`).
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "scenes" => Some(Self::Scenes),
+            "camera" => Some(Self::Camera),
+            "resources" => Some(Self::Resources),
+            "entities" => Some(Self::Entities),
+            "ui" => Some(Self::UserInterface),
+            "herramientas" | "tools" => Some(Self::Tools),
+            "controles" | "controls" => Some(Self::Controls),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -302,6 +316,17 @@ enum LeftAction {
 }
 
 impl SidebarLeftState {
+    /// Opens the accordion requested by the assistant command catalog.
+    /// Returns `false` when the key is not part of the documented catalog.
+    pub(crate) fn open_section_key(&mut self, key: &str) -> bool {
+        let Some(section) = Section::from_key(key) else {
+            return false;
+        };
+        self.open_section = Some(section);
+        self.open_sub = None;
+        true
+    }
+
     fn toggle_section(&mut self, section: Section) {
         if self.open_section == Some(section) {
             self.open_section = None;
@@ -976,6 +1001,20 @@ mod tests {
 
         assert_eq!(state.open_section, Some(Section::Camera));
         assert_eq!(state.open_sub, None);
+    }
+
+    #[test]
+    fn assistant_keys_open_the_documented_sections() {
+        let mut state = SidebarLeftState::default();
+
+        assert!(state.open_section_key("scenes"));
+        assert_eq!(state.open_section, Some(Section::Scenes));
+
+        assert!(state.open_section_key("herramientas"));
+        assert_eq!(state.open_section, Some(Section::Tools));
+
+        assert!(!state.open_section_key("shell"));
+        assert_eq!(state.open_section, Some(Section::Tools));
     }
 
     #[test]

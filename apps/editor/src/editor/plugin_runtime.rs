@@ -762,6 +762,37 @@ fn endpoint() -> Option<(String, String)> {
     RUNTIME.lock().expect("runtime").endpoint.clone()
 }
 
+// ---------------------------------------------------------------------------
+// Chat nativo de RAI-AGENT
+// ---------------------------------------------------------------------------
+
+/// HTTP contra el servidor OpenCode en marcha (endpoint + Basic auth).
+///
+/// Las rutas y cuerpos del chat viven en `assistant::OpenCodeBackend`; este
+/// módulo sigue siendo el dueño del transporte y de la vida del servidor.
+pub(crate) fn assistant_api(
+    path: &str,
+    method: &str,
+    body: Option<Value>,
+) -> Result<Value, String> {
+    let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
+    api(&endpoint, path, method, body)
+}
+
+/// Directorio sandbox del asistente: `location.directory` de las sesiones.
+pub(crate) fn assistant_workspace_dir() -> PathBuf {
+    workspace_dir()
+}
+
+/// Modelo elegido por el usuario en el modal de plugins, si lo hay.
+pub(crate) fn assistant_selected_model() -> Option<String> {
+    preferences(ASSISTANT_ID)
+        .get("selectedModel")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
 pub fn assistant_settings() -> Value {
     let prefs = preferences(ASSISTANT_ID);
     let go_connected = endpoint()

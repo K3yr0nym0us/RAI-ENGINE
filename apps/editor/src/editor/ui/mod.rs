@@ -1,6 +1,7 @@
 //! UI del editor egui.
 
 mod accordion;
+pub(crate) mod assistant_chat;
 mod bottom_bar;
 mod clear_scene_modal;
 /// Catálogo de widgets del editor. Cualquier vista nueva importa de aquí.
@@ -71,8 +72,11 @@ use crate::editor::app::EditorApp;
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     frame::show(ui, app);
-    // Modal flotante (backdrop sobre toda la ventana): tras los paneles.
+    // Flotante sobre todos los paneles: el chat sigue disponible sobre la
+    // escena y las sidebars, y las modales (orden superior) lo tapan.
     let ctx = ui.ctx().clone();
+    assistant_chat::show(&ctx, app);
+    // Modal flotante (backdrop sobre toda la ventana): tras los paneles.
     font_details_modal::show(&ctx, app);
     load_from_scene_modal::show(&ctx, app);
     globalize_model_modal::show(&ctx, app);

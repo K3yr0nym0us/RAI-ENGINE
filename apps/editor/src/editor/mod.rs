@@ -5,6 +5,7 @@
 
 mod app;
 mod assets;
+pub(crate) mod assistant;
 pub(crate) mod blueprint_inheritance;
 mod cli;
 mod context;

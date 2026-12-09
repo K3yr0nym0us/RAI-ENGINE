@@ -43,6 +43,11 @@ pub struct SidebarRightState {
 }
 
 impl SidebarRightState {
+    /// Opens one accordion by id (used by the assistant command catalog).
+    pub(crate) fn open_accordion(&mut self, id: &'static str) {
+        self.open = Some(id);
+    }
+
     #[cfg(test)]
     fn toggle(&mut self, id: &'static str) {
         self.open = if self.open == Some(id) {
@@ -160,6 +165,19 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     // Las métricas de uso viven ahora en el viewport del motor
     // (`ui::metrics_overlay`), no en un panel fijo de esta barra lateral.
+
+    // Sección inferior fija de RAI-AGENT: fuera del scroll de ajustes del mundo.
+    egui::Panel::bottom("editor_sidebar_right_assistant")
+        .exact_size(super::assistant_chat::sidebar_section_height())
+        .show_separator_line(true)
+        .frame(
+            egui::Frame::new()
+                .fill(crate::editor::theme::PANEL_BG)
+                .inner_margin(egui::Margin::symmetric(8, 8)),
+        )
+        .show(ui, |ui| {
+            super::assistant_chat::sidebar_section(ui, app);
+        });
 
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])

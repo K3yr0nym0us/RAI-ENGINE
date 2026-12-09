@@ -11,6 +11,8 @@ P: Scene programming? → Scenes → Programming → Scene script (Rhai) or Scen
 P: Entity programming? → Click entity in the world → "Entity properties" modal opens → "Program entity" view → Choose Rhai script or Nodes.
 P: Player controls? → Accordion "Controls" → pick character → keyboard/mouse or gamepad.
 P: Save? → Save in top bar; after first save, Auto.
+P: Open the RAI-AGENT chat? → Right sidebar (bottom section) → "Chat with me". The chat floats over the editor: move, resize, collapse or close it freely.
+P: Run an editor command from the chat? → Type /open <panel>, /grid on|off or /clear, then confirm the proposed command (destructive ones ask again in a native dialog).
 
 p: How to create a blueprint?
 1. Click the entity in the world.
