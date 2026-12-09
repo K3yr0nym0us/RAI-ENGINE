@@ -2,7 +2,7 @@
 //!
 //! The assistant floats over the editor as a pet: only the mascot is visible
 //! until it is clicked, then a tailed speech bubble opens next to it. A small
-//! round gear at the mascot's bottom-right corner opens the settings popup
+//! round gear on the mascot artwork's bottom-right edge opens the settings popup
 //! (model, OpenCode Go connection, login and server lifecycle). This mirrors
 //! the old Electron overlay (mascot + speech bubble + thinking dots) with the
 //! editor theme. The bubble and popup are [`egui::Area`]s, not modal windows,
@@ -47,12 +47,33 @@ const PROPOSAL_RESERVE: f32 = 124.0;
 const ERROR_RESERVE: f32 = 96.0;
 /// Height reserved for the thinking line.
 const THINKING_RESERVE: f32 = 22.0;
-/// Size of the round gear button overlapped on the mascot's bottom-right
-/// corner (small, with the glyph filling most of the circle).
+/// Size of the round gear button overlapped on the mascot artwork (small,
+/// with the glyph filling most of the circle).
 const GEAR_BUTTON_SIZE: f32 = 24.0;
-/// Distance from the mascot corner to the gear center: the circle overlaps
-/// the corner instead of floating inside the mascot with a gap.
-const GEAR_CORNER_INSET: f32 = 2.0;
+/// How far beyond the ellipse-inscribed south-east boundary point the gear
+/// center sits, along the south-east diagonal. The ellipse point itself is
+/// ~2.1px beyond the measured alpha exit point, so this places the center
+/// ~5px outside the painted idle edge while the 24px circle (radius 12px)
+/// still crosses that edge with no floating gap.
+const GEAR_EDGE_OUTSET: f32 = 3.0;
+/// Solid gear glyph geometry inside the 24px circle (see
+/// [`paint_filled_gear`]): tooth tips reach ~19.6px across, leaving only a
+/// thin rim of button showing around the icon.
+const GEAR_TOOTH_TIP_RADIUS: f32 = 9.8;
+const GEAR_BODY_RADIUS: f32 = 6.8;
+const GEAR_HOLE_RADIUS: f32 = 2.7;
+/// Painted-artwork bounds inside the [`PET_SIZE`] square, as fractions of
+/// the square. Measured by scanning the alpha channel (> 128) of the three
+/// bundled poses: idle (0.204, 0.205)-(0.812, 0.754), thinking
+/// (0.180, 0.146)-(0.916, 0.830) and pointing (0.154, 0.155)-(0.847, 0.803).
+/// Their intersection is the idle bounds (the tightest pose), so one common
+/// visual rect anchors the gear to every pose: the center ends up ~5px
+/// outside the idle edge but still inside the larger thinking/pointing
+/// edges, and within the gear radius of all three SE edges.
+const VISUAL_MASCOT_LEFT: f32 = 0.2041;
+const VISUAL_MASCOT_TOP: f32 = 0.2051;
+const VISUAL_MASCOT_RIGHT: f32 = 0.8115;
+const VISUAL_MASCOT_BOTTOM: f32 = 0.7539;
 /// Width of the assistant settings popup.
 const SETTINGS_WIDTH: f32 = 340.0;
 /// Estimated height of the settings popup, used to place it next to the pet.
@@ -136,17 +157,84 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     }
 }
 
-/// Gear rect overlapped on the mascot's bottom-right corner: its center sits
-/// [`GEAR_CORNER_INSET`] inside the corner, so the circle covers the corner
-/// point and protrudes past the mascot edge with no floating gap.
-fn gear_rect(pet: egui::Rect) -> egui::Rect {
-    egui::Rect::from_center_size(
+/// The painted mascot artwork inside the allocation square (see the
+/// `VISUAL_MASCOT_*` fractions for how this was measured). The square has
+/// ~20% transparent padding on every side, so anchoring to the square
+/// corner left the gear floating well away from the visible orb.
+fn visual_mascot_rect(pet: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_max(
         egui::pos2(
-            pet.right() - GEAR_CORNER_INSET,
-            pet.bottom() - GEAR_CORNER_INSET,
+            pet.left() + pet.width() * VISUAL_MASCOT_LEFT,
+            pet.top() + pet.height() * VISUAL_MASCOT_TOP,
         ),
+        egui::pos2(
+            pet.left() + pet.width() * VISUAL_MASCOT_RIGHT,
+            pet.top() + pet.height() * VISUAL_MASCOT_BOTTOM,
+        ),
+    )
+}
+
+/// Gear rect overlapped on the artwork's south-east edge: the center sits
+/// [`GEAR_EDGE_OUTSET`] beyond the 45-degree boundary point of the ellipse
+/// inscribed in [`visual_mascot_rect`], along the SE diagonal. At
+/// [`PET_SIZE`] the ellipse point is ~(74.0, 71.0) and the directly measured
+/// alpha exit point of the idle pose is ~(72.5, 69.6) (~2.1px inside the
+/// ellipse point), so the center lands at ~(76.1, 73.2): ~5px outside the
+/// painted idle edge, yet the 24px circle still crosses it (and the
+/// thinking/pointing edges, whose exits are within ~4px of the center).
+/// Even shifted outward the gear rect ends at ~(88.1, 85.2), inside the
+/// allocation square, so no protruding allocation strips are needed.
+fn gear_rect(pet: egui::Rect) -> egui::Rect {
+    let visual = visual_mascot_rect(pet);
+    let center = visual.center();
+    let semi_x = visual.width() * 0.5;
+    let semi_y = visual.height() * 0.5;
+    let diag = std::f32::consts::FRAC_1_SQRT_2;
+    // Distance from the ellipse center to its edge along the SE diagonal.
+    let ray = 1.0 / ((diag / semi_x).powi(2) + (diag / semi_y).powi(2)).sqrt();
+    let along = ray + GEAR_EDGE_OUTSET;
+    egui::Rect::from_center_size(
+        egui::pos2(center.x + along * diag, center.y + along * diag),
         egui::vec2(GEAR_BUTTON_SIZE, GEAR_BUTTON_SIZE),
     )
+}
+
+/// Paints the settings gear as a solid white glyph (six-toothed disc with a
+/// button-colored center hole) centered in the round gray button.
+///
+/// Hand-drawn because the pinned egui-phosphor 0.14 build only enables its
+/// default `regular` feature (confirmed with `cargo tree`): there is no
+/// compiled `fill` variant font to resolve a filled glyph from, and the
+/// editor font setup registers only the regular outline font. Enabling
+/// `fill` would require Cargo.toml and theme font changes outside this
+/// file's scope, so the glyph is composed from filled shapes instead of
+/// the outline `GEAR_SIX` character.
+fn paint_filled_gear(painter: &egui::Painter, center: egui::Pos2, button_fill: egui::Color32) {
+    let white = egui::Color32::WHITE;
+    painter.circle_filled(center, GEAR_BODY_RADIUS, white);
+    let root_radius = GEAR_BODY_RADIUS - 0.8;
+    let root_half_angle = 0.33f32;
+    let tip_half_angle = 0.23f32;
+    for tooth in 0..6 {
+        let angle = -std::f32::consts::FRAC_PI_2 + tooth as f32 * std::f32::consts::TAU / 6.0;
+        let polar = |radius: f32, offset: f32| {
+            egui::pos2(
+                center.x + radius * (angle + offset).cos(),
+                center.y + radius * (angle + offset).sin(),
+            )
+        };
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                polar(root_radius, -root_half_angle),
+                polar(GEAR_TOOTH_TIP_RADIUS, -tip_half_angle),
+                polar(GEAR_TOOTH_TIP_RADIUS, tip_half_angle),
+                polar(root_radius, root_half_angle),
+            ],
+            white,
+            egui::Stroke::NONE,
+        ));
+    }
+    painter.circle_filled(center, GEAR_HOLE_RADIUS, button_fill);
 }
 
 /// Floating mascot. Returns its on-screen rect so the bubble can attach to it.
@@ -161,17 +249,15 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         .sense(egui::Sense::click_and_drag())
         .default_pos(default_pet_pos(ctx))
         .show(ctx, |ui| {
-            // Allocate the mascot plus the gear protrusion past its
-            // bottom-right corner, so the overlapped gear stays inside the
-            // draggable area (clicks/drags keep working on the protruding
-            // part). Bubble placement below uses the mascot rect itself.
-            let protrusion = GEAR_BUTTON_SIZE * 0.5 - GEAR_CORNER_INSET;
-            let (rect, _) = ui.allocate_exact_size(
-                egui::vec2(PET_SIZE + protrusion, PET_SIZE + protrusion),
-                egui::Sense::hover(),
-            );
-            let pet_rect = egui::Rect::from_min_size(rect.min, egui::vec2(PET_SIZE, PET_SIZE));
-            let hovered = ui.rect_contains_pointer(rect);
+            // Allocate exactly the mascot square. Even shifted outward, the
+            // gear rect ends at ~(88, 85) inside this square, so no
+            // protruding allocation is needed: clicks/drags on the gear are
+            // handled by its own child response, and there are no invisible
+            // strips past the right/bottom edges toggling the bubble.
+            // Bubble placement below uses the mascot rect itself.
+            let (pet_rect, _) =
+                ui.allocate_exact_size(egui::vec2(PET_SIZE, PET_SIZE), egui::Sense::hover());
+            let hovered = ui.rect_contains_pointer(pet_rect);
             if hovered || app.assistant.open {
                 ui.painter().circle_filled(
                     pet_rect.center(),
@@ -205,8 +291,10 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                     );
                 }
             }
-            // Small round gray gear overlapped on the bottom-right corner:
-            // opens the settings popup without toggling the chat bubble.
+            // Small round gray gear overlapped on the artwork's south-east
+            // edge: opens the settings popup without toggling the chat
+            // bubble. Its tooltip lives on this response (not the area
+            // response, which covers the whole mascot including the gear).
             let gear_rect = gear_rect(image_rect);
             let mut gear_ui = ui.new_child(
                 egui::UiBuilder::new()
@@ -217,7 +305,11 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                 egui::vec2(GEAR_BUTTON_SIZE, GEAR_BUTTON_SIZE),
                 egui::Sense::click(),
             );
+            let gear_clicked = gear_response.clicked();
             let gear_hovered = gear_response.hovered();
+            if gear_hovered {
+                let _ = gear_response.on_hover_text(tr(app.cli.locale, "Assistant settings"));
+            }
             let gear_fill = if gear_hovered {
                 theme::SECONDARY_HOVER
             } else {
@@ -230,21 +322,21 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                 GEAR_BUTTON_SIZE * 0.5,
                 egui::Stroke::new(1.0, theme::BORDER),
             );
-            painter.text(
-                gear_rect.center(),
-                egui::Align2::CENTER_CENTER,
-                icons::GEAR_SIX,
-                egui::FontId::proportional(14.0),
-                egui::Color32::WHITE,
-            );
-            (pet_rect, gear_response.clicked())
+            paint_filled_gear(painter, gear_rect.center(), gear_fill);
+            (pet_rect, gear_clicked, gear_hovered)
         });
 
-    // Bubble/settings placement anchors to the mascot rect, not the
-    // allocation that also contains the protruding gear.
-    let (rect, gear_clicked) = area.inner;
+    // Bubble/settings placement anchors to the mascot rect itself.
+    let (rect, gear_clicked, gear_hovered) = area.inner;
     if gear_clicked {
         app.assistant.settings_open = !app.assistant.settings_open;
+        return rect;
+    }
+    if gear_hovered {
+        // Pointer is on the gear: its own response already carries the
+        // settings tooltip, and the mascot toggle must not claim hover or
+        // the click (a press released over the gear is not a bubble toggle).
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         return rect;
     }
     let response = area
@@ -1064,15 +1156,109 @@ mod tests {
     }
 
     #[test]
-    fn gear_overlaps_the_mascot_bottom_right_corner() {
+    fn gear_overlaps_the_painted_artwork_not_the_allocation_corner() {
         let pet = rect(800.0, 600.0, PET_SIZE, PET_SIZE);
+        let visual = visual_mascot_rect(pet);
         let gear = gear_rect(pet);
 
-        assert!((gear.center().x - (pet.right() - GEAR_CORNER_INSET)).abs() < 0.01);
-        assert!((gear.center().y - (pet.bottom() - GEAR_CORNER_INSET)).abs() < 0.01);
-        // The corner point is covered by the circle: no floating gap.
-        assert!(gear.contains(pet.max));
-        assert!(gear.right() > pet.right() && gear.bottom() > pet.bottom());
+        // The gear circle crosses the painted artwork's south-east edge:
+        // it overlaps the visual rect and protrudes past it, no floating gap.
+        // Anchoring to the allocation corner fails both checks (that gear
+        // rect sits fully past the visual rect's right/bottom edges).
+        assert!(visual.intersects(gear));
+        assert!(gear.right() > visual.right() && gear.bottom() > visual.bottom());
+        assert!(gear.left() < visual.right() && gear.top() < visual.bottom());
+        // Center pushed ~5px out along the SE diagonal past the painted
+        // edge (visual center to gear center distance ~33px): the on-edge
+        // placement (~28px) and the corner anchor (~71px) both fail this.
+        let offset = gear.center() - visual.center();
+        assert!(offset.x > 15.0 && offset.y > 15.0);
+        assert!((offset.x - offset.y).abs() < 1.0);
+        assert!((30.0..=35.0).contains(&offset.length()));
+        // ~5px beyond the previous on-edge center (72.6, 69.6 relative).
+        let on_edge_center = egui::pos2(pet.left() + 72.6, pet.top() + 69.6);
+        assert!((4.0..=6.5).contains(&(gear.center() - on_edge_center).length()));
+        // Far from the old allocation-corner anchor (pet corner inset 2px).
+        let old_center = egui::pos2(pet.right() - 2.0, pet.bottom() - 2.0);
+        assert!((gear.center() - old_center).length() > 35.0);
+        // Still fully inside the allocation square after the outward
+        // shift: no protruding strips to sense.
+        assert!(pet.contains_rect(gear));
+    }
+
+    #[test]
+    fn visual_bounds_match_the_png_alpha_bounds() {
+        let pet = rect(0.0, 0.0, PET_SIZE, PET_SIZE);
+        let visual = visual_mascot_rect(pet);
+
+        // Intersection of the alpha (> 128) bounding boxes of the three
+        // bundled poses, recomputed from the shipped PNG bytes.
+        let (mut left, mut top, mut right, mut bottom) = (0.0f32, 0.0f32, 1.0f32, 1.0f32);
+        for bytes in [IDLE_BYTES, THINKING_BYTES, POINTING_BYTES] {
+            let image = image::load_from_memory(bytes).expect("bundled mascot pose");
+            let rgba = image.to_rgba8();
+            let (width, height) = rgba.dimensions();
+            let (mut min_x, mut min_y, mut max_x, mut max_y) = (width, height, 0, 0);
+            for (x, y, pixel) in rgba.enumerate_pixels() {
+                if pixel[3] > 128 {
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+            }
+            left = left.max(min_x as f32 / width as f32);
+            top = top.max(min_y as f32 / height as f32);
+            right = right.min(max_x as f32 / width as f32);
+            bottom = bottom.min(max_y as f32 / height as f32);
+        }
+        assert!((visual.min.x - left * PET_SIZE).abs() < 1.0);
+        assert!((visual.min.y - top * PET_SIZE).abs() < 1.0);
+        assert!((visual.max.x - right * PET_SIZE).abs() < 1.0);
+        assert!((visual.max.y - bottom * PET_SIZE).abs() < 1.0);
+
+        // SE ray exit of the idle pose from the visual center: the gear
+        // center must sit 5px beyond that painted boundary, along the SE
+        // diagonal (the on-edge placement and the corner anchor both fail).
+        let image = image::load_from_memory(IDLE_BYTES).expect("bundled mascot pose");
+        let rgba = image.to_rgba8();
+        let (width, height) = rgba.dimensions();
+        let center = visual.center();
+        let center_px = (
+            center.x / PET_SIZE * width as f32,
+            center.y / PET_SIZE * height as f32,
+        );
+        let diag = std::f32::consts::FRAC_1_SQRT_2;
+        let mut exit_px = center_px;
+        let mut step = 0.0f32;
+        while step < width as f32 {
+            let x = (center_px.0 + step * diag).round() as i64;
+            let y = (center_px.1 + step * diag).round() as i64;
+            if x < 0 || y < 0 || x >= width as i64 || y >= height as i64 {
+                break;
+            }
+            if rgba.get_pixel(x as u32, y as u32)[3] > 128 {
+                exit_px = (x as f32, y as f32);
+            }
+            step += 0.5;
+        }
+        let exit = egui::pos2(
+            exit_px.0 / width as f32 * PET_SIZE,
+            exit_px.1 / height as f32 * PET_SIZE,
+        );
+        let gear = gear_rect(pet);
+        let expected = egui::pos2(exit.x + 5.0 * diag, exit.y + 5.0 * diag);
+        assert!(
+            (gear.center() - expected).length() < 1.5,
+            "gear center {:?} must sit 5px beyond the painted SE boundary {:?}",
+            gear.center(),
+            expected
+        );
+        let outset = (gear.center() - exit).length();
+        assert!(
+            (4.0..=6.0).contains(&outset),
+            "outset from the painted SE boundary must be 5px (within 4..=6), got {outset}"
+        );
     }
 
     #[test]
