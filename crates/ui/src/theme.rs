@@ -36,6 +36,26 @@ pub const BORDER: Color32 = Color32::from_rgb(0x2c, 0x31, 0x52);
 pub const ACCENT: Color32 = Color32::from_rgb(0x03, 0x55, 0xc4);
 pub const TEXT: Color32 = Color32::from_rgb(0xee, 0xf2, 0xff);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0xc5, 0xc9, 0xe8);
+/// Dark text on the white assistant chat bubble (its light scope).
+pub const TEXT_ON_WHITE: Color32 = Color32::from_rgb(0x17, 0x1b, 0x28);
+/// Muted dark text on the white assistant chat bubble.
+pub const TEXT_ON_WHITE_MUTED: Color32 = Color32::from_rgb(0x59, 0x61, 0x6f);
+/// WARNING darkened enough to read on white (the bright amber does not).
+pub const WARNING_ON_WHITE: Color32 = Color32::from_rgb(0x8a, 0x61, 0x08);
+/// INFO darkened enough to read on white (the bright cyan does not).
+pub const INFO_ON_WHITE: Color32 = Color32::from_rgb(0x0b, 0x6e, 0x8c);
+/// User message card inside the white assistant bubble.
+pub const BUBBLE_USER_BG: Color32 = Color32::from_rgb(0xdf, 0xe7, 0xf5);
+/// Assistant message card inside the white assistant bubble.
+pub const BUBBLE_ASSISTANT_BG: Color32 = Color32::from_rgb(0xec, 0xee, 0xf2);
+/// SUCCESS darkened enough to read on white at small sizes.
+pub const SUCCESS_ON_WHITE: Color32 = Color32::from_rgb(0x14, 0x6c, 0x43);
+/// DANGER darkened enough to read on light bubble tints.
+pub const DANGER_ON_WHITE: Color32 = Color32::from_rgb(0xb0, 0x2a, 0x37);
+/// Light red fill of the assistant error banner (white bubble).
+pub const BUBBLE_ERROR_BG: Color32 = Color32::from_rgb(0xfd, 0xe6, 0xe9);
+/// Light amber fill of the assistant proposal card (white bubble).
+pub const BUBBLE_WARNING_BG: Color32 = Color32::from_rgb(0xff, 0xf3, 0xd1);
 
 // Bootstrap: success / info / danger / warning usados por los botones del sidebar.
 #[allow(dead_code)] // La Fase 5 muestra avisos de normalización.

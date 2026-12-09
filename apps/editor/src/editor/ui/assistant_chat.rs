@@ -371,7 +371,12 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         });
     }
     if response.clicked() {
-        on_mascot_clicked(&mut app.assistant);
+        // Re-checked on every click that could open the chat (closing an
+        // open chat/settings ignores it). Skipped while chat is open.
+        let configured = !app.assistant.open
+            && !app.assistant.settings_open
+            && assistant_configured(&app.assistant);
+        on_mascot_clicked(&mut app.assistant, configured);
     }
     rect
 }
@@ -445,26 +450,91 @@ fn greeting_visible(state: &AssistantState) -> bool {
     !state.greeting_dismissed && !state.open && !state.settings_open
 }
 
-/// Mascot click: while the greeting is visible it only dismisses the
-/// greeting; later clicks toggle the chat bubble as before.
-fn on_mascot_clicked(state: &mut AssistantState) {
+/// Outcome of a mascot click (see [`on_mascot_clicked`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MascotClickAction {
+    OpenChat,
+    OpenSettings,
+    CloseChat,
+    CloseSettings,
+}
+
+/// Agent configured enough to chat, checked without network calls on the
+/// UI thread. Explicit Automatic (persisted preference with no selection)
+/// counts as resolvable: installed + running already guarantees the real
+/// OpenCode backend (never the stub), and the send path re-validates
+/// against the live catalog, surfacing an in-chat error if truly no model
+/// exists. Anything else (no binary, server stopped, no model) routes to
+/// settings instead of chat.
+fn assistant_configured(state: &AssistantState) -> bool {
+    if !plugin_runtime::assistant_installed() || !plugin_runtime::server_running() {
+        return false;
+    }
+    assistant_configured_parts(
+        true,
+        true,
+        plugin_runtime::assistant_selected_model().is_some(),
+        plugin_runtime::assistant_automatic_model(),
+        state.settings_models.iter().any(|model| model.free),
+    )
+}
+
+/// Pure core of [`assistant_configured`] over plain inputs (unit-tested).
+fn assistant_configured_parts(
+    installed: bool,
+    server_running: bool,
+    has_selected_model: bool,
+    automatic_model: bool,
+    has_free_model: bool,
+) -> bool {
+    installed && server_running && (has_selected_model || automatic_model || has_free_model)
+}
+
+/// Mascot click, re-checking configuration on every would-open branch:
+/// greeting visible -> dismiss + open chat/settings by configured; chat
+/// open -> close it; settings open -> close settings (never chat on top);
+/// otherwise open chat (configured) or settings (not configured).
+fn on_mascot_clicked(state: &mut AssistantState, configured: bool) -> MascotClickAction {
     if greeting_visible(state) {
         state.greeting_dismissed = true;
-        return;
+        if configured {
+            state.open = true;
+            state.collapsed = false;
+            return MascotClickAction::OpenChat;
+        }
+        state.settings_open = true;
+        return MascotClickAction::OpenSettings;
     }
-    state.open = !state.open;
     if state.open {
+        state.open = false;
+        return MascotClickAction::CloseChat;
+    }
+    if state.settings_open {
+        state.settings_open = false;
+        state.settings_provision_requested = false;
+        return MascotClickAction::CloseSettings;
+    }
+    if configured {
+        state.open = true;
         state.collapsed = false;
         state.greeting_dismissed = true;
+        MascotClickAction::OpenChat
+    } else {
+        state.settings_open = true;
+        state.greeting_dismissed = true;
+        MascotClickAction::OpenSettings
     }
 }
 
 /// Gear click: toggles the settings popup; opening it also dismisses the
-/// greeting permanently.
+/// greeting permanently. Closing it re-arms auto-provisioning for the
+/// next open (one attempt per open, never per frame).
 fn on_gear_clicked(state: &mut AssistantState) {
     state.settings_open = !state.settings_open;
     if state.settings_open {
         state.greeting_dismissed = true;
+    } else {
+        state.settings_provision_requested = false;
     }
 }
 
@@ -545,28 +615,77 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
         .movable(false)
         .show(ctx, |ui| {
             let frame = egui::Frame::new()
-                .fill(theme::PANEL_BG)
+                .fill(egui::Color32::WHITE)
                 .stroke(egui::Stroke::new(1.5, theme::BORDER))
                 .corner_radius(14)
                 .inner_margin(egui::Margin::same(BUBBLE_MARGIN as i8))
                 .show(ui, |ui| {
                     ui.set_width(BUBBLE_WIDTH - BUBBLE_MARGIN * 2.0);
                     ui.set_height(height - BUBBLE_MARGIN * 2.0);
-                    body(ui, app, locale, collapsed);
+                    // White-bubble scope: light visuals so default widget
+                    // text, inputs and scrollbars read dark-on-white. The
+                    // settings popup keeps the dark theme (own scope).
+                    ui.scope(|ui| {
+                        ui.style_mut().visuals = egui::Visuals::light();
+                        body(ui, app, locale, collapsed);
+                    });
                 });
             let rect = frame.response.rect;
             let tip_y = pet
                 .center()
                 .y
                 .clamp(rect.top() + 22.0, rect.bottom() - 22.0);
-            speech_tail(ui.painter(), rect, tip_y, tail, theme::PANEL_BG);
+            speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE);
         });
+}
+
+/// What showing the settings popup should auto-provision (once per open).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProvisionAction {
+    None,
+    DownloadAndStart,
+    StartServer,
+}
+
+/// Pure trigger decision: packaged (bundled) builds are a no-op (their
+/// zero-click path already works); a legacy dev binary only needs the
+/// server started; no binary at all needs the Windows dev download (the
+/// worker reports the platform message on Linux). In-flight or already
+/// attempted this open never re-triggers.
+fn provision_action(
+    bundled_resolves: bool,
+    legacy_resolves: bool,
+    server_running: bool,
+    in_flight: bool,
+    already_requested: bool,
+) -> ProvisionAction {
+    if in_flight || already_requested || server_running || bundled_resolves {
+        ProvisionAction::None
+    } else if legacy_resolves {
+        ProvisionAction::StartServer
+    } else {
+        ProvisionAction::DownloadAndStart
+    }
 }
 
 /// Settings popup opened from the mascot gear. Anchored where the chat
 /// bubble sits (left of the pet), drawn last so it stays on top.
 fn settings_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     let locale = app.cli.locale;
+    let provision = provision_action(
+        plugin_runtime::assistant_bundled(),
+        plugin_runtime::assistant_installed() && !plugin_runtime::assistant_bundled(),
+        plugin_runtime::server_running(),
+        app.assistant.settings_provisioning || app.assistant.settings_busy,
+        app.assistant.settings_provision_requested,
+    );
+    if provision != ProvisionAction::None {
+        app.assistant.settings_provision_requested = true;
+        app.assistant.settings_provisioning = true;
+        app.assistant.settings_busy = true;
+        app.assistant.settings_error = None;
+        plugin_runtime::provision_assistant_async(app);
+    }
     if plugin_runtime::server_running() && !app.assistant.settings_bootstrap_requested {
         app.assistant.settings_bootstrap_requested = true;
         plugins::action(app, "assistant_bootstrap", json!({}));
@@ -596,6 +715,7 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui_kit::small_icon_button_click(ui, icons::X, tr(locale, "Close")) {
                 app.assistant.settings_open = false;
+                app.assistant.settings_provision_requested = false;
             }
         });
     });
@@ -609,7 +729,37 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.separator();
     ui.add_space(6.0);
     connection_section(ui, app, locale);
-    if app.assistant.settings_busy {
+    if app.assistant.settings_provisioning {
+        ui.add_space(6.0);
+        let percent = app
+            .plugins_modal
+            .progress
+            .as_ref()
+            .filter(|progress| progress.plugin_id == plugin_runtime::ASSISTANT_ID)
+            .map(|progress| progress.overall_percent)
+            .unwrap_or(0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{} — {}%",
+                    tr(locale, "Installing OpenCode"),
+                    percent
+                ))
+                .size(11.0)
+                .color(theme::TEXT_MUTED),
+            );
+            if ui_kit::modal_button(
+                ui,
+                icons::X,
+                tr(locale, "Cancel"),
+                ModalButtonStyle::Secondary,
+                90.0,
+                true,
+            ) {
+                plugin_runtime::cancel_install();
+            }
+        });
+    } else if app.assistant.settings_busy {
         ui.add_space(6.0);
         ui_kit::inline_loader(ui, tr(locale, "Loading…"));
     }
@@ -620,8 +770,9 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 }
 
 fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    // OpenCode is bundled with the packaged editor (legacy user-data copy
-    // still resolves on dev machines). No download/install step exists.
+    // Packaged builds bundle OpenCode; dev builds without a resolved binary
+    // auto-provision in the background (see provision_action/settings_area).
+    // There is intentionally no Install button in either case.
     let available = plugin_runtime::assistant_installed();
     let bundled = plugin_runtime::assistant_bundled();
     let running = plugin_runtime::server_running();
@@ -647,13 +798,13 @@ fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 
     let busy = app.assistant.settings_busy;
     if !available {
+        // Auto-provisioning is in flight (or failed into settings_error
+        // below): progress/error surface in settings_body, never a
+        // "reinstall" dead end — dev downloads it by itself on Windows.
         ui.label(
-            RichText::new(tr(
-                locale,
-                "OpenCode is bundled with the packaged editor. This development build does not include it; use a packaged build or reinstall RAI-ENGINE to enable the assistant server.",
-            ))
-            .size(11.0)
-            .color(theme::TEXT_MUTED),
+            RichText::new(tr(locale, "Installing OpenCode"))
+                .size(11.0)
+                .color(theme::TEXT_MUTED),
         );
         return;
     }
@@ -921,15 +1072,15 @@ fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: boo
             RichText::new("RAI-AGENT")
                 .size(13.5)
                 .strong()
-                .color(theme::TEXT),
+                .color(theme::TEXT_ON_WHITE),
         );
         // Backend of the chat in use, independent from the server process: no
         // connection is announced when there is none ("OpenCode stopped" is
         // not shown anywhere).
         let kind = app.assistant.backend_kind();
         let color = match kind {
-            BackendKind::OpenCode => theme::SUCCESS,
-            BackendKind::Stub => theme::WARNING,
+            BackendKind::OpenCode => theme::SUCCESS_ON_WHITE,
+            BackendKind::Stub => theme::WARNING_ON_WHITE,
         };
         ui.label(
             RichText::new(format!("{} {}", icons::CIRCLE, kind.label(locale)))
@@ -937,7 +1088,13 @@ fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: boo
                 .color(color),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui_kit::small_icon_button_click(ui, icons::X, tr(locale, "Close")) {
+            if ui_kit::solid_icon_button_click(
+                ui,
+                icons::X,
+                tr(locale, "Close"),
+                theme::ACCENT,
+                true,
+            ) {
                 app.assistant.open = false;
             }
             let (icon, hint) = if collapsed {
@@ -945,15 +1102,17 @@ fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: boo
             } else {
                 (icons::CARET_DOWN, "Collapse")
             };
-            if ui_kit::small_icon_button_click(ui, icon, tr(locale, hint)) {
+            if ui_kit::solid_icon_button_click(ui, icon, tr(locale, hint), theme::ACCENT, true) {
                 app.assistant.collapsed = !collapsed;
             }
             if !app.assistant.messages.is_empty()
                 && !app.assistant.status.is_busy()
-                && ui_kit::small_icon_button_click(
+                && ui_kit::solid_icon_button_click(
                     ui,
                     icons::TRASH,
                     tr(locale, "Clear conversation"),
+                    theme::ACCENT,
+                    true,
                 )
             {
                 app.assistant.messages.clear();
@@ -990,7 +1149,7 @@ fn empty_state(ui: &mut egui::Ui, locale: Locale, backend: BackendKind) {
         ))
         .size(13.0)
         .strong()
-        .color(theme::TEXT),
+        .color(theme::TEXT_ON_WHITE),
     );
     ui.add_space(4.0);
     ui.label(
@@ -999,7 +1158,7 @@ fn empty_state(ui: &mut egui::Ui, locale: Locale, backend: BackendKind) {
             "Ask me about the engine or type /open <panel>, /grid on|off, /clear.",
         ))
         .size(11.5)
-        .color(theme::TEXT_MUTED),
+        .color(theme::TEXT_ON_WHITE_MUTED),
     );
     ui.add_space(4.0);
     ui.label(
@@ -1008,7 +1167,7 @@ fn empty_state(ui: &mut egui::Ui, locale: Locale, backend: BackendKind) {
             "Commands always ask for confirmation before running.",
         ))
         .size(10.0)
-        .color(theme::TEXT_MUTED),
+        .color(theme::TEXT_ON_WHITE_MUTED),
     );
     if backend == BackendKind::Stub {
         ui.add_space(4.0);
@@ -1018,15 +1177,15 @@ fn empty_state(ui: &mut egui::Ui, locale: Locale, backend: BackendKind) {
                 "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode.",
             ))
             .size(10.0)
-            .color(theme::WARNING),
+            .color(theme::WARNING_ON_WHITE),
         );
     }
 }
 
 fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
     let (icon, accent, fill) = match message.role {
-        Role::User => (icons::USER, theme::INFO, theme::INPUT_BG),
-        Role::Assistant => (icons::ROBOT, theme::SUCCESS, theme::SIDEBAR_BG),
+        Role::User => (icons::USER, theme::INFO_ON_WHITE, theme::BUBBLE_USER_BG),
+        Role::Assistant => (icons::ROBOT, theme::SUCCESS, theme::BUBBLE_ASSISTANT_BG),
     };
     egui::Frame::new()
         .fill(fill)
@@ -1049,7 +1208,7 @@ fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
             ui.label(
                 RichText::new(message.display_text())
                     .size(12.5)
-                    .color(theme::TEXT),
+                    .color(theme::TEXT_ON_WHITE),
             );
         });
     ui.add_space(4.0);
@@ -1062,7 +1221,7 @@ fn thinking(ui: &mut egui::Ui, locale: Locale) {
         ui.label(
             RichText::new(tr(locale, "Thinking…"))
                 .size(11.0)
-                .color(theme::TEXT_MUTED),
+                .color(theme::TEXT_ON_WHITE_MUTED),
         );
         for index in 0..3 {
             let phase = ((time * 3.2 - index as f32 * 0.28).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
@@ -1081,8 +1240,8 @@ fn proposal_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     };
     ui.add_space(4.0);
     egui::Frame::new()
-        .fill(theme::WARNING.linear_multiply(0.08))
-        .stroke(egui::Stroke::new(1.0, theme::WARNING))
+        .fill(theme::BUBBLE_WARNING_BG)
+        .stroke(egui::Stroke::new(1.0, theme::WARNING_ON_WHITE))
         .corner_radius(8)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
@@ -1090,19 +1249,19 @@ fn proposal_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                 ui.label(
                     RichText::new(icons::WARNING)
                         .size(12.0)
-                        .color(theme::WARNING),
+                        .color(theme::WARNING_ON_WHITE),
                 );
                 ui.label(
                     RichText::new(tr(locale, "The assistant wants to run a command"))
                         .size(11.0)
                         .strong()
-                        .color(theme::WARNING),
+                        .color(theme::WARNING_ON_WHITE),
                 );
             });
             ui.label(
                 RichText::new(command.label(locale))
                     .size(12.5)
-                    .color(theme::TEXT),
+                    .color(theme::TEXT_ON_WHITE),
             );
             if command.is_destructive() {
                 ui.label(
@@ -1111,7 +1270,7 @@ fn proposal_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                         "This action is destructive: it will ask for confirmation again.",
                     ))
                     .size(10.0)
-                    .color(theme::DANGER),
+                    .color(theme::DANGER_ON_WHITE),
                 );
             }
             ui.add_space(4.0);
@@ -1156,8 +1315,8 @@ fn error_banner(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     };
     let error = error.clone();
     egui::Frame::new()
-        .fill(theme::DANGER.linear_multiply(0.10))
-        .stroke(egui::Stroke::new(1.0, theme::DANGER))
+        .fill(theme::BUBBLE_ERROR_BG)
+        .stroke(egui::Stroke::new(1.0, theme::DANGER_ON_WHITE))
         .corner_radius(8)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
@@ -1165,9 +1324,9 @@ fn error_banner(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                 RichText::new(tr(locale, "The assistant failed"))
                     .size(11.0)
                     .strong()
-                    .color(theme::DANGER),
+                    .color(theme::DANGER_ON_WHITE),
             );
-            ui.label(RichText::new(error).size(11.0).color(theme::TEXT));
+            ui.label(RichText::new(error).size(11.0).color(theme::TEXT_ON_WHITE));
             if ui_kit::modal_button(
                 ui,
                 icons::X,
@@ -1189,11 +1348,15 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         let width = (ui.available_width() - 38.0).max(120.0);
         let field = ui
             .add_enabled_ui(!busy, |ui| {
-                ui_kit::text_field_sized(
-                    ui,
-                    width,
-                    &mut app.assistant.input,
-                    tr(locale, "Ask RAI-AGENT…"),
+                // White-bubble scope gets a white field: the catalog
+                // text_field hardcodes dark INPUT_BG (dark theme).
+                ui.add_sized(
+                    [width, 26.0],
+                    egui::TextEdit::singleline(&mut app.assistant.input)
+                        .desired_width(width)
+                        .background_color(egui::Color32::WHITE)
+                        .margin(egui::Margin::symmetric(8, 4))
+                        .hint_text(tr(locale, "Ask RAI-AGENT…")),
                 )
             })
             .inner;
@@ -1201,10 +1364,22 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             submitted = true;
         }
         if busy {
-            if ui_kit::small_icon_button_click(ui, icons::STOP, tr(locale, "Stop")) {
+            if ui_kit::solid_icon_button_click(
+                ui,
+                icons::STOP,
+                tr(locale, "Stop"),
+                theme::DANGER,
+                true,
+            ) {
                 app.assistant.cancel();
             }
-        } else if ui_kit::small_icon_button_click(ui, icons::PAPER_PLANE_TILT, tr(locale, "Send")) {
+        } else if ui_kit::solid_icon_button_click(
+            ui,
+            icons::PAPER_PLANE_TILT,
+            tr(locale, "Send"),
+            theme::ACCENT,
+            true,
+        ) {
             submitted = true;
         }
     });
@@ -1263,22 +1438,133 @@ mod tests {
     }
 
     #[test]
-    fn greeting_starts_visible_first_mascot_click_only_dismisses_it() {
+    fn greeting_starts_visible_first_mascot_click_opens_chat_when_configured() {
         let mut state = AssistantState::default();
         assert!(greeting_visible(&state));
 
-        on_mascot_clicked(&mut state);
+        // First click dismisses the greeting AND opens chat in same click.
+        assert_eq!(
+            on_mascot_clicked(&mut state, true),
+            MascotClickAction::OpenChat
+        );
         assert!(state.greeting_dismissed);
-        assert!(!state.open);
+        assert!(state.open);
+        assert!(!state.settings_open);
+        assert!(!state.collapsed);
         assert!(!greeting_visible(&state));
 
-        // Subsequent clicks toggle the chat bubble as before.
-        on_mascot_clicked(&mut state);
-        assert!(state.open);
-        assert!(!state.collapsed);
-        assert!(state.greeting_dismissed);
-        on_mascot_clicked(&mut state);
+        // Chat open: click closes it even if configuration was lost since.
+        assert_eq!(
+            on_mascot_clicked(&mut state, false),
+            MascotClickAction::CloseChat
+        );
         assert!(!state.open);
+        // Chat closed + still unconfigured: settings again, never stub chat.
+        assert_eq!(
+            on_mascot_clicked(&mut state, false),
+            MascotClickAction::OpenSettings
+        );
+        assert!(state.settings_open);
+        assert!(!state.open);
+    }
+
+    #[test]
+    fn click_reopens_settings_when_still_unconfigured_after_closing_it() {
+        // Greeting was dismissed via settings earlier; user closed settings
+        // without configuring anything. Next click must reopen settings.
+        let mut state = AssistantState::default();
+        assert_eq!(
+            on_mascot_clicked(&mut state, false),
+            MascotClickAction::OpenSettings
+        );
+        on_gear_clicked(&mut state); // close settings, nothing configured
+        assert!(!state.settings_open);
+
+        assert_eq!(
+            on_mascot_clicked(&mut state, false),
+            MascotClickAction::OpenSettings
+        );
+        assert!(state.settings_open);
+        assert!(!state.open);
+    }
+
+    #[test]
+    fn mascot_click_closes_settings_without_opening_chat() {
+        let mut state = AssistantState::default();
+        state.greeting_dismissed = true;
+        state.settings_open = true;
+        state.settings_provision_requested = true;
+
+        assert_eq!(
+            on_mascot_clicked(&mut state, true),
+            MascotClickAction::CloseSettings
+        );
+        assert!(!state.settings_open);
+        assert!(!state.open);
+        assert!(!state.settings_provision_requested);
+    }
+
+    #[test]
+    fn configured_parts_cover_binary_server_and_model_combinations() {
+        // No binary resolves.
+        assert!(!assistant_configured_parts(false, true, true, true, true));
+        // Server stopped.
+        assert!(!assistant_configured_parts(true, false, true, true, true));
+        // Installed + running but no model at all.
+        assert!(!assistant_configured_parts(true, true, false, false, false));
+        // Explicit Automatic preference (send path revalidates live).
+        assert!(assistant_configured_parts(true, true, false, true, false));
+        // Explicit selected model, cached free model.
+        assert!(assistant_configured_parts(true, true, true, false, false));
+        assert!(assistant_configured_parts(true, true, false, false, true));
+    }
+
+    #[test]
+    fn provision_action_covers_bundled_legacy_and_guards() {
+        // Packaged builds: bundled binary resolves -> no-op even if stopped.
+        assert_eq!(
+            provision_action(true, false, false, false, false),
+            ProvisionAction::None
+        );
+        // Server already running -> nothing to provision.
+        assert_eq!(
+            provision_action(false, true, true, false, false),
+            ProvisionAction::None
+        );
+        // Single-flight / once-per-open guards.
+        assert_eq!(
+            provision_action(false, true, false, true, false),
+            ProvisionAction::None
+        );
+        assert_eq!(
+            provision_action(false, false, false, false, true),
+            ProvisionAction::None
+        );
+        // Dev legacy binary: only the server needs starting.
+        assert_eq!(
+            provision_action(false, true, false, false, false),
+            ProvisionAction::StartServer
+        );
+        // Dev without any binary: download, then start (worker decides).
+        assert_eq!(
+            provision_action(false, false, false, false, false),
+            ProvisionAction::DownloadAndStart
+        );
+    }
+
+    #[test]
+    fn first_mascot_click_opens_settings_when_not_configured() {
+        let mut state = AssistantState::default();
+        assert!(greeting_visible(&state));
+
+        assert_eq!(
+            on_mascot_clicked(&mut state, false),
+            MascotClickAction::OpenSettings
+        );
+        assert!(state.greeting_dismissed);
+        assert!(state.settings_open);
+        assert!(!state.open);
+        assert!(!greeting_visible(&state));
     }
 
     #[test]
@@ -1286,7 +1572,7 @@ mod tests {
         let mut state = AssistantState::default();
         state.greeting_dismissed = true;
         state.collapsed = true;
-        on_mascot_clicked(&mut state);
+        on_mascot_clicked(&mut state, true);
         assert!(state.open && !state.collapsed && state.greeting_dismissed);
 
         let mut state = AssistantState::default();

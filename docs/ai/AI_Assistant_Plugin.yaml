@@ -3,7 +3,9 @@
 #
 # NOTA: el servidor OpenCode y la UI son 100% Rust
 # (`editor/plugin_runtime.rs` + `editor/ui/plugins_modal.rs`). OpenCode viene
-# empaquetado dentro del editor (sin descarga en runtime); las rutas
+# empaquetado dentro del editor empaquetado; en builds dev de Windows sin
+# binario, el popup de ajustes lo descarga solo (mismo ZIP pineado de
+# build-dist, con verificación de tamaño exacto) al abrirse. Las rutas
 # `plugins/...` de versiones anteriores ya no existen.
 
 version: 2
@@ -26,12 +28,17 @@ runtime:
     plugin_runtime.rs): 1) opencode(.exe) junto al ejecutable del editor
     (copia bundled de builds empaquetados), 2) copia legacy en
     {userData}/plugins/local-ai-assistant/bin/ (máquinas dev que lo descargaron
-    antes del bundling). Sin ninguna de las dos, el popup de ajustes muestra un
-    mensaje explicativo y no ofrece descarga alguna. La copia bundled nunca se
-    desinstala (UI oculta + guard en uninstall_plugin); solo la copia legacy
-    de user_data puede desinstalarse. Al arrancar el servidor,
-    activate_assistant prepara el workspace y registra el estado en la primera
-    ejecución (sin paso de instalación previo).
+    antes del bundling o vía auto-provisioning). Sin ninguna de las dos, al
+    abrir el popup de ajustes el runtime aprovisiona solo en segundo plano
+    una vez por apertura (Windows: descarga el ZIP pineado a bin/, verifica
+    el tamaño exacto, extrae con tar.exe, activa el workspace y arranca el
+    servidor; progreso y Cancel visibles en el popup, sin botón Instalar y
+    sin mensaje de "reinstalar"). Con binario legacy pero servidor parado
+    solo lo arranca. La copia bundled nunca se desinstala (UI oculta + guard
+    en uninstall_plugin); solo la copia legacy de user_data puede
+    desinstalarse. Al arrancar el servidor, activate_assistant prepara el
+    workspace y registra el estado en la primera ejecución (sin paso de
+    instalación previo).
   install_layout: |
     Junto a rai_engine_editor.exe (builds empaquetados):
       opencode.exe          ← binario bundled (Windows)
@@ -54,9 +61,11 @@ runtime:
     La publicación del artefacto Linux está pendiente: no existe todavía el
     asset opencode-linux-x64.zip con su hash en el release, así que no se da
     por terminada. El editor ya contempla el nombre `opencode` junto al
-    ejecutable del editor y la copia legacy de user_data, pero ni
-    build-dist.sh empaqueta el binario ni el runtime lo descarga jamás;
-    sin binario, el popup muestra el mensaje de desarrollo empaquetado.
+    ejecutable del editor y la copia legacy de user_data, y build-dist.sh no
+    empaqueta el binario. Sin binario en Linux, el auto-provisioning del
+    popup no descarga nada (no hay artefacto pineado) y muestra un mensaje
+    de plataforma indicando instalar OpenCode manualmente junto al editor;
+    nunca sugiere reinstalar RAI-ENGINE.
 
 sandbox:
   workspace: |

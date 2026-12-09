@@ -6798,11 +6798,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "OpenCode is bundled with the packaged editor. This development build does not include it; use a packaged build or reinstall RAI-ENGINE to enable the assistant server."
+        "key": "Installing OpenCode"
       },
-      "source": "OpenCode is bundled with the packaged editor. This development build does not include it; use a packaged build or reinstall RAI-ENGINE to enable the assistant server.",
+      "source": "Installing OpenCode",
       "template": {
-        "text": "OpenCode viene incluido con el editor empaquetado. Esta compilación de desarrollo no lo incluye; usa una compilación empaquetada o reinstala RAI-ENGINE para activar el servidor del asistente."
+        "text": "Instalando OpenCode"
       }
     }
   ]

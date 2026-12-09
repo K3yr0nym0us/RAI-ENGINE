@@ -1062,6 +1062,11 @@ pub struct AssistantState {
     pub settings_models_error: Option<String>,
     /// Bootstrap already requested for the current server run.
     pub settings_bootstrap_requested: bool,
+    /// Auto-provisioning (download/start OpenCode) currently in flight.
+    pub settings_provisioning: bool,
+    /// Auto-provisioning already attempted for this popup open (reset on
+    /// close so a reopen retries after failure, never per-frame).
+    pub settings_provision_requested: bool,
     stub: StubBackend,
     opencode: OpenCodeBackend,
     active: BackendKind,
@@ -1091,6 +1096,8 @@ impl Default for AssistantState {
             settings_error: None,
             settings_models_error: None,
             settings_bootstrap_requested: false,
+            settings_provisioning: false,
+            settings_provision_requested: false,
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,
