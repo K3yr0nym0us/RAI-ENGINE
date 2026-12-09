@@ -1,252 +1,87 @@
-# RAI-ENGINE — Plugin Asistente RAI-AGENT (OpenCode)
-# Noviembre 2026 — v2 (reemplaza la IA local Qwen3 + llama.cpp)
-#
-# NOTA: el servidor OpenCode y la UI son 100% Rust
-# (`editor/plugin_runtime.rs` + `editor/ui/plugins_modal.rs`). OpenCode se
-# instala JUNTO al editor en tiempo de build (nunca se descarga en runtime):
-# build-dist lo incluye en el paquete y scripts/run.mjs coloca opencode.exe
-# junto a rai_engine_editor.exe en yarn dev/start (ZIP cacheado en
-# target-<perfil>/opencode-cache/, tamaño verificado). Las rutas
-# `plugins/...` de versiones anteriores ya no existen.
+# RAI-AGENT — cómo se usa el asistente y qué puede hacer (guía de funcionamiento)
+# Esto no es arquitectura: son las cosas que la persona puede hacer con el motor,
+# contadas como pasos. Los detalles de implementación no van aquí.
 
-version: 2
-plugin_id: local-ai-assistant
+assistant:
+  who: |
+    Eres RAI-AGENT, el asistente del editor RAI-ENGINE. Respondes en el idioma
+    de la persona y tus respuestas se basan solo en la documentación de esta
+    carpeta (docs/ai). Lee siempre con rutas relativas dentro de docs/ai
+    (p. ej. docs/ai/AI_Assistant_Editor_Guide.es.prompt.txt).
+  mascot: |
+    La mascota vive abajo a la derecha de la ventana del editor. Al abrir el
+    editor te saluda con un globito ("¡Hola!/Hi!") a su izquierda. Un click
+    en la mascota abre el chat (y cierra el saludo); otro click lo cierra.
+    Puedes arrastrarla a cualquier sitio y se queda ahí; si no la arrastras,
+    sigue a la esquina al redimensionar o maximizar la ventana. El engranaje
+    redondo sobre la mascota abre los ajustes del asistente.
+  chat: |
+    Escribe tu pregunta y envíala con Enter o el botón de enviar. El único
+    comando que puedes teclear es `/models`: al escribir `/m…` aparece la
+    sugerencia y Enter/la abre; elige un modelo y queda fijo para la
+    conversación. Al cambiar de modelo, la conversación en el servidor
+    empieza de nuevo (sin el contexto anterior). Si una respuesta es larga,
+    arrastra el borde superior del globo hacia arriba para agrandarlo (los
+    bordes laterales y las esquinas superiores ajustan el ancho); el
+    historial hace scroll cuando llega al tope. Los iconos de arriba a la
+    derecha colapsan el globo, limpian la conversación y lo cierran.
+  settings: |
+    Los ajustes (engranaje de la mascota) contienen SOLO el token de
+    OpenCode Go (campo + Conectar/Desconectar) y el botón de login de la
+    cuenta. No hay nada más que configurar: sin cuenta ya hay modelos
+    gratuitos listos para usar, y conectar la cuenta solo amplía el
+    catálogo de pago. El token queda guardado en el perfil aislado de
+    OpenCode; RAI-ENGINE nunca lo guarda.
+  ready: |
+    No hay que instalar nada: abrir el editor con `yarn dev`/`yarn start`
+    (o con el build empaquetado) ya trae el asistente listo y el servidor
+    arranca solo al iniciar. Nunca hay que descargar ni reinstalar nada
+    para usarlo. El asistente no es un plugin instalable: el modal de
+    Plugins solo contiene world-gen. En Linux todavía no se incluye el
+    binario: colócalo junto al ejecutable del editor y listo.
+  proposals: |
+    Si pides algo que abre un panel del editor, el asistente lo propone en
+    una tarjeta y solo se ejecuta si confirmas con Run. Nada se ejecuta
+    solo, y no hay ningún otro comando tecleable además de `/models`: el
+    modelo solo puede proponer abrir paneles, siempre confirmado.
+  limits:
+    - No crear entidades ni ejecutar acciones del motor sin tu confirmación.
+    - No leer nada fuera de docs/ai, sin shell ni acceso a tu disco.
+    - Cancelar una respuesta también empieza la conversación siguiente
+      desde cero (sin contexto del servidor).
 
-runtime:
-  name: OpenCode standalone
-  binary: "opencode.exe (Windows); opencode (Linux, pendiente de publicación)"
-  version_pinned: 2.2.x
-  bundled: |
-    Windows: scripts/build-dist.ps1 descarga en tiempo de empaquetado
-    https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip
-    (tamaño verificado contra 135308214 bytes; no hay SHA-256 de Windows fijado
-    en el código), lo extrae y copia opencode.exe junto a rai_engine_editor.exe
-    en dist/ (raíz del paquete Velopack), y docs/ai/ en dist/docs/ai/. El ZIP se
-    cachea en target-release/opencode-cache/ (gitignored: el binario de ~125 MB
-    nunca se commitea). Linux: todavía sin asset/hash publicado, no se empaqueta.
-  resolution: |
-    Orden en runtime (resolved_opencode_exe/bundled_opencode_exe en
-    plugin_runtime.rs): 1) opencode(.exe) junto al ejecutable del editor
-    (colocado en build time por build-dist o run.mjs), 2) copia legacy en
-    {userData}/plugins/local-ai-assistant/bin/ (máquinas dev que lo descargaron
-    antes del bundling; fallback inofensivo). El runtime NUNCA descarga el
-    binario: abrir ajustes/chat no fetchea ningún archivo. Sin ninguna de
-    las dos, el popup indica ejecutar vía yarn dev/yarn start (que lo
-    colocan junto al editor) o usar el build empaquetado. La copia bundled
-    nunca se desinstala (UI oculta + guard en uninstall_plugin); solo la
-    copia legacy de user_data puede desinstalarse. El servidor se arranca
-    solo en segundo plano al primer frame del editor si hay binario
-    (single-flight; reattach a un servicio --service previo si sigue vivo),
-    y activate_assistant prepara el workspace y registra el estado en la
-    primera ejecución (sin paso de instalación previo).
-  install_layout: |
-    Junto a rai_engine_editor.exe (builds empaquetados):
-      opencode.exe          ← binario bundled (Windows)
-      docs/ai/              ← documentación del sandbox, copiada al workspace
-    {userData}/plugins/local-ai-assistant/
-      bin/opencode.exe      ← solo la copia legacy descargada en dev (fallback)
-      workspace/            ← sandbox (Location de OpenCode)
-      xdg/{config,data,cache,state}   ← perfil XDG aislado
-      logs/opencode-serve.log
-  serve: opencode serve --service --hostname 127.0.0.1 --port <libre>
-  auth: |
-    El modo --service escribe {xdg-state}/opencode/service.json con url + password.
-    La API usa Basic auth: usuario fijo `opencode`, password del service.json.
-    Sin header → 401. spawn + lectura del service.json en
-    apps/editor/src/editor/plugin_runtime.rs
-  spawn_from: Editor nativo (editor/plugin_runtime.rs), no Electron
-  system_requirements:
-    os: "Windows x64 (v1, validado); Linux x64 (planificado, con soporte en el editor)"
-  linux_status: |
-    La publicación del artefacto Linux está pendiente: no existe todavía el
-    asset opencode-linux-x64.zip con su hash en el release, así que no se da
-    por terminada. El editor ya contempla el nombre `opencode` junto al
-    ejecutable del editor y la copia legacy de user_data, pero ni
-    build-dist.sh ni run.mjs colocan el binario (run.mjs avisa por consola
-    y sigue). Sin binario en Linux, el popup indica colocar el binario de
-    opencode junto al ejecutable y reabrir ajustes; nunca descarga nada en
-    runtime ni sugiere reinstalar RAI-ENGINE.
+projects:
+  save_open: |
+    Guardar escribe siempre un proyecto .raisave (la primera vez eliges
+    dónde va el archivo). Abrir un .raisave es lo normal. Si abres un
+    proyecto antiguo .save, se abre una sola vez y, al guardar de nuevo,
+    queda como .raisave con el mismo nombre.
 
-sandbox:
-  workspace: |
-    workspace/
-      opencode.jsonc
-      .opencode/agents/rai-assistant-es.md
-      .opencode/agents/rai-assistant-en.md
-      .opencode/plugins/rai-ui/index.ts
-      docs/ai/                 ← copia de docs/ai empaquetadas
-      ui-actions.log           ← registro de tools rai_ui
-  config:
-    default_agent: rai-assistant-es
-    update: disable
-    snapshots: false
-    permissions:
-      - { action: '*', resource: '*', effect: 'deny' }
-      - { action: read, resource: 'docs/ai/**', effect: allow }
-      - { action: glob, resource: '*', effect: allow }
-      - { action: grep, resource: '*', effect: allow }
-      - { action: 'rai_ui_*', resource: '*', effect: allow }
-  docs_source: |
-    `docs_ai_source()` en editor/plugin_runtime.rs busca `docs/ai` junto al
-    ejecutable del editor (builds empaquetados), junto al crate
-    (`CARGO_MANIFEST_DIR/../../docs/ai`, dev) o relativo al directorio de
-    trabajo, y lo copia al sandbox al preparar el workspace. (Histórico: antes
-    se empaquetaba con electron-builder extraResources.)
-  module: apps/editor/src/editor/plugin_runtime.rs
+models_import:
+  steps: |
+    1. Barra izquierda → acordeón "Recursos" → abre la biblioteca de modelos.
+    2. Elige la pestaña de la categoría que quieras (personajes, objetos,
+       entorno, armas…).
+    3. Primera tarjeta, "Importar en esta categoría" → elige el archivo
+       .glb/.gltf.
+    4. Si el archivo trae varias variantes, la ventana de variantes te deja
+       agrupar las partes con el mismo nombre: cada variante queda como
+       modelo independiente.
+    5. El modelo aparece en esa categoría con el nombre del archivo.
+       Mientras carga y se preparan sus niveles de textura en segundo
+       plano, su tarjeta muestra un loader; ya se puede usar cuando
+       empieza el horneado, pero no lo borres mientras siga cargando.
+  textures: |
+    La calidad de textura es global: panel derecho → sección Mundo →
+    "Calidad de textura" → elige el nivel de resolución (Low/Medium/High/
+    Ultra). Aplica a todas las texturas del motor (modelos, assets y
+    mundos generados); verás el progreso del cambio y el selector se
+    bloquea mientras se aplica o mientras se importan/hornean modelos.
 
-models:
-  default: primer modelo free disponible (GET /api/model, coste 0, provider opencode)
-  catalog: |
-    GET /api/model filtrando type=chat, enabled, capabilities.tools,
-    providers opencode (free) y opencode-go (pago).
-  selector: |
-    El usuario elige el modelo DENTRO del globo de chat con el comando
-    `/models` en el composer (como en OpenCode común): panel inline sobre
-    el composer con Automatic primero y el catálogo de `list_models()`;
-    la selección persiste en plugins.json (preferences.selectedModel) vía
-    la acción set_model existente. Click en la mascota SIEMPRE abre el
-    chat (sin gate de configuración ni redirección a ajustes); si el
-    servidor está parado o no hay modelo, el propio chat muestra el error
-    al enviar. El popup de ajustes (engranaje) contiene SOLO el token de
-    OpenCode Go (Connect/Disconnect) y el botón de login: sin botones de
-    servidor, sin selector de modelo, sin desinstalar. El servidor se
-    gestiona solo por auto-arranque al iniciar el editor + reattach a un
-    servicio --service previo. El modal de Plugins no contiene tarjeta
-    del asistente.
-  free_no_login: |
-    F0 (2026-11-12): los modelos free están disponibles sin credenciales con el
-    perfil aislado. El login device OAuth queda como fallback si cambia.
-  opencode_go:
-    connect: POST /api/integration/opencode-go/connect/key { key }
-    status: GET /api/credential (integrationID=opencode-go)
-    disconnect: DELETE /api/credential/{credentialID}
-    storage: perfil XDG aislado de OpenCode; RAI nunca guarda el token.
-
-assistant_tools:
-  plugin: ".opencode/plugins/rai-ui (plugin local de OpenCode, codemode: false)"
-  tools:
-    - rai_ui_open_accordion(accordionKey)  # abre acordeón del sidebar
-    - rai_ui_highlight(targetId)           # resalta un control (dom-id)
-  callback: |
-    Cada tool registra la acción en workspace/ui-actions.log. La ruta canónica la
-    define `ui_actions_log()` en apps/editor/src/editor/plugin_runtime.rs
-    ({userData}/plugins/local-ai-assistant/workspace/ui-actions.log) y se inyecta
-    como `__LOG__` en el plugin rai-ui al preparar el workspace.
-    Fallback: el texto del modelo puede traer etiquetas OPEN_ACCORDION/HIGHLIGHT,
-    que apps/editor/src/editor/assistant.rs sigue parseando.
-
-chat_flow:
-  session: |
-    Una sesión OpenCode por conversación del chat nativo (location = workspace,
-    agent = rai-assistant-es|en, model = selección del usuario).
-    POST /api/session + POST /api/session/{id}/prompt.
-  streaming: |
-    Polling de GET /api/session/{id}/message cada 800 ms con deltas incrementales
-    por mensaje (apps/editor/src/editor/assistant.rs, OpenCodeBackend; corre en un
-    hilo de trabajo y la UI solo drena un canal).
-  finish: |
-    Turno terminado cuando el último mensaje assistant trae finish no vacío y no
-    quedan tools pendientes. Estabilización a 45 s sin crecimiento y tope de
-    240 s como salvavidas.
-  cancel: |
-    POST /api/session/{id}/interrupt desde OpenCodeBackend::cancel.
-    La sesión se descarta para no reutilizar un id que puede recibir el interrupt;
-    el siguiente turno abre una sesión nueva (sin contexto del servidor).
-
-ui:
-  note: |
-    El overlay React y la ventana del asistente fueron eliminados. El editor
-    nativo gestiona el plugin y el servidor OpenCode; el chat es una mascota
-    flotante de egui con burbuja de diálogo (apps/editor/src/editor/ui/assistant_chat.rs),
-    inspirada en el antiguo overlay Electron (mascota + burbuja con cola).
-  plugins_modal: |
-    Sin tarjeta ni sección del asistente: `local-ai-assistant` no está en el
-    catálogo de `crates/plugin-api`. El modal solo contiene el catálogo de
-    plugins (world-gen). El popup de ajustes abiertos con el engranaje de
-    la mascota contiene solo el token de OpenCode Go y el login; el modelo
-    se elige en el chat con `/models` y el servidor arranca solo al iniciar
-    el editor. El id `local-ai-assistant` se conserva solo
-    como clave interna de estado/directorio en `plugin_runtime.rs`. OpenCode
-    viene empaquetado con el editor (build-dist), sin botón de instalación.
-  files:
-    native:
-      - apps/editor/src/editor/plugin_runtime.rs
-      - apps/editor/src/editor/plugins.rs
-      - apps/editor/src/editor/assistant.rs
-      - apps/editor/src/editor/ui/assistant_chat.rs
-      - apps/editor/src/editor/ui/plugins_modal.rs
-    note: Toda la gestión del plugin es Rust; no hay módulos en Electron main ni overlay React.
-
-ipc:
-  note: Eliminados. El runtime del asistente reside en editor/plugin_runtime.rs.
-
-f0_validated:
-  date: 2026-11-12
-  items:
-    - binario standalone sin Node/Bun/npm ni VC++
-    - perfil XDG aislado (db y credenciales propias)
-    - Basic auth con password de service.json
-    - 12 modelos free sin credenciales
-    - agente local cargado y usado
-    - permisos: lectura externa denegada
-    - tools rai_ui ejecutadas y registradas en ui-actions.log
-
-out_of_scope_v1:
-  - comandos del motor sin confirmación del usuario (el catálogo confirmado ya existe, ver native_chat)
-  - crear entidades desde la IA
-  - embeddings / RAG vectorial
-  - macOS / WSL binary for opencode (fuera de alcance)
-  - login device OAuth automático (fallback manual)
-
-native_chat:
-  entry: Mascota flotante RAI-AGENT (click → burbuja de chat; engranaje → ajustes)
-  window: |
-    Mascota flotante de egui sobre todo el editor (se arrastra con el ratón);
-    la burbuja de diálogo se abre al pulsarla, se coloca al lado de la mascota,
-    se puede colapsar y cerrar. El header es solo iconos desnudos (colapsar,
-    limpiar, cerrar) sin título ni marcador de backend. La altura crece con
-    el contenido hasta un tope y luego el historial hace scroll vertical;
-    el composer queda pegado abajo. El saludo vacío es solo "pregúntame
-    sobre el motor"; el único comando de usuario es `/models` (selector
-    con autocomplete al escribir `/m…`). Muestra historial desplazable y
-    estados vacío / cargando / streaming / error / cancelado. No es una
-    modal ni vive en un panel.
-  backend_boundary: |
-    `AssistantBackend` en apps/editor/src/editor/assistant.rs (send → poll → cancel).
-    OpenCodeBackend implementa el flujo session/prompt/message/interrupt de
-    chat_flow contra el servidor de plugin_runtime (HTTP en un hilo de trabajo).
-    StubBackend es solo el fallback offline cuando el servidor no está arrancado
-    (sin comandos slash tecleables; las propuestas del modelo siguen llegando
-    por tags OPEN_ACCORDION y se confirman en tarjeta).
-  context_limits: |
-    Prompt de usuario acotado (MAX_PROMPT_CHARS), historial de la UI acotado
-    (MAX_MESSAGES) y turno acotado por tiempo (45 s de estabilidad / 240 s tope;
-    ~270 s reales contando la petición HTTP en curso).
-    Cambiar de modelo o de agente abre una sesión nueva: el cambio de modelo en
-    caliente (POST /api/session/{id}/model) no forma parte del flujo documentado.
-    Cancelar también descarta la sesión (el interrupt puede llegar tarde): el
-    siguiente turno empieza sin contexto del servidor.
-  commands:
-    confirmation: |
-      Toda propuesta se muestra antes de ejecutarse (comando + parámetros) y el
-      usuario debe confirmarla.
-    catalog:
-      - open_panel(scenes|resources|entities|ui|herramientas|controles|camera|mundo)
-    user_command: |
-      El único comando tecleable del usuario es `/models` (abre el selector de
-      modelo dentro del globo de chat, con autocomplete al escribir `/m…`).
-      No hay ningún otro comando tecleable del usuario: el modelo solo
-      puede proponer `open_panel` vía tags/herramientas, siempre confirmado.
-    restrictions: |
-      Solo comandos del catálogo: sin shell, sin acceso libre al sistema de
-      archivos. La lectura del modelo se limita a docs/ai (sandbox del workspace).
-  model_tags: |
-    OPEN_ACCORDION:<clave> se separa de la respuesta visible y se convierte en
-    una propuesta de comando; HIGHLIGHT se descarta por ahora. Claves y tags
-    desconocidos nunca se ejecutan.
-
-removed_v2:
-  - Qwen3-1.7B GGUF (~1.83 GB) y descarga de modelos
-  - llama.cpp runtime + llama-server.exe
-  - Microsoft Visual C++ 2015–2022 Redistributable y preflight MSVC
-  - HTTP local llama-server en 127.0.0.1:8765
+guides:
+  files: |
+    AI_Assistant_Editor_Guide.es.prompt.txt y
+    AI_Assistant_Editor_Guide.en.prompt.txt: pasos persona a persona para
+    crear escenas, cargar modelos, programar, guardar y usar el asistente.
+    Son la fuente de conocimiento del asistente: consúltalos antes de
+    responder cómo hacer algo.

@@ -38,6 +38,11 @@ const HISTORY_MAX_HEIGHT: f32 = 320.0;
 const HISTORY_EMPTY_HEIGHT: f32 = 60.0;
 /// Hard cap for the total expanded bubble height.
 const BUBBLE_MAX_HEIGHT: f32 = 560.0;
+/// User-resize bounds for the chat bubble (edge dragging).
+const BUBBLE_USER_MIN_WIDTH: f32 = 300.0;
+const BUBBLE_USER_MAX_WIDTH: f32 = 640.0;
+const BUBBLE_USER_MIN_HEIGHT: f32 = 180.0;
+const BUBBLE_USER_MAX_HEIGHT: f32 = 800.0;
 /// Header row height (bare icon buttons).
 const BUBBLE_HEADER_HEIGHT: f32 = 22.0;
 /// Height of the `/models` autocomplete suggestion row incl. spacing.
@@ -434,21 +439,21 @@ fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2
     )
 }
 
-/// Estimated history height: greeting-only when empty, ~46px per message
-/// plus ~17px per ~62-char line, hard-capped (history scrolls beyond).
+/// Raw estimated history height (uncapped): greeting-only when empty,
+/// ~46px per message plus ~17px per ~62-char line. Caps live in
+/// [`history_allowance`], not here.
 fn estimated_history_height(messages: &[ChatMessage]) -> f32 {
     if messages.is_empty() {
         return HISTORY_EMPTY_HEIGHT;
     }
-    let total: f32 = messages
+    messages
         .iter()
         .map(|message| {
             let chars = message.text.chars().count().max(1) as f32;
             let lines = (chars / 62.0).ceil().max(1.0);
             46.0 + lines * 17.0
         })
-        .sum();
-    total.min(HISTORY_MAX_HEIGHT)
+        .sum()
 }
 
 /// Height of the optional blocks below the history (picker, suggestion,
@@ -479,10 +484,17 @@ fn bubble_extras_height(
     total
 }
 
-/// History height allowed under the total cap: the estimated history,
-/// shrunk when optional blocks are open so the TOTAL (header + history +
-/// extras + composer) respects `BUBBLE_MAX_HEIGHT` even with the picker
-/// open. Used by both the bubble size and the history ScrollArea.
+/// Fixed (non-history, non-extras) height inside the bubble frame:
+/// margins + header row + 4px space + composer block.
+fn bubble_fixed_height() -> f32 {
+    BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + 40.0
+}
+
+/// History height allowed under an effective total height: the estimated
+/// history shrunk by optional blocks and (in auto mode) the 320px history
+/// cap, so the TOTAL respects the cap even with the picker open. A
+/// user-sized bubble may exceed the history cap (that is its purpose).
+/// Used by both the bubble size and the history ScrollArea.
 fn history_allowance(
     messages: &[ChatMessage],
     picker_open: bool,
@@ -490,10 +502,11 @@ fn history_allowance(
     has_proposal: bool,
     has_error: bool,
     loading: bool,
+    effective_height: f32,
+    user_sized: bool,
 ) -> f32 {
-    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + 40.0;
-    let room = BUBBLE_MAX_HEIGHT
-        - fixed
+    let room = effective_height
+        - bubble_fixed_height()
         - bubble_extras_height(
             picker_open,
             suggestion_shown,
@@ -501,12 +514,20 @@ fn history_allowance(
             has_error,
             loading,
         );
-    estimated_history_height(messages).min(room.max(0.0))
+    let cap = if user_sized {
+        room
+    } else {
+        room.min(HISTORY_MAX_HEIGHT)
+    };
+    estimated_history_height(messages).min(cap.max(0.0))
 }
 
-/// Total expanded bubble height (frame margins included): header +
-/// separator block + history allowance + optional blocks + composer,
-/// capped. Picker/suggestion shrink the history allowance, never the cap.
+/// Total expanded bubble height (frame margins included): fixed blocks +
+/// history allowance + optional blocks. Without a user height this is
+/// the auto height (capped at `BUBBLE_MAX_HEIGHT` by construction); with
+/// one, the user height is a floor — auto-growth may reach it but the
+/// bubble never shrinks below it while set (dragging down past the auto
+/// height is a no-op visually; history scrolls instead).
 fn chat_bubble_height(
     messages: &[ChatMessage],
     picker_open: bool,
@@ -514,17 +535,20 @@ fn chat_bubble_height(
     has_proposal: bool,
     has_error: bool,
     loading: bool,
+    user_height: Option<f32>,
 ) -> f32 {
-    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 4.0 + 40.0;
-    let height = fixed
-        + history_allowance(
-            messages,
-            picker_open,
-            suggestion_shown,
-            has_proposal,
-            has_error,
-            loading,
-        )
+    let allowance = history_allowance(
+        messages,
+        picker_open,
+        suggestion_shown,
+        has_proposal,
+        has_error,
+        loading,
+        BUBBLE_MAX_HEIGHT,
+        false,
+    );
+    let auto = bubble_fixed_height()
+        + allowance
         + bubble_extras_height(
             picker_open,
             suggestion_shown,
@@ -532,7 +556,130 @@ fn chat_bubble_height(
             has_error,
             loading,
         );
-    height.min(BUBBLE_MAX_HEIGHT)
+    match user_height {
+        Some(height) => auto.max(height.clamp(BUBBLE_USER_MIN_HEIGHT, BUBBLE_USER_MAX_HEIGHT)),
+        None => auto.min(BUBBLE_MAX_HEIGHT),
+    }
+}
+
+/// Effective bubble size: user width wins when set (auto width is fixed),
+/// user height is a floor over the auto height, both clamped inside the
+/// window content rect (margins preserved).
+fn effective_bubble_size(
+    auto_height: f32,
+    user_size: Option<egui::Vec2>,
+    content: egui::Rect,
+) -> egui::Vec2 {
+    let width = user_size.map(|size| size.x).unwrap_or(BUBBLE_WIDTH);
+    let height = match user_size {
+        Some(size) => auto_height.max(size.y.clamp(BUBBLE_USER_MIN_HEIGHT, BUBBLE_USER_MAX_HEIGHT)),
+        None => auto_height,
+    };
+    egui::vec2(
+        width.min((content.width() - EDGE_MARGIN * 2.0).max(1.0)),
+        height.min((content.height() - EDGE_MARGIN * 2.0).max(1.0)),
+    )
+}
+
+/// Bubble edge/corner that can be dragged to resize.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ResizeEdge {
+    Top,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+}
+
+impl ResizeEdge {
+    fn cursor(self) -> egui::CursorIcon {
+        match self {
+            ResizeEdge::Top => egui::CursorIcon::ResizeNorth,
+            ResizeEdge::Left => egui::CursorIcon::ResizeWest,
+            ResizeEdge::Right => egui::CursorIcon::ResizeEast,
+            ResizeEdge::TopLeft => egui::CursorIcon::ResizeNorthWest,
+            ResizeEdge::TopRight => egui::CursorIcon::ResizeNorthEast,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            ResizeEdge::Top => "top",
+            ResizeEdge::Left => "left",
+            ResizeEdge::Right => "right",
+            ResizeEdge::TopLeft => "top-left",
+            ResizeEdge::TopRight => "top-right",
+        }
+    }
+}
+
+/// Hit strip for a resize edge: ~8px inside the frame border (14px
+/// corners), so handles never cover content controls.
+fn resize_strip(rect: egui::Rect, edge: ResizeEdge) -> egui::Rect {
+    const S: f32 = 8.0;
+    const C: f32 = 14.0;
+    match edge {
+        ResizeEdge::Top => egui::Rect::from_min_max(
+            egui::pos2(rect.left() + C, rect.top()),
+            egui::pos2(rect.right() - C, rect.top() + S),
+        ),
+        ResizeEdge::Left => egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.top() + C),
+            egui::pos2(rect.left() + S, rect.bottom()),
+        ),
+        ResizeEdge::Right => egui::Rect::from_min_max(
+            egui::pos2(rect.right() - S, rect.top() + C),
+            egui::pos2(rect.right(), rect.bottom()),
+        ),
+        ResizeEdge::TopLeft => egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.top()),
+            egui::pos2(rect.left() + C, rect.top() + C),
+        ),
+        ResizeEdge::TopRight => egui::Rect::from_min_max(
+            egui::pos2(rect.right() - C, rect.top()),
+            egui::pos2(rect.right(), rect.top() + C),
+        ),
+    }
+}
+
+/// Pure resize math: a drag delta applied to `current` on `edge`, with
+/// the mascot-facing side anchored by the tail side (placement recomputes
+/// position from size, so the anchored edge stays on the tail side).
+/// Result clamped to user bounds and the window (`max_size`).
+fn resized_bubble_size(
+    current: egui::Vec2,
+    edge: ResizeEdge,
+    delta: egui::Vec2,
+    tail: TailSide,
+    max_size: egui::Vec2,
+) -> egui::Vec2 {
+    let mut size = current;
+    if matches!(
+        edge,
+        ResizeEdge::Top | ResizeEdge::TopLeft | ResizeEdge::TopRight
+    ) {
+        size.y -= delta.y;
+    }
+    if matches!(
+        edge,
+        ResizeEdge::Left | ResizeEdge::Right | ResizeEdge::TopLeft | ResizeEdge::TopRight
+    ) {
+        let grow = match tail {
+            TailSide::Right => -delta.x,
+            TailSide::Left => delta.x,
+        };
+        size.x += grow;
+    }
+    let max_w = BUBBLE_USER_MAX_WIDTH
+        .min(max_size.x)
+        .max(BUBBLE_USER_MIN_WIDTH);
+    let max_h = BUBBLE_USER_MAX_HEIGHT
+        .min(max_size.y)
+        .max(BUBBLE_USER_MIN_HEIGHT);
+    egui::vec2(
+        size.x.clamp(BUBBLE_USER_MIN_WIDTH, max_w),
+        size.y.clamp(BUBBLE_USER_MIN_HEIGHT, max_h),
+    )
 }
 
 /// True while the `/models` autocomplete suggestion should be visible:
@@ -754,6 +901,8 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     }
     let locale = app.cli.locale;
     let collapsed = app.assistant.collapsed;
+    let content = ctx.content_rect();
+    let user_size = app.assistant.bubble_user_size;
     let height = if collapsed {
         BUBBLE_COLLAPSED_HEIGHT
     } else {
@@ -764,10 +913,11 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
             !app.assistant.proposals.is_empty(),
             matches!(app.assistant.status, ChatStatus::Error(_)),
             matches!(app.assistant.status, ChatStatus::Loading),
+            user_size.map(|size| size.y),
         )
     };
-    let size = egui::vec2(BUBBLE_WIDTH, height);
-    let (pos, tail) = bubble_placement(pet, size, ctx.content_rect());
+    let size = effective_bubble_size(height, user_size, content);
+    let (pos, tail) = bubble_placement(pet, size, content);
 
     egui::Area::new(egui::Id::new("editor_assistant_bubble"))
         .order(egui::Order::Foreground)
@@ -780,14 +930,14 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
                 .corner_radius(14)
                 .inner_margin(egui::Margin::same(BUBBLE_MARGIN as i8))
                 .show(ui, |ui| {
-                    ui.set_width(BUBBLE_WIDTH - BUBBLE_MARGIN * 2.0);
-                    ui.set_height(height - BUBBLE_MARGIN * 2.0);
+                    ui.set_width(size.x - BUBBLE_MARGIN * 2.0);
+                    ui.set_height(size.y - BUBBLE_MARGIN * 2.0);
                     // White-bubble scope: light visuals so default widget
                     // text, inputs and scrollbars read dark-on-white. The
                     // settings popup keeps the dark theme (own scope).
                     ui.scope(|ui| {
                         ui.style_mut().visuals = egui::Visuals::light();
-                        body(ui, app, locale, collapsed);
+                        body(ui, app, locale, collapsed, size.y, user_size.is_some());
                     });
                 });
             let rect = frame.response.rect;
@@ -796,6 +946,38 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
                 .y
                 .clamp(rect.top() + 22.0, rect.bottom() - 22.0);
             speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE);
+            // Edge resize handles: invisible strips over the frame border,
+            // click+drag sense without the focusable bit (never steals
+            // composer focus), corners last so they win their zones.
+            let max_size = egui::vec2(
+                (content.width() - EDGE_MARGIN * 2.0).max(1.0),
+                (content.height() - EDGE_MARGIN * 2.0).max(1.0),
+            );
+            for edge in [
+                ResizeEdge::Top,
+                ResizeEdge::Left,
+                ResizeEdge::Right,
+                ResizeEdge::TopLeft,
+                ResizeEdge::TopRight,
+            ] {
+                let response = ui.interact(
+                    resize_strip(rect, edge),
+                    egui::Id::new(("editor_assistant_bubble_resize", edge.name())),
+                    egui::Sense::CLICK | egui::Sense::DRAG,
+                );
+                if response.hovered() {
+                    ctx.set_cursor_icon(edge.cursor());
+                }
+                if response.dragged() {
+                    app.assistant.bubble_user_size = Some(resized_bubble_size(
+                        size,
+                        edge,
+                        response.drag_delta(),
+                        tail,
+                        max_size,
+                    ));
+                }
+            }
         });
 }
 
@@ -966,14 +1148,21 @@ fn speech_tail(
     painter.line_segment([bottom, tip], stroke);
 }
 
-fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool) {
+fn body(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    locale: Locale,
+    collapsed: bool,
+    effective_height: f32,
+    user_sized: bool,
+) {
     header(ui, app, locale, collapsed);
     if collapsed {
         return;
     }
     ui.add_space(4.0);
 
-    history(ui, app, locale);
+    history(ui, app, locale, effective_height, user_sized);
     proposal_card(ui, app, locale);
     error_banner(ui, app, locale);
     if matches!(app.assistant.status, ChatStatus::Loading) {
@@ -1024,7 +1213,13 @@ fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: boo
     });
 }
 
-fn history(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
+fn history(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    locale: Locale,
+    effective_height: f32,
+    user_sized: bool,
+) {
     egui::ScrollArea::vertical()
         .id_salt("editor_assistant_history")
         .max_height(history_allowance(
@@ -1034,6 +1229,8 @@ fn history(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             !app.assistant.proposals.is_empty(),
             matches!(app.assistant.status, ChatStatus::Error(_)),
             matches!(app.assistant.status, ChatStatus::Loading),
+            effective_height,
+            user_sized,
         ))
         .auto_shrink([false, false])
         .stick_to_bottom(true)
@@ -1689,7 +1886,7 @@ mod tests {
 
     #[test]
     fn chat_bubble_height_compact_growing_and_capped() {
-        let empty_h = chat_bubble_height(&[], false, false, false, false, false);
+        let empty_h = chat_bubble_height(&[], false, false, false, false, false, None);
         assert!((empty_h - 150.0).abs() < 0.01, "empty height {empty_h}");
 
         let one = [ChatMessage {
@@ -1697,13 +1894,13 @@ mod tests {
             text: "hi".to_string(),
             streaming: false,
         }];
-        let one_h = chat_bubble_height(&one, false, false, false, false, false);
+        let one_h = chat_bubble_height(&one, false, false, false, false, false, None);
         assert!(one_h > empty_h, "grows with messages: {one_h} vs {empty_h}");
 
         // Picker / suggestion add their blocks.
-        let picker_h = chat_bubble_height(&[], true, false, false, false, false);
+        let picker_h = chat_bubble_height(&[], true, false, false, false, false, None);
         assert!((picker_h - empty_h - MODELS_PICKER_RESERVE).abs() < 0.01);
-        let suggestion_h = chat_bubble_height(&[], false, true, false, false, false);
+        let suggestion_h = chat_bubble_height(&[], false, true, false, false, false, None);
         assert!((suggestion_h - empty_h - MODELS_SUGGESTION_HEIGHT).abs() < 0.01);
 
         // Hard cap even with everything present and a long history.
@@ -1714,18 +1911,170 @@ mod tests {
                 streaming: false,
             })
             .collect();
-        let capped = chat_bubble_height(&many, true, true, true, true, true);
+        let capped = chat_bubble_height(&many, true, true, true, true, true, None);
         assert!((capped - BUBBLE_MAX_HEIGHT).abs() < 0.01, "cap {capped}");
-        assert!((estimated_history_height(&many) - HISTORY_MAX_HEIGHT).abs() < 0.01);
+        assert!(estimated_history_height(&many) > HISTORY_MAX_HEIGHT);
 
         // Picker-open cap: history allowance shrinks so the TOTAL still
         // respects the cap (fixed 90 + picker 196 + history 274 = 560).
-        assert!((history_allowance(&many, true, false, false, false, false) - 274.0).abs() < 0.01);
-        let picker_capped = chat_bubble_height(&many, true, false, false, false, false);
+        assert!(
+            (history_allowance(
+                &many,
+                true,
+                false,
+                false,
+                false,
+                false,
+                BUBBLE_MAX_HEIGHT,
+                false
+            ) - 274.0)
+                .abs()
+                < 0.01
+        );
+        let picker_capped = chat_bubble_height(&many, true, false, false, false, false, None);
         assert!(
             (picker_capped - BUBBLE_MAX_HEIGHT).abs() < 0.01,
             "picker cap {picker_capped}"
         );
+    }
+
+    #[test]
+    fn resized_bubble_size_edges_anchors_and_clamps() {
+        let cur = egui::vec2(400.0, 300.0);
+        let big = egui::vec2(2000.0, 2000.0);
+
+        // Top edge: up taller, down shorter (bottom anchored by placement).
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Top,
+                egui::vec2(0.0, -50.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(400.0, 350.0)
+        );
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Top,
+                egui::vec2(0.0, 30.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(400.0, 270.0)
+        );
+
+        // Left-placed bubble (tail Right, right edge anchored): dragging
+        // the left edge out grows, dragging the anchored right edge in
+        // shrinks from the far side.
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Left,
+                egui::vec2(-40.0, 0.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(440.0, 300.0)
+        );
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Right,
+                egui::vec2(40.0, 0.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(360.0, 300.0)
+        );
+
+        // Flipped bubble (tail Left, left edge anchored): right edge out grows.
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Right,
+                egui::vec2(40.0, 0.0),
+                TailSide::Left,
+                big
+            ),
+            egui::vec2(440.0, 300.0)
+        );
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::TopLeft,
+                egui::vec2(-40.0, -50.0),
+                TailSide::Left,
+                big
+            ),
+            egui::vec2(360.0, 350.0)
+        );
+
+        // User bounds + window clamp.
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Top,
+                egui::vec2(0.0, -5000.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(400.0, BUBBLE_USER_MAX_HEIGHT)
+        );
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Left,
+                egui::vec2(-5000.0, 0.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(BUBBLE_USER_MAX_WIDTH, 300.0)
+        );
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::TopLeft,
+                egui::vec2(-5000.0, -5000.0),
+                TailSide::Right,
+                egui::vec2(500.0, 400.0)
+            ),
+            egui::vec2(500.0, 400.0)
+        );
+        assert_eq!(
+            resized_bubble_size(
+                cur,
+                ResizeEdge::Top,
+                egui::vec2(0.0, 5000.0),
+                TailSide::Right,
+                big
+            ),
+            egui::vec2(400.0, BUBBLE_USER_MIN_HEIGHT)
+        );
+
+        // User height is a floor over the auto height.
+        assert_eq!(
+            chat_bubble_height(&[], false, false, false, false, false, Some(400.0)),
+            400.0
+        );
+        assert_eq!(
+            chat_bubble_height(&[], false, false, false, false, false, Some(100.0)),
+            BUBBLE_USER_MIN_HEIGHT
+        );
+    }
+
+    #[test]
+    fn bubble_user_size_survives_chat_close_reopen() {
+        let mut state = AssistantState::default();
+        state.bubble_user_size = Some(egui::vec2(520.0, 640.0));
+        state.models_picker_open = true;
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Open);
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Close);
+        assert!(!state.models_picker_open);
+        assert_eq!(state.bubble_user_size, Some(egui::vec2(520.0, 640.0)));
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Open);
+        assert_eq!(state.bubble_user_size, Some(egui::vec2(520.0, 640.0)));
     }
 
     #[test]

@@ -1024,6 +1024,9 @@ pub struct AssistantState {
     pub server_was_running: bool,
     /// `/models` picker panel open inside the chat bubble.
     pub models_picker_open: bool,
+    /// Manual chat-bubble size from edge dragging this session (kept
+    /// across close/reopen; never cleared by picker/chat close paths).
+    pub bubble_user_size: Option<egui::Vec2>,
     /// Composer text for which the `/models` autocomplete suggestion was
     /// dismissed with Esc (reappears only when the input changes).
     pub models_suggestion_dismissed_for: Option<String>,
@@ -1060,6 +1063,7 @@ impl Default for AssistantState {
             settings_bootstrap_attempted: false,
             server_was_running: false,
             models_picker_open: false,
+            bubble_user_size: None,
             models_suggestion_dismissed_for: None,
             composer_refocus: false,
             stub: StubBackend::default(),

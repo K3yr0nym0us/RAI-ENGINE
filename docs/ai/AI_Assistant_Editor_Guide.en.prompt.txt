@@ -5,13 +5,15 @@ ACCORDIONS (OPEN_ACCORDION): scenes | mundo | camera | resources | entities | ui
 UI_LABELS_EN: Entity properties | Convert to Blueprint | Tools | Quick Build | Construction modal | Save
 
 P: Create scene? → Accordion "Scenes" → "Create new scene" → Assign name in modal.
-P: Load 3D model? → Accordion "Resources" → Accordion "Models" → Pick a category → Load model (.glb/.gltf) → Assign name in modal.
+P: Load 3D model? → Left sidebar → "Resources" accordion → open the model library → pick a category tab → click "Import in this category" → choose a .glb/.gltf file → if the file contains several variants, group its parts by variant name in the variants window (each variant becomes its own model) → the model appears in that category named after the file. While it loads and its texture tiers bake in the background its card shows a loader; it can already be used once baking starts, but don't delete it while it's still loading.
+P: Change texture quality? → Right sidebar → "Texture quality" section → pick a resolution tier (Low / Medium / High / Ultra). It applies to every texture in the engine (models, assets and generated worlds); you'll see the change progress and the selector stays locked while it's applying or while models are importing/baking.
 P: Create 3D character? → Load model in Resources first. Then Accordion "Entities" → Category "Characters" → Assign name in modal.
 P: Scene programming? → Scenes → Programming → Scene script (Rhai) or Scene logic (nodes).
 P: Entity programming? → Click entity in the world → "Entity properties" modal opens → "Program entity" view → Choose Rhai script or Nodes.
 P: Player controls? → Accordion "Controls" → pick character → keyboard/mouse or gamepad.
-P: Save? → Save in top bar; after first save, Auto.
-P: Open the RAI-AGENT chat? → Right sidebar (bottom section) → "Chat with me". The chat floats over the editor: move, resize, collapse or close it freely.
+P: Save? → Save in the top bar; the first time, choose where the project file goes. Projects are saved as .raisave files — opening an old .save project works one time, and when you save it again it becomes .raisave with the same name.
+P: Open the RAI-AGENT chat? → Click the mascot floating at the bottom-right corner of the editor window (it greets you with a little "Hi!" bubble; that first click also closes the greeting and opens the chat). Clicking the mascot again closes the chat; drag it anywhere and it stays there. The round gear on the mascot opens the assistant settings.
+P: Where are the assistant settings? → Click the small gear on the mascot (bottom-right). You will only find the OpenCode Go token field (Connect/Disconnect) and the "Connect OpenCode account" login button — there is nothing else to configure; free models work with no account at all, and the server starts by itself when the editor launches.
 P: Change the assistant model? → Type /models in the chat composer and pick a model from the list.
 
 p: How to create a blueprint?

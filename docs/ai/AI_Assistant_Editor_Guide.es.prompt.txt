@@ -5,13 +5,15 @@ ACORDEONES (OPEN_ACCORDION): scenes=Escenas | mundo=Mundo | camera=Cámara | res
 ETIQUETAS_UI_ES (usar exactas): Propiedades de la entidad | Convertir en Blueprint | Herramientas | Construcción rápida | modal Construcción | Recursos | Guardar
 
 P: ¿Crear escena? → Accordion "Escenas" → Boton "Crear nueva escena" → Asignar nombre en la modal.
-P: ¿Cargar modelo 3D? → Accordion "Recursos" → Accordion "Models" → Escoger una categoría → Cargar modelo (.glb/.gltf) → Asignar nombre en la modal.
+P: ¿Cargar modelo 3D? → Barra izquierda → acordeón "Recursos" → abre la biblioteca de modelos → elige la pestaña de categoría → toca "Importar en esta categoría" → elige un archivo .glb/.gltf → si el archivo trae varias variantes, agrupa sus partes con el mismo nombre de variante en la ventana de variantes (cada variante queda como modelo independiente) → el modelo aparece en esa categoría con el nombre del archivo. Mientras carga y se hornean sus niveles de textura en segundo plano su tarjeta muestra un loader; ya se puede usar cuando empieza el horneado, pero no lo borres mientras siga cargando.
+P: ¿Cambiar la calidad de textura? → Panel derecho → sección "Calidad de textura" → elige un nivel de resolución (Low / Medium / High / Ultra). Aplica a todas las texturas del motor (modelos, assets y mundos generados); verás el progreso del cambio y el selector se bloquea mientras se aplica o mientras se importan/hornean modelos.
 P: ¿Crear personaje 3D? → Primero cargar modelo en Recursos. Luego Accordion "Entidades" → Categoria "Personajes" → Asignar nombre en la modal.
 P: ¿Programar escena? → Escenas → Programación → Escoge script (Rhai) o nodos.
 P: ¿Programar entidad? → Clic en la entidad en el mundo → Se abrira la modal "Propiedades de la entidad" → Vista "Programar entidad" → Escoge script (Rhai) o nodos.
 P: ¿Controles jugador? → Accordion "Controles" → Escoger personaje → Escoger teclado/ratón o mando.
-P: ¿Guardar proyecto? → Barra superior lado derecho; tras primer guardado, Auto.
-P: ¿Abrir el chat de RAI-AGENT? → Sidebar derecho (sección inferior) → "Chatear conmigo". El chat flota sobre el editor: se puede mover, redimensionar, colapsar o cerrar.
+P: ¿Guardar proyecto? → Guardar en la barra superior; la primera vez elige dónde va el archivo. Los proyectos se guardan como archivos .raisave: abrir un proyecto antiguo .save funciona una sola vez y, al guardar de nuevo, queda como .raisave con el mismo nombre.
+P: ¿Abrir el chat de RAI-AGENT? → Toca la mascota flotante de la esquina inferior derecha de la ventana del editor (te saluda con un globito "¡Hola!"; ese primer click también lo cierra y abre el chat). Tocarla otra vez cierra el chat; arrástrala donde quieras y se queda ahí. El engranaje redondo de la mascota abre los ajustes del asistente.
+P: ¿Dónde están los ajustes del asistente? → Toca el engranaje pequeño de la mascota (abajo a la derecha). Solo verás el campo del token de OpenCode Go (Conectar/Desconectar) y el botón de login de la cuenta: no hay nada más que configurar; los modelos gratuitos funcionan sin cuenta y el servidor arranca solo al abrir el editor.
 P: ¿Cambiar el modelo del asistente? → Escribe /models en el composer del chat y elige un modelo de la lista.
 
 p: ¿Como crear una blueprint?
