@@ -743,6 +743,12 @@ pub const RENDER_KIND_TERRAIN: f32 = 4.0;
 /// ni descartes por el alpha de la textura.
 pub const RENDER_KIND_GHOST: f32 = 5.0;
 
+/// Sentinel encoding "no material map" in `InstanceData::material_maps`.
+/// It must stay strictly between the shader branches: `>= -0.5` means a
+/// standard-array layer and `<= -1.5` a model-array layer (see
+/// `has_material_map` in `shaders/raster/forward.frag`), so `-1.0` is neither.
+pub const NO_MATERIAL_MAP: f32 = -1.0;
+
 // ---------------------------------------------------------------------------
 /// Data uploaded per draw instance to the GPU.
 ///
@@ -800,7 +806,7 @@ impl InstanceData {
             tex_layer_pad: [untag_layer(tex_layer) as f32, 0.0, -1.0, 0.0],
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0, 0.0],
-            material_maps: [-1.0, -1.0, -1.0, 0.0],
+            material_maps: [NO_MATERIAL_MAP; 4],
         }
     }
 }
@@ -1006,6 +1012,27 @@ mod tests {
         // la capa y el shader leería siempre la capa 0.
         let tag = crate::engine3d::texture::HI_RES_LAYER_TAG;
         assert_eq!((tag + 7) as f32, tag as f32, "2^31 + capa no cabe en f32");
+    }
+
+    #[test]
+    fn instance_data_new_defaults_all_material_maps_to_no_map() {
+        // Rust mirror of `has_material_map` in shaders/raster/forward.frag.
+        fn has_material_map(encoded: f32) -> bool {
+            encoded >= -0.5 || encoded <= -1.5
+        }
+
+        let inst = InstanceData::new(glam::Mat4::IDENTITY, 0.0, 0);
+        for (idx, encoded) in inst.material_maps.iter().enumerate() {
+            assert_eq!(*encoded, NO_MATERIAL_MAP, "component {idx}");
+            assert!(
+                *encoded < -0.5,
+                "component {idx} must be below the standard-array branch"
+            );
+            assert!(
+                !has_material_map(*encoded),
+                "component {idx} must read as 'no map' in the shader"
+            );
+        }
     }
 
     #[test]
