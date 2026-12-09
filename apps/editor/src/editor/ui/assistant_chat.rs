@@ -49,19 +49,19 @@ const ERROR_RESERVE: f32 = 96.0;
 const THINKING_RESERVE: f32 = 22.0;
 /// Size of the round gear button overlapped on the mascot artwork (small,
 /// with the glyph filling most of the circle).
-const GEAR_BUTTON_SIZE: f32 = 24.0;
+const GEAR_BUTTON_SIZE: f32 = 22.0;
 /// How far beyond the ellipse-inscribed south-east boundary point the gear
 /// center sits, along the south-east diagonal. The ellipse point itself is
 /// ~2.1px beyond the measured alpha exit point, so this places the center
-/// ~5px outside the painted idle edge while the 24px circle (radius 12px)
+/// ~5px outside the painted idle edge while the 22px circle (radius 11px)
 /// still crosses that edge with no floating gap.
 const GEAR_EDGE_OUTSET: f32 = 3.0;
-/// Solid gear glyph geometry inside the 24px circle (see
-/// [`paint_filled_gear`]): tooth tips reach ~19.6px across, leaving only a
-/// thin rim of button showing around the icon.
-const GEAR_TOOTH_TIP_RADIUS: f32 = 9.8;
-const GEAR_BODY_RADIUS: f32 = 6.8;
-const GEAR_HOLE_RADIUS: f32 = 2.7;
+/// Solid gear glyph geometry inside the 22px circle (see
+/// [`paint_filled_gear`]): tooth tips reach ~16px across, leaving a ~3px
+/// rim of button showing around the icon on every side.
+const GEAR_TOOTH_TIP_RADIUS: f32 = 8.0;
+const GEAR_BODY_RADIUS: f32 = 5.6;
+const GEAR_HOLE_RADIUS: f32 = 2.2;
 /// Painted-artwork bounds inside the [`PET_SIZE`] square, as fractions of
 /// the square. Measured by scanning the alpha channel (> 128) of the three
 /// bundled poses: idle (0.204, 0.205)-(0.812, 0.754), thinking
@@ -180,9 +180,9 @@ fn visual_mascot_rect(pet: egui::Rect) -> egui::Rect {
 /// [`PET_SIZE`] the ellipse point is ~(74.0, 71.0) and the directly measured
 /// alpha exit point of the idle pose is ~(72.5, 69.6) (~2.1px inside the
 /// ellipse point), so the center lands at ~(76.1, 73.2): ~5px outside the
-/// painted idle edge, yet the 24px circle still crosses it (and the
+/// painted idle edge, yet the 22px circle still crosses it (and the
 /// thinking/pointing edges, whose exits are within ~4px of the center).
-/// Even shifted outward the gear rect ends at ~(88.1, 85.2), inside the
+/// Even shifted outward the gear rect ends at ~(87.1, 84.2), inside the
 /// allocation square, so no protruding allocation strips are needed.
 fn gear_rect(pet: egui::Rect) -> egui::Rect {
     let visual = visual_mascot_rect(pet);
@@ -250,7 +250,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         .default_pos(default_pet_pos(ctx))
         .show(ctx, |ui| {
             // Allocate exactly the mascot square. Even shifted outward, the
-            // gear rect ends at ~(88, 85) inside this square, so no
+            // gear rect ends at ~(87, 84) inside this square, so no
             // protruding allocation is needed: clicks/drags on the gear are
             // handled by its own child response, and there are no invisible
             // strips past the right/bottom edges toggling the bubble.
@@ -1184,6 +1184,10 @@ mod tests {
         // Still fully inside the allocation square after the outward
         // shift: no protruding strips to sense.
         assert!(pet.contains_rect(gear));
+        // 22px button and ~16px glyph diameter: ~3px gray rim per side
+        // (reverting to 24px/19.6px would leave only ~2.2px and fail here).
+        assert!((gear.width() - 22.0).abs() < 0.01);
+        assert!((GEAR_BUTTON_SIZE - GEAR_TOOTH_TIP_RADIUS * 2.0 - 6.0).abs() < 0.01);
     }
 
     #[test]
