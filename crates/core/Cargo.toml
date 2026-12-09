@@ -13,6 +13,7 @@ path = "src/lib.rs"
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+rmp-serde.workspace = true
 icu_locale.workspace = true
 icu_plurals.workspace = true
 fixed_decimal.workspace = true

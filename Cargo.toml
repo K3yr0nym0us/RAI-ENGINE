@@ -32,6 +32,10 @@ bytemuck = { version = "1", features = ["derive"] }
 half = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Documento del `.save` (manifest): MessagePack auto-descriptivo, ver
+# `rai_engine_core::save_format`. bincode no sirve: no puede deserializar
+# `serde_json::Value` (no es auto-descriptivo) y el editor guarda el manifest así.
+rmp-serde = "1"
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 fontdb = { version = "0.23", default-features = false }
 unicode-script = "0.5"
@@ -55,8 +59,15 @@ bcdec_rs = "0.2"
 # Compresión por chunk del `.raiasset` (malla, esqueleto, clips).
 lz4_flex = { version = "0.14", default-features = false, features = ["std"] }
 rayon = "1.10"
+# BVH software del RT fallback: construcción SAH en paralelo (rayon) y consultas AABB.
+# `nalgebra` solo aporta los `Point3` que expone la API de `bvh`.
+bvh = "0.13"
+nalgebra = "0.35"
 rapier3d = { version = "0.33", features = ["default"] }
 rodio = { version = "0.22", default-features = false, features = ["playback", "wav", "vorbis", "mp3"] }
+# Mixer de audio de juego (tracks, tweens sin clicks, audio 3D). Sin codecs: la
+# decodificación sigue en rodio/symphonia y kira solo reproduce muestras PCM.
+kira = { version = "0.12", default-features = false, features = ["cpal"] }
 getrandom = "0.4"
 raw-window-handle = "0.6"
 rhai = { version = "1.22", features = ["sync"] }
