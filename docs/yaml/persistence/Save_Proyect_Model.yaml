@@ -219,6 +219,12 @@ save_flow:
     no genera un ejecutable y no promete renderer runtime de menús.
 
 root_manifest:
+  encoding: |
+    manifest.json no es JSON: es el documento serde del .save con cabecera
+    `RAISAVE\0` + versión u16 LE + payload MessagePack (rmp-serde), ver
+    crates/core/src/save_format.rs. El editor lo manipula como serde_json::Value
+    y los motores lo deserializan a su schema tipado. Un .save anterior (manifest
+    JSON plano) se rechaza entero con error visible, nunca carga a medias.
   required:
     - "type, gameStyle, scenes[], activeSceneId"
     - "i18n: { defaultLanguage, fallbackLanguage, catalogPaths }"

@@ -59,8 +59,8 @@ impl ProjectState {
 
     /// Construye el estado desde el `manifest.json` de un `.save` extraído.
     pub fn from_manifest_dir(extract_dir: &Path) -> Option<Self> {
-        let raw = std::fs::read_to_string(extract_dir.join("manifest.json")).ok()?;
-        let manifest: Value = serde_json::from_str(&raw).ok()?;
+        let raw = std::fs::read(extract_dir.join("manifest.json")).ok()?;
+        let manifest: Value = rai_engine_core::save_format::decode_value(&raw).ok()?;
         if manifest.get("version").is_some() || manifest.get("language").is_some() {
             return None;
         }
@@ -260,7 +260,8 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
+        let bytes = rai_engine_core::save_format::encode(&manifest).unwrap();
+        std::fs::write(dir.join("manifest.json"), bytes).unwrap();
         dir
     }
 

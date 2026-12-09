@@ -114,13 +114,7 @@ mod tests {
 
     #[test]
     fn embedded_demo_uses_the_clean_i18n_and_text_value_contract() {
-        let cursor = std::io::Cursor::new(DEMO_SAVE_BYTES);
-        let mut archive = zip::ZipArchive::new(cursor).expect("embedded demo zip");
-        let raw = archive
-            .by_name("manifest.json")
-            .expect("embedded demo manifest");
-        let manifest: Value = serde_json::from_reader(raw).expect("embedded demo manifest JSON");
-
+        let manifest = embedded_manifest();
         crate::i18n::validate_project_manifest(&manifest).expect("clean embedded demo manifest");
         assert!(manifest.get("version").is_none());
         assert!(manifest.get("language").is_none());
@@ -128,5 +122,28 @@ mod tests {
             serde_json::from_value(manifest["playerUiTextBoxes"][0]["text"].clone())
                 .expect("embedded demo HUD text value");
         assert!(text.as_literal().is_some());
+    }
+
+    /// Manifiesto del `.save` embebido, ya decodificado con el formato versionado.
+    fn embedded_manifest() -> Value {
+        let cursor = std::io::Cursor::new(DEMO_SAVE_BYTES);
+        let mut archive = zip::ZipArchive::new(cursor).expect("embedded demo zip");
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut archive
+                .by_name("manifest.json")
+                .expect("embedded demo manifest"),
+            &mut bytes,
+        )
+        .expect("read embedded demo manifest");
+        rai_engine_core::save_format::decode_value(&bytes).expect("embedded demo manifest document")
+    }
+
+    #[test]
+    fn embedded_demo_manifest_roundtrips_with_the_versioned_format() {
+        let manifest = embedded_manifest();
+        let bytes = rai_engine_core::save_format::encode(&manifest).expect("encode manifest");
+        let decoded: Value = rai_engine_core::save_format::decode(&bytes).expect("decode manifest");
+        assert_eq!(decoded, manifest);
     }
 }

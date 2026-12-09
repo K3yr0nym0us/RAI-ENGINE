@@ -59,8 +59,8 @@ pub fn load_project_from_extract_dir(extract_path: &str) -> Result<ProjectSaveDa
         return Err("manifest.json no encontrado en directorio extraído".to_string());
     }
 
-    let raw = fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
-    let manifest: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let raw = fs::read(&manifest_path).map_err(|e| e.to_string())?;
+    let manifest: serde_json::Value = rai_engine_core::save_format::decode_value(&raw)?;
     crate::i18n::validate_project_manifest(&manifest)?;
     let project: ProjectSaveData = serde_json::from_value(manifest).map_err(|e| e.to_string())?;
     if project.r#type.is_empty() || project.gameStyle.is_empty() {
@@ -86,9 +86,27 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("rai-load-3d-{tag}-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create manifest test directory");
-        std::fs::write(dir.join("manifest.json"), manifest.to_string())
-            .expect("write manifest test file");
+        let bytes = rai_engine_core::save_format::encode(&manifest).expect("encode manifest");
+        std::fs::write(dir.join("manifest.json"), bytes).expect("write manifest test file");
         dir
+    }
+
+    #[test]
+    fn project_loader_rejects_the_legacy_json_manifest() {
+        let dir = manifest_dir(
+            "legacy",
+            json!({
+                "type": "3D",
+                "gameStyle": "third-person",
+                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" }
+            }),
+        );
+        std::fs::write(dir.join("manifest.json"), b"{\"type\":\"3D\"}")
+            .expect("write legacy json manifest");
+        let error = load_project_from_extract_dir(&dir.to_string_lossy())
+            .expect_err("el manifiesto JSON anterior debe rechazarse");
+        assert!(error.contains("JSON anterior"), "{error}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

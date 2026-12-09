@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::engine2d::config_2d::{CharacterMarker, ProjectileMarker, ScenarioMarker};
 use crate::engine2d::ecs::{EntityId, NameComponent, NonSelectable, Transform};
 use crate::engine2d::engine::State;
 
 /// Metadatos de persistencia por entidad (ruta, tipo, puntos). El transform vive en ECS.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EntitySaveMeta {
     pub kind: String,
     pub path: String,
@@ -13,12 +15,13 @@ pub struct EntitySaveMeta {
     pub points: Option<[[f32; 2]; 4]>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ScriptSourceRecord {
     pub name: String,
     pub source: String,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct EntitySaveRegistry {
     pub meta: HashMap<EntityId, EntitySaveMeta>,
     pub script_sources: HashMap<EntityId, Vec<ScriptSourceRecord>>,
@@ -156,5 +159,37 @@ impl State {
 impl Default for EntitySaveRegistry {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_registry_roundtrips_with_meta_and_script_sources() {
+        let mut registry = EntitySaveRegistry::new();
+        registry.register_meta(
+            7,
+            EntitySaveMeta {
+                kind: "character".to_string(),
+                path: "[Player]".to_string(),
+                visual_model_path: Some("assets/hero.png".to_string()),
+                points: Some([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+            },
+        );
+        registry.script_sources.insert(
+            7,
+            vec![ScriptSourceRecord {
+                name: "move.rhai".to_string(),
+                source: "fn tick() { move_forward(); }".to_string(),
+            }],
+        );
+
+        let bytes = rai_engine_core::save_format::encode(&registry).expect("encode registry");
+        let decoded: EntitySaveRegistry =
+            rai_engine_core::save_format::decode(&bytes).expect("decode registry");
+        assert_eq!(decoded.meta, registry.meta);
+        assert_eq!(decoded.script_sources, registry.script_sources);
     }
 }

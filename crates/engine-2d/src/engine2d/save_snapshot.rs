@@ -401,3 +401,57 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::engine2d::ipc::SaveSceneSnapshotPayload;
+
+    fn sample_save_payload() -> SaveSceneSnapshotPayload {
+        serde_json::from_value(serde_json::json!({
+            "world": {
+                "world_width": 100.0,
+                "world_height": 50.0,
+                "world_depth": 0.0,
+                "grid_visible": true,
+                "grid_cell_size": 1.0,
+                "gravity": 15.0,
+                "target_fps": 60
+            },
+            "entities": [{
+                "id": 5,
+                "name": "Hero",
+                "kind": "character",
+                "path": "[Player]",
+                "position": [1.0, 2.0, 0.0],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "scale": [1.0, 1.0, 1.0],
+                "scripts": [{ "name": "move.rhai", "source": "fn tick() { move_forward(); }" }]
+            }],
+            "sprites": [],
+            "models": [],
+            "sounds": [],
+            "backgrounds": []
+        }))
+        .expect("snapshot 2D de muestra")
+    }
+
+    #[test]
+    fn save_payload_roundtrips_with_the_versioned_format() {
+        let payload = sample_save_payload();
+        let bytes = rai_engine_core::save_format::encode(&payload).expect("encode snapshot");
+        let decoded: SaveSceneSnapshotPayload =
+            rai_engine_core::save_format::decode(&bytes).expect("decode snapshot");
+        assert_eq!(
+            serde_json::to_value(&decoded).expect("decoded json"),
+            serde_json::to_value(&payload).expect("payload json")
+        );
+    }
+
+    #[test]
+    fn save_payload_rejects_a_legacy_json_manifest() {
+        let legacy = serde_json::to_vec(&sample_save_payload()).expect("legacy json");
+        let error = rai_engine_core::save_format::decode::<SaveSceneSnapshotPayload>(&legacy)
+            .expect_err("el manifiesto JSON anterior debe rechazarse");
+        assert!(error.contains("JSON anterior"), "{error}");
+    }
+}

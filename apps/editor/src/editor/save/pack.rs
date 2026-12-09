@@ -529,9 +529,9 @@ fn scene_asset_dirs(extract_dir: &Path) -> Vec<PathBuf> {
 
 fn write_manifest(manifest: &Value, staging: &Path) -> Result<(), String> {
     let path = staging.join("manifest.json");
-    let json = serde_json::to_string_pretty(manifest)
+    let bytes = rai_engine_core::save_format::encode(manifest)
         .map_err(|err| format!("manifest inválido: {err}"))?;
-    fs::write(&path, json).map_err(|err| format!("no se pudo escribir manifest: {err}"))
+    fs::write(&path, bytes).map_err(|err| format!("no se pudo escribir manifest: {err}"))
 }
 
 fn write_zip(staging: &Path, save_path: &Path, report: &mut PackReport) -> Result<(), String> {

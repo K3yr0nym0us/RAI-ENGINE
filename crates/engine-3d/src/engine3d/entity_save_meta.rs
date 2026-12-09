@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::engine3d::ecs::{EntityId, MeshComponent, NameComponent, NonSelectable, Transform};
 use crate::engine3d::engine::State;
 
@@ -96,7 +98,7 @@ pub fn set_visual_model_on_meta(meta: &mut EntitySaveMeta, visual_path: &str) {
 }
 
 /// Metadatos de persistencia por entidad (ruta, tipo). El transform vive en ECS.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EntitySaveMeta {
     pub kind: String,
     pub path: String,
@@ -120,12 +122,13 @@ impl EntitySaveMeta {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ScriptSourceRecord {
     pub name: String,
     pub source: String,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct EntitySaveRegistry {
     pub meta: HashMap<EntityId, EntitySaveMeta>,
     pub script_sources: HashMap<EntityId, Vec<ScriptSourceRecord>>,
@@ -333,5 +336,32 @@ mod demo_marker_tests {
         assert!(!is_demo_entity_path("[Sun]"));
         assert!(!is_demo_entity_path("[Colisionador]"));
         assert!(!is_demo_entity_path("model_hero"));
+    }
+
+    #[test]
+    fn save_registry_roundtrips_with_meta_and_script_sources() {
+        let mut registry = EntitySaveRegistry::new();
+        registry.register_meta(
+            7,
+            EntitySaveMeta {
+                kind: "character".to_string(),
+                path: "[Player]".to_string(),
+                visual_model_path: Some("imported/models/model_hero.raiasset".to_string()),
+                entity_category: Some("character".to_string()),
+            },
+        );
+        registry.script_sources.insert(
+            7,
+            vec![ScriptSourceRecord {
+                name: "move.rhai".to_string(),
+                source: "fn tick() { move_forward(); }".to_string(),
+            }],
+        );
+
+        let bytes = rai_engine_core::save_format::encode(&registry).expect("encode registry");
+        let decoded: EntitySaveRegistry =
+            rai_engine_core::save_format::decode(&bytes).expect("decode registry");
+        assert_eq!(decoded.meta, registry.meta);
+        assert_eq!(decoded.script_sources, registry.script_sources);
     }
 }

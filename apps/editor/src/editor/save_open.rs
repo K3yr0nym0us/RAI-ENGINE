@@ -52,18 +52,18 @@ pub fn open_save(save_path: &Path) -> Result<OpenedSave, String> {
     }
 
     let manifest_path = dir.join("manifest.json");
-    let raw = match std::fs::read_to_string(&manifest_path) {
+    let raw = match std::fs::read(&manifest_path) {
         Ok(raw) => raw,
         Err(_) => {
             let _ = std::fs::remove_dir_all(&dir);
             return Err("El .save no contiene manifest.json".to_string());
         }
     };
-    let manifest: Value = match serde_json::from_str(&raw) {
+    let manifest: Value = match rai_engine_core::save_format::decode_value(&raw) {
         Ok(value) => value,
         Err(error) => {
             let _ = std::fs::remove_dir_all(&dir);
-            return Err(format!("manifest.json inválido: {error}"));
+            return Err(error);
         }
     };
 
@@ -115,7 +115,12 @@ mod tests {
 
     use super::*;
 
-    fn write_save(dir: &Path, name: &str, manifest: &str) -> PathBuf {
+    fn write_save(dir: &Path, name: &str, manifest: &serde_json::Value) -> PathBuf {
+        let bytes = rai_engine_core::save_format::encode(manifest).expect("manifest codificado");
+        write_raw_save(dir, name, &bytes)
+    }
+
+    fn write_raw_save(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(name);
         let file = std::fs::File::create(&path).expect("crear .save de prueba");
         let mut zip = zip::ZipWriter::new(file);
@@ -123,7 +128,7 @@ mod tests {
             .compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("manifest.json", options)
             .expect("escribir manifest en el ZIP");
-        zip.write_all(manifest.as_bytes())
+        zip.write_all(bytes)
             .expect("escribir contenido del manifest");
         zip.finish().expect("cerrar el ZIP");
         path
@@ -144,18 +149,18 @@ mod tests {
         for (name, manifest, expected, style) in [
             (
                 "two_d.save",
-                r#"{"type":"2D","gameStyle":"top-down","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}}"#,
+                serde_json::json!({"type":"2D","gameStyle":"top-down","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}}),
                 ProjectType::TwoD,
                 Some(GameStyle::TopDown),
             ),
             (
                 "three_d.save",
-                r#"{"type":"3D","gameStyle":"first-person","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}}"#,
+                serde_json::json!({"type":"3D","gameStyle":"first-person","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}}),
                 ProjectType::ThreeD,
                 Some(GameStyle::FirstPerson),
             ),
         ] {
-            let save = write_save(&base, name, manifest);
+            let save = write_save(&base, name, &manifest);
             let opened = open_save(&save).expect("abrir .save de prueba");
             assert_eq!(opened.project_type, expected);
             assert_eq!(opened.game_style, style);
@@ -181,30 +186,49 @@ mod tests {
         for (name, manifest, expected) in [
             (
                 "missing-i18n.save",
-                r#"{"type":"2D","gameStyle":"top-down"}"#,
+                serde_json::json!({"type":"2D","gameStyle":"top-down"}),
                 "i18n",
             ),
             (
                 "legacy-version.save",
-                r#"{"type":"2D","version":1,"i18n":{"defaultLanguage":"en","fallbackLanguage":"en"}}"#,
+                serde_json::json!({"type":"2D","version":1,"i18n":{"defaultLanguage":"en","fallbackLanguage":"en"}}),
                 "legacy",
             ),
             (
                 "legacy-language.save",
-                r#"{"type":"2D","language":"es","i18n":{"defaultLanguage":"es","fallbackLanguage":"en"}}"#,
+                serde_json::json!({"type":"2D","language":"es","i18n":{"defaultLanguage":"es","fallbackLanguage":"en"}}),
                 "legacy",
             ),
             (
                 "unknown-i18n-field.save",
-                r#"{"type":"2D","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","fallbackLangauge":"en"}}"#,
+                serde_json::json!({"type":"2D","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","fallbackLangauge":"en"}}),
                 "i18n",
             ),
         ] {
-            let save = write_save(&base, name, manifest);
+            let save = write_save(&base, name, &manifest);
             let error = open_save(&save).expect_err("manifiesto incompatible");
             assert!(error.contains(expected), "{error}");
         }
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rejects_a_save_written_before_the_serde_format() {
+        let base = std::env::temp_dir().join(format!(
+            "rai-save-open-legacy-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).expect("crear directorio de prueba");
+        let legacy = br#"{"type":"2D","gameStyle":"top-down","i18n":{"defaultLanguage":"en","fallbackLanguage":"en","catalogPaths":[]}}"#;
+        let save = write_raw_save(&base, "legacy.save", legacy);
+        let error = open_save(&save).expect_err("un .save anterior al cambio debe fallar");
+        assert!(error.contains("JSON anterior"), "{error}");
+        assert!(error.contains("no es compatible"), "{error}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

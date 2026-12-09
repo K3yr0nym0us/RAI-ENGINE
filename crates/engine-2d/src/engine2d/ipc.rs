@@ -172,7 +172,7 @@ pub struct EntityTransformUpdate {
 
 // ── Instantánea de guardado (motor → editor) ───────────────────────────────
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveWorldSnapshot {
     pub world_width: f32,
     pub world_height: f32,
@@ -183,13 +183,13 @@ pub struct SaveWorldSnapshot {
     pub target_fps: u64,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveScriptSnapshot {
     pub name: String,
     pub source: String,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveAnimationFrameSnapshot {
     pub path: String,
     pub pivot_x: f32,
@@ -204,7 +204,7 @@ pub struct SaveAnimationFrameSnapshot {
     pub src_h: Option<u32>,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveAnimationSnapshot {
     pub name: String,
     pub fps: u32,
@@ -227,7 +227,7 @@ pub struct SaveAnimationSnapshot {
     pub root_motion: Option<bool>,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveEntitySnapshot {
     pub id: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -258,7 +258,7 @@ pub struct SaveEntitySnapshot {
     pub hardness: u32,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SavePlayerTransformSnapshot {
     pub position: [f32; 3],
     pub scale: [f32; 3],
@@ -272,14 +272,14 @@ pub struct SavePlayerTransformSnapshot {
     pub control_bindings: Option<ControlBindingsData>,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveCamera2dSnapshot {
     pub x: f32,
     pub y: f32,
     pub half_h: f32,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveAssetRefSnapshot {
     pub name: String,
     pub path: String,
@@ -421,7 +421,7 @@ pub struct SavePlayerUiImageSnapshot {
     pub locked: bool,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveSceneSnapshotPayload {
     pub world: SaveWorldSnapshot,
     #[serde(skip_serializing_if = "Option::is_none")]

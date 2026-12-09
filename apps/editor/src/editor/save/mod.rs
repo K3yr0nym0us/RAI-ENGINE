@@ -147,13 +147,13 @@ mod tests {
         assert!(names.contains(&"i18n/ui.json".to_string()));
         assert!(!names.contains(&"assets/ui.json".to_string()));
 
-        let mut manifest = String::new();
+        let mut manifest_bytes = Vec::new();
         archive
             .by_name("manifest.json")
             .unwrap()
-            .read_to_string(&mut manifest)
+            .read_to_end(&mut manifest_bytes)
             .unwrap();
-        let manifest: Value = serde_json::from_str(&manifest).unwrap();
+        let manifest: Value = rai_engine_core::save_format::decode_value(&manifest_bytes).unwrap();
         assert_eq!(manifest["sounds"][0]["path"], json!("sounds/hit.wav"));
         assert!(manifest.get("version").is_none());
         assert!(manifest.get("language").is_none());
