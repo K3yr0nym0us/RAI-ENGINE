@@ -1,6 +1,6 @@
 //! Registro de modelos importados por `model_id`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rai_engine_core::assets::AssetState;
@@ -52,6 +52,10 @@ impl ImportedModelEntry {
 pub struct ImportedModelRegistry {
     by_id: HashMap<String, ImportedModelEntry>,
     path_to_id: HashMap<String, String>,
+    /// `model_id`s cuyo aviso de progreso de importación ya se emitió en el
+    /// intento actual. Se limpia al empezar otro intento (`insert`) y al
+    /// terminar este (`mark_baked`, `set_state` final, `remove`).
+    import_progress_notified: HashSet<String>,
 }
 
 impl ImportedModelRegistry {
@@ -71,6 +75,8 @@ impl ImportedModelRegistry {
     pub fn insert(&mut self, entry: ImportedModelEntry) {
         let model_id = entry.model_id.clone();
         let source_path = entry.source_path.clone();
+        // Entrada nueva = intento de importación nuevo: su aviso vuelve a emitirse.
+        self.import_progress_notified.remove(&model_id);
         self.by_id.insert(model_id.clone(), entry);
         self.link_imported_model_aliases(&model_id, &source_path);
     }
@@ -100,6 +106,9 @@ impl ImportedModelRegistry {
         if let Some(e) = self.by_id.get_mut(model_id) {
             e.state = state;
         }
+        if state != AssetState::Importing {
+            self.import_progress_notified.remove(model_id);
+        }
     }
 
     /// Cierra el bake del tier activo: `baking_tiers` mientras queden tiers
@@ -117,6 +126,23 @@ impl ImportedModelRegistry {
             e.raiasset_path = raiasset_path;
             e.importer_version = importer_version;
         }
+        // El bake del tier activo cerró el intento: otro posterior vuelve a avisar.
+        self.import_progress_notified.remove(model_id);
+    }
+
+    /// Marca el aviso de progreso de importación como emitido para el intento
+    /// actual y devuelve `true` solo la primera vez.
+    ///
+    /// Los llamadores sondean la precarga en cada frame mientras el modelo se
+    /// importa; sin esto el mismo mensaje se reenviaba en cada sondeo. Una
+    /// entrada nueva (reimportación o reintento) reinicia el estado en `insert`.
+    pub fn mark_import_progress_notified(&mut self, model_id: &str) -> bool {
+        if !self.by_id.contains_key(model_id) {
+            // Sin entrada registrada no hay intento que deduplicar: se mantiene
+            // el aviso previo en vez de silenciarlo.
+            return true;
+        }
+        self.import_progress_notified.insert(model_id.to_string())
     }
 
     /// Cambia el `.raiasset` servido (asset por tier) sin tocar el estado.
@@ -132,6 +158,7 @@ impl ImportedModelRegistry {
 
     /// Quita un modelo importado y todos sus alias de path.
     pub fn remove(&mut self, model_id: &str) -> Option<ImportedModelEntry> {
+        self.import_progress_notified.remove(model_id);
         let entry = self.by_id.remove(model_id)?;
         self.path_to_id.retain(|_, id| id != model_id);
         Some(entry)
@@ -567,5 +594,86 @@ mod tier_asset_tests {
             relative_manifest_path_for(Path::new("C:/tmp/models/player.raiasset"), "model_player"),
             "imported/models/player.raiasset"
         );
+    }
+}
+
+#[cfg(test)]
+mod import_progress_tests {
+    use super::*;
+
+    fn entry(model_id: &str, state: AssetState) -> ImportedModelEntry {
+        ImportedModelEntry {
+            model_id: model_id.to_string(),
+            name: "modelo".to_string(),
+            category: None,
+            state,
+            raiasset_path: PathBuf::from(format!("{model_id}.raiasset")),
+            source_path: format!("{model_id}.glb"),
+            source_size: 0,
+            source_mtime_secs: 0,
+            importer_version: 1,
+        }
+    }
+
+    #[test]
+    fn progress_notice_is_sent_once_per_import_attempt() {
+        let mut registry = ImportedModelRegistry::default();
+        registry.insert(entry("model_a", AssetState::Importing));
+        assert!(registry.mark_import_progress_notified("model_a"));
+        // Sondeos posteriores mientras la importación sigue: sin repetir aviso.
+        assert!(!registry.mark_import_progress_notified("model_a"));
+        assert!(!registry.mark_import_progress_notified("model_a"));
+    }
+
+    #[test]
+    fn a_reimport_of_the_same_model_notifies_again() {
+        let mut registry = ImportedModelRegistry::default();
+        registry.insert(entry("model_a", AssetState::Importing));
+        assert!(registry.mark_import_progress_notified("model_a"));
+        assert!(!registry.mark_import_progress_notified("model_a"));
+        // Reimportación: entrada nueva para el mismo id.
+        registry.insert(entry("model_a", AssetState::Importing));
+        assert!(registry.mark_import_progress_notified("model_a"));
+        assert!(!registry.mark_import_progress_notified("model_a"));
+    }
+
+    #[test]
+    fn a_failed_import_notifies_again_on_the_next_attempt() {
+        let mut registry = ImportedModelRegistry::default();
+        registry.insert(entry("model_a", AssetState::Importing));
+        assert!(registry.mark_import_progress_notified("model_a"));
+        registry.set_state("model_a", AssetState::Failed);
+        // Reintento que reutiliza la entrada sin insertar una nueva.
+        registry.set_state("model_a", AssetState::Importing);
+        assert!(registry.mark_import_progress_notified("model_a"));
+    }
+
+    #[test]
+    fn a_finished_import_notifies_again() {
+        let mut registry = ImportedModelRegistry::default();
+        registry.insert(entry("model_a", AssetState::Importing));
+        assert!(registry.mark_import_progress_notified("model_a"));
+        registry.mark_baked("model_a", PathBuf::from("a.raiasset"), 1, 0);
+        // `mark_baked` cierra el intento: sin reinsertar, el aviso vuelve a salir.
+        assert!(registry.import_progress_notified.is_empty());
+        assert!(registry.mark_import_progress_notified("model_a"));
+    }
+
+    #[test]
+    fn removed_models_do_not_keep_stale_notifications() {
+        let mut registry = ImportedModelRegistry::default();
+        registry.insert(entry("model_a", AssetState::Importing));
+        assert!(registry.mark_import_progress_notified("model_a"));
+        registry.remove("model_a");
+        // `remove` debe limpiar el aviso; el fallback de id desconocido lo ocultaría.
+        assert!(registry.import_progress_notified.is_empty());
+    }
+
+    #[test]
+    fn unknown_models_keep_the_previous_notice_behavior() {
+        // Sin entrada no hay intento de importación que deduplicar: se avisa.
+        let mut registry = ImportedModelRegistry::default();
+        assert!(registry.mark_import_progress_notified("ruta/sin/registro.glb"));
+        assert!(registry.mark_import_progress_notified("ruta/sin/registro.glb"));
     }
 }

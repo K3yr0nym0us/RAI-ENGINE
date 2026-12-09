@@ -1010,11 +1010,18 @@ impl State {
                 log::debug!(
                     "[model-preload] importación de «{display_name}» en curso: carga encolada sin bloquear"
                 );
-                send_load_progress(
-                    &format!("Importando «{display_name}»: aparecerá al terminar…"),
-                    None,
-                    None,
-                );
+                // Los llamadores sondean por frame mientras dura la importación:
+                // el aviso se emite una vez por intento, no en cada sondeo.
+                if self
+                    .imported_model_registry
+                    .mark_import_progress_notified(&identity)
+                {
+                    send_load_progress(
+                        &format!("Importando «{display_name}»: aparecerá al terminar…"),
+                        None,
+                        None,
+                    );
+                }
                 Ok(StaticModelCacheOutcome::Pending)
             }
             ModelCacheReadiness::Ready | ModelCacheReadiness::Unavailable => Err(format!(
