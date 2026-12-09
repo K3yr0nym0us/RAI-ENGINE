@@ -46,7 +46,13 @@ impl State {
         }
 
         if let Some(ref audio_decoded) = anim.audio_decoded {
-            self.play_audio_internal(std::sync::Arc::clone(audio_decoded), anim.loop_);
+            let audio = std::sync::Arc::clone(audio_decoded);
+            match self.world.get::<Transform>(entity_id) {
+                Some(transform) => {
+                    self.play_audio_at_internal(audio, anim.loop_, transform.position)
+                }
+                None => self.play_audio_internal(audio, anim.loop_),
+            }
         }
 
         self.script_engine.detach_animation_scripts(entity_id);

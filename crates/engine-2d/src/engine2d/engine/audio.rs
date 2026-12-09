@@ -1,7 +1,10 @@
-use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Arc, Condvar, Mutex};
 
-use rodio::Source as RodioSource;
+use kira::{
+    AudioManager, AudioManagerSettings, DefaultBackend, Frame, Tween,
+    backend::{Backend, cpal::CpalBackendSettings},
+    sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings},
+};
 
 use super::State;
 
@@ -15,6 +18,31 @@ pub struct DecodedAudio {
     pub samples: Vec<f32>,
     pub channels: u16,
     pub sample_rate: u32,
+}
+
+impl DecodedAudio {
+    /// Interleaved PCM → stereo frames (kira's internal sample format).
+    fn to_frames(&self) -> Vec<Frame> {
+        match self.channels {
+            1 => self.samples.iter().copied().map(Frame::from_mono).collect(),
+            2 => self
+                .samples
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|frame| Frame::new(frame[0], frame[1]))
+                .collect(),
+            _ => {
+                // More than two channels: downmix every frame to mono so no
+                // channel is lost entirely. The engines only feed mono/stereo.
+                let channels = usize::from(self.channels.max(1));
+                self.samples
+                    .chunks_exact(channels)
+                    .map(|frame| Frame::from_mono(frame.iter().sum::<f32>() / channels as f32))
+                    .collect()
+            }
+        }
+    }
 }
 
 /// Comandos enviados al thread de audio.
@@ -37,30 +65,107 @@ pub fn send_audio(slot: &AudioSlot, cmd: AudioCmd) {
     cvar.notify_one();
 }
 
-fn samples_buffer(audio: &DecodedAudio) -> rodio::buffer::SamplesBuffer {
-    let channels = NonZeroU16::new(audio.channels).expect("channels > 0");
-    let sample_rate = NonZeroU32::new(audio.sample_rate).expect("sample_rate > 0");
-    rodio::buffer::SamplesBuffer::new(channels, sample_rate, audio.samples.clone())
+/// Static sound data from pre-decoded PCM, optionally looping the whole track.
+fn sound_data(audio: &DecodedAudio, loop_: bool) -> StaticSoundData {
+    let settings = if loop_ {
+        StaticSoundSettings::new().loop_region(..)
+    } else {
+        StaticSoundSettings::new()
+    };
+    StaticSoundData {
+        sample_rate: audio.sample_rate,
+        frames: audio.to_frames().into(),
+        settings,
+        slice: None,
+    }
 }
 
-fn is_actionable_stream_error(error: &rodio::cpal::StreamError) -> bool {
-    // ALSA/WSLg notifica xruns ocasionales como BufferUnderrun. Son un posible
-    // glitch, pero no requieren recrear el stream y no deben inundar el log.
-    !matches!(error, rodio::cpal::StreamError::BufferUnderrun)
+#[cfg(target_os = "linux")]
+fn cpal_backend_settings() -> CpalBackendSettings {
+    use kira::backend::cpal::cpal::{
+        self,
+        traits::{DeviceTrait, HostTrait},
+    };
+
+    // WSLg/ALSA se beneficia de un colchón mayor cuando el render 2D satura CPU.
+    let mut settings = CpalBackendSettings::default();
+    if let Some(device) = cpal::default_host().default_output_device()
+        && let Ok(supported) = device.default_output_config()
+    {
+        let mut config = supported.config();
+        config.buffer_size = cpal::BufferSize::Fixed(4096);
+        settings.config = Some(config);
+    }
+    settings
 }
 
-fn open_device_sink() -> Result<rodio::MixerDeviceSink, rodio::DeviceSinkError> {
-    let builder = rodio::DeviceSinkBuilder::from_default_device()?.with_error_callback(|error| {
-        if is_actionable_stream_error(&error) {
+#[cfg(not(target_os = "linux"))]
+fn cpal_backend_settings() -> CpalBackendSettings {
+    CpalBackendSettings::default()
+}
+
+fn open_audio_manager() -> Result<AudioManager<DefaultBackend>, kira::backend::cpal::Error> {
+    AudioManager::<DefaultBackend>::new(AudioManagerSettings {
+        backend_settings: cpal_backend_settings(),
+        ..Default::default()
+    })
+}
+
+/// Applies one command to the kira mixer. Generic over the backend so tests
+/// can drive it with `MockBackend` without an audio device.
+fn handle_audio_cmd<B: Backend>(
+    manager: &mut AudioManager<B>,
+    loop_sound: &mut Option<StaticSoundHandle>,
+    cmd: AudioCmd,
+) {
+    match cmd {
+        AudioCmd::Stop => stop_loop(loop_sound),
+        AudioCmd::Play { audio, loop_ } => match manager.play(sound_data(&audio, loop_)) {
+            Ok(handle) => {
+                if loop_ {
+                    stop_loop(loop_sound);
+                    *loop_sound = Some(handle);
+                }
+            }
+            Err(error) => log::error!("[audio] no se pudo reproducir: {error}"),
+        },
+    }
+}
+
+/// Fades out the current looping sound instead of cutting it (avoids clicks).
+fn stop_loop(loop_sound: &mut Option<StaticSoundHandle>) {
+    if let Some(mut sound) = loop_sound.take() {
+        sound.stop(Tween::default());
+    }
+}
+
+fn run_audio_thread(slot: AudioSlot) {
+    let mut manager = match open_audio_manager() {
+        Ok(manager) => manager,
+        Err(e) => {
+            log::error!("[audio] thread: no se pudo abrir dispositivo: {e}");
+            return;
+        }
+    };
+
+    let mut loop_sound: Option<StaticSoundHandle> = None;
+    let (lock, cvar) = &*slot;
+
+    loop {
+        let cmd = {
+            let mut guard = lock.lock().unwrap();
+            loop {
+                if let Some(cmd) = guard.take() {
+                    break cmd;
+                }
+                guard = cvar.wait(guard).unwrap();
+            }
+        };
+        handle_audio_cmd(&mut manager, &mut loop_sound, cmd);
+        while let Some(error) = manager.backend_mut().pop_error() {
             log::error!("[audio] stream: {error}");
         }
-    });
-    // WSLg/ALSA se beneficia de un colchón mayor cuando el render 2D satura CPU.
-    #[cfg(target_os = "linux")]
-    let builder = builder.with_buffer_size(rodio::cpal::BufferSize::Fixed(4096));
-    let mut sink = builder.open_sink_or_fallback()?;
-    sink.log_on_drop(false);
-    Ok(sink)
+    }
 }
 
 /// Lanza el thread dedicado de audio.
@@ -69,53 +174,7 @@ pub fn start_audio_thread() -> Option<AudioSlot> {
     let slot_thread = Arc::clone(&slot);
     std::thread::Builder::new()
         .name("audio".into())
-        .spawn(move || {
-            let device_sink = match open_device_sink() {
-                Ok(handle) => handle,
-                Err(e) => {
-                    log::error!("[audio] thread: no se pudo abrir dispositivo: {e}");
-                    return;
-                }
-            };
-
-            let (lock, cvar) = &*slot_thread;
-            let mut loop_player: Option<rodio::Player> = None;
-
-            loop {
-                let cmd = {
-                    let mut guard = lock.lock().unwrap();
-                    loop {
-                        if let Some(cmd) = guard.take() {
-                            break cmd;
-                        }
-                        guard = cvar.wait(guard).unwrap();
-                    }
-                };
-                match cmd {
-                    AudioCmd::Stop => {
-                        if let Some(player) = loop_player.take() {
-                            drop(player);
-                        }
-                    }
-                    AudioCmd::Play { audio, loop_ } => {
-                        let player = rodio::Player::connect_new(device_sink.mixer());
-                        let source = samples_buffer(&audio);
-                        if loop_ {
-                            if let Some(prev) = loop_player.take() {
-                                drop(prev);
-                            }
-                            player.append(source.repeat_infinite());
-                            player.play();
-                            loop_player = Some(player);
-                        } else {
-                            player.append(source);
-                            player.play();
-                            player.detach();
-                        }
-                    }
-                }
-            }
-        })
+        .spawn(move || run_audio_thread(slot_thread))
         .expect("no se pudo crear el thread de audio");
     log::info!("[audio] dispositivo de audio inicializado");
     Some(slot)
@@ -139,13 +198,118 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::is_actionable_stream_error;
-    use rodio::cpal::StreamError;
+    use super::*;
+    use kira::{
+        AudioManager, AudioManagerSettings,
+        backend::mock::{MockBackend, MockBackendSettings},
+        sound::{PlaybackState, Region},
+    };
+
+    const SAMPLE_RATE: u32 = 44_100;
+
+    fn mock_manager() -> AudioManager<MockBackend> {
+        AudioManager::<MockBackend>::new(AudioManagerSettings {
+            backend_settings: MockBackendSettings {
+                sample_rate: SAMPLE_RATE,
+            },
+            ..Default::default()
+        })
+        .expect("mock backend")
+    }
+
+    fn decoded(samples: Vec<f32>, channels: u16) -> Arc<DecodedAudio> {
+        Arc::new(DecodedAudio {
+            samples,
+            channels,
+            sample_rate: SAMPLE_RATE,
+        })
+    }
+
+    fn advance(manager: &mut AudioManager<MockBackend>) {
+        manager.backend_mut().on_start_processing();
+        manager.backend_mut().process();
+    }
 
     #[test]
-    fn los_xruns_de_alsa_son_benignos() {
-        assert!(!is_actionable_stream_error(&StreamError::BufferUnderrun));
-        assert!(is_actionable_stream_error(&StreamError::DeviceNotAvailable));
-        assert!(is_actionable_stream_error(&StreamError::StreamInvalidated));
+    fn mono_se_duplica_en_ambos_canales() {
+        let frames = decoded(vec![0.25, -0.5], 1).to_frames();
+        assert_eq!(frames, vec![Frame::new(0.25, 0.25), Frame::new(-0.5, -0.5)]);
+    }
+
+    #[test]
+    fn estereo_conserva_cada_canal() {
+        let frames = decoded(vec![0.1, 0.2, 0.3, 0.4], 2).to_frames();
+        assert_eq!(frames, vec![Frame::new(0.1, 0.2), Frame::new(0.3, 0.4)]);
+    }
+
+    #[test]
+    fn mas_de_dos_canales_se_mezclan_a_mono() {
+        let frames = decoded(vec![0.25, 0.25, 0.5, 1.0], 4).to_frames();
+        assert_eq!(frames, vec![Frame::from_mono(0.5)]);
+    }
+
+    #[test]
+    fn loop_region_cubre_toda_la_pista() {
+        let audio = decoded(vec![0.0; 4], 1);
+        assert_eq!(
+            sound_data(&audio, true).settings.loop_region,
+            Some(Region::from(..))
+        );
+        assert_eq!(sound_data(&audio, false).settings.loop_region, None);
+    }
+
+    #[test]
+    fn la_construccion_del_mixer_mock_funciona() {
+        let mut manager = mock_manager();
+        assert!(
+            manager
+                .play(sound_data(&decoded(vec![0.0; 8], 1), false))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn play_loop_retiene_el_handle_y_stop_lo_suelta() {
+        let mut manager = mock_manager();
+        let mut loop_sound = None;
+        handle_audio_cmd(
+            &mut manager,
+            &mut loop_sound,
+            AudioCmd::Play {
+                audio: decoded(vec![0.0; 64], 1),
+                loop_: true,
+            },
+        );
+        assert!(loop_sound.is_some());
+        advance(&mut manager);
+        assert_eq!(loop_sound.as_ref().unwrap().state(), PlaybackState::Playing);
+
+        handle_audio_cmd(&mut manager, &mut loop_sound, AudioCmd::Stop);
+        assert!(loop_sound.is_none());
+    }
+
+    #[test]
+    fn play_de_un_disparo_no_se_guarda() {
+        let mut manager = mock_manager();
+        let mut loop_sound = None;
+        handle_audio_cmd(
+            &mut manager,
+            &mut loop_sound,
+            AudioCmd::Play {
+                audio: decoded(vec![0.0; 64], 1),
+                loop_: false,
+            },
+        );
+        assert!(loop_sound.is_none());
+    }
+
+    #[test]
+    fn el_volumen_se_puede_cambiar_con_tween() {
+        let mut manager = mock_manager();
+        let long_audio = decoded(vec![0.0; SAMPLE_RATE as usize], 1);
+        let mut sound = manager.play(sound_data(&long_audio, false)).expect("play");
+        sound.set_volume(-6.0, Tween::default());
+        advance(&mut manager);
+        assert_eq!(sound.state(), PlaybackState::Playing);
     }
 }
