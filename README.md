@@ -65,8 +65,10 @@ sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev
 
 ```bash
 yarn install   # una sola vez; no hay dependencias externas
-yarn dev       # debug + arranca el launcher
-yarn start     # release optimizado + arranca el launcher
+yarn dev         # debug + arranca el launcher
+yarn start       # release optimizado + arranca el launcher
+yarn local:dev   # relanza el build debug existente sin recompilar
+yarn local:start # relanza el build release existente sin recompilar
 ```
 
 `dev` compila en `target-debug` y `start` en `target-release`.

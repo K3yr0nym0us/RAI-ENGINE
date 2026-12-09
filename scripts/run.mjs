@@ -6,8 +6,11 @@
  *   yarn start      -> release build in target-release
  *   yarn clean:dev  -> cargo clean + debug build in target-debug
  *   yarn clean:start -> cargo clean + release build in target-release
+ *   yarn local:dev  -> relaunch the existing debug build in target-debug (no rebuild)
+ *   yarn local:start -> relaunch the existing release build in target-release (no rebuild)
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -17,8 +20,14 @@ const manifest = path.join(root, 'Cargo.toml')
 
 const mode = (process.argv[2] ?? 'dev').trim()
 const cleanFirst = process.argv.includes('--clean')
+const skipBuild = process.argv.includes('--no-build')
 if (mode !== 'dev' && mode !== 'start') {
   console.error(`[run] modo desconocido: ${mode || '(vacío)'}. Usa: dev | start`)
+  process.exit(2)
+}
+if (cleanFirst && skipBuild) {
+  // --clean borra los artefactos que --no-build espera reutilizar: son contradictorios.
+  console.error('[run] --clean y --no-build no se pueden combinar. Usa uno u otro.')
   process.exit(2)
 }
 
@@ -76,21 +85,37 @@ function build(extraArgs) {
 
 console.log(`\n==> ${mode} (${profile}) en ${targetDir}`)
 
-if (cleanFirst) {
-  const cleanArgs = ['clean', '--manifest-path', manifest]
-  if (profile === 'release') cleanArgs.push('--release')
-  console.log(`==> limpiando la cache completa de ${targetDir}`)
-  if (invokeCargo(cleanArgs) !== 0) fail(`cargo clean falló en ${mode}`)
-}
-
-build(['-p', 'rai-editor', '--bin', 'rai_engine_editor'])
-build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
-
 const exe = path.join(
   targetDir,
   profile,
   process.platform === 'win32' ? 'rai_engine_launcher.exe' : 'rai_engine_launcher',
 )
+const editorExe = path.join(
+  targetDir,
+  profile,
+  process.platform === 'win32' ? 'rai_engine_editor.exe' : 'rai_engine_editor',
+)
+
+if (skipBuild) {
+  for (const bin of [exe, editorExe]) {
+    if (!existsSync(bin)) {
+      fail(
+        `no existe el ejecutable ${bin}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
+      )
+    }
+  }
+  console.log('==> reutilizando los artefactos existentes (sin compilar)')
+} else {
+  if (cleanFirst) {
+    const cleanArgs = ['clean', '--manifest-path', manifest]
+    if (profile === 'release') cleanArgs.push('--release')
+    console.log(`==> limpiando la cache completa de ${targetDir}`)
+    if (invokeCargo(cleanArgs) !== 0) fail(`cargo clean falló en ${mode}`)
+  }
+
+  build(['-p', 'rai-editor', '--bin', 'rai_engine_editor'])
+  build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
+}
 
 console.log(`==> ${exe}\n`)
 const child = spawn(exe, [], {

@@ -11,6 +11,8 @@
     "dev": "node ./scripts/run.mjs dev",
     "start": "node ./scripts/run.mjs start",
     "clean:dev": "node ./scripts/run.mjs dev --clean",
-    "clean:start": "node ./scripts/run.mjs start --clean"
+    "clean:start": "node ./scripts/run.mjs start --clean",
+    "local:dev": "node ./scripts/run.mjs dev --no-build",
+    "local:start": "node ./scripts/run.mjs start --no-build"
   }
 }
