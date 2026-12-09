@@ -243,10 +243,14 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
     rect
 }
 
+/// Spawn position: bottom-right corner of the full editor window (over the
+/// right sidebar, where the old sidebar assistant section used to sit), not
+/// the engine viewport. Only applies until the mascot is dragged: its
+/// position then lives in the egui Area state.
 fn default_pet_pos(ctx: &egui::Context) -> egui::Pos2 {
     let content = ctx.content_rect();
     let pos = egui::pos2(
-        content.right() - theme::SIDEBAR_WIDTH - PET_SIZE - EDGE_MARGIN,
+        content.right() - PET_SIZE - EDGE_MARGIN,
         content.bottom() - PET_SIZE - EDGE_MARGIN,
     );
     egui::pos2(
