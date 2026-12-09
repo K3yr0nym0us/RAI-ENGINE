@@ -21,8 +21,8 @@ pub const DEMO_RAPTOR_RAIASSET: &str = "pbr_velociraptor_animated.raiasset";
 pub const DEMO_RAPTOR_MODEL_ID: &str = "model_velociraptor_demo";
 
 const DEMO_RAPTOR_NAME: &str = "Velociraptor";
-/// Prop de escenario: no debe calentar la variante `::play_character` (~1,7 m).
-const DEMO_RAPTOR_CATEGORY: &str = "environment";
+/// Animal de escenario: no debe calentar la variante `::play_character` (~1,7 m).
+const DEMO_RAPTOR_CATEGORY: &str = "animal";
 
 fn engine_models_dir_for_bake() -> PathBuf {
     super::bundled::resolve_engine_models_dir()
@@ -227,6 +227,17 @@ mod tests {
         assert_eq!(
             registry.model_id_for_path(&key).as_deref(),
             Some(DEMO_RAPTOR_MODEL_ID)
+        );
+    }
+
+    #[test]
+    fn demo_raptor_is_registered_as_an_animal() {
+        assert_eq!(DEMO_RAPTOR_CATEGORY, "animal");
+        assert_eq!(
+            crate::engine3d::ipc::normalize_model_library_category(Some(DEMO_RAPTOR_CATEGORY))
+                .as_deref(),
+            Some("animal"),
+            "la categoría del raptor debe ser válida para la biblioteca"
         );
     }
 
