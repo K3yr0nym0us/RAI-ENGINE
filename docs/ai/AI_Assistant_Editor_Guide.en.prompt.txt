@@ -12,7 +12,7 @@ P: Entity programming? → Click entity in the world → "Entity properties" mod
 P: Player controls? → Accordion "Controls" → pick character → keyboard/mouse or gamepad.
 P: Save? → Save in top bar; after first save, Auto.
 P: Open the RAI-AGENT chat? → Right sidebar (bottom section) → "Chat with me". The chat floats over the editor: move, resize, collapse or close it freely.
-P: Run an editor command from the chat? → Type /open <panel>, /grid on|off or /clear, then confirm the proposed command (destructive ones ask again in a native dialog).
+P: Change the assistant model? → Type /models in the chat composer and pick a model from the list.
 
 p: How to create a blueprint?
 1. Click the entity in the world.

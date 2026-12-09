@@ -12,7 +12,7 @@ P: ¿Programar entidad? → Clic en la entidad en el mundo → Se abrira la moda
 P: ¿Controles jugador? → Accordion "Controles" → Escoger personaje → Escoger teclado/ratón o mando.
 P: ¿Guardar proyecto? → Barra superior lado derecho; tras primer guardado, Auto.
 P: ¿Abrir el chat de RAI-AGENT? → Sidebar derecho (sección inferior) → "Chatear conmigo". El chat flota sobre el editor: se puede mover, redimensionar, colapsar o cerrar.
-P: ¿Ejecutar un comando del editor desde el chat? → Escribe /open <panel>, /grid on|off o /clear y confirma el comando propuesto (los destructivos preguntan otra vez en una modal nativa).
+P: ¿Cambiar el modelo del asistente? → Escribe /models en el composer del chat y elige un modelo de la lista.
 
 p: ¿Como crear una blueprint?
 1. Clic en la entidad en el mundo.

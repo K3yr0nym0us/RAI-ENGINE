@@ -203,15 +203,21 @@ native_chat:
   window: |
     Mascota flotante de egui sobre todo el editor (se arrastra con el ratón);
     la burbuja de diálogo se abre al pulsarla, se coloca al lado de la mascota,
-    se puede colapsar y cerrar. Muestra historial desplazable y estados vacío /
-    cargando / streaming / error / cancelado. No es una modal ni vive en un panel.
+    se puede colapsar y cerrar. El header es solo iconos desnudos (colapsar,
+    limpiar, cerrar) sin título ni marcador de backend. La altura crece con
+    el contenido hasta un tope y luego el historial hace scroll vertical;
+    el composer queda pegado abajo. El saludo vacío es solo "pregúntame
+    sobre el motor"; el único comando de usuario es `/models` (selector
+    con autocomplete al escribir `/m…`). Muestra historial desplazable y
+    estados vacío / cargando / streaming / error / cancelado. No es una
+    modal ni vive en un panel.
   backend_boundary: |
     `AssistantBackend` en apps/editor/src/editor/assistant.rs (send → poll → cancel).
     OpenCodeBackend implementa el flujo session/prompt/message/interrupt de
     chat_flow contra el servidor de plugin_runtime (HTTP en un hilo de trabajo).
-    StubBackend es solo el fallback offline cuando el servidor no está arrancado.
-    El header de la burbuja muestra el backend del chat en uso (OpenCode u
-    offline), nunca el estado del proceso del servidor.
+    StubBackend es solo el fallback offline cuando el servidor no está arrancado
+    (sin comandos slash tecleables; las propuestas del modelo siguen llegando
+    por tags OPEN_ACCORDION y se confirman en tarjeta).
   context_limits: |
     Prompt de usuario acotado (MAX_PROMPT_CHARS), historial de la UI acotado
     (MAX_MESSAGES) y turno acotado por tiempo (45 s de estabilidad / 240 s tope;
@@ -223,12 +229,14 @@ native_chat:
   commands:
     confirmation: |
       Toda propuesta se muestra antes de ejecutarse (comando + parámetros) y el
-      usuario debe confirmarla. Las destructivas se enrutan a la modal nativa de
-      confirmación existente, que pregunta una segunda vez.
+      usuario debe confirmarla.
     catalog:
       - open_panel(scenes|resources|entities|ui|herramientas|controles|camera|mundo)
-      - set_grid_visible(on|off)
-      - clear_scene (destructiva; modal nativa)
+    user_command: |
+      El único comando tecleable del usuario es `/models` (abre el selector de
+      modelo dentro del globo de chat, con autocomplete al escribir `/m…`).
+      No hay ningún otro comando tecleable del usuario: el modelo solo
+      puede proponer `open_panel` vía tags/herramientas, siempre confirmado.
     restrictions: |
       Solo comandos del catálogo: sin shell, sin acceso libre al sistema de
       archivos. La lectura del modelo se limita a docs/ai (sandbox del workspace).

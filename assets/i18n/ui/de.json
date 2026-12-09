@@ -6238,16 +6238,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me."
-      },
-      "source": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me.",
-      "template": {
-        "text": "Hallo! Ich bin RAI-AGENT, dein KI-Assistent. Wenn du etwas brauchst, frag mich einfach."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Open the assistant chat"
       },
       "source": "Open the assistant chat",
@@ -6343,6 +6333,26 @@
       "source": "Free",
       "template": {
         "text": "Kostenlos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask me anything about the engine."
+      },
+      "source": "Ask me anything about the engine.",
+      "template": {
+        "text": "Frag mich alles über die Engine."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode is not connected in this build, so I cannot answer with a model yet."
+      },
+      "source": "OpenCode is not connected in this build, so I cannot answer with a model yet.",
+      "template": {
+        "text": "OpenCode ist in diesem Build nicht verbunden, daher kann ich noch nicht mit einem Modell antworten."
       }
     }
   ]

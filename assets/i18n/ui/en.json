@@ -6338,26 +6338,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Ask me about the engine or type /open <panel>, /grid on|off, /clear."
-      },
-      "source": "Ask me about the engine or type /open <panel>, /grid on|off, /clear.",
-      "template": {
-        "text": "Ask me about the engine or type /open <panel>, /grid on|off, /clear."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode."
-      },
-      "source": "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode.",
-      "template": {
-        "text": "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "You"
       },
       "source": "You",
@@ -6373,16 +6353,6 @@
       "source": "The assistant wants to run a command",
       "template": {
         "text": "The assistant wants to run a command"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "This action is destructive: it will ask for confirmation again."
-      },
-      "source": "This action is destructive: it will ask for confirmation again.",
-      "template": {
-        "text": "This action is destructive: it will ask for confirmation again."
       }
     },
     {
@@ -6458,36 +6428,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Turn grid on"
-      },
-      "source": "Turn grid on",
-      "template": {
-        "text": "Turn grid on"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Turn grid off"
-      },
-      "source": "Turn grid off",
-      "template": {
-        "text": "Turn grid off"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Clear the current scene"
-      },
-      "source": "Clear the current scene",
-      "template": {
-        "text": "Clear the current scene"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Entities"
       },
       "source": "Entities",
@@ -6518,101 +6458,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Opening the requested panel…"
-      },
-      "source": "Opening the requested panel…",
-      "template": {
-        "text": "Opening the requested panel…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Unknown panel."
-      },
-      "source": "Unknown panel.",
-      "template": {
-        "text": "Unknown panel."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo."
-      },
-      "source": "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo.",
-      "template": {
-        "text": "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Showing the grid."
-      },
-      "source": "Showing the grid.",
-      "template": {
-        "text": "Showing the grid."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Hiding the grid."
-      },
-      "source": "Hiding the grid.",
-      "template": {
-        "text": "Hiding the grid."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Clearing a scene is destructive: I will only open the confirmation dialog."
-      },
-      "source": "Clearing a scene is destructive: I will only open the confirmation dialog.",
-      "template": {
-        "text": "Clearing a scene is destructive: I will only open the confirmation dialog."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear."
-      },
-      "source": "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear.",
-      "template": {
-        "text": "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Offline placeholder"
-      },
-      "source": "Offline placeholder",
-      "template": {
-        "text": "Offline placeholder"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Chat backend"
       },
       "source": "Chat backend",
       "template": {
         "text": "Chat backend"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Commands always ask for confirmation before running."
-      },
-      "source": "Commands always ask for confirmation before running.",
-      "template": {
-        "text": "Commands always ask for confirmation before running."
       }
     },
     {
@@ -6653,16 +6503,6 @@
       "source": "Expand",
       "template": {
         "text": "Expand"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me."
-      },
-      "source": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me.",
-      "template": {
-        "text": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me."
       }
     },
     {
@@ -6753,6 +6593,26 @@
       "source": "Free",
       "template": {
         "text": "Free"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ask me anything about the engine."
+      },
+      "source": "Ask me anything about the engine.",
+      "template": {
+        "text": "Ask me anything about the engine."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode is not connected in this build, so I cannot answer with a model yet."
+      },
+      "source": "OpenCode is not connected in this build, so I cannot answer with a model yet.",
+      "template": {
+        "text": "OpenCode is not connected in this build, so I cannot answer with a model yet."
       }
     }
   ]

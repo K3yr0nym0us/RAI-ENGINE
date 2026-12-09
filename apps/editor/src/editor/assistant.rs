@@ -149,10 +149,6 @@ pub trait AssistantBackend {
 pub enum CommandKind {
     /// Opens one of the documented editor panels.
     OpenPanel { key: String },
-    /// Shows or hides the world grid.
-    SetGridVisible { visible: bool },
-    /// Opens the native "clear scene" confirmation (destructive).
-    ClearScene,
 }
 
 impl CommandKind {
@@ -177,19 +173,7 @@ impl CommandKind {
                     panel_title(key, locale)
                 )
             }
-            Self::SetGridVisible { visible } => if *visible {
-                tr(locale, "Turn grid on")
-            } else {
-                tr(locale, "Turn grid off")
-            }
-            .to_string(),
-            Self::ClearScene => tr(locale, "Clear the current scene").to_string(),
         }
-    }
-
-    /// Destructive commands always ask a second time (native confirmation).
-    pub fn is_destructive(&self) -> bool {
-        matches!(self, Self::ClearScene)
     }
 
     /// Runs the command through the editor's existing channels.
@@ -207,16 +191,6 @@ impl CommandKind {
                 .open_section_key(key)
                 .then_some(())
                 .ok_or_else(|| format!("Unknown panel key: {key}")),
-            Self::SetGridVisible { visible } => {
-                app.world.grid_visible = *visible;
-                app.send_engine(json!({ "cmd": "set_grid_visible", "visible": visible }));
-                Ok(())
-            }
-            Self::ClearScene => {
-                // The native modal owns the destructive action and asks again.
-                app.left_sidebar.pending_clear_scene = true;
-                Ok(())
-            }
         }
     }
 }
@@ -418,58 +392,17 @@ struct StubBackend {
 }
 
 impl AssistantBackend for StubBackend {
-    fn send(&mut self, prompt: &str, locale: Locale) -> Result<(), String> {
+    fn send(&mut self, _prompt: &str, locale: Locale) -> Result<(), String> {
         self.deltas.clear();
         self.events.clear();
-        let prompt = prompt.trim().to_lowercase();
-        let reply = if let Some(key) = prompt.strip_prefix("/open ") {
-            match canonical_panel_key(key.trim()).and_then(CommandKind::open_panel) {
-                Some(command) => {
-                    self.events.push_back(AssistantEvent::Command(command));
-                    tr(locale, "Opening the requested panel…").to_string()
-                }
-                None => format!(
-                    "{} {}",
-                    tr(locale, "Unknown panel."),
-                    tr(
-                        locale,
-                        "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo."
-                    )
-                ),
-            }
-        } else if prompt == "/grid on" {
-            self.events
-                .push_back(AssistantEvent::Command(CommandKind::SetGridVisible {
-                    visible: true,
-                }));
-            tr(locale, "Showing the grid.").to_string()
-        } else if prompt == "/grid off" {
-            self.events
-                .push_back(AssistantEvent::Command(CommandKind::SetGridVisible {
-                    visible: false,
-                }));
-            tr(locale, "Hiding the grid.").to_string()
-        } else if prompt == "/clear" {
-            self.events
-                .push_back(AssistantEvent::Command(CommandKind::ClearScene));
-            tr(
-                locale,
-                "Clearing a scene is destructive: I will only open the confirmation dialog.",
-            )
-            .to_string()
-        } else {
-            format!(
-                "{}\n\n{}",
-                tr(
-                    locale,
-                    "OpenCode is not connected in this build, so I cannot answer with a model yet. I can still run editor commands: /open <panel>, /grid on|off, /clear."
-                ),
-                tr(
-                    locale,
-                    "Panels: scenes, resources, entities, ui, herramientas, controles, camera, mundo."
-                )
-            )
-        };
+        // No typed slash commands exist anymore (/models is intercepted by
+        // the composer UI); the stub only answers with this offline note.
+        // Model-proposed commands still arrive via parse_reply tags.
+        let reply = tr(
+            locale,
+            "OpenCode is not connected in this build, so I cannot answer with a model yet.",
+        )
+        .to_string();
         self.deltas = reply.split_inclusive(' ').map(str::to_string).collect();
         self.active = true;
         Ok(())
@@ -997,17 +930,9 @@ impl BackendKind {
             Self::Stub
         }
     }
-
-    /// Localized backend name for the chat header.
-    pub fn label(self, locale: Locale) -> &'static str {
-        match self {
-            Self::Stub => tr(locale, "Offline placeholder"),
-            Self::OpenCode => "OpenCode",
-        }
-    }
 }
 
-/// One model offered by the assistant settings popup.
+/// One model offered by the chat `/models` picker.
 #[derive(Debug, Clone, Default)]
 pub struct AssistantModelOption {
     pub name: String,
@@ -1069,6 +994,9 @@ pub struct AssistantState {
     pub server_was_running: bool,
     /// `/models` picker panel open inside the chat bubble.
     pub models_picker_open: bool,
+    /// Composer text for which the `/models` autocomplete suggestion was
+    /// dismissed with Esc (reappears only when the input changes).
+    pub models_suggestion_dismissed_for: Option<String>,
     stub: StubBackend,
     opencode: OpenCodeBackend,
     active: BackendKind,
@@ -1100,6 +1028,7 @@ impl Default for AssistantState {
             settings_bootstrap_attempted: false,
             server_was_running: false,
             models_picker_open: false,
+            models_suggestion_dismissed_for: None,
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,
@@ -1108,15 +1037,6 @@ impl Default for AssistantState {
 }
 
 impl AssistantState {
-    /// Backend the next turn would use (or the one running now).
-    pub fn backend_kind(&self) -> BackendKind {
-        if self.status.is_busy() {
-            self.active
-        } else {
-            BackendKind::for_new_turn()
-        }
-    }
-
     /// Sends the composer contents and moves to the loading state.
     pub fn send(&mut self, locale: Locale) {
         if self.status.is_busy() {
@@ -1445,7 +1365,10 @@ mod tests {
     }
 
     #[test]
-    fn slash_open_queues_a_confirmed_command() {
+    fn typed_slash_open_is_not_intercepted() {
+        // /open (and the other old typed commands) are just prompts now:
+        // the stub answers offline and queues no proposal. Only /models
+        // remains a user command, handled by the composer UI.
         let mut state = AssistantState {
             input: "/open scenes".to_string(),
             ..AssistantState::default()
@@ -1454,12 +1377,9 @@ mod tests {
         state.send(Locale::parse("en"));
         drain(&mut state);
 
-        assert_eq!(
-            state.proposals.front(),
-            Some(&CommandKind::OpenPanel {
-                key: "scenes".to_string()
-            })
-        );
+        assert!(state.proposals.is_empty());
+        let last = state.messages.last().expect("assistant reply");
+        assert!(last.text.contains("not connected"));
     }
 
     #[test]
@@ -1469,38 +1389,6 @@ mod tests {
         state.apply_events(vec![AssistantEvent::Finished(Err("boom".to_string()))]);
 
         assert_eq!(state.status, ChatStatus::Error("boom".to_string()));
-    }
-
-    #[test]
-    fn grid_command_goes_through_the_engine_channel() {
-        let mut app = test_app();
-        app.world.grid_visible = true;
-
-        CommandKind::SetGridVisible { visible: false }
-            .apply(&mut app)
-            .expect("grid command");
-
-        assert!(!app.world.grid_visible);
-        assert!(app.pending_engine.borrow().iter().any(|command| {
-            command["cmd"] == json!("set_grid_visible") && command["visible"] == json!(false)
-        }));
-    }
-
-    #[test]
-    fn destructive_command_only_opens_the_native_confirmation() {
-        let mut app = test_app();
-        let command = CommandKind::ClearScene;
-
-        assert!(command.is_destructive());
-        command.apply(&mut app).expect("clear command");
-
-        assert!(app.left_sidebar.pending_clear_scene);
-        assert!(
-            !app.pending_engine
-                .borrow()
-                .iter()
-                .any(|command| command["cmd"] == json!("clear_scene_content"))
-        );
     }
 
     #[test]

@@ -15,7 +15,7 @@ use egui_phosphor::regular as icons;
 use serde_json::json;
 
 use crate::editor::app::EditorApp;
-use crate::editor::assistant::{AssistantState, BackendKind, ChatMessage, ChatStatus, Role};
+use crate::editor::assistant::{AssistantState, ChatMessage, ChatStatus, Role};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime;
@@ -31,8 +31,16 @@ const BUBBLE_GAP: f32 = 10.0;
 const TAIL_LENGTH: f32 = 10.0;
 /// Width of the chat speech bubble.
 const BUBBLE_WIDTH: f32 = 400.0;
-/// Height of the expanded chat bubble.
-const BUBBLE_HEIGHT: f32 = 480.0;
+/// Max history height inside the chat bubble; beyond it history scrolls.
+const HISTORY_MAX_HEIGHT: f32 = 320.0;
+/// History height with only the greeting shown (empty conversation).
+const HISTORY_EMPTY_HEIGHT: f32 = 44.0;
+/// Hard cap for the total expanded bubble height.
+const BUBBLE_MAX_HEIGHT: f32 = 560.0;
+/// Header row height (bare icon buttons).
+const BUBBLE_HEADER_HEIGHT: f32 = 22.0;
+/// Height of the `/models` autocomplete suggestion row incl. spacing.
+const MODELS_SUGGESTION_HEIGHT: f32 = 34.0;
 /// Height of the bubble when only the header is visible.
 const BUBBLE_COLLAPSED_HEIGHT: f32 = 52.0;
 /// Size of the spawn greeting bubble beside the mascot (compact, comic).
@@ -45,8 +53,6 @@ const GREETING_MARGIN_Y: f32 = 4.0;
 const EDGE_MARGIN: f32 = 16.0;
 /// Frame inner margin of the bubble (also used to derive its content size).
 const BUBBLE_MARGIN: f32 = 12.0;
-/// Height reserved for the composer plus the status line.
-const COMPOSER_RESERVE: f32 = 58.0;
 /// Height reserved for a pending command confirmation card.
 const PROPOSAL_RESERVE: f32 = 124.0;
 /// Height reserved for the `/models` picker panel when open.
@@ -427,9 +433,133 @@ fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2
     )
 }
 
-/// Height of the bubble for the current editor/window size.
-fn bubble_height(ctx: &egui::Context) -> f32 {
-    (ctx.content_rect().height() - EDGE_MARGIN * 2.0).clamp(280.0, BUBBLE_HEIGHT)
+/// Estimated history height: greeting-only when empty, ~46px per message
+/// plus ~17px per ~62-char line, hard-capped (history scrolls beyond).
+fn estimated_history_height(messages: &[ChatMessage]) -> f32 {
+    if messages.is_empty() {
+        return HISTORY_EMPTY_HEIGHT;
+    }
+    let total: f32 = messages
+        .iter()
+        .map(|message| {
+            let chars = message.text.chars().count().max(1) as f32;
+            let lines = (chars / 62.0).ceil().max(1.0);
+            46.0 + lines * 17.0
+        })
+        .sum();
+    total.min(HISTORY_MAX_HEIGHT)
+}
+
+/// Height of the optional blocks below the history (picker, suggestion,
+/// proposal, error, thinking).
+fn bubble_extras_height(
+    picker_open: bool,
+    suggestion_shown: bool,
+    has_proposal: bool,
+    has_error: bool,
+    loading: bool,
+) -> f32 {
+    let mut total = 0.0;
+    if picker_open {
+        total += MODELS_PICKER_RESERVE;
+    }
+    if suggestion_shown {
+        total += MODELS_SUGGESTION_HEIGHT;
+    }
+    if has_proposal {
+        total += PROPOSAL_RESERVE;
+    }
+    if has_error {
+        total += ERROR_RESERVE;
+    }
+    if loading {
+        total += THINKING_RESERVE;
+    }
+    total
+}
+
+/// History height allowed under the total cap: the estimated history,
+/// shrunk when optional blocks are open so the TOTAL (header + history +
+/// extras + composer) respects `BUBBLE_MAX_HEIGHT` even with the picker
+/// open. Used by both the bubble size and the history ScrollArea.
+fn history_allowance(
+    messages: &[ChatMessage],
+    picker_open: bool,
+    suggestion_shown: bool,
+    has_proposal: bool,
+    has_error: bool,
+    loading: bool,
+) -> f32 {
+    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 9.0 + 40.0;
+    let room = BUBBLE_MAX_HEIGHT
+        - fixed
+        - bubble_extras_height(
+            picker_open,
+            suggestion_shown,
+            has_proposal,
+            has_error,
+            loading,
+        );
+    estimated_history_height(messages).min(room.max(0.0))
+}
+
+/// Total expanded bubble height (frame margins included): header +
+/// separator block + history allowance + optional blocks + composer,
+/// capped. Picker/suggestion shrink the history allowance, never the cap.
+fn chat_bubble_height(
+    messages: &[ChatMessage],
+    picker_open: bool,
+    suggestion_shown: bool,
+    has_proposal: bool,
+    has_error: bool,
+    loading: bool,
+) -> f32 {
+    let fixed = BUBBLE_MARGIN * 2.0 + BUBBLE_HEADER_HEIGHT + 9.0 + 40.0;
+    let height = fixed
+        + history_allowance(
+            messages,
+            picker_open,
+            suggestion_shown,
+            has_proposal,
+            has_error,
+            loading,
+        )
+        + bubble_extras_height(
+            picker_open,
+            suggestion_shown,
+            has_proposal,
+            has_error,
+            loading,
+        );
+    height.min(BUBBLE_MAX_HEIGHT)
+}
+
+/// True while the `/models` autocomplete suggestion should be visible:
+/// input is a non-empty (case-insensitive) prefix of "/models", not
+/// Esc-dismissed for this exact text, and the picker is not already open.
+fn models_suggestion_shown(state: &AssistantState) -> bool {
+    !state.models_picker_open
+        && models_suggestion_visible(&state.input)
+        && state.models_suggestion_dismissed_for.as_deref() != Some(state.input.trim())
+}
+
+/// Pure prefix test for the autocomplete suggestion (unit-tested).
+fn models_suggestion_visible(input: &str) -> bool {
+    let trimmed = input.trim().to_ascii_lowercase();
+    !trimmed.is_empty() && "/models".starts_with(&trimmed)
+}
+
+/// Esc-dismissal marker after an input change: cleared when the trimmed
+/// input becomes empty (retyping the same text suggests again).
+fn models_suggestion_dismissal_after_input(
+    dismissed_for: &Option<String>,
+    input: &str,
+) -> Option<String> {
+    if input.trim().is_empty() {
+        None
+    } else {
+        dismissed_for.clone()
+    }
 }
 
 /// Top-left corner and tail side of the bubble for a given mascot rect.
@@ -482,10 +612,11 @@ fn bootstrap_attempt_after_frame(attempted: bool, was_running: bool, running: bo
     }
 }
 
-/// Composer interception: only the exact `/models` command opens the
-/// picker (anything else, incl. `/models <text>`, is a normal prompt).
+/// Composer interception: only the exact `/models` command (case-
+/// insensitive, like the suggestion) opens the picker; anything else,
+/// incl. `/models <text>`, is a normal prompt.
 fn is_models_command(input: &str) -> bool {
-    input.trim() == "/models"
+    input.trim().eq_ignore_ascii_case("/models")
 }
 
 /// Spawn greeting is shown until dismissed and never overlaps the chat
@@ -618,7 +749,14 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     let height = if collapsed {
         BUBBLE_COLLAPSED_HEIGHT
     } else {
-        bubble_height(ctx)
+        chat_bubble_height(
+            &app.assistant.messages,
+            app.assistant.models_picker_open,
+            models_suggestion_shown(&app.assistant),
+            !app.assistant.proposals.is_empty(),
+            matches!(app.assistant.status, ChatStatus::Error(_)),
+            matches!(app.assistant.status, ChatStatus::Loading),
+        )
     };
     let size = egui::vec2(BUBBLE_WIDTH, height);
     let (pos, tail) = bubble_placement(pet, size, ctx.content_rect());
@@ -682,7 +820,7 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.horizontal(|ui| {
         ui_kit::modal_title(ui, tr(locale, "Assistant settings"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui_kit::small_icon_button_click(ui, icons::X, tr(locale, "Close")) {
+            if ui_kit::icon_action(ui, icons::X, 22.0, theme::TEXT, tr(locale, "Close")) {
                 app.assistant.settings_open = false;
                 app.assistant.settings_bootstrap_attempted = false;
             }
@@ -739,14 +877,26 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             // No password variant exists in the widget catalog: mirror the
-            // old panel's password field, sized to the remaining row width.
+            // old panel's password field, sized to the remaining row width
+            // and matched to the 30px Connect button height, with a solid
+            // visible border (OUTLINE_SECONDARY reads on the dark popup).
             let width = (ui.available_width() - 92.0).max(110.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut app.assistant.settings_token)
-                    .password(true)
-                    .hint_text(tr(locale, "Paste your OpenCode Go API key"))
-                    .desired_width(width),
-            );
+            egui::Frame::new()
+                .fill(theme::INPUT_BG)
+                .stroke(egui::Stroke::new(1.5, theme::OUTLINE_SECONDARY))
+                .corner_radius(6)
+                .inner_margin(egui::Margin::same(0))
+                .show(ui, |ui| {
+                    ui.add_sized(
+                        [width, 30.0],
+                        egui::TextEdit::singleline(&mut app.assistant.settings_token)
+                            .password(true)
+                            .background_color(theme::INPUT_BG)
+                            .margin(egui::Margin::symmetric(8, 4))
+                            .hint_text(tr(locale, "Paste your OpenCode Go API key"))
+                            .desired_width(width),
+                    );
+                });
             if ui_kit::modal_button(
                 ui,
                 icons::PLUG,
@@ -770,19 +920,14 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         .color(theme::TEXT_MUTED),
     );
     ui.add_space(6.0);
-    let login_clicked = ui
-        .add_enabled_ui(running && !busy, |ui| {
-            ui_kit::wide_button_click_sized(
-                ui,
-                ui.available_width(),
-                icons::ARROW_COUNTER_CLOCKWISE,
-                tr(locale, "Connect OpenCode account"),
-                "",
-                theme::OUTLINE_SECONDARY,
-            )
-        })
-        .inner;
-    if login_clicked {
+    if ui_kit::modal_button(
+        ui,
+        icons::LINK,
+        tr(locale, "Connect OpenCode account"),
+        ModalButtonStyle::Primary,
+        ui.available_width(),
+        running && !busy,
+    ) {
         plugins::action(app, "start_login", json!({}));
     }
 }
@@ -822,28 +967,7 @@ fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool)
     ui.separator();
     ui.add_space(4.0);
 
-    let reserved = COMPOSER_RESERVE
-        + if app.assistant.proposals.is_empty() {
-            0.0
-        } else {
-            PROPOSAL_RESERVE
-        }
-        + if matches!(app.assistant.status, ChatStatus::Error(_)) {
-            ERROR_RESERVE
-        } else {
-            0.0
-        }
-        + if matches!(app.assistant.status, ChatStatus::Loading) {
-            THINKING_RESERVE
-        } else {
-            0.0
-        }
-        + if app.assistant.models_picker_open {
-            MODELS_PICKER_RESERVE
-        } else {
-            0.0
-        };
-    history(ui, app, locale, reserved);
+    history(ui, app, locale);
     proposal_card(ui, app, locale);
     error_banner(ui, app, locale);
     if matches!(app.assistant.status, ChatStatus::Loading) {
@@ -854,72 +978,57 @@ fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool)
 }
 
 fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool) {
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new("RAI-AGENT")
-                .size(13.5)
-                .strong()
-                .color(theme::TEXT_ON_WHITE),
-        );
-        // Backend of the chat in use, independent from the server process: no
-        // connection is announced when there is none ("OpenCode stopped" is
-        // not shown anywhere).
-        let kind = app.assistant.backend_kind();
-        let color = match kind {
-            BackendKind::OpenCode => theme::SUCCESS_ON_WHITE,
-            BackendKind::Stub => theme::WARNING_ON_WHITE,
+    // Bare icon buttons only (no title, no backend marker, no containers).
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if ui_kit::icon_action(
+            ui,
+            icons::X,
+            22.0,
+            theme::TEXT_ON_WHITE,
+            tr(locale, "Close"),
+        ) {
+            app.assistant.open = false;
+            close_models_picker(&mut app.assistant);
+        }
+        let (icon, hint) = if collapsed {
+            (icons::CARET_UP, "Expand")
+        } else {
+            (icons::CARET_DOWN, "Collapse")
         };
-        ui.label(
-            RichText::new(format!("{} {}", icons::CIRCLE, kind.label(locale)))
-                .size(9.5)
-                .color(color),
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui_kit::solid_icon_button_click(
+        if ui_kit::icon_action(ui, icon, 22.0, theme::TEXT_ON_WHITE, tr(locale, hint)) {
+            app.assistant.collapsed = !collapsed;
+        }
+        if !app.assistant.messages.is_empty()
+            && !app.assistant.status.is_busy()
+            && ui_kit::icon_action(
                 ui,
-                icons::X,
-                tr(locale, "Close"),
-                theme::ACCENT,
-                true,
-            ) {
-                app.assistant.open = false;
-                close_models_picker(&mut app.assistant);
-            }
-            let (icon, hint) = if collapsed {
-                (icons::CARET_UP, "Expand")
-            } else {
-                (icons::CARET_DOWN, "Collapse")
-            };
-            if ui_kit::solid_icon_button_click(ui, icon, tr(locale, hint), theme::ACCENT, true) {
-                app.assistant.collapsed = !collapsed;
-            }
-            if !app.assistant.messages.is_empty()
-                && !app.assistant.status.is_busy()
-                && ui_kit::solid_icon_button_click(
-                    ui,
-                    icons::TRASH,
-                    tr(locale, "Clear conversation"),
-                    theme::ACCENT,
-                    true,
-                )
-            {
-                app.assistant.messages.clear();
-            }
-        });
+                icons::TRASH,
+                22.0,
+                theme::TEXT_ON_WHITE,
+                tr(locale, "Clear conversation"),
+            )
+        {
+            app.assistant.messages.clear();
+        }
     });
 }
 
-fn history(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, reserved: f32) {
-    let height = (ui.available_height() - reserved).max(60.0);
-    let backend = app.assistant.backend_kind();
+fn history(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     egui::ScrollArea::vertical()
         .id_salt("editor_assistant_history")
-        .max_height(height)
+        .max_height(history_allowance(
+            &app.assistant.messages,
+            app.assistant.models_picker_open,
+            models_suggestion_shown(&app.assistant),
+            !app.assistant.proposals.is_empty(),
+            matches!(app.assistant.status, ChatStatus::Error(_)),
+            matches!(app.assistant.status, ChatStatus::Loading),
+        ))
         .auto_shrink([false, false])
         .stick_to_bottom(true)
         .show(ui, |ui| {
             if app.assistant.messages.is_empty() {
-                empty_state(ui, locale, backend);
+                empty_state(ui, locale);
                 return;
             }
             for message in &app.assistant.messages {
@@ -928,46 +1037,14 @@ fn history(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, reserved: f32
         });
 }
 
-fn empty_state(ui: &mut egui::Ui, locale: Locale, backend: BackendKind) {
+fn empty_state(ui: &mut egui::Ui, locale: Locale) {
     ui.add_space(8.0);
     ui.label(
-        RichText::new(tr(
-            locale,
-            "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me.",
-        ))
-        .size(13.0)
-        .strong()
-        .color(theme::TEXT_ON_WHITE),
+        RichText::new(tr(locale, "Ask me anything about the engine."))
+            .size(13.0)
+            .strong()
+            .color(theme::TEXT_ON_WHITE),
     );
-    ui.add_space(4.0);
-    ui.label(
-        RichText::new(tr(
-            locale,
-            "Ask me about the engine or type /open <panel>, /grid on|off, /clear.",
-        ))
-        .size(11.5)
-        .color(theme::TEXT_ON_WHITE_MUTED),
-    );
-    ui.add_space(4.0);
-    ui.label(
-        RichText::new(tr(
-            locale,
-            "Commands always ask for confirmation before running.",
-        ))
-        .size(10.0)
-        .color(theme::TEXT_ON_WHITE_MUTED),
-    );
-    if backend == BackendKind::Stub {
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr(
-                locale,
-                "The OpenCode backend is not connected yet: the chat runs in offline placeholder mode.",
-            ))
-            .size(10.0)
-            .color(theme::WARNING_ON_WHITE),
-        );
-    }
 }
 
 fn bubble(ui: &mut egui::Ui, message: &ChatMessage, locale: Locale) {
@@ -1051,24 +1128,16 @@ fn proposal_card(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
                     .size(12.5)
                     .color(theme::TEXT_ON_WHITE),
             );
-            if command.is_destructive() {
-                ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "This action is destructive: it will ask for confirmation again.",
-                    ))
-                    .size(10.0)
-                    .color(theme::DANGER_ON_WHITE),
-                );
-            }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let style = if command.is_destructive() {
-                    ModalButtonStyle::Danger
-                } else {
-                    ModalButtonStyle::Primary
-                };
-                if ui_kit::modal_button(ui, icons::PLAY, tr(locale, "Run"), style, 110.0, true) {
+                if ui_kit::modal_button(
+                    ui,
+                    icons::PLAY,
+                    tr(locale, "Run"),
+                    ModalButtonStyle::Primary,
+                    110.0,
+                    true,
+                ) {
                     let result = command.apply(app);
                     app.assistant.proposals.pop_front();
                     match result {
@@ -1246,24 +1315,63 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.add_space(4.0);
     let busy = app.assistant.status.is_busy();
     let mut submitted = false;
+    let mut activate_suggestion = false;
+    app.assistant.models_suggestion_dismissed_for = models_suggestion_dismissal_after_input(
+        &app.assistant.models_suggestion_dismissed_for,
+        &app.assistant.input,
+    );
+    let suggestion_shown = models_suggestion_shown(&app.assistant);
+    if suggestion_shown
+        && ui_kit::modal_button(
+            ui,
+            "",
+            &format!("/models — {}", tr(locale, "Select model")),
+            ModalButtonStyle::Secondary,
+            ui.available_width(),
+            !busy,
+        )
+    {
+        activate_suggestion = true;
+    }
+    if suggestion_shown {
+        ui.add_space(4.0);
+    }
     ui.horizontal(|ui| {
         let width = (ui.available_width() - 38.0).max(120.0);
         let field = ui
             .add_enabled_ui(!busy, |ui| {
-                // White-bubble scope gets a white field: the catalog
-                // text_field hardcodes dark INPUT_BG (dark theme).
-                ui.add_sized(
-                    [width, 26.0],
-                    egui::TextEdit::singleline(&mut app.assistant.input)
-                        .desired_width(width)
-                        .background_color(egui::Color32::WHITE)
-                        .margin(egui::Margin::symmetric(8, 4))
-                        .hint_text(tr(locale, "Ask RAI-AGENT…")),
-                )
+                // White-bubble scope gets a white field with a clearly
+                // visible border: the catalog text_field hardcodes dark
+                // INPUT_BG (dark theme) and its border was near-invisible.
+                egui::Frame::new()
+                    .fill(egui::Color32::WHITE)
+                    .stroke(egui::Stroke::new(1.5, theme::BORDER))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::same(0))
+                    .show(ui, |ui| {
+                        ui.add_sized(
+                            [width, 26.0],
+                            egui::TextEdit::singleline(&mut app.assistant.input)
+                                .desired_width(width)
+                                .background_color(egui::Color32::WHITE)
+                                .margin(egui::Margin::symmetric(8, 4))
+                                .hint_text(tr(locale, "Ask RAI-AGENT…")),
+                        )
+                    })
+                    .inner
             })
             .inner;
         if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
             submitted = true;
+        }
+        if suggestion_shown && field.has_focus() {
+            if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                app.assistant.models_suggestion_dismissed_for =
+                    Some(app.assistant.input.trim().to_string());
+            } else if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Tab))
+            {
+                activate_suggestion = true;
+            }
         }
         if busy {
             if ui_kit::solid_icon_button_click(
@@ -1285,11 +1393,17 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
             submitted = true;
         }
     });
-    if submitted {
+    if activate_suggestion || (submitted && suggestion_shown) {
+        // Suggestion clicked / Enter / Tab: same as submitting /models.
+        app.assistant.input.clear();
+        app.assistant.models_picker_open = true;
+        app.assistant.models_suggestion_dismissed_for = None;
+    } else if submitted {
         if is_models_command(&app.assistant.input) {
             // Exact /models: open the picker instead of sending a prompt.
             app.assistant.input.clear();
             app.assistant.models_picker_open = true;
+            app.assistant.models_suggestion_dismissed_for = None;
         } else {
             app.assistant.send(locale);
         }
@@ -1398,6 +1512,8 @@ mod tests {
     fn models_command_interception_is_exact() {
         assert!(is_models_command("/models"));
         assert!(is_models_command("  /models  "));
+        assert!(is_models_command("/MODELS"));
+        assert!(is_models_command("/Models"));
         assert!(!is_models_command("/models x"));
         assert!(!is_models_command("/modelsx"));
         assert!(!is_models_command("hello /models"));
@@ -1464,6 +1580,101 @@ mod tests {
         assert!(state.settings_open);
         assert!(!state.models_picker_open);
         assert!(!state.settings_bootstrap_attempted);
+    }
+
+    #[test]
+    fn models_suggestion_prefixes_and_dismissal() {
+        for prefix in ["/", "/m", "/mo", "/mod", "/mode", "/model", "/models"] {
+            assert!(models_suggestion_visible(prefix), "prefix {prefix}");
+        }
+        // Case-insensitive suggestion matching.
+        for prefix in ["/M", "/Models", "/MODELS"] {
+            assert!(
+                models_suggestion_visible(prefix),
+                "uppercase prefix {prefix}"
+            );
+        }
+        for non_prefix in ["", "/modelsx", "/open", "hello /m", "models"] {
+            assert!(
+                !models_suggestion_visible(non_prefix),
+                "non-prefix {non_prefix}"
+            );
+        }
+
+        let mut state = AssistantState::default();
+        state.input = "/m".to_string();
+        assert!(models_suggestion_shown(&state));
+        // Esc-dismissed for this exact text.
+        state.models_suggestion_dismissed_for = Some("/m".to_string());
+        assert!(!models_suggestion_shown(&state));
+        // Typing more re-shows it.
+        state.input = "/mo".to_string();
+        assert!(models_suggestion_shown(&state));
+        // Hidden while the picker itself is open.
+        state.models_picker_open = true;
+        assert!(!models_suggestion_shown(&state));
+
+        // Dismiss -> clear input resets the marker -> retyping the same
+        // text suggests again.
+        let dismissed = Some("/m".to_string());
+        assert_eq!(
+            models_suggestion_dismissal_after_input(&dismissed, ""),
+            None
+        );
+        assert_eq!(
+            models_suggestion_dismissal_after_input(&dismissed, "  "),
+            None
+        );
+        assert_eq!(
+            models_suggestion_dismissal_after_input(&dismissed, "/mo"),
+            dismissed
+        );
+        let mut state = AssistantState::default();
+        state.input = "/m".to_string();
+        state.models_suggestion_dismissed_for =
+            models_suggestion_dismissal_after_input(&dismissed, "");
+        assert!(models_suggestion_shown(&state));
+    }
+
+    #[test]
+    fn chat_bubble_height_compact_growing_and_capped() {
+        let empty_h = chat_bubble_height(&[], false, false, false, false, false);
+        assert!((empty_h - 139.0).abs() < 0.01, "empty height {empty_h}");
+
+        let one = [ChatMessage {
+            role: Role::User,
+            text: "hi".to_string(),
+            streaming: false,
+        }];
+        let one_h = chat_bubble_height(&one, false, false, false, false, false);
+        assert!(one_h > empty_h, "grows with messages: {one_h} vs {empty_h}");
+
+        // Picker / suggestion add their blocks.
+        let picker_h = chat_bubble_height(&[], true, false, false, false, false);
+        assert!((picker_h - empty_h - MODELS_PICKER_RESERVE).abs() < 0.01);
+        let suggestion_h = chat_bubble_height(&[], false, true, false, false, false);
+        assert!((suggestion_h - empty_h - MODELS_SUGGESTION_HEIGHT).abs() < 0.01);
+
+        // Hard cap even with everything present and a long history.
+        let many: Vec<ChatMessage> = (0..30)
+            .map(|_| ChatMessage {
+                role: Role::Assistant,
+                text: "word ".repeat(30),
+                streaming: false,
+            })
+            .collect();
+        let capped = chat_bubble_height(&many, true, true, true, true, true);
+        assert!((capped - BUBBLE_MAX_HEIGHT).abs() < 0.01, "cap {capped}");
+        assert!((estimated_history_height(&many) - HISTORY_MAX_HEIGHT).abs() < 0.01);
+
+        // Picker-open cap: history allowance shrinks so the TOTAL still
+        // respects the cap (fixed 95 + picker 196 + history 269 = 560).
+        assert!((history_allowance(&many, true, false, false, false, false) - 269.0).abs() < 0.01);
+        let picker_capped = chat_bubble_height(&many, true, false, false, false, false);
+        assert!(
+            (picker_capped - BUBBLE_MAX_HEIGHT).abs() < 0.01,
+            "picker cap {picker_capped}"
+        );
     }
 
     #[test]
