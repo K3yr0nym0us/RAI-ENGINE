@@ -243,11 +243,18 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
     ensure_mood_icon(ctx, &mut app.assistant, mood);
     let texture = mood_texture(&app.assistant, mood).cloned();
 
+    // fixed_pos is recomputed every frame: until the first drag ends the
+    // anchor is the current window corner, so maximize-on-launch/resize
+    // settles the mascot into the true corner (a one-time default_pos can
+    // stick to the pre-maximize restore-size rect of the first frames).
+    // movable(true) must follow fixed_pos (fixed_pos clears movable in
+    // egui 0.36) or the drag would never register its movement.
+    let anchor = pet_anchor(ctx.content_rect(), app.assistant.pet_pinned_pos);
     let area = egui::Area::new(egui::Id::new("editor_assistant_pet"))
         .order(egui::Order::Foreground)
+        .fixed_pos(anchor)
         .movable(true)
         .sense(egui::Sense::click_and_drag())
-        .default_pos(default_pet_pos(ctx))
         .show(ctx, |ui| {
             // Allocate exactly the mascot square. Even shifted outward, the
             // gear rect ends at ~(87, 84) inside this square, so no
@@ -328,6 +335,15 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
 
     // Bubble/settings placement anchors to the mascot rect itself.
     let (rect, gear_clicked, gear_hovered) = area.inner;
+    // Keep the last dragged rect: fixed_pos rewrites the Area pivot on the
+    // release frame too, so pinning only at drag end would snap back to the
+    // corner. A plain click never reaches dragged()/drag_stopped().
+    if area.response.dragged() {
+        app.assistant.pet_pinned_pos = Some(rect.min);
+    }
+    if area.response.drag_stopped() {
+        app.assistant.pet_pos_pinned = true;
+    }
     if gear_clicked {
         app.assistant.settings_open = !app.assistant.settings_open;
         return rect;
@@ -358,12 +374,14 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
     rect
 }
 
-/// Spawn position: bottom-right corner of the full editor window (over the
-/// right sidebar, where the old sidebar assistant section used to sit), not
-/// the engine viewport. Only applies until the mascot is dragged: its
-/// position then lives in the egui Area state.
-fn default_pet_pos(ctx: &egui::Context) -> egui::Pos2 {
-    let content = ctx.content_rect();
+/// Mascot anchor: the pinned drag position once the user has dragged the
+/// mascot, otherwise the bottom-right corner of the full editor window
+/// (over the right sidebar, where the old sidebar assistant section used
+/// to sit), not the engine viewport.
+fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2 {
+    if let Some(pos) = pinned_pos {
+        return pos;
+    }
     let pos = egui::pos2(
         content.right() - PET_SIZE - EDGE_MARGIN,
         content.bottom() - PET_SIZE - EDGE_MARGIN,
@@ -1117,6 +1135,26 @@ mod tests {
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
+    }
+
+    #[test]
+    fn unpinned_anchor_follows_the_content_rect_pinned_anchor_does_not() {
+        // Pre-maximize restore size (80% of 1920x1080) vs maximized window.
+        let restore = rect(0.0, 0.0, 1536.0, 864.0);
+        let maximized = rect(0.0, 0.0, 1920.0, 1080.0);
+
+        assert_eq!(pet_anchor(restore, None), egui::pos2(1416.0, 744.0));
+        assert_eq!(pet_anchor(maximized, None), egui::pos2(1800.0, 960.0));
+
+        let pinned = egui::pos2(300.0, 200.0);
+        assert_eq!(pet_anchor(restore, Some(pinned)), pinned);
+        assert_eq!(pet_anchor(maximized, Some(pinned)), pinned);
+
+        // Tiny windows keep the old edge clamp.
+        assert_eq!(
+            pet_anchor(rect(0.0, 0.0, 100.0, 100.0), None),
+            egui::pos2(EDGE_MARGIN, EDGE_MARGIN)
+        );
     }
 
     #[test]
