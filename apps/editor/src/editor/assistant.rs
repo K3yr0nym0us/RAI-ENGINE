@@ -1027,6 +1027,9 @@ pub struct AssistantState {
     /// single pinned-position source. Once set, the mascot stays here
     /// instead of following the window corner.
     pub pet_pinned_pos: Option<egui::Pos2>,
+    /// Spawn greeting dismissed (first mascot click, greeting click, or
+    /// chat/settings opened): never shown again this session.
+    pub greeting_dismissed: bool,
     /// Composer contents.
     pub input: String,
     /// Conversation bubbles, oldest first.
@@ -1071,6 +1074,7 @@ impl Default for AssistantState {
             collapsed: false,
             unread: false,
             pet_pinned_pos: None,
+            greeting_dismissed: false,
             input: String::new(),
             messages: Vec::new(),
             status: ChatStatus::Idle,

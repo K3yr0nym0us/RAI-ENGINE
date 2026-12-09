@@ -35,6 +35,12 @@ const BUBBLE_WIDTH: f32 = 400.0;
 const BUBBLE_HEIGHT: f32 = 480.0;
 /// Height of the bubble when only the header is visible.
 const BUBBLE_COLLAPSED_HEIGHT: f32 = 52.0;
+/// Size of the spawn greeting bubble beside the mascot (compact, comic).
+const GREETING_WIDTH: f32 = 72.0;
+const GREETING_HEIGHT: f32 = 36.0;
+/// Inner margins of the greeting bubble (kept tight around the text).
+const GREETING_MARGIN_X: f32 = 8.0;
+const GREETING_MARGIN_Y: f32 = 4.0;
 /// Distance kept between the pet/bubble and the editor edges.
 const EDGE_MARGIN: f32 = 16.0;
 /// Frame inner margin of the bubble (also used to derive its content size).
@@ -151,6 +157,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         ctx.request_repaint();
     }
     let pet = pet_area(ctx, app);
+    greeting_area(ctx, app, pet);
     bubble_area(ctx, app, pet);
     if app.assistant.settings_open {
         settings_area(ctx, app, pet);
@@ -343,7 +350,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         app.assistant.pet_pinned_pos = Some(rect.min);
     }
     if gear_clicked {
-        app.assistant.settings_open = !app.assistant.settings_open;
+        on_gear_clicked(&mut app.assistant);
         return rect;
     }
     if gear_hovered {
@@ -364,10 +371,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         });
     }
     if response.clicked() {
-        app.assistant.open = !app.assistant.open;
-        if app.assistant.open {
-            app.assistant.collapsed = false;
-        }
+        on_mascot_clicked(&mut app.assistant);
     }
     rect
 }
@@ -424,6 +428,93 @@ fn bubble_placement(
     (egui::pos2(x, y), tail)
 }
 
+/// Greeting placement: same side/flip as the chat bubble, but vertically
+/// centered on the mascot rect (the visual orb's center Y), clamped only
+/// at the content edges.
+fn greeting_pos(pet: egui::Rect, size: egui::Vec2, content: egui::Rect) -> (egui::Pos2, TailSide) {
+    let (pos, tail) = bubble_placement(pet, size, content);
+    let y = (pet.center().y - size.y * 0.5)
+        .max(content.top() + EDGE_MARGIN)
+        .min(content.bottom() - size.y - EDGE_MARGIN);
+    (egui::pos2(pos.x, y), tail)
+}
+
+/// Spawn greeting is shown until dismissed and never overlaps the chat
+/// bubble or the settings popup.
+fn greeting_visible(state: &AssistantState) -> bool {
+    !state.greeting_dismissed && !state.open && !state.settings_open
+}
+
+/// Mascot click: while the greeting is visible it only dismisses the
+/// greeting; later clicks toggle the chat bubble as before.
+fn on_mascot_clicked(state: &mut AssistantState) {
+    if greeting_visible(state) {
+        state.greeting_dismissed = true;
+        return;
+    }
+    state.open = !state.open;
+    if state.open {
+        state.collapsed = false;
+        state.greeting_dismissed = true;
+    }
+}
+
+/// Gear click: toggles the settings popup; opening it also dismisses the
+/// greeting permanently.
+fn on_gear_clicked(state: &mut AssistantState) {
+    state.settings_open = !state.settings_open;
+    if state.settings_open {
+        state.greeting_dismissed = true;
+    }
+}
+
+/// Small white comic greeting bubble left of the mascot (same side/flip
+/// as the chat bubble, vertically centered on it). Anchored to the mascot
+/// rect, so it follows drags and the unpinned spawn anchor. Clicking it
+/// dismisses.
+fn greeting_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
+    if !greeting_visible(&app.assistant) {
+        return;
+    }
+    let locale = app.cli.locale;
+    let size = egui::vec2(GREETING_WIDTH, GREETING_HEIGHT);
+    let (pos, tail) = greeting_pos(pet, size, ctx.content_rect());
+
+    let response = egui::Area::new(egui::Id::new("editor_assistant_greeting"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos)
+        .movable(false)
+        .sense(egui::Sense::click())
+        .show(ctx, |ui| {
+            let frame = egui::Frame::new()
+                .fill(egui::Color32::WHITE)
+                .stroke(egui::Stroke::new(1.5, theme::BORDER))
+                .corner_radius(14)
+                .inner_margin(egui::Margin::symmetric(
+                    GREETING_MARGIN_X as i8,
+                    GREETING_MARGIN_Y as i8,
+                ))
+                .show(ui, |ui| {
+                    ui.set_width(GREETING_WIDTH - GREETING_MARGIN_X * 2.0);
+                    ui.set_height(GREETING_HEIGHT - GREETING_MARGIN_Y * 2.0);
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(tr(locale, "Hi!"))
+                                .size(16.0)
+                                .strong()
+                                .color(egui::Color32::BLACK),
+                        );
+                    });
+                });
+            let rect = frame.response.rect;
+            let tip_y = pet.center().y.clamp(rect.top() + 9.0, rect.bottom() - 9.0);
+            speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE);
+        });
+    if response.response.clicked() {
+        app.assistant.greeting_dismissed = true;
+    }
+}
+
 fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     if !app.assistant.open {
         return;
@@ -458,7 +549,7 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
                 .center()
                 .y
                 .clamp(rect.top() + 22.0, rect.bottom() - 22.0);
-            speech_tail(ui.painter(), rect, tip_y, tail);
+            speech_tail(ui.painter(), rect, tip_y, tail, theme::PANEL_BG);
         });
 }
 
@@ -756,7 +847,13 @@ fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
 
 /// Rounded tail joining the bubble with the mascot, like the CSS overlay's
 /// rotated square/triangle. Painted after the frame so it covers its border.
-fn speech_tail(painter: &egui::Painter, rect: egui::Rect, tip_y: f32, side: TailSide) {
+fn speech_tail(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    tip_y: f32,
+    side: TailSide,
+    fill: egui::Color32,
+) {
     let (base_x, direction) = match side {
         TailSide::Right => (rect.right(), 1.0),
         TailSide::Left => (rect.left(), -1.0),
@@ -766,7 +863,7 @@ fn speech_tail(painter: &egui::Painter, rect: egui::Rect, tip_y: f32, side: Tail
     let tip = egui::pos2(base_x + direction * TAIL_LENGTH, tip_y);
     painter.add(egui::Shape::convex_polygon(
         vec![top, bottom, tip],
-        theme::PANEL_BG,
+        fill,
         egui::Stroke::NONE,
     ));
     let stroke = egui::Stroke::new(1.5, theme::BORDER);
@@ -1153,6 +1250,69 @@ mod tests {
             pet_anchor(rect(0.0, 0.0, 100.0, 100.0), None),
             egui::pos2(EDGE_MARGIN, EDGE_MARGIN)
         );
+    }
+
+    #[test]
+    fn greeting_starts_visible_first_mascot_click_only_dismisses_it() {
+        let mut state = AssistantState::default();
+        assert!(greeting_visible(&state));
+
+        on_mascot_clicked(&mut state);
+        assert!(state.greeting_dismissed);
+        assert!(!state.open);
+        assert!(!greeting_visible(&state));
+
+        // Subsequent clicks toggle the chat bubble as before.
+        on_mascot_clicked(&mut state);
+        assert!(state.open);
+        assert!(!state.collapsed);
+        assert!(state.greeting_dismissed);
+        on_mascot_clicked(&mut state);
+        assert!(!state.open);
+    }
+
+    #[test]
+    fn opening_chat_or_settings_dismisses_the_greeting() {
+        let mut state = AssistantState::default();
+        state.greeting_dismissed = true;
+        state.collapsed = true;
+        on_mascot_clicked(&mut state);
+        assert!(state.open && !state.collapsed && state.greeting_dismissed);
+
+        let mut state = AssistantState::default();
+        on_gear_clicked(&mut state);
+        assert!(state.settings_open && state.greeting_dismissed);
+        assert!(!greeting_visible(&state));
+
+        // Defensive: the guard never overlaps chat/settings even unset.
+        let mut state = AssistantState::default();
+        state.open = true;
+        assert!(!greeting_visible(&state));
+        state.open = false;
+        state.settings_open = true;
+        assert!(!greeting_visible(&state));
+    }
+
+    #[test]
+    fn greeting_sits_left_of_the_spawn_corner() {
+        let pet = rect(1800.0, 960.0, PET_SIZE, PET_SIZE);
+        let content = rect(0.0, 0.0, 1920.0, 1080.0);
+        let size = egui::vec2(GREETING_WIDTH, GREETING_HEIGHT);
+
+        let (pos, tail) = greeting_pos(pet, size, content);
+
+        assert_eq!(tail, TailSide::Right);
+        assert!((pos.x + GREETING_WIDTH + BUBBLE_GAP - pet.left()).abs() < 0.01);
+        // Vertically centered on the mascot (the old bottom-aligned
+        // placement centered it near pet.bottom(), well below center).
+        assert!((pos.y + GREETING_HEIGHT * 0.5 - pet.center().y).abs() < 0.01);
+
+        // Flipped to the right at the left edge, still centered.
+        let pet = rect(20.0, 100.0, PET_SIZE, PET_SIZE);
+        let (pos, tail) = greeting_pos(pet, size, content);
+        assert_eq!(tail, TailSide::Left);
+        assert!((pos.x - pet.right() - BUBBLE_GAP).abs() < 0.01);
+        assert!((pos.y + GREETING_HEIGHT * 0.5 - pet.center().y).abs() < 0.01);
     }
 
     #[test]

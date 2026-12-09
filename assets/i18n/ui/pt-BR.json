@@ -6288,6 +6288,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Hi!"
+      },
+      "source": "Hi!",
+      "template": {
+        "text": "Olá!"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Assistant settings"
       },
       "source": "Assistant settings",
