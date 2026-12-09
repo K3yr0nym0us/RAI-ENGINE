@@ -2895,11 +2895,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Load a previously saved project from a .save file."
+        "key": "Load a previously saved project from a .raisave file."
       },
-      "source": "Load a previously saved project from a .save file.",
+      "source": "Load a previously saved project from a .raisave file.",
       "template": {
-        "text": "Load a previously saved project from a .save file."
+        "text": "Load a previously saved project from a .raisave file."
       }
     },
     {
@@ -6348,36 +6348,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "OpenCode running"
-      },
-      "source": "OpenCode running",
-      "template": {
-        "text": "OpenCode running"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "OpenCode stopped"
-      },
-      "source": "OpenCode stopped",
-      "template": {
-        "text": "OpenCode stopped"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Chat with me"
-      },
-      "source": "Chat with me",
-      "template": {
-        "text": "Chat with me"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "OpenCode server running"
       },
       "source": "OpenCode server running",
@@ -6713,6 +6683,126 @@
       "source": "The message is too long: shorten it and try again.",
       "template": {
         "text": "The message is too long: shorten it and try again."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear conversation"
+      },
+      "source": "Clear conversation",
+      "template": {
+        "text": "Clear conversation"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collapse"
+      },
+      "source": "Collapse",
+      "template": {
+        "text": "Collapse"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Expand"
+      },
+      "source": "Expand",
+      "template": {
+        "text": "Expand"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me."
+      },
+      "source": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me.",
+      "template": {
+        "text": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the assistant chat"
+      },
+      "source": "Open the assistant chat",
+      "template": {
+        "text": "Open the assistant chat"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading…"
+      },
+      "source": "Loading…",
+      "template": {
+        "text": "Loading…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install OpenCode"
+      },
+      "source": "Install OpenCode",
+      "template": {
+        "text": "Install OpenCode"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Start OpenCode server"
+      },
+      "source": "Start OpenCode server",
+      "template": {
+        "text": "Start OpenCode server"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop OpenCode server"
+      },
+      "source": "Stop OpenCode server",
+      "template": {
+        "text": "Stop OpenCode server"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Uninstall OpenCode"
+      },
+      "source": "Uninstall OpenCode",
+      "template": {
+        "text": "Uninstall OpenCode"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Start the OpenCode server to choose a model."
+      },
+      "source": "Start the OpenCode server to choose a model.",
+      "template": {
+        "text": "Start the OpenCode server to choose a model."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop the OpenCode server before uninstalling."
+      },
+      "source": "Stop the OpenCode server before uninstalling.",
+      "template": {
+        "text": "Stop the OpenCode server before uninstalling."
       }
     }
   ]

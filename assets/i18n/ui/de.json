@@ -2895,11 +2895,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Load a previously saved project from a .save file."
+        "key": "Load a previously saved project from a .raisave file."
       },
-      "source": "Load a previously saved project from a .save file.",
+      "source": "Load a previously saved project from a .raisave file.",
       "template": {
-        "text": "Laden Sie ein zuvor gespeichertes Projekt aus einer .save-Datei."
+        "text": "Laden Sie ein zuvor gespeichertes Projekt aus einer .raisave-Datei."
       }
     },
     {
@@ -6243,6 +6243,156 @@
       "source": "Importing model...",
       "template": {
         "text": "Modell wird importiert..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Clear conversation"
+      },
+      "source": "Clear conversation",
+      "template": {
+        "text": "Unterhaltung löschen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collapse"
+      },
+      "source": "Collapse",
+      "template": {
+        "text": "Einklappen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Expand"
+      },
+      "source": "Expand",
+      "template": {
+        "text": "Ausklappen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me."
+      },
+      "source": "Hi! I'm RAI-AGENT, your AI assistant. If you need anything, don't hesitate to ask me.",
+      "template": {
+        "text": "Hallo! Ich bin RAI-AGENT, dein KI-Assistent. Wenn du etwas brauchst, frag mich einfach."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the assistant chat"
+      },
+      "source": "Open the assistant chat",
+      "template": {
+        "text": "Assistenten-Chat öffnen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Assistant settings"
+      },
+      "source": "Assistant settings",
+      "template": {
+        "text": "Assistenteneinstellungen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server running"
+      },
+      "source": "OpenCode server running",
+      "template": {
+        "text": "OpenCode-Server läuft"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server stopped"
+      },
+      "source": "OpenCode server stopped",
+      "template": {
+        "text": "OpenCode-Server gestoppt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading…"
+      },
+      "source": "Loading…",
+      "template": {
+        "text": "Wird geladen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install OpenCode"
+      },
+      "source": "Install OpenCode",
+      "template": {
+        "text": "OpenCode installieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Start OpenCode server"
+      },
+      "source": "Start OpenCode server",
+      "template": {
+        "text": "OpenCode-Server starten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop OpenCode server"
+      },
+      "source": "Stop OpenCode server",
+      "template": {
+        "text": "OpenCode-Server stoppen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Uninstall OpenCode"
+      },
+      "source": "Uninstall OpenCode",
+      "template": {
+        "text": "OpenCode deinstallieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Start the OpenCode server to choose a model."
+      },
+      "source": "Start the OpenCode server to choose a model.",
+      "template": {
+        "text": "Starte den OpenCode-Server, um ein Modell zu wählen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stop the OpenCode server before uninstalling."
+      },
+      "source": "Stop the OpenCode server before uninstalling.",
+      "template": {
+        "text": "Stoppe den OpenCode-Server vor der Deinstallation."
       }
     }
   ]

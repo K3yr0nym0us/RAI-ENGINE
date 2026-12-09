@@ -23,7 +23,10 @@ use super::user_event::UserEvent;
 
 use rai_plugin_host::WORLDGEN_ID;
 
-const ASSISTANT_ID: &str = "local-ai-assistant";
+/// Internal storage id of the native assistant runtime (`state.json` key and
+/// install directory). It is intentionally not a plugins-catalog entry: the
+/// assistant lifecycle lives in its settings popup, not in the catalog modal.
+pub(crate) const ASSISTANT_ID: &str = "local-ai-assistant";
 #[cfg(windows)]
 const OPENCODE_URL: &str =
     "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip";
@@ -399,7 +402,8 @@ fn now_iso() -> String {
     format!("{secs}")
 }
 
-/// Ejecuta una acción HTTP en un hilo y publica el resultado en la UI.
+/// Runs an HTTP action on a worker thread and publishes its result in the UI
+/// thread (`UserEvent::PluginFinished` with the same action name).
 pub fn run_action_async<F>(app: &mut super::app::EditorApp, action: &str, task: F)
 where
     F: FnOnce() -> Result<Value, String> + Send + 'static,
@@ -587,7 +591,7 @@ fn free_port() -> u16 {
         .unwrap_or(4096)
 }
 
-/// Estado del servidor para la tarjeta del asistente.
+/// Server snapshot for the assistant settings popup and plugin snapshot sync.
 pub fn llm_snapshot_value() -> Value {
     let (status, error, running) = {
         let runtime = RUNTIME.lock().expect("runtime");
@@ -784,7 +788,7 @@ pub(crate) fn assistant_workspace_dir() -> PathBuf {
     workspace_dir()
 }
 
-/// Modelo elegido por el usuario en el modal de plugins, si lo hay.
+/// Model chosen in the assistant settings popup, if any.
 pub(crate) fn assistant_selected_model() -> Option<String> {
     preferences(ASSISTANT_ID)
         .get("selectedModel")
@@ -793,6 +797,17 @@ pub(crate) fn assistant_selected_model() -> Option<String> {
         .map(str::to_string)
 }
 
+/// Whether the OpenCode binary is installed (state record + exe on disk).
+pub fn assistant_installed() -> bool {
+    is_installed(ASSISTANT_ID)
+}
+
+/// Whether the OpenCode runtime can be downloaded on this platform.
+pub fn assistant_install_available() -> bool {
+    plugin_install_available(ASSISTANT_ID)
+}
+
+/// Persisted assistant settings plus the live OpenCode Go connection state.
 pub fn assistant_settings() -> Value {
     let prefs = preferences(ASSISTANT_ID);
     let go_connected = endpoint()
@@ -862,10 +877,12 @@ pub fn list_models() -> Result<Vec<Value>, String> {
     Ok(options)
 }
 
+/// Persists the model chosen in the assistant settings (`selectedModel`).
 pub fn set_model(model: Option<String>) {
     update_preferences(ASSISTANT_ID, json!({ "selectedModel": model }));
 }
 
+/// Connects an OpenCode Go API key against the running server.
 pub fn connect_go(api_key: &str) -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
     if api_key.trim().len() < 8 {
@@ -890,6 +907,7 @@ pub fn connect_go(api_key: &str) -> Result<(), String> {
     }
 }
 
+/// Disconnects the OpenCode Go credential from the running server.
 pub fn disconnect_go() -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
     api(&endpoint, "/api/go/disconnect", "POST", Some(json!({})))?;
@@ -897,6 +915,7 @@ pub fn disconnect_go() -> Result<(), String> {
     Ok(())
 }
 
+/// Starts the OpenCode account login flow (opens the browser).
 pub fn start_login() -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
     let response = api(&endpoint, "/api/account/login", "POST", Some(json!({})))?;

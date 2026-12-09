@@ -1007,10 +1007,22 @@ impl BackendKind {
     }
 }
 
+/// One model offered by the assistant settings popup.
+#[derive(Debug, Clone, Default)]
+pub struct AssistantModelOption {
+    pub name: String,
+    pub reference: String,
+    pub free: bool,
+}
+
 /// Everything the native chat window keeps between frames.
 pub struct AssistantState {
-    /// Floating window visible.
+    /// Chat speech bubble visible (the mascot is always on screen).
     pub open: bool,
+    /// Bubble collapsed to its header.
+    pub collapsed: bool,
+    /// An assistant answer arrived while the bubble was closed.
+    pub unread: bool,
     /// Composer contents.
     pub input: String,
     /// Conversation bubbles, oldest first.
@@ -1021,6 +1033,30 @@ pub struct AssistantState {
     pub proposals: VecDeque<CommandKind>,
     /// RAI-AGENT icon, loaded once per egui context.
     pub icon: Option<egui::TextureHandle>,
+    /// RAI-AGENT thinking pose (turn in progress).
+    pub icon_thinking: Option<egui::TextureHandle>,
+    /// RAI-AGENT pointing pose (answer waiting while the bubble is closed).
+    pub icon_pointing: Option<egui::TextureHandle>,
+    /// Settings popup (gear in the bubble header) visible.
+    pub settings_open: bool,
+    /// Models fetched from the running server for the settings combo.
+    pub settings_models: Vec<AssistantModelOption>,
+    /// Model persisted in plugin preferences, mirrored for the combo.
+    pub settings_selected_model: Option<String>,
+    /// Whether an OpenCode Go credential is connected.
+    pub settings_go_connected: bool,
+    /// OpenCode Go token being typed in the settings popup.
+    pub settings_token: String,
+    /// A settings action (bootstrap/connect/server/…) is running.
+    pub settings_busy: bool,
+    /// OpenCode download/install in progress (progress lives in plugins state).
+    pub settings_installing: bool,
+    /// Last settings failure shown in the popup.
+    pub settings_error: Option<String>,
+    /// Model catalog failure from the last bootstrap.
+    pub settings_models_error: Option<String>,
+    /// Bootstrap already requested for the current server run.
+    pub settings_bootstrap_requested: bool,
     stub: StubBackend,
     opencode: OpenCodeBackend,
     active: BackendKind,
@@ -1030,11 +1066,25 @@ impl Default for AssistantState {
     fn default() -> Self {
         Self {
             open: false,
+            collapsed: false,
+            unread: false,
             input: String::new(),
             messages: Vec::new(),
             status: ChatStatus::Idle,
             proposals: VecDeque::new(),
             icon: None,
+            icon_thinking: None,
+            icon_pointing: None,
+            settings_open: false,
+            settings_models: Vec::new(),
+            settings_selected_model: None,
+            settings_go_connected: false,
+            settings_token: String::new(),
+            settings_busy: false,
+            settings_installing: false,
+            settings_error: None,
+            settings_models_error: None,
+            settings_bootstrap_requested: false,
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,
@@ -1116,6 +1166,70 @@ impl AssistantState {
         }
     }
 
+    /// Applies a finished settings bootstrap (`assistant_settings` + models).
+    pub fn apply_settings_bootstrap(&mut self, result: &Value) {
+        self.settings_busy = false;
+        let settings = result.get("settings").unwrap_or(&Value::Null);
+        self.settings_selected_model = settings
+            .get("selectedModel")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string);
+        self.settings_go_connected = settings
+            .get("goConnected")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if result.get("ok").and_then(Value::as_bool) == Some(true) {
+            self.settings_models = result
+                .get("models")
+                .and_then(Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .map(|model| AssistantModelOption {
+                            name: model
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            reference: model
+                                .get("ref")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            free: model.get("free").and_then(Value::as_bool).unwrap_or(false),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            self.settings_models_error = None;
+        } else {
+            self.settings_models.clear();
+            self.settings_models_error = result
+                .get("error")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| Some("Model catalog unavailable".to_string()));
+        }
+    }
+
+    /// Clears the settings busy flag, recording the worker error when present.
+    ///
+    /// Returns `true` when the action reported success.
+    pub fn finish_settings_action(&mut self, result: &Value) -> bool {
+        self.settings_busy = false;
+        if result.get("ok").and_then(Value::as_bool) == Some(true) {
+            self.settings_error = None;
+            true
+        } else {
+            self.settings_error = result
+                .get("error")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| Some("Connection failed".to_string()));
+            false
+        }
+    }
+
     /// Applies one batch of backend events (also the unit-test seam).
     fn apply_events(&mut self, events: Vec<AssistantEvent>) {
         for event in events {
@@ -1140,6 +1254,13 @@ impl AssistantState {
                 AssistantEvent::Command(command) => self.proposals.push_back(command),
                 AssistantEvent::Finished(result) => {
                     self.finish_streaming_message();
+                    let answered = self
+                        .messages
+                        .last()
+                        .is_some_and(|message| message.role == Role::Assistant);
+                    if answered && !self.open {
+                        self.unread = true;
+                    }
                     self.status = match result {
                         Ok(()) => ChatStatus::Idle,
                         Err(error) => ChatStatus::Error(error),
@@ -1552,5 +1673,69 @@ mod tests {
 
         assert!(turn_finished(&message));
         assert!(finish_error(&message).is_some());
+    }
+
+    #[test]
+    fn settings_bootstrap_parses_models_and_connection() {
+        let mut state = AssistantState {
+            settings_busy: true,
+            ..AssistantState::default()
+        };
+
+        state.apply_settings_bootstrap(&json!({
+            "ok": true,
+            "settings": { "selectedModel": "opencode-go/gpt-5", "goConnected": true },
+            "models": [
+                { "name": "Free One", "ref": "opencode/free-one", "free": true },
+                { "name": "Paid One", "ref": "opencode-go/paid-one", "free": false },
+            ],
+        }));
+
+        assert!(!state.settings_busy);
+        assert_eq!(
+            state.settings_selected_model.as_deref(),
+            Some("opencode-go/gpt-5")
+        );
+        assert!(state.settings_go_connected);
+        assert_eq!(state.settings_models.len(), 2);
+        assert_eq!(state.settings_models[0].reference, "opencode/free-one");
+        assert!(state.settings_models[0].free);
+        assert!(!state.settings_models[1].free);
+        assert!(state.settings_models_error.is_none());
+    }
+
+    #[test]
+    fn settings_bootstrap_failure_clears_models() {
+        let mut state = AssistantState::default();
+        state.settings_models.push(AssistantModelOption {
+            name: "Stale".to_string(),
+            reference: "opencode/stale".to_string(),
+            free: true,
+        });
+
+        state.apply_settings_bootstrap(&json!({
+            "ok": false,
+            "settings": { "selectedModel": null, "goConnected": false },
+            "error": "boom",
+        }));
+
+        assert!(state.settings_models.is_empty());
+        assert_eq!(state.settings_models_error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn settings_action_finish_records_errors() {
+        let mut state = AssistantState {
+            settings_busy: true,
+            ..AssistantState::default()
+        };
+
+        assert!(!state.finish_settings_action(&json!({ "ok": false, "error": "nope" })));
+        assert!(!state.settings_busy);
+        assert_eq!(state.settings_error.as_deref(), Some("nope"));
+
+        state.settings_busy = true;
+        assert!(state.finish_settings_action(&json!({ "ok": true })));
+        assert!(state.settings_error.is_none());
     }
 }

@@ -1,8 +1,7 @@
 //! Contenido de la ventana nativa del catálogo de plugins.
 //!
 //! Tarjetas cuadradas de 200 px con icono 88 px, badge de versión y tamaño,
-//! acciones de instalación con barra de progreso, tarjetas «Coming soon» y panel
-//! de modelo/conexión del asistente.
+//! acciones de instalación con barra de progreso y tarjetas «Coming soon».
 
 use egui::{Align, Color32, Layout, RichText};
 use egui_phosphor::regular as icons;
@@ -121,28 +120,8 @@ fn install_status_label(progress: Option<&DownloadProgress>, locale: Locale) -> 
     }
 }
 
-fn load_assistant_icon(ui: &mut egui::Ui, app: &mut EditorApp) {
-    if app.plugins_modal.icon.is_some() {
-        return;
-    }
-    let bytes = include_bytes!("../../../../../assets/RAI-AGENT.png");
-    if let Ok(image) = image::load_from_memory(bytes) {
-        let rgba = image.to_rgba8();
-        let (width, height) = rgba.dimensions();
-        let color = egui::ColorImage::from_rgba_unmultiplied(
-            [width as usize, height as usize],
-            rgba.as_raw(),
-        );
-        let texture = ui
-            .ctx()
-            .load_texture("rai_agent_icon", color, egui::TextureOptions::LINEAR);
-        app.plugins_modal.icon = Some(texture);
-    }
-}
-
 fn is_installing(app: &EditorApp, id: &str) -> bool {
     app.plugins_modal.busy_id.as_deref() == Some(id)
-        || (app.plugins_modal.llm.status == "downloading" && id == "local-ai-assistant")
 }
 
 fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntry) {
@@ -179,8 +158,6 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                             .size(ICON_SIZE)
                             .color(theme::INFO),
                     );
-                } else if let Some(texture) = app.plugins_modal.icon.clone() {
-                    ui.image((texture.id(), egui::vec2(ICON_SIZE, ICON_SIZE)));
                 } else {
                     ui.label(
                         RichText::new(icons::ROBOT)
@@ -372,12 +349,8 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
         });
 }
 
-fn plugin_title(entry: &PluginCatalogEntry, locale: Locale) -> String {
-    if entry.id == "local-ai-assistant" {
-        tr(locale, "RAI-AGENT local assistant").to_string()
-    } else {
-        entry.name.to_string()
-    }
+fn plugin_title(entry: &PluginCatalogEntry, _locale: Locale) -> String {
+    entry.name.to_string()
 }
 
 /// Espejo de `formatDownloadBytes` del renderer: — / GB / MB / KB.
@@ -426,193 +399,9 @@ fn coming_soon_card(ui: &mut egui::Ui, locale: Locale, title: Option<&str>) {
     );
 }
 
-fn assistant_panel(ui: &mut egui::Ui, app: &mut EditorApp) {
-    let locale = app.cli.locale;
-    if !app.plugins_modal.llm.server_running() {
-        return;
-    }
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, theme::BORDER))
-        .corner_radius(6)
-        .inner_margin(egui::Margin::same(12))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(tr(locale, "Model and connection"))
-                    .size(13.6)
-                    .strong()
-                    .color(theme::TEXT),
-            );
-            ui.add_space(8.0);
-
-            ui.horizontal(|ui| {
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(tr(locale, "Model"))
-                        .size(12.0)
-                        .color(theme::TEXT_MUTED),
-                );
-            });
-            let selected = app
-                .plugins_modal
-                .settings
-                .selected_model
-                .clone()
-                .unwrap_or_default();
-            let current_name = if selected.is_empty() {
-                tr(locale, "Automatic (first free model)").to_string()
-            } else {
-                app.plugins_modal
-                    .models
-                    .iter()
-                    .find(|model| model.reference == selected)
-                    .map(|model| model.name.clone())
-                    .unwrap_or_else(|| selected.clone())
-            };
-            egui::ComboBox::from_id_salt("plugins_assistant_model")
-                .selected_text(current_name)
-                .width(ui.available_width() - 8.0)
-                .show_ui(ui, |ui| {
-                    let mut value = selected.clone();
-                    ui.selectable_value(
-                        &mut value,
-                        String::new(),
-                        tr(locale, "Automatic (first free model)").to_string(),
-                    );
-                    for (group, label) in [
-                        (true, tr(locale, "Free models")),
-                        (false, tr(locale, "OpenCode Go models")),
-                    ] {
-                        let models: Vec<_> = app
-                            .plugins_modal
-                            .models
-                            .iter()
-                            .filter(|model| model.free == group)
-                            .collect();
-                        if models.is_empty() {
-                            continue;
-                        }
-                        ui.label(
-                            RichText::new(label)
-                                .size(11.0)
-                                .strong()
-                                .color(theme::TEXT_MUTED),
-                        );
-                        for model in models {
-                            ui.selectable_value(&mut value, model.reference.clone(), &model.name);
-                        }
-                    }
-                    if value != selected {
-                        app.plugins_modal.settings.selected_model = if value.is_empty() {
-                            None
-                        } else {
-                            Some(value.clone())
-                        };
-                        plugins::action(app, "set_model", json!({ "model": value }));
-                    }
-                });
-            ui.add_space(10.0);
-
-            if app.plugins_modal.settings.go_connected {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("OpenCode Go")
-                            .size(12.0)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    badge(ui, tr(locale, "Connected"));
-                    if styled_button(
-                        ui,
-                        tr(locale, "Disconnect"),
-                        ButtonKind::OutlineSecondary,
-                        110.0,
-                        !app.plugins_modal.assistant_busy,
-                    ) {
-                        app.plugins_modal.assistant_busy = true;
-                        plugins::action(app, "disconnect_go", json!({}));
-                    }
-                });
-            } else {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(tr(locale, "OpenCode Go token"))
-                            .size(12.0)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    let token = ui.add(
-                        egui::TextEdit::singleline(&mut app.plugins_modal.token)
-                            .password(true)
-                            .hint_text(tr(locale, "Paste your OpenCode Go API key"))
-                            .desired_width(ui.available_width() - 90.0),
-                    );
-                    let _ = token;
-                    if styled_button(
-                        ui,
-                        tr(locale, "Connect"),
-                        ButtonKind::Primary,
-                        80.0,
-                        !app.plugins_modal.assistant_busy
-                            && app.plugins_modal.token.trim().len() >= 8,
-                    ) {
-                        app.plugins_modal.assistant_busy = true;
-                        plugins::action(
-                            app,
-                            "connect_go",
-                            json!({ "api_key": app.plugins_modal.token.trim() }),
-                        );
-                    }
-                });
-            }
-
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new(tr(
-                    locale,
-                    "The token is stored in the isolated OpenCode profile, never in RAI-ENGINE.",
-                ))
-                .size(11.0)
-                .color(theme::TEXT_MUTED),
-            );
-
-            if !app.plugins_modal.models.iter().any(|model| model.free) {
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(tr(
-                        locale,
-                        "No free models available. Connect your OpenCode account.",
-                    ))
-                    .size(11.0)
-                    .color(theme::TEXT_MUTED),
-                );
-                if styled_button(
-                    ui,
-                    tr(locale, "Connect OpenCode account"),
-                    ButtonKind::OutlineSecondary,
-                    200.0,
-                    !app.plugins_modal.assistant_busy,
-                ) {
-                    plugins::action(app, "start_login", json!({}));
-                }
-            }
-
-            if let Some(error) = &app.plugins_modal.models_error {
-                ui.label(RichText::new(error).size(11.0).color(theme::WARNING));
-            }
-            if let Some(error) = &app.plugins_modal.assistant_error {
-                ui.label(RichText::new(error).size(11.0).color(theme::DANGER));
-            }
-        });
-}
-
 /// Dibuja el cuerpo en la ventana modal externa.
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
-    load_assistant_icon(ui, app);
-
-    // El panel del asistente se hidrata cuando el servidor está encendido.
-    if app.plugins_modal.llm.server_running() && !app.plugins_modal.assistant_bootstrap_requested {
-        app.plugins_modal.assistant_bootstrap_requested = true;
-        plugins::action(app, "assistant_bootstrap", json!({}));
-    }
 
     egui::Frame::new()
         .fill(theme::PANEL_BG)
@@ -684,11 +473,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             |ui| coming_soon_card(ui, locale, None),
                         );
                     });
-
-                    if app.plugins_modal.has_assistant() {
-                        ui.add_space(12.0);
-                        assistant_panel(ui, app);
-                    }
                 });
         });
 }

@@ -69,9 +69,12 @@ models:
     GET /api/model filtrando type=chat, enabled, capabilities.tools,
     providers opencode (free) y opencode-go (pago).
   selector: |
-    El usuario elige el modelo antes de enviar; sección "Modelo y conexión" en
-    el modal de Plugins (el header del chat nativo abre ese modal).
-    Preferencia persistida en plugins.json (preferences.selectedModel).
+    El usuario elige el modelo en el popup de ajustes del asistente (engranaje
+    de la mascota flotante): combo con los modelos de `list_models()` y
+    preferencia persistida en plugins.json (preferences.selectedModel).
+    El mismo popup gestiona el token de OpenCode Go, el login y el ciclo de
+    vida del servidor (instalar, iniciar, detener, desinstalar); el modal de
+    Plugins no contiene tarjeta del asistente.
   free_no_login: |
     F0 (2026-11-12): los modelos free están disponibles sin credenciales con el
     perfil aislado. El login device OAuth queda como fallback si cambia.
@@ -115,11 +118,16 @@ chat_flow:
 ui:
   note: |
     El overlay React y la ventana del asistente fueron eliminados. El editor
-    nativo gestiona el plugin, el servidor OpenCode y la configuración de modelos;
-    el chat es una ventana flotante de egui (apps/editor/src/editor/ui/assistant_chat.rs).
+    nativo gestiona el plugin y el servidor OpenCode; el chat es una mascota
+    flotante de egui con burbuja de diálogo (apps/editor/src/editor/ui/assistant_chat.rs),
+    inspirada en el antiguo overlay Electron (mascota + burbuja con cola).
   plugins_modal: |
-    Sección "Modelo y conexión" en la ventana nativa de plugins: selector de
-    modelos (Free/OpenCode Go) y token de OpenCode Go (conectar/desconectar).
+    Sin tarjeta ni sección del asistente: `local-ai-assistant` no está en el
+    catálogo de `crates/plugin-api`. El modal solo contiene el catálogo de
+    plugins (world-gen). Todo el ciclo del asistente (instalar, modelo, token
+    de OpenCode Go, login, servidor) vive en el popup de ajustes abiertos con
+    el engranaje de la mascota; el id `local-ai-assistant` se conserva solo
+    como clave interna de estado/directorio en `plugin_runtime.rs`.
   files:
     native:
       - apps/editor/src/editor/plugin_runtime.rs
@@ -151,17 +159,19 @@ out_of_scope_v1:
   - login device OAuth automático (fallback manual)
 
 native_chat:
-  entry: SidebarRight (sección inferior) → icono AI-AGENT → botón "Chatear conmigo"
+  entry: Mascota flotante RAI-AGENT (click → burbuja de chat; engranaje → ajustes)
   window: |
-    Ventana flotante de egui sobre todo el editor (abrir, mover, redimensionar,
-    colapsar y cerrar); no está atrapada en el sidebar. Muestra historial
-    desplazable y estados vacío / cargando / streaming / error / cancelado.
+    Mascota flotante de egui sobre todo el editor (se arrastra con el ratón);
+    la burbuja de diálogo se abre al pulsarla, se coloca al lado de la mascota,
+    se puede colapsar y cerrar. Muestra historial desplazable y estados vacío /
+    cargando / streaming / error / cancelado. No es una modal ni vive en un panel.
   backend_boundary: |
     `AssistantBackend` en apps/editor/src/editor/assistant.rs (send → poll → cancel).
     OpenCodeBackend implementa el flujo session/prompt/message/interrupt de
     chat_flow contra el servidor de plugin_runtime (HTTP en un hilo de trabajo).
     StubBackend es solo el fallback offline cuando el servidor no está arrancado.
-    El header muestra por separado el estado del servidor y el backend del chat.
+    El header de la burbuja muestra el backend del chat en uso (OpenCode u
+    offline), nunca el estado del proceso del servidor.
   context_limits: |
     Prompt de usuario acotado (MAX_PROMPT_CHARS), historial de la UI acotado
     (MAX_MESSAGES) y turno acotado por tiempo (45 s de estabilidad / 240 s tope;
