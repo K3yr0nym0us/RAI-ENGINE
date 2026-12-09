@@ -302,6 +302,17 @@ pub enum EngineEvent {
         /// Trabajos pendientes en la cola global (sin el cambio de tier en vuelo).
         texture_work_pending: usize,
     },
+    /// Respuesta a `render_model_thumbnail`: RGBA8 de `size` × `size`.
+    /// En un fallo `rgba` va vacío y `error` trae el motivo (el editor conserva
+    /// el icono).
+    ModelThumbnail {
+        model_id: String,
+        request_id: u64,
+        size: [u32; 2],
+        rgba: Vec<u8>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// Un trabajo de texturas se cerró como fallido: se elimina de la cola y el
     /// selector no queda bloqueado esperándolo.
     TextureWorkFailed {

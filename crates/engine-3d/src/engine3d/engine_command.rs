@@ -76,6 +76,13 @@ pub enum EngineCommand3dOnly {
         path: String,
     },
     GetModelsList,
+    /// Renderiza una miniatura RGBA de un modelo de la biblioteca en un target
+    /// fuera de pantalla. La respuesta llega como `EngineEvent::ModelThumbnail`.
+    RenderModelThumbnail {
+        model_id: String,
+        size: u32,
+        request_id: u64,
+    },
     /// Convierte un modelo de la escena actual en recurso global: deja de estar
     /// atado a su escena y se mantiene disponible en todas.
     GlobalizeModel {

@@ -408,6 +408,8 @@ pub struct State {
     pub model_collision_bounds: HashMap<String, ([f32; 3], [f32; 3])>,
     /// Recursos por escena: `model_id` → escena dueña. Ausente = biblioteca global.
     pub model_scene_ids: HashMap<String, u32>,
+    /// Miniaturas de modelo pedidas por el editor; se atiende una por frame.
+    pub model_thumbnail_queue: crate::engine3d::engine::model_thumbnail::ModelThumbnailQueue,
     /// Modelos que el usuario globalizó: se guardan sin `scene_id` aunque solo
     /// los use una escena (override del enrutado automático del manifest).
     pub globalized_models: std::collections::HashSet<String>,

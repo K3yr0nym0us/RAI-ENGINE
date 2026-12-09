@@ -88,6 +88,15 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::GetModelsList) => {
                 self.send_models_list();
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::RenderModelThumbnail {
+                model_id,
+                size,
+                request_id,
+            }) => {
+                // Solo encola: el render ocurre en `render_into` con presupuesto
+                // por frame, para no bloquear el hilo del motor.
+                self.queue_model_thumbnail(model_id, size, request_id);
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::GlobalizeModel { path }) => {
                 // Globalizar también carga GPU on demand y reemite `models_list`.
                 self.globalize_model_asset(&path);

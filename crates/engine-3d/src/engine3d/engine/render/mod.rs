@@ -254,6 +254,8 @@ impl State {
     /// Todos los datos de `FrameInput` se construyen como locales de este método, así que
     /// `frame` puede seguir prestado mientras `frame_renderer` se toma mutable.
     pub fn render_into(&mut self, frame: &FrameTarget) -> Result<(), SurfacePresentError> {
+        // Presupuesto de miniaturas: como mucho un poll o un render por frame.
+        self.tick_model_thumbnail();
         self.update_animations();
         self.update_skinned_animations();
         self.sync_socket_attached_children();

@@ -416,6 +416,8 @@ pub struct FrameRenderer {
     shadow_probe: Option<GpuBuffer>,
     /// Contador de copias de la sonda (informe cada 30 frames).
     shadow_probe_tick: u32,
+    /// Miniatura fuera de pantalla (una en vuelo como máximo), creada al primer uso.
+    thumbnail: Option<ThumbnailPass>,
     /// Muestras activas del G-buffer forward (1 = sin MSAA). Sigue al tier elegido por el editor.
     msaa_samples: u32,
     /// Escala de SSAA activa (1 = sin supersampling). Redimensiona el G-buffer respecto al viewport
@@ -552,6 +554,7 @@ pub mod reflections;
 pub mod rt;
 pub mod shadow;
 pub mod targets;
+pub mod thumbnail;
 pub mod volumetric;
 use self::commands::*;
 use self::gbuffer::{GbufferMask, GbufferPipeSet};
@@ -559,6 +562,8 @@ use self::layouts::*;
 use self::particles::ParticlePool;
 use self::pipelines::*;
 use self::targets::*;
+pub use self::thumbnail::ThumbnailOutcome;
+use self::thumbnail::ThumbnailPass;
 use self::volumetric::VolumetricState;
 
 impl FrameRenderer {
@@ -1269,6 +1274,7 @@ impl FrameRenderer {
             shadow_size: crate::engine3d::engine::SHADOW_MAP_SIZE,
             shadow_probe: None,
             shadow_probe_tick: 0,
+            thumbnail: None,
         })
     }
 

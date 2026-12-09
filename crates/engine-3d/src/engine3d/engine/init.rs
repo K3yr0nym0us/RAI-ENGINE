@@ -193,6 +193,7 @@ impl State {
             grid_config,
             world_bounds_3d,
             world_bounds_buffer,
+            model_thumbnail_queue: Default::default(),
             collision_overlay_buffer: crate::engine3d::gizmo::build_lines_from_vertices(
                 &vulkan,
                 &[],

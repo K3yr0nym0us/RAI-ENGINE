@@ -9,6 +9,7 @@ pub mod init;
 #[path = "../engine.rs"]
 pub mod inner;
 pub mod load_proyect;
+pub mod model_thumbnail;
 pub mod render;
 #[path = "../save_snapshot.rs"]
 pub mod save_snapshot;
