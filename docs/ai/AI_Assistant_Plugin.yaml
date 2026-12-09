@@ -100,12 +100,18 @@ models:
     GET /api/model filtrando type=chat, enabled, capabilities.tools,
     providers opencode (free) y opencode-go (pago).
   selector: |
-    El usuario elige el modelo en el popup de ajustes del asistente (engranaje
-    de la mascota flotante): combo con los modelos de `list_models()` y
-    preferencia persistida en plugins.json (preferences.selectedModel).
-    El mismo popup gestiona el token de OpenCode Go, el login y el ciclo de
-    vida del servidor (iniciar/detener; desinstalar solo la copia legacy de
-    user_data, nunca la bundled); el modal de Plugins no contiene tarjeta
+    El usuario elige el modelo DENTRO del globo de chat con el comando
+    `/models` en el composer (como en OpenCode común): panel inline sobre
+    el composer con Automatic primero y el catálogo de `list_models()`;
+    la selección persiste en plugins.json (preferences.selectedModel) vía
+    la acción set_model existente. Click en la mascota SIEMPRE abre el
+    chat (sin gate de configuración ni redirección a ajustes); si el
+    servidor está parado o no hay modelo, el propio chat muestra el error
+    al enviar. El popup de ajustes (engranaje) contiene SOLO el token de
+    OpenCode Go (Connect/Disconnect) y el botón de login: sin botones de
+    servidor, sin selector de modelo, sin desinstalar. El servidor se
+    gestiona solo por auto-arranque al iniciar el editor + reattach a un
+    servicio --service previo. El modal de Plugins no contiene tarjeta
     del asistente.
   free_no_login: |
     F0 (2026-11-12): los modelos free están disponibles sin credenciales con el
@@ -156,9 +162,10 @@ ui:
   plugins_modal: |
     Sin tarjeta ni sección del asistente: `local-ai-assistant` no está en el
     catálogo de `crates/plugin-api`. El modal solo contiene el catálogo de
-    plugins (world-gen). Todo el ciclo del asistente (modelo, token de
-    OpenCode Go, login, servidor) vive en el popup de ajustes abiertos con
-    el engranaje de la mascota; el id `local-ai-assistant` se conserva solo
+    plugins (world-gen). El popup de ajustes abiertos con el engranaje de
+    la mascota contiene solo el token de OpenCode Go y el login; el modelo
+    se elige en el chat con `/models` y el servidor arranca solo al iniciar
+    el editor. El id `local-ai-assistant` se conserva solo
     como clave interna de estado/directorio en `plugin_runtime.rs`. OpenCode
     viene empaquetado con el editor (build-dist), sin botón de instalación.
   files:

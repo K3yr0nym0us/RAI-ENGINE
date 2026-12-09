@@ -49,6 +49,8 @@ const BUBBLE_MARGIN: f32 = 12.0;
 const COMPOSER_RESERVE: f32 = 58.0;
 /// Height reserved for a pending command confirmation card.
 const PROPOSAL_RESERVE: f32 = 124.0;
+/// Height reserved for the `/models` picker panel when open.
+const MODELS_PICKER_RESERVE: f32 = 196.0;
 /// Height reserved for the error banner.
 const ERROR_RESERVE: f32 = 96.0;
 /// Height reserved for the thinking line.
@@ -82,8 +84,11 @@ const VISUAL_MASCOT_RIGHT: f32 = 0.8115;
 const VISUAL_MASCOT_BOTTOM: f32 = 0.7539;
 /// Width of the assistant settings popup.
 const SETTINGS_WIDTH: f32 = 360.0;
-/// Estimated height of the settings popup, used to place it next to the pet.
-const SETTINGS_HEIGHT_ESTIMATE: f32 = 460.0;
+/// Estimated height of the slimmed settings popup (title/X row 30 +
+/// token label ~15 + field/Connect row 30 + stored-token hint ~28 over
+/// 2 lines + login button 30 + frame margins 24 + ~5x6 item spacing),
+/// used to place it next to the pet like the chat bubble.
+const SETTINGS_HEIGHT_ESTIMATE: f32 = 210.0;
 
 const IDLE_BYTES: &[u8] = include_bytes!("../../../../../assets/RAI-AGENT.png");
 const THINKING_BYTES: &[u8] = include_bytes!("../../../../../assets/RAI-AGENT-THINKING.png");
@@ -158,6 +163,23 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         && !plugin_runtime::server_running()
     {
         plugin_runtime::start_server_async();
+    }
+    // Bootstrap (models + Go state) for whichever surface is open:
+    // one fetch per opening (attempted gate), re-armed once when the
+    // server transitions stopped->running while a surface is open.
+    let running_now = plugin_runtime::server_running();
+    app.assistant.settings_bootstrap_attempted = bootstrap_attempt_after_frame(
+        app.assistant.settings_bootstrap_attempted,
+        app.assistant.server_was_running,
+        running_now,
+    );
+    app.assistant.server_was_running = running_now;
+    if (app.assistant.settings_open || app.assistant.models_picker_open)
+        && running_now
+        && !app.assistant.settings_bootstrap_attempted
+    {
+        app.assistant.settings_bootstrap_attempted = true;
+        plugins::action(app, "assistant_bootstrap", json!({}));
     }
     app.assistant.poll();
     if app.assistant.open {
@@ -382,12 +404,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         });
     }
     if response.clicked() {
-        // Re-checked on every click that could open the chat (closing an
-        // open chat/settings ignores it). Skipped while chat is open.
-        let configured = !app.assistant.open
-            && !app.assistant.settings_open
-            && assistant_configured(&app.assistant);
-        on_mascot_clicked(&mut app.assistant, configured);
+        on_mascot_clicked(&mut app.assistant);
     }
     rect
 }
@@ -455,86 +472,72 @@ fn greeting_pos(pet: egui::Rect, size: egui::Vec2, content: egui::Rect) -> (egui
     (egui::pos2(pos.x, y), tail)
 }
 
+/// Bootstrap re-arm rule: the false->true server transition within an
+/// opening clears the attempted gate exactly once.
+fn bootstrap_attempt_after_frame(attempted: bool, was_running: bool, running: bool) -> bool {
+    if running && !was_running {
+        false
+    } else {
+        attempted
+    }
+}
+
+/// Composer interception: only the exact `/models` command opens the
+/// picker (anything else, incl. `/models <text>`, is a normal prompt).
+fn is_models_command(input: &str) -> bool {
+    input.trim() == "/models"
+}
+
 /// Spawn greeting is shown until dismissed and never overlaps the chat
 /// bubble or the settings popup.
 fn greeting_visible(state: &AssistantState) -> bool {
     !state.greeting_dismissed && !state.open && !state.settings_open
 }
 
+/// Closes the `/models` picker and re-arms its one-shot bootstrap for
+/// the next opening. Every chat-close / settings-open transition calls
+/// this so a stale picker never resurrects with a consumed gate.
+fn close_models_picker(state: &mut AssistantState) {
+    state.models_picker_open = false;
+    state.settings_bootstrap_attempted = false;
+}
+
 /// Outcome of a mascot click (see [`on_mascot_clicked`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MascotClickAction {
-    OpenChat,
-    OpenSettings,
-    CloseChat,
-    CloseSettings,
+    Open,
+    Close,
+    CloseSettingsAndOpen,
 }
 
-/// Agent configured enough to chat, checked without network calls on the
-/// UI thread. Explicit Automatic (persisted preference with no selection)
-/// counts as resolvable: installed + running already guarantees the real
-/// OpenCode backend (never the stub), and the send path re-validates
-/// against the live catalog, surfacing an in-chat error if truly no model
-/// exists. Anything else (no binary, server stopped, no model) routes to
-/// settings instead of chat.
-fn assistant_configured(state: &AssistantState) -> bool {
-    if !plugin_runtime::assistant_installed() || !plugin_runtime::server_running() {
-        return false;
-    }
-    assistant_configured_parts(
-        true,
-        true,
-        plugin_runtime::assistant_selected_model().is_some(),
-        plugin_runtime::assistant_automatic_model(),
-        state.settings_models.iter().any(|model| model.free),
-    )
-}
-
-/// Pure core of [`assistant_configured`] over plain inputs (unit-tested).
-fn assistant_configured_parts(
-    installed: bool,
-    server_running: bool,
-    has_selected_model: bool,
-    automatic_model: bool,
-    has_free_model: bool,
-) -> bool {
-    installed && server_running && (has_selected_model || automatic_model || has_free_model)
-}
-
-/// Mascot click, re-checking configuration on every would-open branch:
-/// greeting visible -> dismiss + open chat/settings by configured; chat
-/// open -> close it; settings open -> close settings (never chat on top);
-/// otherwise open chat (configured) or settings (not configured).
-fn on_mascot_clicked(state: &mut AssistantState, configured: bool) -> MascotClickAction {
+/// Mascot click = chat entry point, always (no configured gate; the send
+/// path surfaces its own errors in chat): greeting visible -> dismiss +
+/// open chat; chat open -> close chat; settings open -> close settings
+/// and open chat; otherwise open chat.
+fn on_mascot_clicked(state: &mut AssistantState) -> MascotClickAction {
     if greeting_visible(state) {
         state.greeting_dismissed = true;
-        if configured {
-            state.open = true;
-            state.collapsed = false;
-            return MascotClickAction::OpenChat;
-        }
-        state.settings_open = true;
-        return MascotClickAction::OpenSettings;
+        state.open = true;
+        state.collapsed = false;
+        return MascotClickAction::Open;
     }
     if state.open {
         state.open = false;
-        return MascotClickAction::CloseChat;
+        close_models_picker(state);
+        return MascotClickAction::Close;
     }
     if state.settings_open {
         state.settings_open = false;
-        state.settings_bootstrap_attempted = false;
-        return MascotClickAction::CloseSettings;
-    }
-    if configured {
+        close_models_picker(state);
         state.open = true;
         state.collapsed = false;
         state.greeting_dismissed = true;
-        MascotClickAction::OpenChat
-    } else {
-        state.settings_open = true;
-        state.greeting_dismissed = true;
-        MascotClickAction::OpenSettings
+        return MascotClickAction::CloseSettingsAndOpen;
     }
+    state.open = true;
+    state.collapsed = false;
+    state.greeting_dismissed = true;
+    MascotClickAction::Open
 }
 
 /// Gear click: toggles the settings popup; opening it also dismisses the
@@ -543,6 +546,7 @@ fn on_gear_clicked(state: &mut AssistantState) {
     state.settings_open = !state.settings_open;
     if state.settings_open {
         state.greeting_dismissed = true;
+        close_models_picker(state);
     } else {
         state.settings_bootstrap_attempted = false;
     }
@@ -655,10 +659,6 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
 /// editor (build time) and the server auto-starts at editor startup.
 fn settings_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
     let locale = app.cli.locale;
-    if plugin_runtime::server_running() && !app.assistant.settings_bootstrap_attempted {
-        app.assistant.settings_bootstrap_attempted = true;
-        plugins::action(app, "assistant_bootstrap", json!({}));
-    }
     let size = egui::vec2(SETTINGS_WIDTH, SETTINGS_HEIGHT_ESTIMATE);
     let (pos, _) = bubble_placement(pet, size, ctx.content_rect());
     egui::Area::new(egui::Id::new("editor_assistant_settings"))
@@ -689,14 +689,6 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         });
     });
     ui.add_space(6.0);
-    server_section(ui, app, locale);
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(6.0);
-    model_section(ui, app, locale);
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(6.0);
     connection_section(ui, app, locale);
     if app.assistant.settings_busy {
         ui.add_space(6.0);
@@ -708,183 +700,7 @@ fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     }
 }
 
-fn server_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    // The binary is installed next to the editor at build time (run.mjs /
-    // build-dist); the runtime never downloads it. No Install button.
-    let available = plugin_runtime::assistant_installed();
-    let bundled = plugin_runtime::assistant_bundled();
-    let running = plugin_runtime::server_running();
-    let (icon, text, color) = if running {
-        (
-            icons::CHECK_CIRCLE,
-            tr(locale, "OpenCode server running"),
-            theme::SUCCESS,
-        )
-    } else {
-        (
-            icons::MINUS_CIRCLE,
-            tr(locale, "OpenCode server stopped"),
-            theme::TEXT_MUTED,
-        )
-    };
-    ui.label(
-        RichText::new(format!("{icon} {text}"))
-            .size(11.0)
-            .color(color),
-    );
-    ui.add_space(4.0);
-
-    let busy = app.assistant.settings_busy;
-    if !available {
-        // Editor exe copied/run without run.mjs or packaging placed the
-        // sibling binary: actionable message, never reinstall/download.
-        #[cfg(windows)]
-        let message = tr(
-            locale,
-            "OpenCode is not installed next to this editor build. Run it through yarn dev/yarn start (they install OpenCode next to the editor) or use the packaged build.",
-        );
-        #[cfg(not(windows))]
-        let message = tr(
-            locale,
-            "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
-        );
-        ui.label(RichText::new(message).size(11.0).color(theme::TEXT_MUTED));
-        return;
-    }
-
-    // One contextual full-width action: Start when stopped, Stop when
-    // running (never both side by side).
-    let server_clicked = ui
-        .add_enabled_ui(!busy, |ui| {
-            if running {
-                ui_kit::wide_button_click_sized(
-                    ui,
-                    ui.available_width(),
-                    icons::STOP,
-                    tr(locale, "Stop OpenCode server"),
-                    "",
-                    theme::DANGER,
-                )
-            } else {
-                ui_kit::wide_button_click_sized(
-                    ui,
-                    ui.available_width(),
-                    icons::PLAY,
-                    tr(locale, "Start OpenCode server"),
-                    "",
-                    theme::SUCCESS,
-                )
-            }
-        })
-        .inner;
-    if server_clicked {
-        if running {
-            plugins::action(app, "assistant_server_stop", json!({}));
-        } else {
-            plugins::action(app, "assistant_server_start", json!({}));
-        }
-    }
-    // Only the legacy user-data copy can be removed; the bundled copy ships
-    // with the editor and is never offered for uninstall.
-    if !bundled {
-        ui.add_space(6.0);
-        if ui_kit::modal_button(
-            ui,
-            icons::TRASH,
-            tr(locale, "Uninstall OpenCode"),
-            ModalButtonStyle::Danger,
-            ui.available_width(),
-            !running && !busy,
-        ) {
-            app.assistant.settings_busy = true;
-            app.plugins_modal.busy_id = Some(plugin_runtime::ASSISTANT_ID.to_string());
-            plugins::action(
-                app,
-                "uninstall",
-                json!({ "plugin_id": plugin_runtime::ASSISTANT_ID }),
-            );
-        }
-        if running {
-            ui.label(
-                RichText::new(tr(locale, "Stop the OpenCode server before uninstalling."))
-                    .size(10.0)
-                    .color(theme::TEXT_MUTED),
-            );
-        }
-    }
-}
-
-fn model_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    ui.label(
-        RichText::new(tr(locale, "Model"))
-            .size(12.0)
-            .strong()
-            .color(theme::TEXT),
-    );
-    ui.add_space(4.0);
-    if !plugin_runtime::server_running() {
-        ui.label(
-            RichText::new(tr(locale, "Start the OpenCode server to choose a model."))
-                .size(11.0)
-                .color(theme::TEXT_MUTED),
-        );
-        return;
-    }
-    let mut options: Vec<(String, String)> = vec![(
-        String::new(),
-        tr(locale, "Automatic (first free model)").to_string(),
-    )];
-    options.extend(
-        app.assistant
-            .settings_models
-            .iter()
-            .map(|model| (model.reference.clone(), model.name.clone())),
-    );
-    let mut selected = Some(
-        app.assistant
-            .settings_selected_model
-            .clone()
-            .unwrap_or_default(),
-    );
-    if ui_kit::combo_string(
-        ui,
-        "assistant_settings_model",
-        ui.available_width(),
-        &options,
-        &mut selected,
-    ) {
-        let value = selected.unwrap_or_default();
-        plugins::action(app, "set_model", json!({ "model": value }));
-    }
-    if let Some(error) = &app.assistant.settings_models_error {
-        ui.label(RichText::new(error).size(11.0).color(theme::WARNING));
-    }
-    // Zero-free warning only after a successful fetch: a fetch failure
-    // shows its real error above, never this claim.
-    if app.assistant.settings_models_error.is_none()
-        && !app.assistant.settings_busy
-        && !app.assistant.settings_models.iter().any(|model| model.free)
-    {
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr(
-                locale,
-                "No free models available. Connect your OpenCode account.",
-            ))
-            .size(11.0)
-            .color(theme::TEXT_MUTED),
-        );
-    }
-}
-
 fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    ui.label(
-        RichText::new(tr(locale, "Model and connection"))
-            .size(12.0)
-            .strong()
-            .color(theme::TEXT),
-    );
-    ui.add_space(4.0);
     let running = plugin_runtime::server_running();
     let busy = app.assistant.settings_busy;
     if app.assistant.settings_go_connected {
@@ -1021,6 +837,11 @@ fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool)
             THINKING_RESERVE
         } else {
             0.0
+        }
+        + if app.assistant.models_picker_open {
+            MODELS_PICKER_RESERVE
+        } else {
+            0.0
         };
     history(ui, app, locale, reserved);
     proposal_card(ui, app, locale);
@@ -1028,6 +849,7 @@ fn body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: bool)
     if matches!(app.assistant.status, ChatStatus::Loading) {
         thinking(ui, locale);
     }
+    models_picker(ui, app, locale);
     composer(ui, app, locale);
 }
 
@@ -1061,6 +883,7 @@ fn header(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale, collapsed: boo
                 true,
             ) {
                 app.assistant.open = false;
+                close_models_picker(&mut app.assistant);
             }
             let (icon, hint) = if collapsed {
                 (icons::CARET_UP, "Expand")
@@ -1305,6 +1128,120 @@ fn error_banner(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         });
 }
 
+/// `/models` picker panel above the composer: Automatic first, then the
+/// bootstrap catalog. Selecting persists via the existing set_model
+/// action and closes the picker (reopening refetches once, gated in
+/// `show`). Fetch states are explicit: stopped / loading / error / empty.
+fn models_picker(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
+    if !app.assistant.models_picker_open {
+        return;
+    }
+    ui.add_space(4.0);
+    egui::Frame::new()
+        .fill(theme::BUBBLE_ASSISTANT_BG)
+        .stroke(egui::Stroke::new(1.0, theme::BORDER))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(tr(locale, "Select model"))
+                        .size(12.0)
+                        .strong()
+                        .color(theme::TEXT_ON_WHITE),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui_kit::solid_icon_button_click(
+                        ui,
+                        icons::X,
+                        tr(locale, "Close"),
+                        theme::ACCENT,
+                        true,
+                    ) {
+                        close_models_picker(&mut app.assistant);
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            if !plugin_runtime::server_running() {
+                ui.label(
+                    RichText::new(tr(locale, "OpenCode server is not running."))
+                        .size(11.0)
+                        .color(theme::TEXT_ON_WHITE_MUTED),
+                );
+                return;
+            }
+            if app.assistant.settings_busy && app.assistant.settings_models.is_empty() {
+                ui_kit::inline_loader(ui, tr(locale, "Loading…"));
+                return;
+            }
+            if let Some(error) = &app.assistant.settings_models_error {
+                ui.label(
+                    RichText::new(error.clone())
+                        .size(11.0)
+                        .color(theme::WARNING_ON_WHITE),
+                );
+                return;
+            }
+            if app.assistant.settings_models.is_empty() {
+                ui.label(
+                    RichText::new(tr(locale, "No models available."))
+                        .size(11.0)
+                        .color(theme::TEXT_ON_WHITE_MUTED),
+                );
+                return;
+            }
+            let current = app
+                .assistant
+                .settings_selected_model
+                .clone()
+                .unwrap_or_default();
+            let mut entries: Vec<(String, String, bool)> = vec![(
+                String::new(),
+                tr(locale, "Automatic (first free model)").to_string(),
+                false,
+            )];
+            entries.extend(
+                app.assistant
+                    .settings_models
+                    .iter()
+                    .map(|model| (model.reference.clone(), model.name.clone(), model.free)),
+            );
+            let mut picked: Option<String> = None;
+            egui::ScrollArea::vertical()
+                .id_salt("editor_assistant_models")
+                .max_height(150.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (reference, name, free) in &entries {
+                        let is_current = *reference == current;
+                        let label = if *free && !reference.is_empty() {
+                            format!("{name} · {}", tr(locale, "Free"))
+                        } else {
+                            name.clone()
+                        };
+                        let label = if is_current {
+                            format!("✓ {label}")
+                        } else {
+                            label
+                        };
+                        let style = if is_current {
+                            ModalButtonStyle::Primary
+                        } else {
+                            ModalButtonStyle::Secondary
+                        };
+                        if ui_kit::modal_button(ui, "", &label, style, ui.available_width(), true) {
+                            picked = Some(reference.clone());
+                        }
+                    }
+                });
+            if let Some(reference) = picked {
+                plugins::action(app, "set_model", json!({ "model": reference }));
+                close_models_picker(&mut app.assistant);
+            }
+        });
+}
+
 fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     ui.add_space(4.0);
     let busy = app.assistant.status.is_busy();
@@ -1349,7 +1286,13 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
         }
     });
     if submitted {
-        app.assistant.send(locale);
+        if is_models_command(&app.assistant.input) {
+            // Exact /models: open the picker instead of sending a prompt.
+            app.assistant.input.clear();
+            app.assistant.models_picker_open = true;
+        } else {
+            app.assistant.send(locale);
+        }
     }
 }
 
@@ -1403,109 +1346,75 @@ mod tests {
     }
 
     #[test]
-    fn greeting_starts_visible_first_mascot_click_opens_chat_when_configured() {
+    fn greeting_starts_visible_first_mascot_click_opens_chat_always() {
         let mut state = AssistantState::default();
         assert!(greeting_visible(&state));
 
         // First click dismisses the greeting AND opens chat in same click.
-        assert_eq!(
-            on_mascot_clicked(&mut state, true),
-            MascotClickAction::OpenChat
-        );
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Open);
         assert!(state.greeting_dismissed);
         assert!(state.open);
         assert!(!state.settings_open);
         assert!(!state.collapsed);
         assert!(!greeting_visible(&state));
 
-        // Chat open: click closes it even if configuration was lost since.
-        assert_eq!(
-            on_mascot_clicked(&mut state, false),
-            MascotClickAction::CloseChat
-        );
+        // Chat open: click closes it.
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Close);
         assert!(!state.open);
-        // Chat closed + still unconfigured: settings again, never stub chat.
-        assert_eq!(
-            on_mascot_clicked(&mut state, false),
-            MascotClickAction::OpenSettings
-        );
-        assert!(state.settings_open);
-        assert!(!state.open);
-    }
-
-    #[test]
-    fn click_reopens_settings_when_still_unconfigured_after_closing_it() {
-        // Greeting was dismissed via settings earlier; user closed settings
-        // without configuring anything. Next click must reopen settings.
-        let mut state = AssistantState::default();
-        assert_eq!(
-            on_mascot_clicked(&mut state, false),
-            MascotClickAction::OpenSettings
-        );
-        on_gear_clicked(&mut state); // close settings, nothing configured
+        // Chat closed: mascot always reopens chat (no settings redirect,
+        // no configured gate; send errors surface inside the chat).
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Open);
+        assert!(state.open);
         assert!(!state.settings_open);
-
-        assert_eq!(
-            on_mascot_clicked(&mut state, false),
-            MascotClickAction::OpenSettings
-        );
-        assert!(state.settings_open);
-        assert!(!state.open);
     }
 
     #[test]
-    fn mascot_click_closes_settings_without_opening_chat() {
+    fn mascot_click_closes_settings_and_opens_chat() {
         let mut state = AssistantState::default();
         state.greeting_dismissed = true;
         state.settings_open = true;
         state.settings_bootstrap_attempted = true;
 
         assert_eq!(
-            on_mascot_clicked(&mut state, true),
-            MascotClickAction::CloseSettings
+            on_mascot_clicked(&mut state),
+            MascotClickAction::CloseSettingsAndOpen
         );
         assert!(!state.settings_open);
-        assert!(!state.open);
+        assert!(state.open);
         // Closing the popup re-arms exactly one bootstrap on next open.
         assert!(!state.settings_bootstrap_attempted);
 
-        // Gear close path resets it too.
+        // Gear close path resets it too (and never opens chat).
         let mut state = AssistantState::default();
         state.settings_open = true;
         state.settings_bootstrap_attempted = true;
         on_gear_clicked(&mut state);
         assert!(!state.settings_open);
+        assert!(!state.open);
         assert!(!state.settings_bootstrap_attempted);
     }
 
     #[test]
-    fn configured_parts_cover_binary_server_and_model_combinations() {
-        // No binary resolves.
-        assert!(!assistant_configured_parts(false, true, true, true, true));
-        // Server stopped.
-        assert!(!assistant_configured_parts(true, false, true, true, true));
-        // Installed + running but no model at all.
-        assert!(!assistant_configured_parts(true, true, false, false, false));
-        // Explicit Automatic preference (send path revalidates live).
-        assert!(assistant_configured_parts(true, true, false, true, false));
-        // Explicit selected model, cached free model.
-        assert!(assistant_configured_parts(true, true, true, false, false));
-        assert!(assistant_configured_parts(true, true, false, false, true));
+    fn models_command_interception_is_exact() {
+        assert!(is_models_command("/models"));
+        assert!(is_models_command("  /models  "));
+        assert!(!is_models_command("/models x"));
+        assert!(!is_models_command("/modelsx"));
+        assert!(!is_models_command("hello /models"));
+        assert!(!is_models_command(""));
     }
 
     #[test]
-    fn first_mascot_click_opens_settings_when_not_configured() {
-        let mut state = AssistantState::default();
-        assert!(greeting_visible(&state));
-
-        assert_eq!(
-            on_mascot_clicked(&mut state, false),
-            MascotClickAction::OpenSettings
-        );
-        assert!(state.greeting_dismissed);
-        assert!(state.settings_open);
-        assert!(!state.open);
-        assert!(!greeting_visible(&state));
+    fn bootstrap_rearms_once_on_server_start_transition() {
+        // Attempted while stopped: stays attempted.
+        assert!(bootstrap_attempt_after_frame(true, false, false));
+        // false->true transition: re-arm once.
+        assert!(!bootstrap_attempt_after_frame(true, false, true));
+        // Already running: no repeated re-arm.
+        assert!(bootstrap_attempt_after_frame(true, true, true));
+        assert!(!bootstrap_attempt_after_frame(false, true, true));
+        // true->false: attempted untouched.
+        assert!(bootstrap_attempt_after_frame(true, true, false));
     }
 
     #[test]
@@ -1513,7 +1422,7 @@ mod tests {
         let mut state = AssistantState::default();
         state.greeting_dismissed = true;
         state.collapsed = true;
-        on_mascot_clicked(&mut state, true);
+        on_mascot_clicked(&mut state);
         assert!(state.open && !state.collapsed && state.greeting_dismissed);
 
         let mut state = AssistantState::default();
@@ -1528,6 +1437,33 @@ mod tests {
         state.open = false;
         state.settings_open = true;
         assert!(!greeting_visible(&state));
+    }
+
+    #[test]
+    fn models_picker_closes_when_chat_closes_or_settings_opens() {
+        // Picker open inside an open chat; mascot click closes the chat.
+        let mut state = AssistantState::default();
+        state.open = true;
+        state.models_picker_open = true;
+        state.settings_bootstrap_attempted = true;
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Close);
+        assert!(!state.models_picker_open);
+        assert!(!state.settings_bootstrap_attempted);
+
+        // Reopening the chat must not resurrect the stale picker.
+        assert_eq!(on_mascot_clicked(&mut state), MascotClickAction::Open);
+        assert!(state.open);
+        assert!(!state.models_picker_open);
+
+        // Gear-opening settings clears the picker too.
+        let mut state = AssistantState::default();
+        state.open = true;
+        state.models_picker_open = true;
+        state.settings_bootstrap_attempted = true;
+        on_gear_clicked(&mut state);
+        assert!(state.settings_open);
+        assert!(!state.models_picker_open);
+        assert!(!state.settings_bootstrap_attempted);
     }
 
     #[test]

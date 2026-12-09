@@ -3265,26 +3265,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Model"
-      },
-      "source": "Model",
-      "template": {
-        "text": "Model"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Model and connection"
-      },
-      "source": "Model and connection",
-      "template": {
-        "text": "Model and connection"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Model LOD"
       },
       "source": "Model LOD",
@@ -3570,16 +3550,6 @@
       "source": "No events yet…",
       "template": {
         "text": "No events yet…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No free models available. Connect your OpenCode account."
-      },
-      "source": "No free models available. Connect your OpenCode account.",
-      "template": {
-        "text": "No free models available. Connect your OpenCode account."
       }
     },
     {
@@ -6338,26 +6308,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "OpenCode server running"
-      },
-      "source": "OpenCode server running",
-      "template": {
-        "text": "OpenCode server running"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "OpenCode server stopped"
-      },
-      "source": "OpenCode server stopped",
-      "template": {
-        "text": "OpenCode server stopped"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Assistant settings"
       },
       "source": "Assistant settings",
@@ -6748,56 +6698,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Start OpenCode server"
-      },
-      "source": "Start OpenCode server",
-      "template": {
-        "text": "Start OpenCode server"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop OpenCode server"
-      },
-      "source": "Stop OpenCode server",
-      "template": {
-        "text": "Stop OpenCode server"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Uninstall OpenCode"
-      },
-      "source": "Uninstall OpenCode",
-      "template": {
-        "text": "Uninstall OpenCode"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start the OpenCode server to choose a model."
-      },
-      "source": "Start the OpenCode server to choose a model.",
-      "template": {
-        "text": "Start the OpenCode server to choose a model."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop the OpenCode server before uninstalling."
-      },
-      "source": "Stop the OpenCode server before uninstalling.",
-      "template": {
-        "text": "Stop the OpenCode server before uninstalling."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "OpenCode is not installed next to this editor build. Run it through yarn dev/yarn start (they install OpenCode next to the editor) or use the packaged build."
       },
       "source": "OpenCode is not installed next to this editor build. Run it through yarn dev/yarn start (they install OpenCode next to the editor) or use the packaged build.",
@@ -6813,6 +6713,46 @@
       "source": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
       "template": {
         "text": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model"
+      },
+      "source": "Select model",
+      "template": {
+        "text": "Select model"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server is not running."
+      },
+      "source": "OpenCode server is not running.",
+      "template": {
+        "text": "OpenCode server is not running."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models available."
+      },
+      "source": "No models available.",
+      "template": {
+        "text": "No models available."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free"
+      },
+      "source": "Free",
+      "template": {
+        "text": "Free"
       }
     }
   ]

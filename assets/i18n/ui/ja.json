@@ -3265,26 +3265,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Model"
-      },
-      "source": "Model",
-      "template": {
-        "text": "モデル"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Model and connection"
-      },
-      "source": "Model and connection",
-      "template": {
-        "text": "モデルと接続"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Model LOD"
       },
       "source": "Model LOD",
@@ -3570,16 +3550,6 @@
       "source": "No events yet…",
       "template": {
         "text": "まだイベントはありません…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No free models available. Connect your OpenCode account."
-      },
-      "source": "No free models available. Connect your OpenCode account.",
-      "template": {
-        "text": "無料モデルはありません。 OpenCode アカウントを接続します。"
       }
     },
     {
@@ -6308,81 +6278,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "OpenCode server running"
-      },
-      "source": "OpenCode server running",
-      "template": {
-        "text": "OpenCodeサーバー実行中"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "OpenCode server stopped"
-      },
-      "source": "OpenCode server stopped",
-      "template": {
-        "text": "OpenCodeサーバー停止中"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Loading…"
       },
       "source": "Loading…",
       "template": {
         "text": "読み込み中…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start OpenCode server"
-      },
-      "source": "Start OpenCode server",
-      "template": {
-        "text": "OpenCodeサーバーを起動"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop OpenCode server"
-      },
-      "source": "Stop OpenCode server",
-      "template": {
-        "text": "OpenCodeサーバーを停止"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Uninstall OpenCode"
-      },
-      "source": "Uninstall OpenCode",
-      "template": {
-        "text": "OpenCodeをアンインストール"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start the OpenCode server to choose a model."
-      },
-      "source": "Start the OpenCode server to choose a model.",
-      "template": {
-        "text": "モデルを選ぶにはOpenCodeサーバーを起動してください。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop the OpenCode server before uninstalling."
-      },
-      "source": "Stop the OpenCode server before uninstalling.",
-      "template": {
-        "text": "アンインストールする前にOpenCodeサーバーを停止してください。"
       }
     },
     {
@@ -6403,6 +6303,46 @@
       "source": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
       "template": {
         "text": "OpenCodeはこのエディタービルドの隣にインストールされていません。opencodeバイナリをエディター実行ファイルの隣に配置し、設定を開き直してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model"
+      },
+      "source": "Select model",
+      "template": {
+        "text": "モデルを選択"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server is not running."
+      },
+      "source": "OpenCode server is not running.",
+      "template": {
+        "text": "OpenCodeサーバーが起動していません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models available."
+      },
+      "source": "No models available.",
+      "template": {
+        "text": "利用可能なモデルはありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free"
+      },
+      "source": "Free",
+      "template": {
+        "text": "無料"
       }
     }
   ]

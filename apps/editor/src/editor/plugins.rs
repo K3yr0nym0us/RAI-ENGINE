@@ -249,18 +249,6 @@ pub fn action(app: &mut EditorApp, action: &str, args: Value) {
                 runtime::start_login().map(|_| json!({ "ok": true }))
             });
         }
-        "assistant_server_start" => {
-            app.assistant.settings_busy = true;
-            runtime::run_action_async(app, "assistant_server_start", || {
-                runtime::start_server().map(|_| json!({ "ok": true }))
-            });
-        }
-        "assistant_server_stop" => {
-            app.assistant.settings_busy = true;
-            runtime::run_action_async(app, "assistant_server_stop", || {
-                runtime::stop_server().map(|_| json!({ "ok": true }))
-            });
-        }
         _ => {}
     }
 }
@@ -279,17 +267,8 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
             }
             return;
         }
-        "start_login" | "assistant_server_stop" => {
+        "start_login" => {
             app.assistant.finish_settings_action(result);
-            return;
-        }
-        "assistant_server_start" => {
-            if app.assistant.finish_settings_action(result) {
-                // Server transitioned stopped->running within this popup
-                // opening: allow exactly one bootstrap retry in-place.
-                // (Other resets happen only when the popup closes.)
-                app.assistant.settings_bootstrap_attempted = false;
-            }
             return;
         }
         _ => {}
@@ -345,27 +324,4 @@ pub fn apply_result(app: &mut EditorApp, id: u64, action: &str, result: &Value) 
         _ => {}
     }
     let _ = id;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn server_start_success_rearms_bootstrap_once() {
-        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
-        app.assistant.settings_bootstrap_attempted = true;
-        app.assistant.settings_busy = true;
-
-        apply_result(
-            &mut app,
-            0,
-            "assistant_server_start",
-            &json!({ "ok": true }),
-        );
-
-        assert!(!app.assistant.settings_busy);
-        assert!(!app.assistant.settings_bootstrap_attempted);
-    }
 }

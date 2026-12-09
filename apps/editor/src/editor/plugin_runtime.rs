@@ -761,17 +761,6 @@ pub(crate) fn assistant_selected_model() -> Option<String> {
         .map(str::to_string)
 }
 
-/// Whether the user explicitly picked "Automatic (first free model)": the
-/// `selectedModel` preference is present but null/empty (the settings combo
-/// persists null for Automatic). Absent means never configured in settings.
-pub(crate) fn assistant_automatic_model() -> bool {
-    match preferences(ASSISTANT_ID).get("selectedModel") {
-        Some(Value::Null) => true,
-        Some(Value::String(value)) => value.is_empty(),
-        _ => false,
-    }
-}
-
 /// Whether an OpenCode runtime resolves (bundled next to the editor first,
 /// then the legacy user-data copy). This is the settings popup's
 /// "runtime available" signal; no install step exists anymore.
@@ -786,16 +775,20 @@ pub fn assistant_bundled() -> bool {
 }
 
 /// Credential id of the opencode-go credential in a GET /api/credential
-/// payload (`{data: Credential.Entry[]}`), preferring an active entry.
-/// Malformed entries are tolerated (skipped); ids with path-unsafe
-/// characters never reach the DELETE route.
-fn go_credential_id(response: &Value) -> Option<String> {
+/// payload (`{data: Credential.Entry[]}`). With `active_only` only active
+/// credentials count (connected indicator); disconnect lookup may fall
+/// back to any opencode-go entry. Malformed entries are tolerated
+/// (skipped); ids must start alphanumeric and contain only path-safe
+/// characters, so `.`/`..`/unsafe ids never reach the DELETE route.
+fn go_credential_id(response: &Value, active_only: bool) -> Option<String> {
     let list = response.get("data")?.as_array()?;
     let is_go =
         |entry: &Value| entry.get("integrationID").and_then(Value::as_str) == Some("opencode-go");
     let id_of = |entry: &Value| -> Option<String> {
         let id = entry.get("id")?.as_str()?;
-        if !id.is_empty()
+        let mut chars = id.chars();
+        let leading_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
+        if leading_ok
             && id
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
@@ -805,10 +798,15 @@ fn go_credential_id(response: &Value) -> Option<String> {
             None
         }
     };
-    list.iter()
+    let active = list
+        .iter()
         .filter(|entry| is_go(entry) && entry.get("active").and_then(Value::as_bool) == Some(true))
-        .find_map(id_of)
-        .or_else(|| list.iter().filter(|entry| is_go(entry)).find_map(id_of))
+        .find_map(id_of);
+    if active_only {
+        active
+    } else {
+        active.or_else(|| list.iter().filter(|entry| is_go(entry)).find_map(id_of))
+    }
 }
 
 /// Persisted assistant settings plus the live OpenCode Go connection
@@ -819,7 +817,7 @@ pub fn assistant_settings() -> Value {
     let prefs = preferences(ASSISTANT_ID);
     let go_connected = endpoint()
         .and_then(|endpoint| api(&endpoint, "/api/credential", "GET", None).ok())
-        .map(|value| go_credential_id(&value).is_some())
+        .map(|value| go_credential_id(&value, true).is_some())
         .unwrap_or_else(|| {
             prefs
                 .get("goConnected")
@@ -834,10 +832,10 @@ pub fn assistant_settings() -> Value {
 }
 
 /// Free-model detection for one catalog entry: EVERY numeric cost leaf
-/// must be zero (input, output, cache.read, cache.write, in object or
-/// array form). The live server sends `cost` as an OBJECT; accepting only
-/// the array shape marked every free model as paid, and checking only
-/// `input` would label input-free/output-paid models as free.
+/// must be zero (input, output, cache.read, cache.write). Current live
+/// servers send `cost` as an ARRAY of per-token-type entries; the object
+/// form is accepted defensively. Checking only `input` would label
+/// input-free/output-paid models as free.
 fn model_is_free(model: &Value) -> bool {
     fn all_numbers_zero(value: &Value, found: &mut bool) -> bool {
         match value {
@@ -950,7 +948,13 @@ pub fn connect_go(api_key: &str) -> Result<(), String> {
         "POST",
         Some(json!({ "key": api_key.trim() })),
     )
-    .map_err(|_| "Connection failed".to_string())?;
+    .map_err(|error| {
+        if error.contains("status code 400") || error.contains("status code 401") {
+            "Invalid OpenCode Go token".to_string()
+        } else {
+            "Connection failed".to_string()
+        }
+    })?;
     update_preferences(ASSISTANT_ID, json!({ "goConnected": true }));
     Ok(())
 }
@@ -962,7 +966,7 @@ pub fn disconnect_go() -> Result<(), String> {
     let endpoint = endpoint().ok_or_else(|| "OpenCode server is not running".to_string())?;
     let credentials = api(&endpoint, "/api/credential", "GET", None)
         .map_err(|_| "Disconnect failed".to_string())?;
-    if let Some(id) = go_credential_id(&credentials) {
+    if let Some(id) = go_credential_id(&credentials, false) {
         api_expect_empty(&endpoint, &format!("/api/credential/{id}"), "DELETE", None)
             .map_err(|_| "Disconnect failed".to_string())?;
     }
@@ -1156,34 +1160,53 @@ mod tests {
                 { "id": "cred-go-1", "integrationID": "opencode-go", "label": "Go", "active": true, "value": {} },
             ]
         });
-        assert_eq!(go_credential_id(&connected).as_deref(), Some("cred-go-1"));
+        assert_eq!(
+            go_credential_id(&connected, true).as_deref(),
+            Some("cred-go-1")
+        );
+        assert_eq!(
+            go_credential_id(&connected, false).as_deref(),
+            Some("cred-go-1")
+        );
 
-        // Inactive-only still counts (fallback), active wins when present.
+        // Inactive-only: not connected (active_only), but disconnect
+        // lookup still finds it.
         let inactive_only = json!({
             "data": [
                 { "id": "cred-go-old", "integrationID": "opencode-go", "active": false },
             ]
         });
+        assert_eq!(go_credential_id(&inactive_only, true), None);
         assert_eq!(
-            go_credential_id(&inactive_only).as_deref(),
+            go_credential_id(&inactive_only, false).as_deref(),
             Some("cred-go-old")
         );
 
         // Not connected: empty list, other integrations only, malformed.
-        assert_eq!(go_credential_id(&json!({ "data": [] })), None);
+        assert_eq!(go_credential_id(&json!({ "data": [] }), false), None);
         assert_eq!(
             go_credential_id(
-                &json!({ "data": [{ "id": "c1", "integrationID": "opencode", "active": true }] })
+                &json!({ "data": [{ "id": "c1", "integrationID": "opencode", "active": true }] }),
+                false
             ),
             None
         );
         assert_eq!(
             go_credential_id(
-                &json!({ "data": [{ "integrationID": "opencode-go" }, { "id": 7 }, "junk"] })
+                &json!({ "data": [{ "integrationID": "opencode-go" }, { "id": 7 }, "junk"] }),
+                false
             ),
             None
         );
-        assert_eq!(go_credential_id(&json!({})), None);
+        assert_eq!(go_credential_id(&json!({}), false), None);
+
+        // Path-unsafe ids (leading dot, dotdot, slashes) never qualify.
+        for bad_id in ["..", ".hidden", "../escape", "a/b"] {
+            let payload = json!({
+                "data": [{ "id": bad_id, "integrationID": "opencode-go", "active": true }]
+            });
+            assert_eq!(go_credential_id(&payload, false), None, "id {bad_id}");
+        }
     }
 
     #[test]

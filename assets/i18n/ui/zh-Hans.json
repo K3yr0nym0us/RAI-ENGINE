@@ -3265,26 +3265,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Model"
-      },
-      "source": "Model",
-      "template": {
-        "text": "模型"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Model and connection"
-      },
-      "source": "Model and connection",
-      "template": {
-        "text": "型号及连接方式"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Model LOD"
       },
       "source": "Model LOD",
@@ -3570,16 +3550,6 @@
       "source": "No events yet…",
       "template": {
         "text": "还没有活动..."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No free models available. Connect your OpenCode account."
-      },
-      "source": "No free models available. Connect your OpenCode account.",
-      "template": {
-        "text": "没有可用的免费模型。连接您的 OpenCode 帐户。"
       }
     },
     {
@@ -6308,81 +6278,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "OpenCode server running"
-      },
-      "source": "OpenCode server running",
-      "template": {
-        "text": "OpenCode 服务器运行中"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "OpenCode server stopped"
-      },
-      "source": "OpenCode server stopped",
-      "template": {
-        "text": "OpenCode 服务器已停止"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Loading…"
       },
       "source": "Loading…",
       "template": {
         "text": "加载中…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start OpenCode server"
-      },
-      "source": "Start OpenCode server",
-      "template": {
-        "text": "启动 OpenCode 服务器"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop OpenCode server"
-      },
-      "source": "Stop OpenCode server",
-      "template": {
-        "text": "停止 OpenCode 服务器"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Uninstall OpenCode"
-      },
-      "source": "Uninstall OpenCode",
-      "template": {
-        "text": "卸载 OpenCode"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start the OpenCode server to choose a model."
-      },
-      "source": "Start the OpenCode server to choose a model.",
-      "template": {
-        "text": "启动 OpenCode 服务器以选择模型。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop the OpenCode server before uninstalling."
-      },
-      "source": "Stop the OpenCode server before uninstalling.",
-      "template": {
-        "text": "卸载前请停止 OpenCode 服务器。"
       }
     },
     {
@@ -6403,6 +6303,46 @@
       "source": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
       "template": {
         "text": "OpenCode未安装在此编辑器构建旁边。请将opencode二进制文件放在编辑器可执行文件旁边，然后重新打开设置。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model"
+      },
+      "source": "Select model",
+      "template": {
+        "text": "选择模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server is not running."
+      },
+      "source": "OpenCode server is not running.",
+      "template": {
+        "text": "OpenCode服务器未运行。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models available."
+      },
+      "source": "No models available.",
+      "template": {
+        "text": "没有可用的模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free"
+      },
+      "source": "Free",
+      "template": {
+        "text": "免费"
       }
     }
   ]

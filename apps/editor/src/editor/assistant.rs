@@ -1060,10 +1060,15 @@ pub struct AssistantState {
     pub settings_error: Option<String>,
     /// Model catalog failure from the last bootstrap.
     pub settings_models_error: Option<String>,
-    /// Bootstrap already attempted for the current settings-popup opening
-    /// (reset only when the popup closes, so a failure never re-fetches
+    /// Bootstrap already attempted for the current settings-popup/picker
+    /// opening (reset only when it closes, so a failure never re-fetches
     /// every frame; reopening retries).
     pub settings_bootstrap_attempted: bool,
+    /// Server-running state at the previous frame (bootstrap re-arm on
+    /// the false->true transition within an opening).
+    pub server_was_running: bool,
+    /// `/models` picker panel open inside the chat bubble.
+    pub models_picker_open: bool,
     stub: StubBackend,
     opencode: OpenCodeBackend,
     active: BackendKind,
@@ -1093,6 +1098,8 @@ impl Default for AssistantState {
             settings_error: None,
             settings_models_error: None,
             settings_bootstrap_attempted: false,
+            server_was_running: false,
+            models_picker_open: false,
             stub: StubBackend::default(),
             opencode: OpenCodeBackend::default(),
             active: BackendKind::Stub,

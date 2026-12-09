@@ -3265,26 +3265,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Model"
-      },
-      "source": "Model",
-      "template": {
-        "text": "Modelo"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Model and connection"
-      },
-      "source": "Model and connection",
-      "template": {
-        "text": "Modelo e conexão"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Model LOD"
       },
       "source": "Model LOD",
@@ -3570,16 +3550,6 @@
       "source": "No events yet…",
       "template": {
         "text": "Nenhum evento ainda…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No free models available. Connect your OpenCode account."
-      },
-      "source": "No free models available. Connect your OpenCode account.",
-      "template": {
-        "text": "Não há modelos gratuitos disponíveis. Conecte sua conta OpenCode."
       }
     },
     {
@@ -6308,81 +6278,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "OpenCode server running"
-      },
-      "source": "OpenCode server running",
-      "template": {
-        "text": "Servidor OpenCode em execução"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "OpenCode server stopped"
-      },
-      "source": "OpenCode server stopped",
-      "template": {
-        "text": "Servidor OpenCode parado"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Loading…"
       },
       "source": "Loading…",
       "template": {
         "text": "Carregando…"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start OpenCode server"
-      },
-      "source": "Start OpenCode server",
-      "template": {
-        "text": "Iniciar servidor OpenCode"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop OpenCode server"
-      },
-      "source": "Stop OpenCode server",
-      "template": {
-        "text": "Parar servidor OpenCode"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Uninstall OpenCode"
-      },
-      "source": "Uninstall OpenCode",
-      "template": {
-        "text": "Desinstalar o OpenCode"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Start the OpenCode server to choose a model."
-      },
-      "source": "Start the OpenCode server to choose a model.",
-      "template": {
-        "text": "Inicie o servidor OpenCode para escolher um modelo."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Stop the OpenCode server before uninstalling."
-      },
-      "source": "Stop the OpenCode server before uninstalling.",
-      "template": {
-        "text": "Pare o servidor OpenCode antes de desinstalar."
       }
     },
     {
@@ -6403,6 +6303,46 @@
       "source": "OpenCode is not installed next to this editor build. Place the opencode binary next to the editor executable and reopen settings.",
       "template": {
         "text": "O OpenCode não está instalado ao lado desta compilação do editor. Coloque o binário do opencode ao lado do executável do editor e reabra as configurações."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select model"
+      },
+      "source": "Select model",
+      "template": {
+        "text": "Selecionar modelo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "OpenCode server is not running."
+      },
+      "source": "OpenCode server is not running.",
+      "template": {
+        "text": "O servidor OpenCode não está em execução."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No models available."
+      },
+      "source": "No models available.",
+      "template": {
+        "text": "Nenhum modelo disponível."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Free"
+      },
+      "source": "Free",
+      "template": {
+        "text": "Grátis"
       }
     }
   ]
