@@ -372,7 +372,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let scenes = app.scenes.clone();
     let camera = app.world.camera2d;
     let play_view = app.play_view;
-    let ready = app.status == EditorStatus::Ready;
+    let enabled = app.status == EditorStatus::Ready;
     let assets = app.assets.clone();
     let ui_screens = app.ui_screens.clone();
     let quick_build_active = app.quick_build_active.clone();
@@ -390,7 +390,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .inner_margin(egui::Margin::symmetric(4, 8)),
         )
         .show(ui, |ui| {
-            next_locale = footer(ui, locale, &mut actions);
+            ui.add_enabled_ui(enabled, |ui| {
+                next_locale = footer(ui, locale, &mut actions);
+            });
         });
     if let Some(next) = next_locale {
         app.cli.locale = next;
@@ -418,6 +420,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::Scenes,
                         icons::STACK,
                         crate::editor::i18n::tr(locale, "Scenes"),
+                        enabled,
                         |ui, state| scenes_body(ui, state, &scenes, context, locale, &mut actions),
                     );
                     section(
@@ -426,6 +429,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::Camera,
                         icons::VIDEO_CAMERA,
                         crate::editor::i18n::tr(locale, "Camera"),
+                        enabled,
                         |ui, state| {
                             camera_body(
                                 ui,
@@ -433,7 +437,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 context,
                                 camera,
                                 play_view,
-                                ready,
+                                enabled,
                                 locale,
                                 &mut actions,
                             )
@@ -445,6 +449,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::Resources,
                         icons::PACKAGE,
                         crate::editor::i18n::tr(locale, "Resources"),
+                        enabled,
                         |ui, state| {
                             resources_body(
                                 ui,
@@ -463,6 +468,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::Entities,
                         icons::USERS,
                         crate::editor::i18n::tr(locale, "Create entity"),
+                        enabled,
                         |ui, state| {
                             entities_body(
                                 ui,
@@ -481,6 +487,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::UserInterface,
                         icons::BROWSER,
                         crate::editor::i18n::tr(locale, "User interface"),
+                        enabled,
                         |ui, state| ui_body(ui, state, &ui_screens, locale, &mut actions),
                     );
                     section(
@@ -489,6 +496,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::Tools,
                         icons::WRENCH,
                         crate::editor::i18n::tr(locale, "Tools"),
+                        enabled,
                         |ui, state| {
                             tools_body(
                                 ui,
@@ -506,6 +514,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::Controls,
                         icons::GAME_CONTROLLER,
                         crate::editor::i18n::tr(locale, "Controls"),
+                        enabled,
                         |ui, _state| controls_body(ui, locale, controls.as_ref(), &mut actions),
                     );
                     section(
@@ -514,6 +523,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         Section::InteractionTooltips,
                         icons::CHAT,
                         crate::editor::i18n::tr(locale, "Interaction tooltips"),
+                        enabled,
                         |ui, state| {
                             interaction_tooltips::body(
                                 ui,
@@ -538,6 +548,7 @@ fn section(
     section: Section,
     icon: &str,
     title: &str,
+    enabled: bool,
     body: impl FnOnce(&mut egui::Ui, &mut SidebarLeftState),
 ) {
     let is_open = state.open_section == Some(section);
@@ -547,7 +558,9 @@ fn section(
         0,
         is_open,
         |ui, openness| accordion::header(ui, icon, title, is_open, openness, 0),
-        |ui| body(ui, state),
+        |ui| {
+            ui.add_enabled_ui(enabled, |ui| body(ui, state));
+        },
     );
 
     if response.clicked() {
