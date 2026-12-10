@@ -10,6 +10,8 @@ use super::render_helpers::is_visible_2d;
 
 impl State {
     pub fn render(&mut self) -> Result<(), SurfacePresentError> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine2d/render");
         self.update_animations();
         let vulkan = self.vulkan2d.clone();
         self.render_vulkan_with(&vulkan, None)
@@ -20,6 +22,8 @@ impl State {
         &mut self,
         frame: &rai_engine_vulkan::FrameTarget,
     ) -> Result<(), SurfacePresentError> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine2d/render");
         self.update_animations();
         let vulkan = self.vulkan2d.clone();
         self.render_vulkan_with(&vulkan, Some(frame))

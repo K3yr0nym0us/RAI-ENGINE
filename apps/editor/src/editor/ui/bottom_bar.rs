@@ -163,6 +163,8 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     let title = tr(locale, "Log filters");
     let metrics = tr(locale, "Usage metrics");
+    #[cfg(feature = "profiling")]
+    let profiling = tr(locale, "Profiler");
     // `.strong()` no funciona aquí: el tema registra la negrita como familia
     // propia (`rai-bold`), no como estilo Bold de la familia proporcional.
     let title_font = bold_font(12.0);
@@ -197,6 +199,17 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                 TextStyle::Body,
             ) + ui.spacing().icon_width
                 + 8.0;
+            // With profiling, the right zone also holds the Profiler check.
+            #[cfg(feature = "profiling")]
+            let metrics_w = metrics_w
+                + text_width(
+                    ui,
+                    WidgetText::from(RichText::new(profiling).size(10.5)),
+                    TextStyle::Body,
+                )
+                + ui.spacing().icon_width
+                + 8.0
+                + CHECK_SPACING;
             let checks_w: f32 = layers
                 .iter()
                 .map(|layer| {
@@ -325,6 +338,22 @@ fn log_layer_strip(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
                 if response.changed() {
                     app.show_metrics = show_metrics;
+                }
+                #[cfg(feature = "profiling")]
+                {
+                    child.spacing_mut().item_spacing.x = CHECK_SPACING;
+                    let mut show_profiling = app.show_profiling;
+                    let response = ui_kit::check_value(
+                        &mut child,
+                        &mut show_profiling,
+                        RichText::new(profiling)
+                            .font(bold_font(10.5))
+                            .color(crate::editor::theme::TEXT_MUTED),
+                        tr(locale, "Puffin profiling panel (editor scopes only)"),
+                    );
+                    if response.changed() {
+                        app.show_profiling = show_profiling;
+                    }
                 }
             }
 

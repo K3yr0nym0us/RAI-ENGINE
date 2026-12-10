@@ -181,7 +181,10 @@ if (skipBuild) {
     if (invokeCargo(cleanArgs) !== 0) fail(`cargo clean falló en ${mode}`)
   }
 
-  build(['-p', 'rai-editor', '--bin', 'rai_engine_editor'])
+  // Puffin profiling is dev-only: release builds never enable the feature.
+  const editorArgs = ['-p', 'rai-editor', '--bin', 'rai_engine_editor']
+  if (profile !== 'release') editorArgs.push('--features', 'profiling')
+  build(editorArgs)
   build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
 }
 

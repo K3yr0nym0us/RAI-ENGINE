@@ -22,6 +22,23 @@ use crate::editor::modal_window::{ModalWindow, NativeModal};
 use crate::editor::user_event::{LogEvent, UserEvent};
 use rai_engine_vulkan::VulkanOptions;
 
+/// Editor profiling scope: expands to a puffin scope only with the
+/// `profiling` feature; without it the invocation compiles to nothing,
+/// so release builds never reference puffin.
+#[cfg(feature = "profiling")]
+#[macro_export]
+macro_rules! editor_profile_scope {
+    ($name:expr) => {
+        ::puffin::profile_scope!($name);
+    };
+}
+
+#[cfg(not(feature = "profiling"))]
+#[macro_export]
+macro_rules! editor_profile_scope {
+    ($name:expr) => {};
+}
+
 /// Present de ventanas modal / selector de modelos, independiente del FPS del
 /// viewport. Con «Sin límites» el editor hace `Poll`; estas superficies no
 /// deben presentar Vulkan a ese ritmo. El input de la modal sigue pidiendo
@@ -176,6 +193,10 @@ struct EditorWindow {
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
     /// para que pueda permanecer abierta junto al inspector (como en la UI nativa).
     model_picker_window: Option<ModalWindow>,
+    /// Panel de profiling de puffin: ventana nativa auxiliar independiente del
+    /// `egui_ctx` principal, creada/destruida con el toggle «Profiler».
+    #[cfg(feature = "profiling")]
+    profiler_window: Option<ModalWindow>,
     /// `true` mientras el ghost de colocación del emisor está activo en el motor.
     particle_placement_active: bool,
 }
@@ -215,6 +236,8 @@ impl EditorWindow {
             paused: false,
             modal_window: None,
             model_picker_window: None,
+            #[cfg(feature = "profiling")]
+            profiler_window: None,
             particle_placement_active: false,
         })
     }
@@ -554,8 +577,20 @@ impl EditorWindow {
             paused: _,
             modal_window: _,
             model_picker_window: _,
+            #[cfg(feature = "profiling")]
+                profiler_window: _,
             particle_placement_active: _,
         } = self;
+
+        // Puffin is off by default: sync capturing with the toggle and
+        // flush the previous frame's scopes once per rendered frame.
+        #[cfg(feature = "profiling")]
+        {
+            puffin::set_scopes_on(app.show_profiling);
+            if app.show_profiling {
+                puffin::GlobalProfiler::lock().new_frame();
+            }
+        }
 
         if let Some(engine) = engine.as_mut() {
             // Los comandos de la UI se aplican siempre, incluso pausado, para que
@@ -567,8 +602,11 @@ impl EditorWindow {
                 engine.handle_command(&command);
             }
 
-            engine.tick();
-            engine.frame_update();
+            {
+                crate::editor_profile_scope!("editor/tick");
+                engine.tick();
+                engine.frame_update();
+            }
             // Métricas en caliente: se leen del motor cada frame, no del evento
             // `debug_metrics` (1 Hz). CPU sigue viniendo de ese evento porque
             // muestrearlo con sysinfo en cada frame es demasiado costoso.
@@ -673,6 +711,48 @@ impl EditorWindow {
         }
     }
 
+    /// Mantiene abierta la ventana nativa del panel de profiling de puffin.
+    /// Es auxiliar y coexistente (como el selector de modelos): no entra en la
+    /// cadena exclusiva de `modal_window`. Apagar el toggle la destruye; la X
+    /// apaga el toggle (`handle_profiler_window_event`).
+    #[cfg(feature = "profiling")]
+    fn sync_profiler_window(&mut self, event_loop: &ActiveEventLoop) {
+        let wants = self.app.show_profiling;
+        if wants == self.profiler_window.is_some() {
+            // El idioma puede cambiar con la ventana abierta: refresca el título.
+            if let Some(window) = self.profiler_window.as_mut()
+                && window.locale() != self.app.cli.locale
+            {
+                let title = Self::modal_title(NativeModal::Profiler, &self.app);
+                window.set_locale(self.app.cli.locale, title);
+            }
+            return;
+        }
+        if !wants {
+            self.profiler_window = None;
+            return;
+        }
+        let locale = self.app.cli.locale;
+        let title = Self::modal_title(NativeModal::Profiler, &self.app);
+        match ModalWindow::open(
+            event_loop,
+            self.gpu.shared_gpu(),
+            self.window.as_ref(),
+            app_window_icon(),
+            NativeModal::Profiler,
+            title.clone(),
+        ) {
+            Ok(mut window) => {
+                window.set_locale(locale, title);
+                self.profiler_window = Some(window);
+            }
+            Err(error) => {
+                log::error!("[editor] ventana del profiler: {error}");
+                self.app.show_profiling = false;
+            }
+        }
+    }
+
     /// Título de una modal, calculado desde el app para poder refrescarlo
     /// también cuando cambia el idioma con la ventana ya abierta.
     fn modal_title(kind: NativeModal, app: &EditorApp) -> String {
@@ -724,6 +804,7 @@ impl EditorWindow {
             NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
+            NativeModal::Profiler => tr(locale, "Profiler").to_string(),
             NativeModal::ConvertToBlueprint => tr(locale, "Convert to Blueprint").to_string(),
             NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
             NativeModal::DeleteInteractionTooltip => {
@@ -973,6 +1054,12 @@ impl EditorWindow {
                         self.app.visual_script.open = false;
                         self.app.visual_script.loaded = false;
                     }
+                    NativeModal::Profiler => {
+                        #[cfg(feature = "profiling")]
+                        {
+                            self.app.show_profiling = false;
+                        }
+                    }
                 }
             }
         }
@@ -1030,6 +1117,8 @@ impl EditorApplication {
             editor.sync_particle_window(event_loop);
             editor.sync_modal_window(event_loop);
             editor.sync_model_picker_window(event_loop);
+            #[cfg(feature = "profiling")]
+            editor.sync_profiler_window(event_loop);
             editor.window.request_redraw();
             let has_aux = editor.modal_window.is_some() || editor.model_picker_window.is_some();
             if has_aux {
@@ -1387,6 +1476,12 @@ impl EditorApplication {
                 editor.app.visual_script.open = false;
                 editor.app.visual_script.loaded = false;
             }
+            Some(NativeModal::Profiler) => {
+                #[cfg(feature = "profiling")]
+                {
+                    editor.app.show_profiling = false;
+                }
+            }
             None => {}
         }
     }
@@ -1450,6 +1545,68 @@ impl EditorApplication {
             WindowEvent::RedrawRequested => {
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana selector modelos: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Eventos de la ventana del profiler: la X apaga el toggle (y con él la
+    /// captura de scopes, vía `set_scopes_on(app.show_profiling)`).
+    #[cfg(feature = "profiling")]
+    fn handle_profiler_window_event(&mut self, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.app.show_profiling = false;
+                editor.profiler_window = None;
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some(window) = editor.profiler_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana del profiler: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana del profiler: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = window.render(&mut editor.app) {
+                    log::error!("[editor] ventana del profiler: {error}");
                 }
             }
             _ => {}
@@ -1738,6 +1895,18 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_model_picker_window_event(event);
             return;
         }
+        #[cfg(feature = "profiling")]
+        let is_profiler = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .profiler_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        #[cfg(feature = "profiling")]
+        if is_profiler {
+            self.handle_profiler_window_event(event);
+            return;
+        }
         let is_modal = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .modal_window
@@ -1867,6 +2036,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
                 editor.sync_model_picker_window(event_loop);
+                #[cfg(feature = "profiling")]
+                editor.sync_profiler_window(event_loop);
             }
             _ => {}
         }

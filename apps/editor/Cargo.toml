@@ -14,6 +14,15 @@ path = "src/lib.rs"
 name = "rai_engine_editor"
 path = "src/bin/rai_engine_editor.rs"
 
+[features]
+default = []
+# Optional puffin profiling panel (editor + engine scopes); off by default so
+# release builds never link puffin. Pinned to the last upstream commit on
+# egui 0.36.1: crates.io puffin_egui 0.30.0 requires egui ^0.33.3. The engine
+# crates pin the same puffin rev, so editor, puffin_egui and both engines
+# share a single GlobalProfiler instance.
+profiling = ["dep:puffin", "dep:puffin_egui", "rai-engine-2d/profiling", "rai-engine-3d/profiling"]
+
 [dependencies]
 winit.workspace = true
 egui.workspace = true
@@ -41,3 +50,5 @@ rai-plugin-api = { path = "../../crates/plugin-api" }
 rai-plugin-host = { path = "../../crates/plugin-host" }
 rai-engine-2d = { path = "../../crates/engine-2d" }
 rai-engine-3d = { path = "../../crates/engine-3d" }
+puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }
+puffin_egui = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }

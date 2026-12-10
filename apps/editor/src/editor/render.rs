@@ -97,7 +97,10 @@ impl EditorGpu {
     ) -> Result<std::time::Duration, String> {
         let raw_input = egui_state.take_egui_input(window);
         let cursor_captured = engine.as_ref().is_some_and(|app| app.is_cursor_captured());
-        let mut full_output = egui_ctx.run_ui(raw_input, build);
+        let mut full_output = {
+            crate::editor_profile_scope!("egui/run_ui");
+            egui_ctx.run_ui(raw_input, build)
+        };
         // Extraemos los deltas: egui exige vaciar `textures_delta` antes de
         // soltarlo (debug_assert en builds debug), también en early-returns.
         let texture_sets = std::mem::take(&mut full_output.textures_delta.set);

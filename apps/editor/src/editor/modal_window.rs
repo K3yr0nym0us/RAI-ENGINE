@@ -66,6 +66,11 @@ pub(crate) enum NativeModal {
     TooltipScriptEditor,
     /// Confirmación de quitar el script/nodo de un tooltip.
     RemoveTooltipScript,
+    /// Panel de profiling de puffin (solo con la feature `profiling`): ventana
+    /// nativa auxiliar, coexistente con la modal principal, como el selector.
+    /// Sin la feature nunca se construye (el host solo la crea con profiling).
+    #[cfg_attr(not(feature = "profiling"), allow(dead_code))]
+    Profiler,
 }
 
 /// Ancho interior (puntos egui), alineado con el diseño de las modales nativas.
@@ -125,6 +130,11 @@ const HUD_HEIGHT: f64 = 360.0;
 /// Editor del script asignado a un tooltip (520 de contenido + 48 de padding).
 const TOOLTIP_SCRIPT_WIDTH: f64 = 568.0;
 const TOOLTIP_SCRIPT_HEIGHT: f64 = 560.0;
+/// El panel de puffin nacía como `egui::Window` de 1024×600: se conserva.
+const PROFILER_WIDTH: f64 = 1024.0;
+const PROFILER_HEIGHT: f64 = 600.0;
+const PROFILER_MIN_WIDTH: f64 = 640.0;
+const PROFILER_MIN_HEIGHT: f64 = 400.0;
 
 fn uses_dynamic_size(kind: NativeModal) -> bool {
     matches!(
@@ -211,6 +221,7 @@ impl ModalWindow {
             NativeModal::Plugins => (PLUGINS_WIDTH, PLUGINS_HEIGHT),
             NativeModal::HudEditor => (HUD_WIDTH, HUD_HEIGHT),
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
+            NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             _ => (INNER_WIDTH, 320.0),
         };
         // Windows ignora `request_inner_size` en ventanas no redimensionables,
@@ -227,6 +238,7 @@ impl ModalWindow {
                 | NativeModal::EntityProperties
                 | NativeModal::HudEditor
                 | NativeModal::UiScreenScript
+                | NativeModal::Profiler
         );
         let (min_width, min_height) = match kind {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_MIN_WIDTH, VISUAL_SCRIPT_MIN_HEIGHT),
@@ -234,6 +246,7 @@ impl ModalWindow {
             NativeModal::ModelPicker => (MODEL_PICKER_MIN_WIDTH, MIN_INNER_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_MIN_WIDTH, 360.0),
             NativeModal::HudEditor => (HUD_WIDTH, 220.0),
+            NativeModal::Profiler => (PROFILER_MIN_WIDTH, PROFILER_MIN_HEIGHT),
             _ => (320.0, MIN_INNER_HEIGHT),
         };
         let mut attributes = Window::default_attributes()
@@ -483,6 +496,13 @@ impl ModalWindow {
             }
             NativeModal::RemoveTooltipScript => {
                 crate::editor::ui::remove_tooltip_script_modal::show_in_window(ui, app)
+            }
+            // Widget upstream alojado tal cual en este `egui_ctx` propio: sus
+            // etiquetas internas siguen en inglés (limitación de puffin_egui);
+            // el título de la ventana nativa sí va localizado vía i18n.
+            NativeModal::Profiler => {
+                #[cfg(feature = "profiling")]
+                puffin_egui::profiler_ui(ui);
             }
         });
         let texture_sets = std::mem::take(&mut full_output.textures_delta.set);

@@ -248,6 +248,8 @@ impl State {
     }
 
     pub fn update(&mut self) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine3d/tick");
         let now = Instant::now();
         self.delta_time = now.duration_since(self.last_frame).as_secs_f32();
         self.last_frame = now;

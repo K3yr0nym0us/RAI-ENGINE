@@ -77,6 +77,9 @@ pub struct EditorApp {
     pub metrics: Option<DebugMetrics>,
     /// Muestra el overlay de métricas dentro del viewport del motor.
     pub show_metrics: bool,
+    /// Shows the puffin profiling panel (only built with the `profiling` feature).
+    #[cfg(feature = "profiling")]
+    pub show_profiling: bool,
     pub world: WorldSettings,
     pub world_sync_pending: bool,
     pub scenes: SceneList,
@@ -247,6 +250,8 @@ impl EditorApp {
             vulkan_restart_notice: false,
             metrics: None,
             show_metrics: true,
+            #[cfg(feature = "profiling")]
+            show_profiling: false,
             world: WorldSettings::default(),
             world_sync_pending: false,
             scenes: SceneList::default(),

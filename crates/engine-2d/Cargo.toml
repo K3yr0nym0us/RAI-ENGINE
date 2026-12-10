@@ -14,6 +14,13 @@ path = "src/lib.rs"
 name = "rai_engine_2d"
 path = "src/bin/rai_engine_2d.rs"
 
+[features]
+default = []
+# Optional puffin profiling scopes (engine2d/tick, engine2d/render); off by
+# default so standalone builds never link puffin. Same git rev as the editor
+# so the editor panel shares a single GlobalProfiler instance.
+profiling = ["dep:puffin"]
+
 [dependencies]
 winit.workspace = true
 glam.workspace = true
@@ -31,6 +38,7 @@ zip.workspace = true
 ash.workspace = true
 rai-engine-core = { path = "../core" }
 rai-engine-vulkan = { path = "../vulkan" }
+puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows.workspace = true
