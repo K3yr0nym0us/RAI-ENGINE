@@ -242,6 +242,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                             } else {
                                 workspace_2d(ui, width, height, locale, &mut actions);
                             }
+                            ui.add_space(6.0);
+                            ui.separator();
+                            ui.add_space(4.0);
+                            gravity_body(ui, world, locale, &mut actions);
                         },
                     );
 
@@ -383,15 +387,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         );
                     }
 
-                    sub(
-                        ui,
-                        open,
-                        "world_gravity",
-                        icons::ARROW_CIRCLE_DOWN,
-                        crate::editor::i18n::tr(locale, "Gravity"),
-                        enabled,
-                        |ui| gravity_body(ui, world, locale, &mut actions),
-                    );
                     sub(
                         ui,
                         open,

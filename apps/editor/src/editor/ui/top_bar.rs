@@ -1,7 +1,9 @@
 //! Barra superior del editor.
 //!
 //! Play/Debug controlan el motor directamente en Rust. No hay botón de Stop:
-//! en modo juego el motor captura el cursor, así que se sale con ESC.
+//! en modo juego se sale solo con F2 (ESC ya no sale del play).
+//! Atajos F2 (play/parar), F3 (debug), F4 (guardar) y F5 (autoguardado)
+//! ejecutan lo mismo que los botones y se ignoran con el foco en un texto.
 //! Guardar/Auto se ejecutan también en Rust: el editor mantiene el estado del
 //! proyecto y escribe el `.raisave` (manifiesto + assets en contenedor RAIS).
 
@@ -13,6 +15,7 @@ use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::i18n::Text;
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
+    handle_shortcuts(ui, app);
     let text = app.text();
     let compact = ui.available_width() < 600.0;
 
@@ -37,35 +40,115 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 
 fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, text: &Text) {
     let can_use = app.status == EditorStatus::Ready;
+    let play_tip = format!("{} · F2", text.play_game);
+    let debug_tip = format!("{} · F3", text.debug_hint);
+    let play_label = format!("{} (F2)", text.play_game);
+    let debug_label = format!("{} (F3)", text.debug);
 
     // En juego el cursor está capturado: este botón solo sirve para entrar,
-    // para salir se usa ESC.
+    // para salir se usa F2 (ver handle_shortcuts).
     if labeled_button(
         ui,
         icons::PLAY,
-        text.play_game,
-        None,
+        &play_label,
+        Some(&play_tip),
         can_use && !app.preview_playing,
         app.preview_playing,
         crate::editor::theme::PLAY_BG,
     ) {
-        rai_engine_vulkan::gpu::reset_validation_stats();
-        app.send_engine(json!({ "cmd": "set_preview_playing", "playing": true }));
-        app.preview_playing = true;
+        set_preview_playing(app, true);
     }
 
     if labeled_button(
         ui,
         icons::BUG,
-        text.debug,
-        Some(text.debug_hint),
+        &debug_label,
+        Some(&debug_tip),
         can_use,
         app.debug_mode,
         crate::editor::theme::DEBUG_BG,
     ) {
-        app.debug_mode = !app.debug_mode;
-        app.send_engine(json!({ "cmd": "set_debug_mode", "show": app.debug_mode }));
+        toggle_debug_mode(app);
     }
+}
+
+/// Atajos de la barra superior: F2 play/parar, F3 debug, F4 guardar,
+/// F5 autoguardado. Ejecutan los mismos handlers que los botones.
+///
+/// No se disparan si un widget de texto tiene el foco
+/// (`egui_wants_keyboard_input`, el mismo criterio que usa `host.rs` para no
+/// robar el teclado al motor), si hay una modal abierta por encima
+/// (`egui::Modal` no da foco, así que las F dispararían tras el backdrop), ni
+/// con la repetición de tecla mantenida (solo el flanco de pulsación):
+/// teclear en un campo nunca guarda ni entra/sale de play.
+fn handle_shortcuts(ui: &egui::Ui, app: &mut EditorApp) {
+    if ui.ctx().memory(|memory| memory.top_modal_layer().is_some()) {
+        return;
+    }
+    if ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let f2 = key_just_pressed(ui, egui::Key::F2);
+    let f3 = key_just_pressed(ui, egui::Key::F3);
+    let f4 = key_just_pressed(ui, egui::Key::F4);
+    let f5 = key_just_pressed(ui, egui::Key::F5);
+    let can_use = app.status == EditorStatus::Ready;
+    if f2 && can_use {
+        set_preview_playing(app, !app.preview_playing);
+    }
+    if f3 && can_use {
+        toggle_debug_mode(app);
+    }
+    if f4 && app.can_save() {
+        app.begin_save(false);
+    }
+    if f5 && app.has_saved_once && !app.saving {
+        app.toggle_auto_save();
+    }
+}
+
+/// Pulsación de una tecla en este frame, sin repetición por mantenerla
+/// pulsada (`key_pressed` incluye el repeat de egui y alternaría en bucle).
+/// Solo lee los eventos del frame: no los consume, nadie más los pierde.
+fn key_just_pressed(ui: &egui::Ui, key: egui::Key) -> bool {
+    ui.ctx().input(|input| {
+        input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key {
+                    key: pressed_key,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                } if *pressed_key == key
+            )
+        })
+    })
+}
+
+fn set_preview_playing(app: &mut EditorApp, playing: bool) {
+    if playing {
+        rai_engine_vulkan::gpu::reset_validation_stats();
+        app.send_engine(json!({ "cmd": "set_preview_playing", "playing": true }));
+        app.preview_playing = true;
+    } else {
+        // Al parar NO se voltea `preview_playing` en local: lo hace
+        // `events.rs` al recibir `preview_playing_changed`, donde se loguea
+        // el resumen de validación (si se volteara aquí, perdería la
+        // transición true→false y el resumen nunca se escribiría).
+        app.send_engine(json!({ "cmd": "set_preview_playing", "playing": false }));
+    }
+}
+
+fn toggle_debug_mode(app: &mut EditorApp) {
+    app.debug_mode = !app.debug_mode;
+    app.send_engine(json!({ "cmd": "set_debug_mode", "show": app.debug_mode }));
+}
+
+/// Negrita del tema: familia propia `rai-bold` (incluye Phosphor), igual que
+/// `bottom_bar::bold_font`. `RichText::strong` no basta en este tema.
+fn bold_font(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("rai-bold".into()))
 }
 
 fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
@@ -159,7 +242,7 @@ fn labeled_button(
     };
 
     let text = RichText::new(format!("{}  {}", icon, label))
-        .size(14.0)
+        .font(bold_font(14.0))
         .color(Color32::WHITE);
     let button = egui::Button::new(text)
         .min_size(egui::vec2(0.0, 30.0))
@@ -167,8 +250,14 @@ fn labeled_button(
         .stroke(egui::Stroke::new(1.0, border));
 
     let response = ui.add_enabled(enabled, button);
+    // Deshabilitado (p. ej. Play en juego) el tooltip normal no se muestra:
+    // se enseña como hover de deshabilitado para que el atajo sea descubrible.
     let response = if let Some(tooltip) = tooltip {
-        response.on_hover_text(tooltip)
+        if enabled {
+            response.on_hover_text(tooltip)
+        } else {
+            response.on_disabled_hover_text(tooltip)
+        }
     } else {
         response
     };
@@ -184,7 +273,7 @@ fn save_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
     let label = if compact {
         icons::FLOPPY_DISK.to_owned()
     } else {
-        format!("{}  {}", icons::FLOPPY_DISK, text.save_project)
+        format!("{}  {} (F4)", icons::FLOPPY_DISK, text.save_project)
     };
 
     // Si el último guardado falló, el botón queda marcado en rojo.
@@ -200,7 +289,7 @@ fn save_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
         crate::editor::theme::PRIMARY_OUTLINE
     };
 
-    let button = egui::Button::new(RichText::new(label).size(14.0).color(color))
+    let button = egui::Button::new(RichText::new(label).font(bold_font(14.0)).color(color))
         .min_size(egui::vec2(0.0, 28.0))
         .fill(Color32::TRANSPARENT)
         .stroke(egui::Stroke::new(1.0, stroke));
@@ -208,7 +297,9 @@ fn save_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
     let enabled = app.can_save();
     let response = ui.add_enabled(enabled, button);
     let response = if enabled {
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(format!("{} · F4", text.save))
     } else {
         let reason = if app.saving {
             text.saving_project
@@ -228,7 +319,7 @@ fn auto_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
         icons::CLOCK.to_owned()
     } else {
         format!(
-            "{}  {}",
+            "{}  {} (F5)",
             icons::CLOCK,
             if app.auto_save_enabled {
                 text.auto_on
@@ -249,7 +340,7 @@ fn auto_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
         Color32::TRANSPARENT
     };
 
-    let button = egui::Button::new(RichText::new(label).size(14.0).color(color))
+    let button = egui::Button::new(RichText::new(label).font(bold_font(14.0)).color(color))
         .min_size(egui::vec2(0.0, 28.0))
         .fill(fill)
         .stroke(egui::Stroke::new(
@@ -260,7 +351,16 @@ fn auto_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
     let enabled = app.has_saved_once && !app.saving;
     let response = ui.add_enabled(enabled, button);
     let response = if enabled {
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(format!(
+                "{} · F5",
+                if app.auto_save_enabled {
+                    text.auto_on
+                } else {
+                    text.auto_off
+                }
+            ))
     } else {
         let reason = if !app.has_saved_once {
             text.save_first

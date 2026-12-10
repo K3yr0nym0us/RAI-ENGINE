@@ -205,6 +205,10 @@ struct EditorWindow {
     profiler_window: Option<ModalWindow>,
     /// `true` mientras el ghost de colocación del emisor está activo en el motor.
     particle_placement_active: bool,
+    /// Espejo del menú UI del juego abierto en play (evento `ui_menu_changed`
+    /// del motor): su ESC sí se reenvía al motor para cerrarlo; el ESC en play
+    /// sin menú abierto se traga en `forward_input` (solo F2 sale del play).
+    play_ui_menu_open: bool,
 }
 
 impl EditorWindow {
@@ -245,6 +249,7 @@ impl EditorWindow {
             #[cfg(feature = "profiling")]
             profiler_window: None,
             particle_placement_active: false,
+            play_ui_menu_open: false,
         })
     }
 
@@ -536,20 +541,25 @@ impl EditorWindow {
             WindowEvent::KeyboardInput { .. }
             | WindowEvent::ModifiersChanged(_)
             | WindowEvent::Ime(_) => {
-                if self.egui_ctx.egui_wants_keyboard_input() {
-                    // Escape debe salir del modo play aunque egui tenga foco de teclado.
-                    let escape_in_play = engine.is_preview_playing()
-                        && matches!(
-                            event,
-                            WindowEvent::KeyboardInput { event: key_event, .. }
-                                if key_event.physical_key
-                                    == winit::keyboard::PhysicalKey::Code(
-                                        winit::keyboard::KeyCode::Escape,
-                                    )
-                        );
-                    if !escape_in_play {
-                        return;
-                    }
+                // ESC ya no sale del play (solo F2): en play se traga antes de
+                // reenviar, salvo que haya un menú UI del juego abierto, que el
+                // motor cierra con ESC sin salir del play. egui recibió el
+                // evento antes (on_window_event), así que modales y texto
+                // conservan su ESC.
+                let escape_in_play = preview
+                    && matches!(
+                        event,
+                        WindowEvent::KeyboardInput { event: key_event, .. }
+                            if key_event.physical_key
+                                == winit::keyboard::PhysicalKey::Code(
+                                    winit::keyboard::KeyCode::Escape,
+                                )
+                    );
+                if escape_in_play && !self.play_ui_menu_open {
+                    return;
+                }
+                if self.egui_ctx.egui_wants_keyboard_input() && !escape_in_play {
+                    return;
                 }
                 engine.handle_window_event(event.clone());
             }
@@ -586,6 +596,7 @@ impl EditorWindow {
             #[cfg(feature = "profiling")]
                 profiler_window: _,
             particle_placement_active: _,
+            play_ui_menu_open: _,
         } = self;
 
         // Puffin is off by default: sync capturing with the toggle and
@@ -1797,6 +1808,20 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
                 self.handle_engine_save_event(&value);
                 if let Some(editor) = self.editor.as_mut() {
+                    // Espejo del menú UI del juego para forward_input: su ESC
+                    // sí llega al motor (lo cierra); el resto de ESC en play no.
+                    match value.get("event").and_then(Value::as_str) {
+                        Some("ui_menu_changed") => {
+                            editor.play_ui_menu_open =
+                                value.get("open").and_then(Value::as_bool).unwrap_or(false);
+                        }
+                        Some("preview_playing_changed")
+                            if value.get("playing").and_then(Value::as_bool) == Some(false) =>
+                        {
+                            editor.play_ui_menu_open = false;
+                        }
+                        _ => {}
+                    }
                     editor.app.log_engine_event(&value);
                     editor.app.handle_engine_event(&value);
                     editor.window.request_redraw();

@@ -7,7 +7,7 @@
 use egui::{Align, Layout, Rect, RichText, TextStyle, WidgetText};
 use rai_engine_core::logging::{LogLayer, LogVerbosity};
 
-use crate::editor::app::EditorApp;
+use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::i18n::tr;
 use crate::editor::ui::components as ui_kit;
 
@@ -26,6 +26,7 @@ const LOG_LEVELS: [(&str, &str); 3] = [("info", "Info"), ("debug", "Debug"), ("t
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let text = app.text();
+    let enabled = app.status == EditorStatus::Ready;
 
     // Sin separación entre la franja de filtros, la línea y la consola.
     ui.spacing_mut().item_spacing.y = 0.0;
@@ -36,7 +37,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let panel_height = ui.max_rect().height();
     ui.set_min_height(panel_height);
 
-    log_layer_strip(ui, app);
+    // Como en las barras laterales: sin motor listo, la franja queda inerte y
+    // atenuada. La consola (texto y copia) no se gatea: es lectura local de
+    // logs ya capturados, útil justo durante el arranque y el error.
+    ui.add_enabled_ui(enabled, |ui| log_layer_strip(ui, app));
 
     // `border-top: 1px solid #202545` del `.console-panel`, por encima de la franja.
     let rect = ui.max_rect();
@@ -45,6 +49,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
         rect.top(),
         egui::Stroke::new(1.0, crate::editor::theme::METRICS_BORDER),
     );
+
+    // Única fuente del texto de la consola: esta misma cadena se pinta en el
+    // `TextEdit` y la copia el botón de abajo, byte a byte y con los filtros
+    // de este frame (`app.log` ya es la vista filtrada por capas y nivel).
+    let full = console_text(app);
 
     egui::Frame::new()
         .inner_margin(egui::Margin {
@@ -79,7 +88,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     // selecciones que cruzan varios `Label` independientes.
                     // `desired_width` finito = wrap al ancho real de la consola
                     // (INFINITY desactiva el wrap y corta las líneas largas).
-                    let full = console_text(app);
                     let mut view: &str = &full;
                     let mut layouter =
                         |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_width: f32| {
@@ -142,12 +150,15 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text(tr(app.cli.locale, "Copy logs"));
         if clicked {
-            ui.ctx().copy_text(console_text(app));
+            // Exactamente la cadena pintada arriba (`full`), no otra lectura.
+            ui.ctx().copy_text(full);
         }
     }
 }
 
-/// Texto completo de la consola (una línea por entrada, errores prefijados).
+/// Texto de la consola visible (una línea por entrada, errores prefijados).
+/// Es la única fuente tanto del `TextEdit` como de la copia del botón:
+/// `app.log` ya lleva los filtros de capas y nivel aplicados.
 fn console_text(app: &EditorApp) -> String {
     app.log_as_text()
 }
@@ -505,5 +516,36 @@ mod tests {
             "el log debe conservar la línea completa"
         );
         assert_eq!(out, format!("{long}\n"));
+    }
+
+    #[test]
+    fn copy_source_is_the_filtered_visible_text() {
+        use crate::editor::app::EditorApp;
+        use crate::editor::cli::Cli;
+
+        let mut app = EditorApp::new(Cli::default());
+        app.push_log_line("uno", log::Level::Info, LogLayer::Editor);
+        app.push_log_line("dos", log::Level::Info, LogLayer::Physics);
+        app.push_log_line("tres", log::Level::Debug, LogLayer::Editor);
+        app.push_log("fallo", true);
+
+        // Info + Editor: ni Physics (capa apagada) ni el Debug entran; el
+        // error se muestra siempre. `console_text` es la cadena que se pinta
+        // en el `TextEdit` y la que copia el botón: deben coincidir.
+        app.log_layers.set(LogLayer::Editor, true);
+        app.log_layers.set(LogLayer::Physics, false);
+        app.log_verbosity = LogVerbosity::Info;
+        app.rebuild_log_view();
+        assert_eq!(console_text(&app), "uno\n[ERROR] fallo\n");
+
+        // Debug suma las líneas Debug de las capas visibles.
+        app.log_verbosity = LogVerbosity::Debug;
+        app.rebuild_log_view();
+        assert_eq!(console_text(&app), "uno\ntres\n[ERROR] fallo\n");
+
+        // Sin capas visibles solo queda el error, como en pantalla.
+        app.log_layers.set(LogLayer::Editor, false);
+        app.rebuild_log_view();
+        assert_eq!(console_text(&app), "[ERROR] fallo\n");
     }
 }

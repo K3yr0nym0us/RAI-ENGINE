@@ -199,12 +199,26 @@ impl ApplicationHandler<EngineCommand> for App {
             cmd,
             EngineCommand::Common(EngineCommandCommon::SetPreviewPlaying { playing: true })
         );
+        let exiting_play = matches!(
+            cmd,
+            EngineCommand::Common(EngineCommandCommon::SetPreviewPlaying { playing: false })
+        );
 
         if let Some(state) = self.state.as_mut() {
+            // Capturar antes del comando: `handle_command` ya voltea el estado.
+            let was_playing = exiting_play && state.is_preview_playing();
             state.handle_command(cmd);
             if entering_play {
                 state.window().focus_window();
                 log::info!("[preview] foco transferido a la ventana del motor");
+            }
+            if was_playing {
+                // Espejo de la rama ESC en `handle_event`: sin esto, una tecla
+                // mantenida al parar por comando (p. ej. F2 con W pulsada)
+                // quedaba pegada en `keyboard_mouse_pressed` para el siguiente play.
+                self.keyboard_mouse_pressed.clear();
+                self.gamepad_pressed.clear();
+                state.clear_all_on_keep_horizontal_blocks();
             }
         }
     }
