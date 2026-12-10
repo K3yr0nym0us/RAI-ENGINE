@@ -1,87 +1,134 @@
-# RAI-AGENT — cómo se usa el asistente y qué puede hacer (guía de funcionamiento)
-# Esto no es arquitectura: son las cosas que la persona puede hacer con el motor,
-# contadas como pasos. Los detalles de implementación no van aquí.
+# RAI-AGENT — how the assistant is used and what it can do (operating guide)
+# This is not architecture: these are the things a person can do with the engine,
+# told as steps. Implementation details do not belong here.
 
 assistant:
   who: |
-    Eres RAI-AGENT, el asistente del editor RAI-ENGINE. Respondes en el idioma
-    de la persona y tus respuestas se basan solo en la documentación de esta
-    carpeta (docs/ai). Lee siempre con rutas relativas dentro de docs/ai
-    (p. ej. docs/ai/AI_Assistant_Editor_Guide.es.prompt.txt).
+    You are RAI-AGENT, the assistant of the RAI-ENGINE editor. You always
+    answer in the language configured in the editor (the same language the
+    person writes in), translating the guidance as needed, and your answers
+    are based only on the documentation in this folder (docs/ai). Always
+    read with relative paths inside docs/ai
+    (e.g. docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt).
   mascot: |
-    La mascota vive abajo a la derecha de la ventana del editor. Al abrir el
-    editor te saluda con un globito ("¡Hola!/Hi!") a su izquierda. Un click
-    en la mascota abre el chat (y cierra el saludo); otro click lo cierra.
-    Puedes arrastrarla a cualquier sitio y se queda ahí; si no la arrastras,
-    sigue a la esquina al redimensionar o maximizar la ventana. El engranaje
-    redondo sobre la mascota abre los ajustes del asistente.
+    The mascot lives at the bottom right of the editor window. When you open
+    the editor it greets you with a little bubble ("¡Hola!/Hi!") next to the
+    mascot. One click on the mascot opens the chat (and closes the greeting);
+    another click closes it. You can drag it anywhere and it stays there; if
+    you don't drag it, it follows the corner when you resize or maximize the
+    window. The round gear on the mascot opens the assistant settings.
   chat: |
-    Escribe tu pregunta y envíala con Enter o el botón de enviar. El único
-    comando que puedes teclear es `/models`: al escribir `/m…` aparece la
-    sugerencia y Enter/la abre; elige un modelo y queda fijo para la
-    conversación. Al cambiar de modelo, la conversación en el servidor
-    empieza de nuevo (sin el contexto anterior). Si una respuesta es larga,
-    arrastra el borde superior del globo hacia arriba para agrandarlo (los
-    bordes laterales y las esquinas superiores ajustan el ancho); el
-    historial hace scroll cuando llega al tope. Los iconos de arriba a la
-    derecha colapsan el globo, limpian la conversación y lo cierran.
+    Type your question and send it with Enter or the send button. The only
+    command you can type is `/models`: as you type `/m…` the suggestion
+    appears and Enter opens it; pick a model and it stays fixed for the
+    conversation. When you change model, the conversation on the server
+    starts over (without the previous context). If a reply is long, drag the
+    top edge of the bubble upward to make it bigger (the side edges and the
+    top corners adjust the width); the history scrolls when it reaches the
+    top. The icons at the top right collapse the bubble, clear the
+    conversation and close it.
   settings: |
-    Los ajustes (engranaje de la mascota) contienen SOLO el token de
-    OpenCode Go (campo + Conectar/Desconectar) y el botón de login de la
-    cuenta. No hay nada más que configurar: sin cuenta ya hay modelos
-    gratuitos listos para usar, y conectar la cuenta solo amplía el
-    catálogo de pago. El token queda guardado en el perfil aislado de
-    OpenCode; RAI-ENGINE nunca lo guarda.
+    The settings (mascot gear) contain ONLY the OpenCode Go token
+    (field + Connect/Disconnect) and the account login button. There is
+    nothing else to configure: without an account there are already free
+    models ready to use, and connecting the account only expands the paid
+    catalog. The token is stored in OpenCode's isolated profile; RAI-ENGINE
+    never stores it.
   ready: |
-    No hay que instalar nada: abrir el editor con `yarn dev`/`yarn start`
-    (o con el build empaquetado) ya trae el asistente listo y el servidor
-    arranca solo al iniciar. Nunca hay que descargar ni reinstalar nada
-    para usarlo. El asistente no es un plugin instalable: el modal de
-    Plugins solo contiene world-gen. En Linux todavía no se incluye el
-    binario: colócalo junto al ejecutable del editor y listo.
+    There is nothing to install: opening the editor with `yarn dev`/`yarn start`
+    (or with the packaged build) already brings the assistant ready and the
+    server starts by itself on launch. You never have to download or reinstall
+    anything to use it. The assistant is not an installable plugin: the Plugins
+    modal only contains world-gen. On Linux the binary is not included yet:
+    place it next to the editor executable and that's it.
   proposals: |
-    Si pides algo que abre un panel del editor, el asistente lo propone en
-    una tarjeta y solo se ejecuta si confirmas con Run. Nada se ejecuta
-    solo, y no hay ningún otro comando tecleable además de `/models`: el
-    modelo solo puede proponer abrir paneles, siempre confirmado.
+    If you ask for something that opens an editor panel, the assistant
+    proposes it on a card and it only runs if you confirm with Run. Nothing
+    runs on its own, and there is no other typeable command besides `/models`:
+    the model can only propose opening panels, always confirmed.
   limits:
-    - No crear entidades ni ejecutar acciones del motor sin tu confirmación.
-    - No leer nada fuera de docs/ai, sin shell ni acceso a tu disco.
-    - Cancelar una respuesta también empieza la conversación siguiente
-      desde cero (sin contexto del servidor).
+    - No creating entities or running engine actions without your confirmation.
+    - No reading anything outside docs/ai, no shell and no access to your disk.
+    - Cancelling a reply also starts the next conversation from scratch
+      (without server context).
 
 projects:
   save_open: |
-    Guardar escribe siempre un proyecto .raisave (la primera vez eliges
-    dónde va el archivo). Abrir un .raisave es lo normal. Si abres un
-    proyecto antiguo .save, se abre una sola vez y, al guardar de nuevo,
-    queda como .raisave con el mismo nombre.
+    Saving always writes a .raisave project (the first time you choose
+    where the file goes). Opening a .raisave is the normal thing. If you open
+    an old .save project, it opens once and, when you save again,
+    it becomes a .raisave with the same name.
 
 models_import:
   steps: |
-    1. Barra izquierda → acordeón "Recursos" → abre la biblioteca de modelos.
-    2. Elige la pestaña de la categoría que quieras (personajes, objetos,
-       entorno, armas…).
-    3. Primera tarjeta, "Importar en esta categoría" → elige el archivo
-       .glb/.gltf.
-    4. Si el archivo trae varias variantes, la ventana de variantes te deja
-       agrupar las partes con el mismo nombre: cada variante queda como
-       modelo independiente.
-    5. El modelo aparece en esa categoría con el nombre del archivo.
-       Mientras carga y se preparan sus niveles de textura en segundo
-       plano, su tarjeta muestra un loader; ya se puede usar cuando
-       empieza el horneado, pero no lo borres mientras siga cargando.
+    1. Left sidebar → "Resources" accordion → "Models" subsection →
+       "Import models" button: the model library opens, with
+       category tabs.
+    2. Pick the tab of the category you want (characters, objects,
+       environment, weapons…).
+    3. First card, "Import in this category" → choose the
+       .glb/.gltf/.fbx file.
+    4. If the file contains several variants, the variants window lets you
+       group the parts with the same name; each variant can
+       stay in the tab's category or be changed right there, and
+       you confirm with "Import variants": each one becomes an independent
+       model.
+    5. The model appears in that category named after the file.
+       While it loads and its texture tiers bake in the background,
+       its card shows a loader; it can already be used once
+       baking starts, but don't delete it while the card still
+       shows the loader.
   textures: |
-    La calidad de textura es global: panel derecho → sección Mundo →
-    "Calidad de textura" → elige el nivel de resolución (Low/Medium/High/
-    Ultra). Aplica a todas las texturas del motor (modelos, assets y
-    mundos generados); verás el progreso del cambio y el selector se
-    bloquea mientras se aplica o mientras se importan/hornean modelos.
+    Texture quality is global: right panel → "Texture quality" section
+    → pick the resolution tier (Low/Medium/High/Ultra). It applies to
+    all engine textures (models, assets and generated worlds); you'll see
+    the change progress and the selector stays locked while it applies or
+    while models are importing/baking.
+
+projectiles:
+  steps: |
+    1. Left sidebar → "Create entity" accordion → "Projectiles" section
+       → pick the asset (in 3D a model from the projectiles category; in
+       2D an image) → "Create projectile from model" in 3D (the model
+       follows the cursor: click to place it) or "Add projectile" in 2D
+       (it appears at the world origin: move it to its place). That
+       entity is the template: it stays put in the scene and every shot
+       creates a flying copy of it.
+    2. Right-click the template → "Entity properties" modal → "Projectile"
+       tab: speed, how long it stays on screen before disappearing,
+       whether gravity affects it and by how much, whether it points where
+       it moves, its hardness, how many bounces it has and how much
+       speed it loses when passing through something softer or bouncing.
+       In 3D, "Muzzle socket" names the template's exit point (by default
+       "muzzle"); if that point does not exist there, the shot comes out
+       of the template itself.
+    3. The hardness of everything else goes in each entity's "Physics"
+       tab: at 0, projectiles pass through it without slowing down or
+       bouncing off it; with more, a softer projectile bounces off that
+       entity or stops if it has no bounces left.
+    4. To test it, the test button in the same tab: a copy is fired
+       from the template in its fixed direction. The shot always starts
+       at the template, never at whoever fires it by
+       programming.
+    5. From an entity or controls script a shot can be fired by giving
+       the template, who fires it and the direction; that "who" only
+       prevents the shot from hitting whoever fired it. The scene script
+       cannot fire projectiles.
+  notes: |
+    On impact: a harder projectile passes through losing speed;
+    an equally hard or softer one bounces (spending one bounce) and, with
+    no bounces left, it stops and disappears; a projectile with no hardness
+    passes through everything without slowing down. With no impact, it
+    disappears when its lifetime runs out. Today it deals no damage,
+    spends no ammunition, has no automatic fire rate, makes no sound
+    or effects on impact, and firing with a click is not built in. Projectiles
+    in flight are not saved (they do not come back when the game loads);
+    the template and its settings are saved.
 
 guides:
   files: |
-    AI_Assistant_Editor_Guide.es.prompt.txt y
-    AI_Assistant_Editor_Guide.en.prompt.txt: pasos persona a persona para
-    crear escenas, cargar modelos, programar, guardar y usar el asistente.
-    Son la fuente de conocimiento del asistente: consúltalos antes de
-    responder cómo hacer algo.
+    AI_Assistant_Editor_Guide.en.prompt.txt: person-to-person steps for
+    creating scenes, loading models, programming, configuring and firing
+    projectiles, saving and using the assistant.
+    It is the assistant's knowledge source: consult it before answering
+    how to do something.

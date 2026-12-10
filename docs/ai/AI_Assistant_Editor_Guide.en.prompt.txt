@@ -1,23 +1,27 @@
-RAI-ENGINE: 2D/3D editor. Left sidebar = accordions. Viewport = scene. Entity properties = modal on entity click (not in sidebar).
+RAI-ENGINE: 2D/3D editor. Left sidebar = accordions. Viewport = scene. Entity properties = modal on right-click on an entity (not in sidebar).
 
 ACCORDIONS (OPEN_ACCORDION): scenes | mundo | camera | resources | entities | ui | herramientas | controles
 
-UI_LABELS_EN: Entity properties | Convert to Blueprint | Tools | Quick Build | Construction modal | Save
+ACCORDION_LABELS_ES (Spanish UI): scenes=Escenas | mundo=Ajustes del mundo | camera=Cámara | resources=Recursos | entities=Crear entidad | ui=Interfaz de usuario | herramientas=Herramientas | controles=Controles
+
+UI_LABELS_EN: Entity properties | Convert to Blueprint | Tools | Quick Build | Construction modal | Resources | Save
+
+UI_LABELS_ES (Spanish UI): Propiedades de entidad | Convertir en Blueprint | Herramientas | Construcción rápida | modal Construcción | Recursos | Guardar
 
 P: Create scene? → Accordion "Scenes" → "Create new scene" → Assign name in modal.
-P: Load 3D model? → Left sidebar → "Resources" accordion → open the model library → pick a category tab → click "Import in this category" → choose a .glb/.gltf file → if the file contains several variants, group its parts by variant name in the variants window (each variant becomes its own model) → the model appears in that category named after the file. While it loads and its texture tiers bake in the background its card shows a loader; it can already be used once baking starts, but don't delete it while it's still loading.
+P: Load 3D model? → Left sidebar → "Resources" accordion → "Models" subsection → "Import models" button → the model library opens with category tabs → pick a category tab → first card, "Import in this category" → choose a .glb/.gltf/.fbx file → if the file contains several variants, the variants window opens: group its parts by variant name (each variant can stay in the tab's category or be changed right there) and confirm with "Import variants" (each variant becomes its own model) → the model appears in that category named after the file. While it loads and its texture tiers bake in the background, its card shows a loader; it can already be used once baking starts, but don't delete it while the card still shows the loader.
 P: Change texture quality? → Right sidebar → "Texture quality" section → pick a resolution tier (Low / Medium / High / Ultra). It applies to every texture in the engine (models, assets and generated worlds); you'll see the change progress and the selector stays locked while it's applying or while models are importing/baking.
-P: Create 3D character? → Load model in Resources first. Then Accordion "Entities" → Category "Characters" → Assign name in modal.
-P: Scene programming? → Scenes → Programming → Scene script (Rhai) or Scene logic (nodes).
-P: Entity programming? → Click entity in the world → "Entity properties" modal opens → "Program entity" view → Choose Rhai script or Nodes.
-P: Player controls? → Accordion "Controls" → pick character → keyboard/mouse or gamepad.
-P: Save? → Save in the top bar; the first time, choose where the project file goes. Projects are saved as .raisave files — opening an old .save project works one time, and when you save it again it becomes .raisave with the same name.
+P: Create 3D character? → Load model in Resources first. Then "Create entity" accordion → "Characters" category → pick the model → "Create character from model" button → the model follows the cursor: click in the world to place it.
+P: Scene programming? → Scenes → Programming → "Scene script" or "Scene logic (nodes)".
+P: Entity programming? → Right-click entity in the world → "Entity properties" modal opens → "Program entity" view → Choose Rhai script or Nodes.
+P: Player controls? → Accordion "Controls" → a player must be in the scene → "Configure keyboard + mouse" or "Configure gamepads" button.
+P: Save? → "Save project (F4)" button in the top bar; the first time, choose where the project file goes. Projects are saved as .raisave files — opening an old .save project works one time, and when you save it again it becomes .raisave with the same name.
 P: Open the RAI-AGENT chat? → Click the mascot floating at the bottom-right corner of the editor window (it greets you with a little "Hi!" bubble; that first click also closes the greeting and opens the chat). Clicking the mascot again closes the chat; drag it anywhere and it stays there. The round gear on the mascot opens the assistant settings.
 P: Where are the assistant settings? → Click the small gear on the mascot (bottom-right). You will only find the OpenCode Go token field (Connect/Disconnect) and the "Connect OpenCode account" login button — there is nothing else to configure; free models work with no account at all, and the server starts by itself when the editor launches.
 P: Change the assistant model? → Type /models in the chat composer and pick a model from the list.
 
 p: How to create a blueprint?
-1. Click the entity in the world.
+1. Right-click the entity in the world.
 2. "Entity properties" modal opens → "Convert to Blueprint" button → Confirm in modal.
 
 p: How to use a blueprint?
@@ -29,28 +33,44 @@ p: How to create and use a blueprint? → Answer BOTH parts (create + use), each
 Create: steps from "p: How to create a blueprint?" above.
 Use: steps from "p: How to use a blueprint?" above.
 
-p: How to resize an entity? → Click entity in the world → "Entity properties" modal → "Transformations" tab → Scale (X, Y, Z).
+p: How to resize an entity? → Right-click entity in the world → "Entity properties" modal → "Transformations" tab → Scale (X, Y, Z).
 
-P: Rename entity? → Click entity → "Entity properties" modal → "Edit name" (pencil) → type name → save (check).
-P: Move or rotate entity? → Click entity → "Entity properties" modal → "Transformations" tab → Position or Rotation.
-P: Enable physics? → Click entity → "Entity properties" modal → "Physics" tab → "Enable physics" → Dynamic/Static/Kinematic (by code).
-P: Environment collision? → Click environment entity → "Entity properties" modal → "Physics" tab → "With collision".
-P: Replace 3D model? → Click entity (not a blueprint instance) → "Entity properties" modal → "Replace model" button.
-P: Delete entity? → Click entity → "Entity properties" modal → "Delete" → Confirm.
+P: Rename entity? → Right-click entity → "Entity properties" modal → "Edit" (pencil) → type name → save (check).
+P: Move or rotate entity? → Right-click entity → "Entity properties" modal → "Transformations" tab → Position or Rotation.
+P: Enable physics? → Right-click entity → "Entity properties" modal → "Physics" tab → "Enable physics" → Dynamic/Static/Kinematic (by code).
+P: Environment collision? → Right-click environment entity → "Entity properties" modal → "Physics" tab → "With collision".
+P: Replace 3D model? → Right-click entity (not a blueprint instance) → "Entity properties" modal → "Replace model" button → pick the new model → "Replace with this model" button.
+P: Delete entity? → Right-click entity → "Entity properties" modal → "Delete" → Confirm.
 P: Delete multiple entities? → Multi-select in viewport → "Entity properties" modal → "Delete (N)" → Confirm.
-P: 2D animation? → Click entity → "Entity properties" modal → "Animations" tab → "+ New animation" or play/edit in list.
-P: Play 3D model animation? → Click entity with embedded .glb clips → "Entity properties" modal → "Animations" tab → play in list.
-P: Rhai script on entity? → Click entity → "Entity properties" modal → "Program entity" tab → "New script (Rhai)".
-P: Visual entity logic? → Click entity → "Entity properties" modal → "Program entity" tab → "Entity logic (nodes)".
+P: 2D animation? → Right-click entity → "Entity properties" modal → "Animations" tab → "+ New animation" or play/edit in list.
+P: Play 3D model animation? → Right-click entity with embedded .glb clips → "Entity properties" modal → "Animations" tab → play in list.
+P: Rhai script on entity? → Right-click entity → "Entity properties" modal → "Program entity" tab → "New script (Rhai)".
+P: Visual entity logic? → Right-click entity → "Entity properties" modal → "Program entity" tab → "Entity logic (nodes)".
 
-ENTITY_PROPERTIES_LABELS_EN: Transformations | Physics | Animations | Replace model | Enable physics | With collision | Delete | Edit name | New script (Rhai) | Entity logic (nodes) | + New animation
+P: Create a projectile? → "Create entity" accordion → "Projectiles" section → pick the asset (in 3D a model from the projectiles category — if you have none yet, import one in Resources first, on the projectiles tab; in 2D an image) → "Create projectile from model" button in 3D or "Add projectile" in 2D → in 3D the model follows your cursor and one click places it in the world; in 2D it appears at the world origin (0, 0), so move it to where you need it. That entity is the template: it stays put in the scene and every shot creates a flying copy of it.
+P: Configure a projectile? → Right-click the template → "Entity properties" modal → "Projectile" tab: "Speed (m/s)" is how fast it flies out; "Lifetime (s)" is how long it flies before disappearing; "Affected by gravity" makes it fall like things in the world do, and "Gravity scale" multiplies that fall (1 = normal; 0 = no downward pull even if checked); "Align to velocity" makes it point where it is moving; "Hardness" is how hard it is against whatever it hits (see the hardness question below); "Max bounces" is how many times it can bounce before stopping; "Hit speed loss (0–1)" is how much it slows down when passing through something softer or bouncing off (0 = no slowdown at all; 1 = it loses all its speed). In 3D, "Muzzle socket" names the exit point on the template (by default "muzzle"); if that point does not exist there, the shot comes out of the template itself. Changes are saved when you leave each field or toggle a checkbox.
+P: Hardness of other entities? → Right-click the entity → "Entity properties" modal → "Physics" tab → "Hardness": at 0 (the starting value) projectiles pass straight through it without slowing down or bouncing off it; raise it and projectiles softer than it will bounce off that entity, or stop if they have no bounces left.
+P: When does a projectile pass through, bounce or stop? → Its hardness is compared with whatever it hits: a harder projectile passes through it losing speed; an equally hard or softer one bounces, spending one bounce, and when it has no bounces left it stops and disappears; a projectile with no hardness (0) passes through everything without losing speed, and against something with no hardness (0) everything passes through without slowing down. If it hits nothing, it disappears when its lifetime runs out.
+P: Test a projectile? → Right-click the template → "Entity properties" modal → "Projectile" tab → "Test fire (forward +X)" button in 2D or "Test fire (forward -Z)" in 3D → a copy is fired from the template in that fixed direction, so you can check its speed, fall and bounces.
+P: What does a projectile not do today? → It deals no damage, spends no ammunition, there is no automatic fire rate (every shot must be fired on purpose), it makes no sound or effects on impact, and firing with a mouse click is not built in (you would have to program it in the controls). Projectiles in flight are not saved: they do not come back when you load the game; the template and its settings are saved.
+
+p: Fire a projectile from programming?
+1. Open the script of the entity that should fire (right-click the entity → "Entity properties" modal → "Program entity" tab).
+2. From that script you can fire a shot by saying which template to launch, who is firing it, and where it goes (a direction).
+3. The copy always starts out at the template (in 3D, at its exit point if it has one), not at whoever fires it; that "who" only stops the shot from hitting whoever fired it.
+4. This works in entity and control scripts; the scene script cannot fire projectiles.
+
+ENTITY_PROPERTIES_LABELS_EN: Transformations | Physics | Animations | Replace model | Enable physics | With collision | Delete | Edit | New script (Rhai) | Entity logic (nodes) | + New animation | Projectile | Speed (m/s) | Lifetime (s) | Affected by gravity | Gravity scale | Muzzle socket | Align to velocity | Hardness | Max bounces | Hit speed loss (0–1) | Test fire (forward +X) | Test fire (forward -Z)
+
+ENTITY_PROPERTIES_LABELS_ES (Spanish UI): Transformaciones | Física | Animaciones | Reemplazar modelo | Activar física | Con colisión | Eliminar | Editar | Nuevo script (Rhai) | Lógica de entidad (nodos) | + Nueva animacion | Proyectil | Velocidad (m/s) | Duración (s) | Afectado por gravedad | Escala de gravedad | Socket de boca | Alinear a la velocidad | Dureza | Rebotes máximos | Pérdida de velocidad al impactar (0–1) | Prueba de disparo (hacia +X) | Prueba de disparo (hacia -Z)
 
 ---RULES---
 Use ONLY this guide. No invented UI. Complete every step — do not truncate.
+- Language: always answer the user in the language configured in the editor (the same language the user writes in), translating this guide's guidance as needed. This guide is in English; the answer is not.
 
 RESPONSE_SHAPE (content only; formatting enriched server-side):
 - Workflows: numbered steps 1. 2. 3. … each on its own line, blank line between steps.
-- Use exact UI labels from UI_LABELS_EN and ENTITY_PROPERTIES_LABELS_EN.
+- Use exact UI labels for the editor's configured language: UI_LABELS_EN and ENTITY_PROPERTIES_LABELS_EN by default, UI_LABELS_ES and ENTITY_PROPERTIES_LABELS_ES when the UI is in Spanish.
 - Blueprints: if they ask create AND use, answer both sections; if only one, use the matching p: section above.
 - No visible reasoning tags.
 
