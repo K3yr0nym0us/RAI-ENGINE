@@ -394,7 +394,11 @@ void main() {
     // Difuso Lambert (sin 1/pi) para conservar calibración de luz existente.
     vec3 direct_diffuse = kD * albedo * radiance * ndotl * shadow_factor;
     // Ambiente difuso simple (sin IBL difusa separada todavía); mantiene legibilidad.
-    vec3 ambient_lit = albedo * radiance * ambient * mix(1.0, 0.35, metallic) * ao;
+    // Metal puro sin entorno local (sin peso de sonda o fuera de su volumen): sin difusa
+    // y con el ambiente atenuado quedaría negro; un suelo propio proporcional a metallic
+    // deja leer su albedo. Con sonda muestreada el término de abajo manda y esto es 0.
+    float metal_ambient_floor = (u.jitter.z > 0.0 && v_tex.z >= 0.0) ? 0.0 : 0.35 * metallic;
+    vec3 ambient_lit = albedo * radiance * (ambient * mix(1.0, 0.35, metallic) + metal_ambient_floor) * ao;
     vec3 lit = ambient_lit + direct_diffuse + direct_spec;
 
     // IBL especular de sondas: no es una luz. `v_tex.z` es la ranura (-1 = fuera
@@ -408,10 +412,11 @@ void main() {
         if (probe_index >= 0.0 && !rt_owns_spec) {
             vec3 probe_dir = normalize(mix(n, reflect(-v, n), clamp(1.0 - roughness, 0.0, 1.0)));
             vec3 env = texture(probe_cube, vec4(probe_dir, probe_index)).rgb;
-            float fresnel = clamp(mix(max(max(f0.r, f0.g), f0.b), 1.0, pow(1.0 - ndotv, 5.0)), 0.0, 1.0);
+            vec3 fresnel = clamp(f0 + (1.0 - f0) * pow(1.0 - ndotv, 5.0), 0.0, 1.0);
             float gloss = clamp(1.0 - roughness, 0.0, 1.0);
-            vec3 tint = mix(vec3(1.0), albedo, metallic);
-            lit += env * tint * fresnel * gloss * u.jitter.z;
+            // `fresnel` ya lleva F0 (= albedo en metales): un tinte extra por albedo
+            // lo aplicaría dos veces y apagaría el acero (albedo²) frente al cromo.
+            lit += env * fresnel * gloss * u.jitter.z;
         }
     }
     if (!terrain) {

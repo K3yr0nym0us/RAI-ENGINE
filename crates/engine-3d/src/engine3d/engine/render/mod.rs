@@ -28,7 +28,9 @@ use super::{SceneUniforms, State};
 
 /// Peso del IBL de sondas. Antes se reutilizaba `shadow_darkness` para esto; ahora
 /// `light_params.y` queda exclusivamente para la oscuridad de sombra.
-const PROBE_IBL_WEIGHT: f32 = 0.22;
+/// 1.0 = término físico `env * F * gloss`: el cubemap es LDR (≤1) y F ya acota el
+/// aporte; un factor extra apagaba los metales (cromo/acero sin difusa propia).
+const PROBE_IBL_WEIGHT: f32 = 1.0;
 
 /// Entidad seleccionada para el frame y flag de visibilidad estricta en el forward.
 /// Las que no son estrictas entran solo en el conjunto de casters del shadow map.
