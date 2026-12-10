@@ -50,7 +50,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.placement_hint = Some(
             tr(
                 locale,
-                "Left click raise · Right click lower · Wheel resize · Esc exit",
+                "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit",
             )
             .to_string(),
         );

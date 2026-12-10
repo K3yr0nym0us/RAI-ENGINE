@@ -3,7 +3,7 @@
 pub mod mesh;
 pub use mesh::GridConfig;
 
-use rai_engine_core::terraform::TerraformShape;
+use rai_engine_core::terraform::{TerraformRotateHeld, TerraformShape};
 
 use crate::engine3d::config_3d::plane_tools::PlaneToolKind;
 
@@ -29,6 +29,10 @@ pub enum ActiveTool {
     Terraform {
         shape: TerraformShape,
         size: f32,
+        /// Brush rotation about +Y (rad); held Q/E rotate it continuously.
+        rotation: f32,
+        /// Q/E keys currently held down (drives the continuous rotation).
+        rotate_held: TerraformRotateHeld,
         cursor_world: Option<[f32; 3]>,
     },
 }

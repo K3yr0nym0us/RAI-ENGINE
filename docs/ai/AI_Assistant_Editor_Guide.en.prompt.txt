@@ -34,7 +34,7 @@ p: How to use a blueprint?
 2. Modal window opens → pick category → pick the blueprint.
 3. Click in the world to place copies.
 
-P: Sculpt/raise/lower the terrain (terraforming)? → Accordion "Tools" → "Terraforming tool" card (3D only) → pick a brush shape in the modal (Circle / Square / Triangle) → in the viewport hold LEFT click to raise the ground and RIGHT click to lower it, mouse wheel resizes the brush, Esc exits. Each held stroke is one undo step (Ctrl+Z); edits are saved with the project and do not change the worldgen ground texture.
+P: Sculpt/raise/lower the terrain (terraforming)? → Accordion "Tools" → "Terraforming tool" card (3D only) → pick a brush shape in the modal (Circle / Square / Triangle) → in the viewport hold LEFT click to raise the ground and RIGHT click to lower it, mouse wheel resizes the brush, holding Q/E rotates it continuously (90°/s), Esc exits. Each held stroke is one undo step (Ctrl+Z); edits are saved with the project and do not change the worldgen ground texture.
 
 p: How to create and use a blueprint? → Answer BOTH parts (create + use), each with numbered steps.
 Create: steps from "p: How to create a blueprint?" above.

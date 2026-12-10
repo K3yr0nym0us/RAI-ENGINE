@@ -16,13 +16,14 @@
 use glam::Vec3;
 use rai_engine_core::terraform::{
     TERRAFORM_DEFAULT_SIZE, TERRAFORM_MAX_SIZE, TERRAFORM_MIN_SIZE, TERRAFORM_RATE_M_PER_S,
-    TerraformSegment, TerraformShape, apply_terraform_heights, terraform_outline_points,
+    TerraformRotateHeld, TerraformSegment, TerraformShape, apply_terraform_heights,
+    terraform_footprint_half_extents, terraform_outline_points_rotated, terraform_rotation_after,
 };
 
 use crate::engine3d::config_compat::ActiveTool;
 use crate::engine3d::ecs::MeshComponent;
 use crate::engine3d::engine::State;
-use crate::engine3d::gizmo::{GizmoVertex, build_lines_from_vertices};
+use crate::engine3d::gizmo::{GizmoVertex, write_triangles};
 use crate::engine3d::mesh::Vertex;
 
 /// Local vertex positions of one terrain mesh before a stroke (undo data).
@@ -52,6 +53,124 @@ struct TerrainTarget {
 
 const PREVIEW_LIFT: f32 = 0.2;
 const OUTLINE_COLOR: [f32; 4] = [1.0, 0.75, 0.0, 1.0];
+/// Same amber as the outline, translucent so the terrain stays visible
+/// through the footprint fill.
+const FILL_COLOR: [f32; 4] = [1.0, 0.75, 0.0, 0.32];
+/// Outline ribbon sits a touch above the fill edge.
+const OUTLINE_EXTRA_LIFT: f32 = 0.03;
+/// Perimeter subdivisions per edge (the outline sampling used before).
+const PREVIEW_SEGMENTS_PER_EDGE: usize = 16;
+/// Concentric rings (fractions of the outline offsets) sampled on the
+/// terrain so the fill follows slopes instead of floating as one plane.
+const PREVIEW_RING_FRACTIONS: [f32; 4] = [0.25, 0.5, 0.75, 1.0];
+
+/// Width of the perimeter ribbon, drawn *inside* the contour so its
+/// outer edge is exactly the sculpt support boundary: scales with the
+/// brush but stays readable at both extremes of the 0.5-500 m range
+/// (0.12 m wide at the 3 m default size).
+fn terraform_preview_ribbon_width(size: f32) -> f32 {
+    (size.max(0.0) * 0.04).clamp(0.08, 2.0)
+}
+
+/// Size to activate with: re-picking a shape while the tool is already
+/// active (the editor picker always sends the default size) keeps the
+/// wheel-resized size instead of jumping back to the default.
+fn terraform_activation_size(current: Option<f32>, requested: f32) -> f32 {
+    match current {
+        Some(size) => size.clamp(TERRAFORM_MIN_SIZE, TERRAFORM_MAX_SIZE),
+        None => requested.clamp(TERRAFORM_MIN_SIZE, TERRAFORM_MAX_SIZE),
+    }
+}
+
+fn push_preview_tri(
+    verts: &mut Vec<GizmoVertex>,
+    a: [f32; 3],
+    b: [f32; 3],
+    c: [f32; 3],
+    color: [f32; 4],
+) {
+    for position in [a, b, c] {
+        verts.push(GizmoVertex { position, color });
+    }
+}
+
+/// Builds the terraform preview footprint as one triangle list: a
+/// translucent fill triangulated from the centre through every sampled
+/// ring (all points already lifted onto the terrain), plus an opaque
+/// ribbon inside the outer ring so the shape reads at a distance without
+/// overshooting the sculpt support. An empty result means the rings were
+/// not a usable closed loop.
+fn build_terraform_preview_vertices(
+    center: [f32; 3],
+    rings: &[Vec<[f32; 3]>],
+    ribbon_width: f32,
+) -> Vec<GizmoVertex> {
+    let Some(perimeter) = rings.last() else {
+        return Vec::new();
+    };
+    let count = perimeter.len();
+    if count < 3 || rings.iter().any(|ring| ring.len() != count) {
+        return Vec::new();
+    }
+
+    let mut verts = Vec::with_capacity(count * 6 * (rings.len() + 1));
+    // Centre fan into the innermost ring.
+    let inner = &rings[0];
+    for i in 0..count {
+        push_preview_tri(
+            &mut verts,
+            center,
+            inner[i],
+            inner[(i + 1) % count],
+            FILL_COLOR,
+        );
+    }
+    // Strips between consecutive rings.
+    for strip in rings.windows(2) {
+        let (a_ring, b_ring) = (&strip[0], &strip[1]);
+        for i in 0..count {
+            let j = (i + 1) % count;
+            push_preview_tri(&mut verts, a_ring[i], a_ring[j], b_ring[j], FILL_COLOR);
+            push_preview_tri(&mut verts, a_ring[i], b_ring[j], b_ring[i], FILL_COLOR);
+        }
+    }
+    // Perimeter ribbon inside the contour: outer edge on the perimeter
+    // ring (the exact sculpt support), inner edge offset towards the
+    // centre. The inward side follows the loop orientation in XZ
+    // (signed area), so circle/square and triangle ribbons both fold in.
+    let width = ribbon_width.max(0.0);
+    let signed_area: f32 = (0..count)
+        .map(|i| {
+            let a = perimeter[i];
+            let b = perimeter[(i + 1) % count];
+            a[0] * b[2] - b[0] * a[2]
+        })
+        .sum();
+    let inward_sign = if signed_area < 0.0 { -1.0 } else { 1.0 };
+    for i in 0..count {
+        let a = perimeter[i];
+        let b = perimeter[(i + 1) % count];
+        let edge = [b[0] - a[0], b[2] - a[2]];
+        let len = edge[0].hypot(edge[1]);
+        if len <= f32::EPSILON || width <= 0.0 {
+            continue;
+        }
+        // Left normal of the edge direction, flipped for clockwise loops.
+        let inward = [-edge[1] / len * inward_sign, edge[0] / len * inward_sign];
+        let raised = |p: [f32; 3], dist: f32| {
+            [
+                p[0] + inward[0] * dist,
+                p[1] + OUTLINE_EXTRA_LIFT,
+                p[2] + inward[1] * dist,
+            ]
+        };
+        let (a_out, a_in) = (raised(a, 0.0), raised(a, width));
+        let (b_out, b_in) = (raised(b, 0.0), raised(b, width));
+        push_preview_tri(&mut verts, a_out, b_out, b_in, OUTLINE_COLOR);
+        push_preview_tri(&mut verts, a_out, b_in, a_in, OUTLINE_COLOR);
+    }
+    verts
+}
 
 pub(crate) fn smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
     let mut normals = vec![Vec3::ZERO; positions.len()];
@@ -141,15 +260,17 @@ impl State {
         captured: &[(u32, usize)],
     ) -> Vec<TerraformMeshSnapshot> {
         let mut out = Vec::new();
+        let extents =
+            terraform_footprint_half_extents(segment.shape, segment.size, segment.rotation);
         let lo = Vec3::new(
-            segment.center_x - segment.size,
+            segment.center_x - extents[0],
             0.0,
-            segment.center_z - segment.size,
+            segment.center_z - extents[1],
         );
         let hi = Vec3::new(
-            segment.center_x + segment.size,
+            segment.center_x + extents[0],
             0.0,
-            segment.center_z + segment.size,
+            segment.center_z + extents[1],
         );
         for target in self.terraform_targets() {
             if captured.contains(&(target.entity_id, target.mesh_idx)) {
@@ -421,10 +542,21 @@ impl State {
     }
 
     pub fn activate_terraform(&mut self, shape: TerraformShape, size: f32) {
-        let size = size.clamp(TERRAFORM_MIN_SIZE, TERRAFORM_MAX_SIZE);
+        let (current_size, current_rotation) = match &self.active_tool {
+            ActiveTool::Terraform { size, rotation, .. } => (Some(*size), Some(*rotation)),
+            _ => (None, None),
+        };
+        let size = terraform_activation_size(current_size, size);
+        // Shape changes keep the Q/E angle too; a fresh activation
+        // (after Esc/tool change/play) starts unrotated.
+        let rotation = current_rotation.unwrap_or(0.0);
         self.active_tool = ActiveTool::Terraform {
             shape,
             size,
+            rotation,
+            // Held keys do not survive (re)activation: a keyup lost while
+            // the picker modal was open must not keep rotating the brush.
+            rotate_held: TerraformRotateHeld::default(),
             cursor_world: None,
         };
         self.tool_overlay_buffer = crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
@@ -469,9 +601,65 @@ impl State {
         }
     }
 
+    /// Q/E keydown while the tool is active (`q = true` for Q). The key
+    /// stays "held" until its keyup; OS auto-repeat is ignored inside
+    /// [`TerraformRotateHeld`] and never creates new presses.
+    pub fn terraform_press_rotate(&mut self, q: bool, repeat: bool) {
+        if let ActiveTool::Terraform { rotate_held, .. } = &mut self.active_tool {
+            rotate_held.press(q, repeat);
+        }
+    }
+
+    /// Q/E keyup while the tool is active.
+    pub fn terraform_release_rotate(&mut self, q: bool) {
+        if let ActiveTool::Terraform { rotate_held, .. } = &mut self.active_tool {
+            rotate_held.release(q);
+        }
+    }
+
+    /// Forgets held rotate keys (window focus loss: no keyup will arrive).
+    pub fn terraform_clear_rotate_held(&mut self) {
+        if let ActiveTool::Terraform { rotate_held, .. } = &mut self.active_tool {
+            rotate_held.clear();
+        }
+    }
+
+    /// Continuous brush rotation while Q/E is held: integrates the
+    /// shared core speed over this frame's `dt` into the tool state and
+    /// rebuilds the preview footprint through the usual cursor path
+    /// (same reused overlay buffer). Called from `terraform_tick`.
+    pub fn terraform_rotate_tick(&mut self) {
+        let next = match &self.active_tool {
+            ActiveTool::Terraform {
+                rotation,
+                rotate_held,
+                ..
+            } => {
+                let direction = rotate_held.direction();
+                if direction == 0.0 {
+                    return;
+                }
+                let dt = self.delta_time.clamp(0.0, 0.05);
+                terraform_rotation_after(*rotation, direction, dt)
+            }
+            _ => return,
+        };
+        if let ActiveTool::Terraform { rotation, .. } = &mut self.active_tool {
+            *rotation = next;
+        }
+        if let Some((px, py)) = self.tool_cursor_pixels {
+            self.update_terraform_cursor_3d(px, py);
+        }
+    }
+
     pub fn update_terraform_cursor_3d(&mut self, pixel_x: f32, pixel_y: f32) {
-        let (shape, size) = match &self.active_tool {
-            ActiveTool::Terraform { shape, size, .. } => (*shape, *size),
+        let (shape, size, rotation) = match &self.active_tool {
+            ActiveTool::Terraform {
+                shape,
+                size,
+                rotation,
+                ..
+            } => (*shape, *size, *rotation),
             _ => return,
         };
         let Some(hit) = self.raycast_placement_point(pixel_x, pixel_y) else {
@@ -480,29 +668,26 @@ impl State {
         if let ActiveTool::Terraform { cursor_world, .. } = &mut self.active_tool {
             *cursor_world = Some(hit);
         }
-        let outline = terraform_outline_points(shape, size, 16);
-        let mut verts: Vec<GizmoVertex> = Vec::with_capacity(outline.len() * 2);
-        let lifted: Vec<[f32; 3]> = outline
-            .iter()
-            .map(|[dx, dz]| {
-                let (x, z) = (hit[0] + dx, hit[2] + dz);
+        let outline =
+            terraform_outline_points_rotated(shape, size, rotation, PREVIEW_SEGMENTS_PER_EDGE);
+        let center = [
+            hit[0],
+            self.terrain_height_sample(hit[0], hit[2], hit[1]) + PREVIEW_LIFT,
+            hit[2],
+        ];
+        let mut rings: Vec<Vec<[f32; 3]>> = Vec::with_capacity(PREVIEW_RING_FRACTIONS.len());
+        for &fraction in &PREVIEW_RING_FRACTIONS {
+            let mut ring = Vec::with_capacity(outline.len());
+            for &[dx, dz] in &outline {
+                let (x, z) = (hit[0] + dx * fraction, hit[2] + dz * fraction);
                 let y = self.terrain_height_sample(x, z, hit[1]) + PREVIEW_LIFT;
-                [x, y, z]
-            })
-            .collect();
-        for i in 0..lifted.len() {
-            let a = lifted[i];
-            let b = lifted[(i + 1) % lifted.len()];
-            verts.push(GizmoVertex {
-                position: a,
-                color: OUTLINE_COLOR,
-            });
-            verts.push(GizmoVertex {
-                position: b,
-                color: OUTLINE_COLOR,
-            });
+                ring.push([x, y, z]);
+            }
+            rings.push(ring);
         }
-        self.tool_overlay_buffer = build_lines_from_vertices(&self.vulkan, &verts);
+        let verts =
+            build_terraform_preview_vertices(center, &rings, terraform_preview_ribbon_width(size));
+        write_triangles(&self.vulkan, &mut self.tool_overlay_buffer, &verts);
     }
 
     /// Terrain height under a world XZ via a vertical physics raycast;
@@ -533,11 +718,16 @@ impl State {
         let Some(cursor) = cursor else {
             return;
         };
-        let (shape, size) = match &self.active_tool {
-            ActiveTool::Terraform { shape, size, .. } => (*shape, *size),
+        let (shape, size, rotation) = match &self.active_tool {
+            ActiveTool::Terraform {
+                shape,
+                size,
+                rotation,
+                ..
+            } => (*shape, *size, *rotation),
             _ => return,
         };
-        let probe = TerraformSegment::new(shape, cursor[0], cursor[2], size, 0.0);
+        let probe = TerraformSegment::new_rotated(shape, cursor[0], cursor[2], size, 0.0, rotation);
         let before = self.capture_terraform_snapshots(&probe, &[]);
         self.worldgen.terraform_stroke = Some(TerraformStrokeInProgress {
             sign,
@@ -575,6 +765,9 @@ impl State {
             self.deactivate_terraform();
             return;
         }
+        // Held Q/E rotates continuously even without an active stroke;
+        // sculpt segments below then read the already-turned angle.
+        self.terraform_rotate_tick();
         let Some(stroke) = self.worldgen.terraform_stroke.take() else {
             return;
         };
@@ -587,8 +780,13 @@ impl State {
             self.worldgen.terraform_stroke = Some(stroke);
             return;
         };
-        let (shape, size) = match &self.active_tool {
-            ActiveTool::Terraform { shape, size, .. } => (*shape, *size),
+        let (shape, size, rotation) = match &self.active_tool {
+            ActiveTool::Terraform {
+                shape,
+                size,
+                rotation,
+                ..
+            } => (*shape, *size, *rotation),
             _ => {
                 self.worldgen.terraform_stroke = Some(stroke);
                 return;
@@ -597,7 +795,8 @@ impl State {
         let dt = self.delta_time.clamp(0.0, 0.05);
         let delta = f32::from(stroke.sign) * TERRAFORM_RATE_M_PER_S * dt;
         if delta != 0.0 {
-            let segment = TerraformSegment::new(shape, cursor[0], cursor[2], size, delta);
+            let segment =
+                TerraformSegment::new_rotated(shape, cursor[0], cursor[2], size, delta, rotation);
             // Capture late-entered meshes so undo covers the whole path.
             let captured: Vec<(u32, usize)> = stroke
                 .before
@@ -643,5 +842,110 @@ impl State {
     /// Default brush size when the tool is activated without an explicit size.
     pub(crate) fn terraform_default_size() -> f32 {
         TERRAFORM_DEFAULT_SIZE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ring(radius: f32, y: f32) -> Vec<[f32; 3]> {
+        [
+            [radius, y, 0.0],
+            [0.0, y, radius],
+            [-radius, y, 0.0],
+            [0.0, y, -radius],
+        ]
+        .to_vec()
+    }
+
+    #[test]
+    fn preview_fill_and_ribbon_use_their_colors() {
+        // Two rings of four points: fan (4 tris) + one strip (8 tris) of
+        // fill, then one ribbon quad per perimeter segment (8 tris).
+        let verts = build_terraform_preview_vertices(
+            [0.0, 0.5, 0.0],
+            &[ring(1.0, 1.0), ring(2.0, 2.0)],
+            0.25,
+        );
+        assert_eq!(verts.len(), (12 + 8) * 3);
+        assert!(verts[..12 * 3].iter().all(|v| v.color == FILL_COLOR));
+        assert!(verts[12 * 3..].iter().all(|v| v.color == OUTLINE_COLOR));
+        // The ribbon folds inside the perimeter ring: its outer edge
+        // stays on the ring (radius 2) and its inner edge moves towards
+        // the centre, so nothing overshoots the sculpt support.
+        let ribbon = &verts[12 * 3..];
+        assert!(
+            ribbon
+                .iter()
+                .all(|v| v.position[0].abs() <= 2.0 && v.position[2].abs() <= 2.0)
+        );
+        assert!(
+            ribbon
+                .iter()
+                .any(|v| v.position[0].hypot(v.position[2]) == 2.0)
+        );
+        assert!(
+            ribbon
+                .iter()
+                .any(|v| v.position[0].hypot(v.position[2]) < 2.0)
+        );
+        assert!(
+            ribbon
+                .iter()
+                .any(|v| v.position[1] == 2.0 + OUTLINE_EXTRA_LIFT)
+        );
+    }
+
+    #[test]
+    fn preview_rejects_mismatched_rings() {
+        assert!(build_terraform_preview_vertices([0.0; 3], &[], 0.1).is_empty());
+        assert!(
+            build_terraform_preview_vertices([0.0; 3], &[ring(1.0, 0.0), vec![[0.0; 3]]], 0.1)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn ribbon_width_is_clamped() {
+        assert_eq!(terraform_preview_ribbon_width(0.5), 0.08);
+        assert_eq!(terraform_preview_ribbon_width(500.0), 2.0);
+        assert_eq!(terraform_preview_ribbon_width(-3.0), 0.08);
+        // 0.12 m at the 3 m default size: still a readable band.
+        assert!((terraform_preview_ribbon_width(3.0) - 0.12).abs() < 1e-6);
+    }
+
+    #[test]
+    fn held_rotation_integrates_per_frame_until_keyup() {
+        // The tick math: held Q (auto-repeat ignored) integrates the
+        // shared core speed every frame, so one second of hold is a
+        // 90-degree turn; after keyup the angle freezes.
+        let mut held = TerraformRotateHeld::default();
+        held.press(true, false);
+        held.press(true, true);
+        let mut angle = 0.0;
+        for _ in 0..60 {
+            angle = terraform_rotation_after(angle, held.direction(), 1.0 / 60.0);
+        }
+        assert!(
+            (angle - std::f32::consts::FRAC_PI_2).abs() < 1e-5,
+            "one second held: {angle}"
+        );
+        held.release(true);
+        let frozen = terraform_rotation_after(angle, held.direction(), 1.0);
+        assert_eq!(frozen, angle);
+        // E held turns the other way and wraps below zero.
+        held.press(false, false);
+        let turned_back = terraform_rotation_after(0.1, held.direction(), 1.0);
+        assert!((0.0..std::f32::consts::TAU).contains(&turned_back));
+    }
+
+    #[test]
+    fn activation_preserves_wheel_size_when_switching_shape() {
+        // Fresh activation uses the requested (default) size.
+        assert_eq!(terraform_activation_size(None, 3.0), 3.0);
+        // Re-picking a shape keeps the current wheel-resized size.
+        assert_eq!(terraform_activation_size(Some(20.0), 3.0), 20.0);
+        assert_eq!(terraform_activation_size(Some(0.5), 3.0), 0.5);
     }
 }

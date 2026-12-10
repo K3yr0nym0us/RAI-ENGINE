@@ -42,14 +42,18 @@ impl State {
                 center_z,
                 size,
                 delta_height,
+                rotation,
             }) => {
-                self.terraform_ground_ipc(rai_engine_core::terraform::TerraformSegment::new(
-                    shape,
-                    center_x,
-                    center_z,
-                    size,
-                    delta_height,
-                ));
+                self.terraform_ground_ipc(
+                    rai_engine_core::terraform::TerraformSegment::new_rotated(
+                        shape,
+                        center_x,
+                        center_z,
+                        size,
+                        delta_height,
+                        rotation,
+                    ),
+                );
                 None
             }
             _ => Some(cmd),

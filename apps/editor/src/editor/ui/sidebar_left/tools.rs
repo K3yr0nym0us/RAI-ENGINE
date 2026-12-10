@@ -135,12 +135,4 @@ pub(super) fn tools_body(
             }
         });
     }
-
-    widgets::tiny(
-        ui,
-        crate::editor::i18n::tr(
-            locale,
-            "Collider and trigger: activate and click in the viewport. Quick build: pick a blueprint. Sockets are configured in this window.",
-        ),
-    );
 }

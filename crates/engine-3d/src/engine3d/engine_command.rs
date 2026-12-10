@@ -509,6 +509,9 @@ pub enum EngineCommand3dOnly {
         center_z: f32,
         size: f32,
         delta_height: f32,
+        /// Brush rotation about +Y (rad); older senders omit it.
+        #[serde(default)]
+        rotation: f32,
     },
 }
 

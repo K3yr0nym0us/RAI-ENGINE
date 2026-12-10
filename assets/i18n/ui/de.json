@@ -7158,11 +7158,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Left click raise · Right click lower · Wheel resize · Esc exit"
+        "key": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit"
       },
-      "source": "Left click raise · Right click lower · Wheel resize · Esc exit",
+      "source": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit",
       "template": {
-        "text": "Klick links heben · Klick rechts senken · Mausrad Größe · Esc beenden"
+        "text": "Klick links heben · Klick rechts senken · Mausrad Größe · Q/E drehen · Esc beenden"
       }
     }
   ]

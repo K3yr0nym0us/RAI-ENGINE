@@ -7418,11 +7418,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Left click raise · Right click lower · Wheel resize · Esc exit"
+        "key": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit"
       },
-      "source": "Left click raise · Right click lower · Wheel resize · Esc exit",
+      "source": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit",
       "template": {
-        "text": "Click izquierdo subir · Click derecho bajar · Rueda redimensionar · Esc salir"
+        "text": "Click izquierdo subir · Click derecho bajar · Rueda redimensionar · Q/E girar · Esc salir"
       }
     }
   ]

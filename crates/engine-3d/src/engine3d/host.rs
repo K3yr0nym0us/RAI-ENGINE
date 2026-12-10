@@ -38,6 +38,23 @@ pub type LiveFrameMetrics = (
     Option<crate::engine3d::water::WaterStats>,
 );
 
+/// Which rotate key a Q/E event belongs to: `Some(true)` for Q,
+/// `Some(false)` for E (physical position first, text as fallback,
+/// same rule as the plane tool).
+fn qe_rotate_key(key: PhysicalKey, text: Option<&str>) -> Option<bool> {
+    if matches!(key, PhysicalKey::Code(KeyCode::KeyQ))
+        || text.is_some_and(|t| t.eq_ignore_ascii_case("q"))
+    {
+        Some(true)
+    } else if matches!(key, PhysicalKey::Code(KeyCode::KeyE))
+        || text.is_some_and(|t| t.eq_ignore_ascii_case("e"))
+    {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 /// Evita que Q/E se consuman como texto en player_ui mientras la herramienta plano está activa.
 fn is_plane_tool_rotate_key(key: PhysicalKey, text: Option<&str>) -> bool {
     if matches!(key, PhysicalKey::Code(KeyCode::KeyQ | KeyCode::KeyE)) {
@@ -1534,6 +1551,21 @@ impl App {
                         return false;
                     }
 
+                    // Terraform brush rotation: Q/E are held-state keys
+                    // (keydown starts, keyup stops; the tick integrates
+                    // the turn). Both edges are consumed here so the
+                    // keys never reach game controls or UI text input.
+                    if state.terraform_is_active()
+                        && let Some(q) = qe_rotate_key(physical_key, text.as_deref())
+                    {
+                        if pressed {
+                            state.terraform_press_rotate(q, repeat);
+                        } else {
+                            state.terraform_release_rotate(q);
+                        }
+                        return false;
+                    }
+
                     let Some(code) = key_code_from_physical(physical_key) else {
                         return false;
                     };
@@ -1721,6 +1753,7 @@ impl App {
                         state.clear_ui_menu_pressed();
                         state.clear_plane_tool_rotate_held();
                         state.terraform_release();
+                        state.terraform_clear_rotate_held();
                         if self.cursor_captured {
                             release_cursor_on_focus_loss = true;
                         }

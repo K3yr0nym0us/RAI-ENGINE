@@ -985,6 +985,21 @@ impl State {
             });
         }
 
+        // Terraform footprint preview: filled rings plus outline ribbon,
+        // rebuilt on cursor moves into `tool_overlay_buffer`. It was built
+        // but never batched here, so the tool showed no gizmo at all.
+        if !self.preview_playing
+            && self.terraform_is_active()
+            && self.tool_overlay_buffer.vertex_count > 0
+        {
+            gizmos.push(crate::engine3d::vulkan::GizmoBatch {
+                vertices: &self.tool_overlay_buffer.vertex_buffer,
+                vertex_count: self.tool_overlay_buffer.vertex_count,
+                uniform: &world_uni_bytes,
+                lines: self.tool_overlay_buffer.lines,
+            });
+        }
+
         // Overlays 2D del editor de Player UI (identidad, espacio NDC).
         if self.player_ui_edit_active {
             if self.ui_work_grid_buffer.vertex_count > 0 {

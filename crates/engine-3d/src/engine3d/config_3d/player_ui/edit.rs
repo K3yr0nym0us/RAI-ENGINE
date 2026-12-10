@@ -18,8 +18,19 @@ pub struct PlayerUiEditViewportRestore {
     editor_viewport_distance: f32,
     editor_orbit_target: Vec3,
     play_camera_eye_position: Vec3,
+    /// Pies del jugador al entrar: el ojo se restaura como offset sobre los
+    /// pies actuales, nunca como posición absoluta (la instalación diferida
+    /// del modelo puede mover los pies mientras dura la edición y dejar el
+    /// ojo absoluto a media altura del cuerpo).
+    play_character_feet: Vec3,
     camera_yaw: f32,
     camera_pitch: f32,
+}
+
+/// Ojo restaurado al salir de la edición UI: mismo offset ojo−pies que al
+/// entrar, aplicado sobre los pies actuales.
+fn restored_eye_from_snapshot(feet_now: Vec3, snapshot_eye: Vec3, snapshot_feet: Vec3) -> Vec3 {
+    feet_now + (snapshot_eye - snapshot_feet)
 }
 
 impl State {
@@ -66,6 +77,7 @@ impl State {
                 editor_viewport_distance: self.editor_viewport_distance,
                 editor_orbit_target: self.editor_orbit_target,
                 play_camera_eye_position: self.play_camera_eye_position,
+                play_character_feet: self.play_character_feet_position(),
                 camera_yaw: self.camera.yaw,
                 camera_pitch: self.camera.pitch,
             });
@@ -93,7 +105,14 @@ impl State {
                 self.editor_viewport_pitch = restore.editor_viewport_pitch;
                 self.editor_viewport_distance = restore.editor_viewport_distance;
                 self.editor_orbit_target = restore.editor_orbit_target;
-                self.play_camera_eye_position = restore.play_camera_eye_position;
+                self.play_camera_eye_position = restored_eye_from_snapshot(
+                    self.play_character_feet_position(),
+                    restore.play_camera_eye_position,
+                    restore.play_character_feet,
+                );
+                if self.has_play_character() {
+                    self.capture_play_camera_follow_offset();
+                }
                 self.camera.yaw = restore.camera_yaw;
                 self.camera.pitch = restore.camera_pitch;
                 self.sync_editor_camera_entity_from_viewport();
@@ -164,4 +183,46 @@ fn build_player_ui_screen_grid(gpu: &SharedGpu, viewport_w: f32, viewport_h: f32
 fn push_line(verts: &mut Vec<GizmoVertex>, a: [f32; 3], b: [f32; 3], color: [f32; 4]) {
     verts.push(GizmoVertex { position: a, color });
     verts.push(GizmoVertex { position: b, color });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regresión: al entrar en edición UI con la instalación diferida del
+    /// modelo aún pendiente, pies/ojo valen (-0.85 / 0.75). Al salir, la
+    /// instalación ya movió los pies a 0 y el ojo a 1.6: restaurar el ojo
+    /// absoluto del snapshot lo dejaba en 0.75 (pelvis) en el siguiente play.
+    #[test]
+    fn eye_restore_follows_feet_moved_by_deferred_install() {
+        let restored = restored_eye_from_snapshot(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.75, 0.0),
+            Vec3::new(0.0, -0.85, 0.0),
+        );
+        assert!(
+            (restored - Vec3::new(0.0, 1.6, 0.0)).length() < 1e-6,
+            "ojo restaurado = {restored}"
+        );
+    }
+
+    #[test]
+    fn eye_restore_keeps_absolute_eye_when_feet_unmoved() {
+        let restored = restored_eye_from_snapshot(
+            Vec3::new(1.0, 0.0, 2.0),
+            Vec3::new(1.0, 1.6, 2.0),
+            Vec3::new(1.0, 0.0, 2.0),
+        );
+        assert!((restored - Vec3::new(1.0, 1.6, 2.0)).length() < 1e-6);
+    }
+
+    #[test]
+    fn eye_restore_follows_xz_feet_motion() {
+        let restored = restored_eye_from_snapshot(
+            Vec3::new(3.0, 0.0, -1.0),
+            Vec3::new(1.0, 1.6, 2.0),
+            Vec3::new(1.0, 0.0, 2.0),
+        );
+        assert!((restored - Vec3::new(3.0, 1.6, -1.0)).length() < 1e-6);
+    }
 }

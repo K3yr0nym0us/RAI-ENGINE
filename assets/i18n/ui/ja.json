@@ -7158,11 +7158,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Left click raise · Right click lower · Wheel resize · Esc exit"
+        "key": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit"
       },
-      "source": "Left click raise · Right click lower · Wheel resize · Esc exit",
+      "source": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit",
       "template": {
-        "text": "左クリックで上げる · 右クリックで下げる · ホイールでサイズ変更 · Escで終了"
+        "text": "左クリックで上げる · 右クリックで下げる · ホイールでサイズ変更 · Q/Eで回転 · Escで終了"
       }
     }
   ]

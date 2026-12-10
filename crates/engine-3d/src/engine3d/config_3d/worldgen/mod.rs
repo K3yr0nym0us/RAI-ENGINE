@@ -1270,12 +1270,8 @@ impl super::super::engine::State {
         // or a bounds retrim) replay onto its pristine DLL geometry; UVs
         // and splat stay untouched, only Y and normals change.
         if !self.worldgen.terrain_edits.is_empty() {
-            let mut positions: Vec<[f32; 3]> =
-                vertices.iter().map(|v| v.position).collect();
-            self.apply_terrain_edits_to_positions(
-                &mut positions,
-                self.worldgen.scene_offset,
-            );
+            let mut positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
+            self.apply_terrain_edits_to_positions(&mut positions, self.worldgen.scene_offset);
             let normals =
                 crate::engine3d::config_3d::terraform::smooth_normals(&positions, &indices);
             for (i, vertex) in vertices.iter_mut().enumerate() {
