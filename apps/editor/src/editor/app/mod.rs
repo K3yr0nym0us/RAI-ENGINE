@@ -205,7 +205,7 @@ impl EditorApp {
                     .to_string(),
                 active: false,
                 script_rhai: crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string(),
-                open_key: "TAB".to_string(),
+                open_key: "ESC".to_string(),
             });
         }
         let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
@@ -431,7 +431,7 @@ mod tests {
             rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
         );
         assert!(!app.ui_screens.menu[0].active);
-        assert_eq!(app.ui_screens.menu[0].open_key, "TAB");
+        assert_eq!(app.ui_screens.menu[0].open_key, "ESC");
         assert!(!app.ui_screens.menu[0].script_rhai.is_empty());
         assert!(app.ui_screens.menu[0].script_rhai.contains("on_ui_click"));
     }

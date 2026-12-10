@@ -996,7 +996,6 @@ impl App {
             self.frame_update();
             return false;
         }
-        let mut preview_toggle = None;
         let mut release_cursor_on_focus_loss = false;
         let mut recapture_cursor_on_focus_gain = false;
 
@@ -1610,13 +1609,7 @@ impl App {
                     ) {
                         return false;
                     }
-                    if pressed
-                        && !repeat
-                        && code == KeyCode::Escape
-                        && state.is_play_controller_active()
-                    {
-                        preview_toggle = Some(false);
-                    } else if state.is_preview_playing() {
+                    if state.is_preview_playing() {
                         // El host solo registra la tecla; la entidad mirada decide
                         // si le corresponde al resolver su tooltip.
                         if pressed
@@ -1777,12 +1770,7 @@ impl App {
             }
         }
 
-        if let Some(playing) = preview_toggle {
-            if let Some(mut state) = self.state.take() {
-                self.set_preview_playing(&mut state, playing);
-                self.state = Some(state);
-            }
-        } else if release_cursor_on_focus_loss {
+        if release_cursor_on_focus_loss {
             if let Some(state) = self.state.take() {
                 self.release_cursor_after_preview(&state);
                 self.state = Some(state);

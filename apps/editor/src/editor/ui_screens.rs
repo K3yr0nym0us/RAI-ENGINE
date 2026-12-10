@@ -9,7 +9,7 @@ pub struct UiScreenEntry {
     pub active: bool,
     /// Script Rhai controlador (menús).
     pub script_rhai: String,
-    /// Tecla que abre/cierra el menú en play (p. ej. "TAB").
+    /// Tecla que abre/cierra el menú en play (p. ej. "ESC").
     pub open_key: String,
 }
 
@@ -220,7 +220,7 @@ mod tests {
                 { "id": "hud-2", "name": "HUD secundario" }
             ],
             "menu": [
-                { "id": "menu-1", "name": "Menu pausa", "script_rhai": "fn on_ui_start() {}", "open_key": "TAB" }
+                { "id": "menu-1", "name": "Menu pausa", "script_rhai": "fn on_ui_start() {}", "open_key": "ESC" }
             ]
         }));
 
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(lists.menu.len(), 1);
         assert_eq!(lists.menu[0].id, "menu-1");
         assert_eq!(lists.menu[0].script_rhai, "fn on_ui_start() {}");
-        assert_eq!(lists.menu[0].open_key, "TAB");
+        assert_eq!(lists.menu[0].open_key, "ESC");
     }
 
     #[test]

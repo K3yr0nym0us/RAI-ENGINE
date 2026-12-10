@@ -93,7 +93,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             draft.source = "// Button script: click on this element.\nfn on_click() {\n    engine.log(\"button clicked\");\n}\n".to_string();
         } else {
             draft.source = crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string();
-            draft.open_key = "TAB".to_string();
+            draft.open_key = "ESC".to_string();
         }
     }
     if save {

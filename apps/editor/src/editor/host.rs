@@ -621,7 +621,7 @@ impl EditorWindow {
                                     winit::keyboard::KeyCode::Escape,
                                 )
                     );
-                if escape_in_play && !self.play_ui_menu_open {
+                if escape_in_play && crate::editor::hud_editor::hud_edit_active(&self.app) {
                     return;
                 }
                 if self.egui_ctx.egui_wants_keyboard_input() && !escape_in_play {

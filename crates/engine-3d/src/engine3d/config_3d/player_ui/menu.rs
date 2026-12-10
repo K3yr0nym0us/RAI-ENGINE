@@ -26,8 +26,15 @@ impl State {
                 .insert(screen.id.clone(), screen.name.clone());
             self.player_ui_menu_screen_scripts
                 .insert(screen.id.clone(), screen.script_rhai.clone());
+            // La plantilla histórica abría con TAB; ESC es el toggle actual
+            // (TAB ya no abre ni cierra): los proyectos guardados migran aquí.
+            let open_key = if screen.open_key.eq_ignore_ascii_case("TAB") {
+                "ESC".to_string()
+            } else {
+                screen.open_key.clone()
+            };
             self.player_ui_menu_screen_open_keys
-                .insert(screen.id.clone(), screen.open_key.clone());
+                .insert(screen.id.clone(), open_key);
         }
 
         let Some(active) = old_active else {
