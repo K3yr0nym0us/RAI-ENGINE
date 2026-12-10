@@ -51,7 +51,7 @@ Este documento fija el contrato tecnico actual del motor 3D para que el codigo n
 - En play 3D el cursor se oculta, se confina con `CursorGrabMode::Confined` y se
   restringe al sub-rect del viewport con `ClipCursor` (`engine3d/host.rs`); se recentra
   cada frame para el mouse-look. Al perder foco, ocultarse/minimizarse o abrir la modal
-  de salida se liberan grab + clip y se muestra el cursor. Escape sale de play.
+  de salida se liberan grab + clip y se muestra el cursor. Escape alterna el menú UI del juego en play (no sale); la salida de play es F2 en el editor.
 - En modo embebido los motores ignoran `resize`/`set_vsync` sobre la ventana
   compartida: el tamaño lo fija el editor.
 - No hay fallback por proceso ni overlay: el motor siempre vive en el editor.
