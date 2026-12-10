@@ -53,6 +53,7 @@ impl State {
     pub fn import_ui_menus_from_save(&mut self, screens: &[SaveUiScreenSnapshot]) {
         self.player_ui_active_menu_screen_id = None;
         self.player_ui_menu_focused_key = None;
+        self.player_ui_menu_pressed_key = None;
         let infos: Vec<PlayerUiScreenInfo> = screens
             .iter()
             .map(|screen| PlayerUiScreenInfo {
@@ -74,7 +75,7 @@ impl State {
         self.player_ui_active_menu_screen_id.as_deref()
     }
 
-    fn active_ui_menu_key(&self) -> Option<String> {
+    pub(crate) fn active_ui_menu_key(&self) -> Option<String> {
         self.player_ui_active_menu_screen_id
             .as_ref()
             .map(|id| format!("menu:{id}"))
@@ -95,6 +96,8 @@ impl State {
         }
         self.player_ui_active_menu_screen_id = Some(screen_id.to_string());
         self.player_ui_menu_focused_key = None;
+        self.player_ui_menu_pressed_key = None;
+        self.clear_ui_common_play_state();
         self.reload_active_ui_menu_script(screen_id);
         self.script_engine.sync_ui_menu_readback(true);
         self.rebuild_player_ui_overlay();
@@ -117,6 +120,8 @@ impl State {
             return;
         };
         self.player_ui_menu_focused_key = None;
+        self.player_ui_menu_pressed_key = None;
+        self.clear_ui_common_play_state();
         self.rebuild_player_ui_overlay();
         self.script_engine.sync_ui_menu_readback(false);
         let commands = self.script_engine.run_ui_close();
@@ -186,9 +191,44 @@ impl State {
         false
     }
 
+    /// Pulsación real del ratón (`MouseInput` pressed del host): fija
+    /// `pressed` al botón bajo el cursor —el mismo objetivo que resolvería
+    /// `menu_hover_at`— y lo mantiene hasta el soltar. Pulsar fuera de todo
+    /// botón deja `pressed = None` (y consume un flash de teclado previo).
+    /// Mientras está pulsado el host no llama a `menu_hover_at`, así que
+    /// arrastrar fuera tampoco cambia el objetivo: sigue el botón original.
+    pub fn menu_mouse_down_at(&mut self, px: f32, py: f32) {
+        let key = self.ui_menu_target_key(self.pixel_to_ndc(px, py));
+        let changed =
+            self.player_ui_menu_focused_key != key || self.player_ui_menu_pressed_key != key;
+        self.player_ui_menu_focused_key = key.clone();
+        self.player_ui_menu_pressed_key = key;
+        if changed {
+            self.rebuild_player_ui_overlay();
+        }
+    }
+
+    /// Limpia el `pressed` sin disparar click (pérdida de foco de ventana o
+    /// soltar sin cursor conocido en ventana).
+    pub fn clear_ui_menu_pressed(&mut self) {
+        if self.player_ui_menu_pressed_key.take().is_some() {
+            self.rebuild_player_ui_overlay();
+        }
+    }
+
     pub fn menu_click_at(&mut self, px: f32, py: f32) {
         let ndc = self.pixel_to_ndc(px, py);
-        let Some(key) = self.ui_menu_target_key(ndc) else {
+        let key = self.ui_menu_target_key(ndc);
+        // El click sigue disparándose al SOLTAR (semántica previa intacta),
+        // pero el `pressed` mantenido por ratón se limpia SIEMPRE aquí: sin
+        // esto, con el ratón quieto tras soltar quedaría colgado hasta el
+        // siguiente movimiento.
+        let had_pressed = self.player_ui_menu_pressed_key.take().is_some();
+        let Some(key) = key else {
+            // Soltar fuera de todo botón: sin click; el foco sigue al cursor.
+            if self.player_ui_menu_focused_key.take().is_some() || had_pressed {
+                self.rebuild_player_ui_overlay();
+            }
             return;
         };
         self.player_ui_menu_focused_key = Some(key.clone());
@@ -199,7 +239,11 @@ impl State {
     pub fn menu_hover_at(&mut self, px: f32, py: f32) {
         let ndc = self.pixel_to_ndc(px, py);
         let key = self.ui_menu_target_key(ndc);
-        if self.player_ui_menu_focused_key == key {
+        // Un movimiento sin ratón pulsado consume el flash `pressed` de la
+        // activación por teclado. Con el ratón pulsado el host ni siquiera
+        // llama aquí (el pressed mantenido es de `menu_mouse_down_at`).
+        let had_pressed = self.player_ui_menu_pressed_key.take().is_some();
+        if self.player_ui_menu_focused_key == key && !had_pressed {
             return;
         }
         self.player_ui_menu_focused_key = key;
@@ -230,9 +274,13 @@ impl State {
     fn focus_first_ui_menu_button(&mut self) {
         let first = self.ui_menu_button_keys().into_iter().next();
         self.player_ui_menu_focused_key = first;
+        self.player_ui_menu_pressed_key = None;
     }
 
     fn focus_ui_menu_button(&mut self, delta: i32) {
+        // Mover el foco consume el flash `pressed` de teclado (ver
+        // `activate_focused_ui_menu_button`).
+        self.player_ui_menu_pressed_key = None;
         let keys = self.ui_menu_button_keys();
         if keys.is_empty() {
             self.player_ui_menu_focused_key = None;
@@ -250,6 +298,11 @@ impl State {
 
     fn activate_focused_ui_menu_button(&mut self) {
         if let Some(key) = self.player_ui_menu_focused_key.clone() {
+            // Flash `pressed` de activación por teclado (ENTER/SPACE/mando):
+            // a diferencia del ratón —mantenido hasta soltar, ver
+            // `menu_mouse_down_at`— aquí no hay soltar que lo limpie; lo
+            // consumen el siguiente hover, cambio de foco o pulsación.
+            self.player_ui_menu_pressed_key = Some(key.clone());
             self.run_ui_menu_click(&key);
             self.rebuild_player_ui_overlay();
         }
@@ -300,6 +353,9 @@ impl State {
         button.visible = visible;
         if !visible && self.player_ui_menu_focused_key.as_deref() == Some(key) {
             self.player_ui_menu_focused_key = None;
+        }
+        if !visible && self.player_ui_menu_pressed_key.as_deref() == Some(key) {
+            self.player_ui_menu_pressed_key = None;
         }
         self.rebuild_player_ui_overlay();
     }
@@ -370,8 +426,15 @@ impl State {
                     text: TextValue::literal(text),
                     text_color: [0.96, 0.97, 1.0, 1.0],
                     transparency_text: 1.0,
+                    hover_background_color: None,
+                    pressed_background_color: None,
+                    hover_text_color: None,
+                    pressed_text_color: None,
                     font_path: String::new(),
                     font_name: String::new(),
+                    font_size: super::config::DEFAULT_BUTTON_FONT_SIZE,
+                    padding_x: super::config::DEFAULT_BUTTON_PADDING,
+                    padding_y: super::config::DEFAULT_BUTTON_PADDING,
                     border_color: [0.25, 0.52, 0.92, 1.0],
                     border_weight: 1.4,
                     center_x,
@@ -396,6 +459,9 @@ impl State {
         }
         if self.player_ui_menu_focused_key.as_deref() == Some(key) {
             self.player_ui_menu_focused_key = None;
+        }
+        if self.player_ui_menu_pressed_key.as_deref() == Some(key) {
+            self.player_ui_menu_pressed_key = None;
         }
         self.rebuild_player_ui_overlay();
     }

@@ -144,6 +144,14 @@ pub struct State {
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiImage>>,
     pub player_ui_objects:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiObject>>,
+    pub player_ui_text_inputs:
+        HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiTextInput>>,
+    pub player_ui_ranges:
+        HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiRange>>,
+    pub player_ui_selects:
+        HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiSelect>>,
+    pub player_ui_radios:
+        HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiRadioGroup>>,
     pub player_ui_object_draw:
         Option<crate::engine2d::config_2d::player_ui::object::PlayerUiObjectDrawSession>,
     pub player_ui_object_draw_overlay: GizmoBuffer,
@@ -160,6 +168,10 @@ pub struct State {
     pub player_ui_selected_button_id: Option<u32>,
     pub player_ui_selected_image_id: Option<u32>,
     pub player_ui_selected_object_id: Option<u32>,
+    pub player_ui_selected_text_input_id: Option<u32>,
+    pub player_ui_selected_range_id: Option<u32>,
+    pub player_ui_selected_select_id: Option<u32>,
+    pub player_ui_selected_radio_id: Option<u32>,
     pub player_ui_text_editing_id: Option<u32>,
     pub player_ui_text_caret: usize,
     pub player_ui_caret_blink_epoch: Instant,

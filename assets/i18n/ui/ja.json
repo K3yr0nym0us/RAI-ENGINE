@@ -5,16 +5,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "[ESC] to exit play mode"
-      },
-      "source": "[ESC] to exit play mode",
-      "template": {
-        "text": "[ESC] でプレイモードを終了します"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "0 = projectiles ignore this entity"
       },
       "source": "0 = projectiles ignore this entity",
@@ -725,11 +715,391 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Buttons"
+        "key": "Add button"
       },
-      "source": "Buttons",
+      "source": "Add button",
       "template": {
-        "text": "ボタン"
+        "text": "ボタンを追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add element"
+      },
+      "source": "Add element",
+      "template": {
+        "text": "要素を追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Background color"
+      },
+      "source": "Background color",
+      "template": {
+        "text": "背景色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Border color"
+      },
+      "source": "Border color",
+      "template": {
+        "text": "境界線の色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Border weight"
+      },
+      "source": "Border weight",
+      "template": {
+        "text": "境界線の太さ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Change font"
+      },
+      "source": "Change font",
+      "template": {
+        "text": "フォントを変更"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Circle"
+      },
+      "source": "Circle",
+      "template": {
+        "text": "円"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Diamond"
+      },
+      "source": "Diamond",
+      "template": {
+        "text": "ダイヤモンド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font"
+      },
+      "source": "Font",
+      "template": {
+        "text": "フォント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default font"
+      },
+      "source": "Default font",
+      "template": {
+        "text": "デフォルトフォント"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font size"
+      },
+      "source": "Font size",
+      "template": {
+        "text": "フォントサイズ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Padding X"
+      },
+      "source": "Padding X",
+      "template": {
+        "text": "パディング X"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Padding Y"
+      },
+      "source": "Padding Y",
+      "template": {
+        "text": "パディング Y"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text input"
+      },
+      "source": "Text input",
+      "template": {
+        "text": "テキスト入力"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Range"
+      },
+      "source": "Range",
+      "template": {
+        "text": "範囲"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select"
+      },
+      "source": "Select",
+      "template": {
+        "text": "選択肢"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Radios"
+      },
+      "source": "Radios",
+      "template": {
+        "text": "ラジオボタン"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Options"
+      },
+      "source": "Options",
+      "template": {
+        "text": "オプション"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected"
+      },
+      "source": "Selected",
+      "template": {
+        "text": "選択中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add option"
+      },
+      "source": "Add option",
+      "template": {
+        "text": "オプションを追加"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete option"
+      },
+      "source": "Delete option",
+      "template": {
+        "text": "オプションを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Initial text"
+      },
+      "source": "Initial text",
+      "template": {
+        "text": "初期テキスト"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Placeholder"
+      },
+      "source": "Placeholder",
+      "template": {
+        "text": "プレースホルダー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max length"
+      },
+      "source": "Max length",
+      "template": {
+        "text": "最大長"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Read only"
+      },
+      "source": "Read only",
+      "template": {
+        "text": "読み取り専用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Minimum"
+      },
+      "source": "Minimum",
+      "template": {
+        "text": "最小値"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Maximum"
+      },
+      "source": "Maximum",
+      "template": {
+        "text": "最大値"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Step"
+      },
+      "source": "Step",
+      "template": {
+        "text": "ステップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Value"
+      },
+      "source": "Value",
+      "template": {
+        "text": "値"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rectangle"
+      },
+      "source": "Rectangle",
+      "template": {
+        "text": "長方形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rounding"
+      },
+      "source": "Rounding",
+      "template": {
+        "text": "角丸"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shape"
+      },
+      "source": "Shape",
+      "template": {
+        "text": "形状"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text color"
+      },
+      "source": "Text color",
+      "template": {
+        "text": "文字色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangle"
+      },
+      "source": "Triangle",
+      "template": {
+        "text": "三角形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "States"
+      },
+      "source": "States",
+      "template": {
+        "text": "状態"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hover background"
+      },
+      "source": "Hover background",
+      "template": {
+        "text": "ホバー背景色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pressed background"
+      },
+      "source": "Pressed background",
+      "template": {
+        "text": "押下時背景色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hover text"
+      },
+      "source": "Hover text",
+      "template": {
+        "text": "ホバーテキスト色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pressed text"
+      },
+      "source": "Pressed text",
+      "template": {
+        "text": "押下時テキスト色"
       }
     },
     {
@@ -945,11 +1315,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "クリックしてポイントを追加します。最初の点をもう一度クリックして終了します (最低 3 回)。 Ctrl を押したままにしてグリッドにスナップします。 Esc でキャンセルします。"
+        "text": "クリックしてポイントを追加します。最初の点をもう一度クリックして終了します（最低3回）。[Ctrl]を押したままにして、最も近いグリッド交点にスナップします。[Esc]でキャンセルします。"
       }
     },
     {
@@ -1250,6 +1620,16 @@
       "source": "Copy logs",
       "template": {
         "text": "ログをコピーする"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy script key"
+      },
+      "source": "Copy script key",
+      "template": {
+        "text": "スクリプトキーをコピー"
       }
     },
     {
@@ -1820,16 +2200,6 @@
       "source": "Do you want to save your progress before exiting?",
       "template": {
         "text": "終了する前に進行状況を保存しますか?"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid."
-      },
-      "source": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
-      "template": {
-        "text": "編集するには、ビューポート内のテキスト ボックスをダブルクリックします。バックスペースで文字を削除します。 Ctrl キーを押しながらドラッグすると、グリッドにスナップします。"
       }
     },
     {
@@ -2585,6 +2955,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing"
+      },
+      "source": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing",
+      "template": {
+        "text": "ドラッグで移動 · [Ctrl]+ドラッグでグリッドに吸着 · 右クリック：プロパティ · [Esc]でHUD編集を終了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Host"
       },
       "source": "Host",
@@ -2620,16 +3000,6 @@
       "source": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
       "template": {
         "text": "プライマリ フォントにグリフがない場合、HUD は組み込みのフォールバックを使用します。カスタム フォントは、必ずしもこれらのスクリプトをすべてカバーしているわけではありません。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Image"
-      },
-      "source": "Image",
-      "template": {
-        "text": "画像"
       }
     },
     {
@@ -3555,16 +3925,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "No image elements on this screen."
-      },
-      "source": "No image elements on this screen.",
-      "template": {
-        "text": "この画面には画像要素はありません。"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "No images available."
       },
       "source": "No images available.",
@@ -3600,16 +3960,6 @@
       "source": "No MSAA (1×)",
       "template": {
         "text": "MSAAなし (1×)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No objects on this screen."
-      },
-      "source": "No objects on this screen.",
-      "template": {
-        "text": "この画面にはオブジェクトがありません。"
       }
     },
     {
@@ -3670,16 +4020,6 @@
       "source": "No SSAA (1×)",
       "template": {
         "text": "SSAAなし (1×)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No text elements on this screen."
-      },
-      "source": "No text elements on this screen.",
-      "template": {
-        "text": "この画面にはテキスト要素はありません。"
       }
     },
     {
@@ -5655,6 +5995,46 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Water cells"
+      },
+      "source": "Water cells",
+      "template": {
+        "text": "水セル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water steps"
+      },
+      "source": "Water steps",
+      "template": {
+        "text": "水ステップ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Profiler"
+      },
+      "source": "Profiler",
+      "template": {
+        "text": "プロファイラー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Puffin profiling panel (editor scopes only)"
+      },
+      "source": "Puffin profiling panel (editor scopes only)",
+      "template": {
+        "text": "Puffin プロファイリングパネル（エディタースコープのみ）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Use in HUD"
       },
       "source": "Use in HUD",
@@ -6353,6 +6733,26 @@
       "source": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
       "template": {
         "text": "こんにちは！私はRAI-AGENT、あなたのAIアシスタントです。エンジンについて何でも質問してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "zIndex"
+      },
+      "source": "zIndex",
+      "template": {
+        "text": "zIndex"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "System font"
+      },
+      "source": "System font",
+      "template": {
+        "text": "システムフォント"
       }
     }
   ]

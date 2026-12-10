@@ -12,12 +12,7 @@ impl State {
         self.ui_work_grid_buffer = if self.player_ui_edit_active {
             let vw = self.size.width.max(1) as f32;
             let vh = self.size.height.max(1) as f32;
-            let buf = build_player_ui_screen_grid(vw, vh);
-            log::info!(
-                "[player-ui] cuadrícula pantalla: {} vértices",
-                buf.vertex_count
-            );
-            buf
+            build_player_ui_screen_grid(vw, vh)
         } else {
             gizmo::build_from_vertices(&[])
         };
@@ -53,7 +48,6 @@ impl State {
             );
             self.rebuild_player_ui_screen_grid();
             self.emit_player_ui_text_boxes_list();
-            log::info!("[player-ui] vista de edición activada (2D)");
         } else {
             self.player_ui_edit_active = false;
             self.cancel_player_ui_object_draw();

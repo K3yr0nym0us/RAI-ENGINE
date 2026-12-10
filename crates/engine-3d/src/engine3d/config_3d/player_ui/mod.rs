@@ -2,6 +2,9 @@
 
 pub mod button;
 pub mod button_render;
+pub mod common;
+pub mod common_play;
+pub mod common_render;
 pub mod config;
 pub mod defaults;
 pub mod edit;
@@ -19,5 +22,8 @@ pub mod screens;
 pub mod text_input;
 pub mod text_render;
 
-pub use config::{PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiTextBox};
+pub use config::{
+    PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange,
+    PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
+};
 pub use rai_engine_core::player_ui::text_input::PlayerUiTextDrag;

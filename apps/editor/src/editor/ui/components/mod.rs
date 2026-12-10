@@ -53,6 +53,13 @@
 //!
 //! `horizontal`, `vertical`, `ScrollArea`, `Grid`, `CentralPanel`, `Ui::add_space`,
 //! `separator` y painter para gizmos únicos. El widget visual no.
+//! La composición espacial (qué caja va dónde, con qué ritmo y qué acción
+//! manda) sigue la skill `egui-spatial-layout-design`
+//! (`.opencode/skills/egui-spatial-layout-design/SKILL.md`): clasificar la
+//! superficie, copiar el esqueleto de una vista de referencia del §0 y
+//! autoauditar el diff (§10) antes de entregar. Esa skill manda sobre
+//! cualquier ejemplo genérico de egui que use `ui.button`, `ui.heading`
+//! o `DragValue`.
 
 // Reexportes del catálogo: el uso vive en las vistas, no en este módulo.
 #![allow(unused_imports)]

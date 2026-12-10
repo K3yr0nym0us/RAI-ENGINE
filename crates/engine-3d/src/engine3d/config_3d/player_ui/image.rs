@@ -67,7 +67,6 @@ impl State {
         self.player_ui_text_editing_id = None;
         self.player_ui_text_drag = None;
         self.rebuild_player_ui_overlay();
-        log::info!("[player-ui] imagen HUD añadida: id={} {}", id, image_name);
         send_event(&EngineEvent::PlayerUiImageAdded { id, image_name });
         Ok(id)
     }

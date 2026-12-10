@@ -16,6 +16,9 @@ fn default_static_physics_type() -> String {
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
+// `Common` espeja el JSON IPC 1:1 y creció con las props de estilo HUD;
+// boxearlo obligaría a reescribir todos los patrones de comandos (fuera de rebanada).
+#[allow(clippy::large_enum_variant)]
 pub enum EngineCommand {
     Common(EngineCommandCommon),
     Only3d(EngineCommand3dOnly),

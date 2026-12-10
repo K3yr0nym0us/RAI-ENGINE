@@ -825,6 +825,10 @@ pub fn apply_loaded_proyect_3d_with_scene(
     state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
     state.import_player_ui_images_from_save(&project.player_ui_images);
     state.import_player_ui_objects_from_save(&project.player_ui_objects);
+    state.import_player_ui_text_inputs_from_save(&project.player_ui_text_inputs);
+    state.import_player_ui_ranges_from_save(&project.player_ui_ranges);
+    state.import_player_ui_selects_from_save(&project.player_ui_selects);
+    state.import_player_ui_radios_from_save(&project.player_ui_radios);
     state.ensure_default_3d_player_ui();
     let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
         .playerUiScreens

@@ -53,6 +53,14 @@ pub struct ProjectSaveData {
     pub player_ui_images: Vec<crate::engine3d::ipc::SavePlayerUiImageSnapshot>,
     #[serde(default, rename = "playerUiObjects")]
     pub player_ui_objects: Vec<crate::engine3d::ipc::SavePlayerUiObjectSnapshot>,
+    #[serde(default, rename = "playerUiTextInputs")]
+    pub player_ui_text_inputs: Vec<crate::engine3d::ipc::SavePlayerUiTextInputSnapshot>,
+    #[serde(default, rename = "playerUiRanges")]
+    pub player_ui_ranges: Vec<crate::engine3d::ipc::SavePlayerUiRangeSnapshot>,
+    #[serde(default, rename = "playerUiSelects")]
+    pub player_ui_selects: Vec<crate::engine3d::ipc::SavePlayerUiSelectSnapshot>,
+    #[serde(default, rename = "playerUiRadios")]
+    pub player_ui_radios: Vec<crate::engine3d::ipc::SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "hudImages")]
     pub hud_images: Vec<NamedPath>,
     #[serde(default)]

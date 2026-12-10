@@ -5,7 +5,10 @@
 
 use std::collections::HashMap;
 
-use super::config::{PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiTextBox};
+use super::config::{
+    PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange,
+    PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
+};
 
 /// Snapshot de una pantalla del HUD, independiente del motor.
 #[derive(Clone, Debug)]
@@ -15,12 +18,20 @@ pub struct PlayerUiHudUndoSnapshot<D = ()> {
     pub buttons: Vec<PlayerUiButton>,
     pub images: Vec<PlayerUiImage>,
     pub objects: Vec<PlayerUiObject>,
+    pub text_inputs: Vec<PlayerUiTextInput>,
+    pub ranges: Vec<PlayerUiRange>,
+    pub selects: Vec<PlayerUiSelect>,
+    pub radios: Vec<PlayerUiRadioGroup>,
     pub object_draw: Option<D>,
     pub text_next_id: u32,
     pub selected_text_id: Option<u32>,
     pub selected_button_id: Option<u32>,
     pub selected_image_id: Option<u32>,
     pub selected_object_id: Option<u32>,
+    pub selected_text_input_id: Option<u32>,
+    pub selected_range_id: Option<u32>,
+    pub selected_select_id: Option<u32>,
+    pub selected_radio_id: Option<u32>,
     pub text_editing_id: Option<u32>,
 }
 
@@ -68,12 +79,24 @@ macro_rules! player_ui_hud_undo_impl {
                     buttons: self.player_ui_buttons.get(key).cloned().unwrap_or_default(),
                     images: self.player_ui_images.get(key).cloned().unwrap_or_default(),
                     objects: self.player_ui_objects.get(key).cloned().unwrap_or_default(),
+                    text_inputs: self
+                        .player_ui_text_inputs
+                        .get(key)
+                        .cloned()
+                        .unwrap_or_default(),
+                    ranges: self.player_ui_ranges.get(key).cloned().unwrap_or_default(),
+                    selects: self.player_ui_selects.get(key).cloned().unwrap_or_default(),
+                    radios: self.player_ui_radios.get(key).cloned().unwrap_or_default(),
                     object_draw: self.player_ui_object_draw.clone(),
                     text_next_id: self.player_ui_text_next_id,
                     selected_text_id: self.player_ui_selected_text_id,
                     selected_button_id: self.player_ui_selected_button_id,
                     selected_image_id: self.player_ui_selected_image_id,
                     selected_object_id: self.player_ui_selected_object_id,
+                    selected_text_input_id: self.player_ui_selected_text_input_id,
+                    selected_range_id: self.player_ui_selected_range_id,
+                    selected_select_id: self.player_ui_selected_select_id,
+                    selected_radio_id: self.player_ui_selected_radio_id,
                     text_editing_id: self.player_ui_text_editing_id,
                 })
             }
@@ -120,6 +143,26 @@ macro_rules! player_ui_hud_undo_impl {
                     &key,
                     snap.objects,
                 );
+                $crate::player_ui::hud_undo::restore_hud_vec(
+                    &mut self.player_ui_text_inputs,
+                    &key,
+                    snap.text_inputs,
+                );
+                $crate::player_ui::hud_undo::restore_hud_vec(
+                    &mut self.player_ui_ranges,
+                    &key,
+                    snap.ranges,
+                );
+                $crate::player_ui::hud_undo::restore_hud_vec(
+                    &mut self.player_ui_selects,
+                    &key,
+                    snap.selects,
+                );
+                $crate::player_ui::hud_undo::restore_hud_vec(
+                    &mut self.player_ui_radios,
+                    &key,
+                    snap.radios,
+                );
 
                 self.player_ui_object_draw = snap.object_draw;
                 self.player_ui_text_next_id = snap.text_next_id;
@@ -127,6 +170,10 @@ macro_rules! player_ui_hud_undo_impl {
                 self.player_ui_selected_button_id = snap.selected_button_id;
                 self.player_ui_selected_image_id = snap.selected_image_id;
                 self.player_ui_selected_object_id = snap.selected_object_id;
+                self.player_ui_selected_text_input_id = snap.selected_text_input_id;
+                self.player_ui_selected_range_id = snap.selected_range_id;
+                self.player_ui_selected_select_id = snap.selected_select_id;
+                self.player_ui_selected_radio_id = snap.selected_radio_id;
                 self.player_ui_text_editing_id = snap.text_editing_id;
                 self.player_ui_text_drag = None;
                 self.player_ui_last_text_click = None;

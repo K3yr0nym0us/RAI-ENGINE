@@ -234,6 +234,30 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         "player_ui_objects",
         "playerUiObjects",
     );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_text_inputs",
+        "playerUiTextInputs",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_ranges",
+        "playerUiRanges",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_selects",
+        "playerUiSelects",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_radios",
+        "playerUiRadios",
+    );
 
     Value::Object(root)
 }
@@ -1089,6 +1113,154 @@ mod tests {
         assert_eq!(manifest["world"], Value::Null);
         assert_eq!(manifest["playerUiScreens"][0]["id"], json!("main"));
         assert_eq!(manifest["playerUiTextBoxes"][0]["id"], json!(1));
+    }
+
+    #[test]
+    fn manifest_copies_common_hud_element_lists() {
+        let mut scene = engine_scene();
+        scene["player_ui_text_inputs"] = json!([{
+            "scope": "player",
+            "screen_id": "main",
+            "id": 3,
+            "key": "player_name",
+            "visible": true,
+            "text": { "kind": "literal", "value": "Ana" },
+            "placeholder": "Name",
+            "max_length": 12,
+            "read_only": false,
+            "font_path": "",
+            "font_name": "",
+            "font_size": 28.0,
+            "padding_x": 8.0,
+            "padding_y": 8.0,
+            "center_x": 0.0,
+            "center_y": 0.0,
+            "width": 0.36,
+            "height": 0.09,
+            "source_aspect": 4.0,
+            "z_index": 3,
+            "locked": false
+        }]);
+        scene["player_ui_ranges"] = json!([{
+            "scope": "player",
+            "screen_id": "main",
+            "id": 4,
+            "key": "volume",
+            "visible": true,
+            "value": 40.0,
+            "min": 0.0,
+            "max": 100.0,
+            "step": 5.0,
+            "center_x": 0.0,
+            "center_y": 0.0,
+            "width": 0.36,
+            "height": 0.09,
+            "source_aspect": 4.0,
+            "z_index": 4,
+            "locked": false
+        }]);
+        scene["player_ui_selects"] = json!([{
+            "scope": "player",
+            "screen_id": "main",
+            "id": 5,
+            "key": "difficulty",
+            "visible": true,
+            "options": ["easy", "hard"],
+            "selected": 1,
+            "font_path": "",
+            "font_name": "",
+            "font_size": 24.0,
+            "padding_x": 8.0,
+            "padding_y": 6.0,
+            "center_x": 0.1,
+            "center_y": 0.2,
+            "width": 0.3,
+            "height": 0.08,
+            "source_aspect": 3.75,
+            "z_index": 5,
+            "locked": false
+        }]);
+        scene["player_ui_radios"] = json!([{
+            "scope": "player",
+            "screen_id": "main",
+            "id": 6,
+            "key": "quality",
+            "visible": true,
+            "options": ["low", "high"],
+            "selected": 0,
+            "font_path": "",
+            "font_name": "",
+            "font_size": 24.0,
+            "padding_x": 8.0,
+            "padding_y": 6.0,
+            "center_x": -0.1,
+            "center_y": -0.2,
+            "width": 0.3,
+            "height": 0.16,
+            "source_aspect": 1.875,
+            "z_index": 6,
+            "locked": true
+        }]);
+
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &scene,
+            state: &state(),
+            project_type: "3D",
+            game_style: "third-person",
+        });
+
+        for (engine_key, manifest_key) in [
+            ("player_ui_text_inputs", "playerUiTextInputs"),
+            ("player_ui_ranges", "playerUiRanges"),
+            ("player_ui_selects", "playerUiSelects"),
+            ("player_ui_radios", "playerUiRadios"),
+        ] {
+            assert_eq!(manifest[manifest_key], scene[engine_key], "{manifest_key}");
+        }
+
+        // Las listas del manifiesto decodifican a los structs snapshot del motor.
+        let inputs: Vec<rai_engine_2d::ipc::SavePlayerUiTextInputSnapshot> =
+            serde_json::from_value(manifest["playerUiTextInputs"].clone()).unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].key, "player_name");
+        assert_eq!(inputs[0].max_length, 12);
+
+        let ranges: Vec<rai_engine_2d::ipc::SavePlayerUiRangeSnapshot> =
+            serde_json::from_value(manifest["playerUiRanges"].clone()).unwrap();
+        assert_eq!(ranges.len(), 1);
+        assert_eq!(ranges[0].key, "volume");
+        assert_eq!(ranges[0].value, 40.0);
+
+        let selects: Vec<rai_engine_2d::ipc::SavePlayerUiSelectSnapshot> =
+            serde_json::from_value(manifest["playerUiSelects"].clone()).unwrap();
+        assert_eq!(selects.len(), 1);
+        assert_eq!(selects[0].key, "difficulty");
+        assert_eq!(selects[0].options, ["easy", "hard"]);
+        assert_eq!(selects[0].selected, 1);
+
+        let radios: Vec<rai_engine_2d::ipc::SavePlayerUiRadioGroupSnapshot> =
+            serde_json::from_value(manifest["playerUiRadios"].clone()).unwrap();
+        assert_eq!(radios.len(), 1);
+        assert_eq!(radios[0].key, "quality");
+        assert_eq!(radios[0].options, ["low", "high"]);
+        assert!(radios[0].locked);
+
+        // Sin elementos comunes el manifiesto omite las claves: los loaders
+        // del motor parten de `#[serde(default)]` y decodifican a vacío.
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &engine_scene(),
+            state: &state(),
+            project_type: "3D",
+            game_style: "third-person",
+        });
+        for manifest_key in [
+            "playerUiTextInputs",
+            "playerUiRanges",
+            "playerUiSelects",
+            "playerUiRadios",
+        ] {
+            assert!(manifest.get(manifest_key).is_none(), "{manifest_key}");
+        }
     }
 
     #[test]

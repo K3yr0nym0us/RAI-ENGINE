@@ -7,6 +7,7 @@ pub mod style;
 pub mod system;
 
 pub use fonts::{FontSource, LoadedFont};
+pub use style::hud_button_style;
 pub use style::hud_style;
 pub use style::prompt_style;
 pub use style::{FontFamily, FontWeight, TextAlign, TextStyle, TextWrap};

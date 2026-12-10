@@ -414,6 +414,12 @@ pub struct SavePlayerUiTextBoxSnapshot {
     #[serde(alias = "fontName")]
     pub font_name: String,
     pub text: TextValue,
+    /// Color del texto RGBA; siempre presente en saves nuevos (sin default
+    /// de rescate: no hay compatibilidad legacy).
+    #[serde(alias = "textColor")]
+    pub text_color: [f32; 4],
+    /// Tamaño de fuente en px lógicos a 1080p; siempre presente en saves nuevos.
+    pub font_size: f32,
     #[serde(alias = "centerX")]
     pub center_x: f32,
     #[serde(alias = "centerY")]
@@ -472,6 +478,141 @@ pub struct SavePlayerUiButtonSnapshot {
     #[serde(default)]
     pub z_index: i32,
     #[serde(default)]
+    pub locked: bool,
+    /// Fondo en hover (`None` = sin estado, hereda la base); serializado siempre.
+    #[serde(alias = "hoverBackgroundColor")]
+    pub hover_background_color: Option<[f32; 4]>,
+    /// Fondo al activar (`None` = sin estado); serializado siempre.
+    #[serde(alias = "pressedBackgroundColor")]
+    pub pressed_background_color: Option<[f32; 4]>,
+    /// Texto en hover (`None` = sin estado); serializado siempre.
+    #[serde(alias = "hoverTextColor")]
+    pub hover_text_color: Option<[f32; 4]>,
+    /// Texto al activar (`None` = sin estado); serializado siempre.
+    #[serde(alias = "pressedTextColor")]
+    pub pressed_text_color: Option<[f32; 4]>,
+    /// Tamaño de fuente (px a 1080p); siempre presente en el snapshot.
+    #[serde(alias = "fontSize")]
+    pub font_size: f32,
+    /// Padding horizontal (px de referencia) por lado; siempre presente.
+    pub padding_x: f32,
+    /// Padding vertical (px de referencia) por lado; siempre presente.
+    pub padding_y: f32,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SavePlayerUiTextInputSnapshot {
+    pub scope: String,
+    #[serde(alias = "screenId")]
+    pub screen_id: String,
+    pub id: u32,
+    pub key: String,
+    pub visible: bool,
+    pub text: TextValue,
+    pub placeholder: String,
+    pub max_length: u32,
+    pub read_only: bool,
+    #[serde(alias = "fontPath")]
+    pub font_path: String,
+    #[serde(alias = "fontName")]
+    pub font_name: String,
+    #[serde(alias = "fontSize")]
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    #[serde(alias = "centerX")]
+    pub center_x: f32,
+    #[serde(alias = "centerY")]
+    pub center_y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: Option<f32>,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SavePlayerUiRangeSnapshot {
+    pub scope: String,
+    #[serde(alias = "screenId")]
+    pub screen_id: String,
+    pub id: u32,
+    pub key: String,
+    pub visible: bool,
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+    #[serde(alias = "centerX")]
+    pub center_x: f32,
+    #[serde(alias = "centerY")]
+    pub center_y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: Option<f32>,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SavePlayerUiSelectSnapshot {
+    pub scope: String,
+    #[serde(alias = "screenId")]
+    pub screen_id: String,
+    pub id: u32,
+    pub key: String,
+    pub visible: bool,
+    pub options: Vec<String>,
+    pub selected: usize,
+    #[serde(alias = "fontPath")]
+    pub font_path: String,
+    #[serde(alias = "fontName")]
+    pub font_name: String,
+    #[serde(alias = "fontSize")]
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    #[serde(alias = "centerX")]
+    pub center_x: f32,
+    #[serde(alias = "centerY")]
+    pub center_y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: Option<f32>,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SavePlayerUiRadioGroupSnapshot {
+    pub scope: String,
+    #[serde(alias = "screenId")]
+    pub screen_id: String,
+    pub id: u32,
+    pub key: String,
+    pub visible: bool,
+    pub options: Vec<String>,
+    pub selected: usize,
+    #[serde(alias = "fontPath")]
+    pub font_path: String,
+    #[serde(alias = "fontName")]
+    pub font_name: String,
+    #[serde(alias = "fontSize")]
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    #[serde(alias = "centerX")]
+    pub center_x: f32,
+    #[serde(alias = "centerY")]
+    pub center_y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: Option<f32>,
+    pub z_index: i32,
     pub locked: bool,
 }
 
@@ -556,6 +697,10 @@ pub struct SaveSceneSnapshotPayload {
     pub player_ui_images: Vec<SavePlayerUiImageSnapshot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub player_ui_objects: Vec<SavePlayerUiObjectSnapshot>,
+    pub player_ui_text_inputs: Vec<SavePlayerUiTextInputSnapshot>,
+    pub player_ui_ranges: Vec<SavePlayerUiRangeSnapshot>,
+    pub player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
+    pub player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     /// Sección del plugin worldgen (config, reglas de scatter y colocaciones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world_gen_3d: Option<serde_json::Value>,
@@ -576,8 +721,12 @@ pub struct EditorSceneListItem {
 #[derive(Debug, Serialize, Clone)]
 pub struct PlayerUiTextBoxListItem {
     pub id: u32,
+    #[serde(default)]
+    pub font_path: String,
     pub font_name: String,
     pub text: TextValue,
+    pub text_color: [f32; 4],
+    pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
 }
@@ -592,7 +741,118 @@ pub struct PlayerUiButtonListItem {
     #[serde(default = "default_true")]
     pub visible: bool,
     pub text: TextValue,
+    #[serde(default)]
+    pub shape_type: String,
+    #[serde(default)]
+    pub round: f32,
+    #[serde(default)]
+    pub background_color: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub texture_path: Option<String>,
+    #[serde(default)]
+    pub transparency_background: f32,
+    #[serde(default)]
+    pub text_color: [f32; 4],
+    #[serde(default)]
+    pub transparency_text: f32,
+    #[serde(default)]
+    pub font_path: String,
     pub font_name: String,
+    #[serde(default)]
+    pub border_color: [f32; 4],
+    #[serde(default)]
+    pub border_weight: f32,
+    /// Fondo en hover (`None` = sin estado); serializado siempre.
+    pub hover_background_color: Option<[f32; 4]>,
+    /// Fondo al activar.
+    pub pressed_background_color: Option<[f32; 4]>,
+    /// Texto en hover.
+    pub hover_text_color: Option<[f32; 4]>,
+    /// Texto al activar.
+    pub pressed_text_color: Option<[f32; 4]>,
+    /// Tamaño de fuente (px a 1080p); siempre presente.
+    pub font_size: f32,
+    /// Padding horizontal (px de referencia) por lado.
+    pub padding_x: f32,
+    /// Padding vertical (px de referencia) por lado.
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiTextInputListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub text: TextValue,
+    #[serde(default)]
+    pub placeholder: String,
+    #[serde(default)]
+    pub max_length: u32,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiRangeListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiSelectListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub options: Vec<String>,
+    pub selected: usize,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiRadioGroupListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub options: Vec<String>,
+    pub selected: usize,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
 }
@@ -952,7 +1212,8 @@ mod tests {
 
     use super::{
         PlayerUiButtonListItem, PlayerUiTextBoxListItem, ProjectLoaded3dEvent,
-        ProjectLoaded3dWorld, SavePlayerUiButtonSnapshot, SavePlayerUiTextBoxSnapshot,
+        ProjectLoaded3dWorld, SavePlayerUiButtonSnapshot, SavePlayerUiRangeSnapshot,
+        SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot,
     };
 
     fn world() -> ProjectLoaded3dWorld {
@@ -992,6 +1253,58 @@ mod tests {
             lod1Distance: None,
             lod2Distance: None,
         }
+    }
+
+    #[test]
+    fn common_snapshot_roundtrip() {
+        let input = SavePlayerUiTextInputSnapshot {
+            scope: "player".into(),
+            screen_id: "main".into(),
+            id: 3,
+            key: "player_name".into(),
+            visible: true,
+            text: TextValue::literal("Ana"),
+            placeholder: "Name".into(),
+            max_length: 12,
+            read_only: false,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 28.0,
+            padding_x: 8.0,
+            padding_y: 8.0,
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: Some(4.0),
+            z_index: 3,
+            locked: false,
+        };
+        let value = serde_json::to_value(&input).unwrap();
+        let decoded: SavePlayerUiTextInputSnapshot = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), value);
+
+        let range = SavePlayerUiRangeSnapshot {
+            scope: "player".into(),
+            screen_id: "main".into(),
+            id: 4,
+            key: "volume".into(),
+            visible: true,
+            value: 40.0,
+            min: 0.0,
+            max: 100.0,
+            step: 5.0,
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: Some(4.0),
+            z_index: 4,
+            locked: false,
+        };
+        let value = serde_json::to_value(&range).unwrap();
+        let decoded: SavePlayerUiRangeSnapshot = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), value);
     }
 
     #[test]
@@ -1036,6 +1349,8 @@ mod tests {
             font_path: "fonts/default.ttf".into(),
             font_name: "Default".into(),
             text: localized.clone(),
+            text_color: [0.15, 0.25, 0.35, 0.85],
+            font_size: 24.0,
             center_x: 0.0,
             center_y: 0.0,
             width: 0.4,
@@ -1069,15 +1384,31 @@ mod tests {
             source_aspect: Some(2.0),
             z_index: 2,
             locked: false,
+            hover_background_color: Some([0.1, 0.2, 0.3, 0.4]),
+            pressed_background_color: Some([0.5, 0.6, 0.7, 0.8]),
+            hover_text_color: Some([0.9, 0.9, 0.9, 1.0]),
+            pressed_text_color: None,
+            font_size: 36.0,
+            padding_x: 16.0,
+            padding_y: 10.0,
         };
 
         let box_json = serde_json::to_value(&text_box).unwrap();
         assert_eq!(box_json["text"], serde_json::to_value(&localized).unwrap());
+        // Color/tamaño de la caja: siempre presentes en el snapshot (sin
+        // defaults de rescate para proyectos viejos).
+        assert_eq!(
+            box_json["text_color"],
+            serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
+        );
+        assert_eq!(box_json["font_size"], 24.0);
         assert!(box_json.get("version").is_none());
         assert!(box_json["text"].get("textKey").is_none());
         let decoded_box: SavePlayerUiTextBoxSnapshot =
             serde_json::from_value(box_json.clone()).unwrap();
         assert_eq!(decoded_box.text, localized.clone());
+        assert_eq!(decoded_box.text_color, [0.15, 0.25, 0.35, 0.85]);
+        assert_eq!(decoded_box.font_size, 24.0);
         assert_eq!(serde_json::to_value(decoded_box).unwrap(), box_json);
 
         let button_json = serde_json::to_value(&button).unwrap();
@@ -1087,6 +1418,12 @@ mod tests {
         );
         assert!(button_json.get("version").is_none());
         assert!(button_json["text"].get("textKey").is_none());
+        // Contrato actual: estados y métricas de fuente siempre presentes
+        // (`None` de estado serializa como `null`, nunca se omite la clave).
+        assert_eq!(button_json["pressed_text_color"], serde_json::Value::Null);
+        assert_eq!(button_json["font_size"], 36.0);
+        assert_eq!(button_json["padding_x"], 16.0);
+        assert_eq!(button_json["padding_y"], 10.0);
         let decoded_button: SavePlayerUiButtonSnapshot =
             serde_json::from_value(button_json.clone()).unwrap();
         assert_eq!(decoded_button.text, TextValue::literal("Jugar"));
@@ -1094,12 +1431,20 @@ mod tests {
 
         let box_item = serde_json::to_value(PlayerUiTextBoxListItem {
             id: 1,
+            font_path: "fonts/default.ttf".into(),
             font_name: "Default".into(),
             text: localized,
+            text_color: [0.15, 0.25, 0.35, 0.85],
+            font_size: 24.0,
             z_index: 1,
             locked: false,
         })
         .unwrap();
+        assert_eq!(
+            box_item["text_color"],
+            serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
+        );
+        assert_eq!(box_item["font_size"], 24.0);
         assert_eq!(
             box_item["text"],
             json!({
@@ -1114,14 +1459,56 @@ mod tests {
             script_rhai: String::new(),
             visible: true,
             text: TextValue::literal("Jugar"),
+            shape_type: "rect".into(),
+            round: 4.0,
+            background_color: [0.09, 0.1, 0.14, 1.0],
+            texture_path: None,
+            transparency_background: 0.94,
+            text_color: [0.96, 0.97, 1.0, 1.0],
+            transparency_text: 1.0,
+            font_path: "fonts/default.ttf".into(),
             font_name: "Default".into(),
+            border_color: [0.25, 0.52, 0.92, 1.0],
+            border_weight: 1.4,
+            hover_background_color: Some([0.1, 0.2, 0.3, 0.4]),
+            pressed_background_color: None,
+            hover_text_color: Some([0.9, 0.9, 0.9, 1.0]),
+            pressed_text_color: Some([1.0, 1.0, 1.0, 1.0]),
+            font_size: 36.0,
+            padding_x: 16.0,
+            padding_y: 16.0,
             z_index: 2,
             locked: false,
         })
         .unwrap();
         assert_eq!(
+            button_item["hover_background_color"],
+            serde_json::to_value([0.1f32, 0.2, 0.3, 0.4]).unwrap()
+        );
+        // Sin estado: la clave va siempre, en `null`.
+        assert_eq!(
+            button_item.get("pressed_background_color"),
+            Some(&serde_json::Value::Null)
+        );
+        assert_eq!(
+            button_item["pressed_text_color"],
+            serde_json::to_value([1.0f32, 1.0, 1.0, 1.0]).unwrap()
+        );
+        assert_eq!(
             button_item["text"],
             json!({"kind": "literal", "value": "Jugar"})
         );
+        assert_eq!(box_item["font_path"], "fonts/default.ttf");
+        assert_eq!(button_item["shape_type"], "rect");
+        assert_eq!(button_item["round"], 4.0);
+        assert_eq!(
+            button_item["background_color"],
+            serde_json::to_value([0.09f32, 0.1, 0.14, 1.0]).unwrap()
+        );
+        assert_eq!(
+            button_item["transparency_background"],
+            serde_json::to_value(0.94f32).unwrap()
+        );
+        assert_eq!(button_item["font_path"], "fonts/default.ttf");
     }
 }

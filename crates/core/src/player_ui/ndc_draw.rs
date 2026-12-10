@@ -52,7 +52,8 @@ pub fn push_line_segment(verts: &mut Vec<NdcVertex>, a: [f32; 3], b: [f32; 3], c
     if len < 1e-6 {
         return;
     }
-    let t = 0.0014;
+    // Semigrosor para una línea de 1 px a 1080p de alto (2/1080 NDC en total).
+    let t = 1.0 / 1080.0;
     let nx = -dy / len * t;
     let ny = dx / len * t;
     push_quad(

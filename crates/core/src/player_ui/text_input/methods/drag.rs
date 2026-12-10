@@ -6,6 +6,156 @@
 #[macro_export]
 macro_rules! __rai_player_ui_text_drag {
     () => {
+    /// Esquina de resize bajo el puntero en edición HUD (solo consulta, para
+    /// fijar el cursor): mismo hit-test y tolerancia que `player_ui_mouse_down`.
+    /// Durante un drag de resize devuelve la esquina arrastrada.
+    pub(crate) fn player_ui_resize_handle_at(
+        &self,
+        px: f32,
+        py: f32,
+    ) -> Option<rai_engine_core::player_ui::config::PlayerUiResizeHandle> {
+        if !self.player_ui_edit_active {
+            return None;
+        }
+        match &self.player_ui_text_drag {
+            Some(PuTextDrag::Resize { handle, .. })
+            | Some(PuTextDrag::ImageResize { handle, .. })
+            | Some(PuTextDrag::ButtonResize { handle, .. }) => return Some(*handle),
+            _ => {}
+        }
+        let ndc = self.pixel_to_ndc(px, py);
+        if let Some(selected_id) = self.player_ui_selected_text_id {
+            // Editando el texto no se dibujan tiradores: sin cursor de resize.
+            if self.player_ui_text_editing_id != Some(selected_id)
+                && !self.player_ui_text_locked(selected_id)
+                && let Some(handle) = self.hit_test_text_handle(selected_id, ndc)
+            {
+                return Some(handle);
+            }
+        }
+        if let Some(selected_id) = self.player_ui_selected_image_id {
+            if !self.player_ui_image_locked(selected_id)
+                && let Some(handle) = self.hit_test_image_handle(selected_id, ndc)
+            {
+                return Some(handle);
+            }
+        }
+        if let Some(selected_id) = self.player_ui_selected_button_id {
+            if !self.player_ui_button_locked(selected_id)
+                && let Some(handle) = self.hit_test_button_handle(selected_id, ndc)
+            {
+                return Some(handle);
+            }
+        }
+        None
+    }
+
+    /// Elemento común bajo un punto en edición (text input/range/select/
+    /// radio): el hit-test estándar no los cubre, así que van por su propia
+    /// consulta, siempre como fallback tras las capas estándar.
+    fn player_ui_common_hit(
+        &self,
+        ndc: [f32; 2],
+    ) -> Option<rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget> {
+        let key = self.player_ui_text_key()?;
+        rai_engine_core::player_ui::text_input::hit_test::hit_test_common_top(
+            self.player_ui_text_inputs.get(&key).map(|v| v.as_slice()).unwrap_or(&[]),
+            self.player_ui_ranges.get(&key).map(|v| v.as_slice()).unwrap_or(&[]),
+            self.player_ui_selects.get(&key).map(|v| v.as_slice()).unwrap_or(&[]),
+            self.player_ui_radios.get(&key).map(|v| v.as_slice()).unwrap_or(&[]),
+            ndc,
+        )
+    }
+
+    /// Selección única entre todos los tipos al pulsar un elemento común en
+    /// edición (mismo criterio que `clear_player_ui_selection_except_*`):
+    /// limpia el resto de selecciones y marca solo la del objetivo.
+    fn select_player_ui_common(
+        &mut self,
+        target: rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget,
+    ) {
+        self.player_ui_selected_text_id = None;
+        self.player_ui_selected_button_id = None;
+        self.player_ui_selected_image_id = None;
+        self.player_ui_selected_object_id = None;
+        self.player_ui_selected_text_input_id = None;
+        self.player_ui_selected_range_id = None;
+        self.player_ui_selected_select_id = None;
+        self.player_ui_selected_radio_id = None;
+        self.player_ui_text_editing_id = None;
+        match target {
+            PlayerUiHitTarget::TextInput(id) => {
+                self.player_ui_selected_text_input_id = Some(id);
+            }
+            PlayerUiHitTarget::Range(id) => {
+                self.player_ui_selected_range_id = Some(id);
+            }
+            PlayerUiHitTarget::Select(id) => {
+                self.player_ui_selected_select_id = Some(id);
+            }
+            PlayerUiHitTarget::Radio(id) => {
+                self.player_ui_selected_radio_id = Some(id);
+            }
+            _ => {}
+        }
+    }
+
+    /// Elemento HUD bajo un punto en edición (solo consulta, para el clic
+    /// derecho que abre la mini-modal): capas estándar por `z` y, si ninguno
+    /// casa, los elementos comunes. No toca selección ni drag.
+    pub(crate) fn player_ui_element_at(
+        &self,
+        px: f32,
+        py: f32,
+    ) -> Option<rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget> {
+        if !self.player_ui_edit_active {
+            return None;
+        }
+        let ndc = self.pixel_to_ndc(px, py);
+        self.hit_test_top_hud(ndc)
+            .or_else(|| self.player_ui_common_hit(ndc))
+    }
+
+    /// Clic derecho ya resuelto a elemento: emite el evento para que el
+    /// editor abra su mini-modal. `true` si había elemento bajo el cursor
+    /// (el host no inicia look/pan ni drag sobre ese gesto).
+    pub(crate) fn player_ui_right_click_element(&mut self, px: f32, py: f32) -> bool {
+        let Some(target) = self.player_ui_element_at(px, py) else {
+            return false;
+        };
+        let (element_kind, id) = match target {
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Text(id) => {
+                ("text", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Button(id) => {
+                ("button", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Image(id) => {
+                ("image", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Object(id) => {
+                ("object", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::TextInput(id) => {
+                ("text_input", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Range(id) => {
+                ("range", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Select(id) => {
+                ("select", id)
+            }
+            rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Radio(id) => {
+                ("radio", id)
+            }
+        };
+        send_event(&EngineEvent::PlayerUiElementRightClicked {
+            element_kind: element_kind.to_string(),
+            id,
+        });
+        true
+    }
+
     pub(crate) fn player_ui_mouse_down(&mut self, px: f32, py: f32) -> bool {
         if !self.player_ui_edit_active {
             return false;
@@ -102,7 +252,10 @@ macro_rules! __rai_player_ui_text_drag {
             }
         }
 
-        if let Some(target) = self.hit_test_top_hud(ndc) {
+        let target = self
+            .hit_test_top_hud(ndc)
+            .or_else(|| self.player_ui_common_hit(ndc));
+        if let Some(target) = target {
             match target {
                 PlayerUiHitTarget::Image(id) => {
                     self.player_ui_selected_image_id = Some(id);
@@ -197,6 +350,52 @@ macro_rules! __rai_player_ui_text_drag {
                         });
                     }
                     self.player_ui_text_editing_id = None;
+                    self.rebuild_player_ui_overlay();
+                    return true;
+                }
+                // Elementos comunes: mismo mecanismo que el resto — pulsar
+                // selecciona y arma el drag de posición (sin handles de
+                // resize: los comunes no los tienen). En edición nunca
+                // cambia su valor/opción al pulsar; eso es solo del play.
+                PlayerUiHitTarget::TextInput(id)
+                | PlayerUiHitTarget::Range(id)
+                | PlayerUiHitTarget::Select(id)
+                | PlayerUiHitTarget::Radio(id) => {
+                    self.select_player_ui_common(target);
+                    let start_center = self.player_ui_text_key().and_then(|key| {
+                        let found = match target {
+                            PlayerUiHitTarget::TextInput(_) => self
+                                .player_ui_text_inputs
+                                .get(&key)
+                                .and_then(|list| list.iter().find(|e| e.id == id))
+                                .map(|e| ([e.center_x, e.center_y], e.locked)),
+                            PlayerUiHitTarget::Range(_) => self
+                                .player_ui_ranges
+                                .get(&key)
+                                .and_then(|list| list.iter().find(|e| e.id == id))
+                                .map(|e| ([e.center_x, e.center_y], e.locked)),
+                            PlayerUiHitTarget::Select(_) => self
+                                .player_ui_selects
+                                .get(&key)
+                                .and_then(|list| list.iter().find(|e| e.id == id))
+                                .map(|e| ([e.center_x, e.center_y], e.locked)),
+                            PlayerUiHitTarget::Radio(_) => self
+                                .player_ui_radios
+                                .get(&key)
+                                .and_then(|list| list.iter().find(|e| e.id == id))
+                                .map(|e| ([e.center_x, e.center_y], e.locked)),
+                            _ => None,
+                        };
+                        found.filter(|(_, locked)| !locked).map(|(center, _)| center)
+                    });
+                    if let Some(start_center) = start_center {
+                        self.push_undo_player_ui_hud();
+                        self.player_ui_text_drag = Some(PuTextDrag::CommonMove {
+                            target,
+                            start_mouse: ndc,
+                            start_center,
+                        });
+                    }
                     self.rebuild_player_ui_overlay();
                     return true;
                 }
@@ -411,6 +610,103 @@ macro_rules! __rai_player_ui_text_drag {
                     }
                 }
             }
+            PuTextDrag::CommonMove {
+                target,
+                start_mouse,
+                start_center,
+            } => {
+                let dx = ndc[0] - start_mouse[0];
+                let dy = ndc[1] - start_mouse[1];
+                let center_x = start_center[0] + dx;
+                let center_y = start_center[1] + dy;
+                if let Some(key) = self.player_ui_text_key() {
+                    match target {
+                        PlayerUiHitTarget::TextInput(id) => {
+                            if let Some(list) =
+                                self.player_ui_text_inputs.get_mut(&key)
+                            {
+                                if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                    e.center_x = center_x;
+                                    e.center_y = center_y;
+                                    if snap {
+                                        let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                                            e.center_x,
+                                            e.center_y,
+                                            e.width,
+                                            e.height,
+                                            vw,
+                                            vh,
+                                        );
+                                        e.center_x = cx;
+                                        e.center_y = cy;
+                                    }
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Range(id) => {
+                            if let Some(list) = self.player_ui_ranges.get_mut(&key) {
+                                if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                    e.center_x = center_x;
+                                    e.center_y = center_y;
+                                    if snap {
+                                        let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                                            e.center_x,
+                                            e.center_y,
+                                            e.width,
+                                            e.height,
+                                            vw,
+                                            vh,
+                                        );
+                                        e.center_x = cx;
+                                        e.center_y = cy;
+                                    }
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Select(id) => {
+                            if let Some(list) = self.player_ui_selects.get_mut(&key) {
+                                if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                    e.center_x = center_x;
+                                    e.center_y = center_y;
+                                    if snap {
+                                        let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                                            e.center_x,
+                                            e.center_y,
+                                            e.width,
+                                            e.height,
+                                            vw,
+                                            vh,
+                                        );
+                                        e.center_x = cx;
+                                        e.center_y = cy;
+                                    }
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Radio(id) => {
+                            if let Some(list) = self.player_ui_radios.get_mut(&key) {
+                                if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                    e.center_x = center_x;
+                                    e.center_y = center_y;
+                                    if snap {
+                                        let (cx, cy) = rai_engine_core::player_ui::text_input::hit_test::snap_player_ui_element_move(
+                                            e.center_x,
+                                            e.center_y,
+                                            e.width,
+                                            e.height,
+                                            vw,
+                                            vh,
+                                        );
+                                        e.center_x = cx;
+                                        e.center_y = cy;
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
         }
         self.rebuild_player_ui_overlay_live();
         true
@@ -446,7 +742,10 @@ macro_rules! __rai_player_ui_text_drag {
         }
 
         let ndc = self.pixel_to_ndc(px, py);
-        if let Some(target) = self.hit_test_top_hud(ndc) {
+        let target = self
+            .hit_test_top_hud(ndc)
+            .or_else(|| self.player_ui_common_hit(ndc));
+        if let Some(target) = target {
             match target {
                 PlayerUiHitTarget::Image(id) => {
                     self.player_ui_selected_image_id = Some(id);
@@ -481,6 +780,18 @@ macro_rules! __rai_player_ui_text_drag {
                     if double && self.player_ui_begin_text_edit(id) {
                         log::info!("[player-ui] edición de texto: id={id}");
                     }
+                    self.rebuild_player_ui_overlay();
+                    return true;
+                }
+                // Elementos comunes: el click los selecciona (mismo criterio
+                // que el resto de tipos); el arrastre ya quedó armado en el
+                // down y fijado por la rama `was_drag` de arriba.
+                PlayerUiHitTarget::TextInput(_)
+                | PlayerUiHitTarget::Range(_)
+                | PlayerUiHitTarget::Select(_)
+                | PlayerUiHitTarget::Radio(_) => {
+                    self.select_player_ui_common(target);
+                    self.player_ui_last_text_click = None;
                     self.rebuild_player_ui_overlay();
                     return true;
                 }

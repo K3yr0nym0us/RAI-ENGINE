@@ -1,8 +1,9 @@
 //! Hit-test y helpers de resize/snap para edición HUD (sin dependencia de `State`).
 
 use crate::player_ui::config::{
-    self, HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiResizeHandle,
-    PlayerUiTextBox, UiHudRect, box_corners,
+    self, HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup,
+    PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
+    UiHudRect, box_corners,
 };
 use crate::player_ui::geometry::point_in_polygon;
 use crate::player_ui::grid::{player_ui_grid_steps, snap_ui_hud_rect_to_grid};
@@ -113,6 +114,39 @@ pub fn hit_test_top_hud(
     None
 }
 
+/// Hit-test de elementos comunes bajo un punto (solo consulta, orden inverso
+/// de lista: el último creado se pinta encima). Los bloqueados no capturan:
+/// es el mismo criterio que `hit_test_top_hud` para el resto de tipos.
+pub fn hit_test_common_top(
+    text_inputs: &[PlayerUiTextInput],
+    ranges: &[PlayerUiRange],
+    selects: &[PlayerUiSelect],
+    radios: &[PlayerUiRadioGroup],
+    ndc: [f32; 2],
+) -> Option<PlayerUiHitTarget> {
+    for radio in radios.iter().rev() {
+        if !radio.locked && hit_test_hud_rect(radio.ui_hud_rect(), ndc) {
+            return Some(PlayerUiHitTarget::Radio(radio.id));
+        }
+    }
+    for select in selects.iter().rev() {
+        if !select.locked && hit_test_hud_rect(select.ui_hud_rect(), ndc) {
+            return Some(PlayerUiHitTarget::Select(select.id));
+        }
+    }
+    for range in ranges.iter().rev() {
+        if !range.locked && hit_test_hud_rect(range.ui_hud_rect(), ndc) {
+            return Some(PlayerUiHitTarget::Range(range.id));
+        }
+    }
+    for input in text_inputs.iter().rev() {
+        if !input.locked && hit_test_hud_rect(input.ui_hud_rect(), ndc) {
+            return Some(PlayerUiHitTarget::TextInput(input.id));
+        }
+    }
+    None
+}
+
 pub fn snap_player_ui_element_move(
     center_x: f32,
     center_y: f32,
@@ -181,4 +215,61 @@ fn ndc_in_rect(ndc: [f32; 2], x0: f32, y0: f32, x1: f32, y1: f32) -> bool {
 fn hit_test_hud_rect(rect: UiHudRect, ndc: [f32; 2]) -> bool {
     let (x0, y0, x1, y1) = config::box_corners(rect);
     ndc_in_rect(ndc, x0, y0, x1, y1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range(id: u32, center_x: f32, center_y: f32, locked: bool) -> PlayerUiRange {
+        PlayerUiRange {
+            id,
+            key: format!("range_{id}"),
+            visible: true,
+            value: 25.0,
+            min: 0.0,
+            max: 100.0,
+            step: 1.0,
+            center_x,
+            center_y,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: 4.0,
+            z_index: 0,
+            locked,
+        }
+    }
+
+    #[test]
+    fn common_top_resolves_range_under_point_for_edit_drag() {
+        // El fallback de comunes de player_ui_mouse_down: un punto dentro
+        // del rect del range resuelve a Range(id) para poder seleccionarlo
+        // y armar el arrastre de posición en edición.
+        let ranges = [range(7, 0.0, 0.12, false)];
+        assert_eq!(
+            hit_test_common_top(&[], &ranges, &[], &[], [0.05, 0.12]),
+            Some(PlayerUiHitTarget::Range(7))
+        );
+        // Fuera del rect: sin objetivo (el down cae a deseleccionar).
+        assert_eq!(
+            hit_test_common_top(&[], &ranges, &[], &[], [0.05, 0.4]),
+            None
+        );
+    }
+
+    #[test]
+    fn common_top_skips_locked_and_prefers_last_range() {
+        let ranges = [range(1, 0.0, 0.0, false), range(2, 0.0, 0.0, false)];
+        // Orden inverso de creación: el último gana en el mismo punto.
+        assert_eq!(
+            hit_test_common_top(&[], &ranges, &[], &[], [0.0, 0.0]),
+            Some(PlayerUiHitTarget::Range(2))
+        );
+        // Bloqueado no captura: sin objetivo en ese punto.
+        let locked = [range(3, 0.0, 0.0, true)];
+        assert_eq!(
+            hit_test_common_top(&[], &locked, &[], &[], [0.0, 0.0]),
+            None
+        );
+    }
 }

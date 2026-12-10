@@ -8,6 +8,8 @@
 use egui::{Align, Align2, Color32, FontId, RichText, Sense, Stroke, StrokeKind};
 use egui_phosphor::regular as icons;
 
+use crate::number_draft::NumberDraft;
+
 pub fn caption(ui: &mut egui::Ui, label: &str) {
     ui.label(
         RichText::new(label)
@@ -538,6 +540,10 @@ pub fn tier_row_choice(ui: &mut egui::Ui, tiers: &[(&str, bool)], hint: &str) ->
     clicked
 }
 
+/// Lado (ancho = alto) del botón de icono pequeño del catálogo. Los campos
+/// pegados a uno de estos botones usan este alto para alinearse con él.
+pub const SMALL_ICON_BUTTON_SIZE: f32 = 30.0;
+
 /// Botón pequeño de acción interactivo. Devuelve `true` si se pulsó.
 pub fn small_icon_button_click(ui: &mut egui::Ui, icon: &str, hint: &str) -> bool {
     let enabled = ui.is_enabled();
@@ -546,7 +552,10 @@ pub fn small_icon_button_click(ui: &mut egui::Ui, icon: &str, hint: &str) -> boo
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), sense);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(SMALL_ICON_BUTTON_SIZE, SMALL_ICON_BUTTON_SIZE),
+        sense,
+    );
     let response = if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -1058,6 +1067,25 @@ pub fn viewport_notification(
     font: FontId,
     color: Color32,
 ) {
+    viewport_notification_with_alpha(ui, anchor, pos, max_width, text, font, color, 1.0);
+}
+
+/// Como [`viewport_notification`], pero escalando la opacidad de toda la
+/// píldora (fondo, keycaps y texto) por `alpha` (0.0..=1.0). Sirve para
+/// pulsar el aviso sin cambiar su tamaño ni su estilo.
+#[allow(clippy::too_many_arguments)]
+pub fn viewport_notification_with_alpha(
+    ui: &mut egui::Ui,
+    anchor: egui::Align2,
+    pos: egui::Pos2,
+    max_width: f32,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    alpha: f32,
+) {
+    let alpha = alpha.clamp(0.0, 1.0);
+    let color = color.linear_multiply(alpha);
     let key_font = FontId::new(font.size - 1.0, egui::FontFamily::Name("rai-bold".into()));
     let spans = key_hint_spans(text);
     let painter = ui.painter();
@@ -1081,7 +1109,7 @@ pub fn viewport_notification(
     painter.rect_filled(
         background,
         egui::CornerRadius::same(6),
-        egui::Color32::from_black_alpha(150),
+        egui::Color32::from_black_alpha((150.0 * alpha) as u8),
     );
 
     let mut x = background.center().x - text_width * 0.5;
@@ -1101,12 +1129,12 @@ pub fn viewport_notification(
             painter.rect_filled(
                 cap,
                 egui::CornerRadius::same(4),
-                egui::Color32::from_black_alpha(235),
+                egui::Color32::from_black_alpha((235.0 * alpha) as u8),
             );
             painter.rect_stroke(
                 cap,
                 egui::CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_white_alpha(45)),
+                Stroke::new(1.0, Color32::from_white_alpha((45.0 * alpha) as u8)),
                 StrokeKind::Inside,
             );
             painter.galley(cap.center() - galley.size() * 0.5, galley, color);
@@ -1252,19 +1280,286 @@ pub fn text_field_sized(
     text: &mut String,
     hint: &str,
 ) -> egui::Response {
+    text_field_sized_height(ui, width, 26.0, text, hint)
+}
+
+/// Igual que `text_field_sized` con alto explícito (p. ej. el alto de un
+/// botón de icono adyacente, [`SMALL_ICON_BUTTON_SIZE`]).
+pub fn text_field_sized_height(
+    ui: &mut egui::Ui,
+    width: f32,
+    height: f32,
+    text: &mut String,
+    hint: &str,
+) -> egui::Response {
+    text_field_impl(ui, width, height, text, hint, None)
+}
+
+/// Campo de texto con identidad estable (`id_salt` explícito).
+///
+/// El id automático de egui depende de la posición del widget en la jerarquía:
+/// si una lista reordena/inserta filas, el estado interno (cursor) se recrea
+/// y salta al final del texto. Con `id_salt` el cursor sobrevive a esos
+/// cambios; úsalo para campos dentro de listas que se reemiten por frame.
+pub fn text_field_with_id_salt(
+    ui: &mut egui::Ui,
+    width: f32,
+    text: &mut String,
+    hint: &str,
+    id_salt: &str,
+) -> egui::Response {
+    text_field_with_id_salt_sized_height(ui, width, 26.0, text, hint, id_salt)
+}
+
+/// Igual que [`text_field_with_id_salt`] con alto explícito (p. ej. el alto
+/// de un botón de icono adyacente, [`SMALL_ICON_BUTTON_SIZE`]).
+pub fn text_field_with_id_salt_sized_height(
+    ui: &mut egui::Ui,
+    width: f32,
+    height: f32,
+    text: &mut String,
+    hint: &str,
+    id_salt: &str,
+) -> egui::Response {
+    text_field_impl(ui, width, height, text, hint, Some(id_salt))
+}
+
+/// Painter a opacidad plena sobre la misma capa que el `Ui`.
+///
+/// `add_enabled_ui(false, …)` multiplica la opacidad del painter del ámbito
+/// por `Visuals::disabled_alpha` (0.5 en el tema oscuro), así que todo lo
+/// pintado dentro sale atenuado hacia el panel: fondo y texto del campo
+/// bloqueado se funden con el fondo de la ventana. El campo bloqueado se
+/// pinta con este painter para que su alfa elegido sea el efectivo y el
+/// valor se lea entero; el resto de la app deshabilitada no se toca.
+fn full_opacity_painter(ui: &egui::Ui) -> egui::Painter {
+    ui.ctx()
+        .layer_painter(ui.layer_id())
+        .with_clip_rect(ui.clip_rect())
+}
+
+/// Campo bloqueado: mismo rectángulo y fuente que el `TextEdit` editable,
+/// pero sin interacción y con la paleta `INPUT_*_DISABLED` a opacidad plena.
+fn text_field_disabled(
+    ui: &mut egui::Ui,
+    width: f32,
+    height: f32,
+    text: &str,
+    hint: &str,
+) -> egui::Response {
+    // Mismo ancho que el `TextEdit`: nunca más que el disponible (mínimo 24).
+    let width = width.min(ui.available_width().max(24.0));
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+    let painter = full_opacity_painter(ui).with_clip_rect(rect);
+    let visuals = &ui.visuals().widgets.inactive;
+    painter.rect(
+        rect,
+        visuals.corner_radius,
+        crate::theme::INPUT_BG_DISABLED,
+        visuals.bg_stroke,
+        StrokeKind::Inside,
+    );
+    let shown = if text.is_empty() { hint } else { text };
+    if !shown.is_empty() {
+        let font_id = egui::TextStyle::Body.resolve(ui.style());
+        painter.text(
+            egui::pos2(rect.left() + 8.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            shown,
+            font_id,
+            crate::theme::INPUT_TEXT_DISABLED,
+        );
+    }
+    response
+}
+
+fn text_field_impl(
+    ui: &mut egui::Ui,
+    width: f32,
+    height: f32,
+    text: &mut String,
+    hint: &str,
+    id_salt: Option<&str>,
+) -> egui::Response {
+    if !ui.is_enabled() {
+        return text_field_disabled(ui, width, height, text, hint);
+    }
     let mut edit = egui::TextEdit::singleline(text)
         .desired_width(width)
         .background_color(crate::theme::INPUT_BG)
         .margin(egui::Margin::symmetric(8, 4));
+    if let Some(id_salt) = id_salt {
+        edit = edit.id_salt(id_salt);
+    }
     if !hint.is_empty() {
         edit = edit.hint_text(hint.to_owned());
     }
-    ui.add_sized([width, 26.0], edit)
+    ui.add_sized([width, height], edit)
 }
 
 /// Input numérico. Devuelve `true` al confirmar con Enter o al perder el foco.
 pub fn number_input(ui: &mut egui::Ui, width: f32, text: &mut String) -> bool {
     text_field_sized(ui, width, text, "").lost_focus()
+}
+
+/// Ancho de la columna de botones ▲/▼ de [`number_input_stepper`].
+pub const NUMBER_INPUT_STEPPER_WIDTH: f32 = 18.0;
+
+/// Botón mitad del stepper: mismo estilo que [`small_icon_button_click`]
+/// recortado a media altura (transparente, borde `INFO`, icono `INFO`).
+fn number_stepper_half(
+    ui: &mut egui::Ui,
+    icon: &str,
+    height: f32,
+    enabled: bool,
+) -> (egui::Rect, egui::Response) {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(NUMBER_INPUT_STEPPER_WIDTH, height), sense);
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+    let alpha = if enabled { 1.0 } else { 0.55 };
+    // Deshabilitado: painter a opacidad plena para que el alfa 0.55 elegido
+    // sea el efectivo (el del ámbito deshabilitado lo volvería a atenuar,
+    // como al texto del campo ya corregido en `text_field_disabled`).
+    let painter = if enabled {
+        ui.painter().clone()
+    } else {
+        full_opacity_painter(ui)
+    };
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(10.0),
+        crate::theme::INFO.linear_multiply(alpha),
+    );
+    (rect, response)
+}
+
+/// Input numérico estilo stepper de Bootstrap: campo de texto (alto 26 px,
+/// el de [`text_field`]) con dos botones pequeños apilados en vertical a su
+/// derecha (▲ arriba, ▼ abajo; la columna suma el mismo alto que el campo).
+///
+/// Sincroniza el `NumberDraft` con `value` sin pisar lo tecleado. Devuelve el
+/// valor confirmado y clampado a `[min, max]` cuando el usuario sale del
+/// campo (blur/Enter) con un número válido distinto de `value`, o al pulsar
+/// ▲/▼ (un paso sobre lo tecleado o sobre `value`, con clamp; sin
+/// autoscroll al mantener, igual que el resto de botones del catálogo).
+/// Si el texto es inválido al salir, lo restaura a `value` y devuelve `None`.
+/// `width` es el ancho total (texto + columna de botones); `id_salt` es la
+/// identidad estable del campo de texto (cursor en listas reemitidas).
+pub fn number_input_stepper(
+    ui: &mut egui::Ui,
+    width: f32,
+    draft: &mut NumberDraft,
+    value: f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    id_salt: &str,
+) -> Option<f32> {
+    draft.sync(value);
+    let min = if min.is_finite() { min } else { f32::MIN };
+    let max = if max.is_finite() { max } else { f32::MAX };
+    let (min, max) = if min <= max { (min, max) } else { (max, min) };
+    let text_width = (width - NUMBER_INPUT_STEPPER_WIDTH).max(10.0);
+    let enabled = ui.is_enabled();
+    let mut up_rect = egui::Rect::NOTHING;
+    let mut down_rect = egui::Rect::NOTHING;
+    let mut up_clicked = false;
+    let mut down_clicked = false;
+    let text_response = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let response = text_field_with_id_salt(ui, text_width, &mut draft.text, "", id_salt);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let (up_r, up_resp) = number_stepper_half(ui, icons::CARET_UP, 13.0, enabled);
+                up_rect = up_r;
+                up_clicked = enabled && up_resp.clicked();
+                let (down_r, down_resp) = number_stepper_half(ui, icons::CARET_DOWN, 13.0, enabled);
+                down_rect = down_r;
+                down_clicked = enabled && down_resp.clicked();
+            });
+            response
+        })
+        .inner;
+
+    // Borde único de la columna (como el de `small_icon_button_click`) con
+    // la divisoria entre ambos botones.
+    let column = up_rect.union(down_rect);
+    if column.is_finite() {
+        let alpha = if enabled { 1.0 } else { 0.55 };
+        // Mismo criterio que en `number_stepper_half`: el borde deshabilitado
+        // usa el alfa 0.55 elegido, sin la atenuación extra del ámbito.
+        let painter = if enabled {
+            ui.painter().clone()
+        } else {
+            full_opacity_painter(ui)
+        };
+        painter.rect(
+            column,
+            egui::CornerRadius {
+                nw: 5,
+                ne: 5,
+                sw: 5,
+                se: 5,
+            },
+            Color32::TRANSPARENT,
+            Stroke::new(1.0, crate::theme::INFO.linear_multiply(alpha)),
+            StrokeKind::Inside,
+        );
+        painter.line_segment(
+            [
+                egui::pos2(column.left() + 1.0, column.center().y),
+                egui::pos2(column.right() - 1.0, column.center().y),
+            ],
+            Stroke::new(1.0, crate::theme::INFO.linear_multiply(alpha)),
+        );
+    }
+
+    if up_clicked || down_clicked {
+        let direction = if up_clicked { 1.0 } else { -1.0 };
+        let next = draft.step_by(value, step, min, max, direction);
+        return if (next - value).abs() > f32::EPSILON {
+            Some(next)
+        } else {
+            None
+        };
+    }
+
+    if text_response.lost_focus() {
+        return match draft.parsed() {
+            Some(parsed) => {
+                let clamped = parsed.clamp(min, max);
+                draft.force(clamped);
+                if (clamped - value).abs() > f32::EPSILON {
+                    Some(clamped)
+                } else {
+                    None
+                }
+            }
+            None => {
+                draft.force(value);
+                None
+            }
+        };
+    }
+
+    None
+}
+
+/// Botón selector de color RGBA sin premultiplicar. Devuelve `true` si cambió.
+pub fn color_edit_button_rgba(ui: &mut egui::Ui, color: &mut [f32; 4]) -> bool {
+    ui.color_edit_button_rgba_unmultiplied(color).changed()
 }
 
 /// Icono de acción compacto (filas de escenas). Devuelve `true` si se pulsó.

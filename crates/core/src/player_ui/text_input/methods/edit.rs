@@ -14,11 +14,19 @@ macro_rules! __rai_player_ui_text_edit {
                 .player_ui_text_key()
                 .ok_or_else(|| "contexto de pantalla UI no definido".to_string())?;
 
-            let font_name = self
-                .font_store
-                .get(font_path)
-                .cloned()
-                .ok_or_else(|| format!("fuente no registrada: {font_path}"))?;
+            // `font_path` vacío = fuente por defecto del motor (la misma
+            // semántica que `ensure_font("")` en el render y en
+            // `set_player_ui_hud_element_props`): la caja nace con la fuente
+            // del motor, sin nombre registrado. Solo una ruta no vacía debe
+            // estar registrada.
+            let font_name = if font_path.is_empty() {
+                String::new()
+            } else {
+                self.font_store
+                    .get(font_path)
+                    .cloned()
+                    .ok_or_else(|| format!("fuente no registrada: {font_path}"))?
+            };
 
             let id = self.player_ui_text_next_id;
             self.player_ui_text_next_id = self.player_ui_text_next_id.saturating_add(1);
@@ -39,6 +47,11 @@ macro_rules! __rai_player_ui_text_edit {
                 font_path: font_path.to_string(),
                 font_name,
                 text: rai_engine_core::i18n::TextValue::literal("Texto"),
+                // Defaults del alta: blanco puro y el tamaño histórico de la
+                // caja por defecto (ver `DEFAULT_TEXT_*` en config), para que
+                // una caja nueva se vea igual que antes de existir los campos.
+                text_color: rai_engine_core::player_ui::DEFAULT_TEXT_COLOR,
+                font_size: rai_engine_core::player_ui::DEFAULT_TEXT_FONT_SIZE,
                 center_x: 0.0,
                 center_y,
                 width: DEFAULT_BOX_W,
@@ -59,11 +72,11 @@ macro_rules! __rai_player_ui_text_edit {
             self.player_ui_text_editing_id = None;
             self.player_ui_text_drag = None;
             self.rebuild_player_ui_overlay();
-            log::info!(
-                "[player-ui] cuadro de texto añadido: id={} fuente={}",
-                id,
-                entry.font_name
-            );
+            // La lista del editor debe ver la caja nueva (como el alta de
+            // botón): sin este emit, `hud_elements` queda sin ella y la
+            // mini-modal (alta o clic derecho) no la encuentra por (kind,id)
+            // y su ventana nativa queda vacía.
+            self.emit_player_ui_text_boxes_list();
             Ok(id)
         }
 
@@ -97,6 +110,9 @@ macro_rules! __rai_player_ui_text_edit {
             self.player_ui_text_drag = None;
             self.player_ui_last_text_click = None;
             self.rebuild_player_ui_overlay();
+            // Misma frescura que el alta: la lista del editor no debe
+            // conservar una caja borrada (como hace la baja de botón).
+            self.emit_player_ui_text_boxes_list();
             log::info!("[player-ui] cuadro de texto eliminado: id={id}");
             true
         }

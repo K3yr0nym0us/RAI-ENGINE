@@ -55,7 +55,7 @@ macro_rules! impl_player_ui_text_input {
             EngineEvent, PlayerUiButtonListItem, PlayerUiImageListItem, PlayerUiTextBoxListItem,
             SavePlayerUiTextBoxSnapshot, send_event,
         };
-        use $pu::{button, image, object};
+        use $pu::{button, common, image, object};
         use $state;
         impl State {
             $crate::__rai_player_ui_text_core!();

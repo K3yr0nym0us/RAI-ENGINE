@@ -188,8 +188,15 @@ fn menu_button(
             [0.96, 0.97, 1.0, 1.0]
         },
         transparency_text: 1.0,
+        hover_background_color: None,
+        pressed_background_color: None,
+        hover_text_color: None,
+        pressed_text_color: None,
         font_path: String::new(),
         font_name: String::new(),
+        font_size: super::config::DEFAULT_BUTTON_FONT_SIZE,
+        padding_x: super::config::DEFAULT_BUTTON_PADDING,
+        padding_y: super::config::DEFAULT_BUTTON_PADDING,
         border_color: [0.25, 0.52, 0.92, 1.0],
         border_weight: if transparent { 0.0 } else { 1.4 },
         center_x: 0.0,
@@ -242,6 +249,13 @@ fn button_snapshot(button: &PlayerUiButton) -> SavePlayerUiButtonSnapshot {
         source_aspect: Some(button.source_aspect),
         z_index: button.z_index,
         locked: button.locked,
+        hover_background_color: button.hover_background_color,
+        pressed_background_color: button.pressed_background_color,
+        hover_text_color: button.hover_text_color,
+        pressed_text_color: button.pressed_text_color,
+        font_size: button.font_size,
+        padding_x: button.padding_x,
+        padding_y: button.padding_y,
     }
 }
 

@@ -45,6 +45,15 @@ pub enum PlayerUiTextDrag {
         start_mouse: [f32; 2],
         start_vertices: Vec<[f32; 2]>,
     },
+    /// Arrastrar la posición de un elemento común (text input/range/select/
+    /// radio) en edición HUD: solo mueve el centro (con snap a grilla con
+    /// Ctrl, como el resto de elementos). Pulsar en edición nunca cambia el
+    /// valor/opción del elemento; eso es cosa del play.
+    CommonMove {
+        target: PlayerUiHitTarget,
+        start_mouse: [f32; 2],
+        start_center: [f32; 2],
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +62,10 @@ pub enum PlayerUiHitTarget {
     Button(u32),
     Object(u32),
     Text(u32),
+    TextInput(u32),
+    Range(u32),
+    Select(u32),
+    Radio(u32),
 }
 
 pub const DEFAULT_BOX_W: f32 = 0.36;

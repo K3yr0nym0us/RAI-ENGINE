@@ -134,6 +134,24 @@ impl InProcessEngine {
         }
     }
 
+    /// Cursor de resize si el puntero está sobre una esquina del elemento HUD
+    /// seleccionado (el motor resuelve el hit-test; aquí solo se mapea).
+    pub(crate) fn hud_resize_cursor(&self) -> Option<egui::CursorIcon> {
+        let handle = match self {
+            Self::Three(app) => app.player_ui_resize_handle_at_pointer(),
+            Self::Two(app) => app.player_ui_resize_handle_at_pointer(),
+        }?;
+        use rai_engine_core::player_ui::PlayerUiResizeHandle;
+        Some(match handle {
+            PlayerUiResizeHandle::TopLeft | PlayerUiResizeHandle::BottomRight => {
+                egui::CursorIcon::ResizeNwSe
+            }
+            PlayerUiResizeHandle::TopRight | PlayerUiResizeHandle::BottomLeft => {
+                egui::CursorIcon::ResizeNeSw
+            }
+        })
+    }
+
     pub(crate) fn release_cursor(&mut self) {
         if let Self::Three(app) = self {
             app.release_cursor_for_dialog();
@@ -205,12 +223,42 @@ struct EditorWindow {
     /// `egui_ctx` principal, creada/destruida con el toggle «Profiler».
     #[cfg(feature = "profiling")]
     profiler_window: Option<ModalWindow>,
+    /// Config de un elemento HUD colocado (alta o clic derecho): ventana
+    /// nativa auxiliar coexistente, creada/destruida con `mini_element`.
+    element_config_window: Option<ModalWindow>,
     /// `true` mientras el ghost de colocación del emisor está activo en el motor.
     particle_placement_active: bool,
     /// Espejo del menú UI del juego abierto en play (evento `ui_menu_changed`
     /// del motor): su ESC sí se reenvía al motor para cerrarlo; el ESC en play
     /// sin menú abierto se traga en `forward_input` (solo F2 sale del play).
     play_ui_menu_open: bool,
+}
+
+/// Clase de evento a efectos del gate de reenvío al motor (sin winit: el
+/// enrutado se decide y testea sin eventos reales).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ForwardEventKind {
+    CursorMoved,
+    MouseInput,
+    MouseWheel,
+    Other,
+}
+
+fn forward_event_kind(event: &WindowEvent) -> ForwardEventKind {
+    match event {
+        WindowEvent::CursorMoved { .. } => ForwardEventKind::CursorMoved,
+        WindowEvent::MouseInput { .. } => ForwardEventKind::MouseInput,
+        WindowEvent::MouseWheel { .. } => ForwardEventKind::MouseWheel,
+        _ => ForwardEventKind::Other,
+    }
+}
+
+/// En play el ratón pertenece a la superficie del juego: sus eventos no
+/// pasan por el gate de egui (áreas flotantes del editor sobre el viewport
+/// se tragaban pulsación y arrastre de la UI del juego). Fuera de play el
+/// gate protege el cromo del editor como siempre.
+fn mouse_bypasses_egui_gate_in_preview(preview: bool, kind: ForwardEventKind) -> bool {
+    preview && kind != ForwardEventKind::Other
 }
 
 impl EditorWindow {
@@ -250,6 +298,7 @@ impl EditorWindow {
             model_picker_window: None,
             #[cfg(feature = "profiling")]
             profiler_window: None,
+            element_config_window: None,
             particle_placement_active: false,
             play_ui_menu_open: false,
         })
@@ -472,7 +521,22 @@ impl EditorWindow {
         // `response.consumed` es global: también es true sobre el viewport vacío. Solo
         // se bloquea si egui está usando el puntero o hay una capa flotante (modal,
         // popup, menú) encima; si no, el motor debe recibir el input del viewport.
-        if egui_consumed
+        //
+        // Excepción en play: el ratón sobre la superficie del juego es del motor.
+        // Las áreas flotantes del editor siempre presentes en la ventana
+        // (mascota/chat del asistente, sugerencias) pueden quedar sobre el
+        // viewport en play, y el gate se tragaba entonces la pulsación y el
+        // arrastre de los elementos de UI del juego (range/select): el motor
+        // recibía el down suelto de un click simple pero nunca el move
+        // sostenido del arrastre. En preview los eventos de ratón no pasan
+        // por el gate (ver `mouse_bypasses_egui_gate_in_preview`); egui sigue
+        // recibiendo el evento por su camino normal.
+        let preview_early = self
+            .engine
+            .as_ref()
+            .is_some_and(|engine| engine.is_preview_playing());
+        if !mouse_bypasses_egui_gate_in_preview(preview_early, forward_event_kind(event))
+            && egui_consumed
             && (self.egui_ctx.egui_is_using_pointer()
                 || self
                     .egui_ctx
@@ -597,6 +661,7 @@ impl EditorWindow {
             model_picker_window: _,
             #[cfg(feature = "profiling")]
                 profiler_window: _,
+            element_config_window: _,
             particle_placement_active: _,
             play_ui_menu_open: _,
         } = self;
@@ -657,14 +722,29 @@ impl EditorWindow {
         let viewport = app.viewport_rect;
         // `about_to_wait` es el único que marca el siguiente frame: pedir otro redraw aquí
         // saltaba el `WaitUntil` y el loop corría a la frecuencia del monitor (200 Hz).
-        let _ = gpu.render(
-            window.as_ref(),
-            egui_ctx,
-            egui_state,
-            |ui| app.ui(ui),
-            engine.as_mut(),
-            viewport,
-        )?;
+        {
+            crate::editor_profile_scope!("editor/render");
+            // Cursor de resize sobre las esquinas del HUD en edición (solo
+            // dentro del viewport; fuera manda el cursor normal de egui).
+            let hud_resize_cursor = engine.as_ref().and_then(|e| e.hud_resize_cursor());
+            let _ = gpu.render(
+                window.as_ref(),
+                egui_ctx,
+                egui_state,
+                |ui| {
+                    if let Some(icon) = hud_resize_cursor
+                        && ui.ctx().pointer_latest_pos().is_some_and(|pos| {
+                            app.viewport_rect.is_some_and(|rect| rect.contains(pos))
+                        })
+                    {
+                        ui.ctx().set_cursor_icon(icon);
+                    }
+                    app.ui(ui)
+                },
+                engine.as_mut(),
+                viewport,
+            )?;
+        }
         Ok(())
     }
 
@@ -782,6 +862,68 @@ impl EditorWindow {
         }
     }
 
+    /// Mantiene abierta la ventana nativa de config del elemento HUD en
+    /// miniatura. Es otro slot coexistente (como el selector/profiler): vive
+    /// mientras `mini_element.is_some()` y sin play, TAMBIÉN con la modal
+    /// grande abierta; cambiar de elemento cambia título/contenido sin
+    /// duplicar ventanas. La posición inicial es la esquina superior
+    /// izquierda del viewport (pantalla física: origen de la ventana padre
+    /// + rect del CentralPanel × escala), calculada solo al crearla.
+    fn sync_element_config_window(&mut self, event_loop: &ActiveEventLoop) {
+        // La resolución del alta vive AQUÍ (por frame), no dentro de la
+        // ventana: si viviera en su contenido, la ventana nunca se crearía
+        // porque `wants` exige `mini_element` ya fijado.
+        crate::editor::hud_editor::resolve_creation(&mut self.app);
+        let wants = self.app.hud_editor.mini_element.is_some() && !self.app.preview_playing;
+        if wants {
+            if let Some(window) = self.element_config_window.as_mut() {
+                let title = Self::modal_title(NativeModal::ElementConfig, &self.app);
+                if window.locale() != self.app.cli.locale || window.title_needs_refresh(&title) {
+                    window.set_locale(self.app.cli.locale, title);
+                }
+                return;
+            }
+        } else {
+            self.element_config_window = None;
+            return;
+        }
+        let locale = self.app.cli.locale;
+        let title = Self::modal_title(NativeModal::ElementConfig, &self.app);
+        let position = self.element_config_initial_position();
+        match ModalWindow::open_at(
+            event_loop,
+            self.gpu.shared_gpu(),
+            self.window.as_ref(),
+            app_window_icon(),
+            NativeModal::ElementConfig,
+            title.clone(),
+            position,
+        ) {
+            Ok(mut window) => {
+                window.set_locale(locale, title);
+                self.element_config_window = Some(window);
+            }
+            Err(error) => {
+                log::error!("[editor] ventana de config de elemento HUD: {error}");
+                self.app.hud_editor.mini_element = None;
+            }
+        }
+    }
+
+    /// Esquina superior izquierda del viewport en píxeles de pantalla:
+    /// posición exterior de la ventana padre + `viewport_rect` (puntos
+    /// egui relativos al interior) × escala, más 12 px lógicos de margen.
+    fn element_config_initial_position(&self) -> Option<winit::dpi::PhysicalPosition<i32>> {
+        let parent = self.window.inner_position().ok()?;
+        let viewport = self.app.viewport_rect?;
+        let scale = self.window.scale_factor();
+        let margin = 12.0 * scale;
+        Some(winit::dpi::PhysicalPosition::new(
+            parent.x + (viewport.min.x as f64 * scale + margin) as i32,
+            parent.y + (viewport.min.y as f64 * scale + margin) as i32,
+        ))
+    }
+
     /// Título de una modal, calculado desde el app para poder refrescarlo
     /// también cuando cambia el idioma con la ventana ya abierta.
     fn modal_title(kind: NativeModal, app: &EditorApp) -> String {
@@ -834,6 +976,22 @@ impl EditorWindow {
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
             NativeModal::Profiler => tr(locale, "Profiler").to_string(),
+            NativeModal::ElementConfig => {
+                match app.hud_editor.mini_element.and_then(|(kind, id)| {
+                    app.hud_elements
+                        .items
+                        .iter()
+                        .find(|e| e.kind == kind && e.id == id)
+                }) {
+                    Some(element) => {
+                        let label = crate::editor::ui::hud_editor_modal::element_mini_title(
+                            element, locale,
+                        );
+                        format!("{}: {}", tr(locale, "Edit HUD"), label)
+                    }
+                    None => tr(locale, "Edit HUD").to_string(),
+                }
+            }
             NativeModal::ConvertToBlueprint => tr(locale, "Convert to Blueprint").to_string(),
             NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
             NativeModal::DeleteInteractionTooltip => {
@@ -1022,7 +1180,9 @@ impl EditorWindow {
                         self.app.plugins_modal.open = false;
                     }
                     NativeModal::HudEditor => {
-                        crate::editor::hud_editor::end_edit(&mut self.app);
+                        // La X de la grande solo la oculta: la edición HUD
+                        // continúa (salida solo por ESC).
+                        crate::editor::hud_editor::close_window(&mut self.app);
                     }
                     NativeModal::UserGuide => {
                         self.app.left_sidebar.user_guide_open = false;
@@ -1089,6 +1249,11 @@ impl EditorWindow {
                             self.app.show_profiling = false;
                         }
                     }
+                    // Slot coexistente: nunca entra en la cadena principal;
+                    // si llegara, equivale a cerrar la mini sin más.
+                    NativeModal::ElementConfig => {
+                        self.app.hud_editor.mini_element = None;
+                    }
                 }
             }
         }
@@ -1146,10 +1311,19 @@ impl EditorApplication {
             editor.sync_particle_window(event_loop);
             editor.sync_modal_window(event_loop);
             editor.sync_model_picker_window(event_loop);
+            editor.sync_element_config_window(event_loop);
             #[cfg(feature = "profiling")]
             editor.sync_profiler_window(event_loop);
             editor.window.request_redraw();
-            let has_aux = editor.modal_window.is_some() || editor.model_picker_window.is_some();
+            #[cfg(feature = "profiling")]
+            let has_aux = editor.modal_window.is_some()
+                || editor.model_picker_window.is_some()
+                || editor.element_config_window.is_some()
+                || editor.profiler_window.is_some();
+            #[cfg(not(feature = "profiling"))]
+            let has_aux = editor.modal_window.is_some()
+                || editor.model_picker_window.is_some()
+                || editor.element_config_window.is_some();
             if has_aux {
                 let now = Instant::now();
                 if now >= self.next_aux_frame_at {
@@ -1160,6 +1334,13 @@ impl EditorApplication {
                     }
                     if let Some(picker) = editor.model_picker_window.as_ref() {
                         picker.request_redraw();
+                    }
+                    if let Some(config) = editor.element_config_window.as_ref() {
+                        config.request_redraw();
+                    }
+                    #[cfg(feature = "profiling")]
+                    if let Some(profiler) = editor.profiler_window.as_ref() {
+                        profiler.request_redraw();
                     }
                 }
             }
@@ -1437,7 +1618,8 @@ impl EditorApplication {
                 editor.app.plugins_modal.open = false;
             }
             Some(NativeModal::HudEditor) => {
-                crate::editor::hud_editor::end_edit(&mut editor.app);
+                // Cancelar la grande solo la oculta (salida solo por ESC).
+                crate::editor::hud_editor::close_window(&mut editor.app);
             }
             Some(NativeModal::UserGuide) => {
                 editor.app.left_sidebar.user_guide_open = false;
@@ -1511,6 +1693,10 @@ impl EditorApplication {
                     editor.app.show_profiling = false;
                 }
             }
+            // Slot coexistente: nunca es la modal principal.
+            Some(NativeModal::ElementConfig) => {
+                editor.app.hud_editor.mini_element = None;
+            }
             None => {}
         }
     }
@@ -1574,6 +1760,68 @@ impl EditorApplication {
             WindowEvent::RedrawRequested => {
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana selector modelos: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Eventos de la ventana nativa de config de elemento HUD: la X cierra
+    /// SOLO la mini (limpia `mini_element`); el motor sigue en edición HUD
+    /// (salida solo por ESC).
+    fn handle_element_config_window_event(&mut self, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.element_config_window = None;
+                editor.app.hud_editor.mini_element = None;
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some(window) = editor.element_config_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana config elemento HUD: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana config elemento HUD: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = window.render(&mut editor.app) {
+                    log::error!("[editor] ventana config elemento HUD: {error}");
                 }
             }
             _ => {}
@@ -1938,6 +2186,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_model_picker_window_event(event);
             return;
         }
+        let is_element_config = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .element_config_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_element_config {
+            self.handle_element_config_window_event(event);
+            return;
+        }
         #[cfg(feature = "profiling")]
         let is_profiler = self.editor.as_ref().is_some_and(|editor| {
             editor
@@ -2025,6 +2283,36 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 .push_log("[Partículas] Colocación cancelada", false);
         }
 
+        // ESC es la ÚNICA salida del modo edición HUD (con precedencias):
+        // dibujo de objeto en curso → lo cancela el motor al reenviar el ESC
+        // (no sale); diálogo anidado abierto o texto en edición en el
+        // viewport → egui/motor lo consumen primero (no sale); resto con
+        // edición activa → `end_edit` completo. Cerrar ventanas (X) ya no
+        // sale de edición: solo ESC (ver `hud_editor::close_for_placement`).
+        // La decisión es pura y testeable (`hud_editor::hud_escape_action`).
+        let is_escape_press = matches!(
+            &event,
+            WindowEvent::KeyboardInput { event: key, .. }
+                if key.state == winit::event::ElementState::Pressed
+                    && !key.repeat
+                    && key.physical_key == winit::keyboard::KeyCode::Escape
+        );
+        if is_escape_press && !editor.app.preview_playing {
+            let nested_open = editor.app.hud_editor.nested.is_some();
+            let action = crate::editor::hud_editor::hud_escape_action(
+                crate::editor::hud_editor::HudEscapeContext {
+                    hud_edit_active: crate::editor::hud_editor::hud_edit_active(&editor.app),
+                    object_draw_active: editor.app.hud_editor.object_draw_active,
+                    nested_open,
+                    text_editing: false,
+                },
+            );
+            if action == crate::editor::hud_editor::HudEscapeAction::ExitHudEdit {
+                crate::editor::hud_editor::end_edit(&mut editor.app);
+                return;
+            }
+        }
+
         let response = editor
             .egui_state
             .on_window_event(editor.window.as_ref(), &event);
@@ -2079,6 +2367,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
                 editor.sync_model_picker_window(event_loop);
+                editor.sync_element_config_window(event_loop);
                 #[cfg(feature = "profiling")]
                 editor.sync_profiler_window(event_loop);
             }
@@ -2250,5 +2539,47 @@ mod window_size_tests {
     #[test]
     fn editor_never_starts_below_the_minimum_size() {
         assert_eq!(window_size_from_monitor(800.0, 640.0), (900.0, 600.0));
+    }
+}
+
+#[cfg(test)]
+mod forward_gate_tests {
+    use super::{ForwardEventKind, mouse_bypasses_egui_gate_in_preview};
+
+    #[test]
+    fn preview_mouse_events_bypass_the_egui_gate() {
+        // En play el ratón es de la superficie del juego (down + arrastre de
+        // la UI del juego): ningún evento de ratón pasa por el gate de egui.
+        for kind in [
+            ForwardEventKind::CursorMoved,
+            ForwardEventKind::MouseInput,
+            ForwardEventKind::MouseWheel,
+        ] {
+            assert!(
+                mouse_bypasses_egui_gate_in_preview(true, kind),
+                "preview + {kind:?} debe saltarse el gate"
+            );
+        }
+        // El resto de eventos (teclado, foco, resize…) sigue gated en preview.
+        assert!(!mouse_bypasses_egui_gate_in_preview(
+            true,
+            ForwardEventKind::Other
+        ));
+    }
+
+    #[test]
+    fn edit_mode_mouse_events_keep_the_egui_gate() {
+        // Fuera de play el cromo de egui manda como siempre.
+        for kind in [
+            ForwardEventKind::CursorMoved,
+            ForwardEventKind::MouseInput,
+            ForwardEventKind::MouseWheel,
+            ForwardEventKind::Other,
+        ] {
+            assert!(
+                !mouse_bypasses_egui_gate_in_preview(false, kind),
+                "sin preview, {kind:?} no debe saltarse el gate"
+            );
+        }
     }
 }

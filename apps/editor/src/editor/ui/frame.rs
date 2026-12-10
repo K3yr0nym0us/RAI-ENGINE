@@ -212,6 +212,26 @@ fn max_console_height(full_height: f32) -> f32 {
         .max(MIN_CONSOLE_HEIGHT)
 }
 
+/// Posición inferior-centro compartida por TODOS los hints del viewport
+/// (colocación/emisor y navegación): un solo sitio, nunca dos píldoras.
+fn viewport_bottom_hint_pos(rect: egui::Rect) -> egui::Pos2 {
+    egui::pos2(
+        rect.center().x,
+        (rect.max.y - 20.0).min(rect.center().y + rect.height() * 0.38),
+    )
+}
+
+/// Periodo del pulso del hint de colocación, en segundos.
+const PLACEMENT_HINT_PULSE_PERIOD: f64 = 2.0;
+
+/// Pulso sinusoidal suave del hint de colocación: alfa en 0.55..=1.0 con
+/// periodo [`PLACEMENT_HINT_PULSE_PERIOD`] sobre el reloj de egui (`input.time`),
+/// para atraer la mirada sin parpadeo brusco. En t=0 vale el punto medio.
+fn placement_hint_alpha(time: f64) -> f32 {
+    let wave = (std::f64::consts::TAU * time / PLACEMENT_HINT_PULSE_PERIOD).sin() as f32;
+    0.55 + 0.45 * (0.5 + 0.5 * wave)
+}
+
 fn navigation_hint(is_3d: bool, locale: Locale) -> &'static str {
     if is_3d {
         crate::editor::i18n::tr(
@@ -324,5 +344,47 @@ mod tests {
         );
         assert!(navigation_hint(true, Locale::parse("es")).contains("[WASD]"));
         assert!(navigation_hint(true, Locale::parse("en")).contains("Right mouse look"));
+    }
+
+    #[test]
+    fn bottom_hint_priority_is_placement_then_hud_edit_then_navigation() {
+        assert_eq!(bottom_hint_kind(true, true), BottomHintKind::Placement);
+        assert_eq!(bottom_hint_kind(true, false), BottomHintKind::Placement);
+        assert_eq!(bottom_hint_kind(false, true), BottomHintKind::HudEdit);
+        assert_eq!(bottom_hint_kind(false, false), BottomHintKind::Navigation);
+        // El texto HUD menciona los gestos reales, incluye la salida por
+        // ESC y cabe en la píldora (≈110 caracteres en inglés).
+        assert!(hud_edit_hint(Locale::parse("en")).contains("[Ctrl]"));
+        assert!(hud_edit_hint(Locale::parse("es")).contains("[Ctrl]"));
+        assert!(hud_edit_hint(Locale::parse("en")).contains("Right click"));
+        assert!(hud_edit_hint(Locale::parse("en")).contains("[Esc]"));
+        assert!(hud_edit_hint(Locale::parse("en")).chars().count() <= 110);
+        assert!(hud_edit_hint(Locale::parse("es")).contains("[Esc]"));
+    }
+
+    #[test]
+    fn placement_hint_alpha_pulses_smoothly_between_limits() {
+        // En t=0 el seno vale 0: punto medio del rango.
+        assert!((placement_hint_alpha(0.0) - 0.775).abs() < 0.001);
+        // Cuarto y tres cuartos de periodo: extremos del pulso.
+        assert!((placement_hint_alpha(PLACEMENT_HINT_PULSE_PERIOD / 4.0) - 1.0).abs() < 0.001);
+        assert!((placement_hint_alpha(PLACEMENT_HINT_PULSE_PERIOD * 0.75) - 0.55).abs() < 0.001);
+        // Nunca sale de 0.55..=1.0 en dos periodos completos.
+        for step in 0..200 {
+            let alpha = placement_hint_alpha(step as f64 * 0.02);
+            assert!((0.55..=1.0).contains(&alpha), "alpha={alpha}");
+        }
+    }
+
+    #[test]
+    fn bottom_hint_pos_is_centered_low_in_the_viewport() {
+        let tall = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 800.0));
+        let pos = viewport_bottom_hint_pos(tall);
+        assert_eq!(pos.x, 400.0);
+        assert!((pos.y - (400.0 + 800.0 * 0.38)).abs() < 0.01);
+
+        // Viewport bajo: se respeta el margen inferior de 20 px.
+        let short = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 100.0));
+        assert_eq!(viewport_bottom_hint_pos(short).y, 80.0);
     }
 }

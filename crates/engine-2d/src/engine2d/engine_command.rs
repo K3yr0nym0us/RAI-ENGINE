@@ -8,6 +8,9 @@ use crate::engine2d::ipc::ImportScenePayload;
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
+// `Common` espeja el JSON IPC 1:1 y creció con las props de estilo HUD;
+// boxearlo obligaría a reescribir todos los patrones de comandos (fuera de rebanada).
+#[allow(clippy::large_enum_variant)]
 pub enum EngineCommand {
     Common(EngineCommandCommon),
     Only2d(EngineCommand2dOnly),

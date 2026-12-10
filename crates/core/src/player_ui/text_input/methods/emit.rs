@@ -31,8 +31,11 @@ macro_rules! __rai_player_ui_text_emit {
                     list.iter()
                         .map(|b| PlayerUiTextBoxListItem {
                             id: b.id,
+                            font_path: b.font_path.clone(),
                             font_name: b.font_name.clone(),
                             text: b.text.clone(),
+                            text_color: b.text_color,
+                            font_size: b.font_size,
                             z_index: b.z_index,
                             locked: b.locked,
                         })
@@ -42,6 +45,10 @@ macro_rules! __rai_player_ui_text_emit {
             let buttons: Vec<PlayerUiButtonListItem> = button::list_buttons_for_event(self, &key);
             let images: Vec<PlayerUiImageListItem> = image::list_images_for_event(self, &key);
             let objects = object::list_objects_for_event(self, &key);
+            let text_inputs = common::list_text_inputs_for_event(self, &key);
+            let ranges = common::list_ranges_for_event(self, &key);
+            let selects = common::list_selects_for_event(self, &key);
+            let radios = common::list_radios_for_event(self, &key);
             send_event(&EngineEvent::PlayerUiTextBoxesList {
                 scope,
                 screen_id,
@@ -49,6 +56,10 @@ macro_rules! __rai_player_ui_text_emit {
                 buttons,
                 images,
                 objects,
+                text_inputs,
+                ranges,
+                selects,
+                radios,
             });
         }
 
@@ -69,6 +80,8 @@ macro_rules! __rai_player_ui_text_emit {
                         font_path: snap.font_path.clone(),
                         font_name: snap.font_name.clone(),
                         text: snap.text.clone(),
+                        text_color: snap.text_color,
+                        font_size: snap.font_size,
                         center_x: snap.center_x,
                         center_y: snap.center_y,
                         width: snap.width,

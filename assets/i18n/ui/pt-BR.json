@@ -5,16 +5,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "[ESC] to exit play mode"
-      },
-      "source": "[ESC] to exit play mode",
-      "template": {
-        "text": "[ESC] para sair do modo de reprodução"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "0 = projectiles ignore this entity"
       },
       "source": "0 = projectiles ignore this entity",
@@ -725,11 +715,391 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Buttons"
+        "key": "Add button"
       },
-      "source": "Buttons",
+      "source": "Add button",
       "template": {
-        "text": "Botões"
+        "text": "Adicionar botão"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add element"
+      },
+      "source": "Add element",
+      "template": {
+        "text": "Adicionar elemento"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Background color"
+      },
+      "source": "Background color",
+      "template": {
+        "text": "Cor de fundo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Border color"
+      },
+      "source": "Border color",
+      "template": {
+        "text": "Cor da borda"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Border weight"
+      },
+      "source": "Border weight",
+      "template": {
+        "text": "Espessura da borda"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Change font"
+      },
+      "source": "Change font",
+      "template": {
+        "text": "Alterar fonte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Circle"
+      },
+      "source": "Circle",
+      "template": {
+        "text": "Círculo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Diamond"
+      },
+      "source": "Diamond",
+      "template": {
+        "text": "Losango"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font"
+      },
+      "source": "Font",
+      "template": {
+        "text": "Fonte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Default font"
+      },
+      "source": "Default font",
+      "template": {
+        "text": "Fonte padrão"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Font size"
+      },
+      "source": "Font size",
+      "template": {
+        "text": "Tamanho da fonte"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Padding X"
+      },
+      "source": "Padding X",
+      "template": {
+        "text": "Preenchimento X"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Padding Y"
+      },
+      "source": "Padding Y",
+      "template": {
+        "text": "Preenchimento Y"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text input"
+      },
+      "source": "Text input",
+      "template": {
+        "text": "Entrada de texto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Range"
+      },
+      "source": "Range",
+      "template": {
+        "text": "Intervalo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select"
+      },
+      "source": "Select",
+      "template": {
+        "text": "Seleção"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Radios"
+      },
+      "source": "Radios",
+      "template": {
+        "text": "Botões de rádio"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Options"
+      },
+      "source": "Options",
+      "template": {
+        "text": "Opções"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Selected"
+      },
+      "source": "Selected",
+      "template": {
+        "text": "Selecionada"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add option"
+      },
+      "source": "Add option",
+      "template": {
+        "text": "Adicionar opção"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete option"
+      },
+      "source": "Delete option",
+      "template": {
+        "text": "Excluir opção"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Initial text"
+      },
+      "source": "Initial text",
+      "template": {
+        "text": "Texto inicial"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Placeholder"
+      },
+      "source": "Placeholder",
+      "template": {
+        "text": "Texto de ajuda"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max length"
+      },
+      "source": "Max length",
+      "template": {
+        "text": "Comprimento máximo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Read only"
+      },
+      "source": "Read only",
+      "template": {
+        "text": "Somente leitura"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Minimum"
+      },
+      "source": "Minimum",
+      "template": {
+        "text": "Mínimo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Maximum"
+      },
+      "source": "Maximum",
+      "template": {
+        "text": "Máximo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Step"
+      },
+      "source": "Step",
+      "template": {
+        "text": "Passo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Value"
+      },
+      "source": "Value",
+      "template": {
+        "text": "Valor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rectangle"
+      },
+      "source": "Rectangle",
+      "template": {
+        "text": "Retângulo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rounding"
+      },
+      "source": "Rounding",
+      "template": {
+        "text": "Arredondamento"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Shape"
+      },
+      "source": "Shape",
+      "template": {
+        "text": "Forma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Text color"
+      },
+      "source": "Text color",
+      "template": {
+        "text": "Cor do texto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangle"
+      },
+      "source": "Triangle",
+      "template": {
+        "text": "Triângulo"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "States"
+      },
+      "source": "States",
+      "template": {
+        "text": "Estados"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hover background"
+      },
+      "source": "Hover background",
+      "template": {
+        "text": "Fundo em hover"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pressed background"
+      },
+      "source": "Pressed background",
+      "template": {
+        "text": "Fundo ao pressionar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hover text"
+      },
+      "source": "Hover text",
+      "template": {
+        "text": "Texto em hover"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pressed text"
+      },
+      "source": "Pressed text",
+      "template": {
+        "text": "Texto ao pressionar"
       }
     },
     {
@@ -945,11 +1315,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels."
+        "key": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels."
       },
-      "source": "Click to add points; click the first point again to finish (min. 3). Hold Ctrl to snap to grid. Esc cancels.",
+      "source": "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
       "template": {
-        "text": "Clique para adicionar pontos; clique no primeiro ponto novamente para finalizar (min. 3). Segure Ctrl para ajustar à grade. Esc cancela."
+        "text": "Clique para adicionar pontos; clique novamente no primeiro ponto para finalizar (mín. 3). Segure [Ctrl] para ajustar à interseção de grade mais próxima. [Esc] cancela."
       }
     },
     {
@@ -1250,6 +1620,16 @@
       "source": "Copy logs",
       "template": {
         "text": "Copiar registros"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy script key"
+      },
+      "source": "Copy script key",
+      "template": {
+        "text": "Copiar chave do script"
       }
     },
     {
@@ -1820,16 +2200,6 @@
       "source": "Do you want to save your progress before exiting?",
       "template": {
         "text": "Quer salvar seu progresso antes de sair?"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid."
-      },
-      "source": "Double-click a text box in the viewport to edit. Backspace removes characters. Hold Ctrl while dragging to snap to the grid.",
-      "template": {
-        "text": "Clique duas vezes em uma caixa de texto na viewport para editá-la. Backspace remove caracteres. Segure Ctrl enquanto arrasta para encaixar na grade."
       }
     },
     {
@@ -2585,6 +2955,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing"
+      },
+      "source": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing",
+      "template": {
+        "text": "Arraste para mover · [Ctrl] + arrastar ajusta à grade · Clique direito: propriedades · [Esc] sai da edição do HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Host"
       },
       "source": "Host",
@@ -2620,16 +3000,6 @@
       "source": "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
       "template": {
         "text": "Se faltar um glifo na fonte principal, o HUD usará o substituto integrado. Uma fonte personalizada não cobre necessariamente todos esses scripts."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Image"
-      },
-      "source": "Image",
-      "template": {
-        "text": "Imagem"
       }
     },
     {
@@ -3555,16 +3925,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "No image elements on this screen."
-      },
-      "source": "No image elements on this screen.",
-      "template": {
-        "text": "Não há elementos de imagem nesta tela."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "No images available."
       },
       "source": "No images available.",
@@ -3600,16 +3960,6 @@
       "source": "No MSAA (1×)",
       "template": {
         "text": "Sem MSAA (1×)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No objects on this screen."
-      },
-      "source": "No objects on this screen.",
-      "template": {
-        "text": "Nenhum objeto nesta tela."
       }
     },
     {
@@ -3670,16 +4020,6 @@
       "source": "No SSAA (1×)",
       "template": {
         "text": "Sem SSAA (1×)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "No text elements on this screen."
-      },
-      "source": "No text elements on this screen.",
-      "template": {
-        "text": "Não há elementos de texto nesta tela."
       }
     },
     {
@@ -5655,6 +5995,46 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Water cells"
+      },
+      "source": "Water cells",
+      "template": {
+        "text": "Células"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Water steps"
+      },
+      "source": "Water steps",
+      "template": {
+        "text": "Passos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Profiler"
+      },
+      "source": "Profiler",
+      "template": {
+        "text": "Perfilador"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Puffin profiling panel (editor scopes only)"
+      },
+      "source": "Puffin profiling panel (editor scopes only)",
+      "template": {
+        "text": "Painel de perfilamento Puffin (apenas escopos do editor)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Use in HUD"
       },
       "source": "Use in HUD",
@@ -6353,6 +6733,26 @@
       "source": "Hi! I'm RAI-AGENT, your AI assistant. Feel free to ask me anything about the engine.",
       "template": {
         "text": "Olá! Sou o RAI-AGENT, seu assistente de IA. Se precisar de algo, não hesite em me perguntar sobre o motor."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "zIndex"
+      },
+      "source": "zIndex",
+      "template": {
+        "text": "zIndex"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "System font"
+      },
+      "source": "System font",
+      "template": {
+        "text": "Fonte do sistema"
       }
     }
   ]

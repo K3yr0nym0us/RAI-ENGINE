@@ -71,6 +71,9 @@ pub(crate) enum NativeModal {
     /// Sin la feature nunca se construye (el host solo la crea con profiling).
     #[cfg_attr(not(feature = "profiling"), allow(dead_code))]
     Profiler,
+    /// Configuración de un elemento HUD colocado (mini-modal del alta o del
+    /// clic derecho): ventana nativa auxiliar y coexistente, como el selector.
+    ElementConfig,
 }
 
 /// Ancho interior (puntos egui), alineado con el diseño de las modales nativas.
@@ -130,6 +133,11 @@ const HUD_HEIGHT: f64 = 360.0;
 /// Editor del script asignado a un tooltip (520 de contenido + 48 de padding).
 const TOOLTIP_SCRIPT_WIDTH: f64 = 568.0;
 const TOOLTIP_SCRIPT_HEIGHT: f64 = 560.0;
+/// Config de un elemento HUD: una tarjeta (≈360-420 px) con scroll interno.
+const ELEMENT_CONFIG_WIDTH: f64 = 420.0;
+const ELEMENT_CONFIG_HEIGHT: f64 = 480.0;
+const ELEMENT_CONFIG_MIN_WIDTH: f64 = 320.0;
+const ELEMENT_CONFIG_MIN_HEIGHT: f64 = 220.0;
 /// El panel de puffin nacía como `egui::Window` de 1024×600: se conserva.
 const PROFILER_WIDTH: f64 = 1024.0;
 const PROFILER_HEIGHT: f64 = 600.0;
@@ -142,6 +150,7 @@ fn uses_dynamic_size(kind: NativeModal) -> bool {
         NativeModal::SocketConfig
             | NativeModal::EntityProperties
             | NativeModal::HudEditor
+            | NativeModal::ElementConfig
             | NativeModal::ModelSplit
     )
 }
@@ -155,6 +164,7 @@ fn dynamic_content_size(
     let content_height = match kind {
         NativeModal::EntityProperties => app.entity_properties.content_height,
         NativeModal::HudEditor => app.hud_editor.content_height,
+        NativeModal::ElementConfig => app.hud_editor.mini_content_height,
         NativeModal::ModelSplit => app.model_split.content_height,
         _ => app.socket_config.content_height,
     };
@@ -162,7 +172,7 @@ fn dynamic_content_size(
         NativeModal::EntityProperties => {
             f64::from(app.entity_properties.content_width).max(base_width)
         }
-        NativeModal::HudEditor => current_width.max(base_width),
+        NativeModal::HudEditor | NativeModal::ElementConfig => current_width.max(base_width),
         _ => base_width,
     };
     (
@@ -205,6 +215,21 @@ impl ModalWindow {
         kind: NativeModal,
         title: String,
     ) -> Result<Self, String> {
+        Self::open_at(event_loop, gpu, beside, icon, kind, title, None)
+    }
+
+    /// Como [`Self::open`] pero con posición exterior inicial en pantalla
+    /// (la config de elemento HUD nace en la esquina del viewport, no centrada).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn open_at(
+        event_loop: &ActiveEventLoop,
+        gpu: SharedGpu,
+        beside: &Window,
+        icon: Option<winit::window::Icon>,
+        kind: NativeModal,
+        title: String,
+        outer_position: Option<PhysicalPosition<i32>>,
+    ) -> Result<Self, String> {
         let (width, height) = match kind {
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, ENTITY_PROPS_HEIGHT),
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
@@ -220,6 +245,7 @@ impl ModalWindow {
             NativeModal::WorldGen => (WORLDGEN_WIDTH, WORLDGEN_HEIGHT),
             NativeModal::Plugins => (PLUGINS_WIDTH, PLUGINS_HEIGHT),
             NativeModal::HudEditor => (HUD_WIDTH, HUD_HEIGHT),
+            NativeModal::ElementConfig => (ELEMENT_CONFIG_WIDTH, ELEMENT_CONFIG_HEIGHT),
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             _ => (INNER_WIDTH, 320.0),
@@ -237,6 +263,7 @@ impl ModalWindow {
             NativeModal::SceneVisualScript
                 | NativeModal::EntityProperties
                 | NativeModal::HudEditor
+                | NativeModal::ElementConfig
                 | NativeModal::UiScreenScript
                 | NativeModal::Profiler
         );
@@ -246,6 +273,7 @@ impl ModalWindow {
             NativeModal::ModelPicker => (MODEL_PICKER_MIN_WIDTH, MIN_INNER_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_MIN_WIDTH, 360.0),
             NativeModal::HudEditor => (HUD_WIDTH, 220.0),
+            NativeModal::ElementConfig => (ELEMENT_CONFIG_MIN_WIDTH, ELEMENT_CONFIG_MIN_HEIGHT),
             NativeModal::Profiler => (PROFILER_MIN_WIDTH, PROFILER_MIN_HEIGHT),
             _ => (320.0, MIN_INNER_HEIGHT),
         };
@@ -279,7 +307,9 @@ impl ModalWindow {
         );
         let parent_pos = beside.outer_position().ok();
         let parent_outer = beside.outer_size();
-        if let Some(parent_pos) = parent_pos {
+        if let Some(position) = outer_position {
+            window.set_outer_position(position);
+        } else if let Some(parent_pos) = parent_pos {
             set_centered_over_parent(&window, parent_pos, parent_outer, window.inner_size());
         }
         let present =
@@ -368,6 +398,12 @@ impl ModalWindow {
 
     pub(crate) fn locale(&self) -> Locale {
         self.locale
+    }
+
+    /// `true` si el título actual de la ventana difiere del deseado
+    /// (cambio de elemento o de idioma): el host lo refresca con `set_locale`.
+    pub(crate) fn title_needs_refresh(&self, title: &str) -> bool {
+        self.window.title() != title
     }
 
     /// Actualiza el título y fuerza un repintado cuando cambia el idioma.
@@ -463,6 +499,9 @@ impl ModalWindow {
             NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
             NativeModal::Plugins => crate::editor::ui::plugins_modal::show_in_window(ui, app),
             NativeModal::HudEditor => crate::editor::ui::hud_editor_modal::show_in_window(ui, app),
+            NativeModal::ElementConfig => {
+                crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
+            }
             NativeModal::UserGuide => crate::editor::ui::user_guide_modal::show_in_window(ui, app),
             NativeModal::QuickBuild => {
                 crate::editor::ui::quick_build_modal::show_in_window(ui, app)
@@ -695,7 +734,12 @@ impl ModalWindow {
         // Solo se centra en el primer ajuste (apertura). Si el contenido cambia
         // después (dropdowns, grupos, campos), la ventana conserva su posición:
         // recentrarla en cada cambio la hacía saltar al centro constantemente.
-        if first_fit && let Some(parent_pos) = self.parent_pos {
+        // La config de elemento HUD nació ya posicionada (esquina del
+        // viewport): nunca se recentra.
+        if first_fit
+            && self.kind != NativeModal::ElementConfig
+            && let Some(parent_pos) = self.parent_pos
+        {
             set_centered_over_parent(&self.window, parent_pos, self.parent_outer, inner);
         }
     }

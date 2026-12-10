@@ -777,6 +777,46 @@ impl State {
                     send_event(&EngineEvent::Error { message });
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::AddPlayerUiTextInput { font_path }) => {
+                if let Err(message) = self.add_player_ui_text_input(&font_path) {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::RemovePlayerUiTextInput { id }) => {
+                if let Some(id) = id {
+                    self.remove_player_ui_text_input(id);
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::AddPlayerUiRange) => {
+                if let Err(message) = self.add_player_ui_range() {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::RemovePlayerUiRange { id }) => {
+                if let Some(id) = id {
+                    self.remove_player_ui_range(id);
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::AddPlayerUiSelect) => {
+                if let Err(message) = self.add_player_ui_select() {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::RemovePlayerUiSelect { id }) => {
+                if let Some(id) = id {
+                    self.remove_player_ui_select(id);
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::AddPlayerUiRadioGroup) => {
+                if let Err(message) = self.add_player_ui_radio_group() {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::RemovePlayerUiRadioGroup { id }) => {
+                if let Some(id) = id {
+                    self.remove_player_ui_radio_group(id);
+                }
+            }
             EngineCommand::Common(EngineCommandCommon::RemovePlayerUiButton { id }) => {
                 if let Some(button_id) = id
                     && self.remove_player_ui_button(button_id)
@@ -814,7 +854,57 @@ impl State {
                 text,
                 key,
                 visible,
+                shape_type,
+                round,
+                background_color,
+                text_color,
+                border_color,
+                border_weight,
+                texture_path,
+                hover_background_color,
+                pressed_background_color,
+                hover_text_color,
+                pressed_text_color,
+                font_path,
+                font_size,
+                padding_x,
+                padding_y,
+                placeholder,
+                max_length,
+                read_only,
+                range_value,
+                range_min,
+                range_max,
+                range_step,
+                options,
+                selected_index,
             }) => {
+                let style = rai_engine_core::player_ui::HudElementStyleProps {
+                    shape_type,
+                    round,
+                    background_color,
+                    text_color,
+                    border_color,
+                    border_weight,
+                    texture_path,
+                    hover_background_color,
+                    pressed_background_color,
+                    hover_text_color,
+                    pressed_text_color,
+                    font_path,
+                    font_size,
+                    padding_x,
+                    padding_y,
+                    placeholder,
+                    max_length,
+                    read_only,
+                    range_value,
+                    range_min,
+                    range_max,
+                    range_step,
+                    options,
+                    selected_index,
+                };
                 if let Err(message) = self.set_player_ui_hud_element_props(
                     &element_kind,
                     id,
@@ -823,6 +913,7 @@ impl State {
                     text,
                     key,
                     visible,
+                    &style,
                 ) {
                     send_event(&EngineEvent::Error { message });
                 }

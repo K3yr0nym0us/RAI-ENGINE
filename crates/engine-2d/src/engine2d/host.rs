@@ -405,6 +405,15 @@ impl App {
             .is_some_and(|state| state.is_preview_playing())
     }
 
+    /// Esquina de resize HUD bajo el puntero (el editor la traduce a cursor).
+    pub fn player_ui_resize_handle_at_pointer(
+        &self,
+    ) -> Option<rai_engine_core::player_ui::PlayerUiResizeHandle> {
+        let state = self.state.as_ref()?;
+        let (px, py) = self.last_cursor?;
+        state.player_ui_resize_handle_at(px, py)
+    }
+
     /// Cuerpo común del event loop standalone y del host del editor.
     fn handle_event(&mut self, event_loop: Option<&ActiveEventLoop>, event: WindowEvent) {
         let Some(state) = self.state.as_mut() else {
@@ -595,6 +604,19 @@ impl App {
                         }
                     }
                     MouseButton::Right => {
+                        // Clic derecho sobre un elemento HUD en edición: abre
+                        // su mini-modal en el editor (evento IPC), sin drag
+                        // ni pan. Solo dentro de un elemento HUD manda.
+                        if pressed
+                            && state.player_ui_edit_active
+                            && !state.is_preview_playing()
+                            && self.last_cursor.is_some_and(|cur| {
+                                state.player_ui_right_click_element(cur.0, cur.1)
+                            })
+                        {
+                            self.right_click_pos = None;
+                            return;
+                        }
                         if pressed {
                             // Solo en edición (en play el RMB es control del juego):
                             // armamos un posible click derecho para abrir propiedades.

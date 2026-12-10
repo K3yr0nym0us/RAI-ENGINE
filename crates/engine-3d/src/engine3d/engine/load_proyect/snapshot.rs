@@ -409,6 +409,10 @@ pub fn build_minimal_project_from_store(
         player_ui_images: Vec::new(),
         player_ui_objects:
             crate::engine3d::config_3d::player_ui::defaults::default_3d_project_ui_objects(),
+        player_ui_text_inputs: Vec::new(),
+        player_ui_ranges: Vec::new(),
+        player_ui_selects: Vec::new(),
+        player_ui_radios: Vec::new(),
         hud_images: Vec::new(),
         resources: None,
         worldGen3d: None,

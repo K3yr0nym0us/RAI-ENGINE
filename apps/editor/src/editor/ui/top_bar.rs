@@ -129,6 +129,9 @@ fn key_just_pressed(ui: &egui::Ui, key: egui::Key) -> bool {
 fn set_preview_playing(app: &mut EditorApp, playing: bool) {
     if playing {
         rai_engine_vulkan::gpu::reset_validation_stats();
+        // Al entrar en play el motor resetea `active_tool` sin `ToolCancelled`:
+        // el hint de colocación no debe sobrevivir ni dibujarse sobre el juego.
+        app.placement_hint = None;
         app.send_engine(json!({ "cmd": "set_preview_playing", "playing": true }));
         app.preview_playing = true;
     } else {

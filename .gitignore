@@ -44,3 +44,4 @@ Thumbs.db
 # Editor
 .vscode/settings.json
 target-ci-*/
+.opencode

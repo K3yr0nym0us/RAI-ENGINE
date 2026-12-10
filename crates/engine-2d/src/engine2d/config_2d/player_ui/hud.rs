@@ -29,9 +29,8 @@ impl State {
 
     pub fn apply_player_ui_play_hud(&mut self, entering_play: bool) {
         if entering_play {
-            if let Some(id) = self.player_ui_play_screen_id() {
+            if self.player_ui_play_screen_id().is_some() {
                 self.rebuild_player_ui_overlay();
-                log::info!("[player-ui] HUD en play: pantalla {id}");
             } else {
                 log::info!("[player-ui] play sin pantalla Player UI activa con contenido HUD");
             }
@@ -78,6 +77,38 @@ impl State {
                     btn.sync_height_for_viewport(vw, vh);
                 }
             }
+            if let Some(list) = self.player_ui_text_inputs.get_mut(&key) {
+                for b in list.iter_mut() {
+                    b.height = crate::engine2d::config_2d::player_ui::config::ndc_height_for_width(
+                        b.width,
+                        b.source_aspect,
+                        vw,
+                        vh,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_ranges.get_mut(&key) {
+                for b in list.iter_mut() {
+                    b.height = crate::engine2d::config_2d::player_ui::config::ndc_height_for_width(
+                        b.width,
+                        b.source_aspect,
+                        vw,
+                        vh,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_selects.get_mut(&key) {
+                for b in list.iter_mut() {
+                    b.height = crate::engine2d::config_2d::player_ui::config::ndc_height_for_width(
+                        b.width,
+                        b.source_aspect,
+                        vw,
+                        vh,
+                    );
+                }
+            }
+            // Los radios no se sincronizan por aspecto: su alto manda el
+            // contenido (número de filas), ver `radio_group_height_ndc`.
         }
 
         let images = self.player_ui_images.get(&key).cloned().unwrap_or_default();
@@ -91,6 +122,20 @@ impl State {
             .get(&key)
             .cloned()
             .unwrap_or_default();
+        // Elementos comunes: se dibujan tras las capas estándar (sin
+        // intercalar por z entre tipos; ver la nota en `common.rs`).
+        let text_inputs = self
+            .player_ui_text_inputs
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        let ranges = self.player_ui_ranges.get(&key).cloned().unwrap_or_default();
+        let selects = self
+            .player_ui_selects
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        let radios = self.player_ui_radios.get(&key).cloned().unwrap_or_default();
 
         let mut verts = Vec::new();
         let draw_order =
@@ -119,13 +164,20 @@ impl State {
                         self.player_ui_text_editing_id,
                     );
                 }
-                super::hud_layers::HudLayerKind::Button if self.player_ui_edit_active => {
+                super::hud_layers::HudLayerKind::Button => {
                     let btn = &buttons[layer.index];
-                    button_render::append_button_gizmo_verts(
-                        &mut verts,
-                        std::slice::from_ref(btn),
-                        self.player_ui_selected_button_id,
-                    );
+                    if self.player_ui_edit_active || btn.visible {
+                        let selected = if self.player_ui_edit_active {
+                            self.player_ui_selected_button_id
+                        } else {
+                            None
+                        };
+                        button_render::append_button_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(btn),
+                            selected,
+                        );
+                    }
                 }
                 super::hud_layers::HudLayerKind::Image if self.player_ui_edit_active => {
                     let img = &images[layer.index];
@@ -138,6 +190,19 @@ impl State {
                 _ => {}
             }
         }
+        super::common_render::append_common_gizmo_verts(
+            &mut verts,
+            &text_inputs,
+            &ranges,
+            &selects,
+            &radios,
+            self.player_ui_edit_active,
+            self.player_ui_selected_text_input_id,
+            self.player_ui_selected_range_id,
+            self.player_ui_selected_select_id,
+            self.player_ui_selected_radio_id,
+            None,
+        );
         self.player_ui_text_overlay_buffer = gizmo::build_from_vertices(&verts);
 
         // Siempre reiniciar el atlas: el texto rasterizado se vuelve a empaquetar en cada
@@ -157,16 +222,20 @@ impl State {
                     }
                     super::hud_layers::HudLayerKind::Button => {
                         let btn = &buttons[layer.index];
-                        button_render::append_button_hud_glyphs(
-                            &mut self.i18n,
-                            std::slice::from_ref(btn),
-                            &mut self.player_ui_text_atlas,
-                            &mut self.player_ui_glyph_instances,
-                            vw,
-                            vh,
-                            &mut self.player_ui_hud_texture_cache,
-                            &mut self.player_ui_text_cache,
-                        )
+                        if self.player_ui_edit_active || btn.visible {
+                            button_render::append_button_hud_glyphs(
+                                &mut self.i18n,
+                                std::slice::from_ref(btn),
+                                &mut self.player_ui_text_atlas,
+                                &mut self.player_ui_glyph_instances,
+                                vw,
+                                vh,
+                                &mut self.player_ui_hud_texture_cache,
+                                &mut self.player_ui_text_cache,
+                            )
+                        } else {
+                            true
+                        }
                     }
                     super::hud_layers::HudLayerKind::Image => {
                         let img = &images[layer.index];
@@ -197,6 +266,24 @@ impl State {
                     atlas_reset = true;
                     break;
                 }
+            }
+            if !atlas_reset
+                && !super::common_render::append_common_hud_glyphs(
+                    &mut self.i18n,
+                    &text_inputs,
+                    &selects,
+                    &radios,
+                    &mut self.player_ui_text_atlas,
+                    &mut self.player_ui_glyph_instances,
+                    vw,
+                    vh,
+                    &mut self.player_ui_text_cache,
+                    &mut self.player_ui_hud_texture_cache,
+                    self.player_ui_edit_active,
+                    None,
+                )
+            {
+                atlas_reset = true;
             }
             if !atlas_reset {
                 break 'rebuild;

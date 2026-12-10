@@ -8,7 +8,10 @@ use crate::engine3d::ipc::{
     send_event,
 };
 
-use super::config::{BOX_STACK_GAP, PlayerUiButton, default_button_size_ndc, parse_hex_color_rgba};
+use super::config::{
+    BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_BUTTON_PADDING, PlayerUiButton,
+    default_button_size_ndc, parse_hex_color_rgba,
+};
 
 impl State {
     pub fn add_player_ui_button(
@@ -55,7 +58,7 @@ impl State {
 
         let entry = PlayerUiButton {
             id,
-            key: String::new(),
+            key: format!("button_{id}"),
             visible: true,
             script_rhai: String::new(),
             shape_type: payload.shape_type,
@@ -66,8 +69,15 @@ impl State {
             text: TextValue::literal(payload.text),
             text_color: parse_hex_color_rgba(&payload.text_color, text_alpha),
             transparency_text: (text_alpha / 100.0).clamp(0.0, 1.0),
+            hover_background_color: None,
+            pressed_background_color: None,
+            hover_text_color: None,
+            pressed_text_color: None,
             font_path: payload.font_path,
             font_name,
+            font_size: DEFAULT_BUTTON_FONT_SIZE,
+            padding_x: DEFAULT_BUTTON_PADDING,
+            padding_y: DEFAULT_BUTTON_PADDING,
             border_color: parse_hex_color_rgba(&payload.border_color, 100.0),
             border_weight: payload.border_weight.max(0.0),
             center_x: 0.0,
@@ -90,7 +100,7 @@ impl State {
         self.player_ui_text_editing_id = None;
         self.player_ui_text_drag = None;
         self.rebuild_player_ui_overlay();
-        log::info!("[player-ui] botón añadido: id={}", id);
+        self.emit_player_ui_text_boxes_list();
         send_event(&EngineEvent::PlayerUiButtonAdded {
             id: entry.id,
             text: entry.text.source_text().to_string(),
@@ -120,6 +130,7 @@ impl State {
         }
         self.player_ui_text_drag = None;
         self.rebuild_player_ui_overlay();
+        self.emit_player_ui_text_boxes_list();
         log::info!("[player-ui] botón eliminado: id={id}");
         true
     }
@@ -154,8 +165,32 @@ impl State {
                         snap.text_color[3],
                     ],
                     transparency_text: snap.transparency_text,
+                    hover_background_color: snap.hover_background_color,
+                    pressed_background_color: snap.pressed_background_color,
+                    hover_text_color: snap.hover_text_color,
+                    pressed_text_color: snap.pressed_text_color,
                     font_path: snap.font_path.clone(),
                     font_name: snap.font_name.clone(),
+                    font_size: snap.font_size.clamp(
+                        rai_engine_core::player_ui::BUTTON_FONT_SIZE_RANGE.0,
+                        rai_engine_core::player_ui::BUTTON_FONT_SIZE_RANGE.1,
+                    ),
+                    padding_x: if snap.padding_x.is_finite() {
+                        snap.padding_x.clamp(
+                            rai_engine_core::player_ui::BUTTON_PADDING_RANGE.0,
+                            rai_engine_core::player_ui::BUTTON_PADDING_RANGE.1,
+                        )
+                    } else {
+                        DEFAULT_BUTTON_PADDING
+                    },
+                    padding_y: if snap.padding_y.is_finite() {
+                        snap.padding_y.clamp(
+                            rai_engine_core::player_ui::BUTTON_PADDING_RANGE.0,
+                            rai_engine_core::player_ui::BUTTON_PADDING_RANGE.1,
+                        )
+                    } else {
+                        DEFAULT_BUTTON_PADDING
+                    },
                     border_color: [
                         snap.border_color[0],
                         snap.border_color[1],
@@ -202,7 +237,24 @@ pub fn list_buttons_for_event(state: &State, key: &str) -> Vec<PlayerUiButtonLis
                     script_rhai: b.script_rhai.clone(),
                     visible: b.visible,
                     text: b.text.clone(),
+                    shape_type: b.shape_type.clone(),
+                    round: b.round,
+                    background_color: b.background_color,
+                    texture_path: b.texture_path.clone(),
+                    transparency_background: b.transparency_background,
+                    text_color: b.text_color,
+                    transparency_text: b.transparency_text,
+                    font_path: b.font_path.clone(),
                     font_name: b.font_name.clone(),
+                    border_color: b.border_color,
+                    border_weight: b.border_weight,
+                    hover_background_color: b.hover_background_color,
+                    pressed_background_color: b.pressed_background_color,
+                    hover_text_color: b.hover_text_color,
+                    pressed_text_color: b.pressed_text_color,
+                    font_size: b.font_size,
+                    padding_x: b.padding_x,
+                    padding_y: b.padding_y,
                     z_index: b.z_index,
                     locked: b.locked,
                 })

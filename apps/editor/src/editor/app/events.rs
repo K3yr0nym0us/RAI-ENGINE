@@ -591,6 +591,39 @@ impl EditorApp {
                 self.left_sidebar.active_tool = None;
                 self.placement_hint = None;
             }
+            "player_ui_element_right_clicked" => {
+                // Clic derecho sobre un elemento HUD en edición: abre su
+                // mini-modal (la misma del flujo de alta). Sin cambiar la
+                // selección del motor; si ya había otra mini, cambia a esta.
+                let kind = match event.get("element_kind").and_then(Value::as_str) {
+                    Some("text") => Some(crate::editor::hud_editor::HudElementKind::Text),
+                    Some("button") => Some(crate::editor::hud_editor::HudElementKind::Button),
+                    Some("image") => Some(crate::editor::hud_editor::HudElementKind::Image),
+                    Some("object") => Some(crate::editor::hud_editor::HudElementKind::Object),
+                    Some("text_input") => {
+                        Some(crate::editor::hud_editor::HudElementKind::TextInput)
+                    }
+                    Some("range") => Some(crate::editor::hud_editor::HudElementKind::Range),
+                    Some("select") => Some(crate::editor::hud_editor::HudElementKind::Select),
+                    Some("radio") => Some(crate::editor::hud_editor::HudElementKind::Radio),
+                    _ => None,
+                };
+                if let (Some(kind), Some(id)) = (
+                    kind,
+                    event.get("id").and_then(Value::as_u64).map(|v| v as u32),
+                ) {
+                    // La mini convive con la grande abierta: no se cierra
+                    // ninguna de las dos; la mini cambia a este elemento.
+                    self.hud_editor.mini_element = Some((kind, id));
+                    self.hud_editor.open_cards.insert((kind, id));
+                }
+            }
+            "player_ui_object_added" | "player_ui_object_draw_ended" => {
+                // Dibujo de objeto HUD terminado (cerrado o cancelado con
+                // Esc/toggle): el hint contextual vuelve a navegación.
+                self.hud_editor.object_draw_active = false;
+                self.placement_hint = None;
+            }
             "quick_build_ghost_ready" => {
                 self.placement_hint = Some(placement_hint_text(self.cli.locale).to_string());
             }
@@ -756,6 +789,53 @@ mod tests {
         }));
         assert_eq!(app.project_state.i18n.default_language.to_string(), "en-US");
         assert_eq!(app.cli.locale, crate::editor::cli::Locale::parse("en"));
+    }
+
+    #[test]
+    fn right_click_on_hud_element_opens_its_mini_modal() {
+        let mut app = EditorApp::new(Cli::default());
+        app.hud_editor.open = true;
+
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_right_clicked",
+            "element_kind": "button",
+            "id": 7,
+        }));
+
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((crate::editor::hud_editor::HudElementKind::Button, 7))
+        );
+        assert!(
+            app.hud_editor
+                .open_cards
+                .contains(&(crate::editor::hud_editor::HudElementKind::Button, 7))
+        );
+        // Con la modal grande abierta, la mini abre conviviendo: la grande
+        // NO se cierra (slots independientes).
+        assert!(app.hud_editor.open);
+
+        // Otro elemento: la mini cambia a ese.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_right_clicked",
+            "element_kind": "range",
+            "id": 3,
+        }));
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((crate::editor::hud_editor::HudElementKind::Range, 3))
+        );
+
+        // Tipo desconocido: sin cambios.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_right_clicked",
+            "element_kind": "nope",
+            "id": 1,
+        }));
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((crate::editor::hud_editor::HudElementKind::Range, 3))
+        );
     }
 
     #[test]

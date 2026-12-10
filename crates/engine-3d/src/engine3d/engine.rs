@@ -256,6 +256,9 @@ pub struct State {
     pub player_ui_active_menu_screen_id: Option<String>,
     /// Clave del botón enfocado/resaltado con ratón o teclado.
     pub player_ui_menu_focused_key: Option<String>,
+    /// Clave del botón activado en el último click/Enter (ver `menu.rs`:
+    /// el host dispara el click al soltar, sin hook de pulsación mantenida).
+    pub player_ui_menu_pressed_key: Option<String>,
     pub player_ui_text_boxes: std::collections::HashMap<
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiTextBox>,
@@ -272,6 +275,28 @@ pub struct State {
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiObject>,
     >,
+    pub player_ui_text_inputs: std::collections::HashMap<
+        String,
+        Vec<crate::engine3d::config_3d::player_ui::PlayerUiTextInput>,
+    >,
+    pub player_ui_ranges: std::collections::HashMap<
+        String,
+        Vec<crate::engine3d::config_3d::player_ui::PlayerUiRange>,
+    >,
+    pub player_ui_selects: std::collections::HashMap<
+        String,
+        Vec<crate::engine3d::config_3d::player_ui::PlayerUiSelect>,
+    >,
+    pub player_ui_radios: std::collections::HashMap<
+        String,
+        Vec<crate::engine3d::config_3d::player_ui::PlayerUiRadioGroup>,
+    >,
+    /// Select abierto en play (menú 3D); transitorio, nunca se persiste.
+    pub player_ui_open_select_id: Option<u32>,
+    /// Text input enfocado en play (menú 3D); transitorio.
+    pub player_ui_focused_text_input_id: Option<u32>,
+    /// Range arrastrado en play; transitorio.
+    pub player_ui_dragged_range_id: Option<u32>,
     pub player_ui_object_draw:
         Option<crate::engine3d::config_3d::player_ui::object::PlayerUiObjectDrawSession>,
     pub player_ui_object_draw_overlay: GizmoBuffer,
@@ -336,6 +361,10 @@ pub struct State {
     pub player_ui_selected_button_id: Option<u32>,
     pub player_ui_selected_image_id: Option<u32>,
     pub player_ui_selected_object_id: Option<u32>,
+    pub player_ui_selected_text_input_id: Option<u32>,
+    pub player_ui_selected_range_id: Option<u32>,
+    pub player_ui_selected_select_id: Option<u32>,
+    pub player_ui_selected_radio_id: Option<u32>,
     pub player_ui_text_editing_id: Option<u32>,
     /// Índice de carácter (UTF-8) del cursor en el cuadro en edición.
     pub player_ui_text_caret: usize,

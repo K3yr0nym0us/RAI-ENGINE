@@ -209,6 +209,29 @@ pub fn hud_style(
     }
 }
 
+/// Estilo del texto de un botón HUD con tamaño de fuente explícito.
+///
+/// `font_size_px` ya viene en píxeles del viewport actual (el motor escala
+/// el campo persistido —px a 1080p— por `viewport_h / 1080`); los máximos
+/// siguen siendo el rect del botón en px, igual que en [`hud_style`], para
+/// que el glifo se centre en la misma caja que hoy.
+pub fn hud_button_style(
+    family: FontFamily,
+    width_px: u32,
+    height_px: u32,
+    tint: [f32; 4],
+    language: Option<&str>,
+    font_size_px: f32,
+) -> TextStyle {
+    TextStyle {
+        max_width: Some(width_px as f32),
+        max_height: Some(height_px as f32),
+        language: language.map(str::to_owned),
+        tint,
+        ..TextStyle::new(family, font_size_px)
+    }
+}
+
 /// Estilo del prompt de interacción: negrita real y 4× SSAA.
 pub fn prompt_style(
     family: FontFamily,

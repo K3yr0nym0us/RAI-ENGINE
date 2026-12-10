@@ -448,6 +448,10 @@ pub struct App {
     right_click_pos: Option<(f32, f32)>,
     /// Press izquierdo durante edición UI (para click vs drag).
     player_ui_left_press: Option<(f32, f32)>,
+    /// Botón izquierdo mantenido sobre el menú UI en play: mientras está a
+    /// `true`, `CursorMoved` no actualiza hover/foco (el pressed sigue al
+    /// botón de la pulsación hasta el soltar).
+    ui_menu_mouse_pressed: bool,
     // Drag de entidad / gizmo
     entity_drag: Option<EntityDragMode>,
     entity_drag_start: Option<Vec<crate::engine3d::engine::types::EntityTransformSnapshot>>,
@@ -489,6 +493,7 @@ impl App {
             last_cursor: None,
             left_click_pos: None,
             player_ui_left_press: None,
+            ui_menu_mouse_pressed: false,
             entity_drag: None,
             entity_drag_start: None,
             entity_grab: None,
@@ -559,6 +564,15 @@ impl App {
     /// `true` mientras el modo play mantiene el cursor capturado (3D FPS).
     pub fn is_cursor_captured(&self) -> bool {
         self.cursor_captured
+    }
+
+    /// Esquina de resize HUD bajo el puntero (el editor la traduce a cursor).
+    pub fn player_ui_resize_handle_at_pointer(
+        &self,
+    ) -> Option<rai_engine_core::player_ui::PlayerUiResizeHandle> {
+        let state = self.state.as_ref()?;
+        let (px, py) = self.last_cursor?;
+        state.player_ui_resize_handle_at(px, py)
     }
 
     /// Movimiento relativo del ratón (DeviceEvent::MouseMotion) durante play.
@@ -670,6 +684,7 @@ impl App {
         self.mouse_right = false;
         self.editor_keys.clear();
         self.left_click_pos = None;
+        self.ui_menu_mouse_pressed = false;
         self.right_click_pos = None;
         clear_entity_drag_fields(&mut self.entity_drag, &mut self.entity_drag_start, state);
         cancel_entity_grab(&mut self.entity_grab, state);
@@ -1020,11 +1035,41 @@ impl App {
                 } => {
                     let pressed = btn_state == ElementState::Pressed;
                     if state.is_preview_playing() && state.ui_menu_open() {
-                        if button == MouseButton::Left
-                            && !pressed
-                            && let Some(cur) = self.last_cursor
-                        {
-                            state.menu_click_at(cur.0, cur.1);
+                        if button == MouseButton::Left {
+                            if pressed {
+                                // Los elementos comunes (range/select/radio/
+                                // text input) capturan antes que el menú de
+                                // botones; si ninguno reclama el click, sigue
+                                // el flujo de botones de siempre.
+                                let common_consumed = self
+                                    .last_cursor
+                                    .is_some_and(|cur| state.ui_common_mouse_down(cur.0, cur.1));
+                                if !common_consumed {
+                                    // Pressed mantenido: se fija al botón bajo el
+                                    // cursor y se pinta hasta soltar (ver menú).
+                                    self.ui_menu_mouse_pressed = true;
+                                    if let Some(cur) = self.last_cursor {
+                                        state.menu_mouse_down_at(cur.0, cur.1);
+                                    }
+                                }
+                            } else {
+                                self.ui_menu_mouse_pressed = false;
+                                // Soltar sobre un elemento común (fin de arrastre
+                                // de range o elección de select) no dispara el
+                                // click de botones.
+                                let common_consumed = self
+                                    .last_cursor
+                                    .is_some_and(|cur| state.ui_common_mouse_up(cur.0, cur.1));
+                                if !common_consumed {
+                                    if let Some(cur) = self.last_cursor {
+                                        // Click al soltar (semántica previa); el
+                                        // menú limpia siempre el pressed aquí.
+                                        state.menu_click_at(cur.0, cur.1);
+                                    } else {
+                                        state.clear_ui_menu_pressed();
+                                    }
+                                }
+                            }
                         }
                         return false;
                     }
@@ -1173,6 +1218,20 @@ impl App {
                             }
                         }
                         MouseButton::Right => {
+                            // Clic derecho sobre un elemento HUD en edición:
+                            // abre su mini-modal en el editor (evento IPC).
+                            // Sin drag/resize ni mirada: la rama de edición
+                            // HUD manda sobre el look solo dentro de un elemento.
+                            if pressed
+                                && state.player_ui_edit_active
+                                && !state.is_preview_playing()
+                                && self.last_cursor.is_some_and(|cur| {
+                                    state.player_ui_right_click_element(cur.0, cur.1)
+                                })
+                            {
+                                self.right_click_pos = None;
+                                return false;
+                            }
                             // RMB + arrastre = mirar alrededor en el viewport de edición.
                             if pressed {
                                 // Solo en edición (en play el RMB es control del juego):
@@ -1301,6 +1360,18 @@ impl App {
                         return false;
                     }
                     if state.ui_menu_open() && state.is_preview_playing() {
+                        // Arrastrando un range común: el valor sigue al cursor.
+                        if state.ui_common_mouse_move_drag(cur.0, cur.1) {
+                            self.last_cursor = Some(cur);
+                            return false;
+                        }
+                        if self.ui_menu_mouse_pressed {
+                            // Pulsado: hover/foco quedan en el botón de la
+                            // pulsación hasta soltar; el click se resuelve
+                            // en `menu_click_at` con la posición de soltar.
+                            self.last_cursor = Some(cur);
+                            return false;
+                        }
                         state.menu_hover_at(cur.0, cur.1);
                         self.last_cursor = Some(cur);
                         return false;
@@ -1506,6 +1577,17 @@ impl App {
                     }
 
                     if state.is_preview_playing() && !state.player_ui_edit_active {
+                        // Un text input común enfocado captura el tecleo
+                        // antes que el menú de botones y que el juego.
+                        if state.ui_menu_text_input_focused() {
+                            if pressed
+                                && !repeat
+                                && let Some(key) = map_keyboard_control_key(code)
+                            {
+                                let _ = state.handle_ui_common_text_key(&key, text.as_deref());
+                            }
+                            return false;
+                        }
                         if let Some(key) = map_keyboard_control_key(code) {
                             if pressed && !repeat && state.handle_ui_menu_key(&key) {
                                 return false;
@@ -1665,6 +1747,10 @@ impl App {
                         self.editor_keys.clear();
                         self.mouse_right = false;
                         self.mouse_middle = false;
+                        // Sin foco no llega el soltar: sin esto el pressed
+                        // del menú quedaría colgado.
+                        self.ui_menu_mouse_pressed = false;
+                        state.clear_ui_menu_pressed();
                         state.clear_plane_tool_rotate_held();
                         if self.cursor_captured {
                             release_cursor_on_focus_loss = true;
@@ -1873,6 +1959,7 @@ pub fn run() {
         last_cursor: None,
         left_click_pos: None,
         player_ui_left_press: None,
+        ui_menu_mouse_pressed: false,
         entity_drag: None,
         entity_drag_start: None,
         entity_grab: None,

@@ -913,9 +913,10 @@ impl State {
             });
         }
 
-        // Zona clickeable del sol o del emisor bajo el cursor: disco relleno
-        // del azul translúcido de hover, igual que el resaltado de modelos 3D.
-        if !self.preview_playing && !self.player_ui_edit_active {
+        // Círculos de los emisores (siempre en edición y en play con debug;
+        // sin círculo en play normal) y disco de hover del sol: relleno
+        // translúcido azul, igual que el resaltado de modelos 3D.
+        if (!self.preview_playing || self.debug_mode) && !self.player_ui_edit_active {
             let key = self.hover_highlight_overlay_key();
             if self.emitter_hover_overlay.content_hash != key {
                 let verts = self.hover_highlight_overlay_verts();

@@ -36,6 +36,13 @@ pub const BORDER: Color32 = Color32::from_rgb(0x2c, 0x31, 0x52);
 pub const ACCENT: Color32 = Color32::from_rgb(0x03, 0x55, 0xc4);
 pub const TEXT: Color32 = Color32::from_rgb(0xee, 0xf2, 0xff);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0xc5, 0xc9, 0xe8);
+/// Fondo del campo de texto bloqueado: mismo tono que `ACCORDION_HEADER_BG`,
+/// un paso más oscuro que `PANEL_BG`, para que el rectángulo del campo se
+/// distinga del panel sin parecer editable.
+pub const INPUT_BG_DISABLED: Color32 = ACCORDION_HEADER_BG;
+/// Texto del campo bloqueado: el gris atenuado del tema, legible sobre
+/// `INPUT_BG_DISABLED` a opacidad plena.
+pub const INPUT_TEXT_DISABLED: Color32 = TEXT_MUTED;
 /// Dark text on the white assistant chat bubble (its light scope).
 pub const TEXT_ON_WHITE: Color32 = Color32::from_rgb(0x17, 0x1b, 0x28);
 /// Muted dark text on the white assistant chat bubble.
@@ -295,4 +302,42 @@ fn install_fonts(ctx: &egui::Context, prefer_japanese: bool) {
     log::info!(
         "[editor] fuentes Inter + fallback Noto/Fira empaquetadas instaladas (sin fuentes del SO)"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(color: Color32) -> f32 {
+        let linear = |channel: u8| {
+            let v = f32::from(channel) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+    }
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let (lighter, darker) = (luminance(a), luminance(b));
+        let (lighter, darker) = if lighter >= darker {
+            (lighter, darker)
+        } else {
+            (darker, lighter)
+        };
+        (lighter + 0.05) / (darker + 0.05)
+    }
+
+    #[test]
+    fn disabled_input_text_is_legible_on_its_background() {
+        // El valor bloqueado se lee sin esfuerzo sobre el fondo del campo…
+        assert!(contrast(INPUT_TEXT_DISABLED, INPUT_BG_DISABLED) >= 4.5);
+        assert!(contrast(INPUT_TEXT_DISABLED, PANEL_BG) >= 4.5);
+        // …y el fondo del campo se distingue del panel (más oscuro) y del
+        // fondo editable (`INPUT_BG`, más claro).
+        assert!(luminance(INPUT_BG_DISABLED) < luminance(PANEL_BG));
+        assert!(luminance(INPUT_BG_DISABLED) < luminance(INPUT_BG));
+    }
 }

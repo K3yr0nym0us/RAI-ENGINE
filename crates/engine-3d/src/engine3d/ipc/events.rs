@@ -718,6 +718,10 @@ pub enum EngineEvent {
         images: Vec<PlayerUiImageListItem>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         objects: Vec<PlayerUiObjectListItem>,
+        text_inputs: Vec<PlayerUiTextInputListItem>,
+        ranges: Vec<PlayerUiRangeListItem>,
+        selects: Vec<PlayerUiSelectListItem>,
+        radios: Vec<PlayerUiRadioGroupListItem>,
     },
     PlayerUiButtonAdded {
         id: u32,
@@ -743,6 +747,11 @@ pub enum EngineEvent {
     },
     /// Dibujo de objeto HUD cancelado (Esc o comando desde el editor).
     PlayerUiObjectDrawEnded,
+    /// Clic derecho sobre un elemento HUD en edición (abre su mini-modal).
+    PlayerUiElementRightClicked {
+        element_kind: String,
+        id: u32,
+    },
     /// Pantalla Player UI activa cambiada (editor o script Rhai).
     PlayerUiActiveScreenChanged {
         #[serde(skip_serializing_if = "Option::is_none")]

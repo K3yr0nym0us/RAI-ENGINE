@@ -345,6 +345,30 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
             ..obj.clone()
         })
         .collect();
+    project.player_ui_text_inputs = project
+        .player_ui_text_inputs
+        .iter()
+        .map(|b| crate::engine3d::ipc::SavePlayerUiTextInputSnapshot {
+            font_path: resolve_path(&b.font_path, extracted_dir),
+            ..b.clone()
+        })
+        .collect();
+    project.player_ui_selects = project
+        .player_ui_selects
+        .iter()
+        .map(|b| crate::engine3d::ipc::SavePlayerUiSelectSnapshot {
+            font_path: resolve_path(&b.font_path, extracted_dir),
+            ..b.clone()
+        })
+        .collect();
+    project.player_ui_radios = project
+        .player_ui_radios
+        .iter()
+        .map(|b| crate::engine3d::ipc::SavePlayerUiRadioGroupSnapshot {
+            font_path: resolve_path(&b.font_path, extracted_dir),
+            ..b.clone()
+        })
+        .collect();
 
     if !has_scenes {
         project.player = resolve_player_entity(&project.player, extracted_dir);

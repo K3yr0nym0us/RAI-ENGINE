@@ -6,6 +6,7 @@
 
 ## UI: Use Component Catalog
 Before building a new view, read `apps/editor/src/editor/ui/components/mod.rs`. Reuse nearby views (`ui/sidebar_left/`, `ui/delete_scene_modal.rs`, `ui/create_scene_modal.rs`).
+- **Spatial layout (mandatory):** before creating/editing any view under `ui/`, load skill `egui-spatial-layout-design` (`.opencode/skills/egui-spatial-layout-design/SKILL.md`) and follow its workflow: classify the surface → box sketch → copy one reference skeleton → catalog controls only → self-audit. It overrides generic egui advice (top-first panel order, `ui.button`, `DragValue`, per-view `set_style`): `ui/frame.rs`, this catalog and `theme::apply` (in `crates/ui`) win.
 
 ```rust
 use crate::editor::ui::components::{self as ui_kit, ModalButtonStyle};

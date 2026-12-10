@@ -31,9 +31,8 @@ impl State {
 
     pub fn apply_player_ui_play_hud(&mut self, entering_play: bool) {
         if entering_play {
-            if let Some(id) = self.player_ui_play_screen_id() {
+            if self.player_ui_play_screen_id().is_some() {
                 self.rebuild_player_ui_overlay();
-                log::info!("[player-ui] HUD en play: pantalla {id}");
             } else {
                 log::info!("[player-ui] play sin pantalla Player UI activa con contenido HUD");
             }
@@ -86,6 +85,38 @@ impl State {
                     btn.sync_height_for_viewport(vw, vh);
                 }
             }
+            if let Some(list) = self.player_ui_text_inputs.get_mut(&key) {
+                for b in list.iter_mut() {
+                    b.height = crate::engine3d::config_3d::player_ui::config::ndc_height_for_width(
+                        b.width,
+                        b.source_aspect,
+                        vw,
+                        vh,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_ranges.get_mut(&key) {
+                for b in list.iter_mut() {
+                    b.height = crate::engine3d::config_3d::player_ui::config::ndc_height_for_width(
+                        b.width,
+                        b.source_aspect,
+                        vw,
+                        vh,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_selects.get_mut(&key) {
+                for b in list.iter_mut() {
+                    b.height = crate::engine3d::config_3d::player_ui::config::ndc_height_for_width(
+                        b.width,
+                        b.source_aspect,
+                        vw,
+                        vh,
+                    );
+                }
+            }
+            // Los radios no se sincronizan por aspecto: su alto manda el
+            // contenido (número de filas), ver `radio_group_height_ndc`.
         }
 
         let images = self.player_ui_images.get(&key).cloned().unwrap_or_default();
@@ -127,12 +158,20 @@ impl State {
                         self.player_ui_text_editing_id,
                     );
                 }
-                super::hud_layers::HudLayerKind::Button if self.player_ui_edit_active => {
+                super::hud_layers::HudLayerKind::Button => {
                     let btn = &buttons[layer.index];
+                    let selected = if self.player_ui_edit_active {
+                        self.player_ui_selected_button_id
+                    } else {
+                        None
+                    };
                     button_render::append_button_gizmo_verts(
                         &mut verts,
                         std::slice::from_ref(btn),
-                        self.player_ui_selected_button_id,
+                        selected,
+                        self.player_ui_menu_focused_key.as_deref(),
+                        self.player_ui_menu_pressed_key.as_deref(),
+                        self.player_ui_edit_active,
                     );
                 }
                 super::hud_layers::HudLayerKind::Image if self.player_ui_edit_active => {
@@ -153,6 +192,89 @@ impl State {
                 .find(|button| button.visible && button.key == focused)
         {
             button_render::append_button_hover_outline(&mut verts, button);
+        }
+        // Elementos comunes: en edición se ven con su estado guardado; en
+        // play solo cuando hay un menú abierto (contexto de `append_*`).
+        let common_text_inputs = self
+            .player_ui_text_inputs
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        let common_ranges = self.player_ui_ranges.get(&key).cloned().unwrap_or_default();
+        let common_selects = self
+            .player_ui_selects
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        let common_radios = self.player_ui_radios.get(&key).cloned().unwrap_or_default();
+        let show_common =
+            self.player_ui_edit_active || self.player_ui_active_menu_screen_id.is_some();
+        if show_common {
+            super::common_render::append_common_gizmo_verts(
+                &mut verts,
+                &common_text_inputs,
+                &common_ranges,
+                &common_selects,
+                &common_radios,
+                self.player_ui_edit_active,
+                self.player_ui_selected_text_input_id,
+                self.player_ui_selected_range_id,
+                self.player_ui_selected_select_id,
+                self.player_ui_selected_radio_id,
+                self.player_ui_open_select_id,
+            );
+            // Caret del text input enfocado en play: al final del texto (el
+            // tecleo añade/quita por el final). Mismo estilo alineado a la
+            // izquierda y mismo rect con padding que el glifo, para que el
+            // caret siga exactamente al texto pintado.
+            if !self.player_ui_edit_active
+                && let Some(focused_id) = self.player_ui_focused_text_input_id
+                && let Some(item) = common_text_inputs
+                    .iter()
+                    .find(|e| e.id == focused_id && e.visible)
+            {
+                use super::config::HasUiHudRect as _;
+
+                let rect = item.ui_hud_rect();
+                let label_rect = super::config::UiHudRect {
+                    width: (rect.width * 0.92).max(0.01),
+                    ..rect
+                };
+                if let Ok(family) = self.i18n.ensure_font(&item.font_path, &item.font_name) {
+                    let display = self
+                        .i18n
+                        .resolve(&item.text)
+                        .map(|r| r.display)
+                        .unwrap_or_default();
+                    let (width_px, height_px) = super::font::hud_pixel_size(label_rect, vw, vh);
+                    let size_px = item.font_size * vh / super::config::HUD_REFERENCE_HEIGHT_PX;
+                    let mut style = crate::text::hud_button_style(
+                        family,
+                        width_px,
+                        height_px,
+                        [1.0, 1.0, 1.0, 1.0],
+                        None,
+                        size_px,
+                    );
+                    style.align = rai_engine_core::text::TextAlign::Left;
+                    if let Some(line) = super::font::text_caret_line_ndc(
+                        self.i18n.text_system_mut(),
+                        &display,
+                        display.chars().count(),
+                        &style,
+                        &label_rect,
+                        vw,
+                        vh,
+                    ) {
+                        super::ndc_draw::push_line_segment(
+                            &mut verts,
+                            [line.x, line.y0, 0.0],
+                            [line.x, line.y1, 0.0],
+                            [1.0, 1.0, 1.0, 0.95],
+                        );
+                    }
+                }
+            }
         }
         crate::engine3d::gizmo::write_triangles(
             &self.vulkan,
@@ -189,6 +311,9 @@ impl State {
                             vh,
                             &mut self.player_ui_hud_texture_cache,
                             &mut self.player_ui_text_cache,
+                            self.player_ui_menu_focused_key.as_deref(),
+                            self.player_ui_menu_pressed_key.as_deref(),
+                            self.player_ui_edit_active,
                         )
                     }
                     super::hud_layers::HudLayerKind::Image => {
@@ -222,6 +347,26 @@ impl State {
                     atlas_reset = true;
                     break;
                 }
+            }
+            if !atlas_reset
+                && show_common
+                && !super::common_render::append_common_hud_glyphs(
+                    &mut self.i18n,
+                    &common_text_inputs,
+                    &common_selects,
+                    &common_radios,
+                    &self.vulkan,
+                    &mut self.player_ui_text_atlas,
+                    &mut self.player_ui_glyph_instances,
+                    vw,
+                    vh,
+                    &mut self.player_ui_text_cache,
+                    &mut self.player_ui_hud_texture_cache,
+                    self.player_ui_edit_active,
+                    self.player_ui_open_select_id,
+                )
+            {
+                atlas_reset = true;
             }
             if !atlas_reset {
                 break 'rebuild;

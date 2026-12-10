@@ -11,7 +11,25 @@ fn default_clip_loop() -> bool {
     true
 }
 
+/// Color de estado de botón: distingue «campo ausente» (sin cambio, vía
+/// `default`) de «campo presente en `null`» (limpiar el estado, `Some(None)`)
+/// y de un array RGBA (`Some(Some(..))`). Un `Option<Option<_>>` plano
+/// colapsaría `null` y ausente en el mismo `None` exterior.
+fn deserialize_optional_state_color<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<[f32; 4]>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let color = Option::<[f32; 4]>::deserialize(deserializer)?;
+    Ok(Some(color))
+}
+
 /// Comandos IPC presentes en los motores 2D y 3D (mismo JSON `cmd`).
+// La variante de props HUD creció con los elementos comunes; se mantiene
+// inline como el resto de variantes (mismo criterio que en los enums de
+// comando de cada motor) en vez de boxear un campo de serde.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum EngineCommandCommon {
@@ -272,6 +290,30 @@ pub enum EngineCommandCommon {
         #[serde(default)]
         id: Option<u32>,
     },
+    AddPlayerUiTextInput {
+        /// Ruta de fuente (`""` = fuente por defecto del motor).
+        #[serde(default)]
+        font_path: String,
+    },
+    RemovePlayerUiTextInput {
+        #[serde(default)]
+        id: Option<u32>,
+    },
+    AddPlayerUiRange,
+    RemovePlayerUiRange {
+        #[serde(default)]
+        id: Option<u32>,
+    },
+    AddPlayerUiSelect,
+    RemovePlayerUiSelect {
+        #[serde(default)]
+        id: Option<u32>,
+    },
+    AddPlayerUiRadioGroup,
+    RemovePlayerUiRadioGroup {
+        #[serde(default)]
+        id: Option<u32>,
+    },
     AddPlayerUiImage {
         image_path: String,
     },
@@ -301,6 +343,79 @@ pub enum EngineCommandCommon {
         /// Clave estable del elemento para scripts de menú.
         #[serde(default)]
         key: Option<String>,
+        /// Estilo de botón (solo botones): forma, ver `HudElementStyleProps`.
+        #[serde(default)]
+        shape_type: Option<String>,
+        /// Estilo de botón: radio de esquina en píxeles.
+        #[serde(default)]
+        round: Option<f32>,
+        /// Estilo de botón: color de fondo RGBA (el alfa vive en `color[3]`).
+        #[serde(default)]
+        background_color: Option<[f32; 4]>,
+        /// Estilo de botón: color del texto RGBA.
+        #[serde(default)]
+        text_color: Option<[f32; 4]>,
+        /// Estilo de botón: color del borde RGBA.
+        #[serde(default)]
+        border_color: Option<[f32; 4]>,
+        /// Estilo de botón: grosor del borde.
+        #[serde(default)]
+        border_weight: Option<f32>,
+        /// Estilo de botón: ruta de textura (`""` la limpia).
+        #[serde(default)]
+        texture_path: Option<String>,
+        /// Estilo de botón: fondo en hover. Ausente = sin cambio, `null` =
+        /// limpiar a «sin estado» (hereda la base), array = fijar el RGBA.
+        #[serde(default, deserialize_with = "deserialize_optional_state_color")]
+        hover_background_color: Option<Option<[f32; 4]>>,
+        /// Estilo de botón: fondo al activar; misma semántica que el hover.
+        #[serde(default, deserialize_with = "deserialize_optional_state_color")]
+        pressed_background_color: Option<Option<[f32; 4]>>,
+        /// Estilo de botón: texto en hover; misma semántica que el hover.
+        #[serde(default, deserialize_with = "deserialize_optional_state_color")]
+        hover_text_color: Option<Option<[f32; 4]>>,
+        /// Estilo de botón: texto al activar; misma semántica que el hover.
+        #[serde(default, deserialize_with = "deserialize_optional_state_color")]
+        pressed_text_color: Option<Option<[f32; 4]>>,
+        /// Textos y botones: ruta de fuente registrada.
+        #[serde(default)]
+        font_path: Option<String>,
+        /// Solo botones: tamaño de fuente (px lógicos a 1080p).
+        #[serde(default)]
+        font_size: Option<f32>,
+        /// Solo botones: padding horizontal (px de referencia) por lado.
+        #[serde(default)]
+        padding_x: Option<f32>,
+        /// Solo botones: padding vertical (px de referencia) por lado.
+        #[serde(default)]
+        padding_y: Option<f32>,
+        /// Solo text input: placeholder con el valor vacío.
+        #[serde(default)]
+        placeholder: Option<String>,
+        /// Solo text input: máximo de caracteres (`0` = sin límite).
+        #[serde(default)]
+        max_length: Option<u32>,
+        /// Solo text input: solo lectura en play.
+        #[serde(default)]
+        read_only: Option<bool>,
+        /// Solo range: valor actual.
+        #[serde(default)]
+        range_value: Option<f32>,
+        /// Solo range: mínimo.
+        #[serde(default)]
+        range_min: Option<f32>,
+        /// Solo range: máximo.
+        #[serde(default)]
+        range_max: Option<f32>,
+        /// Solo range: paso (`0` = continuo).
+        #[serde(default)]
+        range_step: Option<f32>,
+        /// Solo select/radio: lista completa de opciones.
+        #[serde(default)]
+        options: Option<Vec<String>>,
+        /// Solo select/radio: índice seleccionado.
+        #[serde(default)]
+        selected_index: Option<usize>,
     },
     /// Script Rhai opcional de un botón del menú (`fn on_click() { ... }`).
     SetPlayerUiButtonScript {
@@ -444,6 +559,140 @@ mod tests {
                 text: Some(text),
                 ..
             } if element_kind == "text" && id == 3 && text.is_localized()
+        ));
+    }
+
+    #[test]
+    fn hud_props_deserialize_button_style_fields() {
+        let command = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "button",
+            "id": 5,
+            "shape_type": "circle",
+            "round": 6.0,
+            "background_color": [0.1, 0.2, 0.3, 0.9],
+            "text_color": [1.0, 1.0, 1.0, 1.0],
+            "border_color": [0.25, 0.52, 0.92, 1.0],
+            "border_weight": 1.4,
+            "texture_path": "",
+            "font_path": "fonts/default.ttf",
+            "font_size": 42.0,
+            "padding_x": 12.0,
+            "padding_y": 9.0
+        }))
+        .expect("HUD button style props must deserialize");
+
+        assert!(matches!(
+            command,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                element_kind,
+                id,
+                shape_type: Some(shape),
+                round: Some(round),
+                background_color: Some(background),
+                text_color: Some(text),
+                border_color: Some(border),
+                border_weight: Some(weight),
+                texture_path: Some(texture),
+                font_path: Some(font),
+                font_size: Some(42.0),
+                padding_x: Some(12.0),
+                padding_y: Some(9.0),
+                ..
+            } if element_kind == "button"
+                && id == 5
+                && shape == "circle"
+                && round == 6.0
+                && background == [0.1, 0.2, 0.3, 0.9]
+                && text == [1.0, 1.0, 1.0, 1.0]
+                && border == [0.25, 0.52, 0.92, 1.0]
+                && weight == 1.4
+                && texture.is_empty()
+                && font == "fonts/default.ttf"
+        ));
+
+        // Props parciales sin campos de estilo: sin cambio en ambos
+        // (semántica actual del comando: ausente = sin cambio).
+        let old = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "button",
+            "id": 5
+        }))
+        .expect("partial HUD props must deserialize");
+        assert!(matches!(
+            old,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                font_size: None,
+                padding_x: None,
+                padding_y: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hud_props_state_colors_distinguish_absent_null_and_value() {
+        // Sin campos de estado: sin cambio en los cuatro (ausente = sin cambio).
+        let absent = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "button",
+            "id": 5
+        }))
+        .expect("partial HUD props must deserialize");
+        assert!(matches!(
+            absent,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                ..
+            }
+        ));
+
+        // `null` explícito: limpiar el estado a «sin color» (Some(None)).
+        let cleared = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "button",
+            "id": 5,
+            "hover_background_color": null,
+            "pressed_text_color": null
+        }))
+        .expect("clearing state colors must deserialize");
+        assert!(matches!(
+            cleared,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                hover_background_color: Some(None),
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: Some(None),
+                ..
+            }
+        ));
+
+        // Array RGBA: fijar el color de estado.
+        let set = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "button",
+            "id": 5,
+            "hover_background_color": [0.1, 0.2, 0.3, 0.4],
+            "pressed_background_color": [0.5, 0.6, 0.7, 0.8],
+            "hover_text_color": [0.9, 0.9, 0.9, 1.0],
+            "pressed_text_color": [1.0, 1.0, 1.0, 1.0]
+        }))
+        .expect("setting state colors must deserialize");
+        assert!(matches!(
+            set,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                hover_background_color: Some(Some(hover_bg)),
+                pressed_background_color: Some(Some(pressed_bg)),
+                hover_text_color: Some(Some(hover_text)),
+                pressed_text_color: Some(Some(pressed_text)),
+                ..
+            } if hover_bg == [0.1, 0.2, 0.3, 0.4]
+                && pressed_bg == [0.5, 0.6, 0.7, 0.8]
+                && hover_text == [0.9, 0.9, 0.9, 1.0]
+                && pressed_text == [1.0, 1.0, 1.0, 1.0]
         ));
     }
 }

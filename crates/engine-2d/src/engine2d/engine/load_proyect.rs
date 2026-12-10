@@ -13,8 +13,9 @@ use crate::engine2d::ipc::{
     ImportScenePayload, ImportSceneSprite, ImportSceneWorld, PlayerUiScreenInfo,
     ProjectLoaded2dCamera2d, ProjectLoaded2dEvent, ProjectLoaded2dSceneTab, ProjectLoaded2dWorld,
     SavePlayerUiButtonSnapshot, SavePlayerUiImageSnapshot, SavePlayerUiObjectSnapshot,
-    SavePlayerUiTextBoxSnapshot, SaveUiScreenSnapshot, send_load_progress,
-    send_project_load_2d_complete_event, send_project_loaded_2d_event,
+    SavePlayerUiRadioGroupSnapshot, SavePlayerUiRangeSnapshot, SavePlayerUiSelectSnapshot,
+    SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot, SaveUiScreenSnapshot,
+    send_load_progress, send_project_load_2d_complete_event, send_project_loaded_2d_event,
 };
 
 use super::State;
@@ -76,6 +77,14 @@ struct ProjectSaveData {
     player_ui_images: Vec<SavePlayerUiImageSnapshot>,
     #[serde(default, rename = "playerUiObjects")]
     player_ui_objects: Vec<SavePlayerUiObjectSnapshot>,
+    #[serde(default, rename = "playerUiTextInputs")]
+    player_ui_text_inputs: Vec<SavePlayerUiTextInputSnapshot>,
+    #[serde(default, rename = "playerUiRanges")]
+    player_ui_ranges: Vec<SavePlayerUiRangeSnapshot>,
+    #[serde(default, rename = "playerUiSelects")]
+    player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
+    #[serde(default, rename = "playerUiRadios")]
+    player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "hudImages")]
     hud_images: Vec<NamedPath>,
 }
@@ -576,6 +585,30 @@ fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path) {
             ..obj.clone()
         })
         .collect();
+    project.player_ui_text_inputs = project
+        .player_ui_text_inputs
+        .iter()
+        .map(|b| SavePlayerUiTextInputSnapshot {
+            font_path: resolve_path(&b.font_path, extracted_dir),
+            ..b.clone()
+        })
+        .collect();
+    project.player_ui_selects = project
+        .player_ui_selects
+        .iter()
+        .map(|b| SavePlayerUiSelectSnapshot {
+            font_path: resolve_path(&b.font_path, extracted_dir),
+            ..b.clone()
+        })
+        .collect();
+    project.player_ui_radios = project
+        .player_ui_radios
+        .iter()
+        .map(|b| SavePlayerUiRadioGroupSnapshot {
+            font_path: resolve_path(&b.font_path, extracted_dir),
+            ..b.clone()
+        })
+        .collect();
 
     project.blueprints = project
         .blueprints
@@ -922,6 +955,10 @@ fn import_player_ui_from_project(state: &mut State, project: &ProjectSaveData) {
     state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
     state.import_player_ui_images_from_save(&project.player_ui_images);
     state.import_player_ui_objects_from_save(&project.player_ui_objects);
+    state.import_player_ui_text_inputs_from_save(&project.player_ui_text_inputs);
+    state.import_player_ui_ranges_from_save(&project.player_ui_ranges);
+    state.import_player_ui_selects_from_save(&project.player_ui_selects);
+    state.import_player_ui_radios_from_save(&project.player_ui_radios);
     state.ensure_default_player_ui();
     let player_screens: Vec<PlayerUiScreenInfo> = if project.playerUiScreens.is_empty() {
         crate::engine2d::config_2d::player_ui::defaults::default_2d_project_ui_screens_info()

@@ -820,6 +820,9 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::CreateEntity { kind, asset } => create_entity(app, kind, asset),
         LeftAction::SetActiveTool(tool) => {
             app.left_sidebar.active_tool = if tool.is_empty() { None } else { Some(tool) };
+            // Cambiar de herramienta despawna el ghost en silencio en el motor
+            // (sin `ToolCancelled` en la rama no vacía): el hint no debe sobrevivir.
+            app.placement_hint = None;
             app.send_engine(json!({ "cmd": "set_active_tool", "tool": tool }));
         }
         LeftAction::QuickBuild { active } => {

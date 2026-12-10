@@ -2,13 +2,13 @@
 
 use crate::engine2d::engine::State;
 use crate::engine2d::gizmo::{self, GizmoVertex};
-use crate::text::hud_style;
+use crate::text::{FontFamily, TextStyle, hud_button_style, hud_style};
 
 use super::config::{HasUiHudRect, PlayerUiTextBox, box_corners};
 use super::font::{build_hud_label_glyph, text_caret_line_ndc};
 use super::ndc_draw::{push_handle_disc, push_line_segment, push_quad};
 
-pub const HANDLE_RADIUS: f32 = 0.016;
+pub const HANDLE_RADIUS: f32 = 0.008;
 
 pub fn append_text_box_gizmo_verts(
     verts: &mut Vec<GizmoVertex>,
@@ -63,6 +63,35 @@ pub fn append_text_box_gizmo_verts(
     }
 }
 
+/// Estilo de una caja de texto: tinte y tamaño persistidos (px a 1080p
+/// reescalados por `vh / 1080`, como el botón) dentro del rect existente; la
+/// caja no crece con el contenido (su tamaño lo fijan drag/resize). Fallback
+/// histórico solo si `font_size` es `0`/no finito en memoria (instancia creada
+/// por código sin pasar por el alta): tamaño derivado de la altura del rect
+/// vía [`hud_style`] (`0.62·h`); con saves nuevos el campo siempre trae valor.
+fn text_box_style(
+    b: &PlayerUiTextBox,
+    family: FontFamily,
+    width_px: u32,
+    height_px: u32,
+    language: &str,
+    vh: f32,
+) -> TextStyle {
+    if b.font_size > 0.0 && b.font_size.is_finite() {
+        let font_size_px = b.font_size * vh / super::config::HUD_REFERENCE_HEIGHT_PX;
+        hud_button_style(
+            family,
+            width_px,
+            height_px,
+            b.text_color,
+            Some(language),
+            font_size_px,
+        )
+    } else {
+        hud_style(family, width_px, height_px, b.text_color, Some(language))
+    }
+}
+
 pub fn append_text_glyphs(state: &mut State, boxes: &[PlayerUiTextBox]) -> bool {
     let vw = state.size.width.max(1) as f32;
     let vh = state.size.height.max(1) as f32;
@@ -88,7 +117,7 @@ pub fn append_text_glyphs(state: &mut State, boxes: &[PlayerUiTextBox]) -> bool 
         let rect = b.ui_hud_rect();
         let (width_px, height_px) = super::font::hud_pixel_size(rect, vw, vh);
         let language = state.i18n.text_shaping_language(&b.text);
-        let style = hud_style(family, width_px, height_px, [1.0; 4], Some(&language));
+        let style = text_box_style(b, family, width_px, height_px, &language, vh);
         let cache_key = super::font::hud_text_cache_key(&text, &style);
         if !build_hud_label_glyph(
             state.i18n.text_system_mut(),
@@ -127,7 +156,8 @@ pub fn rebuild_caret_buffer(state: &mut State, edit_id: u32) {
     let rect = b.ui_hud_rect();
     let (width_px, height_px) = super::font::hud_pixel_size(rect, vw, vh);
     let language = state.i18n.text_shaping_language(&b.text);
-    let style = hud_style(family, width_px, height_px, [1.0; 4], Some(&language));
+    // Mismo estilo que los glifos: el caret debe seguir al tamaño persistido.
+    let style = text_box_style(&b, family, width_px, height_px, &language, vh);
     let caret = state.player_ui_text_caret;
     let Some(line) = text_caret_line_ndc(
         state.i18n.text_system_mut(),

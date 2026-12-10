@@ -11,12 +11,16 @@ use serde_json::{Value, json};
 use crate::editor::app::EditorApp;
 use crate::editor::ui::components::NumberDraft;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HudElementKind {
     Text,
     Button,
     Image,
     Object,
+    TextInput,
+    Range,
+    Select,
+    Radio,
 }
 
 impl HudElementKind {
@@ -26,6 +30,10 @@ impl HudElementKind {
             Self::Button => "button",
             Self::Image => "image",
             Self::Object => "object",
+            Self::TextInput => "text_input",
+            Self::Range => "range",
+            Self::Select => "select",
+            Self::Radio => "radio",
         }
     }
 }
@@ -38,13 +46,58 @@ pub struct HudElement {
     pub key: String,
     /// Script Rhai opcional del botón (`on_click`).
     pub script_rhai: String,
-    /// Visibilidad del botón en play.
-    pub visible: bool,
     pub label: String,
     pub text_value: Option<TextValue>,
     pub z_index: i32,
     pub locked: bool,
     pub fill_color: Option<[f32; 4]>,
+    /// Solo botones: forma (`rect`/`circle`/`diamond`/`triangle`).
+    pub shape_type: String,
+    /// Solo botones: radio de esquina en píxeles (`0..=64`).
+    pub round: f32,
+    /// Solo botones: color de fondo RGBA tal como lo persiste el motor.
+    pub background_color: Option<[f32; 4]>,
+    /// Solo botones: opacidad del fondo (`0..=1`), multiplicada en render.
+    pub transparency_background: f32,
+    /// Botones y cajas de texto: color del texto RGBA persistido.
+    pub text_color: Option<[f32; 4]>,
+    /// Solo botones: opacidad del texto (`0..=1`); la caja de texto no tiene
+    /// transparencia (manda el alfa de `text_color`).
+    pub transparency_text: f32,
+    /// Solo botones: fondo en hover (`None` = sin estado, hereda la base).
+    /// RGBA tal cual, sin multiplicar por `transparency_background`.
+    pub hover_background_color: Option<[f32; 4]>,
+    /// Solo botones: fondo al activar.
+    pub pressed_background_color: Option<[f32; 4]>,
+    /// Solo botones: texto en hover.
+    pub hover_text_color: Option<[f32; 4]>,
+    /// Solo botones: texto al activar.
+    pub pressed_text_color: Option<[f32; 4]>,
+    /// Solo botones: color del borde RGBA.
+    pub border_color: Option<[f32; 4]>,
+    /// Solo botones: grosor del borde en píxeles (`0..=8` en la UI; 0 = sin borde).
+    pub border_weight: f32,
+    /// Textos y botones: ruta y nombre de la fuente registrada.
+    pub font_path: String,
+    pub font_name: String,
+    /// Botones, elementos comunes con texto y cajas de texto: tamaño (px a
+    /// 1080p) persistido. Los paddings (horizontal/vertical, px a 1080p) son
+    /// solo de botones y comunes; la caja de texto no tiene padding.
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    /// Solo text input: placeholder, máximo (`0` = sin límite) y solo lectura.
+    pub placeholder: String,
+    pub max_length: u32,
+    pub read_only: bool,
+    /// Solo range: valor/min/max/paso persistidos.
+    pub range_value: f32,
+    pub range_min: f32,
+    pub range_max: f32,
+    pub range_step: f32,
+    /// Solo select/radio: opciones de texto e índice seleccionado.
+    pub options: Vec<String>,
+    pub selected_index: usize,
     pub texture_path: Option<String>,
 }
 
@@ -52,6 +105,8 @@ pub struct HudElement {
 #[derive(Debug, Clone)]
 pub enum HudNested {
     SelectFont,
+    /// Cambiar la fuente de un elemento con texto existente (kind, id).
+    SelectFontFor(HudElementKind, u32),
     AddImage,
     AssignTexture(u32),
     ConfirmDelete(HudElementKind, u32, String),
@@ -139,8 +194,21 @@ fn bool_value(value: Option<&Value>) -> bool {
     value.and_then(Value::as_bool).unwrap_or(false)
 }
 
-fn visible_value(value: Option<&Value>) -> bool {
-    value.and_then(Value::as_bool).unwrap_or(true)
+/// Campo numérico obligatorio de la lista HUD: el motor del mismo build lo
+/// emite siempre; su ausencia es un defecto del contrato, no un caso a rescatar.
+fn float_required(value: Option<&Value>) -> f32 {
+    value
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+        .expect("la lista HUD del motor siempre incluye los campos de estilo del build actual")
+}
+
+fn text_required(value: Option<&Value>) -> String {
+    let value = text(value);
+    if value.is_empty() {
+        panic!("la lista HUD del motor siempre incluye shape_type del build actual");
+    }
+    value
 }
 
 fn color(value: Option<&Value>) -> Option<[f32; 4]> {
@@ -151,6 +219,217 @@ fn color(value: Option<&Value>) -> Option<[f32; 4]> {
         .map(|value| value as f32)
         .collect();
     <[f32; 4]>::try_from(floats).ok()
+}
+
+fn color_required(value: Option<&Value>) -> [f32; 4] {
+    color(value).expect("la lista HUD del motor siempre incluye los colores del build actual")
+}
+
+fn string_list(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
+    entries
+        .iter()
+        .map(|entry| {
+            let text_value = text_value(entry.get("text"));
+            HudElement {
+                kind: HudElementKind::TextInput,
+                id: number(entry.get("id")),
+                key: text(entry.get("key")),
+                script_rhai: String::new(),
+                label: text_value
+                    .as_ref()
+                    .map(|text| text.source_text().to_string())
+                    .unwrap_or_default(),
+                text_value,
+                z_index: integer(entry.get("z_index")),
+                locked: bool_value(entry.get("locked")),
+                fill_color: None,
+                shape_type: String::new(),
+                round: 0.0,
+                background_color: None,
+                transparency_background: 1.0,
+                text_color: None,
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                border_color: None,
+                border_weight: 0.0,
+                font_path: text(entry.get("font_path")),
+                font_name: text(entry.get("font_name")),
+                font_size: float_required(entry.get("font_size")),
+                padding_x: float_required(entry.get("padding_x")),
+                padding_y: float_required(entry.get("padding_y")),
+                placeholder: text(entry.get("placeholder")),
+                max_length: number(entry.get("max_length")),
+                read_only: bool_value(entry.get("read_only")),
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: Vec::new(),
+                selected_index: 0,
+                texture_path: None,
+            }
+        })
+        .collect()
+}
+
+fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
+    entries
+        .iter()
+        .map(|entry| HudElement {
+            kind: HudElementKind::Range,
+            id: number(entry.get("id")),
+            key: text(entry.get("key")),
+            script_rhai: String::new(),
+            label: String::new(),
+            text_value: None,
+            z_index: integer(entry.get("z_index")),
+            locked: bool_value(entry.get("locked")),
+            fill_color: None,
+            shape_type: String::new(),
+            round: 0.0,
+            background_color: None,
+            transparency_background: 1.0,
+            text_color: None,
+            transparency_text: 1.0,
+            hover_background_color: None,
+            pressed_background_color: None,
+            hover_text_color: None,
+            pressed_text_color: None,
+            border_color: None,
+            border_weight: 0.0,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 0.0,
+            padding_x: 0.0,
+            padding_y: 0.0,
+            placeholder: String::new(),
+            max_length: 0,
+            read_only: false,
+            range_value: float_required(entry.get("value")),
+            range_min: float_required(entry.get("min")),
+            range_max: float_required(entry.get("max")),
+            range_step: float_required(entry.get("step")),
+            options: Vec::new(),
+            selected_index: 0,
+            texture_path: None,
+        })
+        .collect()
+}
+
+fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
+    entries
+        .iter()
+        .map(|entry| {
+            let options = string_list(entry.get("options"));
+            HudElement {
+                kind: HudElementKind::Select,
+                id: number(entry.get("id")),
+                key: text(entry.get("key")),
+                script_rhai: String::new(),
+                label: options
+                    .get(number(entry.get("selected")) as usize)
+                    .cloned()
+                    .unwrap_or_default(),
+                text_value: None,
+                z_index: integer(entry.get("z_index")),
+                locked: bool_value(entry.get("locked")),
+                fill_color: None,
+                shape_type: String::new(),
+                round: 0.0,
+                background_color: None,
+                transparency_background: 1.0,
+                text_color: None,
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                border_color: None,
+                border_weight: 0.0,
+                font_path: text(entry.get("font_path")),
+                font_name: text(entry.get("font_name")),
+                font_size: float_required(entry.get("font_size")),
+                padding_x: float_required(entry.get("padding_x")),
+                padding_y: float_required(entry.get("padding_y")),
+                placeholder: String::new(),
+                max_length: 0,
+                read_only: false,
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: options.clone(),
+                selected_index: number(entry.get("selected")) as usize,
+                texture_path: None,
+            }
+        })
+        .collect()
+}
+
+fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
+    entries
+        .iter()
+        .map(|entry| {
+            let options = string_list(entry.get("options"));
+            HudElement {
+                kind: HudElementKind::Radio,
+                id: number(entry.get("id")),
+                key: text(entry.get("key")),
+                script_rhai: String::new(),
+                label: options
+                    .get(number(entry.get("selected")) as usize)
+                    .cloned()
+                    .unwrap_or_default(),
+                text_value: None,
+                z_index: integer(entry.get("z_index")),
+                locked: bool_value(entry.get("locked")),
+                fill_color: None,
+                shape_type: String::new(),
+                round: 0.0,
+                background_color: None,
+                transparency_background: 1.0,
+                text_color: None,
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                border_color: None,
+                border_weight: 0.0,
+                font_path: text(entry.get("font_path")),
+                font_name: text(entry.get("font_name")),
+                font_size: float_required(entry.get("font_size")),
+                padding_x: float_required(entry.get("padding_x")),
+                padding_y: float_required(entry.get("padding_y")),
+                placeholder: String::new(),
+                max_length: 0,
+                read_only: false,
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: options.clone(),
+                selected_index: number(entry.get("selected")) as usize,
+                texture_path: None,
+            }
+        })
+        .collect()
 }
 
 impl HudElements {
@@ -172,7 +451,6 @@ impl HudElements {
                 id: number(entry.get("id")),
                 key: String::new(),
                 script_rhai: String::new(),
-                visible: true,
                 label: text_value
                     .as_ref()
                     .map(|text| text.source_text().to_string())
@@ -181,6 +459,32 @@ impl HudElements {
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
                 fill_color: None,
+                shape_type: String::new(),
+                round: 0.0,
+                background_color: None,
+                transparency_background: 1.0,
+                text_color: Some(color_required(entry.get("text_color"))),
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                border_color: None,
+                border_weight: 0.0,
+                font_path: text(entry.get("font_path")),
+                font_name: text(entry.get("font_name")),
+                font_size: float_required(entry.get("font_size")),
+                padding_x: 0.0,
+                padding_y: 0.0,
+                placeholder: String::new(),
+                max_length: 0,
+                read_only: false,
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: Vec::new(),
+                selected_index: 0,
                 texture_path: None,
             });
         }
@@ -191,7 +495,6 @@ impl HudElements {
                 id: number(entry.get("id")),
                 key: text(entry.get("key")),
                 script_rhai: text(entry.get("script_rhai")),
-                visible: visible_value(entry.get("visible")),
                 label: text_value
                     .as_ref()
                     .map(|text| text.source_text().to_string())
@@ -200,7 +503,37 @@ impl HudElements {
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
                 fill_color: None,
-                texture_path: None,
+                shape_type: text_required(entry.get("shape_type")),
+                round: float_required(entry.get("round")),
+                background_color: Some(color_required(entry.get("background_color"))),
+                transparency_background: float_required(entry.get("transparency_background")),
+                text_color: Some(color_required(entry.get("text_color"))),
+                transparency_text: float_required(entry.get("transparency_text")),
+                hover_background_color: color(entry.get("hover_background_color")),
+                pressed_background_color: color(entry.get("pressed_background_color")),
+                hover_text_color: color(entry.get("hover_text_color")),
+                pressed_text_color: color(entry.get("pressed_text_color")),
+                border_color: Some(color_required(entry.get("border_color"))),
+                border_weight: float_required(entry.get("border_weight")),
+                font_path: text(entry.get("font_path")),
+                font_name: text(entry.get("font_name")),
+                font_size: float_required(entry.get("font_size")),
+                padding_x: float_required(entry.get("padding_x")),
+                padding_y: float_required(entry.get("padding_y")),
+                placeholder: String::new(),
+                max_length: 0,
+                read_only: false,
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: Vec::new(),
+                selected_index: 0,
+                texture_path: entry
+                    .get("texture_path")
+                    .and_then(Value::as_str)
+                    .filter(|path| !path.is_empty())
+                    .map(str::to_string),
             });
         }
         for entry in list("images") {
@@ -209,12 +542,37 @@ impl HudElements {
                 id: number(entry.get("id")),
                 key: String::new(),
                 script_rhai: String::new(),
-                visible: true,
                 label: text(entry.get("image_name")),
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
                 fill_color: None,
+                shape_type: String::new(),
+                round: 0.0,
+                background_color: None,
+                transparency_background: 1.0,
+                text_color: None,
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                border_color: None,
+                border_weight: 0.0,
+                font_path: String::new(),
+                font_name: String::new(),
+                font_size: 0.0,
+                padding_x: 0.0,
+                padding_y: 0.0,
+                placeholder: String::new(),
+                max_length: 0,
+                read_only: false,
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: Vec::new(),
+                selected_index: 0,
                 texture_path: None,
             });
         }
@@ -225,7 +583,6 @@ impl HudElements {
                 id,
                 key: String::new(),
                 script_rhai: String::new(),
-                visible: true,
                 label: format!(
                     "{} #{}",
                     if text(entry.get("texture_name")).is_empty() {
@@ -239,6 +596,32 @@ impl HudElements {
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
                 fill_color: color(entry.get("fill_color")),
+                shape_type: String::new(),
+                round: 0.0,
+                background_color: None,
+                transparency_background: 1.0,
+                text_color: None,
+                transparency_text: 1.0,
+                hover_background_color: None,
+                pressed_background_color: None,
+                hover_text_color: None,
+                pressed_text_color: None,
+                border_color: None,
+                border_weight: 0.0,
+                font_path: String::new(),
+                font_name: String::new(),
+                font_size: 0.0,
+                padding_x: 0.0,
+                padding_y: 0.0,
+                placeholder: String::new(),
+                max_length: 0,
+                read_only: false,
+                range_value: 0.0,
+                range_min: 0.0,
+                range_max: 0.0,
+                range_step: 0.0,
+                options: Vec::new(),
+                selected_index: 0,
                 texture_path: entry
                     .get("texture_path")
                     .and_then(Value::as_str)
@@ -246,6 +629,10 @@ impl HudElements {
                     .map(str::to_string),
             });
         }
+        items.extend(parse_text_inputs(&list("text_inputs")));
+        items.extend(parse_ranges(&list("ranges")));
+        items.extend(parse_selects(&list("selects")));
+        items.extend(parse_radios(&list("radios")));
 
         Self {
             scope: text(event.get("scope")),
@@ -274,7 +661,15 @@ pub fn begin_edit(app: &mut EditorApp, scope: &str, screen_id: &str) {
         .unwrap_or_default();
     app.hud_editor.editing_name = false;
     app.hud_editor.nested = None;
-    app.hud_editor.open_group = 0;
+    app.hud_editor.open_cards.clear();
+    app.hud_editor.text_drafts.clear();
+    app.hud_editor.text_focused.clear();
+    app.hud_editor.options_drafts.clear();
+    app.hud_editor.option_edit_index = None;
+    app.hud_editor.range_drafts.clear();
+    app.hud_editor.metric_drafts.clear();
+    app.hud_editor.pending_creation = None;
+    app.hud_editor.mini_element = None;
     app.hud_editor.content_height = 0.0;
     app.hud_editor.z_drafts.clear();
     app.send_engine(json!({
@@ -343,19 +738,6 @@ pub fn end_edit(app: &mut EditorApp) {
         "active": false,
     }));
     app.send_engine(json!({ "cmd": "set_player_ui_object_draw", "active": false }));
-}
-
-/// Cierra la ventana nativa del HUD para colocar el elemento recién creado
-/// en el viewport, SIN salir del modo edición del motor (a diferencia de
-/// [`end_edit`]): los altas exigen `player_ui_edit_active`, el elemento nace
-/// seleccionado y arrastrable en ese modo, y el dibujo de objeto también
-/// está gateado por él. La única salida del modo edición es ESC
-/// ([`hud_escape_action`]); cerrar ventanas solo oculta ([`close_window`]).
-/// No envía ningún comando: el alta ya encolada manda antes que el cierre.
-pub fn close_for_placement(app: &mut EditorApp) {
-    app.hud_editor.open = false;
-    app.hud_editor.nested = None;
-    app.hud_editor.content_height = 0.0;
 }
 
 /// `true` cuando el motor está en edición HUD: ESPEJO del flag del motor
@@ -489,18 +871,30 @@ pub fn rename(app: &mut EditorApp, name: &str) {
     app.hud_editor.name_draft = trimmed.to_string();
     if app.hud_editor.scope == "menu" {
         app.sync_ui_menus();
-        app.push_log(
-            format!("[UI Menu] Pantalla renombrada a «{trimmed}»"),
-            false,
-        );
     } else {
         app.sync_player_ui_screens();
-        app.push_log(format!("[HUD] Pantalla renombrada a «{trimmed}»"), false);
     }
+}
+
+/// Texto del hint inferior del viewport mientras se dibuja un objeto HUD.
+///
+/// Controles reales del motor (`object.rs` + `edit.rs` en ambos motores):
+/// clic izquierdo por punta, clic sobre la primera punta (≥3) para cerrar,
+/// [Ctrl] alinea al cruce de cuadrícula más cercano y [Esc] cancela.
+pub fn object_draw_hint_text(locale: crate::editor::cli::Locale) -> &'static str {
+    crate::editor::i18n::tr(
+        locale,
+        "Click to add points; click the first point again to finish (min. 3). Hold [Ctrl] to snap to the nearest grid intersection. [Esc] cancels.",
+    )
 }
 
 pub fn toggle_draw(app: &mut EditorApp, active: bool) {
     app.hud_editor.object_draw_active = active;
+    if active {
+        app.placement_hint = Some(object_draw_hint_text(app.cli.locale).to_string());
+    } else {
+        app.placement_hint = None;
+    }
     app.send_engine(json!({ "cmd": "set_player_ui_object_draw", "active": active }));
 }
 
@@ -551,7 +945,9 @@ pub fn set_style(app: &mut EditorApp, id: u32, style: Value) {
 }
 
 pub fn add_from_asset(app: &mut EditorApp, is_font: bool, path: &str) {
-    if path.is_empty() {
+    // Para fuentes, `path` vacío = fuente por defecto del motor (alta válida
+    // sin elegir fuente en el selector). Para imágenes sigue siendo obligatorio.
+    if path.is_empty() && !is_font {
         return;
     }
     let command = if is_font {
@@ -670,7 +1066,6 @@ mod tests {
             id: 3,
             key: String::new(),
             script_rhai: String::new(),
-            visible: true,
             label: "Button".to_string(),
             text_value: None,
             z_index: 0,
@@ -829,36 +1224,6 @@ mod tests {
     }
 
     #[test]
-    fn close_for_placement_keeps_engine_edit_mode_and_the_pending_creation() {
-        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
-        begin_edit(&mut app, "player", "hud-main");
-        app.hud_editor.pending_creation = Some((HudElementKind::Button, Some(3)));
-        app.hud_editor.mini_element = Some((HudElementKind::Button, 4));
-        let queued_at_begin = app.pending_engine.borrow().len();
-
-        close_for_placement(&mut app);
-
-        // La ventana se cierra pero el motor sigue en edición (el elemento
-        // nace seleccionado/arrastrable y el dibujo de objeto pasa su gate):
-        // ningún comando nuevo, y el pendiente/mini sobreviven al cierre.
-        assert!(!app.hud_editor.open);
-        assert_eq!(
-            app.hud_editor.pending_creation,
-            Some((HudElementKind::Button, Some(3)))
-        );
-        assert_eq!(
-            app.hud_editor.mini_element,
-            Some((HudElementKind::Button, 4))
-        );
-        assert_eq!(app.pending_engine.borrow().len(), queued_at_begin);
-
-        // end_edit sí sale del modo edición y limpia pendiente y mini.
-        end_edit(&mut app);
-        assert_eq!(app.hud_editor.pending_creation, None);
-        assert_eq!(app.hud_editor.mini_element, None);
-    }
-
-    #[test]
     fn begin_edit_uses_the_menu_scope_and_name() {
         let mut app = EditorApp::new(crate::editor::cli::Cli::default());
         let id = rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID;
@@ -889,6 +1254,8 @@ mod tests {
             "boxes": [{
                 "id": 1,
                 "text": localized,
+                "text_color": [0.2, 0.4, 0.6, 0.9],
+                "font_size": 26.0,
                 "z_index": 2,
                 "locked": false
             }],
@@ -897,6 +1264,21 @@ mod tests {
                 "key": "vsync",
                 "script_rhai": "fn on_click() {}",
                 "text": literal,
+                "shape_type": "rect",
+                "round": 4.0,
+                "background_color": [0.09, 0.1, 0.14, 1.0],
+                "transparency_background": 0.94,
+                "text_color": [0.96, 0.97, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "hover_background_color": null,
+                "pressed_background_color": null,
+                "hover_text_color": null,
+                "pressed_text_color": null,
+                "border_color": [0.25, 0.52, 0.92, 1.0],
+                "border_weight": 1.4,
+                "font_size": 30.0,
+                "padding_x": 12.0,
+                "padding_y": 12.0,
                 "z_index": 3,
                 "locked": true
             }]
@@ -910,6 +1292,9 @@ mod tests {
                 .as_ref()
                 .is_some_and(TextValue::is_localized)
         );
+        // Color y tamaño de la caja desde el payload de la lista.
+        assert_eq!(elements.items[0].text_color, Some([0.2, 0.4, 0.6, 0.9]));
+        assert_eq!(elements.items[0].font_size, 26.0);
         assert_eq!(elements.items[1].label, "Jugar");
         assert_eq!(
             elements.items[1]
@@ -920,6 +1305,11 @@ mod tests {
         );
         assert_eq!(elements.items[1].key, "vsync");
         assert_eq!(elements.items[1].script_rhai, "fn on_click() {}");
+        // Estados en `null` en el payload: los cuatro a None.
+        assert_eq!(elements.items[1].hover_background_color, None);
+        assert_eq!(elements.items[1].pressed_background_color, None);
+        assert_eq!(elements.items[1].hover_text_color, None);
+        assert_eq!(elements.items[1].pressed_text_color, None);
     }
 
     #[test]
@@ -929,12 +1319,37 @@ mod tests {
             id: 7,
             key: String::new(),
             script_rhai: String::new(),
-            visible: true,
             label: "Título".into(),
             text_value: None,
             z_index: 0,
             locked: false,
             fill_color: None,
+            shape_type: String::new(),
+            round: 0.0,
+            background_color: None,
+            transparency_background: 1.0,
+            text_color: None,
+            transparency_text: 1.0,
+            hover_background_color: None,
+            pressed_background_color: None,
+            hover_text_color: None,
+            pressed_text_color: None,
+            border_color: None,
+            border_weight: 0.0,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 0.0,
+            padding_x: 0.0,
+            padding_y: 0.0,
+            placeholder: String::new(),
+            max_length: 0,
+            read_only: false,
+            range_value: 0.0,
+            range_min: 0.0,
+            range_max: 0.0,
+            range_step: 0.0,
+            options: Vec::new(),
+            selected_index: 0,
             texture_path: None,
         };
         let localized = json!({
@@ -970,5 +1385,176 @@ mod tests {
             command["text"],
             json!({"kind": "literal", "value": "Texto"})
         );
+    }
+
+    #[test]
+    fn hud_elements_preserve_button_and_text_styles_from_list_payload() {
+        let elements = HudElements::from_event(&json!({
+            "scope": "player",
+            "screen_id": "main",
+            "boxes": [{
+                "id": 1,
+                "font_path": "fonts/default.ttf",
+                "font_name": "Default",
+                "text": {"kind": "literal", "value": "Hola"},
+                "text_color": [0.85, 0.15, 0.3, 1.0],
+                "font_size": 34.0,
+                "z_index": 1,
+                "locked": false
+            }],
+            "buttons": [{
+                "id": 2,
+                "key": "play",
+                "text": {"kind": "literal", "value": "Jugar"},
+                "shape_type": "diamond",
+                "round": 6.0,
+                "background_color": [0.1, 0.2, 0.3, 0.9],
+                "texture_path": "textures/btn.png",
+                "transparency_background": 0.8,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 0.5,
+                "hover_background_color": [0.1, 0.2, 0.3, 0.4],
+                "pressed_background_color": [0.5, 0.6, 0.7, 0.8],
+                "hover_text_color": [0.9, 0.9, 0.9, 1.0],
+                "pressed_text_color": null,
+                "font_path": "fonts/default.ttf",
+                "font_name": "Default",
+                "font_size": 42.0,
+                "padding_x": 20.0,
+                "padding_y": 14.0,
+                "border_color": [0.25, 0.52, 0.92, 1.0],
+                "border_weight": 2.0,
+                "z_index": 2,
+                "locked": false
+            }],
+            "text_inputs": [{
+                "id": 3,
+                "key": "player_name",
+                "visible": false,
+                "text": {"kind": "literal", "value": "Ana"},
+                "placeholder": "Name",
+                "max_length": 12,
+                "read_only": true,
+                "font_size": 28.0,
+                "padding_x": 8.0,
+                "padding_y": 6.0,
+                "z_index": 3,
+                "locked": true
+            }],
+            "ranges": [{
+                "id": 4,
+                "key": "volume",
+                "value": 40.0,
+                "min": 0.0,
+                "max": 100.0,
+                "step": 5.0,
+                "z_index": 4,
+                "locked": false
+            }],
+            "selects": [{
+                "id": 5,
+                "key": "quality",
+                "options": ["Low", "High"],
+                "selected": 1,
+                "font_path": "fonts/default.ttf",
+                "font_name": "Default",
+                "font_size": 24.0,
+                "padding_x": 6.0,
+                "padding_y": 5.0,
+                "z_index": 5,
+                "locked": false
+            }],
+            "radios": [{
+                "id": 6,
+                "key": "mode",
+                "options": ["A", "B"],
+                "selected": 0,
+                "font_path": "fonts/default.ttf",
+                "font_name": "Default",
+                "font_size": 20.0,
+                "padding_x": 4.0,
+                "padding_y": 3.0,
+                "z_index": 6,
+                "locked": false
+            }]
+        }));
+
+        let text = &elements.items[0];
+        assert_eq!(text.font_path, "fonts/default.ttf");
+        assert_eq!(text.font_name, "Default");
+        assert_eq!(text.text_color, Some([0.85, 0.15, 0.3, 1.0]));
+        assert_eq!(text.font_size, 34.0);
+
+        let button = &elements.items[1];
+        assert_eq!(button.shape_type, "diamond");
+        assert_eq!(button.round, 6.0);
+        assert_eq!(button.background_color, Some([0.1, 0.2, 0.3, 0.9]));
+        assert_eq!(button.texture_path.as_deref(), Some("textures/btn.png"));
+        assert_eq!(button.transparency_background, 0.8);
+        assert_eq!(button.text_color, Some([1.0, 1.0, 1.0, 1.0]));
+        assert_eq!(button.transparency_text, 0.5);
+        // Estados desde el payload; `pressed_text_color` en null = None.
+        assert_eq!(button.hover_background_color, Some([0.1, 0.2, 0.3, 0.4]));
+        assert_eq!(button.pressed_background_color, Some([0.5, 0.6, 0.7, 0.8]));
+        assert_eq!(button.hover_text_color, Some([0.9, 0.9, 0.9, 1.0]));
+        assert_eq!(button.pressed_text_color, None);
+        assert_eq!(button.font_path, "fonts/default.ttf");
+        assert_eq!(button.font_name, "Default");
+        assert_eq!(button.font_size, 42.0);
+        assert_eq!(button.padding_x, 20.0);
+        assert_eq!(button.padding_y, 14.0);
+        assert_eq!(button.border_color, Some([0.25, 0.52, 0.92, 1.0]));
+        assert_eq!(button.border_weight, 2.0);
+
+        let input = elements
+            .items
+            .iter()
+            .find(|e| e.kind == HudElementKind::TextInput)
+            .expect("text input desde el payload");
+        assert_eq!(input.key, "player_name");
+        assert_eq!(input.placeholder, "Name");
+        assert_eq!(input.max_length, 12);
+        assert!(input.read_only);
+        assert_eq!(input.font_size, 28.0);
+        assert_eq!(input.padding_x, 8.0);
+        assert_eq!(input.padding_y, 6.0);
+
+        let range = elements
+            .items
+            .iter()
+            .find(|e| e.kind == HudElementKind::Range)
+            .expect("range desde el payload");
+        assert_eq!(range.key, "volume");
+        assert_eq!(
+            (
+                range.range_value,
+                range.range_min,
+                range.range_max,
+                range.range_step
+            ),
+            (40.0, 0.0, 100.0, 5.0)
+        );
+
+        let select = elements
+            .items
+            .iter()
+            .find(|e| e.kind == HudElementKind::Select)
+            .expect("select desde el payload");
+        assert_eq!(select.options, ["Low", "High"]);
+        assert_eq!(select.selected_index, 1);
+        assert_eq!(select.font_size, 24.0);
+        assert_eq!(select.padding_x, 6.0);
+        assert_eq!(select.padding_y, 5.0);
+
+        let radio = elements
+            .items
+            .iter()
+            .find(|e| e.kind == HudElementKind::Radio)
+            .expect("radio desde el payload");
+        assert_eq!(radio.options, ["A", "B"]);
+        assert_eq!(radio.selected_index, 0);
+        assert_eq!(radio.font_size, 20.0);
+        assert_eq!(radio.padding_x, 4.0);
+        assert_eq!(radio.padding_y, 3.0);
     }
 }

@@ -14,10 +14,14 @@ pub mod text_input;
 pub mod viewport;
 
 pub use config::{
-    BOX_STACK_GAP, HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiObject,
-    PlayerUiResizeHandle, PlayerUiTextBox, UiHudRect, apply_resize_free,
-    apply_resize_locked_aspect, box_corners, default_button_size_ndc, default_image_width_ndc,
-    ndc_height_for_width, parse_hex_color_rgba, source_aspect_from_ndc_rect,
+    BOX_STACK_GAP, BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE, DEFAULT_BUTTON_FONT_SIZE,
+    DEFAULT_BUTTON_PADDING, DEFAULT_TEXT_COLOR, DEFAULT_TEXT_FONT_SIZE, HUD_REFERENCE_HEIGHT_PX,
+    HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange,
+    PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput, TEXT_FONT_SIZE_RANGE,
+    UiHudRect, apply_resize_free, apply_resize_locked_aspect, box_corners,
+    button_size_ndc_for_text, default_button_size_ndc, default_image_width_ndc,
+    ndc_height_for_width, parse_hex_color_rgba, point_in_hud_rect, quantize_range_value,
+    radio_group_height_ndc, source_aspect_from_ndc_rect,
 };
 pub use geometry::{point_in_polygon, polygon_centroid};
 pub use grid::{
@@ -28,6 +32,7 @@ pub use hud_image_asset::{HudImageAssetMeta, probe_image_dimensions, validate_hu
 pub use hud_layers::{
     HudLayerKind, HudLayerRef, hud_draw_order, hud_hit_test_order, next_z_index_for_screen,
 };
+pub use hud_props::{BUTTON_SHAPE_TYPES, HudElementStyleProps, is_supported_button_shape_type};
 pub use ndc_draw::{
     NdcVertex, append_rect_fill, append_rect_outline, push_handle_disc, push_line_segment,
     push_quad,
