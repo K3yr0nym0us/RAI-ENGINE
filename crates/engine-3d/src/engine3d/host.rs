@@ -696,7 +696,6 @@ impl App {
             }
             self.clip_rect = None;
             self.cursor_captured = true;
-            log::info!("[preview] cursor capturado (editor; ClipCursor al viewport)");
             return;
         }
 
@@ -718,7 +717,6 @@ impl App {
             Ok(()) => {
                 window.set_cursor_visible(false);
                 self.cursor_captured = true;
-                log::info!("[preview] cursor capturado para play (cámara play character)");
             }
             Err(err) => {
                 window.set_cursor_visible(true);
@@ -821,7 +819,6 @@ impl App {
     ) {
         if state.is_preview_playing() {
             state.window().focus_window();
-            log::info!("[preview] foco transferido a la ventana del motor");
         }
 
         if state.is_play_controller_active() {

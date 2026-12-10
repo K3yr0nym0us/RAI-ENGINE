@@ -172,7 +172,6 @@ impl State {
             height: h,
         });
         self.window().focus_window();
-        log::info!("[plane_tool] foco transferido a la ventana del motor");
     }
 
     pub fn focus_editor_window(&self) {

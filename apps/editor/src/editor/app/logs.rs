@@ -599,8 +599,12 @@ impl EditorApp {
             | "model_asset_importing"
             | "model_asset_imported" => {}
             "model_asset_preload_started" => {
-                let name = event_name(event).unwrap_or("modelo");
-                lines.push((format!("[Recursos] Precargando «{name}»…"), false));
+                // El raptor demo no loguea aparte: ya lo resume la carga de demos.
+                if event.get("model_id").and_then(Value::as_str) != Some("model_velociraptor_demo")
+                {
+                    let name = event_name(event).unwrap_or("modelo");
+                    lines.push((format!("[Recursos] Precargando «{name}»…"), false));
+                }
             }
             "model_asset_loaded"
             | "sprite_loaded"
@@ -608,8 +612,11 @@ impl EditorApp {
             | "font_loaded"
             | "hud_image_loaded"
             | "background_asset_loaded" => {
-                let name = event_name(event).unwrap_or("recurso");
-                lines.push((format!("[Recursos] «{name}» cargado"), false));
+                if event.get("model_id").and_then(Value::as_str) != Some("model_velociraptor_demo")
+                {
+                    let name = event_name(event).unwrap_or("recurso");
+                    lines.push((format!("[Recursos] «{name}» cargado"), false));
+                }
             }
             "atlas_exhausted" => {
                 let size = event.get("atlas_size").and_then(Value::as_u64).unwrap_or(0);

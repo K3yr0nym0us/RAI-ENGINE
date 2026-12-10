@@ -395,6 +395,9 @@ impl State {
                 Err(_) => return false,
             }
         };
+        // El raptor demo no loguea aparte: ya lo resume la carga de elementos demo.
+        let is_demo_raptor =
+            mesh_cache_key == crate::engine3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID;
         let Some(parts) = self.static_model_cache.get(&mesh_cache_key).cloned() else {
             return false;
         };
@@ -439,7 +442,9 @@ impl State {
                 self.finish_play_character_model_replace(id, path);
             }
             self.emit_entity_model_replaced_for_play_character(id, &library_path);
-            log::info!("Modelo reemplazado desde caché en entidad {id}: {mesh_cache_key}");
+            if !is_demo_raptor {
+                log::info!("Modelo reemplazado desde caché en entidad {id}: {mesh_cache_key}");
+            }
             return true;
         }
 
@@ -461,7 +466,9 @@ impl State {
             rotation,
             scale,
         });
-        log::info!("Modelo reemplazado desde caché en entidad {id}: {mesh_cache_key}");
+        if !is_demo_raptor {
+            log::info!("Modelo reemplazado desde caché en entidad {id}: {mesh_cache_key}");
+        }
         true
     }
 

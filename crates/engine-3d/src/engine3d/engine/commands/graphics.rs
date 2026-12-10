@@ -148,7 +148,6 @@ impl State {
             }
             EngineCommand::Common(EngineCommandCommon::SetDebugMode { show }) => {
                 self.debug_mode = show;
-                log::info!("[debug] modo debug (colisiones): {}", show);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetCameraFov { fov_y }) => {
                 self.camera.fov_y = fov_y.clamp(0.1, std::f32::consts::FRAC_PI_2 - 0.01);

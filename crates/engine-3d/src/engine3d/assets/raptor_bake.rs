@@ -128,17 +128,6 @@ pub fn bake_demo_raptor_raiasset_to_disk() -> Result<(), String> {
     );
     bake_to_raiasset(&out, &input)?;
 
-    let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
-    let file = rai_engine_core::assets::read_raiasset(bytes).map_err(|e| e.to_string())?;
-    log::info!(
-        "Bake raptor demo: {} B, v{}, flags={:?}, chunks={}, materiales={}, clips={}",
-        std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0),
-        file.header.importer_version,
-        file.header.flags,
-        file.header.chunk_count,
-        file.header.material_count,
-        file.header.clip_count
-    );
     Ok(())
 }
 
@@ -276,10 +265,8 @@ mod tests {
             "el bake debe conservar los clips del raptor"
         );
         assert!(
-            lines
-                .iter()
-                .any(|line| line.contains("[raiasset]") && line.contains("skinned=2")),
-            "sin cabecera skinned=2 no hay nada que demostrar: {lines:?}"
+            !lines.iter().any(|line| line.contains(DEMO_RAPTOR_RAIASSET)),
+            "el bake del raptor demo no debe anunciarse en el log: {lines:?}"
         );
         assert!(
             !lines.iter().any(|line| line.contains("[GLTF]")),

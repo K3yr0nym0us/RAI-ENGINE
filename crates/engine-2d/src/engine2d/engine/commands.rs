@@ -864,7 +864,6 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::SetDebugMode { show }) => {
                 self.debug_mode = show;
                 self.physics_2d.set_debug_mode(show);
-                log::info!("[debug] modo debug: {}", show);
             }
             EngineCommand::Only2d(EngineCommand2dOnly::SetVsync { enabled }) => {
                 self.set_vsync(enabled);

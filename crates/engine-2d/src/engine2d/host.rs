@@ -210,7 +210,6 @@ impl ApplicationHandler<EngineCommand> for App {
             state.handle_command(cmd);
             if entering_play {
                 state.window().focus_window();
-                log::info!("[preview] foco transferido a la ventana del motor");
             }
             if was_playing {
                 // Espejo de la rama ESC en `handle_event`: sin esto, una tecla

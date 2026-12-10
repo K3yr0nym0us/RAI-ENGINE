@@ -399,13 +399,16 @@ pub fn load_raiasset_cpu(path: &Path) -> Result<LoadedRaiassetCpu, String> {
         prepare_cpu_parts_textures_for_gpu(play);
     }
     let anim_asset = load_anim_asset(&file)?;
-    log::debug!(
-        "[raiasset] {}: estaticas={} play={} skinned={}",
-        path.display(),
-        editor_parts.len(),
-        play_parts.as_ref().map_or(0, Vec::len),
-        anim_asset.as_ref().map_or(0, |a| a.parts.len())
-    );
+    // El bake del raptor demo no se anuncia: ya lo resume la carga de elementos demo.
+    if !path.ends_with(super::raptor_bake::DEMO_RAPTOR_RAIASSET) {
+        log::debug!(
+            "[raiasset] {}: estaticas={} play={} skinned={}",
+            path.display(),
+            editor_parts.len(),
+            play_parts.as_ref().map_or(0, Vec::len),
+            anim_asset.as_ref().map_or(0, |a| a.parts.len())
+        );
+    }
 
     let loaded = LoadedRaiassetCpu {
         editor_parts,
