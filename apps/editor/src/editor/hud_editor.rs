@@ -69,7 +69,38 @@ pub struct HudEditorState {
     pub nested: Option<HudNested>,
     pub font_draft: String,
     pub image_draft: String,
-    pub open_group: usize,
+    /// Tarjetas de elemento abiertas por el flujo de la mini-modal
+    /// (`(kind, id)`, al llegar por clic derecho o por alta); la modal
+    /// grande ya no lista elementos ni lee este conjunto.
+    pub open_cards: std::collections::HashSet<(HudElementKind, u32)>,
+    /// Texto en edición dentro de la modal (`(kind, id, campo)`): el borrador
+    /// vive aquí, no en el valor del motor, para no perder el cursor.
+    pub text_drafts: HashMap<(HudElementKind, u32, &'static str), String>,
+    /// Campos de texto enfocados en el frame anterior (para no pisar el
+    /// borrador mientras se teclea; el id compuesto de egui no se compara
+    /// por string de forma fiable).
+    pub text_focused: std::collections::HashSet<(HudElementKind, u32, &'static str)>,
+    /// Borrador de opciones en edición (`(kind, id)`) y paso de edición.
+    pub options_drafts: HashMap<(HudElementKind, u32), Vec<String>>,
+    pub option_edit_index: Option<((HudElementKind, u32), usize)>,
+    /// Borradores numéricos de range (min/max/paso, por campo).
+    pub range_drafts: HashMap<(u32, &'static str), NumberDraft>,
+    /// Borradores numéricos persistidos de métricas HUD (padding_x,
+    /// padding_y, border_weight) por `(id, campo)`.
+    pub metric_drafts: HashMap<(u32, &'static str), NumberDraft>,
+    /// Elemento recién creado cuya mini-modal de configuración se pide al
+    /// llegar en la lista del motor (`(kind, techo de id al crear)`).
+    pub pending_creation: Option<(HudElementKind, Option<u32>)>,
+    /// Elemento recién creado cuya mini-modal flotante muestra su tarjeta
+    /// de configuración en la ventana principal (`(kind, id)`).
+    pub mini_element: Option<(HudElementKind, u32)>,
+    /// Alto medido del cuerpo de la mini-modal nativa (ajuste dinámico).
+    pub mini_content_height: f32,
+    /// Espejo del modo edición del motor (`player_ui_edit_active`, la señal
+    /// que gobierna la grilla): `true` desde `begin_edit` hasta `end_edit`
+    /// o un reset global (parada/cambio de escena/carga). NO sigue a la
+    /// apertura de ventanas: cerrar la grande o la mini no lo toca.
+    pub engine_edit_active: bool,
     pub object_draw_active: bool,
     /// Alto medido del cuerpo; la ventana nativa lo usa para ajustarse al contenido.
     pub content_height: f32,
@@ -227,6 +258,7 @@ impl HudElements {
 /// Entra en modo edición de la pantalla (avisa al motor).
 pub fn begin_edit(app: &mut EditorApp, scope: &str, screen_id: &str) {
     let scope = if scope == "menu" { "menu" } else { "player" };
+    app.hud_editor.engine_edit_active = true;
     app.hud_editor.open = true;
     app.hud_editor.scope = scope.to_string();
     app.hud_editor.screen_id = screen_id.to_string();
@@ -288,18 +320,154 @@ pub fn open_add_text_with_font(app: &mut EditorApp, font_path: &str) -> bool {
     true
 }
 
-/// Sale del modo edición (X de la ventana o Guardar).
+/// Sale del modo edición (única salida por UI: ESC; la X solo oculta).
 pub fn end_edit(app: &mut EditorApp) {
+    app.hud_editor.engine_edit_active = false;
     app.hud_editor.open = false;
     app.hud_editor.nested = None;
     app.hud_editor.object_draw_active = false;
     app.hud_editor.content_height = 0.0;
     app.hud_editor.z_drafts.clear();
+    app.hud_editor.open_cards.clear();
+    app.hud_editor.text_drafts.clear();
+    app.hud_editor.text_focused.clear();
+    app.hud_editor.options_drafts.clear();
+    app.hud_editor.option_edit_index = None;
+    app.hud_editor.range_drafts.clear();
+    app.hud_editor.metric_drafts.clear();
+    app.hud_editor.pending_creation = None;
+    app.hud_editor.mini_element = None;
+    app.placement_hint = None;
     app.send_engine(json!({
         "cmd": "set_player_ui_edit_mode",
         "active": false,
     }));
     app.send_engine(json!({ "cmd": "set_player_ui_object_draw", "active": false }));
+}
+
+/// Cierra la ventana nativa del HUD para colocar el elemento recién creado
+/// en el viewport, SIN salir del modo edición del motor (a diferencia de
+/// [`end_edit`]): los altas exigen `player_ui_edit_active`, el elemento nace
+/// seleccionado y arrastrable en ese modo, y el dibujo de objeto también
+/// está gateado por él. La única salida del modo edición es ESC
+/// ([`hud_escape_action`]); cerrar ventanas solo oculta ([`close_window`]).
+/// No envía ningún comando: el alta ya encolada manda antes que el cierre.
+pub fn close_for_placement(app: &mut EditorApp) {
+    app.hud_editor.open = false;
+    app.hud_editor.nested = None;
+    app.hud_editor.content_height = 0.0;
+}
+
+/// `true` cuando el motor está en edición HUD: ESPEJO del flag del motor
+/// que gobierna la grilla (`player_ui_edit_active`), compartido por el pill
+/// de controles y la salida por ESC. No sigue a la apertura de ventanas:
+/// cerrar la grande o la mini (`close_window`) no lo apaga; solo lo apagan
+/// `end_edit` (ESC) y los resets globales sincronizados en `events.rs`.
+pub fn hud_edit_active(app: &EditorApp) -> bool {
+    app.hud_editor.engine_edit_active
+}
+
+/// Qué debe hacer el editor ante un ESC en el viewport.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HudEscapeAction {
+    /// Sale del modo edición por completo (`end_edit`).
+    ExitHudEdit,
+    /// No sale: dibujo, texto en edición o diálogo anidado consumen el ESC.
+    Defer,
+    /// No hay edición HUD activa: ESC sigue su curso normal.
+    Ignore,
+}
+
+/// Contexto de precedencia de la salida por ESC (puro, testeable).
+#[derive(Clone, Copy, Debug)]
+pub struct HudEscapeContext {
+    pub hud_edit_active: bool,
+    pub object_draw_active: bool,
+    pub nested_open: bool,
+    pub text_editing: bool,
+}
+
+/// ESC es la única salida de la edición HUD, con precedencias: dibujo de
+/// objeto en curso (el motor lo cancela al recibir el ESC), texto en edición
+/// en el viewport y diálogos anidados (fuente/textura/borrar) consumen el
+/// ESC primero; solo sin nada de eso se sale por completo.
+pub fn hud_escape_action(context: HudEscapeContext) -> HudEscapeAction {
+    if !context.hud_edit_active {
+        return HudEscapeAction::Ignore;
+    }
+    if context.object_draw_active || context.nested_open || context.text_editing {
+        return HudEscapeAction::Defer;
+    }
+    HudEscapeAction::ExitHudEdit
+}
+
+/// Oculta las ventanas HUD (grande y mini) SIN salir del modo edición del
+/// motor: la X de cualquier ventana solo cierra esa ventana. La edición
+/// continúa (grilla y pill visibles) y se reentra con ESC o reabriendo la
+/// modal grande desde el sidebar (`begin_edit` sobre edición ya activa es
+/// idempotente en el motor). No envía comandos.
+pub fn close_window(app: &mut EditorApp) {
+    app.hud_editor.open = false;
+    app.hud_editor.mini_element = None;
+    app.hud_editor.nested = None;
+    app.hud_editor.content_height = 0.0;
+}
+
+/// Resuelve el alta pendiente contra la lista del motor (por frame, FUERA de
+/// la ventana nativa: es lo que permite que el slot la cree en absoluto).
+///
+/// - Con mini ya fijada o sin pendiente: nada.
+/// - Con id nuevo en lista (> techo al crear): fija `mini_element` e inserta
+///   su tarjeta en `open_cards` (mismo comportamiento que tenía la ventana).
+/// - Objeto cuyo dibujo terminó sin alta en lista (cancelado): limpia el
+///   pendiente sin mini y SIN salir de edición (salir es solo ESC).
+///
+/// Se llama una sola vez por frame desde el host
+/// (`EditorWindow::sync_element_config_window`, que corre en el redraw y en
+/// `request_editor_redraw` antes de calcular `wants`).
+pub fn resolve_creation(app: &mut EditorApp) {
+    if app.hud_editor.mini_element.is_some() {
+        return;
+    }
+    let Some((kind, ceiling)) = app.hud_editor.pending_creation else {
+        return;
+    };
+    let elements = screen_elements_for_resolve(app);
+    let new_id = elements
+        .iter()
+        .filter(|e| e.kind == kind)
+        .map(|e| e.id)
+        .filter(|id| ceiling.is_none_or(|max| *id > max))
+        .min();
+    if let Some(new_id) = new_id {
+        app.hud_editor.pending_creation = None;
+        app.hud_editor.mini_element = Some((kind, new_id));
+        app.hud_editor.open_cards.clear();
+        app.hud_editor.open_cards.insert((kind, new_id));
+        return;
+    }
+    if kind == HudElementKind::Object && !app.hud_editor.object_draw_active {
+        // Dibujo cancelado sin completar el polígono: no queda ningún
+        // elemento a medias; la edición continúa (salida solo por ESC).
+        app.hud_editor.pending_creation = None;
+    }
+}
+
+fn screen_elements_for_resolve(app: &EditorApp) -> Vec<HudElement> {
+    let editor_scope = if app.hud_editor.scope == "menu" {
+        "menu"
+    } else {
+        "player"
+    };
+    let matches_screen = (app.hud_elements.scope.is_empty()
+        || app.hud_elements.scope == editor_scope)
+        && (app.hud_elements.screen_id.is_empty()
+            || app.hud_elements.screen_id == app.hud_editor.screen_id);
+    if matches_screen {
+        app.hud_elements.items.clone()
+    } else {
+        Vec::new()
+    }
 }
 
 pub fn rename(app: &mut EditorApp, name: &str) {
@@ -489,6 +657,205 @@ mod tests {
 
         assert!(app.hud_editor.z_drafts.is_empty());
         assert_eq!(app.hud_editor.content_height, 0.0);
+    }
+
+    #[test]
+    fn resolve_creation_opens_the_mini_only_with_a_new_id() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        app.hud_editor.scope = "player".to_string();
+        app.hud_editor.screen_id = "hud-main".to_string();
+        app.hud_editor.pending_creation = Some((HudElementKind::Button, Some(3)));
+        app.hud_elements.items = vec![HudElement {
+            kind: HudElementKind::Button,
+            id: 3,
+            key: String::new(),
+            script_rhai: String::new(),
+            visible: true,
+            label: "Button".to_string(),
+            text_value: None,
+            z_index: 0,
+            locked: false,
+            fill_color: None,
+            shape_type: "rect".to_string(),
+            round: 4.0,
+            background_color: None,
+            transparency_background: 1.0,
+            text_color: None,
+            transparency_text: 1.0,
+            hover_background_color: None,
+            pressed_background_color: None,
+            hover_text_color: None,
+            pressed_text_color: None,
+            border_color: None,
+            border_weight: 0.0,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 30.0,
+            padding_x: 12.0,
+            padding_y: 12.0,
+            placeholder: String::new(),
+            max_length: 0,
+            read_only: false,
+            range_value: 0.0,
+            range_min: 0.0,
+            range_max: 0.0,
+            range_step: 0.0,
+            options: Vec::new(),
+            selected_index: 0,
+            texture_path: None,
+        }];
+
+        // Lista aún sin el alta: mini sigue None y el pendiente intacto.
+        resolve_creation(&mut app);
+        assert_eq!(app.hud_editor.mini_element, None);
+        assert_eq!(
+            app.hud_editor.pending_creation,
+            Some((HudElementKind::Button, Some(3)))
+        );
+
+        // Llega el alta (id 9 > techo 3): se fija la mini y su tarjeta.
+        app.hud_elements.items.push(HudElement {
+            id: 9,
+            ..app.hud_elements.items[0].clone()
+        });
+        resolve_creation(&mut app);
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((HudElementKind::Button, 9))
+        );
+        assert!(
+            app.hud_editor
+                .open_cards
+                .contains(&(HudElementKind::Button, 9))
+        );
+        assert_eq!(app.hud_editor.pending_creation, None);
+
+        // Con mini fijada, resolve_creation es no-op aunque haya pendiente.
+        app.hud_editor.pending_creation = Some((HudElementKind::Range, None));
+        resolve_creation(&mut app);
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((HudElementKind::Button, 9))
+        );
+    }
+
+    #[test]
+    fn escape_exits_hud_edit_only_without_draw_nested_or_text_edit() {
+        use super::HudEscapeAction::*;
+        let base = super::HudEscapeContext {
+            hud_edit_active: true,
+            object_draw_active: false,
+            nested_open: false,
+            text_editing: false,
+        };
+        assert_eq!(super::hud_escape_action(base), ExitHudEdit);
+        assert_eq!(
+            super::hud_escape_action(super::HudEscapeContext {
+                object_draw_active: true,
+                ..base
+            }),
+            Defer
+        );
+        assert_eq!(
+            super::hud_escape_action(super::HudEscapeContext {
+                nested_open: true,
+                ..base
+            }),
+            Defer
+        );
+        assert_eq!(
+            super::hud_escape_action(super::HudEscapeContext {
+                text_editing: true,
+                ..base
+            }),
+            Defer
+        );
+        assert_eq!(
+            super::hud_escape_action(super::HudEscapeContext {
+                hud_edit_active: false,
+                ..base
+            }),
+            Ignore
+        );
+    }
+
+    #[test]
+    fn close_window_hides_without_exiting_hud_edit() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        begin_edit(&mut app, "player", "hud-main");
+        app.hud_editor.mini_element = Some((HudElementKind::Button, 4));
+        let queued_at_begin = app.pending_engine.borrow().len();
+
+        close_window(&mut app);
+
+        // Ventanas ocultas, pero SIN comando de salida y con el espejo del
+        // motor en true: el pill de controles HUD sigue visible hasta ESC.
+        assert!(app.hud_editor.engine_edit_active);
+        assert!(hud_edit_active(&app));
+        assert!(!app.hud_editor.open);
+        assert_eq!(app.hud_editor.mini_element, None);
+        assert_eq!(app.pending_engine.borrow().len(), queued_at_begin);
+        let pending = app.pending_engine.borrow();
+        assert!(
+            pending
+                .iter()
+                .all(|cmd| cmd["cmd"] != "set_player_ui_edit_mode" || cmd["active"] != false)
+        );
+    }
+
+    #[test]
+    fn engine_edit_mirror_survives_window_close_and_falls_on_end_edit_and_resets() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        assert!(!app.hud_editor.engine_edit_active);
+
+        begin_edit(&mut app, "player", "hud-main");
+        assert!(app.hud_editor.engine_edit_active);
+        assert!(hud_edit_active(&app));
+
+        // Cerrar ventanas (mini y grande) NO apaga el espejo.
+        app.hud_editor.mini_element = Some((HudElementKind::Button, 4));
+        close_window(&mut app);
+        assert!(app.hud_editor.engine_edit_active);
+
+        // end_edit (la salida por ESC) sí lo apaga.
+        end_edit(&mut app);
+        assert!(!app.hud_editor.engine_edit_active);
+
+        // Un reset global (parada del motor) también lo apaga.
+        begin_edit(&mut app, "player", "hud-main");
+        assert!(app.hud_editor.engine_edit_active);
+        app.handle_engine_event(&json!({ "event": "stopped" }));
+        assert!(!app.hud_editor.engine_edit_active);
+    }
+
+    #[test]
+    fn close_for_placement_keeps_engine_edit_mode_and_the_pending_creation() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        begin_edit(&mut app, "player", "hud-main");
+        app.hud_editor.pending_creation = Some((HudElementKind::Button, Some(3)));
+        app.hud_editor.mini_element = Some((HudElementKind::Button, 4));
+        let queued_at_begin = app.pending_engine.borrow().len();
+
+        close_for_placement(&mut app);
+
+        // La ventana se cierra pero el motor sigue en edición (el elemento
+        // nace seleccionado/arrastrable y el dibujo de objeto pasa su gate):
+        // ningún comando nuevo, y el pendiente/mini sobreviven al cierre.
+        assert!(!app.hud_editor.open);
+        assert_eq!(
+            app.hud_editor.pending_creation,
+            Some((HudElementKind::Button, Some(3)))
+        );
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((HudElementKind::Button, 4))
+        );
+        assert_eq!(app.pending_engine.borrow().len(), queued_at_begin);
+
+        // end_edit sí sale del modo edición y limpia pendiente y mini.
+        end_edit(&mut app);
+        assert_eq!(app.hud_editor.pending_creation, None);
+        assert_eq!(app.hud_editor.mini_element, None);
     }
 
     #[test]

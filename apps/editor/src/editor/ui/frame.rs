@@ -91,17 +91,42 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     egui::FontId::proportional(16.0),
                     crate::editor::theme::DANGER,
                 );
-            } else if let Some(hint) = app.placement_hint.as_deref() {
-                // Aviso flotante mientras una herramienta de colocación está
-                // activa: el motor espera un click en el viewport, no en el sidebar.
+            } else if !app.preview_playing
+                && bottom_hint_kind(app.placement_hint.is_some(), hud_edit_controls_visible(app))
+                    == BottomHintKind::HudEdit
+            {
+                // Edición HUD activa (grilla visible: su espejo en el editor
+                // es `hud_edit_controls_visible`): los controles son los del
+                // HUD, no los de navegación del mundo. Sin pulso: es ayuda
+                // permanente mientras dura la edición, como la navegación.
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::CENTER_CENTER,
-                    rect.center() - egui::vec2(0.0, rect.height() * 0.28),
+                    viewport_bottom_hint_pos(rect),
+                    rect.width() - 16.0,
+                    hud_edit_hint(app.cli.locale),
+                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
+                    crate::editor::theme::TEXT,
+                );
+            } else if !app.preview_playing
+                && let Some(hint) = app.placement_hint.as_deref()
+            {
+                // Único sitio de hints del viewport: abajo-centro, con el
+                // mismo estilo que la píldora de navegación (abajo). Mientras
+                // una herramienta de colocación/emisor está activa se muestra
+                // SOLO este aviso, pulsando suave, y la ayuda de navegación se
+                // oculta (ver el guard de abajo) hasta colocar y soltar el ghost.
+                let alpha = placement_hint_alpha(ui.ctx().input(|input| input.time));
+                ui.ctx().request_repaint();
+                widgets::viewport_notification_with_alpha(
+                    ui,
+                    egui::Align2::CENTER_CENTER,
+                    viewport_bottom_hint_pos(rect),
                     rect.width() - 16.0,
                     hint,
-                    egui::FontId::proportional(15.0),
-                    crate::editor::theme::INFO,
+                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
+                    crate::editor::theme::TEXT,
+                    alpha,
                 );
             }
 
@@ -122,32 +147,21 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
             }
 
-            // Modo play: muestra el aviso «Esc para salir / Esc to exit».
-            if !app.engine_loading && app.engine_error.is_none() && app.preview_playing {
-                let esc_hint = crate::editor::i18n::tr(app.cli.locale, "[ESC] to exit play mode");
-                widgets::viewport_notification(
-                    ui,
-                    egui::Align2::LEFT_CENTER,
-                    egui::pos2(rect.min.x + 12.0, rect.max.y - 20.0),
-                    rect.width() - 16.0,
-                    esc_hint,
-                    egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
-                    crate::editor::theme::TEXT,
-                );
-            }
-
             // Ayuda permanente de navegación en modo edición (no en play, donde
-            // los controles los define el script). Se pinta abajo para no
-            // solaparse con el hint de colocación de entidades.
-            if !app.engine_loading && app.engine_error.is_none() && !app.preview_playing {
+            // los controles los define el script). Se pinta abajo-centro, el
+            // mismo sitio que el hint de colocación: nunca los dos a la vez,
+            // porque con la colocación activa manda su píldora (ver arriba).
+            if !app.engine_loading
+                && app.engine_error.is_none()
+                && !app.preview_playing
+                && bottom_hint_kind(app.placement_hint.is_some(), hud_edit_controls_visible(app))
+                    == BottomHintKind::Navigation
+            {
                 let nav_hint = navigation_hint(app.cli.context.is_3d(), app.cli.locale);
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::CENTER_CENTER,
-                    egui::pos2(
-                        rect.center().x,
-                        (rect.max.y - 20.0).min(rect.center().y + rect.height() * 0.38),
-                    ),
+                    viewport_bottom_hint_pos(rect),
                     rect.width() - 16.0,
                     nav_hint,
                     // Familia bold registrada en `theme::install_fonts`.
@@ -211,6 +225,49 @@ fn navigation_hint(is_3d: bool, locale: Locale) -> &'static str {
 
 fn snap_hint_text(locale: Locale) -> &'static str {
     crate::editor::i18n::tr(locale, "Hold [Ctrl] to snap to grid")
+}
+
+/// `true` cuando el motor está en edición HUD y su grilla NDC es visible.
+///
+/// Lee el espejo del modo real (`hud_editor::hud_edit_active`), no las
+/// ventanas abiertas: cerrar la grande o la mini solo oculta
+/// (`hud_editor::close_window`/`close_for_placement`), y la píldora debe
+/// seguir en modo HUD hasta ESC (`end_edit`) o un reset global. El guard
+/// `!preview_playing` vive en el llamante, como en el resto de hints.
+fn hud_edit_controls_visible(app: &EditorApp) -> bool {
+    crate::editor::hud_editor::hud_edit_active(app)
+}
+
+/// Cuál de las tres píldoras inferiores manda (pura, testeable sin `Ui`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BottomHintKind {
+    Placement,
+    HudEdit,
+    Navigation,
+}
+
+fn bottom_hint_kind(placement_active: bool, hud_edit_active: bool) -> BottomHintKind {
+    if placement_active {
+        BottomHintKind::Placement
+    } else if hud_edit_active {
+        BottomHintKind::HudEdit
+    } else {
+        BottomHintKind::Navigation
+    }
+}
+
+/// Controles de edición HUD universales y reales (verificados en el código
+/// del motor), acotados a lo cierto para cualquier elemento: arrastrar
+/// mueve los que se pueden arrastrar, [Ctrl]+arrastrar ajusta a la
+/// intersección más cercana, clic derecho abre la mini-modal y [Esc] sale
+/// de la edición. Sin promo de resize/doble-clic: el resize por esquinas
+/// solo existe hoy para texto/botón/imagen y el doble clic solo edita
+/// cajas de texto, así que no caben en un hint genérico sin mentir.
+fn hud_edit_hint(locale: Locale) -> &'static str {
+    crate::editor::i18n::tr(
+        locale,
+        "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing",
+    )
 }
 
 #[cfg(test)]

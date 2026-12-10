@@ -260,6 +260,8 @@ impl EditorApp {
             "stopped" => {
                 self.status = EditorStatus::Starting;
                 self.preview_playing = false;
+                // Reset global: el motor sale de la edición HUD (el espejo cae).
+                self.hud_editor.engine_edit_active = false;
                 self.snap_hint_visible = false;
                 self.left_sidebar.active_tool = None;
                 self.placement_hint = None;
@@ -523,11 +525,16 @@ impl EditorApp {
                     self.world.apply_loaded_world(world);
                 }
                 self.sync_ui_menus();
+                // Carga de proyecto: el motor resetea la escena y sale de
+                // la edición HUD; el espejo cae con el resto del estado.
+                self.hud_editor.engine_edit_active = false;
                 self.selected_entity = None;
                 self.play_view = None;
                 self.pending_properties = None;
             }
             "editor_scene_switched" | "project_loaded_2d" | "project_load_3d_complete" => {
+                // Cambio de escena/carga: fuera de la edición HUD del motor.
+                self.hud_editor.engine_edit_active = false;
                 self.selected_entity = None;
                 self.play_view = None;
                 self.pending_properties = None;
@@ -539,6 +546,12 @@ impl EditorApp {
                     .unwrap_or(false);
                 if self.preview_playing && !playing {
                     self.log_validation_summary();
+                }
+                if playing {
+                    // Al entrar en play el motor sale de la edición HUD
+                    // (`SetPreviewPlaying` apaga `player_ui_edit_active`):
+                    // el espejo cae para que al volver mande la navegación.
+                    self.hud_editor.engine_edit_active = false;
                 }
                 self.preview_playing = playing;
             }
