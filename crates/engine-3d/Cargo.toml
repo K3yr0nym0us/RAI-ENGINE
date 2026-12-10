@@ -47,6 +47,12 @@ getrandom.workspace = true
 gilrs.workspace = true
 ash.workspace = true
 gpu-allocator.workspace = true
+# Player UI (HUD) con egui real en el motor: mismo pin que el editor (0.36).
+# Sin dependencia de rai-engine-ui ni de crates del editor: el standalone se
+# construye sin editor (tema mínimo y sync de texturas viven en el crate,
+# ver player_ui/egui_hud.rs y egui_textures.rs). Directo, sin feature.
+egui.workspace = true
+egui-ash-renderer.workspace = true
 rai-engine-core = { path = "../core" }
 rai-engine-vulkan = { path = "../vulkan" }
 puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }

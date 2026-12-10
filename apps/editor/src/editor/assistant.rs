@@ -567,8 +567,11 @@ fn run_turn_inner(
     session: &Mutex<Option<ChatSession>>,
     prompt: &str,
 ) -> Result<(), String> {
-    // One English guide for every locale; the agent prompt tells the model
-    // to answer in the language configured in the editor.
+    // One English guide for every locale. The editor locale is deliberately
+    // not sent as a reply-language instruction (OpenCodeBackend::send
+    // ignores it): the agent prompt tells the model to answer in the
+    // language the user writes in, whatever the editor is configured in.
+    // Quoted UI labels still follow the on-screen UI via the guide lists.
     let agent = "rai-assistant";
     let (provider, model_id, model_ref) = resolve_model()?;
     if cancel.load(Ordering::Relaxed) {

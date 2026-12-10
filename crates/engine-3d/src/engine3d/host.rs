@@ -1015,6 +1015,10 @@ impl App {
                 return false;
             };
 
+            // HUD egui del juego: reenvía el evento a su propio ctx solo
+            // con menú abierto o edición HUD; el dispatch de juego no cambia.
+            state.egui_hud_on_window_event(&event);
+
             // ── Eventos de ventana ───────────────────────────────────────────────
             match event {
                 WindowEvent::CloseRequested => {

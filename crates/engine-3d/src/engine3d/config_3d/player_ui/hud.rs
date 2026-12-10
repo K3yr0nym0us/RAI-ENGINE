@@ -172,6 +172,7 @@ impl State {
                         self.player_ui_menu_focused_key.as_deref(),
                         self.player_ui_menu_pressed_key.as_deref(),
                         self.player_ui_edit_active,
+                        super::egui_hud::button_uses_egui(btn),
                     );
                 }
                 super::hud_layers::HudLayerKind::Image if self.player_ui_edit_active => {
@@ -190,6 +191,8 @@ impl State {
             && let Some(button) = buttons
                 .iter()
                 .find(|button| button.visible && button.key == focused)
+            // Migrado a egui: su contorno de foco lo pinta el pase egui.
+            && !super::egui_hud::button_uses_egui(button)
         {
             button_render::append_button_hover_outline(&mut verts, button);
         }
@@ -301,20 +304,25 @@ impl State {
                     }
                     super::hud_layers::HudLayerKind::Button => {
                         let btn = &buttons[layer.index];
-                        button_render::append_button_hud_glyphs(
-                            &mut self.i18n,
-                            std::slice::from_ref(btn),
-                            &self.vulkan,
-                            &mut self.player_ui_text_atlas,
-                            &mut self.player_ui_glyph_instances,
-                            vw,
-                            vh,
-                            &mut self.player_ui_hud_texture_cache,
-                            &mut self.player_ui_text_cache,
-                            self.player_ui_menu_focused_key.as_deref(),
-                            self.player_ui_menu_pressed_key.as_deref(),
-                            self.player_ui_edit_active,
-                        )
+                        // Migrado a egui: la etiqueta va en el pase egui.
+                        if super::egui_hud::button_uses_egui(btn) {
+                            true
+                        } else {
+                            button_render::append_button_hud_glyphs(
+                                &mut self.i18n,
+                                std::slice::from_ref(btn),
+                                &self.vulkan,
+                                &mut self.player_ui_text_atlas,
+                                &mut self.player_ui_glyph_instances,
+                                vw,
+                                vh,
+                                &mut self.player_ui_hud_texture_cache,
+                                &mut self.player_ui_text_cache,
+                                self.player_ui_menu_focused_key.as_deref(),
+                                self.player_ui_menu_pressed_key.as_deref(),
+                                self.player_ui_edit_active,
+                            )
+                        }
                     }
                     super::hud_layers::HudLayerKind::Image => {
                         let img = &images[layer.index];

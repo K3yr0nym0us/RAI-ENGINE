@@ -229,8 +229,9 @@ struct EditorWindow {
     /// `true` mientras el ghost de colocación del emisor está activo en el motor.
     particle_placement_active: bool,
     /// Espejo del menú UI del juego abierto en play (evento `ui_menu_changed`
-    /// del motor): su ESC sí se reenvía al motor para cerrarlo; el ESC en play
-    /// sin menú abierto se traga en `forward_input` (solo F2 sale del play).
+    /// del motor). Ya no gobierna el gate de ESC en `forward_input` (en play
+    /// sin edición HUD el ESC se reenvía siempre, abierto o cerrado); se
+    /// conserva como espejo del estado del menú del motor.
     play_ui_menu_open: bool,
 }
 
@@ -607,11 +608,13 @@ impl EditorWindow {
             WindowEvent::KeyboardInput { .. }
             | WindowEvent::ModifiersChanged(_)
             | WindowEvent::Ime(_) => {
-                // ESC ya no sale del play (solo F2): en play se traga antes de
-                // reenviar, salvo que haya un menú UI del juego abierto, que el
-                // motor cierra con ESC sin salir del play. egui recibió el
-                // evento antes (on_window_event), así que modales y texto
-                // conservan su ESC.
+                // ESC ya no sale del play (solo F2): es el toggle del menú UI
+                // del juego, así que en play SIN edición HUD se reenvía siempre
+                // (el motor abre si está cerrado y cierra si está abierto). Con
+                // edición HUD activa, el ESC es del editor (dibujo → anidados →
+                // texto → salir de edición) y no llega al motor como toggle.
+                // egui recibió el evento antes (on_window_event), así que
+                // modales y texto conservan su ESC.
                 let escape_in_play = preview
                     && matches!(
                         event,
@@ -969,7 +972,6 @@ impl EditorWindow {
                 };
                 format!("{title}: {name}")
             }
-            NativeModal::UserGuide => tr(locale, "User guide").to_string(),
             NativeModal::QuickBuild => tr(locale, "Construction").to_string(),
             NativeModal::ModelLibrary => tr(locale, "Models").to_string(),
             NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
@@ -1068,8 +1070,6 @@ impl EditorWindow {
             Some(NativeModal::Plugins)
         } else if self.app.hud_editor.open {
             Some(NativeModal::HudEditor)
-        } else if self.app.left_sidebar.user_guide_open {
-            Some(NativeModal::UserGuide)
         } else if self.app.left_sidebar.quick_build_open {
             Some(NativeModal::QuickBuild)
         } else if self.app.model_split.open {
@@ -1183,9 +1183,6 @@ impl EditorWindow {
                         // La X de la grande solo la oculta: la edición HUD
                         // continúa (salida solo por ESC).
                         crate::editor::hud_editor::close_window(&mut self.app);
-                    }
-                    NativeModal::UserGuide => {
-                        self.app.left_sidebar.user_guide_open = false;
                     }
                     NativeModal::QuickBuild => {
                         self.app.left_sidebar.quick_build_open = false;
@@ -1621,9 +1618,6 @@ impl EditorApplication {
                 // Cancelar la grande solo la oculta (salida solo por ESC).
                 crate::editor::hud_editor::close_window(&mut editor.app);
             }
-            Some(NativeModal::UserGuide) => {
-                editor.app.left_sidebar.user_guide_open = false;
-            }
             Some(NativeModal::QuickBuild) => {
                 editor.app.left_sidebar.quick_build_open = false;
             }
@@ -2058,8 +2052,8 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
                 self.handle_engine_save_event(&value);
                 if let Some(editor) = self.editor.as_mut() {
-                    // Espejo del menú UI del juego para forward_input: su ESC
-                    // sí llega al motor (lo cierra); el resto de ESC en play no.
+                    // Espejo del menú UI del juego (informativo: el gate de ESC
+                    // en forward_input ahora depende de la edición HUD, no de esto).
                     match value.get("event").and_then(Value::as_str) {
                         Some("ui_menu_changed") => {
                             editor.play_ui_menu_open =

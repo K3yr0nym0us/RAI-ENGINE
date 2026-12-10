@@ -265,6 +265,10 @@ impl State {
             player_ui_active_menu_screen_id: None,
             player_ui_menu_focused_key: None,
             player_ui_menu_pressed_key: None,
+            egui_hud: None,
+            egui_hud_unavailable: false,
+            egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput::default(
+            ),
             player_ui_text_boxes: HashMap::new(),
             player_ui_buttons: HashMap::new(),
             player_ui_images: HashMap::new(),

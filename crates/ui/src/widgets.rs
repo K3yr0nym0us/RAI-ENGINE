@@ -217,20 +217,45 @@ pub fn select_placeholder_sized(ui: &mut egui::Ui, width: f32, value: &str, hint
 }
 
 /// Selector compacto del idioma de la interfaz. Devuelve el idioma elegido.
+/// Alto fijo de botón común (30 px, [`SMALL_ICON_BUTTON_SIZE`]): el `ComboBox`
+/// de egui no acepta alto de botón (su `height()` es el del desplegable), así
+/// que el alto extra va solo en `button_padding.y` dentro de un ámbito; la
+/// fuente del texto y la lista desplegable no cambian. El `horizontal_top`
+/// externo importa: el `horizontal` interno del `ComboBox` asume el alto de
+/// interacción (18 px) y egui lo centra en la fila, lo que desplazaría el
+/// combo `(30 − 18) / 2 = 6 px` hacia abajo frente a un botón de 30 px.
 pub fn language_combo(
     ui: &mut egui::Ui,
     width: f32,
     selected: crate::i18n::Locale,
 ) -> Option<crate::i18n::Locale> {
     let mut next = selected;
-    egui::ComboBox::from_id_salt("ui-language-combo")
-        .width(width)
-        .selected_text(selected.native_name())
-        .show_ui(ui, |ui| {
-            for locale in crate::i18n::Locale::all() {
-                ui.selectable_value(&mut next, locale, locale.native_name());
-            }
+    ui.scope(|ui| {
+        let text_height = ui
+            .painter()
+            .layout_no_wrap(
+                selected.native_name().to_owned(),
+                egui::TextStyle::Button.resolve(ui.style()),
+                Color32::TRANSPARENT,
+            )
+            .size()
+            .y;
+        let content_height = text_height.max(ui.spacing().icon_width);
+        let natural_height = content_height + 2.0 * ui.spacing().button_padding.y;
+        if natural_height < SMALL_ICON_BUTTON_SIZE {
+            ui.spacing_mut().button_padding.y += (SMALL_ICON_BUTTON_SIZE - natural_height) * 0.5;
+        }
+        ui.horizontal_top(|ui| {
+            egui::ComboBox::from_id_salt("ui-language-combo")
+                .width(width)
+                .selected_text(selected.native_name())
+                .show_ui(ui, |ui| {
+                    for locale in crate::i18n::Locale::all() {
+                        ui.selectable_value(&mut next, locale, locale.native_name());
+                    }
+                });
         });
+    });
     (next != selected).then_some(next)
 }
 

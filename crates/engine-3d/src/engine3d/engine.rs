@@ -259,6 +259,13 @@ pub struct State {
     /// Clave del botón activado en el último click/Enter (ver `menu.rs`:
     /// el host dispara el click al soltar, sin hook de pulsación mantenida).
     pub player_ui_menu_pressed_key: Option<String>,
+    /// HUD egui del juego (Button migrado, fase 1): contexto + renderer
+    /// propios del motor, creados en el primer frame con HUD visible.
+    pub egui_hud: Option<crate::engine3d::config_3d::player_ui::egui_hud::EguiHud>,
+    /// `true` si crear el HUD egui falló: no reintentar (el HUD viejo sigue).
+    pub egui_hud_unavailable: bool,
+    /// Cola de input del HUD egui (existe antes que el contexto).
+    pub egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput,
     pub player_ui_text_boxes: std::collections::HashMap<
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiTextBox>,

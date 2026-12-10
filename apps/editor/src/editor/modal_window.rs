@@ -47,7 +47,6 @@ pub(crate) enum NativeModal {
     WorldGen,
     Plugins,
     HudEditor,
-    UserGuide,
     QuickBuild,
     /// Biblioteca de modelos: pestañas por categoría, rejilla e importación.
     ModelLibrary,
@@ -90,9 +89,6 @@ const MODEL_PICKER_WIDTH: f64 = 300.0;
 /// ventana es de tamaño fijo (no redimensionable), así que debe caber todo.
 const MODEL_PICKER_HEIGHT: f64 = 175.0;
 const MODEL_PICKER_MIN_WIDTH: f64 = 260.0;
-/// La guía es contenido estático largo: ventana ancha con scroll.
-const GUIDE_WIDTH: f64 = 760.0;
-const GUIDE_HEIGHT: f64 = 560.0;
 /// El selector de blueprints también usa tamaño fijo.
 const QUICKBUILD_WIDTH: f64 = 720.0;
 const QUICKBUILD_HEIGHT: f64 = 520.0;
@@ -193,7 +189,7 @@ pub(crate) struct ModalWindow {
     parent_pos: Option<PhysicalPosition<i32>>,
     parent_outer: PhysicalSize<u32>,
     fitted: bool,
-    /// Las confirmaciones se ajustan al contenido; la guía usa tamaño fijo + scroll.
+    /// Las confirmaciones se ajustan al contenido; el resto usa tamaño fijo.
     fit_to_content: bool,
     /// Las ventanas dinámicas se reajustan cada frame a medida que crece su contenido.
     dynamic_size: bool,
@@ -233,7 +229,6 @@ impl ModalWindow {
         let (width, height) = match kind {
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, ENTITY_PROPS_HEIGHT),
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
-            NativeModal::UserGuide => (GUIDE_WIDTH, GUIDE_HEIGHT),
             NativeModal::QuickBuild => (QUICKBUILD_WIDTH, QUICKBUILD_HEIGHT),
             NativeModal::ModelLibrary => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_WIDTH, MODEL_SPLIT_HEIGHT),
@@ -502,7 +497,6 @@ impl ModalWindow {
             NativeModal::ElementConfig => {
                 crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
             }
-            NativeModal::UserGuide => crate::editor::ui::user_guide_modal::show_in_window(ui, app),
             NativeModal::QuickBuild => {
                 crate::editor::ui::quick_build_modal::show_in_window(ui, app)
             }

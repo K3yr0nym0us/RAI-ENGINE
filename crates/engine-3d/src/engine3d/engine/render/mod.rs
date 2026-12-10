@@ -1260,6 +1260,13 @@ impl State {
                 log::error!("no se pudo grabar el frame: {}", first_line(&error.message));
                 Validation
             })?;
+
+        // HUD egui del juego (Button migrado, fase 1): pase sobre la escena
+        // en el mismo command buffer, antes de `finish_present` en
+        // standalone o del pase egui del editor en embebido. Mismo camino
+        // en ambos contextos: solo cambian el rect del `frame` y los
+        // eventos ya traducidos que entrega el host.
+        self.render_egui_hud(frame);
         Ok(())
     }
 

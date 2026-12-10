@@ -2,8 +2,9 @@
 //!
 //! Play/Debug controlan el motor directamente en Rust. No hay botón de Stop:
 //! en modo juego se sale solo con F2 (ESC ya no sale del play).
-//! Atajos F2 (play/parar), F3 (debug), F4 (guardar) y F5 (autoguardado)
-//! ejecutan lo mismo que los botones y se ignoran con el foco en un texto.
+//! Atajos F2 (play/parar), F3 (debug), F5 (autoguardado) y Ctrl+S (guardar):
+//! ejecutan lo mismo que los botones; Ctrl+S guarda incluso tecleando en un
+//! campo, el resto se ignora con el foco en un texto.
 //! Guardar/Auto se ejecutan también en Rust: el editor mantiene el estado del
 //! proyecto y escribe el `.raisave` (manifiesto + assets en contenedor RAIS).
 
@@ -72,35 +73,37 @@ fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, text: &Text) {
     }
 }
 
-/// Atajos de la barra superior: F2 play/parar, F3 debug, F4 guardar,
+/// Atajos de la barra superior: F2 play/parar, F3 debug, Ctrl+S guardar,
 /// F5 autoguardado. Ejecutan los mismos handlers que los botones.
 ///
-/// No se disparan si un widget de texto tiene el foco
+/// Ctrl+S guarda también con el foco en un campo de texto (comportamiento
+/// clásico), pero respeta la guarda de modal y la de repetición. El resto no
+/// se dispara si un widget de texto tiene el foco
 /// (`egui_wants_keyboard_input`, el mismo criterio que usa `host.rs` para no
 /// robar el teclado al motor), si hay una modal abierta por encima
 /// (`egui::Modal` no da foco, así que las F dispararían tras el backdrop), ni
-/// con la repetición de tecla mantenida (solo el flanco de pulsación):
-/// teclear en un campo nunca guarda ni entra/sale de play.
+/// con la repetición de tecla mantenida (solo el flanco de pulsación).
 fn handle_shortcuts(ui: &egui::Ui, app: &mut EditorApp) {
     if ui.ctx().memory(|memory| memory.top_modal_layer().is_some()) {
         return;
     }
+    // Ctrl+S antes de la guarda de texto: guardar mientras se teclea es lo
+    // esperado; la modal de arriba sí lo bloquea. Mismo handler que el botón.
+    if key_just_pressed(ui, egui::Key::S, true) && app.can_save() {
+        app.begin_save(false);
+    }
     if ui.ctx().egui_wants_keyboard_input() {
         return;
     }
-    let f2 = key_just_pressed(ui, egui::Key::F2);
-    let f3 = key_just_pressed(ui, egui::Key::F3);
-    let f4 = key_just_pressed(ui, egui::Key::F4);
-    let f5 = key_just_pressed(ui, egui::Key::F5);
+    let f2 = key_just_pressed(ui, egui::Key::F2, false);
+    let f3 = key_just_pressed(ui, egui::Key::F3, false);
+    let f5 = key_just_pressed(ui, egui::Key::F5, false);
     let can_use = app.status == EditorStatus::Ready;
     if f2 && can_use {
         set_preview_playing(app, !app.preview_playing);
     }
     if f3 && can_use {
         toggle_debug_mode(app);
-    }
-    if f4 && app.can_save() {
-        app.begin_save(false);
     }
     if f5 && app.has_saved_once && !app.saving {
         app.toggle_auto_save();
@@ -110,17 +113,19 @@ fn handle_shortcuts(ui: &egui::Ui, app: &mut EditorApp) {
 /// Pulsación de una tecla en este frame, sin repetición por mantenerla
 /// pulsada (`key_pressed` incluye el repeat de egui y alternaría en bucle).
 /// Solo lee los eventos del frame: no los consume, nadie más los pierde.
-fn key_just_pressed(ui: &egui::Ui, key: egui::Key) -> bool {
+/// Con `with_ctrl` exige además Ctrl mantenido (Ctrl+S).
+fn key_just_pressed(ui: &egui::Ui, key: egui::Key, with_ctrl: bool) -> bool {
     ui.ctx().input(|input| {
         input.events.iter().any(|event| {
             matches!(
                 event,
                 egui::Event::Key {
                     key: pressed_key,
+                    modifiers,
                     pressed: true,
                     repeat: false,
                     ..
-                } if *pressed_key == key
+                } if *pressed_key == key && (!with_ctrl || modifiers.ctrl)
             )
         })
     })
@@ -276,7 +281,7 @@ fn save_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
     let label = if compact {
         icons::FLOPPY_DISK.to_owned()
     } else {
-        format!("{}  {} (F4)", icons::FLOPPY_DISK, text.save_project)
+        format!("{}  {} (Ctrl+S)", icons::FLOPPY_DISK, text.save_project)
     };
 
     // Si el último guardado falló, el botón queda marcado en rojo.
@@ -302,7 +307,7 @@ fn save_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Tex
     let response = if enabled {
         response
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(format!("{} · F4", text.save))
+            .on_hover_text(format!("{} · Ctrl+S", text.save))
     } else {
         let reason = if app.saving {
             text.saving_project

@@ -113,8 +113,6 @@ pub struct SidebarLeftState {
     pub(crate) tooltip_script_editor: Option<(String, String)>,
     /// Confirmación de quitar el script/nodo del tooltip.
     pub(crate) pending_remove_tooltip_script: bool,
-    /// Guía de usuario abierta en su ventana nativa.
-    pub(crate) user_guide_open: bool,
     /// Selector de blueprints abierto en su ventana nativa.
     pub(crate) quick_build_open: bool,
     /// Pestaña activa del selector de blueprints (persiste entre frames).
@@ -382,7 +380,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     let mut next_locale = None;
     egui::Panel::bottom("editor_left_sidebar_footer")
-        .exact_size(96.0)
+        // Una sola fila de botón común (30 px) + márgenes verticales del frame (8+8).
+        .exact_size(widgets::SMALL_ICON_BUTTON_SIZE + 16.0)
         .show_separator_line(true)
         .frame(
             egui::Frame::new()
@@ -695,10 +694,6 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             }
         }
         LeftAction::OpenLegacyWindow(kind) => {
-            if kind == "user_guide" {
-                app.left_sidebar.user_guide_open = true;
-                return;
-            }
             let scene_id = app.scenes.active_scene_id;
             if kind == "scene_visual_script" {
                 // El editor de nodos lee el grafo del estado nativo del proyecto.
@@ -942,38 +937,24 @@ fn create_entity(app: &mut EditorApp, kind: EntityKind, asset: String) {
 
 #[allow(clippy::too_many_arguments)]
 fn footer(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) -> Option<Locale> {
-    let width = ui.available_width();
-    if widgets::wide_button_click_sized(
-        ui,
-        width,
-        icons::PUZZLE_PIECE,
-        crate::editor::i18n::tr(locale, "Plugins"),
-        crate::editor::i18n::tr(locale, "Open the plugins catalog"),
-        crate::editor::theme::OUTLINE_SECONDARY,
-    ) {
-        actions.push(LeftAction::OpenPlugins);
-    }
-    ui.add_space(2.0);
+    // Una sola fila: Plugins ocupa el ancho restante y el combo conserva el
+    // suyo (120 px); el hueco entre ambos es el `item_spacing` del tema.
+    let language_width = 120.0;
+    let gap = ui.spacing().item_spacing.x;
+    let plugins_width = (ui.available_width() - language_width - gap).max(0.0);
 
     let mut next = None;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-
-        let language_width = 120.0;
-        let gap = 8.0;
-        let guide_width = (ui.available_width() - language_width - gap).max(0.0);
-
         if widgets::wide_button_click_sized(
             ui,
-            guide_width,
-            icons::INFO,
-            crate::editor::i18n::tr(locale, "User guide"),
-            crate::editor::i18n::tr(locale, "Open the user guide"),
-            crate::editor::theme::INFO,
+            plugins_width,
+            icons::PUZZLE_PIECE,
+            crate::editor::i18n::tr(locale, "Plugins"),
+            crate::editor::i18n::tr(locale, "Open the plugins catalog"),
+            crate::editor::theme::OUTLINE_SECONDARY,
         ) {
-            actions.push(LeftAction::OpenLegacyWindow("user_guide"));
+            actions.push(LeftAction::OpenPlugins);
         }
-        ui.add_space(gap);
 
         next = widgets::language_combo(ui, language_width, locale);
     });

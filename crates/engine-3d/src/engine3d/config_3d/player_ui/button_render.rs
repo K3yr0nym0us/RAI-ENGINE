@@ -51,6 +51,7 @@ pub fn append_button_gizmo_verts(
     focused_key: Option<&str>,
     pressed_key: Option<&str>,
     edit_active: bool,
+    egui_migrated: bool,
 ) {
     for btn in buttons {
         if !button_should_render(btn, edit_active) {
@@ -61,10 +62,12 @@ pub fn append_button_gizmo_verts(
         let hovered = button_matches_focus_key(btn, focused_key);
         let pressed = button_matches_focus_key(btn, pressed_key);
         let fill = effective_button_fill(btn, hovered, pressed);
-        if btn.texture_path.is_none() {
+        // Migrado a egui (fase 1): fondo/borde los pinta el pase egui; aquí
+        // solo queda el contorno amarillo de selección en edición.
+        if !egui_migrated && btn.texture_path.is_none() {
             append_button_shape_fill(verts, btn, rect, fill);
         }
-        if btn.border_weight > 0.0 {
+        if !egui_migrated && btn.border_weight > 0.0 {
             append_button_border(verts, btn, rect);
         }
         if is_selected {
@@ -596,6 +599,7 @@ mod tests {
             Some("play"),
             Some("play"),
             false,
+            false,
         );
         assert!(
             verts.iter().any(|v| v.color == [0.5, 0.6, 0.7, 0.8]),
@@ -612,7 +616,7 @@ mod tests {
 
         // Sin foco ni pressed: fondo base con transparencia.
         let mut base = Vec::new();
-        append_button_gizmo_verts(&mut base, &[btn], None, None, None, false);
+        append_button_gizmo_verts(&mut base, &[btn], None, None, None, false, false);
         assert!(base.iter().any(|v| v.color == [0.0, 0.0, 0.0, 0.5]));
     }
 
@@ -632,6 +636,7 @@ mod tests {
             None,
             None,
             false,
+            false,
         );
         assert!(play.is_empty(), "en play un invisible no pinta nada");
 
@@ -643,6 +648,7 @@ mod tests {
             None,
             None,
             true,
+            false,
         );
         assert!(!edit.is_empty(), "en edición un invisible sí se muestra");
     }

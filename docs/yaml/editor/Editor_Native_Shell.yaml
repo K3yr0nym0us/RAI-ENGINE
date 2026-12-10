@@ -255,7 +255,6 @@ sidebar_native:
       - editor/ui/worldgen_modal.rs          # terreno, biomas y scatter; DLL leida por Rust
       - editor/ui/plugins_modal.rs           # tarjetas, progreso y asistente; 100% Rust
       - editor/ui/hud_editor_modal.rs        # editor HUD: textos, imágenes, objetos y texturas
-      - editor/ui/user_guide_modal.rs        # guia estatica con scroll
       - editor/ui/quick_build_modal.rs       # selector de blueprints: coloca y borra sin React
       - editor/ui/socket_config_modal.rs     # sockets: edicion en viewport con la ventana encima
       - editor/ui/scene_script_modal.rs      # script Rhai con egui_code_editor (=0.3.7)

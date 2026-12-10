@@ -136,7 +136,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 | Documento | Contenido |
 |-----------|-----------|
 | [AI_Assistant_Plugin.yaml](./ai/AI_Assistant_Plugin.yaml) | Asistente RAI-AGENT (OpenCode free, sandbox docs/ai, herramientas v2) |
-| [AI_Assistant_Editor_Guide.en.prompt.txt](./ai/AI_Assistant_Editor_Guide.en.prompt.txt) | Contexto FAQ en inglés para el modelo (única guía; el asistente responde en el idioma configurado en el editor) |
+| [AI_Assistant_Editor_Guide.en.prompt.txt](./ai/AI_Assistant_Editor_Guide.en.prompt.txt) | Contexto FAQ en inglés para el modelo (única guía; el asistente responde en el idioma en que escribe el usuario) |
 
 ---
 

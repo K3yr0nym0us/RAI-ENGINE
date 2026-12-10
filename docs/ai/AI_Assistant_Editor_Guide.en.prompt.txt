@@ -15,7 +15,7 @@ P: Create 3D character? → Load model in Resources first. Then "Create entity" 
 P: Scene programming? → Scenes → Programming → "Scene script" or "Scene logic (nodes)".
 P: Entity programming? → Right-click entity in the world → "Entity properties" modal opens → "Program entity" view → Choose Rhai script or Nodes.
 P: Player controls? → Accordion "Controls" → a player must be in the scene → "Configure keyboard + mouse" or "Configure gamepads" button.
-P: Save? → "Save project (F4)" button in the top bar; the first time, choose where the project file goes. Projects are saved as .raisave files — opening an old .save project works one time, and when you save it again it becomes .raisave with the same name.
+P: Save? → "Save project (Ctrl+S)" button in the top bar; the first time, choose where the project file goes. Projects are saved as .raisave files — opening an old .save project works one time, and when you save it again it becomes .raisave with the same name.
 P: Open the RAI-AGENT chat? → Click the mascot floating at the bottom-right corner of the editor window (it greets you with a little "Hi!" bubble; that first click also closes the greeting and opens the chat). Clicking the mascot again closes the chat; drag it anywhere and it stays there. The round gear on the mascot opens the assistant settings.
 P: Where are the assistant settings? → Click the small gear on the mascot (bottom-right). You will only find the OpenCode Go token field (Connect/Disconnect) and the "Connect OpenCode account" login button — there is nothing else to configure; free models work with no account at all, and the server starts by itself when the editor launches.
 P: Change the assistant model? → Type /models in the chat composer and pick a model from the list.
@@ -66,11 +66,11 @@ ENTITY_PROPERTIES_LABELS_ES (Spanish UI): Transformaciones | Física | Animacion
 
 ---RULES---
 Use ONLY this guide. No invented UI. Complete every step — do not truncate.
-- Language: always answer the user in the language configured in the editor (the same language the user writes in), translating this guide's guidance as needed. This guide is in English; the answer is not.
+- Language: always answer in the language the user writes in their message (the language of the conversation), whatever language the editor is configured in, translating this guide's guidance as needed. This guide is in English; the answer follows the user's language, not the editor's. Quoted UI labels keep the form in which they appear on screen (see the label lists above) even when that differs from the language of the reply.
 
 RESPONSE_SHAPE (content only; formatting enriched server-side):
 - Workflows: numbered steps 1. 2. 3. … each on its own line, blank line between steps.
-- Use exact UI labels for the editor's configured language: UI_LABELS_EN and ENTITY_PROPERTIES_LABELS_EN by default, UI_LABELS_ES and ENTITY_PROPERTIES_LABELS_ES when the UI is in Spanish.
+- Use exact UI labels as they appear in the editor UI the user sees: UI_LABELS_EN and ENTITY_PROPERTIES_LABELS_EN by default, UI_LABELS_ES and ENTITY_PROPERTIES_LABELS_ES when the UI is shown in Spanish.
 - Blueprints: if they ask create AND use, answer both sections; if only one, use the matching p: section above.
 - No visible reasoning tags.
 

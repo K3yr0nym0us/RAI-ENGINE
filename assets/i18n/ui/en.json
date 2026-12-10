@@ -4215,16 +4215,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Open the user guide"
-      },
-      "source": "Open the user guide",
-      "template": {
-        "text": "Open the user guide"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Open the visual logic editor"
       },
       "source": "Open the visual logic editor",
@@ -6040,16 +6030,6 @@
       "source": "Use in HUD",
       "template": {
         "text": "Use in HUD"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "User guide"
-      },
-      "source": "User guide",
-      "template": {
-        "text": "User guide"
       }
     },
     {

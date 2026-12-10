@@ -3268,6 +3268,8 @@ dependencies = [
  "bevy_mikktspace",
  "bvh",
  "bytemuck",
+ "egui",
+ "egui-ash-renderer",
  "getrandom 0.4.3",
  "gilrs",
  "glam 0.33.1",

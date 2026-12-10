@@ -8,6 +8,8 @@ pub mod common_render;
 pub mod config;
 pub mod defaults;
 pub mod edit;
+pub mod egui_hud;
+pub mod egui_textures;
 pub mod font;
 pub mod hud;
 pub mod hud_layers;
