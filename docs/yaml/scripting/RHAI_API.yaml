@@ -186,6 +186,9 @@ engine_2d_only:
         Dispara un clon cinemático de plantilla `kind: projectile` (editor y play).
         Origen siempre en la plantilla. from_id opcional = tirador a excluir de impactos (0 = ninguno).
         dir_z ignorado; dir (0,0) → +X mundo.
+        Único acceso a proyectiles desde Rhai: sin lectura/escritura de configuración,
+        sin callback de impacto (no hay on_projectile_hit) y no expuesto en scripts
+        de escena. Los ids son numéricos y manuales.
         Ver docs/yaml/gameplay/Projectiles_2D.yaml.
     - function: engine.is_play_mode()
       description: true mientras la escena está en modo play (preview).
@@ -316,9 +319,14 @@ engine_3d_only:
     - function: engine.fire_projectile(template_id, from_id, dir_x, dir_y, dir_z)
       description: |
         Dispara un clon cinemático de una plantilla `projectile` (editor y play).
-        Origen siempre en la plantilla (Transform o muzzle_socket en la plantilla).
+        Origen siempre en la plantilla (Transform o muzzle_socket en la plantilla);
+        from_id nunca actúa como origen ni como host del muzzle.
         from_id opcional = tirador a excluir de impactos (0 = ninguno).
+        Dirección cero: forward del muzzle de la plantilla si existe; si no, -Z mundo.
         Gravedad / rebote: config de la plantilla (docs/yaml/gameplay/Projectiles_3D.yaml).
+        Único acceso a proyectiles desde Rhai: sin lectura/escritura de configuración,
+        sin callback de impacto (no hay on_projectile_hit) y no expuesto en scripts
+        de escena. Los ids son numéricos y manuales.
     - function: engine.is_play_mode()
       description: true mientras la escena está en modo play (preview).
     - function: engine.play_aim_dir_x()

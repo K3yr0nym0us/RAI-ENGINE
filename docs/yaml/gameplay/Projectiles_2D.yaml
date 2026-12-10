@@ -4,65 +4,180 @@
 #   - docs/yaml/gameplay/Entities_Model_2D.yaml
 #   - docs/yaml/scripting/RHAI_API.yaml
 #   - crates/engine-2d/src/engine2d/config_2d/projectiles.rs
+#   - crates/engine-2d/src/engine2d/config_2d/assets.rs (load_projectile / insert_projectile_at)
 #   - crates/engine-2d/src/engine2d/physics_2d.rs (raycast_projectile_hit_xy)
-#   - crates/core/src/projectile_hardness.rs
+#   - crates/engine-2d/src/engine2d/engine/tick.rs (tick_projectiles por frame)
+#   - crates/engine-2d/src/engine2d/engine/scripts.rs (ScriptCmd::FireProjectile)
+#   - crates/core/src/projectile_hardness.rs (resolve_hardness_hit)
+#   - apps/editor/src/editor/ui/entity_properties_modal.rs (pestaña Projectile)
 
 summary: |
   Sistema de proyectiles 2D (`kind: projectile`): plantilla sprite en escena +
-  disparo cinemático (clon runtime) en editor y play.
-  Paridad con docs/yaml/gameplay/Projectiles_3D.yaml salvo: plano XY, sin muzzle socket.
+  clon cinemático runtime disparado en editor y play, sin cuerpo físico propio.
+  Paridad con docs/yaml/gameplay/Projectiles_3D.yaml salvo: plano XY, sin muzzle
+  socket, plantilla creada desde imagen y raycast contra AABB XY (no Rapier).
   Resolución de impacto por **tiers de dureza** (misma tabla que 3D).
-  Daño/HP: no implementado (solo evento `projectile_hit`).
+  Daño/HP: no implementado. El único efecto observable de un impacto es el evento
+  `projectile_hit`, que en el editor solo genera una línea de log.
 
 overview: |
-  1. Crear plantilla PNG (sidebar → Projectiles → Create projectile).
-  2. Configurar speed, lifetime, gravedad, hardness en Propiedades → Projectile.
-  3. Disparar con IPC/Rhai/UI Test fire → clon del sprite.
-  4. El clon se mueve cinemáticamente; al impactar o expirar se despawnea.
-  5. Los clones NO se guardan en el `.save`.
+  1. Crear plantilla: sidebar de entidades → sección Projectiles → elegir un
+     sprite ya cargado en Recursos → botón «Añadir proyectil»
+     (cmd `load_projectile`). `insert_projectile_at` decodifica la imagen,
+     crea la entidad `kind: projectile` + `ProjectileMarker` en (0, 0, 0.5)
+     con escala derivada de la imagen, inserta `ProjectileConfig::default()`
+     y emite `projectile_loaded` + `projectile_config_changed`.
+     No hay ghost-placement en 2D: la plantilla aparece en el origen del
+     mundo y hay que moverla a mano.
+  2. Editar: Propiedades de entidad → pestaña Projectile. Cada campo envía el
+     `set_projectile_config` completo al perder el foco (numéricos) o al
+     pulsar la casilla (gravedad / alineación).
+  3. Disparar (3 vías, sin más): botón «Test fire (forward +X)» de la pestaña
+     (dirección fija +X, sin `from_id`; antes de disparar commitea la config
+     actual), IPC `fire_projectile`, o Rhai `engine.fire_projectile(...)`.
+  4. Spawn: se valida kind + marker, se clona `MeshComponent` + `Transform`
+     de la plantilla en la posición de la plantilla (el origen NO sigue al
+     tirador) y se registra un `ActiveProjectile` con velocidad = dir * speed.
+     `from_id` solo añade el tirador a `exclude_entities` (nunca impacta);
+     no cambia el origen.
+  5. Vuelo: `tick_projectiles(dt)` cada frame integra a mano
+     (velocidad * dt, gravedad opcional sobre velocity.y) y resuelve el
+     desplazamiento en segmentos de hasta 8 raycasts, aplicando los tiers.
+  6. Impacto: Ignore/Pierce continúan en el mismo frame; Bounce refleja y
+     consume el resto del desplazamiento del frame; Stop despawnea.
+     Todo impacto (también Ignore) emite `projectile_hit`.
+  7. Despawn: por Stop o por lifetime cumplido. Los clones en vuelo no se
+     guardan en el `.save` (ver persistencia).
 
 hardness_rules: |
-  Igual que docs/yaml/gameplay/Projectiles_3D.yaml (resolve_hardness_hit en core).
+  `resolve_hardness_hit(projectile_hardness, entity_hardness, bounces_left,
+  bounce_speed_loss)` en core. loss se clampa a 0..1; retain = max(1 - loss, 0).
+  Orden de comparación (importa: entity == 0 se evalúa primero):
+  - entity == 0 → Ignore (atraviesa sin cambiar |v|)
+  - projectile == 0 → Pierce sin pérdida (speed_retain = 1)
+  - projectile > entity → Pierce + |v| *= (1 - bounce_speed_loss)
+  - projectile <= entity → Bounce si bounces_left > 0; si no Stop (despawn)
 
 projectile_config:
-  speed: number # m/s, default 20
-  lifetime_s: number # default 3, mín 0.05
+  speed: f32 # m/s, default 20, clamp max(0), sin tope superior
+  lifetime_s: f32 # default 3, clamp min 0.05
   affected_by_gravity: boolean # default false
-  gravity_scale: number # default 1
+  gravity_scale: f32 # default 1, clamp min 0; solo actúa si affected && > 0
   align_to_velocity: boolean # default true
-  bounceable: boolean # legacy; no decide superficie
-  max_bounces: number # default 3, máx 64
-  bounce_speed_loss: number # default 0.2 (0..1)
-  hardness: number # default 0
+  max_bounces: u32 # default 3, clamp max 64
+  bounce_speed_loss: f32 # default 0.2 (0..1); pérdida en Bounce y en Pierce
+  hardness: u32 # default 0; sin clamp
+  notas: |
+    speed y lifetime_s no tienen #[serde(default)]: si el objeto `projectile`
+    guardado existe, ambos campos son obligatorios en el JSON. El resto de
+    campos sí tienen default de serde. Todo valor entrante (IPC, restore,
+    lectura) pasa por `clamped()`.
   persist: |
-    Campo opcional `projectile` en entidad 2D del `.save` cuando kind == projectile.
+    Campo opcional `projectile` en la entidad 2D del `.save`, solo cuando
+    meta.kind == "projectile" (save_snapshot). Restore (import_scene): crea
+    la plantilla con su id guardado vía insert_projectile_at y, si hay config
+    guardada, la restaura clampada; sin config queda la default recién creada.
   entity_hardness: |
-    Campo `hardness` en entidad del `.save` (default 0). IPC `set_entity_hardness`.
+    Campo `hardness` (u32, default 0) de TODAS las entidades en el snapshot.
+    Al restaurar se aplica con set_entity_hardness. IPC `set_entity_hardness`.
 
 runtime:
-  templates: "entidades `kind: projectile` con ProjectileMarker"
+  templates: "entidades `kind: projectile` con `ProjectileMarker` y config en entity_projectile_config"
+  spawn: |
+    fire_projectile_from_template(template_id, Option<from_id>, Vec2):
+    - rechaza (None + warn) si el id no es kind projectile o no tiene marker.
+    - dirección normalizada; dirección cero → DEFAULT_PROJECTILE_DIR_2D = +X.
+    - origen = posición XY de la plantilla (z de la plantilla); el clon copia
+      mesh, posición, rotación y escala de la plantilla. Sin marker/meta de
+      save en el clon (por eso el snapshot lo descarta vía resolve meta = None).
+    - exclude_entities inicial: [template_id, clon_id] + from_id si
+      from_id != 0 y != template_id.
+    - nombre del clon: ProjectileRuntime_{template_id} (numerado).
   active_instances: |
     ActiveProjectile: entity_id, velocity (Vec2), age, lifetime_s,
-    gravity, align, visual_angle_offset, bounces_left, bounce_speed_loss,
-    hardness, exclude_entities.
+    affected_by_gravity, gravity_scale, align_to_velocity, visual_angle_offset,
+    bounces_left, bounce_speed_loss, hardness, exclude_entities.
   hits: |
-    Multi-hit por frame vía raycast_projectile_hit_xy + resolve_hardness_hit.
-    Ignora execution_area_entities y exclude_entities.
-  movement_tick: tick_projectiles cada frame (editor y play).
+    Segmentado: hasta MAX_HIT_STEPS_PER_TICK (8) raycasts por frame y
+    proyectil (`raycast_projectile_hit_xy` contra AABB XY de los colliders,
+    excluyendo exclude_entities y las execution areas).
+    Ignore/Pierce: añaden el hit a exclude_entities y continúan el segmento.
+    Bounce: refleja, pierde velocidad, bounces_left--, remaining = 0 y break
+    (el resto del frame no se recorre). Stop: remaining = 0 + despawn.
+  movement_tick: |
+    tick_projectiles cada frame (engine/tick.rs, fuera de preview_playing:
+    editor y play). Sin cuerpo Rapier: posición = cursor manual sobre el
+    Transform. Gravedad: velocity.y -= gravity_magnitude * gravity_scale * dt
+    solo si affected_by_gravity && gravity_scale > 0. Si age >= lifetime_s al
+    inicio del tick, despawnea sin moverse ese frame. align_to_velocity rota
+    el clon en Z conservando el offset angular de la plantilla al disparar.
 
 ipc:
   set_projectile_config: |
     { id, speed, lifetime_s, affected_by_gravity?, gravity_scale?,
-      align_to_velocity?, bounceable?, max_bounces?, bounce_speed_loss?, hardness? }
+      align_to_velocity?, max_bounces?, bounce_speed_loss?, hardness? }
+    speed/lifetime_s obligatorios; el resto son Option y caen a la config
+    previa si faltan. Aplica clamped() y emite projectile_config_changed.
   set_entity_hardness: { id, hardness }
   fire_projectile: { template_id, 'from_id?', dir_x, dir_y }
-  event projectile_config_changed: incluye hardness
-  event projectile_hit: { projectile_id, 'hit_entity_id?', position, bounced }
+  event projectile_config_changed: incluye hardness (el editor lo descarta)
+  event projectile_hit: |
+    { projectile_id, 'hit_entity_id?', position, bounced }
+    Se emite en Ignore, Pierce, Bounce y Stop (bounced=true solo en Bounce).
+    En el editor solo produce la línea de log «[Física] Proyectil …».
 
-ui:
-  Propiedades → Projectile: Hardness, Max bounces, Hit speed loss.
-  Propiedades → física: Hardness de entidad.
+ui: |
+  Propiedades → Projectile: Speed (m/s), Lifetime (s), Affected by gravity
+  (con Gravity scale visible solo si está marcado), Align to velocity,
+  Hardness, Max bounces, Hit speed loss (0–1) y Test fire (forward +X).
+  Propiedades → Física: Hardness de la entidad («0 = projectiles ignore this
+  entity»), aplicable a cualquier entidad.
+  La ayuda bajo Test fire NO describe el comportamiento real (ver abajo).
+
+rhai:
+  function: engine.fire_projectile(template_id, from_id, dir_x, dir_y, dir_z)
+  description: |
+    Único punto de entrada de proyectiles desde Rhai (editor y play).
+    template_id/from_id son ids numéricos de entidad (manual: no hay
+    búsqueda por nombre). from_id = 0 → sin tirador (None). dir se
+    normaliza en el motor; (0,0) → +X mundo. dir_z se ignora en 2D.
+    Origen siempre en la plantilla; from_id solo se excluye de impactos.
+    Ver docs/yaml/scripting/RHAI_API.yaml.
+  limits: |
+    Sin set/get de configuración de proyectil, sin callback de impacto
+    (no existe on_projectile_hit), sin nodo visual de disparo y NO expuesto
+    en el preámbulo de scripts de escena (scene_script_preamble solo lleva
+    log/i18n). El disparo con ratón es solo un ejemplo COMENTADO
+    (MOUSE_LEFT_2D_EN/ES en control_bindings.rs, template_id = 42 fijo):
+    no es una feature lista para usar.
+
+status_and_limitations:
+  - |
+    No existe campo de rebote propio en la config: el rebote lo decide
+    únicamente la dureza (ver hardness_rules).
+  - |
+    DISCREPANCIA ayuda UI ↔ código: el texto bajo Test fire dice «Origin:
+    muzzle socket on from_id / attached weapon. Hits despawn + projectile_hit».
+    Falso en 2D (no hay muzzle socket) y falso en general: el origen es
+    siempre la plantilla, from_id no se usa como origen y no todo impacto
+    despawnea (Ignore/Pierce/Bounce continúan volando).
+  - |
+    Sin daño/HP, masa, munición, cadencia, dispersión, presets, pooling ni
+    efectos (partículas/sonido) al impactar. No hay callback a scripts.
+  - |
+    La plantilla disparada no se mueve ni rota al disparar: siempre sale
+    una copia desde su posición actual. Los clones en vuelo no se guardan.
+  - |
+    Tests: la dureza pura tiene tests unitarios en core
+    (projectile_hardness.rs); en los motores projectiles.rs no tiene ningún
+    test (spawn/gravedad/rebote/despawn sin cobertura). Lo demás es
+    compilación de snippets Rhai y formato de log en el editor.
+  - |
+    Último cambio sustantivo: 745c53d0 «Add hardness tiers» (2026-09-11);
+    después solo reorganización/rebrand del workspace.
 
 out_of_scope:
   - daño / HP
   - filtro por capa Z
+  - callback de impacto en scripts (on_projectile_hit)
+  - munición, cadencia, pooling
