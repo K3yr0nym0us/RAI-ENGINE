@@ -64,6 +64,24 @@ pub fn query_ctrl_held_os() -> bool {
     false
 }
 
+/// Effective Ctrl state for HUD drag snapping. On Windows the physical OS
+/// query (`os_held`) is authoritative: the event-tracked field (`field_held`)
+/// can stay stuck at `true` when a keyup is lost (focus moves to a modal
+/// window or an egui text field, or the window loses focus), which would
+/// make grid snapping permanent during drags. Off Windows there is no OS
+/// query, so the event-tracked field still counts.
+pub fn ctrl_snap_active(os_held: bool, field_held: bool) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = field_held;
+        os_held
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        os_held || field_held
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub fn query_shift_held_os() -> bool {
     unsafe {
@@ -119,4 +137,21 @@ pub fn release_cursor_clip() {
     }
     // En Linux el host libera `CursorGrabMode::None` sobre la ventana; se
     // conserva esta API sin argumentos porque también la usa el editor.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ctrl_snap_active;
+
+    #[test]
+    fn ctrl_snap_active_follows_physical_ctrl() {
+        assert!(ctrl_snap_active(true, false));
+        assert!(!ctrl_snap_active(false, false));
+        // A stuck event-tracked field must not force snapping on Windows,
+        // where the physical OS state is authoritative.
+        #[cfg(target_os = "windows")]
+        assert!(!ctrl_snap_active(false, true));
+        #[cfg(not(target_os = "windows"))]
+        assert!(ctrl_snap_active(false, true));
+    }
 }

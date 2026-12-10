@@ -160,7 +160,10 @@ macro_rules! __rai_player_ui_text_core {
         }
 
         fn player_ui_ctrl_active(&self) -> bool {
-            self.ctrl_held || query_ctrl_held_os()
+            // OS-authoritative on Windows: `ctrl_held` can stay stuck when a
+            // keyup never reaches the engine (editor modal/text focus), which
+            // would snap every HUD drag to the grid.
+            rai_engine_core::platform::ctrl_snap_active(query_ctrl_held_os(), self.ctrl_held)
         }
 
         fn hit_test_text_handle(

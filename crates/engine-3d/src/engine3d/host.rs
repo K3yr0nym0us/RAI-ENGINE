@@ -1287,7 +1287,13 @@ impl App {
                         let shift_active = self.shift_held || query_shift_held_os();
                         self.shift_held = shift_active;
                         state.shift_held = shift_active;
-                        let ctrl_active = self.ctrl_held || query_ctrl_held_os();
+                        // Authoritative, not sticky: `self.ctrl_held || OS`
+                        // written back here could never clear if a Ctrl keyup
+                        // was lost (modal/text-field focus), snapping every drag.
+                        let ctrl_active = rai_engine_core::platform::ctrl_snap_active(
+                            query_ctrl_held_os(),
+                            self.ctrl_held,
+                        );
                         self.ctrl_held = ctrl_active;
                         state.ctrl_held = ctrl_active;
                         state.player_ui_mouse_move(cur.0, cur.1);
