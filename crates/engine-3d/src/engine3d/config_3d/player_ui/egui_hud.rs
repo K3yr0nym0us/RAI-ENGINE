@@ -675,6 +675,8 @@ struct ButtonDraw {
     keyboard_pressed: bool,
     /// Ruta de textura propia (el pase la resuelve a `TextureId`).
     texture_path: Option<String>,
+    /// Tinte de la textura (blanco; la animación solo le multiplica el alfa).
+    texture_tint: Color32,
     /// Seleccionado en el editor (contorno amarillo).
     selected: bool,
     handle_radius: f32,
@@ -684,6 +686,8 @@ struct ImageItem {
     id: u32,
     rect: Rect,
     path: String,
+    /// Tinte de la imagen (blanco; la animación solo le multiplica el alfa).
+    tint: Color32,
     selected: bool,
     handle_radius: f32,
 }
@@ -882,6 +886,49 @@ fn ndc_rect_to_points(rect: UiHudRect, viewport_pts: Vec2) -> Rect {
             rect.width.max(0.0) * 0.5 * viewport_pts.x,
             rect.height.max(0.0) * 0.5 * viewport_pts.y,
         ),
+    )
+}
+
+/// Color egui con el alfa multiplicado por `alpha` (la identidad no toca el
+/// color, para no re-cuantizar).
+fn scaled_alpha(color: Color32, alpha: f32) -> Color32 {
+    if (alpha - 1.0).abs() < 1e-6 {
+        return color;
+    }
+    // `Color32` guarda premultiplicado: desmultiplicar, escalar el alfa y
+    // repremultiplicar (usar `r()/g()/b()` directos oscurecería dos veces).
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    let alpha = ((a as f32) * alpha.clamp(0.0, 1.0))
+        .round()
+        .clamp(0.0, 255.0) as u8;
+    Color32::from_rgba_unmultiplied(r, g, b, alpha)
+}
+
+fn scaled_alpha_opt(color: Option<Color32>, alpha: f32) -> Option<Color32> {
+    color.map(|color| scaled_alpha(color, alpha))
+}
+
+/// Rect en puntos animado con la config del elemento en el instante `t`:
+/// offset en px de referencia 1080 → puntos con `round_scale`
+/// (`viewport_h_pts / 1080`, `+y` hacia abajo en pantalla, igual que en
+/// egui) y escala sobre el centro. Devuelve el rect y el alfa a multiplicar
+/// en los colores del elemento (misma semántica que el `animated_rect` de 2D,
+/// que trabaja en NDC sobre los clones del rebuild).
+fn animated_points_rect(
+    rect: Rect,
+    cfg: rai_engine_core::player_ui::HudAnimationConfig,
+    t: f32,
+    round_scale: f32,
+) -> (Rect, f32) {
+    let tr = rai_engine_core::player_ui::animation_transform(cfg, t);
+    if tr.is_identity() {
+        return (rect, 1.0);
+    }
+    let center =
+        rect.center() + egui::vec2(tr.offset_x_px * round_scale, tr.offset_y_px * round_scale);
+    (
+        Rect::from_center_size(center, rect.size() * tr.scale.max(0.0)),
+        tr.alpha.clamp(0.0, 1.0),
     )
 }
 
@@ -1124,6 +1171,11 @@ impl State {
         let vh_pts = viewport_pts.y;
         let round_scale = vh_pts / super::config::HUD_REFERENCE_HEIGHT_PX;
         let handle_radius = HANDLE_RADIUS_NDC * 0.5 * vh_pts;
+        // Reloj de animaciones HUD (reiniciado al entrar en play/edición y al
+        // cambiar props de animación); solo Text/Button/Image se animan aquí:
+        // Object ya se anima en su pase NDC (`hud.rs`) y duplicarlo aquí lo
+        // desincronizaría.
+        let anim_t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
 
         let text_boxes = self
             .player_ui_text_boxes
@@ -1147,7 +1199,9 @@ impl State {
         let mut refs: Vec<(i32, u32, HudRef)> = Vec::new();
 
         for b in &text_boxes {
-            let rect = ndc_rect_to_points(b.ui_hud_rect(), viewport_pts);
+            let base_rect = ndc_rect_to_points(b.ui_hud_rect(), viewport_pts);
+            let (rect, alpha) =
+                animated_points_rect(base_rect, b.animation_config(), anim_t, round_scale);
             let what = format!("cuadro {}", b.id);
             let text = self.egui_resolved_text(&b.text, &what);
             let family =
@@ -1159,7 +1213,8 @@ impl State {
                 id: b.id,
                 rect,
                 text,
-                color: color32(b.text_color),
+                // `text_color`/fuente del elemento se conservan: solo cambia el alfa.
+                color: scaled_alpha(color32(b.text_color), alpha),
                 font_id: FontId::new(font_size_pts, family),
             });
         }
@@ -1177,7 +1232,9 @@ impl State {
             fill_base[3] *= btn.transparency_background.clamp(0.0, 1.0);
             let mut text_base = btn.text_color;
             text_base[3] *= btn.transparency_text.clamp(0.0, 1.0);
-            let rect = ndc_rect_to_points(btn.ui_hud_rect(), viewport_pts);
+            let base_rect = ndc_rect_to_points(btn.ui_hud_rect(), viewport_pts);
+            let (rect, alpha) =
+                animated_points_rect(base_rect, btn.animation_config(), anim_t, round_scale);
             let corner_radius = (btn.round.clamp(0.0, 64.0) * round_scale)
                 .min(rect.width() * 0.5)
                 .min(rect.height() * 0.5)
@@ -1204,18 +1261,19 @@ impl State {
                 shape_type: btn.shape_type.clone(),
                 corner_radius,
                 border_weight: (btn.border_weight * round_scale).max(0.0),
-                border_color: color32(btn.border_color),
-                fill_base: color32(fill_base),
-                fill_hover: btn.hover_background_color.map(color32),
-                fill_pressed: btn.pressed_background_color.map(color32),
+                border_color: scaled_alpha(color32(btn.border_color), alpha),
+                fill_base: scaled_alpha(color32(fill_base), alpha),
+                fill_hover: scaled_alpha_opt(btn.hover_background_color.map(color32), alpha),
+                fill_pressed: scaled_alpha_opt(btn.pressed_background_color.map(color32), alpha),
                 text,
-                text_base: color32(text_base),
-                text_hover: btn.hover_text_color.map(color32),
-                text_pressed: btn.pressed_text_color.map(color32),
+                text_base: scaled_alpha(color32(text_base), alpha),
+                text_hover: scaled_alpha_opt(btn.hover_text_color.map(color32), alpha),
+                text_pressed: scaled_alpha_opt(btn.pressed_text_color.map(color32), alpha),
                 font_id: FontId::new(font_size_pts, family),
                 keyboard_focused,
                 keyboard_pressed,
                 texture_path,
+                texture_tint: scaled_alpha(Color32::WHITE, alpha),
                 selected: edit_active && self.player_ui_selected_button_id == Some(btn.id),
                 handle_radius,
             });
@@ -1226,11 +1284,15 @@ impl State {
             if !path.is_empty() {
                 snapshot.texture_paths.push(path.clone());
             }
+            let base_rect = ndc_rect_to_points(img.ui_hud_rect(), viewport_pts);
+            let (rect, alpha) =
+                animated_points_rect(base_rect, img.animation_config(), anim_t, round_scale);
             refs.push((img.z_index, img.id, HudRef::Image(snapshot.images.len())));
             snapshot.images.push(ImageItem {
                 id: img.id,
-                rect: ndc_rect_to_points(img.ui_hud_rect(), viewport_pts),
+                rect,
                 path,
+                tint: scaled_alpha(Color32::WHITE, alpha),
                 selected: edit_active && self.player_ui_selected_image_id == Some(img.id),
                 handle_radius,
             });
@@ -1490,6 +1552,11 @@ impl State {
         } else {
             HudSnapshot::default()
         };
+        let (life_draws, life_fonts) = if hud_visible {
+            self.egui_life_bar_snapshot(viewport_pts, ppp)
+        } else {
+            (Vec::new(), Vec::new())
+        };
 
         let events = std::mem::take(&mut self.egui_hud_input.events);
         let focused = self.egui_hud_input.focused;
@@ -1520,6 +1587,9 @@ impl State {
                     .memory_mut(|memory| memory.surrender_focus(widget_id));
             }
             for (path, alias) in &snapshot.fonts {
+                hud.register_font(path, alias);
+            }
+            for (path, alias) in &life_fonts {
                 hud.register_font(path, alias);
             }
             let textures_map: HashMap<String, TextureId> = snapshot
@@ -1557,6 +1627,9 @@ impl State {
                         menu_open,
                         &mut outcome,
                     );
+                }
+                for bar in &life_draws {
+                    super::life_egui::paint_life_bar(ui, bar);
                 }
             });
             outcome.cursor_icon = Some(full_output.platform_output.cursor_icon);
@@ -1763,7 +1836,7 @@ fn draw_button_widget(
             texture_id,
             btn.rect,
             Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
+            btn.texture_tint,
         );
     } else {
         match btn.shape_type.as_str() {
@@ -1904,7 +1977,7 @@ fn draw_image_widget(
             texture_id,
             item.rect,
             Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
+            item.tint,
         );
     }
     if item.selected {
@@ -2220,6 +2293,10 @@ mod tests {
             source_aspect: 4.0,
             z_index: 0,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         }
     }
 
