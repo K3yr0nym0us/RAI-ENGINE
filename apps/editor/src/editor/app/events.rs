@@ -202,7 +202,7 @@ fn number_field(event: &Value, key: &str) -> Option<f64> {
     event.get(key).and_then(Value::as_f64)
 }
 
-fn control_summary(player: &Value) -> Option<ControlSummary> {
+fn control_summary(player: &Value, is_3d: bool) -> Option<ControlSummary> {
     let bindings = player
         .get("controls")
         .or_else(|| player.get("control_bindings"));
@@ -213,12 +213,27 @@ fn control_summary(player: &Value) -> Option<ControlSummary> {
             .map(|map| map.keys().cloned().collect::<Vec<_>>())
             .unwrap_or_default()
     };
+    // Same source of truth as the runtime: with no scripted bindings saved,
+    // the 3D play controller applies its built-in hardware defaults, so the
+    // accordion lists those effective keys instead of the empty saved
+    // bindings. Any custom scripted binding wins wholesale. 2D has no
+    // engine defaults and always lists only the saved bindings.
+    let scripted =
+        bindings.is_some_and(crate::editor::control_bindings::value_has_scripted_bindings);
+    let keyboard = if is_3d && !scripted {
+        rai_engine_core::editor_defaults::controls::DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS
+            .iter()
+            .map(|key| key.to_string())
+            .collect()
+    } else {
+        keys("keyboard_mouse")
+    };
     Some(ControlSummary {
         player_name: player
             .get("name")
             .and_then(Value::as_str)
             .map(str::to_string),
-        keyboard: keys("keyboard_mouse"),
+        keyboard,
         gamepad: keys("gamepad"),
     })
 }
@@ -734,10 +749,11 @@ impl EditorApp {
             .get("background_path")
             .and_then(Value::as_str)
             .map(str::to_string);
+        let is_3d = self.cli.context.is_3d();
         self.player_controls = scene
             .get("player")
             .filter(|player| player.is_object())
-            .and_then(control_summary);
+            .and_then(|player| control_summary(player, is_3d));
         self.world_sync_pending = false;
         log::info!(
             "[editor] mundo sincronizado (gravedad {:.2}, radio {:.1}, rejilla {}, tier sombras {:?})",
@@ -1015,5 +1031,49 @@ mod tests {
             app.pending_engine.borrow().first().unwrap()["cmd"],
             "set_default_animation"
         );
+    }
+
+    #[test]
+    fn control_summary_lists_3d_defaults_when_player_has_no_saved_bindings() {
+        // Snapshot del player 3D por defecto: el motor no exporta `controls`
+        // (ningún binding insertado), pero el runtime aplica W/S/A/D/SHIFT/
+        // SPACE por hardware. El accordion debe listar esos defaults.
+        let player = json!({ "name": "Player", "model": "[Player]" });
+        let summary = control_summary(&player, true).expect("summary");
+        assert_eq!(summary.keyboard, ["W", "S", "A", "D", "SHIFT", "SPACE"]);
+        assert!(summary.gamepad.is_empty());
+
+        // Bindings guardados con maps vacíos o fuentes vacías: el runtime
+        // sigue en modo hardware, así que mandan los defaults efectivos.
+        let player = json!({
+            "name": "Player",
+            "controls": {
+                "keyboard_mouse": { "W": { "name": "fp_move", "source": "" } },
+                "gamepad": {}
+            }
+        });
+        let summary = control_summary(&player, true).expect("summary");
+        assert_eq!(summary.keyboard, ["W", "S", "A", "D", "SHIFT", "SPACE"]);
+    }
+
+    #[test]
+    fn control_summary_custom_bindings_win_and_2d_has_no_defaults() {
+        let player = json!({
+            "name": "Player",
+            "controls": {
+                "keyboard_mouse": {
+                    "W": { "name": "walk", "source": "engine.fp_set_walk_speed(9.0);" }
+                },
+                "gamepad": { "A": { "name": "jump", "source": "engine.fp_jump();" } }
+            }
+        });
+        let summary = control_summary(&player, true).expect("summary");
+        assert_eq!(summary.keyboard, ["W"]);
+        assert_eq!(summary.gamepad, ["A"]);
+
+        // 2D no tiene defaults del motor: sin bindings guardados, vacío.
+        let summary = control_summary(&json!({ "name": "Player" }), false).expect("summary");
+        assert!(summary.keyboard.is_empty());
+        assert!(summary.gamepad.is_empty());
     }
 }

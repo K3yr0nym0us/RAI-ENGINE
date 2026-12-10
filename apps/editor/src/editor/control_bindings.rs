@@ -141,7 +141,33 @@ pub fn character_label(app: &EditorApp) -> String {
         .unwrap_or_else(|| "Sin personaje".to_string())
 }
 
+/// True when a bindings store value (`controlBindings`/`controls` from the
+/// editor meta or a snapshot player) carries any non-empty script source.
+/// This is the same condition the 3D play controller uses to switch from
+/// raw hardware input (built-in defaults) to scripted bindings.
+pub(crate) fn value_has_scripted_bindings(store: &Value) -> bool {
+    serde_json::from_value::<rai_engine_core::ipc::ControlBindingsData>(store.clone())
+        .map(|bindings| bindings.has_scripted_bindings())
+        .unwrap_or(false)
+}
+
+/// Effective default keyboard bindings of the 3D play character, as
+/// key → (name, source) for the modal.
+fn default_play_character_keyboard_map() -> BTreeMap<String, (String, String)> {
+    rai_engine_core::editor_defaults::controls::default_play_character_control_bindings()
+        .keyboard_mouse
+        .into_iter()
+        .map(|(key, script)| (key, (script.name, script.source)))
+        .collect()
+}
+
 /// Bindings del modo indicado para el personaje efectivo: tecla → (nombre, código).
+///
+/// Sin bindings con script guardados, el play character 3D (`[Player]`)
+/// aplica sus controles por defecto del motor (el controlador usa el
+/// hardware tal cual): el listado refleja esos defaults efectivos. Cualquier
+/// binding personalizado con script manda sobre ellos. En 2D y para otros
+/// personajes no hay defaults del motor: solo cuentan los guardados.
 pub fn bindings(app: &EditorApp, mode: ControlDeviceMode) -> BTreeMap<String, (String, String)> {
     let mut result = BTreeMap::new();
     let Some(id) = app.control_bindings.character_id else {
@@ -150,7 +176,20 @@ pub fn bindings(app: &EditorApp, mode: ControlDeviceMode) -> BTreeMap<String, (S
     let Some(meta) = app.project_state.entity_meta_for(id) else {
         return result;
     };
-    let Some(store) = meta.get("controlBindings").or_else(|| meta.get("controls")) else {
+    let store = meta.get("controlBindings").or_else(|| meta.get("controls"));
+    let scripted = store.is_some_and(value_has_scripted_bindings);
+    let is_play_character = meta
+        .get("path")
+        .and_then(Value::as_str)
+        .is_some_and(|path| path_marker(path) == Some("[Player]"));
+    if mode == ControlDeviceMode::KeyboardMouse
+        && !scripted
+        && is_play_character
+        && app.cli.context.is_3d()
+    {
+        return default_play_character_keyboard_map();
+    }
+    let Some(store) = store else {
         return result;
     };
     let Some(map) = store.get(mode.json_key()).and_then(Value::as_object) else {
@@ -321,3 +360,78 @@ const MOUSE_LEFT_3D_ES: &str = "\
 //         engine.fire_projectile(template_id, entity.id, engine.play_aim_dir_x(), engine.play_aim_dir_y(), engine.play_aim_dir_z());\n\
 //     }\n\
 // }\n";
+
+#[cfg(test)]
+mod tests {
+    use super::{ControlDeviceMode, bindings};
+    use crate::editor::app::EditorApp;
+    use crate::editor::cli::Cli;
+    use crate::editor::context::{ProjectContext, ProjectType};
+    use serde_json::json;
+
+    fn app_with_meta(meta: serde_json::Value, is_3d: bool) -> EditorApp {
+        let context = if is_3d {
+            ProjectContext::new(ProjectType::ThreeD, None)
+        } else {
+            ProjectContext::new(ProjectType::TwoD, None)
+        };
+        let mut app = EditorApp::new(Cli {
+            context,
+            ..Cli::default()
+        });
+        app.project_state.entity_meta.insert("7".to_string(), meta);
+        app.control_bindings.character_id = Some(7);
+        app
+    }
+
+    #[test]
+    fn modal_lists_3d_play_character_defaults_without_saved_bindings() {
+        let app = app_with_meta(
+            json!({ "kind": "character", "path": "[Player]", "name": "Player" }),
+            true,
+        );
+        let keyboard = bindings(&app, ControlDeviceMode::KeyboardMouse);
+        let keys: Vec<&str> = keyboard.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["A", "D", "S", "SHIFT", "SPACE", "W"]);
+        assert_eq!(keyboard["W"].0, "fp_move");
+        assert_eq!(keyboard["SHIFT"].0, "fp_sprint");
+        assert_eq!(keyboard["SPACE"].0, "fp_jump");
+        assert!(bindings(&app, ControlDeviceMode::Gamepad).is_empty());
+    }
+
+    #[test]
+    fn modal_custom_bindings_win_over_defaults() {
+        let app = app_with_meta(
+            json!({
+                "kind": "character",
+                "path": "[Player]",
+                "name": "Player",
+                "controlBindings": {
+                    "keyboard_mouse": {
+                        "W": { "name": "walk", "source": "engine.fp_set_walk_speed(9.0);" }
+                    },
+                    "gamepad": {}
+                }
+            }),
+            true,
+        );
+        let keyboard = bindings(&app, ControlDeviceMode::KeyboardMouse);
+        assert_eq!(keyboard.len(), 1);
+        assert_eq!(keyboard["W"].0, "walk");
+    }
+
+    #[test]
+    fn modal_has_no_defaults_for_2d_or_other_characters() {
+        let player_2d = app_with_meta(
+            json!({ "kind": "character", "path": "[Player]", "name": "Player" }),
+            false,
+        );
+        assert!(bindings(&player_2d, ControlDeviceMode::KeyboardMouse).is_empty());
+
+        let other = app_with_meta(
+            json!({ "kind": "character", "path": "hero.png", "name": "Hero" }),
+            true,
+        );
+        assert!(bindings(&other, ControlDeviceMode::KeyboardMouse).is_empty());
+    }
+}

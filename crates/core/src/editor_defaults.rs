@@ -126,6 +126,58 @@ pub fn entity_label_for_spawn(kind: &str, entity_category: Option<&str>) -> &'st
     }
 }
 
+/// Default control bindings of the 3D play character (`[Player]`).
+///
+/// With no scripted bindings saved, the 3D play controller applies raw
+/// hardware input for exactly these keys (movement W/S/A/D, sprint SHIFT,
+/// jump SPACE) with the engine constants below (speed 4, sprint x3, jump 6).
+/// The editor listings reflect these effective defaults in that case; any
+/// saved binding with a script source takes over wholesale. 2D has no
+/// engine defaults: its player only moves through saved bindings.
+pub mod controls {
+    use std::collections::HashMap;
+
+    use crate::ipc::types::{ControlBindingsData, ControlScriptData};
+
+    /// Keyboard keys applied by default for the 3D play character, in
+    /// display order.
+    pub const DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS: [&str; 6] =
+        ["W", "S", "A", "D", "SHIFT", "SPACE"];
+
+    fn fp_move() -> String {
+        "let WALK_SPEED = 4;\nengine.fp_set_walk_speed(WALK_SPEED);\n".to_string()
+    }
+
+    fn fp_sprint() -> String {
+        "let SPRINT_MULTIPLIER = 3;\nengine.fp_set_sprint_multiplier(SPRINT_MULTIPLIER);\n"
+            .to_string()
+    }
+
+    fn fp_jump() -> String {
+        "let JUMP_SPEED = 6;\nengine.fp_set_jump_speed(JUMP_SPEED);\nengine.fp_jump();\n"
+            .to_string()
+    }
+
+    /// Effective default bindings of the 3D play character: movement,
+    /// sprint and jump on keyboard/mouse; no gamepad defaults.
+    pub fn default_play_character_control_bindings() -> ControlBindingsData {
+        let script = |name: &str, source: String| ControlScriptData {
+            name: name.to_string(),
+            source,
+        };
+        let mut keyboard_mouse = HashMap::new();
+        for key in ["W", "S", "A", "D"] {
+            keyboard_mouse.insert(key.to_string(), script("fp_move", fp_move()));
+        }
+        keyboard_mouse.insert("SHIFT".to_string(), script("fp_sprint", fp_sprint()));
+        keyboard_mouse.insert("SPACE".to_string(), script("fp_jump", fp_jump()));
+        ControlBindingsData {
+            keyboard_mouse,
+            gamepad: HashMap::new(),
+        }
+    }
+}
+
 pub fn resolve_entity_display_name(
     requested: &str,
     default_base: &str,
@@ -140,10 +192,14 @@ pub fn resolve_entity_display_name(
 
 #[cfg(test)]
 mod tests {
+    use super::controls::{
+        DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS, default_play_character_control_bindings,
+    };
     use super::{
         default_scene_name, entity_label, infer_entity_category_from_numbered_name,
         next_numbered_entity_label, resolve_entity_display_name,
     };
+    use crate::ipc::types::{ControlBindingsData, ControlScriptData};
 
     #[test]
     fn default_scene_name_zero_padded() {
@@ -194,5 +250,45 @@ mod tests {
             ),
             "Custom Sun"
         );
+    }
+
+    #[test]
+    fn default_play_character_bindings_cover_movement_sprint_and_jump() {
+        let bindings = default_play_character_control_bindings();
+        let mut keys: Vec<&str> = bindings.keyboard_mouse.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["A", "D", "S", "SHIFT", "SPACE", "W"]);
+        let mut listed = DEFAULT_PLAY_CHARACTER_KEYBOARD_KEYS.to_vec();
+        listed.sort_unstable();
+        assert_eq!(listed, keys);
+        assert!(bindings.gamepad.is_empty());
+        assert!(bindings.has_scripted_bindings());
+        assert_eq!(
+            bindings.keyboard_mouse["W"].source,
+            "let WALK_SPEED = 4;\nengine.fp_set_walk_speed(WALK_SPEED);\n"
+        );
+        assert_eq!(bindings.keyboard_mouse["SHIFT"].name, "fp_sprint");
+        assert_eq!(bindings.keyboard_mouse["SPACE"].name, "fp_jump");
+    }
+
+    #[test]
+    fn has_scripted_bindings_requires_a_non_empty_source() {
+        assert!(!ControlBindingsData::default().has_scripted_bindings());
+        let script = |source: &str| ControlScriptData {
+            name: "walk".to_string(),
+            source: source.to_string(),
+        };
+        let mut bindings = ControlBindingsData::default();
+        bindings.keyboard_mouse.insert("W".to_string(), script(""));
+        assert!(!bindings.has_scripted_bindings());
+        bindings
+            .keyboard_mouse
+            .insert("W".to_string(), script("  x  "));
+        assert!(bindings.has_scripted_bindings());
+        let mut gamepad_only = ControlBindingsData::default();
+        gamepad_only
+            .gamepad
+            .insert("A".to_string(), script("engine.log(1);"));
+        assert!(gamepad_only.has_scripted_bindings());
     }
 }

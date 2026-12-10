@@ -50,6 +50,20 @@ pub struct ControlBindingsData {
     pub gamepad: HashMap<String, ControlScriptData>,
 }
 
+impl ControlBindingsData {
+    /// True when any binding carries a non-empty script source. Mirrors the
+    /// engine 3D play-controller check: with no scripted bindings the engine
+    /// falls back to raw hardware input (its built-in default controls), so
+    /// listings must show those effective defaults instead of the empty
+    /// saved bindings.
+    pub fn has_scripted_bindings(&self) -> bool {
+        self.keyboard_mouse
+            .values()
+            .chain(self.gamepad.values())
+            .any(|script| !script.source.trim().is_empty())
+    }
+}
+
 #[derive(Debug, Deserialize, Clone)]
 pub struct EntityRestoreTransform {
     pub position: [f32; 3],
