@@ -48,9 +48,6 @@ pub struct ProjectileConfig {
     pub gravity_scale: f32,
     #[serde(default = "default_align_to_velocity")]
     pub align_to_velocity: bool,
-    /// Legacy: ya no decide superficies; se conserva en save. El rebote lo decide `hardness`.
-    #[serde(default)]
-    pub bounceable: bool,
     #[serde(default = "default_max_bounces")]
     pub max_bounces: u32,
     #[serde(default = "default_bounce_speed_loss")]
@@ -68,7 +65,6 @@ impl Default for ProjectileConfig {
             affected_by_gravity: false,
             gravity_scale: default_gravity_scale(),
             align_to_velocity: true,
-            bounceable: false,
             max_bounces: DEFAULT_MAX_BOUNCES,
             bounce_speed_loss: DEFAULT_BOUNCE_SPEED_LOSS,
             hardness: 0,
@@ -84,7 +80,6 @@ impl ProjectileConfig {
             affected_by_gravity: self.affected_by_gravity,
             gravity_scale: self.gravity_scale.max(0.0),
             align_to_velocity: self.align_to_velocity,
-            bounceable: self.bounceable,
             max_bounces: self.max_bounces.min(64),
             bounce_speed_loss: self.bounce_speed_loss.clamp(0.0, 1.0),
             hardness: self.hardness,
@@ -156,7 +151,6 @@ impl State {
             affected_by_gravity: config.affected_by_gravity,
             gravity_scale: config.gravity_scale,
             align_to_velocity: config.align_to_velocity,
-            bounceable: config.bounceable,
             max_bounces: config.max_bounces,
             bounce_speed_loss: config.bounce_speed_loss,
             hardness: config.hardness,

@@ -168,7 +168,6 @@ pub(crate) struct ProjectileCfg {
     pub gravity_scale: f32,
     pub align_to_velocity: bool,
     pub muzzle_socket: String,
-    pub bounceable: bool,
     pub max_bounces: u32,
     pub bounce_speed_loss: f32,
     pub hardness: u32,
@@ -183,7 +182,6 @@ impl Default for ProjectileCfg {
             gravity_scale: 1.0,
             align_to_velocity: true,
             muzzle_socket: "muzzle".to_string(),
-            bounceable: false,
             max_bounces: 3,
             bounce_speed_loss: 0.2,
             hardness: 0,
@@ -212,10 +210,6 @@ impl ProjectileCfg {
                 .filter(|s| !s.is_empty())
                 .unwrap_or(&base.muzzle_socket)
                 .to_string(),
-            bounceable: value
-                .get("bounceable")
-                .and_then(Value::as_bool)
-                .unwrap_or(base.bounceable),
             max_bounces: value
                 .get("max_bounces")
                 .and_then(Value::as_u64)
@@ -298,7 +292,6 @@ pub(crate) struct EntityPropertiesState {
     pub gravity_draft: String,
     pub align_draft: bool,
     pub muzzle_draft: String,
-    pub bounceable_draft: bool,
     pub max_bounces_draft: String,
     pub bounce_loss_draft: String,
     pub projectile_hardness_draft: String,
@@ -494,7 +487,6 @@ impl EntityPropertiesState {
                 self.gravity_draft = cfg.gravity_scale.to_string();
                 self.align_draft = cfg.align_to_velocity;
                 self.muzzle_draft = cfg.muzzle_socket.clone();
-                self.bounceable_draft = cfg.bounceable;
                 self.max_bounces_draft = cfg.max_bounces.to_string();
                 self.bounce_loss_draft = cfg.bounce_speed_loss.to_string();
                 self.projectile_hardness_draft = cfg.hardness.to_string();

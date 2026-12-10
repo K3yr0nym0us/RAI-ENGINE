@@ -360,8 +360,6 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         muzzle_socket: Option<String>,
         #[serde(default)]
-        bounceable: Option<bool>,
-        #[serde(default)]
         max_bounces: Option<u32>,
         #[serde(default)]
         bounce_speed_loss: Option<f32>,

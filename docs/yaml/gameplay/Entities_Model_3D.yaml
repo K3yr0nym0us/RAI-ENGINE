@@ -28,7 +28,7 @@ common: # FORMATO COMUN DE LAS ENTIDADES
   blueprint_id: optional string # Si tiene significa que es una instancia de una blueprint existente
   controls: optional # WASD / gamepad → Rhai en preview; (Solo para Player)
   colision: boolean # Colisiones de la entidad (Malla fisica del ultimo modelo 3D cargado on/off default:on)
-  projectile: optional # Solo category projectile: { speed, lifetime_s, affected_by_gravity, gravity_scale, align_to_velocity, muzzle_socket, bounceable, max_bounces, bounce_speed_loss, hardness } — docs/yaml/gameplay/Projectiles_3D.yaml
+  projectile: optional # Solo category projectile: { speed, lifetime_s, affected_by_gravity, gravity_scale, align_to_velocity, muzzle_socket, max_bounces, bounce_speed_loss, hardness } — docs/yaml/gameplay/Projectiles_3D.yaml
   interactable: optional # { enabled, tooltip_id } — tooltip anclado en play; el resto se configura en interactionTooltips[]
 
 INTERACCION:

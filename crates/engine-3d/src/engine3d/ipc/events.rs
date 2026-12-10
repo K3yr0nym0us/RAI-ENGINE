@@ -512,7 +512,6 @@ pub enum EngineEvent {
         align_to_velocity: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         muzzle_socket: Option<String>,
-        bounceable: bool,
         max_bounces: u32,
         bounce_speed_loss: f32,
         hardness: u32,

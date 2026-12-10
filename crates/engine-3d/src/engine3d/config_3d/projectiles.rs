@@ -56,9 +56,6 @@ pub struct ProjectileConfig {
     /// Socket de origen en la plantilla al disparar (default `muzzle`); si no existe, Transform de la plantilla.
     #[serde(default = "default_muzzle_socket")]
     pub muzzle_socket: Option<String>,
-    /// Legacy: ya no decide superficies; se conserva en save. El rebote lo decide `hardness`.
-    #[serde(default)]
-    pub bounceable: bool,
     /// Rebotes restantes iniciales al disparar.
     #[serde(default = "default_max_bounces")]
     pub max_bounces: u32,
@@ -79,7 +76,6 @@ impl Default for ProjectileConfig {
             gravity_scale: default_gravity_scale(),
             align_to_velocity: true,
             muzzle_socket: default_muzzle_socket(),
-            bounceable: false,
             max_bounces: DEFAULT_MAX_BOUNCES,
             bounce_speed_loss: DEFAULT_BOUNCE_SPEED_LOSS,
             hardness: 0,
@@ -99,7 +95,6 @@ impl ProjectileConfig {
                 .muzzle_socket
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
-            bounceable: self.bounceable,
             max_bounces: self.max_bounces.min(64),
             bounce_speed_loss: self.bounce_speed_loss.clamp(0.0, 1.0),
             hardness: self.hardness,
@@ -168,7 +163,6 @@ impl State {
             gravity_scale: config.gravity_scale,
             align_to_velocity: config.align_to_velocity,
             muzzle_socket: config.muzzle_socket.clone(),
-            bounceable: config.bounceable,
             max_bounces: config.max_bounces,
             bounce_speed_loss: config.bounce_speed_loss,
             hardness: config.hardness,

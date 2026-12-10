@@ -744,7 +744,6 @@ pub enum EngineEvent {
         affected_by_gravity: bool,
         gravity_scale: f32,
         align_to_velocity: bool,
-        bounceable: bool,
         max_bounces: u32,
         bounce_speed_loss: f32,
         hardness: u32,

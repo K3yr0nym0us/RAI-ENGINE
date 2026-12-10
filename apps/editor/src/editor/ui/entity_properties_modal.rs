@@ -1809,7 +1809,6 @@ fn commit_projectile(
     if cfg.muzzle_socket.is_empty() {
         cfg.muzzle_socket = "muzzle".to_string();
     }
-    cfg.bounceable = state.bounceable_draft;
     cfg.max_bounces = state
         .max_bounces_draft
         .trim()
@@ -1831,7 +1830,6 @@ fn commit_projectile(
         "gravity_scale": cfg.gravity_scale,
         "align_to_velocity": cfg.align_to_velocity,
         "muzzle_socket": cfg.muzzle_socket,
-        "bounceable": cfg.bounceable,
         "max_bounces": cfg.max_bounces,
         "bounce_speed_loss": cfg.bounce_speed_loss,
         "hardness": cfg.hardness,
