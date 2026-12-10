@@ -28,11 +28,14 @@ pub struct PlayerUiObjectDrawSession {
 
 impl State {
     fn player_ui_snap_ndc_from_pixel(&self, px: f32, py: f32) -> [f32; 2] {
+        // Authored space (see `State::pixel_to_ndc`): snap steps are the
+        // reference-viewport steps.
         let mut ndc = self.pixel_to_ndc(px, py);
         if self.ctrl_held || query_ctrl_held_os() {
-            let vw = self.size.width.max(1) as f32;
-            let vh = self.size.height.max(1) as f32;
-            let (step_x, step_y) = player_ui_grid_steps(vw, vh);
+            let (step_x, step_y) = player_ui_grid_steps(
+                super::config::HUD_REFERENCE_WIDTH_PX,
+                super::config::HUD_REFERENCE_HEIGHT_PX,
+            );
             ndc = snap_ndc_point_to_grid(ndc[0], ndc[1], step_x, step_y);
         }
         ndc
@@ -95,8 +98,9 @@ impl State {
         }
         self.push_undo_player_ui_hud();
         let ndc = self.player_ui_snap_ndc_from_pixel(px, py);
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
+        // Authored-space distance weighting (reference aspect).
+        let vw = super::config::HUD_REFERENCE_WIDTH_PX;
+        let vh = super::config::HUD_REFERENCE_HEIGHT_PX;
 
         let close_polygon = self
             .player_ui_object_draw
@@ -143,6 +147,13 @@ impl State {
         let entry = PlayerUiObject {
             id,
             vertices: vertices.to_vec(),
+            // Born from the drawn bbox in authored (reference) space, so
+            // rendering preserves exactly the polygon just drawn.
+            source_aspect: PlayerUiObject::source_aspect_for_vertices(
+                vertices,
+                super::config::HUD_REFERENCE_WIDTH_PX,
+                super::config::HUD_REFERENCE_HEIGHT_PX,
+            ),
             fill_color: DEFAULT_OBJECT_FILL,
             texture_path: None,
             z_index,
@@ -155,6 +166,8 @@ impl State {
 
         self.player_ui_objects.entry(key).or_default().push(entry);
         self.player_ui_selected_object_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Object(id)];
         self.player_ui_selected_text_id = None;
         self.player_ui_selected_button_id = None;
         self.player_ui_selected_image_id = None;
@@ -213,6 +226,7 @@ impl State {
                 .push(PlayerUiObject {
                     id: snap.id,
                     vertices: snap.vertices.clone(),
+                    source_aspect: snap.source_aspect.max(0.01),
                     fill_color: snap.fill_color,
                     texture_path: snap.texture_path.clone(),
                     z_index: snap.z_index,
@@ -232,10 +246,24 @@ impl State {
     }
 
     pub fn rebuild_player_ui_object_draw_overlay(&mut self) {
+        // Session points are authored; display them through the same
+        // render-time Y transform as finished elements.
+        let (fx, fy) = super::config::hud_layout_factors(
+            self.size.width.max(1) as f32,
+            self.size.height.max(1) as f32,
+        );
         let verts = self
             .player_ui_object_draw
             .as_ref()
-            .map(|s| build_object_draw_overlay_verts(&s.points_ndc, s.cursor_ndc))
+            .map(|s| {
+                let points: Vec<[f32; 2]> = s
+                    .points_ndc
+                    .iter()
+                    .map(|p| [p[0] * fx, p[1] * fy])
+                    .collect();
+                let cursor = s.cursor_ndc.map(|p| [p[0] * fx, p[1] * fy]);
+                build_object_draw_overlay_verts(&points, cursor)
+            })
             .unwrap_or_default();
         self.player_ui_object_draw_overlay = gizmo::build_from_vertices(&verts);
     }

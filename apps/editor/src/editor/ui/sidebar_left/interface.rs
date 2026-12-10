@@ -28,17 +28,6 @@ pub(super) fn ui_body(
                 actions.push(LeftAction::CreateUiScreen("player"));
             }
             ui.add_space(2.0);
-            if widgets::wide_button_click_sized(
-                ui,
-                width,
-                icons::PLUS,
-                crate::editor::i18n::tr(locale, "New belt HUD"),
-                crate::editor::i18n::tr(locale, "Add a 9-slot belt HUD to the active HUD screen"),
-                crate::editor::theme::SUCCESS,
-            ) {
-                actions.push(LeftAction::CreateBeltHud);
-            }
-            ui.add_space(2.0);
 
             for screen in &ui_screens.player {
                 screen_row(ui, screen, "player", locale, actions);
@@ -65,6 +54,84 @@ pub(super) fn ui_body(
                 actions.push(LeftAction::CreateUiScreen("menu"));
             }
             ui.add_space(2.0);
+
+            for screen in &ui_screens.menu {
+                // Las pantallas de inventario viven SOLO en el sub
+                // «Inventory» (con su tecla TAB visible); aquí fuera.
+                if !ui_menu_screen_listed(&screen.id, &screen.name) {
+                    continue;
+                }
+                screen_row(ui, screen, "menu", locale, actions);
+            }
+        },
+    );
+
+    let active_screen_id = ui_screens
+        .player
+        .iter()
+        .find(|screen| screen.active)
+        .map(|screen| screen.id.clone());
+
+    // Cinturón de la pantalla Player UI activa: alta de plantilla y UNA
+    // sola fila para todo el cinturón (nombre + editar + eliminar), como
+    // «Life»; editar abre la primera casilla y eliminar borra el grupo.
+    sub(
+        ui,
+        state,
+        "ui_belt",
+        icons::GRID_NINE,
+        crate::editor::i18n::tr(locale, "Belt"),
+        |ui| {
+            let width = ui.available_width();
+            if widgets::wide_button_click_sized(
+                ui,
+                width,
+                icons::PLUS,
+                crate::editor::i18n::tr(locale, "New belt HUD"),
+                crate::editor::i18n::tr(locale, "Add a 9-slot belt HUD to the active HUD screen"),
+                crate::editor::theme::SUCCESS,
+            ) {
+                actions.push(LeftAction::CreateBeltHud);
+            }
+            ui.add_space(2.0);
+
+            let list_matches_active = active_screen_id.is_some()
+                && hud_elements.scope == "player"
+                && Some(hud_elements.screen_id.as_str()) == active_screen_id.as_deref();
+            if !list_matches_active {
+                if active_screen_id.is_some() {
+                    widgets::caption(
+                        ui,
+                        crate::editor::i18n::tr(
+                            locale,
+                            "Open the active HUD to list its belt slots",
+                        ),
+                    );
+                }
+                return;
+            }
+            let has_belt = hud_elements.items.iter().any(|element| {
+                element.kind == crate::editor::hud_editor::HudElementKind::Button
+                    && is_belt_slot_key(&element.key)
+            });
+            if has_belt {
+                belt_row(ui, locale, actions);
+            } else {
+                widgets::caption(ui, crate::editor::i18n::tr(locale, "No belt yet"));
+            }
+        },
+    );
+
+    // Pantallas de menú de inventario (`Inventory*`): alta de plantilla
+    // (nace con `open_key` TAB) y lista de pantallas.
+    sub(
+        ui,
+        state,
+        "ui_inventory",
+        icons::GRID_FOUR,
+        crate::editor::i18n::tr(locale, "Inventory"),
+        |ui| {
+            let width = ui.available_width();
             if widgets::wide_button_click_sized(
                 ui,
                 width,
@@ -80,22 +147,32 @@ pub(super) fn ui_body(
             }
             ui.add_space(2.0);
 
+            let mut any = false;
             for screen in &ui_screens.menu {
-                screen_row(ui, screen, "menu", locale, actions);
+                if screen.id
+                    != rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+                    && !rai_engine_core::editor_defaults::player_ui::is_inventory_screen_name(
+                        &screen.name,
+                    )
+                {
+                    continue;
+                }
+                any = true;
+                inventory_screen_row(ui, screen, locale, actions);
+            }
+            if !any {
+                widgets::caption(
+                    ui,
+                    crate::editor::i18n::tr(locale, "No inventory screens yet"),
+                );
             }
         },
     );
 
     // Barras de vida de la pantalla Player UI activa: alta por defecto y
-    // montos editables en número. Los borradores salen del estado del
-    // sidebar durante el dibujo y vuelven al terminar (el `sub` también
-    // retiene `state` para el acordeón).
-    let active_screen_id = ui_screens
-        .player
-        .iter()
-        .find(|screen| screen.active)
-        .map(|screen| screen.id.clone());
-    let mut life_drafts = std::mem::take(&mut state.life_drafts);
+    // una fila por barra (nombre + editar + eliminar). La configuración
+    // vive solo en la mini-modal de la barra (clic derecho en el viewport
+    // o el lápiz de su fila).
     sub(
         ui,
         state,
@@ -137,14 +214,13 @@ pub(super) fn ui_body(
                     continue;
                 }
                 any = true;
-                life_bar_row(ui, element, locale, actions, &mut life_drafts);
+                life_bar_row(ui, element, locale, actions);
             }
             if !any {
                 widgets::caption(ui, crate::editor::i18n::tr(locale, "No life bars yet"));
             }
         },
     );
-    state.life_drafts = life_drafts;
 }
 
 fn life_bar_row(
@@ -152,7 +228,6 @@ fn life_bar_row(
     element: &crate::editor::hud_editor::HudElement,
     locale: Locale,
     actions: &mut Vec<LeftAction>,
-    life_drafts: &mut std::collections::HashMap<(u32, &'static str), NumberDraft>,
 ) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(8, 6))
@@ -160,7 +235,7 @@ fn life_bar_row(
         .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 24.0).max(0.0);
+                let name_width = (ui.available_width() - 48.0).max(0.0);
                 ui.add_sized(
                     [name_width, 18.0],
                     egui::Label::new(
@@ -172,6 +247,15 @@ fn life_bar_row(
                 );
                 if widgets::icon_action(
                     ui,
+                    icons::PENCIL,
+                    18.0,
+                    crate::editor::theme::WARNING,
+                    crate::editor::i18n::tr(locale, "Edit"),
+                ) {
+                    actions.push(LeftAction::EditLifeBar(element.id));
+                }
+                if widgets::icon_action(
+                    ui,
                     icons::TRASH,
                     18.0,
                     crate::editor::theme::DANGER,
@@ -180,55 +264,127 @@ fn life_bar_row(
                     actions.push(LeftAction::RemoveLifeBar(element.id));
                 }
             });
-            ui.add_space(4.0);
-            widgets::caption(ui, crate::editor::i18n::tr(locale, "Max health"));
-            ui.add_space(2.0);
-            let width = ui.available_width();
-            let draft = life_drafts
-                .entry((element.id, "life_max_health"))
-                .or_default();
-            let salt = format!("hud_life_max_{}", element.id);
-            if let Some(value) = widgets::number_input_stepper(
-                ui,
-                width,
-                draft,
-                element.life_max_health.max(1.0),
-                1.0,
-                1_000_000_000.0,
-                1.0,
-                &salt,
-            ) && value != element.life_max_health
-            {
-                actions.push(LeftAction::SetLifeBarMaxHealth {
-                    id: element.id,
-                    value,
+        });
+    ui.add_space(2.0);
+}
+
+/// Fila única del cinturón completo (mismo esqueleto que `life_bar_row`):
+/// el nombre fijo «Belt» + editar (primera casilla) + eliminar (grupo).
+fn belt_row(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .corner_radius(4)
+        .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let name_width = (ui.available_width() - 48.0).max(0.0);
+                ui.add_sized(
+                    [name_width, 18.0],
+                    egui::Label::new(
+                        RichText::new(crate::editor::i18n::tr(locale, "Belt"))
+                            .size(13.0)
+                            .color(crate::editor::theme::TEXT),
+                    )
+                    .truncate(),
+                );
+                if widgets::icon_action(
+                    ui,
+                    icons::PENCIL,
+                    18.0,
+                    crate::editor::theme::WARNING,
+                    crate::editor::i18n::tr(locale, "Edit"),
+                ) {
+                    actions.push(LeftAction::EditBelt);
+                }
+                if widgets::icon_action(
+                    ui,
+                    icons::TRASH,
+                    18.0,
+                    crate::editor::theme::DANGER,
+                    crate::editor::i18n::tr(locale, "Delete belt"),
+                ) {
+                    actions.push(LeftAction::RemoveBelt);
+                }
+            });
+        });
+    ui.add_space(2.0);
+}
+
+/// Casilla del cinturón de plantilla (`belt_1`..`belt_9`).
+fn is_belt_slot_key(key: &str) -> bool {
+    belt_slot_number(key).is_some()
+}
+
+/// La pantalla se lista en el sub «UI Menu»: las de inventario
+/// (`is_inventory_menu_screen`: id reservado o nombre `Inventory*`) viven
+/// solo en el sub «Inventory».
+fn ui_menu_screen_listed(screen_id: &str, screen_name: &str) -> bool {
+    !rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(screen_id, screen_name)
+}
+
+fn inventory_screen_row(
+    ui: &mut egui::Ui,
+    screen: &crate::editor::ui_screens::UiScreenEntry,
+    locale: Locale,
+    actions: &mut Vec<LeftAction>,
+) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .corner_radius(4)
+        .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let name_width = (ui.available_width() - 70.0).max(0.0);
+                ui.add_sized(
+                    [name_width, 18.0],
+                    egui::Label::new(
+                        RichText::new(&screen.name)
+                            .size(13.0)
+                            .color(crate::editor::theme::TEXT),
+                    )
+                    .truncate(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    if widgets::icon_action(
+                        ui,
+                        icons::TRASH,
+                        18.0,
+                        crate::editor::theme::DANGER,
+                        crate::editor::i18n::tr(locale, "Delete screen"),
+                    ) {
+                        actions.push(LeftAction::DeleteUiScreen {
+                            scope: "menu",
+                            id: screen.id.clone(),
+                            name: screen.name.clone(),
+                        });
+                    }
+                    if widgets::icon_action(
+                        ui,
+                        icons::CODE,
+                        18.0,
+                        crate::editor::theme::TEXT_MUTED,
+                        crate::editor::i18n::tr(locale, "Edit UI script"),
+                    ) {
+                        actions.push(LeftAction::OpenUiScreenScript {
+                            scope: "menu",
+                            screen_id: screen.id.clone(),
+                        });
+                    }
+                    if widgets::icon_action(
+                        ui,
+                        icons::PENCIL,
+                        18.0,
+                        crate::editor::theme::WARNING,
+                        crate::editor::i18n::tr(locale, "Edit UI"),
+                    ) {
+                        actions.push(LeftAction::OpenUiEditor {
+                            scope: "menu",
+                            screen_id: screen.id.clone(),
+                        });
+                    }
                 });
-            }
-            ui.add_space(4.0);
-            widgets::caption(ui, crate::editor::i18n::tr(locale, "Current health"));
-            ui.add_space(2.0);
-            let width = ui.available_width();
-            let max_health = element.life_max_health.max(1.0);
-            let draft = life_drafts
-                .entry((element.id, "life_current_health"))
-                .or_default();
-            let salt = format!("hud_life_current_{}", element.id);
-            if let Some(value) = widgets::number_input_stepper(
-                ui,
-                width,
-                draft,
-                element.life_current_health.clamp(0.0, max_health),
-                0.0,
-                max_health,
-                1.0,
-                &salt,
-            ) && value != element.life_current_health
-            {
-                actions.push(LeftAction::SetLifeBarCurrentHealth {
-                    id: element.id,
-                    value,
-                });
-            }
+            });
         });
     ui.add_space(2.0);
 }
@@ -319,4 +475,34 @@ fn screen_row(
             });
         });
     ui.add_space(2.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inventory_screens_are_excluded_from_the_ui_menu_sub() {
+        use rai_engine_core::editor_defaults::player_ui as defaults;
+
+        // Settings (y cualquier menú normal) sigue en «UI Menu».
+        assert!(ui_menu_screen_listed(
+            defaults::DEFAULT_3D_MENU_SCREEN_ID,
+            defaults::DEFAULT_3D_MENU_SCREEN_NAME
+        ));
+        assert!(ui_menu_screen_listed("menu-pause", "Pause"));
+
+        // La de inventario por defecto y las `Inventory*` viven solo en
+        // el sub «Inventory»: fuera de «UI Menu» por id reservado o nombre.
+        assert!(!ui_menu_screen_listed(
+            defaults::DEFAULT_INVENTORY_MENU_SCREEN_ID,
+            defaults::DEFAULT_INVENTORY_MENU_SCREEN_NAME
+        ));
+        assert!(!ui_menu_screen_listed(
+            defaults::DEFAULT_INVENTORY_MENU_SCREEN_ID,
+            "Renamed stock screen"
+        ));
+        assert!(!ui_menu_screen_listed("menu-custom", "Inventory 2"));
+        assert!(!ui_menu_screen_listed("menu-custom", "inventory"));
+    }
 }

@@ -9,8 +9,9 @@ use crate::engine2d::ipc::{
 };
 
 use super::config::{
-    BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_BUTTON_PADDING, PlayerUiButton,
-    default_button_size_ndc, parse_hex_color_rgba,
+    BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_BUTTON_PADDING, HUD_REFERENCE_HEIGHT_PX,
+    HUD_REFERENCE_WIDTH_PX, PlayerUiButton, default_button_size_ndc, parse_hex_color_rgba,
+    source_aspect_from_ndc_rect,
 };
 
 impl State {
@@ -43,7 +44,8 @@ impl State {
 
         let index = self.player_ui_buttons.get(&key).map_or(0, |v| v.len());
         let (w, h) = default_button_size_ndc(&payload.shape_type);
-        let source_aspect = (w / h).max(0.01);
+        let source_aspect =
+            source_aspect_from_ndc_rect(w, h, HUD_REFERENCE_WIDTH_PX, HUD_REFERENCE_HEIGHT_PX);
         let center_y = 0.12_f32 - index as f32 * BOX_STACK_GAP;
         let z_index = super::hud_layers::next_z_index_for_screen(
             self.player_ui_text_boxes.get(&key).map(|v| v.as_slice()),
@@ -98,6 +100,8 @@ impl State {
             .or_default()
             .push(entry.clone());
         self.player_ui_selected_button_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Button(id)];
         self.player_ui_selected_text_id = None;
         self.player_ui_selected_image_id = None;
         self.player_ui_selected_object_id = None;
@@ -206,10 +210,14 @@ impl State {
                     center_y: snap.center_y,
                     width: snap.width,
                     height: snap.height,
-                    source_aspect: snap
-                        .source_aspect
-                        .filter(|a| *a > 0.0)
-                        .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
+                    source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(|| {
+                        source_aspect_from_ndc_rect(
+                            snap.width,
+                            snap.height,
+                            HUD_REFERENCE_WIDTH_PX,
+                            HUD_REFERENCE_HEIGHT_PX,
+                        )
+                    }),
                     z_index: snap.z_index,
                     locked: snap.locked,
                     animation: snap.animation,
@@ -220,13 +228,7 @@ impl State {
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
         }
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-        for list in self.player_ui_buttons.values_mut() {
-            for b in list.iter_mut() {
-                b.sync_height_for_viewport(vw, vh);
-            }
-        }
+        // Heights stay authored; the render-time Y transform adapts them.
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
         }

@@ -97,6 +97,14 @@ pub fn query_shift_held_os() -> bool {
     false
 }
 
+/// Effective Shift state for HUD drag snapping. Same rule as
+/// [`ctrl_snap_active`]: on Windows the physical OS query (`os_held`, via
+/// `GetAsyncKeyState` on VK_SHIFT) is authoritative over the event-tracked
+/// field, which can stay stuck when a keyup never reaches the engine.
+pub fn shift_snap_active(os_held: bool, field_held: bool) -> bool {
+    ctrl_snap_active(os_held, field_held)
+}
+
 /// Restringe el cursor al rectángulo físico indicado (coordenadas de pantalla).
 #[cfg(target_os = "windows")]
 pub fn clip_cursor_to_rect(x: i32, y: i32, width: u32, height: u32) {
@@ -141,7 +149,7 @@ pub fn release_cursor_clip() {
 
 #[cfg(test)]
 mod tests {
-    use super::ctrl_snap_active;
+    use super::{ctrl_snap_active, shift_snap_active};
 
     #[test]
     fn ctrl_snap_active_follows_physical_ctrl() {
@@ -153,5 +161,15 @@ mod tests {
         assert!(!ctrl_snap_active(false, true));
         #[cfg(not(target_os = "windows"))]
         assert!(ctrl_snap_active(false, true));
+    }
+
+    #[test]
+    fn shift_snap_active_follows_physical_shift() {
+        assert!(shift_snap_active(true, false));
+        assert!(!shift_snap_active(false, false));
+        #[cfg(target_os = "windows")]
+        assert!(!shift_snap_active(false, true));
+        #[cfg(not(target_os = "windows"))]
+        assert!(shift_snap_active(false, true));
     }
 }

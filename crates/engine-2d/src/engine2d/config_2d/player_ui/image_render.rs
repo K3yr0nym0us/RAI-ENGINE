@@ -11,6 +11,7 @@ pub fn append_image_gizmo_verts(
     verts: &mut Vec<GizmoVertex>,
     images: &[PlayerUiImage],
     selected: Option<u32>,
+    show_handles: bool,
 ) {
     for img in images {
         let rect = img.ui_hud_rect();
@@ -31,9 +32,11 @@ pub fn append_image_gizmo_verts(
             push_line_segment(verts, [x1, y0, 0.0], [x1, y1, 0.0], border);
             push_line_segment(verts, [x1, y1, 0.0], [x0, y1, 0.0], border);
             push_line_segment(verts, [x0, y1, 0.0], [x0, y0, 0.0], border);
-            let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
-            for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
-                push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
+            if show_handles {
+                let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
+                for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
+                    push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
+                }
             }
         }
     }

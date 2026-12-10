@@ -38,8 +38,9 @@ fn inset_rect(rect: UiHudRect, inset: f32) -> UiHudRect {
 pub fn append_life_bar_gizmo_verts(
     verts: &mut Vec<GizmoVertex>,
     bars: &[PlayerUiLifeBar],
-    selected: Option<u32>,
+    selected_ids: &[u32],
     edit_active: bool,
+    show_handles: bool,
 ) {
     // Grosor de borde: px de referencia 1080 → NDC isotrópico (como el botón).
     const NDC_PER_PX: f32 = 2.0 / 1080.0;
@@ -80,12 +81,14 @@ pub fn append_life_bar_gizmo_verts(
                 effective(bar.fill_color, bar.transparency_fill),
             );
         }
-        if edit_active && selected == Some(bar.id) {
+        if edit_active && selected_ids.contains(&bar.id) {
             append_rect_outline(verts, rect, [1.0_f32, 0.85, 0.2, 0.95]);
-            let (x0, y0, x1, y1) = box_corners(rect);
-            let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
-            for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
-                push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
+            if show_handles {
+                let (x0, y0, x1, y1) = box_corners(rect);
+                let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
+                for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
+                    push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
+                }
             }
         }
     }
@@ -129,7 +132,7 @@ pub fn append_life_bar_hud_glyphs(
         let tint = effective(bar.text_color, bar.transparency_text);
         let rect = bar.ui_hud_rect();
         let (width_px, height_px) = hud_pixel_size(rect, viewport_w, viewport_h);
-        let font_size_px = bar.font_size * viewport_h / super::config::HUD_REFERENCE_HEIGHT_PX;
+        let font_size_px = bar.font_size * super::config::hud_layout_scale(viewport_w, viewport_h);
         let style = hud_button_style(family, width_px, height_px, tint, None, font_size_px);
         let cache_key = super::font::hud_text_cache_key(&text, &style);
         if !build_hud_label_glyph(

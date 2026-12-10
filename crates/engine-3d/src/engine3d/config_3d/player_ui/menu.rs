@@ -10,6 +10,23 @@ use crate::engine3d::config_3d::player_ui::PlayerUiButton;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, SaveUiScreenSnapshot, send_event};
 
+/// Normaliza la tecla de apertura al sincronizar menús: la plantilla
+/// histórica abría con TAB; ESC es el toggle actual y los proyectos
+/// guardados con TAB migran aquí — excepto la pantalla de inventario
+/// (por defecto o `Inventory*` creada desde su acordeón), que conserva
+/// TAB como su tecla de apertura en play.
+pub fn normalize_menu_open_key(screen_id: &str, screen_name: &str, open_key: &str) -> String {
+    let is_inventory = rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(
+        screen_id,
+        screen_name,
+    );
+    if !is_inventory && open_key.eq_ignore_ascii_case("TAB") {
+        "ESC".to_string()
+    } else {
+        open_key.to_string()
+    }
+}
+
 impl State {
     pub fn sync_ui_menus(&mut self, screens: &[PlayerUiScreenInfo]) {
         let old_active = self.player_ui_active_menu_screen_id.clone();
@@ -26,13 +43,7 @@ impl State {
                 .insert(screen.id.clone(), screen.name.clone());
             self.player_ui_menu_screen_scripts
                 .insert(screen.id.clone(), screen.script_rhai.clone());
-            // La plantilla histórica abría con TAB; ESC es el toggle actual
-            // (TAB ya no abre ni cierra): los proyectos guardados migran aquí.
-            let open_key = if screen.open_key.eq_ignore_ascii_case("TAB") {
-                "ESC".to_string()
-            } else {
-                screen.open_key.clone()
-            };
+            let open_key = normalize_menu_open_key(&screen.id, &screen.name, &screen.open_key);
             self.player_ui_menu_screen_open_keys
                 .insert(screen.id.clone(), open_key);
         }
@@ -72,6 +83,10 @@ impl State {
             })
             .collect();
         self.sync_ui_menus(&infos);
+        // Tras el sync (que reconstruye los mapas desde el save), garantizar
+        // la pantalla de inventario por defecto si el save no la trae: su
+        // registro sobreviviría mal si solo se creara antes de importar.
+        self.ensure_default_inventory_menu();
     }
 
     pub fn ui_menu_open(&self) -> bool {
@@ -360,7 +375,13 @@ impl State {
                 existing.center_y = center_y;
                 existing.width = width;
                 existing.height = height;
-                existing.source_aspect = (width / height).max(0.01);
+                existing.source_aspect =
+                    rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
+                        width,
+                        height,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+                    );
                 existing.visible = true;
             } else {
                 let id = self.player_ui_text_next_id;
@@ -399,7 +420,12 @@ impl State {
                     center_y,
                     width,
                     height,
-                    source_aspect: (width / height).max(0.01),
+                    source_aspect: rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
+                        width,
+                        height,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+                    ),
                     z_index,
                     locked: false,
                     animation: rai_engine_core::player_ui::HudElementAnimation::None,
@@ -426,5 +452,43 @@ impl State {
             self.player_ui_menu_pressed_key = None;
         }
         self.rebuild_player_ui_overlay();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_open_key_migrates_to_esc_except_on_inventory_screens() {
+        // Pantalla genérica: la migración legacy TAB→ESC sigue vigente.
+        assert_eq!(
+            normalize_menu_open_key("menu-main", "Settings", "TAB"),
+            "ESC"
+        );
+        assert_eq!(
+            normalize_menu_open_key("menu-main", "Settings", "tab"),
+            "ESC"
+        );
+        assert_eq!(
+            normalize_menu_open_key("menu-main", "Settings", "ESC"),
+            "ESC"
+        );
+        assert_eq!(normalize_menu_open_key("menu-main", "Settings", "F9"), "F9");
+        assert_eq!(normalize_menu_open_key("menu-main", "Settings", ""), "");
+        // Inventario por defecto (id reservado) e Inventory* conservan TAB.
+        assert_eq!(
+            normalize_menu_open_key(
+                rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID,
+                "Inventory",
+                "TAB"
+            ),
+            "TAB"
+        );
+        assert_eq!(normalize_menu_open_key("ui_7", "Inventory", "TAB"), "TAB");
+        assert_eq!(normalize_menu_open_key("ui_8", "Inventory 2", "tab"), "tab");
+        assert_eq!(normalize_menu_open_key("ui_9", "inventory", "TAB"), "TAB");
+        // Una pantalla Inventory con otra tecla conserva la suya.
+        assert_eq!(normalize_menu_open_key("ui_7", "Inventory", "ESC"), "ESC");
     }
 }

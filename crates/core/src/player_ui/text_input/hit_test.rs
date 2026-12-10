@@ -1,12 +1,14 @@
 //! Hit-test y helpers de resize/snap para edición HUD (sin dependencia de `State`).
 
 use crate::player_ui::config::{
-    self, HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup,
-    PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
-    UiHudRect, box_corners,
+    self, HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject,
+    PlayerUiRadioGroup, PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox,
+    PlayerUiTextInput, UiHudRect, box_corners,
 };
 use crate::player_ui::geometry::point_in_polygon;
-use crate::player_ui::grid::{player_ui_grid_steps, snap_ui_hud_rect_to_grid};
+use crate::player_ui::grid::{
+    player_ui_grid_steps, snap_ndc_point_to_grid, snap_ui_hud_rect_to_grid,
+};
 use crate::player_ui::hud_layers::{self, HudLayerKind};
 use crate::player_ui::text_input::types::{HANDLE_RADIUS, MIN_BOX_H, MIN_BOX_W, PlayerUiHitTarget};
 
@@ -61,6 +63,28 @@ pub fn hit_test_button_handle(
 ) -> Option<PlayerUiResizeHandle> {
     let btn = buttons.iter().find(|b| b.id == selected_id)?;
     hit_test_handle_at_rect(btn.ui_hud_rect(), ndc)
+}
+
+pub fn hit_test_life_bar_handle(
+    bars: &[PlayerUiLifeBar],
+    selected_id: u32,
+    ndc: [f32; 2],
+) -> Option<PlayerUiResizeHandle> {
+    let bar = bars.iter().find(|b| b.id == selected_id)?;
+    hit_test_handle_at_rect(bar.ui_hud_rect(), ndc)
+}
+
+/// Barra de vida bajo un punto en edición, por `z_index` descendente (con
+/// `id` como desempate, el mismo orden que `hud_hit_test_order`): la barra
+/// de más arriba captura el clic. Las bloqueadas no capturan, igual que el
+/// resto de capas en `hit_test_top_hud`.
+pub fn hit_test_life_top(bars: &[PlayerUiLifeBar], ndc: [f32; 2]) -> Option<PlayerUiHitTarget> {
+    let mut ordered: Vec<&PlayerUiLifeBar> = bars.iter().collect();
+    ordered.sort_by_key(|a| std::cmp::Reverse((a.z_index, a.id)));
+    ordered
+        .into_iter()
+        .find(|bar| !bar.locked && hit_test_hud_rect(bar.ui_hud_rect(), ndc))
+        .map(|bar| PlayerUiHitTarget::LifeBar(bar.id))
 }
 
 pub fn hit_test_top_hud(
@@ -145,6 +169,62 @@ pub fn hit_test_common_top(
         }
     }
     None
+}
+
+/// Alterna la marca de un elemento en la multiselección de edición HUD
+/// (Ctrl+click): si ya está marcado se quita; si no, se añade al final.
+/// El resto de marcas no se toca.
+pub fn toggle_player_ui_mark(marked: &mut Vec<PlayerUiHitTarget>, target: PlayerUiHitTarget) {
+    if let Some(pos) = marked.iter().position(|t| *t == target) {
+        marked.remove(pos);
+    } else {
+        marked.push(target);
+    }
+}
+
+/// Delta efectivo de un drag de grupo a partir del puntero: sin snap es el
+/// delta crudo; con snap (Shift) se ajusta la posición del líder (su rect a
+/// la grilla, o su centroide si es un objeto) y el delta resultante es el
+/// que se aplica a todos los miembros, conservando los offsets relativos.
+pub fn group_drag_delta(
+    leader_start_center: [f32; 2],
+    leader_width: f32,
+    leader_height: f32,
+    leader_is_object: bool,
+    start_mouse: [f32; 2],
+    cur_mouse: [f32; 2],
+    vw: f32,
+    vh: f32,
+    snap: bool,
+) -> [f32; 2] {
+    let dx = cur_mouse[0] - start_mouse[0];
+    let dy = cur_mouse[1] - start_mouse[1];
+    if !snap {
+        return [dx, dy];
+    }
+    if leader_is_object {
+        let (step_x, step_y) = player_ui_grid_steps(vw, vh);
+        let snapped = snap_ndc_point_to_grid(
+            leader_start_center[0] + dx,
+            leader_start_center[1] + dy,
+            step_x,
+            step_y,
+        );
+        [
+            snapped[0] - leader_start_center[0],
+            snapped[1] - leader_start_center[1],
+        ]
+    } else {
+        let (cx, cy) = snap_player_ui_element_move(
+            leader_start_center[0] + dx,
+            leader_start_center[1] + dy,
+            leader_width,
+            leader_height,
+            vw,
+            vh,
+        );
+        [cx - leader_start_center[0], cy - leader_start_center[1]]
+    }
 }
 
 pub fn snap_player_ui_element_move(
@@ -257,6 +337,66 @@ mod tests {
         );
     }
 
+    fn life_bar(id: u32, z_index: i32, locked: bool) -> PlayerUiLifeBar {
+        PlayerUiLifeBar {
+            id,
+            key: format!("life_{id}"),
+            visible: true,
+            script_rhai: String::new(),
+            max_health: 100.0,
+            current_health: 100.0,
+            show_text: true,
+            background_color: [0.0; 4],
+            transparency_background: 1.0,
+            fill_color: [0.0; 4],
+            transparency_fill: 1.0,
+            text_color: [0.0; 4],
+            transparency_text: 1.0,
+            border_color: [0.0; 4],
+            border_weight: 1.4,
+            round: 4.0,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 30.0,
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: 4.0,
+            z_index,
+            locked,
+        }
+    }
+
+    #[test]
+    fn life_top_prefers_higher_z_and_skips_locked() {
+        // Gana la barra de mayor z (no la última creada).
+        let bars = [life_bar(1, 5, false), life_bar(2, 9, false)];
+        assert_eq!(
+            hit_test_life_top(&bars, [0.0, 0.0]),
+            Some(PlayerUiHitTarget::LifeBar(2))
+        );
+        // Bloqueada no captura: cae a la siguiente por z.
+        let bars = [life_bar(1, 5, false), life_bar(2, 9, true)];
+        assert_eq!(
+            hit_test_life_top(&bars, [0.0, 0.0]),
+            Some(PlayerUiHitTarget::LifeBar(1))
+        );
+        assert_eq!(hit_test_life_top(&bars, [0.9, 0.9]), None);
+    }
+
+    #[test]
+    fn life_bar_handle_hit_test_uses_selected_bar_corners() {
+        let bars = [life_bar(3, 0, false)];
+        // Esquina superior derecha del rect (0.18, 0.045).
+        assert_eq!(
+            hit_test_life_bar_handle(&bars, 3, [0.18, 0.045]),
+            Some(PlayerUiResizeHandle::TopRight)
+        );
+        assert_eq!(hit_test_life_bar_handle(&bars, 3, [0.0, 0.0]), None);
+        assert_eq!(hit_test_life_bar_handle(&bars, 99, [0.18, 0.045]), None);
+    }
+
     #[test]
     fn common_top_skips_locked_and_prefers_last_range() {
         let ranges = [range(1, 0.0, 0.0, false), range(2, 0.0, 0.0, false)];
@@ -271,5 +411,93 @@ mod tests {
             hit_test_common_top(&[], &locked, &[], &[], [0.0, 0.0]),
             None
         );
+    }
+
+    #[test]
+    fn toggle_mark_adds_removes_and_keeps_the_rest() {
+        let mut marked = vec![PlayerUiHitTarget::Text(1), PlayerUiHitTarget::Button(2)];
+        // Desmarcar uno conserva el resto.
+        toggle_player_ui_mark(&mut marked, PlayerUiHitTarget::Text(1));
+        assert_eq!(marked, vec![PlayerUiHitTarget::Button(2)]);
+        // Marcar otro tipo distinto lo añade sin borrar los demás.
+        toggle_player_ui_mark(&mut marked, PlayerUiHitTarget::Image(3));
+        assert_eq!(
+            marked,
+            vec![PlayerUiHitTarget::Button(2), PlayerUiHitTarget::Image(3)]
+        );
+        // Alternar de nuevo lo quita.
+        toggle_player_ui_mark(&mut marked, PlayerUiHitTarget::Image(3));
+        assert_eq!(marked, vec![PlayerUiHitTarget::Button(2)]);
+    }
+
+    #[test]
+    fn group_delta_without_snap_is_the_raw_pointer_delta() {
+        let delta = group_drag_delta(
+            [0.1, 0.1],
+            0.36,
+            0.09,
+            false,
+            [0.0, 0.0],
+            [0.3, -0.2],
+            1920.0,
+            1080.0,
+            false,
+        );
+        assert!((delta[0] - 0.3).abs() < 1e-6 && (delta[1] + 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn group_delta_with_snap_moves_the_leader_and_keeps_offsets() {
+        // Líder con rect: con snap (Shift) su nueva posición es la ajustada
+        // a la grilla y el mismo delta aplicado al resto conserva offsets.
+        let leader_start = [0.13, 0.07];
+        let member_start = [0.53, -0.4];
+        let raw = [0.111, 0.083];
+        let delta = group_drag_delta(
+            leader_start,
+            0.36,
+            0.09,
+            false,
+            [0.0, 0.0],
+            raw,
+            1920.0,
+            1080.0,
+            true,
+        );
+        let (expect_x, expect_y) = snap_player_ui_element_move(
+            leader_start[0] + raw[0],
+            leader_start[1] + raw[1],
+            0.36,
+            0.09,
+            1920.0,
+            1080.0,
+        );
+        assert!((leader_start[0] + delta[0] - expect_x).abs() < 1e-6);
+        assert!((leader_start[1] + delta[1] - expect_y).abs() < 1e-6);
+        let member_new = [member_start[0] + delta[0], member_start[1] + delta[1]];
+        assert!((member_new[0] - (leader_start[0] + delta[0]) - 0.4).abs() < 1e-6);
+        assert!((member_new[1] - (leader_start[1] + delta[1]) + 0.47).abs() < 1e-6);
+    }
+
+    #[test]
+    fn group_delta_with_snap_object_leader_lands_on_grid() {
+        // Líder objeto: se ajusta su centroide (punto) a la grilla.
+        let leader_start = [0.1, 0.1];
+        let delta = group_drag_delta(
+            leader_start,
+            0.4,
+            0.3,
+            true,
+            [0.0, 0.0],
+            [0.123, 0.087],
+            1920.0,
+            1080.0,
+            true,
+        );
+        let landed = [leader_start[0] + delta[0], leader_start[1] + delta[1]];
+        let (step_x, step_y) = player_ui_grid_steps(1920.0, 1080.0);
+        let resnapped = snap_ndc_point_to_grid(landed[0], landed[1], step_x, step_y);
+        assert!((resnapped[0] - landed[0]).abs() < 1e-5);
+        assert!((resnapped[1] - landed[1]).abs() < 1e-5);
     }
 }

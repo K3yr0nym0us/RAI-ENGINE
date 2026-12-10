@@ -3,9 +3,28 @@
 use crate::engine2d::engine::State;
 use crate::engine2d::gizmo;
 
+use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget as HitTarget;
+
 use super::button_render;
 use super::image_render;
 use super::text_render;
+
+/// Datos clonados (y animados) de una capa de pantalla a componer en el
+/// rebuild: en play con menú, la del jugador va primero (debajo, sin
+/// interacción) y la del menú después (encima, interactiva).
+struct HudScreenLayerData {
+    is_menu_layer: bool,
+    text_boxes: Vec<super::config::PlayerUiTextBox>,
+    buttons: Vec<super::config::PlayerUiButton>,
+    images: Vec<super::config::PlayerUiImage>,
+    objects: Vec<super::config::PlayerUiObject>,
+    text_inputs: Vec<super::config::PlayerUiTextInput>,
+    ranges: Vec<super::config::PlayerUiRange>,
+    selects: Vec<super::config::PlayerUiSelect>,
+    radios: Vec<super::config::PlayerUiRadioGroup>,
+    life_bars: Vec<super::config::PlayerUiLifeBar>,
+    draw_order: Vec<rai_engine_core::player_ui::HudLayerRef>,
+}
 
 impl State {
     /// Clave `scope:screen_id` de la pantalla HUD activa (edición o play).
@@ -30,6 +49,35 @@ impl State {
             || (self.preview_playing
                 && (self.player_ui_active_menu_screen_id.is_some()
                     || self.player_ui_play_screen_id().is_some()))
+    }
+
+    /// Pantallas a componer en render, en orden de dibujo, con una marca de
+    /// «capa de menú abierto» (la única interactiva en play): en edición solo
+    /// la pantalla en edición; en play con menú, primero la pantalla del
+    /// jugador (debajo, sin interacción) y luego la del menú (encima); sin
+    /// menú, solo la del jugador. `player_ui_screen_key` no cambia: sigue
+    /// resolviendo la pantalla activa para comandos/edición y el hit-test de
+    /// menú (que ya solo apunta a la pantalla de menú abierta).
+    pub(crate) fn player_ui_render_screen_layers(&self) -> Vec<(String, bool)> {
+        if self.player_ui_edit_active {
+            return self
+                .player_ui_screen_key()
+                .map(|key| vec![(key, false)])
+                .unwrap_or_default();
+        }
+        if self.preview_playing
+            && let Some(id) = self.player_ui_active_menu_screen_id.as_ref()
+        {
+            let mut layers = Vec::with_capacity(2);
+            if let Some(screen_id) = self.player_ui_play_screen_id() {
+                layers.push((format!("player:{screen_id}"), false));
+            }
+            layers.push((format!("menu:{id}"), true));
+            return layers;
+        }
+        self.player_ui_screen_key()
+            .map(|key| vec![(key, false)])
+            .unwrap_or_default()
     }
 
     pub fn apply_player_ui_play_hud(&mut self, entering_play: bool) {
@@ -57,308 +105,415 @@ impl State {
     }
 
     fn rebuild_player_ui_overlay_inner(&mut self, reset_atlas: bool) {
-        let Some(key) = self.player_ui_screen_key() else {
+        // Capas de render en orden (jugador debajo, menú encima en play con
+        // menú abierto): el cinturón, la vida y el crosshair del jugador no
+        // desaparecen bajo el menú. La interacción no cambia: el hit-test de
+        // `menu.rs`/`common_play.rs` solo apunta a la pantalla de menú
+        // abierta, así que la capa del jugador se dibuja sin recibir clicks.
+        let layer_keys = self.player_ui_render_screen_layers();
+        if layer_keys.is_empty() {
             self.player_ui_text_overlay_buffer = gizmo::build_from_vertices(&[]);
             self.player_ui_glyph_instances.clear();
             return;
-        };
+        }
 
-        let mut text_boxes = self
-            .player_ui_text_boxes
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
         let vw = self.size.width.max(1) as f32;
         let vh = self.size.height.max(1) as f32;
+        // Uniform render-time layout transform (authored model -> this
+        // viewport): centres and sizes scale by (fx, fy) on each axis and
+        // object vertices too, so shapes, pitches and gaps all scale
+        // together at any aspect. The persisted model is never mutated.
+        let (fx, fy) = super::config::hud_layout_factors(vw, vh);
+        let _ = reset_atlas;
 
-        // Solo normalizar proporción en rebuild completo; en vivo respetar width/height del drag
-        // (p. ej. resize libre con Shift).
-        if reset_atlas {
-            if let Some(list) = self.player_ui_images.get_mut(&key) {
-                for img in list.iter_mut() {
-                    img.sync_height_for_viewport(vw, vh);
-                }
-            }
-            if let Some(list) = self.player_ui_buttons.get_mut(&key) {
-                for btn in list.iter_mut() {
-                    btn.sync_height_for_viewport(vw, vh);
-                }
-            }
-            if let Some(list) = self.player_ui_text_inputs.get_mut(&key) {
-                for b in list.iter_mut() {
-                    b.height = crate::engine2d::config_2d::player_ui::config::ndc_height_for_width(
-                        b.width,
-                        b.source_aspect,
-                        vw,
-                        vh,
-                    );
-                }
-            }
-            if let Some(list) = self.player_ui_ranges.get_mut(&key) {
-                for b in list.iter_mut() {
-                    b.height = crate::engine2d::config_2d::player_ui::config::ndc_height_for_width(
-                        b.width,
-                        b.source_aspect,
-                        vw,
-                        vh,
-                    );
-                }
-            }
-            if let Some(list) = self.player_ui_selects.get_mut(&key) {
-                for b in list.iter_mut() {
-                    b.height = crate::engine2d::config_2d::player_ui::config::ndc_height_for_width(
-                        b.width,
-                        b.source_aspect,
-                        vw,
-                        vh,
-                    );
-                }
-            }
-            // Los radios no se sincronizan por aspecto: su alto manda el
-            // contenido (número de filas), ver `radio_group_height_ndc`.
-        }
-
-        let mut images = self.player_ui_images.get(&key).cloned().unwrap_or_default();
-        let mut buttons = self
-            .player_ui_buttons
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let mut objects = self
-            .player_ui_objects
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        // Animación HUD sobre los clones de este rebuild: offset/escala
-        // sobre el rect (px de referencia → NDC) y alfa sobre los colores.
-        // El modelo persistido no se toca; gizmo y glifos leen los clones.
+        let edit_active = self.player_ui_edit_active;
+        let menu_open = self.player_ui_active_menu_screen_id.is_some();
         let anim_t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
-        for b in &mut text_boxes {
-            let (cx, cy, w, h, alpha) = animated_rect(
-                b.center_x,
-                b.center_y,
-                b.width,
-                b.height,
-                b.animation_config(),
-                anim_t,
-            );
-            b.center_x = cx;
-            b.center_y = cy;
-            b.width = w;
-            b.height = h;
-            b.text_color[3] *= alpha;
-        }
-        for btn in &mut buttons {
-            let (cx, cy, w, h, alpha) = animated_rect(
-                btn.center_x,
-                btn.center_y,
-                btn.width,
-                btn.height,
-                btn.animation_config(),
-                anim_t,
-            );
-            btn.center_x = cx;
-            btn.center_y = cy;
-            btn.width = w;
-            btn.height = h;
-            btn.background_color[3] *= alpha;
-            btn.text_color[3] *= alpha;
-            btn.border_color[3] *= alpha;
-            if let Some(color) = &mut btn.hover_background_color {
-                color[3] *= alpha;
+
+        // Clones por capa (el modelo persistido no se toca), con la animación
+        // HUD aplicada sobre cada clon como hasta ahora.
+        let mut layers: Vec<HudScreenLayerData> = Vec::with_capacity(layer_keys.len());
+        for (key, is_menu_layer) in &layer_keys {
+            let mut text_boxes = self
+                .player_ui_text_boxes
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            let mut images = self.player_ui_images.get(key).cloned().unwrap_or_default();
+            let mut buttons = self.player_ui_buttons.get(key).cloned().unwrap_or_default();
+            let mut objects = self.player_ui_objects.get(key).cloned().unwrap_or_default();
+            for b in &mut text_boxes {
+                let (cx, cy, w, h, alpha) = animated_rect(
+                    b.center_x,
+                    b.center_y,
+                    b.width,
+                    b.height,
+                    b.animation_config(),
+                    anim_t,
+                );
+                b.center_x = cx;
+                b.center_y = cy;
+                b.width = w;
+                b.height = h;
+                b.text_color[3] *= alpha;
             }
-            if let Some(color) = &mut btn.pressed_background_color {
-                color[3] *= alpha;
+            for btn in &mut buttons {
+                let (cx, cy, w, h, alpha) = animated_rect(
+                    btn.center_x,
+                    btn.center_y,
+                    btn.width,
+                    btn.height,
+                    btn.animation_config(),
+                    anim_t,
+                );
+                btn.center_x = cx;
+                btn.center_y = cy;
+                btn.width = w;
+                btn.height = h;
+                btn.background_color[3] *= alpha;
+                btn.text_color[3] *= alpha;
+                btn.border_color[3] *= alpha;
+                if let Some(color) = &mut btn.hover_background_color {
+                    color[3] *= alpha;
+                }
+                if let Some(color) = &mut btn.pressed_background_color {
+                    color[3] *= alpha;
+                }
+                if let Some(color) = &mut btn.hover_text_color {
+                    color[3] *= alpha;
+                }
+                if let Some(color) = &mut btn.pressed_text_color {
+                    color[3] *= alpha;
+                }
             }
-            if let Some(color) = &mut btn.hover_text_color {
-                color[3] *= alpha;
+            for img in &mut images {
+                let (cx, cy, w, h, alpha) = animated_rect(
+                    img.center_x,
+                    img.center_y,
+                    img.width,
+                    img.height,
+                    img.animation_config(),
+                    anim_t,
+                );
+                img.center_x = cx;
+                img.center_y = cy;
+                img.width = w;
+                img.height = h;
+                let _ = alpha; // la imagen no tiene tinte persistido en 2D
             }
-            if let Some(color) = &mut btn.pressed_text_color {
-                color[3] *= alpha;
+            for obj in &mut objects {
+                let cfg = obj.animation_config();
+                let alpha = animated_object_vertices(&mut obj.vertices, cfg, anim_t);
+                obj.fill_color[3] *= alpha;
             }
+            // Authored -> rendered transform on the clones (see `fx`/`fy`).
+            for b in &mut text_boxes {
+                b.center_x *= fx;
+                b.center_y *= fy;
+                b.width *= fx;
+                b.height *= fy;
+            }
+            for btn in &mut buttons {
+                btn.center_x *= fx;
+                btn.center_y *= fy;
+                btn.width *= fx;
+                btn.height *= fy;
+            }
+            for img in &mut images {
+                img.center_x *= fx;
+                img.center_y *= fy;
+                img.width *= fx;
+                img.height *= fy;
+            }
+            for obj in &mut objects {
+                for vertex in &mut obj.vertices {
+                    vertex[0] *= fx;
+                    vertex[1] *= fy;
+                }
+            }
+            let mut text_inputs = self
+                .player_ui_text_inputs
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            let mut ranges = self.player_ui_ranges.get(key).cloned().unwrap_or_default();
+            let mut selects = self.player_ui_selects.get(key).cloned().unwrap_or_default();
+            let mut radios = self.player_ui_radios.get(key).cloned().unwrap_or_default();
+            let mut life_bars = self
+                .player_ui_life_bars
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            for element in text_inputs.iter_mut() {
+                element.center_x *= fx;
+                element.center_y *= fy;
+                element.width *= fx;
+                element.height *= fy;
+            }
+            for element in ranges.iter_mut() {
+                element.center_x *= fx;
+                element.center_y *= fy;
+                element.width *= fx;
+                element.height *= fy;
+            }
+            for element in selects.iter_mut() {
+                element.center_x *= fx;
+                element.center_y *= fy;
+                element.width *= fx;
+                element.height *= fy;
+            }
+            for element in radios.iter_mut() {
+                element.center_x *= fx;
+                element.center_y *= fy;
+                element.width *= fx;
+                element.height *= fy;
+            }
+            for element in life_bars.iter_mut() {
+                element.center_x *= fx;
+                element.center_y *= fy;
+                element.width *= fx;
+                element.height *= fy;
+            }
+            let draw_order =
+                super::hud_layers::hud_draw_order(&text_boxes, &buttons, &images, &objects);
+            layers.push(HudScreenLayerData {
+                is_menu_layer: *is_menu_layer,
+                text_boxes,
+                buttons,
+                images,
+                objects,
+                text_inputs,
+                ranges,
+                selects,
+                radios,
+                life_bars,
+                draw_order,
+            });
         }
-        for img in &mut images {
-            let (cx, cy, w, h, alpha) = animated_rect(
-                img.center_x,
-                img.center_y,
-                img.width,
-                img.height,
-                img.animation_config(),
-                anim_t,
-            );
-            img.center_x = cx;
-            img.center_y = cy;
-            img.width = w;
-            img.height = h;
-            let _ = alpha; // la imagen no tiene tinte persistido en 2D
-        }
-        for obj in &mut objects {
-            let cfg = obj.animation_config();
-            let alpha = animated_object_vertices(&mut obj.vertices, cfg, anim_t);
-            obj.fill_color[3] *= alpha;
-        }
-        // Elementos comunes: se dibujan tras las capas estándar (sin
-        // intercalar por z entre tipos; ver la nota en `common.rs`).
-        let text_inputs = self
-            .player_ui_text_inputs
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let ranges = self.player_ui_ranges.get(&key).cloned().unwrap_or_default();
-        let selects = self
-            .player_ui_selects
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let radios = self.player_ui_radios.get(&key).cloned().unwrap_or_default();
-        // Barras de vida (card #51): tras los comunes, sin gate de menú.
-        let life_bars = self
-            .player_ui_life_bars
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
+
+        // Selección efectiva de edición: marcas múltiples (Ctrl+click) o, si
+        // no las hay, la selección única heredada. Los discos de resize solo
+        // se dibujan con exactamente una selección.
+        let effective_marked: Vec<HitTarget> = if edit_active {
+            self.player_ui_effective_marked()
+        } else {
+            Vec::new()
+        };
+        let show_handles = effective_marked.len() == 1;
+        let marked_text_inputs: Vec<u32> = effective_marked
+            .iter()
+            .filter_map(|t| match t {
+                HitTarget::TextInput(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let marked_ranges: Vec<u32> = effective_marked
+            .iter()
+            .filter_map(|t| match t {
+                HitTarget::Range(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let marked_selects: Vec<u32> = effective_marked
+            .iter()
+            .filter_map(|t| match t {
+                HitTarget::Select(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let marked_radios: Vec<u32> = effective_marked
+            .iter()
+            .filter_map(|t| match t {
+                HitTarget::Radio(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let marked_life_bars: Vec<u32> = effective_marked
+            .iter()
+            .filter_map(|t| match t {
+                HitTarget::LifeBar(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+
+        // Foco/flash de teclado del menú: solo para la capa de menú (y la de
+        // edición, como hasta ahora); la del jugador se dibuja sin ellos.
+        let menu_focused_key = self.player_ui_menu_focused_key.clone();
+        let menu_pressed_key = self.player_ui_menu_pressed_key.clone();
+        let layer_focus = |layer: &HudScreenLayerData| {
+            if layer.is_menu_layer || edit_active {
+                (menu_focused_key.as_deref(), menu_pressed_key.as_deref())
+            } else {
+                (None, None)
+            }
+        };
+
+        self.sync_life_bar_readback();
 
         let mut verts = Vec::new();
-        let draw_order =
-            super::hud_layers::hud_draw_order(&text_boxes, &buttons, &images, &objects);
-        for layer in &draw_order {
-            match layer.kind {
-                super::hud_layers::HudLayerKind::Object => {
-                    let obj = &objects[layer.index];
-                    let selected = if self.player_ui_edit_active {
-                        self.player_ui_selected_object_id
-                    } else {
-                        None
-                    };
-                    super::object::append_object_gizmo_verts(
-                        &mut verts,
-                        std::slice::from_ref(obj),
-                        selected,
-                    );
-                }
-                super::hud_layers::HudLayerKind::Text if self.player_ui_edit_active => {
-                    let b = &text_boxes[layer.index];
-                    text_render::append_text_box_gizmo_verts(
-                        &mut verts,
-                        std::slice::from_ref(b),
-                        self.player_ui_selected_text_id,
-                        self.player_ui_text_editing_id,
-                    );
-                }
-                super::hud_layers::HudLayerKind::Button => {
-                    let btn = &buttons[layer.index];
-                    let selected = if self.player_ui_edit_active {
-                        self.player_ui_selected_button_id
-                    } else {
-                        None
-                    };
-                    button_render::append_button_gizmo_verts(
-                        &mut verts,
-                        std::slice::from_ref(btn),
-                        selected,
-                        self.player_ui_menu_focused_key.as_deref(),
-                        self.player_ui_menu_pressed_key.as_deref(),
-                        self.player_ui_edit_active,
-                    );
-                }
-                super::hud_layers::HudLayerKind::Image if self.player_ui_edit_active => {
-                    let img = &images[layer.index];
-                    image_render::append_image_gizmo_verts(
-                        &mut verts,
-                        std::slice::from_ref(img),
-                        self.player_ui_selected_image_id,
-                    );
-                }
-                _ => {}
-            }
-        }
-        if self.player_ui_active_menu_screen_id.is_some()
-            && let Some(focused) = self.player_ui_menu_focused_key.as_deref()
-            && let Some(button) = buttons
-                .iter()
-                .find(|button| button.visible && button.key == focused)
-        {
-            button_render::append_button_hover_outline(&mut verts, button);
-        }
-        // Elementos comunes: en edición se ven con su estado guardado; en
-        // play solo cuando hay un menú abierto (contexto de `append_*`).
-        let show_common =
-            self.player_ui_edit_active || self.player_ui_active_menu_screen_id.is_some();
-        if show_common {
-            super::common_render::append_common_gizmo_verts(
-                &mut verts,
-                &text_inputs,
-                &ranges,
-                &selects,
-                &radios,
-                self.player_ui_edit_active,
-                self.player_ui_selected_text_input_id,
-                self.player_ui_selected_range_id,
-                self.player_ui_selected_select_id,
-                self.player_ui_selected_radio_id,
-                self.player_ui_open_select_id,
-            );
-            // Caret del text input enfocado en play: al final del texto (el
-            // tecleo añade/quita por el final). Mismo estilo alineado a la
-            // izquierda y mismo rect con padding que el glifo, para que el
-            // caret siga exactamente al texto pintado.
-            if !self.player_ui_edit_active
-                && let Some(focused_id) = self.player_ui_focused_text_input_id
-                && let Some(item) = text_inputs.iter().find(|e| e.id == focused_id && e.visible)
-            {
-                use super::config::HasUiHudRect as _;
-
-                let rect = item.ui_hud_rect();
-                let label_rect = super::config::UiHudRect {
-                    width: (rect.width * 0.92).max(0.01),
-                    ..rect
-                };
-                if let Ok(family) = self.i18n.ensure_font(&item.font_path, &item.font_name) {
-                    let display = self
-                        .i18n
-                        .resolve(&item.text)
-                        .map(|r| r.display)
-                        .unwrap_or_default();
-                    let (width_px, height_px) = super::font::hud_pixel_size(label_rect, vw, vh);
-                    let size_px = item.font_size * vh / super::config::HUD_REFERENCE_HEIGHT_PX;
-                    let language = self.i18n.text_shaping_language(&item.text);
-                    let mut style = crate::text::hud_button_style(
-                        family,
-                        width_px,
-                        height_px,
-                        [1.0, 1.0, 1.0, 1.0],
-                        Some(&language),
-                        size_px,
-                    );
-                    style.align = rai_engine_core::text::TextAlign::Left;
-                    if let Some(line) = super::font::text_caret_line_ndc(
-                        self.i18n.text_system_mut(),
-                        &display,
-                        display.chars().count(),
-                        &style,
-                        &label_rect,
-                        vw,
-                        vh,
-                    ) {
-                        super::ndc_draw::push_line_segment(
+        for layer in &layers {
+            let (layer_focused_key, layer_pressed_key) = layer_focus(layer);
+            for layer_ref in &layer.draw_order {
+                match layer_ref.kind {
+                    super::hud_layers::HudLayerKind::Object => {
+                        let obj = &layer.objects[layer_ref.index];
+                        let selected = if effective_marked.contains(&HitTarget::Object(obj.id)) {
+                            Some(obj.id)
+                        } else {
+                            None
+                        };
+                        super::object::append_object_gizmo_verts(
                             &mut verts,
-                            [line.x, line.y0, 0.0],
-                            [line.x, line.y1, 0.0],
-                            [1.0, 1.0, 1.0, 0.95],
+                            std::slice::from_ref(obj),
+                            selected,
                         );
+                    }
+                    super::hud_layers::HudLayerKind::Text if edit_active => {
+                        let b = &layer.text_boxes[layer_ref.index];
+                        let selected = if effective_marked.contains(&HitTarget::Text(b.id)) {
+                            Some(b.id)
+                        } else {
+                            None
+                        };
+                        text_render::append_text_box_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(b),
+                            selected,
+                            self.player_ui_text_editing_id,
+                            show_handles,
+                        );
+                    }
+                    super::hud_layers::HudLayerKind::Button => {
+                        let btn = &layer.buttons[layer_ref.index];
+                        let selected = if effective_marked.contains(&HitTarget::Button(btn.id)) {
+                            Some(btn.id)
+                        } else {
+                            None
+                        };
+                        button_render::append_button_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(btn),
+                            selected,
+                            layer_focused_key,
+                            layer_pressed_key,
+                            edit_active,
+                            show_handles,
+                        );
+                    }
+                    super::hud_layers::HudLayerKind::Image if edit_active => {
+                        let img = &layer.images[layer_ref.index];
+                        let selected = if effective_marked.contains(&HitTarget::Image(img.id)) {
+                            Some(img.id)
+                        } else {
+                            None
+                        };
+                        image_render::append_image_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(img),
+                            selected,
+                            show_handles,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            if layer.is_menu_layer
+                && let Some(focused) = menu_focused_key.as_deref()
+                && let Some(button) = layer
+                    .buttons
+                    .iter()
+                    .find(|button| button.visible && button.key == focused)
+            {
+                button_render::append_button_hover_outline(&mut verts, button);
+            }
+            // Elementos comunes por capa: en edición se ven con su estado
+            // guardado; en play solo cuando hay un menú abierto, también los
+            // de la pantalla del jugador (debajo del menú, sin interacción:
+            // el foco/arrastre de `common_play` solo busca en el menú).
+            let show_common = edit_active || menu_open;
+            if show_common {
+                super::common_render::append_common_gizmo_verts(
+                    &mut verts,
+                    &layer.text_inputs,
+                    &layer.ranges,
+                    &layer.selects,
+                    &layer.radios,
+                    edit_active,
+                    &marked_text_inputs,
+                    &marked_ranges,
+                    &marked_selects,
+                    &marked_radios,
+                    if layer.is_menu_layer {
+                        self.player_ui_open_select_id
+                    } else {
+                        None
+                    },
+                    show_handles,
+                );
+                // Caret del text input enfocado en play (solo capa de menú):
+                // al final del texto, con el mismo estilo/rect que el glifo.
+                if layer.is_menu_layer
+                    && !edit_active
+                    && let Some(focused_id) = self.player_ui_focused_text_input_id
+                    && let Some(item) = layer
+                        .text_inputs
+                        .iter()
+                        .find(|e| e.id == focused_id && e.visible)
+                {
+                    use super::config::HasUiHudRect as _;
+
+                    let rect = item.ui_hud_rect();
+                    let label_rect = super::config::UiHudRect {
+                        width: (rect.width * 0.92).max(0.01),
+                        ..rect
+                    };
+                    if let Ok(family) = self.i18n.ensure_font(&item.font_path, &item.font_name) {
+                        let display = self
+                            .i18n
+                            .resolve(&item.text)
+                            .map(|r| r.display)
+                            .unwrap_or_default();
+                        let (width_px, height_px) = super::font::hud_pixel_size(label_rect, vw, vh);
+                        let size_px = item.font_size * super::config::hud_layout_scale(vw, vh);
+                        let language = self.i18n.text_shaping_language(&item.text);
+                        let mut style = crate::text::hud_button_style(
+                            family,
+                            width_px,
+                            height_px,
+                            [1.0, 1.0, 1.0, 1.0],
+                            Some(&language),
+                            size_px,
+                        );
+                        style.align = rai_engine_core::text::TextAlign::Left;
+                        if let Some(line) = super::font::text_caret_line_ndc(
+                            self.i18n.text_system_mut(),
+                            &display,
+                            display.chars().count(),
+                            &style,
+                            &label_rect,
+                            vw,
+                            vh,
+                        ) {
+                            super::ndc_draw::push_line_segment(
+                                &mut verts,
+                                [line.x, line.y0, 0.0],
+                                [line.x, line.y1, 0.0],
+                                [1.0, 1.0, 1.0, 0.95],
+                            );
+                        }
                     }
                 }
             }
+            // Barras de vida por capa: visibles en edición y en play (pantalla
+            // activa), sin el gate de menú de los comunes.
+            super::life_render::append_life_bar_gizmo_verts(
+                &mut verts,
+                &layer.life_bars,
+                &marked_life_bars,
+                edit_active,
+                show_handles,
+            );
         }
-        // Barras de vida: visibles en edición y en play (pantalla activa),
-        // sin el gate de menú de los comunes.
-        self.sync_life_bar_readback();
-        super::life_render::append_life_bar_gizmo_verts(
-            &mut verts,
-            &life_bars,
-            self.player_ui_selected_life_bar_id,
-            self.player_ui_edit_active,
-        );
         self.player_ui_text_overlay_buffer = gizmo::build_from_vertices(&verts);
 
         // Siempre reiniciar el atlas: el texto rasterizado se vuelve a empaquetar en cada
@@ -370,91 +525,101 @@ impl State {
         'rebuild: for _ in 0..2 {
             self.player_ui_glyph_instances.clear();
             let mut atlas_reset = false;
-            for layer in &draw_order {
-                let ok = match layer.kind {
-                    super::hud_layers::HudLayerKind::Text => {
-                        let b = &text_boxes[layer.index];
-                        text_render::append_text_glyphs(self, std::slice::from_ref(b))
+            for layer in &layers {
+                let (layer_focused_key, layer_pressed_key) = layer_focus(layer);
+                for layer_ref in &layer.draw_order {
+                    let ok = match layer_ref.kind {
+                        super::hud_layers::HudLayerKind::Text => {
+                            let b = &layer.text_boxes[layer_ref.index];
+                            text_render::append_text_glyphs(self, std::slice::from_ref(b))
+                        }
+                        super::hud_layers::HudLayerKind::Button => {
+                            let btn = &layer.buttons[layer_ref.index];
+                            button_render::append_button_hud_glyphs(
+                                &mut self.i18n,
+                                std::slice::from_ref(btn),
+                                &mut self.player_ui_text_atlas,
+                                &mut self.player_ui_glyph_instances,
+                                vw,
+                                vh,
+                                &mut self.player_ui_hud_texture_cache,
+                                &mut self.player_ui_text_cache,
+                                layer_focused_key,
+                                layer_pressed_key,
+                                edit_active,
+                            )
+                        }
+                        super::hud_layers::HudLayerKind::Image => {
+                            let img = &layer.images[layer_ref.index];
+                            image_render::append_image_hud_glyphs(
+                                std::slice::from_ref(img),
+                                &mut self.player_ui_text_atlas,
+                                &mut self.player_ui_glyph_instances,
+                                vw,
+                                vh,
+                                &mut self.player_ui_hud_texture_cache,
+                            );
+                            true
+                        }
+                        super::hud_layers::HudLayerKind::Object => {
+                            let obj = &layer.objects[layer_ref.index];
+                            super::object::append_object_hud_glyphs(
+                                std::slice::from_ref(obj),
+                                &mut self.player_ui_text_atlas,
+                                &mut self.player_ui_glyph_instances,
+                                vw,
+                                vh,
+                                &mut self.player_ui_hud_texture_cache,
+                            );
+                            true
+                        }
+                    };
+                    if !ok {
+                        atlas_reset = true;
+                        break;
                     }
-                    super::hud_layers::HudLayerKind::Button => {
-                        let btn = &buttons[layer.index];
-                        button_render::append_button_hud_glyphs(
-                            &mut self.i18n,
-                            std::slice::from_ref(btn),
-                            &mut self.player_ui_text_atlas,
-                            &mut self.player_ui_glyph_instances,
-                            vw,
-                            vh,
-                            &mut self.player_ui_hud_texture_cache,
-                            &mut self.player_ui_text_cache,
-                            self.player_ui_menu_focused_key.as_deref(),
-                            self.player_ui_menu_pressed_key.as_deref(),
-                            self.player_ui_edit_active,
-                        )
-                    }
-                    super::hud_layers::HudLayerKind::Image => {
-                        let img = &images[layer.index];
-                        image_render::append_image_hud_glyphs(
-                            std::slice::from_ref(img),
-                            &mut self.player_ui_text_atlas,
-                            &mut self.player_ui_glyph_instances,
-                            vw,
-                            vh,
-                            &mut self.player_ui_hud_texture_cache,
-                        );
-                        true
-                    }
-                    super::hud_layers::HudLayerKind::Object => {
-                        let obj = &objects[layer.index];
-                        super::object::append_object_hud_glyphs(
-                            std::slice::from_ref(obj),
-                            &mut self.player_ui_text_atlas,
-                            &mut self.player_ui_glyph_instances,
-                            vw,
-                            vh,
-                            &mut self.player_ui_hud_texture_cache,
-                        );
-                        true
-                    }
-                };
-                if !ok {
+                }
+                if atlas_reset {
+                    break;
+                }
+                let show_common = edit_active || menu_open;
+                if show_common
+                    && !super::common_render::append_common_hud_glyphs(
+                        &mut self.i18n,
+                        &layer.text_inputs,
+                        &layer.selects,
+                        &layer.radios,
+                        &mut self.player_ui_text_atlas,
+                        &mut self.player_ui_glyph_instances,
+                        vw,
+                        vh,
+                        &mut self.player_ui_text_cache,
+                        &mut self.player_ui_hud_texture_cache,
+                        edit_active,
+                        if layer.is_menu_layer {
+                            self.player_ui_open_select_id
+                        } else {
+                            None
+                        },
+                    )
+                {
                     atlas_reset = true;
                     break;
                 }
-            }
-            if !atlas_reset
-                && show_common
-                && !super::common_render::append_common_hud_glyphs(
+                if !super::life_render::append_life_bar_hud_glyphs(
                     &mut self.i18n,
-                    &text_inputs,
-                    &selects,
-                    &radios,
-                    &mut self.player_ui_text_atlas,
-                    &mut self.player_ui_glyph_instances,
-                    vw,
-                    vh,
-                    &mut self.player_ui_text_cache,
-                    &mut self.player_ui_hud_texture_cache,
-                    self.player_ui_edit_active,
-                    self.player_ui_open_select_id,
-                )
-            {
-                atlas_reset = true;
-            }
-            if !atlas_reset
-                && !super::life_render::append_life_bar_hud_glyphs(
-                    &mut self.i18n,
-                    &life_bars,
+                    &layer.life_bars,
                     &mut self.player_ui_text_atlas,
                     &mut self.player_ui_glyph_instances,
                     vw,
                     vh,
                     &mut self.player_ui_hud_texture_cache,
                     &mut self.player_ui_text_cache,
-                    self.player_ui_edit_active,
-                )
-            {
-                atlas_reset = true;
+                    edit_active,
+                ) {
+                    atlas_reset = true;
+                    break;
+                }
             }
             if !atlas_reset {
                 break 'rebuild;
@@ -462,13 +627,14 @@ impl State {
         }
     }
 
-    /// `true` si la pantalla activa tiene alguna animación en curso
-    /// (loop siempre; one-shot hasta `delay + duration`): el tick
-    /// reconstruye el overlay para que se vea el movimiento.
+    /// `true` si alguna pantalla compuesta (jugador y/o menú) tiene alguna
+    /// animación en curso (loop siempre; one-shot hasta `delay + duration`):
+    /// el tick reconstruye el overlay para que se vea el movimiento.
     pub fn player_ui_has_active_animation(&self) -> bool {
-        let Some(key) = self.player_ui_screen_key() else {
+        let layers = self.player_ui_render_screen_layers();
+        if layers.is_empty() {
             return false;
-        };
+        }
         let t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
         let active = |animation: rai_engine_core::player_ui::HudElementAnimation,
                       duration: f32,
@@ -479,41 +645,43 @@ impl State {
                 && duration > 0.0
                 && (looping || t < delay.max(0.0) + duration)
         };
-        self.player_ui_text_boxes.get(&key).is_some_and(|list| {
-            list.iter().any(|b| {
-                active(
-                    b.animation,
-                    b.animation_duration,
-                    b.animation_delay,
-                    b.animation_loop,
-                )
-            })
-        }) || self.player_ui_buttons.get(&key).is_some_and(|list| {
-            list.iter().any(|b| {
-                active(
-                    b.animation,
-                    b.animation_duration,
-                    b.animation_delay,
-                    b.animation_loop,
-                )
-            })
-        }) || self.player_ui_images.get(&key).is_some_and(|list| {
-            list.iter().any(|i| {
-                active(
-                    i.animation,
-                    i.animation_duration,
-                    i.animation_delay,
-                    i.animation_loop,
-                )
-            })
-        }) || self.player_ui_objects.get(&key).is_some_and(|list| {
-            list.iter().any(|o| {
-                active(
-                    o.animation,
-                    o.animation_duration,
-                    o.animation_delay,
-                    o.animation_loop,
-                )
+        layers.iter().any(|(key, _is_menu_layer)| {
+            self.player_ui_text_boxes.get(key).is_some_and(|list| {
+                list.iter().any(|b| {
+                    active(
+                        b.animation,
+                        b.animation_duration,
+                        b.animation_delay,
+                        b.animation_loop,
+                    )
+                })
+            }) || self.player_ui_buttons.get(key).is_some_and(|list| {
+                list.iter().any(|b| {
+                    active(
+                        b.animation,
+                        b.animation_duration,
+                        b.animation_delay,
+                        b.animation_loop,
+                    )
+                })
+            }) || self.player_ui_images.get(key).is_some_and(|list| {
+                list.iter().any(|i| {
+                    active(
+                        i.animation,
+                        i.animation_duration,
+                        i.animation_delay,
+                        i.animation_loop,
+                    )
+                })
+            }) || self.player_ui_objects.get(key).is_some_and(|list| {
+                list.iter().any(|o| {
+                    active(
+                        o.animation,
+                        o.animation_duration,
+                        o.animation_delay,
+                        o.animation_loop,
+                    )
+                })
             })
         })
     }

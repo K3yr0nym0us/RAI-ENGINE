@@ -264,6 +264,114 @@ fn mouse_bypasses_egui_gate_in_preview(preview: bool, kind: ForwardEventKind) ->
     preview && kind != ForwardEventKind::Other
 }
 
+/// Nombre de control de una tecla física: el mismo mapeo que aplican los
+/// hosts de los motores (`map_keyboard_control_key`) para resolver las
+/// `open_key` de las pantallas de menú ("TAB", "ESC", "I", "UP"…). Sin nombre
+/// (F2, F3, F5…) la tecla nunca es del sistema de menú y sigue el camino
+/// normal (los atajos del editor se leen del input de egui en `top_bar.rs`).
+fn keyboard_control_name(code: winit::keyboard::KeyCode) -> Option<String> {
+    let debug = format!("{code:?}");
+    if let Some(letter) = debug.strip_prefix("Key")
+        && letter.len() == 1
+        && letter.as_bytes()[0].is_ascii_alphabetic()
+    {
+        return Some(letter.to_uppercase());
+    }
+    if let Some(digit) = debug.strip_prefix("Digit")
+        && digit.len() == 1
+        && digit.as_bytes()[0].is_ascii_digit()
+    {
+        return Some(digit.to_string());
+    }
+    match code {
+        winit::keyboard::KeyCode::Space => Some("SPACE".to_string()),
+        winit::keyboard::KeyCode::Tab => Some("TAB".to_string()),
+        winit::keyboard::KeyCode::Escape => Some("ESC".to_string()),
+        winit::keyboard::KeyCode::Enter => Some("ENTER".to_string()),
+        winit::keyboard::KeyCode::ArrowUp => Some("UP".to_string()),
+        winit::keyboard::KeyCode::ArrowDown => Some("DOWN".to_string()),
+        winit::keyboard::KeyCode::ArrowLeft => Some("LEFT".to_string()),
+        winit::keyboard::KeyCode::ArrowRight => Some("RIGHT".to_string()),
+        winit::keyboard::KeyCode::ControlLeft | winit::keyboard::KeyCode::ControlRight => {
+            Some("CTRL".to_string())
+        }
+        winit::keyboard::KeyCode::ShiftLeft | winit::keyboard::KeyCode::ShiftRight => {
+            Some("SHIFT".to_string())
+        }
+        winit::keyboard::KeyCode::AltLeft | winit::keyboard::KeyCode::AltRight => {
+            Some("ALT".to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Contexto de precedencia para enrutar una tecla en play embebido (sin winit
+/// más allá del `KeyCode`: la decisión se testea sin eventos reales).
+#[derive(Debug, Clone, Copy, Default)]
+struct PlayMenuKeyContext {
+    preview: bool,
+    menu_open: bool,
+    hud_edit_active: bool,
+    top_modal: bool,
+    native_modal_open: bool,
+    text_edit_focused: bool,
+    /// Ctrl/Cmd+S o Ctrl/Cmd+C: atajos del editor (guardar / copia global).
+    editor_shortcut: bool,
+}
+
+/// Ruta de una tecla del sistema de menú del motor en play embebido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlayMenuKeyRoute {
+    /// Camino normal: egui recibe el evento y `forward_input` decide.
+    Normal,
+    /// La tecla es del menú: va directa al motor SIN alimentar egui (su
+    /// traversal de foco con TAB y la activación por Enter/Espacio de widgets
+    /// del editor no deben verla).
+    Intercept,
+    /// La tecla sería del menú pero una precedencia del editor manda (modal,
+    /// texto enfocado, edición HUD, atajo): egui la recibe y NO se reenvía.
+    EditorOwns,
+}
+
+/// TAB/ESC, cualquier `open_key` configurada y —con menú abierto— la
+/// navegación (flechas/Enter/Espacio) son del motor en play; el resto y todo
+/// fuera de play es del editor. `open_keys` son las de `ui_screens.menu`
+/// (las mismas que el editor sincroniza al motor con `sync_ui_menus`).
+fn play_menu_key_route(
+    code: winit::keyboard::KeyCode,
+    ctx: PlayMenuKeyContext,
+    open_keys: &[String],
+) -> PlayMenuKeyRoute {
+    if !ctx.preview {
+        return PlayMenuKeyRoute::Normal;
+    }
+    let Some(name) = keyboard_control_name(code) else {
+        return PlayMenuKeyRoute::Normal;
+    };
+    let is_menu_navigation = matches!(
+        name.as_str(),
+        "UP" | "DOWN" | "LEFT" | "RIGHT" | "ENTER" | "SPACE"
+    );
+    let is_menu_key = name == "TAB"
+        || name == "ESC"
+        || open_keys
+            .iter()
+            .any(|open_key| open_key.eq_ignore_ascii_case(&name))
+        || (ctx.menu_open && is_menu_navigation);
+    if !is_menu_key {
+        return PlayMenuKeyRoute::Normal;
+    }
+    if ctx.hud_edit_active
+        || ctx.top_modal
+        || ctx.native_modal_open
+        || ctx.text_edit_focused
+        || ctx.editor_shortcut
+    {
+        return PlayMenuKeyRoute::EditorOwns;
+    }
+    PlayMenuKeyRoute::Intercept
+}
+
 impl EditorWindow {
     fn new(window: Arc<Window>, cli: Cli) -> Result<Self, String> {
         let mut options = if cli.context.is_3d() {
@@ -520,8 +628,77 @@ impl EditorWindow {
         }
     }
 
+    /// Limpia el foco de teclado de egui del editor: un botón/sidebar que lo
+    /// retiene captura flechas/Enter/Espacio y bloquea el teclado del juego.
+    /// Se llama una vez por transición a play (`preview_playing_changed`) y al
+    /// interceptar una tecla de menú; nunca por frame.
+    fn clear_editor_keyboard_focus(&mut self) {
+        if let Some(id) = self.egui_ctx.memory(|memory| memory.focused()) {
+            self.egui_ctx
+                .memory_mut(|memory| memory.surrender_focus(id));
+        }
+    }
+
+    /// Ruta de una tecla de la ventana principal en play embebido (ver
+    /// `play_menu_key_route`): las precedencias se leen del estado actual —
+    /// play y menú abiertos los manda el motor/espejo, modal y texto los
+    /// manda egui, la edición HUD el espejo del editor.
+    fn play_menu_key_route_for(&self, event: &WindowEvent) -> PlayMenuKeyRoute {
+        let WindowEvent::KeyboardInput {
+            event: key_event,
+            is_synthetic,
+            ..
+        } = event
+        else {
+            return PlayMenuKeyRoute::Normal;
+        };
+        if *is_synthetic {
+            return PlayMenuKeyRoute::Normal;
+        }
+        let winit::keyboard::PhysicalKey::Code(code) = key_event.physical_key else {
+            return PlayMenuKeyRoute::Normal;
+        };
+        let editor_shortcut = self
+            .egui_ctx
+            .input(|input| input.modifiers.ctrl || input.modifiers.command)
+            && matches!(
+                code,
+                winit::keyboard::KeyCode::KeyS | winit::keyboard::KeyCode::KeyC
+            );
+        let ctx = PlayMenuKeyContext {
+            preview: self
+                .engine
+                .as_ref()
+                .is_some_and(|engine| engine.is_preview_playing()),
+            menu_open: self.play_ui_menu_open,
+            hud_edit_active: crate::editor::hud_editor::hud_edit_active(&self.app),
+            top_modal: self
+                .egui_ctx
+                .memory(|memory| memory.top_modal_layer().is_some()),
+            native_modal_open: self.modal_window.is_some(),
+            text_edit_focused: self.egui_ctx.text_edit_focused(),
+            editor_shortcut,
+        };
+        let open_keys: Vec<String> = self
+            .app
+            .ui_screens
+            .menu
+            .iter()
+            .map(|screen| screen.open_key.clone())
+            .filter(|open_key| !open_key.is_empty())
+            .collect();
+        play_menu_key_route(code, ctx, &open_keys)
+    }
+
     /// Reenvía input a la escena cuando el puntero está en el viewport.
-    fn forward_input(&mut self, event: &WindowEvent, egui_consumed: bool) {
+    /// `block_play_menu_key`: tecla de menú del motor con precedencia del
+    /// editor ya resuelta en `window_event` (llega a egui, nunca al motor).
+    fn forward_input(
+        &mut self,
+        event: &WindowEvent,
+        egui_consumed: bool,
+        block_play_menu_key: bool,
+    ) {
         // `response.consumed` es global: también es true sobre el viewport vacío. Solo
         // se bloquea si egui está usando el puntero o hay una capa flotante (modal,
         // popup, menú) encima; si no, el motor debe recibir el input del viewport.
@@ -611,6 +788,13 @@ impl EditorWindow {
             WindowEvent::KeyboardInput { .. }
             | WindowEvent::ModifiersChanged(_)
             | WindowEvent::Ime(_) => {
+                // Tecla de menú del motor con precedencia del editor (modal,
+                // texto enfocado, edición HUD, atajo): egui ya la procesó y
+                // al motor no llega. Sin precedencia ni se llega aquí: en
+                // `window_event` se interceptó antes de alimentar egui.
+                if block_play_menu_key {
+                    return;
+                }
                 // ESC ya no sale del play (solo F2): es el toggle del menú UI
                 // del juego, así que en play SIN edición HUD se reenvía siempre
                 // (el motor abre si está cerrado y cierra si está abierto). Con
@@ -725,7 +909,10 @@ impl EditorWindow {
             }
         }
 
-        // Rect del frame anterior: el layout de egui se conoce al terminar de construir la UI.
+        // Rect del frame anterior como fallback: el layout de egui se conoce al
+        // terminar de construir la UI, y el build de este mismo frame devuelve
+        // el rect vigente (el que la escena usa para componer el HUD); este solo
+        // cubre un build que no haya dejado rect.
         let viewport = app.viewport_rect;
         // `about_to_wait` es el único que marca el siguiente frame: pedir otro redraw aquí
         // saltaba el `WaitUntil` y el loop corría a la frecuencia del monitor (200 Hz).
@@ -746,7 +933,12 @@ impl EditorWindow {
                     {
                         ui.ctx().set_cursor_icon(icon);
                     }
-                    app.ui(ui)
+                    app.ui(ui);
+                    // Rect que ESTE layout dejó en el CentralPanel: la escena
+                    // lo usa en este mismo frame (nunca el del anterior), así el
+                    // HUD se recompone al instante ante cambios de rect sin
+                    // resize (sidebars, consola) o durante un resize continuo.
+                    app.viewport_rect
                 },
                 engine.as_mut(),
                 viewport,
@@ -2172,6 +2364,14 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                         {
                             editor.play_ui_menu_open = false;
                         }
+                        Some("preview_playing_changed")
+                            if value.get("playing").and_then(Value::as_bool) == Some(true) =>
+                        {
+                            // Al entrar en play el foco de egui queda limpio:
+                            // ningún botón del sidebar retiene el teclado
+                            // (flechas/Enter/Espacio) frente al motor.
+                            editor.clear_editor_keyboard_focus();
+                        }
                         _ => {}
                     }
                     editor.app.log_engine_event(&value);
@@ -2425,6 +2625,25 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             }
         }
 
+        // En play embebido las teclas del sistema de menú del motor (TAB/ESC,
+        // las `open_key` configuradas y la navegación con menú abierto) se
+        // interceptan ANTES de alimentar egui: egui consume TAB en su
+        // traversal de foco (enfoca el primer widget al pintar el frame
+        // siguiente: el primer TAB llegaba al motor y el segundo ya no,
+        // porque con un widget enfocado `egui_wants_keyboard_input()`
+        // bloqueaba el reenvío en `forward_input`), y con un widget enfocado
+        // flechas/Enter/Espacio activarían widgets del editor. Con
+        // precedencia del editor (modal, texto enfocado, edición HUD, atajo)
+        // la tecla sigue el camino normal y `forward_input` no la reenvía.
+        let play_menu_route = editor.play_menu_key_route_for(&event);
+        if play_menu_route == PlayMenuKeyRoute::Intercept {
+            editor.clear_editor_keyboard_focus();
+            if let Some(engine) = editor.engine.as_mut() {
+                engine.handle_window_event(event.clone());
+            }
+            return;
+        }
+
         let response = editor
             .egui_state
             .on_window_event(editor.window.as_ref(), &event);
@@ -2453,7 +2672,11 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
 
         // Al motor solo le llega lo que ocurre dentro del viewport (o todo en play).
-        editor.forward_input(&event, response.consumed);
+        editor.forward_input(
+            &event,
+            response.consumed,
+            play_menu_route == PlayMenuKeyRoute::EditorOwns,
+        );
         if response.consumed {
             return;
         }
@@ -2657,7 +2880,19 @@ mod window_size_tests {
 
 #[cfg(test)]
 mod forward_gate_tests {
-    use super::{ForwardEventKind, mouse_bypasses_egui_gate_in_preview};
+    use winit::keyboard::KeyCode;
+
+    use super::{
+        ForwardEventKind, PlayMenuKeyContext, PlayMenuKeyRoute,
+        mouse_bypasses_egui_gate_in_preview, play_menu_key_route,
+    };
+
+    fn preview_ctx() -> PlayMenuKeyContext {
+        PlayMenuKeyContext {
+            preview: true,
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn preview_mouse_events_bypass_the_egui_gate() {
@@ -2678,6 +2913,130 @@ mod forward_gate_tests {
             true,
             ForwardEventKind::Other
         ));
+    }
+
+    #[test]
+    fn preview_tab_intercepts_to_the_engine_with_or_without_menu() {
+        // El bug: el primer TAB abría el inventario y el segundo no llegaba
+        // (egui retenía el foco). En play TAB siempre va directo al motor y
+        // no alimenta el traversal de foco del editor, haya menú o no.
+        assert_eq!(
+            play_menu_key_route(KeyCode::Tab, preview_ctx(), &[]),
+            PlayMenuKeyRoute::Intercept
+        );
+        assert_eq!(
+            play_menu_key_route(
+                KeyCode::Tab,
+                PlayMenuKeyContext {
+                    menu_open: true,
+                    ..preview_ctx()
+                },
+                &[]
+            ),
+            PlayMenuKeyRoute::Intercept
+        );
+        assert_eq!(
+            play_menu_key_route(KeyCode::Escape, preview_ctx(), &[]),
+            PlayMenuKeyRoute::Intercept
+        );
+    }
+
+    #[test]
+    fn preview_configured_open_keys_intercept_only_when_configured() {
+        let open_keys = vec!["I".to_string(), "TAB".to_string()];
+        assert_eq!(
+            play_menu_key_route(KeyCode::KeyI, preview_ctx(), &open_keys),
+            PlayMenuKeyRoute::Intercept
+        );
+        // Sin pantalla con esa tecla, una letra normal no es del menú.
+        assert_eq!(
+            play_menu_key_route(KeyCode::KeyI, preview_ctx(), &[]),
+            PlayMenuKeyRoute::Normal
+        );
+        assert_eq!(
+            play_menu_key_route(KeyCode::KeyW, preview_ctx(), &open_keys),
+            PlayMenuKeyRoute::Normal
+        );
+    }
+
+    #[test]
+    fn preview_menu_navigation_intercepts_only_when_menu_open() {
+        for code in [
+            KeyCode::ArrowDown,
+            KeyCode::ArrowUp,
+            KeyCode::Enter,
+            KeyCode::Space,
+        ] {
+            assert_eq!(
+                play_menu_key_route(
+                    code,
+                    PlayMenuKeyContext {
+                        menu_open: true,
+                        ..preview_ctx()
+                    },
+                    &[]
+                ),
+                PlayMenuKeyRoute::Intercept,
+                "con menú abierto {code:?} debe ir al motor"
+            );
+            assert_eq!(
+                play_menu_key_route(code, preview_ctx(), &[]),
+                PlayMenuKeyRoute::Normal,
+                "sin menú abierto {code:?} sigue el camino normal"
+            );
+        }
+    }
+
+    #[test]
+    fn preview_editor_precedences_keep_tab_in_the_editor() {
+        // Modal (egui o nativa), texto del editor enfocado, edición HUD y
+        // atajo Ctrl/Cmd: TAB sigue siendo del editor aunque haya play detrás.
+        for ctx in [
+            PlayMenuKeyContext {
+                top_modal: true,
+                ..preview_ctx()
+            },
+            PlayMenuKeyContext {
+                native_modal_open: true,
+                ..preview_ctx()
+            },
+            PlayMenuKeyContext {
+                text_edit_focused: true,
+                ..preview_ctx()
+            },
+            PlayMenuKeyContext {
+                hud_edit_active: true,
+                ..preview_ctx()
+            },
+            PlayMenuKeyContext {
+                editor_shortcut: true,
+                ..preview_ctx()
+            },
+        ] {
+            assert_eq!(
+                play_menu_key_route(KeyCode::Tab, ctx, &[]),
+                PlayMenuKeyRoute::EditorOwns,
+                "precedencia del editor: TAB no se reenvía ({ctx:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn outside_preview_and_editor_shortcuts_stay_normal() {
+        // Fuera de play el TAB del editor cicla su foco como siempre.
+        assert_eq!(
+            play_menu_key_route(KeyCode::Tab, PlayMenuKeyContext::default(), &[]),
+            PlayMenuKeyRoute::Normal
+        );
+        // F2/F3/F5 no tienen nombre de control: nunca se interceptan y los
+        // sigue resolviendo `top_bar::handle_shortcuts` desde egui.
+        for code in [KeyCode::F2, KeyCode::F3, KeyCode::F5] {
+            assert_eq!(
+                play_menu_key_route(code, preview_ctx(), &[]),
+                PlayMenuKeyRoute::Normal,
+                "{code:?} no es tecla de menú"
+            );
+        }
     }
 
     #[test]

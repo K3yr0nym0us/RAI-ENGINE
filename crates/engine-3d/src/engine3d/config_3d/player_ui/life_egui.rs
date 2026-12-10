@@ -11,7 +11,7 @@
 use egui::epaint::{Shape, StrokeKind};
 use egui::{Color32, CornerRadius, FontFamily, FontId, Rect, Stroke, Vec2};
 
-use super::config::{HasUiHudRect, PlayerUiLifeBar, UiHudRect};
+use super::config::{HasUiHudRect, PlayerUiLifeBar, UiHudRect, effective_hud_rect};
 use crate::engine3d::engine::State;
 
 /// Datos ya resueltos (puntos egui, colores efectivos, fuente) de una barra.
@@ -65,74 +65,106 @@ fn effective(color: [f32; 4], transparency: f32) -> Color32 {
 }
 
 impl State {
-    /// Snapshot de las barras de vida de la pantalla activa, en puntos egui.
-    /// Devuelve además las fuentes de proyecto a registrar en egui esta frame
-    /// (mismo contrato que `egui_button_snapshot`).
+    /// Snapshot de las barras de vida de las pantallas compuestas, en puntos
+    /// egui. Devuelve `(bajo_el_menú, sobre_el_menú, fuentes)`: en play con
+    /// menú abierto, las barras del jugador van bajo los items del menú y
+    /// las del menú sobre ellos; con una sola capa (edición o sin menú) todo
+    /// va en el segundo grupo, como siempre. Las fuentes son las de proyecto
+    /// a registrar en egui esta frame (mismo contrato que el resto de
+    /// snapshots).
     pub fn egui_life_bar_snapshot(
         &mut self,
         viewport_pts: Vec2,
         ppp: f32,
-    ) -> (Vec<LifeBarDraw>, Vec<(String, String)>) {
-        let Some(key) = self.player_ui_screen_key() else {
-            return (Vec::new(), Vec::new());
+    ) -> (Vec<LifeBarDraw>, Vec<LifeBarDraw>, Vec<(String, String)>) {
+        let layers = self.player_ui_render_screen_layers();
+        if layers.is_empty() {
+            return (Vec::new(), Vec::new(), Vec::new());
+        }
+        let under_menu = layers.len() > 1;
+        // Uniform layout scale (same source as rects): ref px -> points.
+        let round_scale = super::config::hud_layout_scale(viewport_pts.x, viewport_pts.y);
+        // Selección efectiva de edición (marcas múltiples o única heredada);
+        // sin exactamente una, sin discos de resize.
+        let effective_marked = if self.player_ui_edit_active {
+            self.player_ui_effective_marked()
+        } else {
+            Vec::new()
         };
-        let bars: Vec<PlayerUiLifeBar> = self
-            .player_ui_life_bars
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let vh_pts = viewport_pts.y;
-        let round_scale = vh_pts / super::config::HUD_REFERENCE_HEIGHT_PX;
-        let mut draws = Vec::new();
+        let show_handles = effective_marked.len() == 1;
+        let mut below_menu = Vec::new();
+        let mut above_menu = Vec::new();
         let mut fonts = Vec::new();
-        for bar in &bars {
-            if !(self.player_ui_edit_active || bar.visible) {
-                continue;
-            }
-            let (family, register) = if bar.font_path.trim().is_empty() {
-                (FontFamily::Proportional, None)
-            } else {
-                match self.i18n.ensure_font(&bar.font_path, &bar.font_name) {
-                    Ok(rai_engine_core::text::FontFamily::Custom(alias)) => {
-                        let register = Some((bar.font_path.clone(), alias.clone()));
-                        (FontFamily::Name(alias.into()), register)
-                    }
-                    Ok(_) => (FontFamily::Proportional, None),
-                    Err(_) => (FontFamily::Proportional, None),
+        for (key, is_menu_layer) in &layers {
+            let bars: Vec<PlayerUiLifeBar> = self
+                .player_ui_life_bars
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            for bar in &bars {
+                if !(self.player_ui_edit_active || bar.visible) {
+                    continue;
                 }
-            };
-            if let Some(register) = register {
-                fonts.push(register);
-            }
-            let font_size_pts = bar.font_size * round_scale;
-            let rect = ndc_rect_to_points(bar.ui_hud_rect(), viewport_pts);
-            let corner_radius = (bar.round.clamp(0.0, 64.0) * round_scale)
-                .min(rect.width() * 0.5)
-                .min(rect.height() * 0.5)
-                .max(0.0);
-            draws.push(LifeBarDraw {
-                id: bar.id,
-                rect,
-                corner_radius,
-                border_weight: (bar.border_weight * round_scale).max(0.0),
-                border_color: color32(bar.border_color),
-                background_color: effective(bar.background_color, bar.transparency_background),
-                fill_color: effective(bar.fill_color, bar.transparency_fill),
-                fraction: bar.fraction(),
-                text: if bar.show_text {
-                    bar.display_text()
+                let (family, register) = if bar.font_path.trim().is_empty() {
+                    (FontFamily::Proportional, None)
                 } else {
-                    String::new()
-                },
-                text_color: effective(bar.text_color, bar.transparency_text),
-                font_id: FontId::new(font_size_pts.max(1.0), family),
-                selected: self.player_ui_edit_active
-                    && self.player_ui_selected_life_bar_id == Some(bar.id),
-                handle_radius: 0.008 * vh_pts.max(1.0) * 0.5,
-            });
+                    match self.i18n.ensure_font(&bar.font_path, &bar.font_name) {
+                        Ok(rai_engine_core::text::FontFamily::Custom(alias)) => {
+                            let register = Some((bar.font_path.clone(), alias.clone()));
+                            (FontFamily::Name(alias.into()), register)
+                        }
+                        Ok(_) => (FontFamily::Proportional, None),
+                        Err(_) => (FontFamily::Proportional, None),
+                    }
+                };
+                if let Some(register) = register {
+                    fonts.push(register);
+                }
+                let font_size_pts = bar.font_size * round_scale;
+                let rect = ndc_rect_to_points(
+                    effective_hud_rect(bar.ui_hud_rect(), viewport_pts.x, viewport_pts.y),
+                    viewport_pts,
+                );
+                let corner_radius = (bar.round.clamp(0.0, 64.0) * round_scale)
+                    .min(rect.width() * 0.5)
+                    .min(rect.height() * 0.5)
+                    .max(0.0);
+                let draw = LifeBarDraw {
+                    id: bar.id,
+                    rect,
+                    corner_radius,
+                    border_weight: (bar.border_weight * round_scale).max(0.0),
+                    border_color: color32(bar.border_color),
+                    background_color: effective(bar.background_color, bar.transparency_background),
+                    fill_color: effective(bar.fill_color, bar.transparency_fill),
+                    fraction: bar.fraction(),
+                    text: if bar.show_text {
+                        bar.display_text()
+                    } else {
+                        String::new()
+                    },
+                    text_color: effective(bar.text_color, bar.transparency_text),
+                    font_id: FontId::new(font_size_pts.max(1.0), family),
+                    selected: effective_marked.contains(
+                        &rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::LifeBar(
+                            bar.id,
+                        ),
+                    ),
+                    handle_radius: if show_handles {
+                        0.008 * super::config::HUD_REFERENCE_HEIGHT_PX * 0.5 * round_scale
+                    } else {
+                        0.0
+                    },
+                };
+                if under_menu && !is_menu_layer {
+                    below_menu.push(draw);
+                } else {
+                    above_menu.push(draw);
+                }
+            }
         }
         let _ = ppp;
-        (draws, fonts)
+        (below_menu, above_menu, fonts)
     }
 }
 
@@ -172,6 +204,19 @@ pub fn paint_life_bar(ui: &mut egui::Ui, bar: &LifeBarDraw) {
             Stroke::new(1.0, outline),
             StrokeKind::Inside,
         ));
+        // Discos de esquina para el resize por drag (mismo radio que el
+        // snapshot calcula para el gizmo); radio 0 en multiselección.
+        if bar.handle_radius > 0.0 {
+            let radius = bar.handle_radius.max(1.5);
+            for corner in [
+                bar.rect.min,
+                egui::Pos2::new(bar.rect.max.x, bar.rect.min.y),
+                egui::Pos2::new(bar.rect.min.x, bar.rect.max.y),
+                bar.rect.max,
+            ] {
+                painter.add(Shape::circle_filled(corner, radius, outline));
+            }
+        }
     }
 
     if !bar.text.trim().is_empty() {

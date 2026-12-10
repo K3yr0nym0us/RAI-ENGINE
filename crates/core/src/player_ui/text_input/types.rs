@@ -45,15 +45,51 @@ pub enum PlayerUiTextDrag {
         start_mouse: [f32; 2],
         start_vertices: Vec<[f32; 2]>,
     },
+    LifeBarMove {
+        id: u32,
+        start_mouse: [f32; 2],
+        start_center: [f32; 2],
+    },
+    LifeBarResize {
+        id: u32,
+        handle: PlayerUiResizeHandle,
+        start_mouse: [f32; 2],
+        start_rect: UiHudRect,
+        source_aspect: f32,
+    },
     /// Arrastrar la posición de un elemento común (text input/range/select/
     /// radio) en edición HUD: solo mueve el centro (con snap a grilla con
-    /// Ctrl, como el resto de elementos). Pulsar en edición nunca cambia el
+    /// Shift, como el resto de elementos). Pulsar en edición nunca cambia el
     /// valor/opción del elemento; eso es cosa del play.
     CommonMove {
         target: PlayerUiHitTarget,
         start_mouse: [f32; 2],
         start_center: [f32; 2],
     },
+    /// Ctrl+click: la marca del elemento ya se alternó al pulsar (down); este
+    /// drag vacío consume el gesto para que el release no vuelva a
+    /// seleccionar en simple (borrando el resto de marcas) ni mueva nada.
+    MarkOnly,
+    /// Arrastrar un elemento marcado con más de uno marcado: todos los
+    /// miembros se mueven por el mismo delta (el del líder, con snap a
+    /// grilla con Shift aplicado solo al líder).
+    GroupMove {
+        leader: PlayerUiHitTarget,
+        start_mouse: [f32; 2],
+        leader_start_center: [f32; 2],
+        leader_width: f32,
+        leader_height: f32,
+        members: Vec<PlayerUiGroupMemberStart>,
+    },
+}
+
+/// Posición inicial de un miembro del drag de grupo (centro para los
+/// elementos con rect; vértices para los objetos poligonales).
+#[derive(Clone, Debug)]
+pub struct PlayerUiGroupMemberStart {
+    pub target: PlayerUiHitTarget,
+    pub start_center: [f32; 2],
+    pub start_vertices: Vec<[f32; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +102,7 @@ pub enum PlayerUiHitTarget {
     Range(u32),
     Select(u32),
     Radio(u32),
+    LifeBar(u32),
 }
 
 pub const DEFAULT_BOX_W: f32 = 0.36;

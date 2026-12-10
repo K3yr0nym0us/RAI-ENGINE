@@ -13,6 +13,8 @@ use crate::engine3d::engine::State;
 use crate::engine3d::gizmo::GizmoVertex;
 use crate::text::{FontFamily, TextStyle, hud_button_style, hud_style};
 
+use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget as HitTarget;
+
 use super::config::{HasUiHudRect, PlayerUiTextBox, box_corners};
 use super::font::text_caret_line_ndc;
 use super::ndc_draw::{push_handle_disc, push_line_segment, push_quad};
@@ -45,6 +47,34 @@ impl State {
                     || self.player_ui_play_screen_id().is_some()))
     }
 
+    /// Pantallas a componer en render, en orden de dibujo, con una marca de
+    /// «capa de menú abierto» (la única interactiva en play): en edición solo
+    /// la pantalla en edición; en play con menú, primero la pantalla del
+    /// jugador (debajo, sin interacción) y luego la del menú (encima); sin
+    /// menú, solo la del jugador. `player_ui_screen_key` no cambia: sigue
+    /// resolviendo la pantalla activa para comandos/edición.
+    pub(crate) fn player_ui_render_screen_layers(&self) -> Vec<(String, bool)> {
+        if self.player_ui_edit_active {
+            return self
+                .player_ui_screen_key()
+                .map(|key| vec![(key, false)])
+                .unwrap_or_default();
+        }
+        if self.preview_playing
+            && let Some(id) = self.player_ui_active_menu_screen_id.as_ref()
+        {
+            let mut layers = Vec::with_capacity(2);
+            if let Some(screen_id) = self.player_ui_play_screen_id() {
+                layers.push((format!("player:{screen_id}"), false));
+            }
+            layers.push((format!("menu:{id}"), true));
+            return layers;
+        }
+        self.player_ui_screen_key()
+            .map(|key| vec![(key, false)])
+            .unwrap_or_default()
+    }
+
     pub fn apply_player_ui_play_hud(&mut self, entering_play: bool) {
         if entering_play {
             if self.player_ui_play_screen_id().is_some() {
@@ -70,7 +100,12 @@ impl State {
     }
 
     fn rebuild_player_ui_overlay_inner(&mut self, reset_atlas: bool) {
-        let Some(key) = self.player_ui_screen_key() else {
+        // Capas de render en orden (jugador debajo, menú encima en play con
+        // menú abierto): los objetos del jugador (p. ej. el crosshair) se
+        // componen aquí en su pase NDC y no desaparecen bajo el menú; el
+        // pase egui los dibuja encima y solo reserva su bbox (sin duplicar).
+        let layers = self.player_ui_render_screen_layers();
+        if layers.is_empty() {
             // Se reutiliza el buffer en vez de reasignarlo: al salir de play el frame
             // anterior puede seguir leyéndolo y su `Drop` destruiría un VkBuffer en uso.
             crate::engine3d::gizmo::write_triangles(
@@ -80,68 +115,35 @@ impl State {
             );
             self.player_ui_glyph_instances.clear();
             return;
-        };
-
-        let text_boxes = self
-            .player_ui_text_boxes
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-
-        // Solo normalizar proporción en rebuild completo; en vivo respetar width/height del drag
-        // (p. ej. resize libre con Shift).
-        if reset_atlas {
-            if let Some(list) = self.player_ui_images.get_mut(&key) {
-                for img in list.iter_mut() {
-                    img.sync_height_for_viewport(vw, vh);
-                }
-            }
-            if let Some(list) = self.player_ui_buttons.get_mut(&key) {
-                for btn in list.iter_mut() {
-                    btn.sync_height_for_viewport(vw, vh);
-                }
-            }
-            if let Some(list) = self.player_ui_text_inputs.get_mut(&key) {
-                for b in list.iter_mut() {
-                    b.height = crate::engine3d::config_3d::player_ui::config::ndc_height_for_width(
-                        b.width,
-                        b.source_aspect,
-                        vw,
-                        vh,
-                    );
-                }
-            }
-            if let Some(list) = self.player_ui_ranges.get_mut(&key) {
-                for b in list.iter_mut() {
-                    b.height = crate::engine3d::config_3d::player_ui::config::ndc_height_for_width(
-                        b.width,
-                        b.source_aspect,
-                        vw,
-                        vh,
-                    );
-                }
-            }
-            if let Some(list) = self.player_ui_selects.get_mut(&key) {
-                for b in list.iter_mut() {
-                    b.height = crate::engine3d::config_3d::player_ui::config::ndc_height_for_width(
-                        b.width,
-                        b.source_aspect,
-                        vw,
-                        vh,
-                    );
-                }
-            }
-            // Los radios no se sincronizan por aspecto: su alto manda el
-            // contenido (número de filas), ver `radio_group_height_ndc`.
         }
 
-        let mut objects = self
-            .player_ui_objects
-            .get(&key)
-            .cloned()
+        let vw = self.size.width.max(1) as f32;
+        let vh = self.size.height.max(1) as f32;
+        let _ = reset_atlas;
+        // Uniform render-time layout transform (authored model -> this
+        // viewport): centres/sizes and object vertices scale by (fx, fy),
+        // preserving shapes, pitches and gaps at any aspect without ever
+        // mutating the persisted model.
+        let (fx, fy) = super::config::hud_layout_factors(vw, vh);
+
+        let mut text_boxes = self
+            .player_ui_screen_key()
+            .and_then(|key| self.player_ui_text_boxes.get(&key).cloned())
             .unwrap_or_default();
+        for b in &mut text_boxes {
+            b.center_x *= fx;
+            b.center_y *= fy;
+            b.width *= fx;
+            b.height *= fy;
+        }
+
+        // Objetos de todas las capas, en orden de dibujo (jugador, luego menú).
+        let mut objects: Vec<_> = layers
+            .iter()
+            .flat_map(|(key, _is_menu_layer)| {
+                self.player_ui_objects.get(key).cloned().unwrap_or_default()
+            })
+            .collect();
         // Animación de objetos sobre los clones de este rebuild (el
         // polígono/textura se compone aquí, no en egui): escala sobre el
         // centro del bbox + offset en px de referencia, alfa al relleno.
@@ -151,6 +153,10 @@ impl State {
             let cfg = obj.animation_config();
             let alpha = animated_object_vertices(&mut obj.vertices, cfg, anim_t);
             obj.fill_color[3] *= alpha;
+            for vertex in &mut obj.vertices {
+                vertex[0] *= fx;
+                vertex[1] *= fy;
+            }
         }
 
         // Vértices NDC que quedan fuera del pase egui: el relleno/contorno
@@ -158,9 +164,18 @@ impl State {
         // edición (crome del editor; el texto lo pinta egui). La selección
         // de botón/imagen/comunes la pinta el pase egui encima de su widget.
         let mut verts = Vec::new();
+        // Selección efectiva de edición: marcas múltiples (Ctrl+click) o, si
+        // no las hay, la selección única heredada. Los discos de resize solo
+        // se dibujan con exactamente una selección.
+        let effective_marked: Vec<HitTarget> = if self.player_ui_edit_active {
+            self.player_ui_effective_marked()
+        } else {
+            Vec::new()
+        };
+        let show_handles = effective_marked.len() == 1;
         for obj in &objects {
-            let selected = if self.player_ui_edit_active {
-                self.player_ui_selected_object_id
+            let selected = if effective_marked.contains(&HitTarget::Object(obj.id)) {
+                Some(obj.id)
             } else {
                 None
             };
@@ -172,11 +187,17 @@ impl State {
         }
         if self.player_ui_edit_active {
             for b in &text_boxes {
+                let selected = if effective_marked.contains(&HitTarget::Text(b.id)) {
+                    Some(b.id)
+                } else {
+                    None
+                };
                 append_text_box_gizmo_verts(
                     &mut verts,
                     std::slice::from_ref(b),
-                    self.player_ui_selected_text_id,
+                    selected,
                     self.player_ui_text_editing_id,
+                    show_handles,
                 );
             }
         }
@@ -225,19 +246,24 @@ impl State {
         }
     }
 
-    /// `true` si la pantalla activa tiene algún objeto con animación en
-    /// curso (loop siempre; one-shot hasta `delay + duration`).
+    /// `true` si alguna pantalla compuesta (jugador y/o menú) tiene algún
+    /// objeto con animación en curso (loop siempre; one-shot hasta
+    /// `delay + duration`).
     pub fn player_ui_has_active_object_animation(&self) -> bool {
-        let Some(key) = self.player_ui_screen_key() else {
+        let layers = self.player_ui_render_screen_layers();
+        if layers.is_empty() {
             return false;
-        };
+        }
         let t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
-        self.player_ui_objects.get(&key).is_some_and(|list| {
-            list.iter().any(|o| {
-                o.animation.is_animated()
-                    && o.animation_duration.is_finite()
-                    && o.animation_duration > 0.0
-                    && (o.animation_loop || t < o.animation_delay.max(0.0) + o.animation_duration)
+        layers.iter().any(|(key, _is_menu_layer)| {
+            self.player_ui_objects.get(key).is_some_and(|list| {
+                list.iter().any(|o| {
+                    o.animation.is_animated()
+                        && o.animation_duration.is_finite()
+                        && o.animation_duration > 0.0
+                        && (o.animation_loop
+                            || t < o.animation_delay.max(0.0) + o.animation_duration)
+                })
             })
         })
     }
@@ -285,6 +311,7 @@ fn append_text_box_gizmo_verts(
     boxes: &[PlayerUiTextBox],
     selected: Option<u32>,
     editing: Option<u32>,
+    show_handles: bool,
 ) {
     for b in boxes {
         let hw = b.width * 0.5;
@@ -300,6 +327,9 @@ fn append_text_box_gizmo_verts(
         };
         let border = if is_editing {
             [1.0_f32, 0.92, 0.35, 0.95]
+        } else if is_selected && !show_handles {
+            // Multiselección: contorno amarillo sin discos de resize.
+            [1.0_f32, 0.85, 0.2, 0.95]
         } else if is_selected {
             [0.98_f32, 0.99, 1.0, 0.95]
         } else {
@@ -324,7 +354,7 @@ fn append_text_box_gizmo_verts(
         push_line_segment(verts, [x1, y1, 0.0], [x0, y1, 0.0], border);
         push_line_segment(verts, [x0, y0, 0.0], [x0, y1, 0.0], border);
 
-        if is_selected && !is_editing {
+        if is_selected && !is_editing && show_handles {
             let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
             for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
                 push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
@@ -345,10 +375,11 @@ fn text_box_style(
     width_px: u32,
     height_px: u32,
     language: &str,
+    vw: f32,
     vh: f32,
 ) -> TextStyle {
     if b.font_size > 0.0 && b.font_size.is_finite() {
-        let font_size_px = b.font_size * vh / super::config::HUD_REFERENCE_HEIGHT_PX;
+        let font_size_px = b.font_size * super::config::hud_layout_scale(vw, vh);
         hud_button_style(
             family,
             width_px,
@@ -383,11 +414,11 @@ fn rebuild_caret_buffer(state: &mut State, edit_id: u32) {
     };
     let vw = state.size.width.max(1) as f32;
     let vh = state.size.height.max(1) as f32;
-    let rect = b.ui_hud_rect();
+    let rect = super::config::effective_hud_rect(b.ui_hud_rect(), vw, vh);
     let (width_px, height_px) = super::font::hud_pixel_size(rect, vw, vh);
     let language = state.i18n.text_shaping_language(&b.text);
     // Mismo estilo que los glifos: el caret debe seguir al tamaño persistido.
-    let style = text_box_style(&b, family, width_px, height_px, &language, vh);
+    let style = text_box_style(&b, family, width_px, height_px, &language, vw, vh);
     let caret = state.player_ui_text_caret;
     let Some(line) = text_caret_line_ndc(
         state.i18n.text_system_mut(),

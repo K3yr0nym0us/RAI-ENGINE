@@ -1228,6 +1228,10 @@ impl State {
         let active_language = self.i18n.active_language().to_string();
         let formatting_locale = self.i18n.formatting_locale().to_string();
 
+        // Fallback sin plantilla empaquetada: garantizar las pantallas y
+        // elementos por defecto (HUD + cinturón + inventario) en el motor.
+        self.ensure_default_player_ui();
+
         send_project_loaded_2d_event(&ProjectLoaded2dEvent {
             event: "project_loaded_2d",
             activeSceneId: 1,
@@ -1247,7 +1251,9 @@ impl State {
             playerUiScreens:
                 crate::engine2d::config_2d::player_ui::defaults::default_2d_project_ui_screens_info(
                 ),
-            menuUiScreens: Vec::new(),
+            menuUiScreens:
+                crate::engine2d::config_2d::player_ui::defaults::default_2d_project_menu_screens_info(
+                ),
             blueprints: serde_json::Value::Array(Vec::new()),
             world: ProjectLoaded2dWorld {
                 worldWidth: self.grid_config.world_width,

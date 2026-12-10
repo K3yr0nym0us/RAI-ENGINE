@@ -31,6 +31,26 @@ pub mod player_ui {
     pub const DEFAULT_3D_MENU_SCREEN_NAME: &str = "Settings";
     pub const DEFAULT_CROSSHAIR_H_OBJECT_ID: u32 = 1;
     pub const DEFAULT_CROSSHAIR_V_OBJECT_ID: u32 = 2;
+    pub const DEFAULT_INVENTORY_MENU_SCREEN_ID: &str = "menu-inventory";
+    pub const DEFAULT_INVENTORY_MENU_SCREEN_NAME: &str = "Inventory";
+    pub const DEFAULT_INVENTORY_OPEN_KEY: &str = "TAB";
+
+    /// Pantalla de inventario (por defecto o creada desde el acordeón
+    /// «Inventory»): nombre `Inventory`/`Inventory 2`/… por prefijo.
+    pub fn is_inventory_screen_name(name: &str) -> bool {
+        name.trim().to_ascii_lowercase().starts_with(
+            DEFAULT_INVENTORY_MENU_SCREEN_NAME
+                .to_ascii_lowercase()
+                .as_str(),
+        )
+    }
+
+    /// Excepción TAB: la pantalla de inventario por defecto (id reservado)
+    /// o cualquier pantalla `Inventory*` conserva TAB al sincronizar menús;
+    /// el resto de pantallas sigue migrando TAB→ESC.
+    pub fn is_inventory_menu_screen(screen_id: &str, screen_name: &str) -> bool {
+        screen_id == DEFAULT_INVENTORY_MENU_SCREEN_ID || is_inventory_screen_name(screen_name)
+    }
 
     const CROSSHAIR_THICKNESS: f32 = 0.0018;
     const CROSSHAIR_HALF_W: f32 = 0.018;

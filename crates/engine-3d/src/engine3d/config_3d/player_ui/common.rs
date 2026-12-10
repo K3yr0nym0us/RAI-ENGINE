@@ -16,9 +16,10 @@ use crate::engine3d::ipc::{
 };
 
 use super::config::{
-    BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_BUTTON_PADDING, PlayerUiRadioGroup,
-    PlayerUiRange, PlayerUiSelect, PlayerUiTextInput, default_button_size_ndc,
-    ndc_height_for_width, quantize_range_value, radio_group_height_ndc,
+    BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_BUTTON_PADDING, HUD_REFERENCE_HEIGHT_PX,
+    HUD_REFERENCE_WIDTH_PX, PlayerUiRadioGroup, PlayerUiRange, PlayerUiSelect, PlayerUiTextInput,
+    default_button_size_ndc, quantize_range_value, radio_group_height_ndc,
+    source_aspect_from_ndc_rect,
 };
 use super::hud_layers::next_z_index_for_screen;
 
@@ -115,7 +116,12 @@ impl State {
             center_y: 0.12_f32 - index as f32 * BOX_STACK_GAP,
             width: w,
             height: h,
-            source_aspect: (w / h).max(0.01),
+            source_aspect: source_aspect_from_ndc_rect(
+                w,
+                h,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
             z_index,
             locked: false,
         };
@@ -125,6 +131,8 @@ impl State {
             .push(entry);
         self.clear_common_selection();
         self.player_ui_selected_text_input_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::TextInput(id)];
         self.rebuild_player_ui_overlay();
         self.emit_player_ui_text_boxes_list();
         Ok(id)
@@ -180,13 +188,20 @@ impl State {
             center_y: 0.12_f32 - index as f32 * BOX_STACK_GAP,
             width: w,
             height: h,
-            source_aspect: (w / h).max(0.01),
+            source_aspect: source_aspect_from_ndc_rect(
+                w,
+                h,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
             z_index,
             locked: false,
         };
         self.player_ui_ranges.entry(key).or_default().push(entry);
         self.clear_common_selection();
         self.player_ui_selected_range_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Range(id)];
         self.rebuild_player_ui_overlay();
         self.emit_player_ui_text_boxes_list();
         Ok(id)
@@ -245,13 +260,20 @@ impl State {
             center_y: 0.12_f32 - index as f32 * BOX_STACK_GAP,
             width: w,
             height: h,
-            source_aspect: (w / h).max(0.01),
+            source_aspect: source_aspect_from_ndc_rect(
+                w,
+                h,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
             z_index,
             locked: false,
         };
         self.player_ui_selects.entry(key).or_default().push(entry);
         self.clear_common_selection();
         self.player_ui_selected_select_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Select(id)];
         self.rebuild_player_ui_overlay();
         self.emit_player_ui_text_boxes_list();
         Ok(id)
@@ -316,13 +338,20 @@ impl State {
             center_y: 0.12_f32 - index as f32 * BOX_STACK_GAP,
             width: w,
             height,
-            source_aspect: (w / height.max(0.01)).max(0.01),
+            source_aspect: source_aspect_from_ndc_rect(
+                w,
+                height,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
             z_index,
             locked: false,
         };
         self.player_ui_radios.entry(key).or_default().push(entry);
         self.clear_common_selection();
         self.player_ui_selected_radio_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Radio(id)];
         self.rebuild_player_ui_overlay();
         self.emit_player_ui_text_boxes_list();
         Ok(id)
@@ -383,22 +412,19 @@ impl State {
                     center_y: snap.center_y,
                     width: snap.width,
                     height: snap.height,
-                    source_aspect: snap
-                        .source_aspect
-                        .filter(|a| *a > 0.0)
-                        .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
+                    source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(|| {
+                        source_aspect_from_ndc_rect(
+                            snap.width,
+                            snap.height,
+                            HUD_REFERENCE_WIDTH_PX,
+                            HUD_REFERENCE_HEIGHT_PX,
+                        )
+                    }),
                     z_index: snap.z_index,
                     locked: snap.locked,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
-        }
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-        for list in self.player_ui_text_inputs.values_mut() {
-            for b in list.iter_mut() {
-                b.height = ndc_height_for_width(b.width, b.source_aspect, vw, vh);
-            }
         }
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
@@ -429,22 +455,19 @@ impl State {
                     center_y: snap.center_y,
                     width: snap.width,
                     height: snap.height,
-                    source_aspect: snap
-                        .source_aspect
-                        .filter(|a| *a > 0.0)
-                        .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
+                    source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(|| {
+                        source_aspect_from_ndc_rect(
+                            snap.width,
+                            snap.height,
+                            HUD_REFERENCE_WIDTH_PX,
+                            HUD_REFERENCE_HEIGHT_PX,
+                        )
+                    }),
                     z_index: snap.z_index,
                     locked: snap.locked,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
-        }
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-        for list in self.player_ui_ranges.values_mut() {
-            for b in list.iter_mut() {
-                b.height = ndc_height_for_width(b.width, b.source_aspect, vw, vh);
-            }
         }
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
@@ -481,22 +504,19 @@ impl State {
                     center_y: snap.center_y,
                     width: snap.width,
                     height: snap.height,
-                    source_aspect: snap
-                        .source_aspect
-                        .filter(|a| *a > 0.0)
-                        .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
+                    source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(|| {
+                        source_aspect_from_ndc_rect(
+                            snap.width,
+                            snap.height,
+                            HUD_REFERENCE_WIDTH_PX,
+                            HUD_REFERENCE_HEIGHT_PX,
+                        )
+                    }),
                     z_index: snap.z_index,
                     locked: snap.locked,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
-        }
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-        for list in self.player_ui_selects.values_mut() {
-            for b in list.iter_mut() {
-                b.height = ndc_height_for_width(b.width, b.source_aspect, vw, vh);
-            }
         }
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();
@@ -538,10 +558,14 @@ impl State {
                         snap.font_size.max(0.0),
                         snap.padding_y.max(0.0),
                     ),
-                    source_aspect: snap
-                        .source_aspect
-                        .filter(|a| *a > 0.0)
-                        .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
+                    source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(|| {
+                        source_aspect_from_ndc_rect(
+                            snap.width,
+                            snap.height,
+                            HUD_REFERENCE_WIDTH_PX,
+                            HUD_REFERENCE_HEIGHT_PX,
+                        )
+                    }),
                     z_index: snap.z_index,
                     locked: snap.locked,
                 });

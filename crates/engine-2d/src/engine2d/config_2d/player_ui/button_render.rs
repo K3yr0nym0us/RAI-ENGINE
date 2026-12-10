@@ -51,6 +51,7 @@ pub fn append_button_gizmo_verts(
     focused_key: Option<&str>,
     pressed_key: Option<&str>,
     edit_active: bool,
+    show_handles: bool,
 ) {
     for btn in buttons {
         if !button_should_render(btn, edit_active) {
@@ -69,10 +70,12 @@ pub fn append_button_gizmo_verts(
         }
         if is_selected {
             append_rect_outline(verts, rect, [1.0_f32, 0.85, 0.2, 0.95]);
-            let (x0, y0, x1, y1) = box_corners(rect);
-            let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
-            for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
-                push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
+            if show_handles {
+                let (x0, y0, x1, y1) = box_corners(rect);
+                let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
+                for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
+                    push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
+                }
             }
         }
     }
@@ -141,7 +144,7 @@ pub fn append_button_hud_glyphs(
         let (width_px, height_px) = super::font::hud_pixel_size(rect, viewport_w, viewport_h);
         let language = i18n.text_shaping_language(&btn.text);
         // Tamaño persistido (px a 1080p) reescalado al viewport actual.
-        let font_size_px = btn.font_size * viewport_h / super::config::HUD_REFERENCE_HEIGHT_PX;
+        let font_size_px = btn.font_size * super::config::hud_layout_scale(viewport_w, viewport_h);
         let style = hud_button_style(
             family,
             width_px,
@@ -597,6 +600,7 @@ mod tests {
             Some("play"),
             Some("play"),
             false,
+            true,
         );
         assert!(
             verts.iter().any(|v| v.color == [0.5, 0.6, 0.7, 0.8]),
@@ -613,7 +617,7 @@ mod tests {
 
         // Sin foco ni pressed: fondo base con transparencia.
         let mut base = Vec::new();
-        append_button_gizmo_verts(&mut base, &[btn], None, None, None, false);
+        append_button_gizmo_verts(&mut base, &[btn], None, None, None, false, true);
         assert!(base.iter().any(|v| v.color == [0.0, 0.0, 0.0, 0.5]));
     }
 
@@ -633,6 +637,7 @@ mod tests {
             None,
             None,
             false,
+            true,
         );
         assert!(play.is_empty(), "en play un invisible no pinta nada");
 
@@ -644,7 +649,43 @@ mod tests {
             None,
             None,
             true,
+            true,
         );
         assert!(!edit.is_empty(), "en edición un invisible sí se muestra");
+    }
+
+    #[test]
+    fn multi_selection_outline_without_resize_handles() {
+        // Con multiselección el botón marcado conserva el contorno amarillo
+        // pero sin discos de esquina (resize solo con selección única).
+        let btn = test_button();
+        let mut single = Vec::new();
+        append_button_gizmo_verts(
+            &mut single,
+            std::slice::from_ref(&btn),
+            Some(btn.id),
+            None,
+            None,
+            true,
+            true,
+        );
+        let mut multi = Vec::new();
+        append_button_gizmo_verts(
+            &mut multi,
+            std::slice::from_ref(&btn),
+            Some(btn.id),
+            None,
+            None,
+            true,
+            false,
+        );
+        assert!(
+            multi.iter().any(|v| v.color == [1.0_f32, 0.85, 0.2, 0.95]),
+            "el contorno amarillo se mantiene en multiselección"
+        );
+        assert!(
+            multi.len() < single.len(),
+            "sin handles hay menos vértices que con selección única"
+        );
     }
 }

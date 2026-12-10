@@ -56,6 +56,14 @@ macro_rules! __rai_player_ui_text_edit {
                 center_y,
                 width: DEFAULT_BOX_W,
                 height: DEFAULT_BOX_H,
+                // Born from the initial rect at the reference viewport
+                // (the default size is a 1080p design, like the templates).
+                source_aspect: rai_engine_core::player_ui::source_aspect_from_ndc_rect(
+                    DEFAULT_BOX_W,
+                    DEFAULT_BOX_H,
+                    rai_engine_core::player_ui::HUD_REFERENCE_WIDTH_PX,
+                    rai_engine_core::player_ui::HUD_REFERENCE_HEIGHT_PX,
+                ),
                 z_index,
                 locked: false,
                 animation: rai_engine_core::player_ui::HudElementAnimation::None,
@@ -73,6 +81,7 @@ macro_rules! __rai_player_ui_text_edit {
             self.player_ui_selected_button_id = None;
             self.player_ui_selected_image_id = None;
             self.player_ui_selected_object_id = None;
+            self.player_ui_marked_elements = vec![PlayerUiHitTarget::Text(id)];
             self.player_ui_text_editing_id = None;
             self.player_ui_text_drag = None;
             self.rebuild_player_ui_overlay();
@@ -167,16 +176,19 @@ macro_rules! __rai_player_ui_text_edit {
             }
         }
 
-        /// Fija `source_aspect` al tamaño NDC actual para que resize sin Shift use esa proporción.
+        /// Fija `source_aspect` al tamaño autorado actual (referencia) para
+        /// que resize sin Shift use esa proporción.
         pub(crate) fn commit_player_ui_image_display_aspect(&mut self, id: u32) {
-            let vw = self.size.width.max(1) as f32;
-            let vh = self.size.height.max(1) as f32;
             let Some(images) = self.player_ui_images_mut() else {
                 return;
             };
             if let Some(img) = images.iter_mut().find(|i| i.id == id) {
-                img.source_aspect =
-                    config::source_aspect_from_ndc_rect(img.width, img.height, vw, vh);
+                img.source_aspect = config::source_aspect_from_ndc_rect(
+                    img.width,
+                    img.height,
+                    config::HUD_REFERENCE_WIDTH_PX,
+                    config::HUD_REFERENCE_HEIGHT_PX,
+                );
             }
         }
 

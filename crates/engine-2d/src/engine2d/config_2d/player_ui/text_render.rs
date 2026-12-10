@@ -15,6 +15,7 @@ pub fn append_text_box_gizmo_verts(
     boxes: &[PlayerUiTextBox],
     selected: Option<u32>,
     editing: Option<u32>,
+    show_handles: bool,
 ) {
     for b in boxes {
         let hw = b.width * 0.5;
@@ -30,6 +31,9 @@ pub fn append_text_box_gizmo_verts(
         };
         let border = if is_editing {
             [1.0_f32, 0.92, 0.35, 0.95]
+        } else if is_selected && !show_handles {
+            // Multiselección: contorno amarillo sin discos de resize.
+            [1.0_f32, 0.85, 0.2, 0.95]
         } else if is_selected {
             [0.98_f32, 0.99, 1.0, 0.95]
         } else {
@@ -54,7 +58,7 @@ pub fn append_text_box_gizmo_verts(
         push_line_segment(verts, [x1, y1, 0.0], [x0, y1, 0.0], border);
         push_line_segment(verts, [x0, y1, 0.0], [x0, y0, 0.0], border);
 
-        if is_selected && !is_editing {
+        if is_selected && !is_editing && show_handles {
             let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
             for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
                 push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
@@ -64,7 +68,8 @@ pub fn append_text_box_gizmo_verts(
 }
 
 /// Estilo de una caja de texto: tinte y tamaño persistidos (px a 1080p
-/// reescalados por `vh / 1080`, como el botón) dentro del rect existente; la
+/// reescalados por la escala uniforme del layout, como el botón) dentro
+/// del rect existente; la
 /// caja no crece con el contenido (su tamaño lo fijan drag/resize). Fallback
 /// histórico solo si `font_size` es `0`/no finito en memoria (instancia creada
 /// por código sin pasar por el alta): tamaño derivado de la altura del rect
@@ -75,10 +80,11 @@ fn text_box_style(
     width_px: u32,
     height_px: u32,
     language: &str,
+    vw: f32,
     vh: f32,
 ) -> TextStyle {
     if b.font_size > 0.0 && b.font_size.is_finite() {
-        let font_size_px = b.font_size * vh / super::config::HUD_REFERENCE_HEIGHT_PX;
+        let font_size_px = b.font_size * super::config::hud_layout_scale(vw, vh);
         hud_button_style(
             family,
             width_px,
@@ -117,7 +123,7 @@ pub fn append_text_glyphs(state: &mut State, boxes: &[PlayerUiTextBox]) -> bool 
         let rect = b.ui_hud_rect();
         let (width_px, height_px) = super::font::hud_pixel_size(rect, vw, vh);
         let language = state.i18n.text_shaping_language(&b.text);
-        let style = text_box_style(b, family, width_px, height_px, &language, vh);
+        let style = text_box_style(b, family, width_px, height_px, &language, vw, vh);
         let cache_key = super::font::hud_text_cache_key(&text, &style);
         if !build_hud_label_glyph(
             state.i18n.text_system_mut(),
@@ -153,11 +159,11 @@ pub fn rebuild_caret_buffer(state: &mut State, edit_id: u32) {
     };
     let vw = state.size.width.max(1) as f32;
     let vh = state.size.height.max(1) as f32;
-    let rect = b.ui_hud_rect();
+    let rect = super::config::effective_hud_rect(b.ui_hud_rect(), vw, vh);
     let (width_px, height_px) = super::font::hud_pixel_size(rect, vw, vh);
     let language = state.i18n.text_shaping_language(&b.text);
     // Mismo estilo que los glifos: el caret debe seguir al tamaño persistido.
-    let style = text_box_style(&b, family, width_px, height_px, &language, vh);
+    let style = text_box_style(&b, family, width_px, height_px, &language, vw, vh);
     let caret = state.player_ui_text_caret;
     let Some(line) = text_caret_line_ndc(
         state.i18n.text_system_mut(),

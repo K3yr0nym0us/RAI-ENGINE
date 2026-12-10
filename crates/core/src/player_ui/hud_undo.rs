@@ -34,6 +34,7 @@ pub struct PlayerUiHudUndoSnapshot<D = ()> {
     pub selected_select_id: Option<u32>,
     pub selected_radio_id: Option<u32>,
     pub selected_life_bar_id: Option<u32>,
+    pub marked_elements: Vec<crate::player_ui::text_input::types::PlayerUiHitTarget>,
     pub text_editing_id: Option<u32>,
 }
 
@@ -101,6 +102,7 @@ macro_rules! player_ui_hud_undo_impl {
                     selected_select_id: self.player_ui_selected_select_id,
                     selected_radio_id: self.player_ui_selected_radio_id,
                     selected_life_bar_id: self.player_ui_selected_life_bar_id,
+                    marked_elements: self.player_ui_marked_elements.clone(),
                     text_editing_id: self.player_ui_text_editing_id,
                 })
             }
@@ -184,6 +186,7 @@ macro_rules! player_ui_hud_undo_impl {
                 self.player_ui_selected_select_id = snap.selected_select_id;
                 self.player_ui_selected_radio_id = snap.selected_radio_id;
                 self.player_ui_selected_life_bar_id = snap.selected_life_bar_id;
+                self.player_ui_marked_elements = snap.marked_elements;
                 self.player_ui_text_editing_id = snap.text_editing_id;
                 self.player_ui_text_drag = None;
                 self.player_ui_last_text_click = None;

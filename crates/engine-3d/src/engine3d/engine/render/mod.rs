@@ -96,12 +96,22 @@ impl State {
         if new_size.width == 0 || new_size.height == 0 {
             return;
         }
+        // The swapchain is recreated even at the same size (the
+        // `Reconfigure` recovery path calls this with the current size);
+        // only the HUD shape sync is skipped when nothing changed.
+        let size_changed = self.size != new_size;
         self.size = new_size;
         if let Err(e) = self.vulkan.resize(new_size.width, new_size.height) {
             log::warn!(
                 "[resize] no se pudo reconfigurar el swapchain: {}",
                 first_line(&e.message)
             );
+        }
+        // The render-time Y transform (NDC buffer and egui pass) reads
+        // the new size, so a live rebuild shows the preserved layout on
+        // the very next frame.
+        if size_changed && !self.player_ui_render_screen_layers().is_empty() {
+            self.rebuild_player_ui_overlay_live();
         }
     }
 
@@ -110,8 +120,12 @@ impl State {
     /// Lo usa el editor: el swapchain es de la ventana completa y la escena se dibuja
     /// en un sub-rectángulo, así que `State` solo necesita saber su tamaño.
     pub fn set_viewport_size(&mut self, new_size: PhysicalSize<u32>) {
-        if new_size.width > 0 && new_size.height > 0 {
+        if new_size.width > 0 && new_size.height > 0 && self.size != new_size {
             self.size = new_size;
+            // Embedded preview resized: same render-time transform.
+            if !self.player_ui_render_screen_layers().is_empty() {
+                self.rebuild_player_ui_overlay_live();
+            }
         }
     }
 

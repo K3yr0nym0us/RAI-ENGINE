@@ -278,15 +278,16 @@ fn bottom_hint_kind(placement_active: bool, hud_edit_active: bool) -> BottomHint
 
 /// Controles de edición HUD universales y reales (verificados en el código
 /// del motor), acotados a lo cierto para cualquier elemento: arrastrar
-/// mueve los que se pueden arrastrar, [Ctrl]+arrastrar ajusta a la
-/// intersección más cercana, clic derecho abre la mini-modal y [Esc] sale
+/// mueve los que se pueden arrastrar, [Shift]+arrastrar ajusta a la
+/// cuadrícula, [Ctrl]+clic marca/desmarca varios elementos (arrastrar uno
+/// marcado mueve el grupo), clic derecho abre la mini-modal y [Esc] sale
 /// de la edición. Sin promo de resize/doble-clic: el resize por esquinas
 /// solo existe hoy para texto/botón/imagen y el doble clic solo edita
 /// cajas de texto, así que no caben en un hint genérico sin mentir.
 fn hud_edit_hint(locale: Locale) -> &'static str {
     crate::editor::i18n::tr(
         locale,
-        "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing",
+        "Drag to move · [Shift] + drag snaps to grid · [Ctrl] + click marks multiple · Right click: properties · [Esc] exits HUD editing",
     )
 }
 
@@ -352,13 +353,16 @@ mod tests {
         assert_eq!(bottom_hint_kind(true, false), BottomHintKind::Placement);
         assert_eq!(bottom_hint_kind(false, true), BottomHintKind::HudEdit);
         assert_eq!(bottom_hint_kind(false, false), BottomHintKind::Navigation);
-        // El texto HUD menciona los gestos reales, incluye la salida por
-        // ESC y cabe en la píldora (≈110 caracteres en inglés).
-        assert!(hud_edit_hint(Locale::parse("en")).contains("[Ctrl]"));
-        assert!(hud_edit_hint(Locale::parse("es")).contains("[Ctrl]"));
+        // El texto HUD menciona los gestos reales (snap con Shift y
+        // multiselección con Ctrl+clic), incluye la salida por ESC y cabe
+        // en la píldora (≈130 caracteres en inglés).
+        assert!(hud_edit_hint(Locale::parse("en")).contains("[Shift]"));
+        assert!(hud_edit_hint(Locale::parse("en")).contains("[Ctrl] + click"));
+        assert!(hud_edit_hint(Locale::parse("es")).contains("[Shift]"));
+        assert!(hud_edit_hint(Locale::parse("es")).contains("[Ctrl] + clic"));
         assert!(hud_edit_hint(Locale::parse("en")).contains("Right click"));
         assert!(hud_edit_hint(Locale::parse("en")).contains("[Esc]"));
-        assert!(hud_edit_hint(Locale::parse("en")).chars().count() <= 110);
+        assert!(hud_edit_hint(Locale::parse("en")).chars().count() <= 130);
         assert!(hud_edit_hint(Locale::parse("es")).contains("[Esc]"));
     }
 

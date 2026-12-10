@@ -380,6 +380,10 @@ pub struct State {
     pub player_ui_selected_select_id: Option<u32>,
     pub player_ui_selected_radio_id: Option<u32>,
     pub player_ui_selected_life_bar_id: Option<u32>,
+    /// Marcas múltiples de edición HUD (Ctrl+click): elementos marcados
+    /// entre todos los tipos; arrastrar uno marcado mueve el grupo.
+    pub player_ui_marked_elements:
+        Vec<rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget>,
     pub player_ui_text_editing_id: Option<u32>,
     /// Índice de carácter (UTF-8) del cursor en el cuadro en edición.
     pub player_ui_text_caret: usize,

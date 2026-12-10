@@ -78,8 +78,12 @@ fn build_player_ui_screen_grid(viewport_w: f32, viewport_h: f32) -> GizmoBuffer 
     let mut verts: Vec<GizmoVertex> = Vec::new();
 
     let extent = 1.0_f32;
-    let (step_x, step_y) =
-        rai_engine_core::player_ui::grid::player_ui_grid_steps(viewport_w, viewport_h);
+    // Authored-space grid (reference steps), Y-scaled to render below so
+    // the lines align with authored snap positions at any aspect.
+    let (step_x, step_y) = rai_engine_core::player_ui::grid::player_ui_grid_steps(
+        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+    );
     let z = 0.0_f32;
 
     let gc = [0.42_f32, 0.42, 0.52, 0.38];
@@ -114,6 +118,11 @@ fn build_player_ui_screen_grid(viewport_w: f32, viewport_h: f32) -> GizmoBuffer 
         y += step_y;
     }
 
+    let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(viewport_w, viewport_h);
+    for vert in &mut verts {
+        vert.position[0] *= fx;
+        vert.position[1] *= fy;
+    }
     gizmo::build_from_vertices(&verts)
 }
 

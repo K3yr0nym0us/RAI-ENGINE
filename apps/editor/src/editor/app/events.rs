@@ -251,7 +251,48 @@ fn placement_hint_text(locale: crate::editor::cli::Locale) -> &'static str {
     )
 }
 
+/// Pantalla HUD activa a poblar en la caché al cargar el proyecto, si
+/// procede: sin play en curso y sin una edición HUD ya abierta (en ese
+/// caso `begin_edit` ya pidió la lista y el probe la cerraría).
+fn hud_probe_screen_id(
+    ui_screens: &crate::editor::ui_screens::UiScreenLists,
+    hud_editor: &crate::editor::hud_editor::HudEditorState,
+    preview_playing: bool,
+) -> Option<String> {
+    if preview_playing || hud_editor.engine_edit_active {
+        return None;
+    }
+    ui_screens
+        .player
+        .iter()
+        .find(|screen| screen.active)
+        .map(|screen| screen.id.clone())
+}
+
 impl EditorApp {
+    /// Pobla la caché de elementos HUD (`hud_elements`, la que leen los
+    /// subs «Life»/«Belt») sin dejar la edición abierta: reusa el comando
+    /// que emite la lista en `begin_edit` (`set_player_ui_edit_mode`),
+    /// entrando y saliendo en la misma cola. No toca el estado del editor
+    /// HUD (`open`, borradores…): eso sigue siendo solo de `begin_edit`.
+    fn request_active_hud_elements_list(&mut self) {
+        let Some(screen_id) =
+            hud_probe_screen_id(&self.ui_screens, &self.hud_editor, self.preview_playing)
+        else {
+            return;
+        };
+        self.send_engine(json!({
+            "cmd": "set_player_ui_edit_mode",
+            "active": true,
+            "scope": "player",
+            "screen_id": screen_id,
+        }));
+        self.send_engine(json!({
+            "cmd": "set_player_ui_edit_mode",
+            "active": false,
+        }));
+    }
+
     /// Actualiza el estado de la barra superior a partir de un evento del motor.
     pub fn handle_engine_event(&mut self, event: &Value) {
         let Some(name) = event.get("event").and_then(Value::as_str) else {
@@ -267,6 +308,15 @@ impl EditorApp {
         }
         if name == "player_ui_text_boxes_list" {
             self.hud_elements = crate::editor::hud_editor::HudElements::from_event(event);
+        }
+        // Al cargar el proyecto (arranque de plantilla o `.save` ya
+        // cargado, con sus defaults garantizados por el motor), los subs
+        // «Life»/«Belt» deben listar la pantalla activa sin editarla.
+        if matches!(
+            name,
+            "ready" | "project_loaded_3d" | "project_loaded_2d" | "project_load_3d_complete"
+        ) {
+            self.request_active_hud_elements_list();
         }
 
         match name {
@@ -626,6 +676,7 @@ impl EditorApp {
                     Some("range") => Some(crate::editor::hud_editor::HudElementKind::Range),
                     Some("select") => Some(crate::editor::hud_editor::HudElementKind::Select),
                     Some("radio") => Some(crate::editor::hud_editor::HudElementKind::Radio),
+                    Some("life_bar") => Some(crate::editor::hud_editor::HudElementKind::LifeBar),
                     _ => None,
                 };
                 if let (Some(kind), Some(id)) = (
@@ -847,6 +898,17 @@ mod tests {
             Some((crate::editor::hud_editor::HudElementKind::Range, 3))
         );
 
+        // Barra de vida: abre su mini-modal como el resto de tipos.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_right_clicked",
+            "element_kind": "life_bar",
+            "id": 4,
+        }));
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((crate::editor::hud_editor::HudElementKind::LifeBar, 4))
+        );
+
         // Tipo desconocido: sin cambios.
         app.handle_engine_event(&json!({
             "event": "player_ui_element_right_clicked",
@@ -855,8 +917,124 @@ mod tests {
         }));
         assert_eq!(
             app.hud_editor.mini_element,
-            Some((crate::editor::hud_editor::HudElementKind::Range, 3))
+            Some((crate::editor::hud_editor::HudElementKind::LifeBar, 4))
         );
+    }
+
+    #[test]
+    fn project_load_probes_hud_list_without_entering_edit() {
+        let mut app = EditorApp::new(Cli::default());
+        let active_id = app
+            .ui_screens
+            .player
+            .iter()
+            .find(|screen| screen.active)
+            .expect("la app siembra una pantalla HUD activa")
+            .id
+            .clone();
+
+        app.handle_engine_event(&json!({ "event": "project_loaded_2d" }));
+
+        // Probe: entrar/salir del modo edición en la misma cola, sin
+        // abrir el editor HUD ni marcar su espejo.
+        let pending = app.pending_engine.borrow();
+        assert_eq!(pending.len(), 2);
+        assert_eq!(pending[0]["cmd"], "set_player_ui_edit_mode");
+        assert_eq!(pending[0]["active"], true);
+        assert_eq!(pending[0]["scope"], "player");
+        assert_eq!(pending[0]["screen_id"], active_id);
+        assert_eq!(pending[1]["cmd"], "set_player_ui_edit_mode");
+        assert_eq!(pending[1]["active"], false);
+        drop(pending);
+        assert!(!app.hud_editor.open);
+        assert!(!app.hud_editor.engine_edit_active);
+
+        // La respuesta del motor (defaults de LifeBar + cinturón) pobla la
+        // caché que leen los subs, sin edición activa del editor.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_text_boxes_list",
+            "scope": "player",
+            "screen_id": active_id,
+            "buttons": [{
+                "id": 20,
+                "key": "belt_1",
+                "text": {"kind": "literal", "value": ""},
+                "shape_type": "rect",
+                "round": 4.0,
+                "background_color": [0.1, 0.1, 0.1, 0.9],
+                "transparency_background": 1.0,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "font_size": 20.0,
+                "padding_x": 8.0,
+                "padding_y": 8.0,
+                "border_color": [0.5, 0.5, 0.5, 1.0],
+                "border_weight": 1.0,
+                "z_index": 0,
+                "locked": false
+            }],
+            "life_bars": [{
+                "id": 12,
+                "key": "life_bar",
+                "fill_color": [0.2, 0.8, 0.2, 1.0],
+                "round": 4.0,
+                "background_color": [0.1, 0.1, 0.1, 0.9],
+                "transparency_background": 1.0,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "border_color": [0.5, 0.5, 0.5, 1.0],
+                "border_weight": 1.0,
+                "font_size": 20.0,
+                "max_health": 100.0,
+                "current_health": 100.0,
+                "transparency_fill": 1.0,
+                "z_index": 0,
+                "locked": false
+            }],
+        }));
+        assert_eq!(app.hud_elements.scope, "player");
+        assert_eq!(app.hud_elements.screen_id, active_id);
+        assert!(
+            app.hud_elements
+                .items
+                .iter()
+                .any(|e| e.kind == crate::editor::hud_editor::HudElementKind::LifeBar)
+        );
+        assert!(app.hud_elements.items.iter().any(|e| e.kind
+            == crate::editor::hud_editor::HudElementKind::Button
+            && e.key == "belt_1"));
+        assert!(!app.hud_editor.open);
+    }
+
+    #[test]
+    fn hud_probe_skips_while_editing_playing_or_without_active_screen() {
+        let mut app = EditorApp::new(Cli::default());
+
+        // Edición HUD en curso: el probe la cerraría; manda `begin_edit`.
+        // (`ready` sí encola su `sync_ui_menus`, pero ningún probe.)
+        app.hud_editor.engine_edit_active = true;
+        app.handle_engine_event(&json!({ "event": "ready" }));
+        assert!(
+            app.pending_engine
+                .borrow()
+                .iter()
+                .all(|cmd| cmd["cmd"] != "set_player_ui_edit_mode")
+        );
+        app.pending_engine.borrow_mut().clear();
+        app.hud_editor.engine_edit_active = false;
+
+        // En play tampoco se pide la lista de edición.
+        app.preview_playing = true;
+        app.handle_engine_event(&json!({ "event": "project_loaded_2d" }));
+        assert!(app.pending_engine.borrow().is_empty());
+        app.preview_playing = false;
+
+        // Sin pantalla HUD activa no hay lista que poblar.
+        for screen in &mut app.ui_screens.player {
+            screen.active = false;
+        }
+        app.handle_engine_event(&json!({ "event": "project_loaded_2d" }));
+        assert!(app.pending_engine.borrow().is_empty());
     }
 
     #[test]

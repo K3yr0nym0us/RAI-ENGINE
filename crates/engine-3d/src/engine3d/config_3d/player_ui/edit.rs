@@ -142,7 +142,12 @@ fn build_player_ui_screen_grid(gpu: &SharedGpu, viewport_w: f32, viewport_h: f32
     let mut verts: Vec<GizmoVertex> = Vec::new();
 
     let extent = 1.0_f32;
-    let (step_x, step_y) = player_ui_grid_steps(viewport_w, viewport_h);
+    // Authored-space grid (reference steps), Y-scaled to render below so
+    // the lines align with authored snap positions at any aspect.
+    let (step_x, step_y) = player_ui_grid_steps(
+        super::config::HUD_REFERENCE_WIDTH_PX,
+        super::config::HUD_REFERENCE_HEIGHT_PX,
+    );
     let z = 0.0_f32;
 
     let gc = [0.42_f32, 0.42, 0.52, 0.38];
@@ -177,6 +182,11 @@ fn build_player_ui_screen_grid(gpu: &SharedGpu, viewport_w: f32, viewport_h: f32
         y += step_y;
     }
 
+    let (fx, fy) = super::config::hud_layout_factors(viewport_w, viewport_h);
+    for vert in &mut verts {
+        vert.position[0] *= fx;
+        vert.position[1] *= fy;
+    }
     crate::engine3d::gizmo::build_lines_from_vertices(gpu, &verts)
 }
 

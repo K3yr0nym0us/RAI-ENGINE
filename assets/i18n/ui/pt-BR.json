@@ -2955,11 +2955,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing"
+        "key": "Drag to move · [Shift] + drag snaps to grid · [Ctrl] + click marks multiple · Right click: properties · [Esc] exits HUD editing"
       },
-      "source": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing",
+      "source": "Drag to move · [Shift] + drag snaps to grid · [Ctrl] + click marks multiple · Right click: properties · [Esc] exits HUD editing",
       "template": {
-        "text": "Arraste para mover · [Ctrl] + arrastar ajusta à grade · Clique direito: propriedades · [Esc] sai da edição do HUD"
+        "text": "Arraste para mover · [Shift] + arrastar ajusta à grade · [Ctrl] + clique marca vários · Clique direito: propriedades · [Esc] sai da edição do HUD"
       }
     },
     {
@@ -3755,6 +3755,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Belt"
+      },
+      "source": "Belt",
+      "template": {
+        "text": "Cinto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "New belt HUD"
       },
       "source": "New belt HUD",
@@ -3770,6 +3780,16 @@
       "source": "Add a 9-slot belt HUD to the active HUD screen",
       "template": {
         "text": "Adiciona um HUD de cinturão de 9 slots à tela HUD ativa"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Inventory"
+      },
+      "source": "Inventory",
+      "template": {
+        "text": "Inventário"
       }
     },
     {
@@ -4190,6 +4210,16 @@
       "source": "OPEN",
       "template": {
         "text": "ABRIR"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open key"
+      },
+      "source": "Open key",
+      "template": {
+        "text": "Tecla de abertura"
       }
     },
     {
@@ -6938,6 +6968,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Delete belt"
+      },
+      "source": "Delete belt",
+      "template": {
+        "text": "Excluir cinto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete belt slot"
+      },
+      "source": "Delete belt slot",
+      "template": {
+        "text": "Excluir slot de cinto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Delete life bar"
       },
       "source": "Delete life bar",
@@ -6948,11 +6998,51 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "No belt slots yet"
+      },
+      "source": "No belt slots yet",
+      "template": {
+        "text": "Nenhum slot de cinto ainda"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No belt yet"
+      },
+      "source": "No belt yet",
+      "template": {
+        "text": "Nenhum cinto ainda"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No inventory screens yet"
+      },
+      "source": "No inventory screens yet",
+      "template": {
+        "text": "Nenhuma tela de inventário ainda"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "No life bars yet"
       },
       "source": "No life bars yet",
       "template": {
         "text": "Ainda não há barras de vida"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the active HUD to list its belt slots"
+      },
+      "source": "Open the active HUD to list its belt slots",
+      "template": {
+        "text": "Abra o HUD ativo para listar seus slots de cinto"
       }
     },
     {

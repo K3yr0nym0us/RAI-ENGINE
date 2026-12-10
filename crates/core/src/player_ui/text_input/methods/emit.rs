@@ -92,6 +92,7 @@ macro_rules! __rai_player_ui_text_emit {
                         center_y: snap.center_y,
                         width: snap.width,
                         height: snap.height,
+                        source_aspect: snap.source_aspect.max(0.01),
                         z_index: snap.z_index,
                         locked: snap.locked,
                         animation: snap.animation,

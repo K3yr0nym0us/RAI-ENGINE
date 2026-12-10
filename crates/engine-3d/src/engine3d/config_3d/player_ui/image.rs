@@ -5,7 +5,10 @@ use crate::engine3d::ipc::{
     EngineEvent, PlayerUiImageListItem, SavePlayerUiImageSnapshot, send_event,
 };
 
-use super::config::{BOX_STACK_GAP, PlayerUiImage, default_image_width_ndc, ndc_height_for_width};
+use super::config::{
+    BOX_STACK_GAP, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, PlayerUiImage,
+    default_image_width_ndc, ndc_height_for_width,
+};
 
 impl State {
     pub fn add_player_ui_image(&mut self, image_path: &str) -> Result<u32, String> {
@@ -39,9 +42,13 @@ impl State {
             1.0
         };
         let width = default_image_width_ndc(source_aspect);
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-        let height = ndc_height_for_width(width, source_aspect, vw, vh);
+        // Authored height at the reference viewport; rendering scales Y.
+        let height = ndc_height_for_width(
+            width,
+            source_aspect,
+            HUD_REFERENCE_WIDTH_PX,
+            HUD_REFERENCE_HEIGHT_PX,
+        );
 
         let image_name = entry_meta.name.clone();
         self.push_undo_player_ui_hud();
@@ -65,6 +72,8 @@ impl State {
 
         self.player_ui_images.entry(key).or_default().push(entry);
         self.player_ui_selected_image_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::Image(id)];
         self.player_ui_selected_text_id = None;
         self.player_ui_selected_button_id = None;
         self.player_ui_selected_object_id = None;

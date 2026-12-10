@@ -16,6 +16,21 @@ use super::PlayerUiButton;
 use crate::engine2d::engine::State;
 use crate::engine2d::ipc::{EngineEvent, SaveUiScreenSnapshot, send_event};
 
+/// Clave del panel contenedor de la plantilla de inventario
+/// (`inventory_panel` en core): fondo pasivo en play, sin click/hover/foco
+/// ni scripts, para que un click en su zona vacía no dispare nada ni robe
+/// el foco a las casillas. Identificación exacta por key, igual que las
+/// firmas de reparación de la plantilla. Solo aplica a la interacción de
+/// play (hit-test y navegación del menú); en edición el elemento sigue
+/// siendo seleccionable por el hit-test del editor.
+pub(crate) const INVENTORY_PANEL_KEY: &str = "inventory_panel";
+
+/// ¿Puede este botón ser objetivo del menú en play (click, hover o foco
+/// por teclado)? El panel contenedor nunca lo es.
+fn menu_button_is_target(key: &str, visible: bool) -> bool {
+    visible && key != INVENTORY_PANEL_KEY
+}
+
 /// Normaliza la tecla de apertura: la plantilla histórica abría con TAB;
 /// ESC es el toggle actual (TAB ya no abre ni cierra) y los proyectos
 /// guardados con TAB migran aquí, sin compatibilidad legacy adicional.
@@ -24,6 +39,21 @@ pub fn normalize_open_key(open_key: &str) -> String {
         "ESC".to_string()
     } else {
         open_key.to_string()
+    }
+}
+
+/// Como [`normalize_open_key`], pero la pantalla de inventario (por
+/// defecto o `Inventory*` creada desde su acordeón) conserva TAB como
+/// su tecla de apertura en play.
+pub fn normalize_open_key_for_screen(screen_id: &str, screen_name: &str, open_key: &str) -> String {
+    let is_inventory = rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(
+        screen_id,
+        screen_name,
+    );
+    if is_inventory {
+        open_key.to_string()
+    } else {
+        normalize_open_key(open_key)
     }
 }
 
@@ -68,7 +98,8 @@ impl State {
                 .insert(screen.id.clone(), screen.name.clone());
             self.player_ui_menu_screen_scripts
                 .insert(screen.id.clone(), screen.script_rhai.clone());
-            let open_key = normalize_open_key(&screen.open_key);
+            let open_key =
+                normalize_open_key_for_screen(&screen.id, &screen.name, &screen.open_key);
             self.player_ui_menu_screen_open_keys
                 .insert(screen.id.clone(), open_key);
         }
@@ -108,6 +139,9 @@ impl State {
             })
             .collect();
         self.sync_ui_menus(&infos);
+        // Tras el sync (que reconstruye los mapas desde el save), garantizar
+        // la pantalla de inventario por defecto si el save no la trae.
+        self.ensure_default_inventory_menu();
     }
 
     pub fn ui_menu_open(&self) -> bool {
@@ -356,7 +390,10 @@ impl State {
             .map(|buttons| {
                 buttons
                     .iter()
-                    .filter(|button| button.visible && !button.key.trim().is_empty())
+                    .filter(|button| {
+                        menu_button_is_target(&button.key, button.visible)
+                            && !button.key.trim().is_empty()
+                    })
                     .map(|button| button.key.clone())
                     .collect()
             })
@@ -441,7 +478,13 @@ impl State {
                 existing.center_y = center_y;
                 existing.width = width;
                 existing.height = height;
-                existing.source_aspect = (width / height).max(0.01);
+                existing.source_aspect =
+                    rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
+                        width,
+                        height,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+                    );
                 existing.visible = true;
             } else {
                 let id = self.player_ui_text_next_id;
@@ -480,7 +523,12 @@ impl State {
                     center_y,
                     width,
                     height,
-                    source_aspect: (width / height).max(0.01),
+                    source_aspect: rai_engine_core::player_ui::config::source_aspect_from_ndc_rect(
+                        width,
+                        height,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+                        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+                    ),
                     z_index,
                     locked: false,
                     animation: rai_engine_core::player_ui::HudElementAnimation::None,
@@ -548,7 +596,12 @@ impl State {
                 }
                 HudLayerKind::Button => {
                     let button = &buttons[layer.index];
-                    if button.visible && rect_contains(button.ui_hud_rect(), ndc) {
+                    // El panel contenedor se salta siempre: un click en su
+                    // zona vacía no resuelve objetivo (ni foco ni script) y
+                    // el recorrido sigue hacia los elementos bajo él.
+                    if menu_button_is_target(&button.key, button.visible)
+                        && rect_contains(button.ui_hud_rect(), ndc)
+                    {
                         let key = button.key.trim();
                         return Some(if key.is_empty() {
                             button.id.to_string()
@@ -588,6 +641,59 @@ mod tests {
     }
 
     #[test]
+    fn inventory_screens_keep_tab_other_screens_migrate_to_esc() {
+        // Genérica: migración legacy intacta.
+        assert_eq!(
+            normalize_open_key_for_screen("menu-main", "Settings", "TAB"),
+            "ESC"
+        );
+        assert_eq!(
+            normalize_open_key_for_screen("menu-main", "Settings", "ESC"),
+            "ESC"
+        );
+        // Inventario por defecto e Inventory* conservan TAB.
+        assert_eq!(
+            normalize_open_key_for_screen(
+                rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID,
+                "Inventory",
+                "TAB"
+            ),
+            "TAB"
+        );
+        assert_eq!(
+            normalize_open_key_for_screen("ui_7", "Inventory", "TAB"),
+            "TAB"
+        );
+        assert_eq!(
+            normalize_open_key_for_screen("ui_8", "Inventory 2", "tab"),
+            "tab"
+        );
+        assert_eq!(
+            normalize_open_key_for_screen("ui_7", "Inventory", "ESC"),
+            "ESC"
+        );
+        // Con el inventario en TAB, la búsqueda por tecla lo encuentra a
+        // él y ESC sigue abriendo el menú genérico migrado.
+        let mut open_keys = HashMap::new();
+        open_keys.insert(
+            "menu-inventory".to_string(),
+            normalize_open_key_for_screen("menu-inventory", "Inventory", "TAB"),
+        );
+        open_keys.insert(
+            "menu-main".to_string(),
+            normalize_open_key_for_screen("menu-main", "Settings", "TAB"),
+        );
+        assert_eq!(
+            find_open_key_screen(&open_keys, "TAB").as_deref(),
+            Some("menu-inventory")
+        );
+        assert_eq!(
+            find_open_key_screen(&open_keys, "ESC").as_deref(),
+            Some("menu-main")
+        );
+    }
+
+    #[test]
     fn open_key_lookup_matches_the_configured_key_case_insensitively() {
         let mut open_keys = HashMap::new();
         open_keys.insert("menu-main".to_string(), normalize_open_key("TAB"));
@@ -608,6 +714,17 @@ mod tests {
         // TAB ya no abre nada.
         assert_eq!(find_open_key_screen(&open_keys, "TAB"), None);
         assert_eq!(find_open_key_screen(&open_keys, "ENTER"), None);
+    }
+
+    #[test]
+    fn inventory_panel_is_never_a_menu_target() {
+        // El panel contenedor queda fuera de click/hover/foco en play…
+        assert!(!menu_button_is_target(INVENTORY_PANEL_KEY, true));
+        assert!(!menu_button_is_target(INVENTORY_PANEL_KEY, false));
+        // …incluso con script manual: la pasividad va por key, no por script.
+        assert!(menu_button_is_target("slot_1", true));
+        assert!(menu_button_is_target("inventory_options", true));
+        assert!(!menu_button_is_target("slot_1", false));
     }
 
     #[test]

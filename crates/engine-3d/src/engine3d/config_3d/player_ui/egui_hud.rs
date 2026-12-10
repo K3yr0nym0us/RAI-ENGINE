@@ -32,6 +32,15 @@
 //!   widgets se dibujan sin capturar (TextEdit no interactivo, Slider/Radio
 //!   deshabilitados o con la salida ignorada, ComboBox sustituido por la
 //!   caja cerrada pintada) para no pelear con el gizmo/drag del editor.
+//!   En play con menú se componen dos capas (ver
+//!   `player_ui_render_screen_layers`): la pantalla del jugador debajo, con
+//!   `interact = false` por item (visible pero sin clicks ni cambios), y la
+//!   del menú encima, interactiva; al cerrar el menú queda solo el jugador
+//!   con su comportamiento habitual (sin interacción egui en play). El panel
+//!   contenedor del inventario (`inventory_panel`) es pasivo también en la
+//!   capa de menú: sin hover/pressed/click/foco y con su Area en
+//!   `Order::Background` no interactuable, para que un click en su zona
+//!   vacía nunca la eleve sobre las casillas (en edición no es pasivo).
 //! - Foco de teclado: solo los TextEdit conservan el foco egui (para
 //!   teclear). La navegación de menú con flechas/Enter/Espacio/mando sigue
 //!   en `menu.rs` (estado `player_ui_menu_focused_key`, sin hit-test): los
@@ -70,8 +79,10 @@ use egui_ash_renderer::{
 };
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::player_ui::config::{
-    HasUiHudRect, PlayerUiButton, UiHudRect, quantize_range_value,
+    HUD_REFERENCE_HEIGHT_PX, HasUiHudRect, PlayerUiButton, UiHudRect, effective_hud_rect,
+    quantize_range_value,
 };
+use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget as HitTarget;
 
 use super::egui_textures::{EguiTextureSync, PendingTextureOp};
 use super::object::ui_hud_rect_from_vertices;
@@ -644,15 +655,45 @@ enum HudRef {
 
 struct TextItem {
     id: u32,
+    /// Pantalla de origen (`player:…`/`menu:…`): en play con menú se
+    /// componen dos capas (jugador debajo, menú encima) y el Id de egui debe
+    /// distinguirlas.
+    screen_key: String,
+    /// Interacción de esta capa: solo la capa de menú en play es interactiva.
+    interact: bool,
     rect: Rect,
     text: String,
     color: Color32,
     font_id: FontId,
 }
 
+/// Clave del panel contenedor de la plantilla de inventario
+/// (`inventory_panel` en core): fondo pasivo en play, sin hover/pressed/
+/// click/foco ni scripts, para que un click en su zona vacía no robe el
+/// orden de Areas sobre las casillas. Identificación exacta por key, igual
+/// que las firmas de reparación de la plantilla.
+pub(crate) const INVENTORY_PANEL_KEY: &str = "inventory_panel";
+
+/// Interacción efectiva de un botón del snapshot: `(interact,
+/// passive_container)`. El panel contenedor es pasivo en toda capa visible
+/// en play (con `interact = false` incluso en la capa de menú); en edición
+/// no es pasivo y conserva el tratamiento normal de elemento HUD.
+fn button_interaction(key: &str, layer_interact: bool, edit_active: bool) -> (bool, bool) {
+    let passive_container = !edit_active && key == INVENTORY_PANEL_KEY;
+    (layer_interact && !passive_container, passive_container)
+}
+
 /// Datos ya resueltos de un botón para pintar en un frame.
 struct ButtonDraw {
     id: u32,
+    /// Pantalla de origen (`player:…`/`menu:…`): ver `TextItem`.
+    screen_key: String,
+    /// Interacción de esta capa: solo la capa de menú en play es interactiva
+    /// (y nunca el panel contenedor, ver `INVENTORY_PANEL_KEY`).
+    interact: bool,
+    /// Panel contenedor pasivo en play: su `Area` va en `Order::Background`
+    /// no interactuable para que un click no la eleve sobre las casillas.
+    passive_container: bool,
     /// Clave de script al clicar: `key` o el id si la clave está vacía
     /// (misma regla que el viejo hit-test de menú).
     script_key: String,
@@ -684,6 +725,8 @@ struct ButtonDraw {
 
 struct ImageItem {
     id: u32,
+    screen_key: String,
+    interact: bool,
     rect: Rect,
     path: String,
     /// Tinte de la imagen (blanco; la animación solo le multiplica el alfa).
@@ -694,11 +737,15 @@ struct ImageItem {
 
 struct ObjectItem {
     id: u32,
+    screen_key: String,
+    interact: bool,
     rect: Rect,
 }
 
 struct TextInputItem {
     id: u32,
+    screen_key: String,
+    interact: bool,
     rect: Rect,
     value: String,
     placeholder: String,
@@ -711,6 +758,8 @@ struct TextInputItem {
 
 struct RangeItem {
     id: u32,
+    screen_key: String,
+    interact: bool,
     rect: Rect,
     value: f32,
     min: f32,
@@ -722,6 +771,8 @@ struct RangeItem {
 
 struct SelectItem {
     id: u32,
+    screen_key: String,
+    interact: bool,
     rect: Rect,
     options: Vec<String>,
     selected: usize,
@@ -732,6 +783,8 @@ struct SelectItem {
 
 struct RadioItem {
     id: u32,
+    screen_key: String,
+    interact: bool,
     rect: Rect,
     options: Vec<String>,
     selected: usize,
@@ -742,7 +795,6 @@ struct RadioItem {
 
 #[derive(Default)]
 struct HudSnapshot {
-    screen_key: Option<String>,
     order: Vec<HudRef>,
     texts: Vec<TextItem>,
     buttons: Vec<ButtonDraw>,
@@ -757,39 +809,66 @@ struct HudSnapshot {
 }
 
 impl HudSnapshot {
-    fn item_rect(&self, reference: HudRef) -> (Rect, &'static str, u32) {
+    /// `(rect, tipo, id, pantalla de origen, interactivo)`: con dos capas
+    /// compuestas (jugador + menú) la pantalla y la interacción viajan por
+    /// item, no globales del pase.
+    fn item_rect(&self, reference: HudRef) -> (Rect, &'static str, u32, &str, bool) {
         match reference {
             HudRef::Text(i) => {
                 let item = &self.texts[i];
-                (item.rect, "text", item.id)
+                (item.rect, "text", item.id, &item.screen_key, item.interact)
             }
             HudRef::Button(i) => {
                 let item = &self.buttons[i];
-                (item.rect, "button", item.id)
+                (
+                    item.rect,
+                    "button",
+                    item.id,
+                    &item.screen_key,
+                    item.interact,
+                )
             }
             HudRef::Image(i) => {
                 let item = &self.images[i];
-                (item.rect, "image", item.id)
+                (item.rect, "image", item.id, &item.screen_key, item.interact)
             }
             HudRef::Object(i) => {
                 let item = &self.objects[i];
-                (item.rect, "object", item.id)
+                (
+                    item.rect,
+                    "object",
+                    item.id,
+                    &item.screen_key,
+                    item.interact,
+                )
             }
             HudRef::TextInput(i) => {
                 let item = &self.text_inputs[i];
-                (item.rect, "text_input", item.id)
+                (
+                    item.rect,
+                    "text_input",
+                    item.id,
+                    &item.screen_key,
+                    item.interact,
+                )
             }
             HudRef::Range(i) => {
                 let item = &self.ranges[i];
-                (item.rect, "range", item.id)
+                (item.rect, "range", item.id, &item.screen_key, item.interact)
             }
             HudRef::Select(i) => {
                 let item = &self.selects[i];
-                (item.rect, "select", item.id)
+                (
+                    item.rect,
+                    "select",
+                    item.id,
+                    &item.screen_key,
+                    item.interact,
+                )
             }
             HudRef::Radio(i) => {
                 let item = &self.radios[i];
-                (item.rect, "radio", item.id)
+                (item.rect, "radio", item.id, &item.screen_key, item.interact)
             }
         }
     }
@@ -803,18 +882,22 @@ enum HudAction {
     /// Text/Image/Object por id, como el viejo `menu_click_at`).
     UiClick(String),
     TextChanged {
+        screen_key: String,
         id: u32,
         value: String,
     },
     RangeChanged {
+        screen_key: String,
         id: u32,
         value: f32,
     },
     SelectChanged {
+        screen_key: String,
         id: u32,
         index: usize,
     },
     RadioChanged {
+        screen_key: String,
         id: u32,
         index: usize,
     },
@@ -822,7 +905,6 @@ enum HudAction {
 
 #[derive(Default)]
 struct HudOutcome {
-    screen_key: Option<String>,
     actions: Vec<HudAction>,
     focused_text_input: Option<u32>,
     focused_widget_id: Option<Id>,
@@ -908,26 +990,39 @@ fn scaled_alpha_opt(color: Option<Color32>, alpha: f32) -> Option<Color32> {
     color.map(|color| scaled_alpha(color, alpha))
 }
 
-/// Rect en puntos animado con la config del elemento en el instante `t`:
-/// offset en px de referencia 1080 → puntos con `round_scale`
-/// (`viewport_h_pts / 1080`, `+y` hacia abajo en pantalla, igual que en
-/// egui) y escala sobre el centro. Devuelve el rect y el alfa a multiplicar
-/// en los colores del elemento (misma semántica que el `animated_rect` de 2D,
-/// que trabaja en NDC sobre los clones del rebuild).
-fn animated_points_rect(
-    rect: Rect,
+/// Authored rect → points at this viewport, through the render-time
+/// uniform layout transform (`effective_hud_rect`), so shapes, pitches
+/// and gaps keep their proportions at any aspect.
+fn effective_rect_points(authored: UiHudRect, viewport_pts: Vec2) -> Rect {
+    ndc_rect_to_points(
+        effective_hud_rect(authored, viewport_pts.x, viewport_pts.y),
+        viewport_pts,
+    )
+}
+
+/// Authored rect animated (offset in reference px → authored NDC, scale
+/// about the centre, same semantics as the 2D `animated_rect` on rebuild
+/// clones), then through the render-time Y transform to points. Returns
+/// the rect and the alpha to multiply into the element colours.
+fn animated_effective_rect_points(
+    authored: UiHudRect,
     cfg: rai_engine_core::player_ui::HudAnimationConfig,
     t: f32,
-    round_scale: f32,
+    viewport_pts: Vec2,
 ) -> (Rect, f32) {
     let tr = rai_engine_core::player_ui::animation_transform(cfg, t);
     if tr.is_identity() {
-        return (rect, 1.0);
+        return (effective_rect_points(authored, viewport_pts), 1.0);
     }
-    let center =
-        rect.center() + egui::vec2(tr.offset_x_px * round_scale, tr.offset_y_px * round_scale);
+    let k = 2.0 / HUD_REFERENCE_HEIGHT_PX;
+    let animated = UiHudRect {
+        center_x: authored.center_x + tr.offset_x_px * k,
+        center_y: authored.center_y - tr.offset_y_px * k,
+        width: authored.width * tr.scale.max(0.0),
+        height: authored.height * tr.scale.max(0.0),
+    };
     (
-        Rect::from_center_size(center, rect.size() * tr.scale.max(0.0)),
+        effective_rect_points(animated, viewport_pts),
         tr.alpha.clamp(0.0, 1.0),
     )
 }
@@ -1024,19 +1119,22 @@ fn paint_selected_outline(painter: &egui::Painter, rect: Rect, handle_radius: f3
         Stroke::new(1.0, color),
         StrokeKind::Inside,
     ));
-    for corner in [
-        rect.left_top(),
-        rect.right_top(),
-        rect.left_bottom(),
-        rect.right_bottom(),
-    ] {
-        painter.add(Shape::Ellipse(EllipseShape {
-            center: corner,
-            radius: egui::Vec2::splat(handle_radius),
-            fill: color,
-            stroke: Stroke::NONE,
-            angle: 0.0,
-        }));
+    // Radio 0 = multiselección: contorno sin discos de resize.
+    if handle_radius > 0.0 {
+        for corner in [
+            rect.left_top(),
+            rect.right_top(),
+            rect.left_bottom(),
+            rect.right_bottom(),
+        ] {
+            painter.add(Shape::Ellipse(EllipseShape {
+                center: corner,
+                radius: egui::Vec2::splat(handle_radius),
+                fill: color,
+                stroke: Stroke::NONE,
+                angle: 0.0,
+            }));
+        }
     }
 }
 
@@ -1156,52 +1254,103 @@ impl State {
         }
     }
 
-    /// Snapshot completo de la pantalla activa para el pase egui: todos los
+    /// Snapshot completo para el pase egui: todas las capas de
+    /// `player_ui_render_screen_layers` en orden (en play con menú, la
+    /// pantalla del jugador primero y la del menú encima), cada una con sus
     /// tipos visibles (edición siempre muestra; en play manda `visible`),
-    /// resueltos (i18n/fuentes) y en orden de dibujo unificado por z.
-    /// Los elementos comunes solo entran en edición o con el menú abierto
-    /// (el contexto en que el render viejo los pintaba).
+    /// resueltos (i18n/fuentes) y en orden de dibujo unificado por z dentro
+    /// de la capa. Los elementos comunes solo entran en edición o con el
+    /// menú abierto (el contexto en que el render viejo los pintaba), en
+    /// ambas capas; solo la capa de menú es interactiva en play.
     fn egui_hud_snapshot(&mut self, viewport_pts: Vec2, ppp: f32) -> HudSnapshot {
         let mut snapshot = HudSnapshot::default();
-        let Some(key) = self.player_ui_screen_key() else {
+        let layers = self.player_ui_render_screen_layers();
+        if layers.is_empty() {
             return snapshot;
-        };
+        }
         let edit_active = self.player_ui_edit_active;
         let show_common = edit_active || self.ui_menu_open();
-        let vh_pts = viewport_pts.y;
-        let round_scale = vh_pts / super::config::HUD_REFERENCE_HEIGHT_PX;
-        let handle_radius = HANDLE_RADIUS_NDC * 0.5 * vh_pts;
+        // Uniform layout scale (same source as rects): ref px -> points.
+        let round_scale = super::config::hud_layout_scale(viewport_pts.x, viewport_pts.y);
+        let handle_radius =
+            HANDLE_RADIUS_NDC * super::config::HUD_REFERENCE_HEIGHT_PX * 0.5 * round_scale;
+        // Selección efectiva de edición (marcas múltiples Ctrl+click o la
+        // única heredada); sin exactamente una, sin discos de resize.
+        let effective_marked: Vec<HitTarget> = if edit_active {
+            self.player_ui_effective_marked()
+        } else {
+            Vec::new()
+        };
+        let show_handles = effective_marked.len() == 1;
+        let item_handle_radius = if show_handles { handle_radius } else { 0.0 };
         // Reloj de animaciones HUD (reiniciado al entrar en play/edición y al
         // cambiar props de animación); solo Text/Button/Image se animan aquí:
         // Object ya se anima en su pase NDC (`hud.rs`) y duplicarlo aquí lo
         // desincronizaría.
         let anim_t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
 
+        for (key, is_menu_layer) in &layers {
+            let layer_interact = *is_menu_layer && self.preview_playing && !edit_active;
+            self.push_egui_hud_screen_items(
+                &mut snapshot,
+                key,
+                layer_interact,
+                edit_active,
+                show_common,
+                viewport_pts,
+                round_scale,
+                item_handle_radius,
+                anim_t,
+                &effective_marked,
+            );
+        }
+        let _ = ppp;
+        snapshot
+    }
+
+    /// Añade al snapshot los items de una pantalla (una capa): visibles y
+    /// resueltos, con `interact` solo si es la capa de menú en play, y su
+    /// orden por z se anexa al de las capas anteriores.
+    #[allow(clippy::too_many_arguments)]
+    fn push_egui_hud_screen_items(
+        &mut self,
+        snapshot: &mut HudSnapshot,
+        key: &str,
+        layer_interact: bool,
+        edit_active: bool,
+        show_common: bool,
+        viewport_pts: Vec2,
+        round_scale: f32,
+        item_handle_radius: f32,
+        anim_t: f32,
+        effective_marked: &[HitTarget],
+    ) {
         let text_boxes = self
             .player_ui_text_boxes
-            .get(&key)
+            .get(key)
             .cloned()
             .unwrap_or_default();
-        let buttons = self
-            .player_ui_buttons
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let images = self.player_ui_images.get(&key).cloned().unwrap_or_default();
-        let objects = self
-            .player_ui_objects
-            .get(&key)
-            .cloned()
-            .unwrap_or_default();
-        let focused_key = self.player_ui_menu_focused_key.clone();
-        let pressed_key = self.player_ui_menu_pressed_key.clone();
+        let buttons = self.player_ui_buttons.get(key).cloned().unwrap_or_default();
+        let images = self.player_ui_images.get(key).cloned().unwrap_or_default();
+        let objects = self.player_ui_objects.get(key).cloned().unwrap_or_default();
+        // El foco/flash de teclado del menú solo aplica a su capa: la del
+        // jugador se dibuja sin interacción y sin esos estados.
+        let focused_key = layer_interact
+            .then(|| self.player_ui_menu_focused_key.clone())
+            .flatten();
+        let pressed_key = layer_interact
+            .then(|| self.player_ui_menu_pressed_key.clone())
+            .flatten();
 
         let mut refs: Vec<(i32, u32, HudRef)> = Vec::new();
 
         for b in &text_boxes {
-            let base_rect = ndc_rect_to_points(b.ui_hud_rect(), viewport_pts);
-            let (rect, alpha) =
-                animated_points_rect(base_rect, b.animation_config(), anim_t, round_scale);
+            let (rect, alpha) = animated_effective_rect_points(
+                b.ui_hud_rect(),
+                b.animation_config(),
+                anim_t,
+                viewport_pts,
+            );
             let what = format!("cuadro {}", b.id);
             let text = self.egui_resolved_text(&b.text, &what);
             let family =
@@ -1211,6 +1360,8 @@ impl State {
             refs.push((b.z_index, b.id, HudRef::Text(snapshot.texts.len())));
             snapshot.texts.push(TextItem {
                 id: b.id,
+                screen_key: key.to_string(),
+                interact: layer_interact,
                 rect,
                 text,
                 // `text_color`/fuente del elemento se conservan: solo cambia el alfa.
@@ -1232,9 +1383,12 @@ impl State {
             fill_base[3] *= btn.transparency_background.clamp(0.0, 1.0);
             let mut text_base = btn.text_color;
             text_base[3] *= btn.transparency_text.clamp(0.0, 1.0);
-            let base_rect = ndc_rect_to_points(btn.ui_hud_rect(), viewport_pts);
-            let (rect, alpha) =
-                animated_points_rect(base_rect, btn.animation_config(), anim_t, round_scale);
+            let (rect, alpha) = animated_effective_rect_points(
+                btn.ui_hud_rect(),
+                btn.animation_config(),
+                anim_t,
+                viewport_pts,
+            );
             let corner_radius = (btn.round.clamp(0.0, 64.0) * round_scale)
                 .min(rect.width() * 0.5)
                 .min(rect.height() * 0.5)
@@ -1248,14 +1402,22 @@ impl State {
                 snapshot.texture_paths.push(path.clone());
             }
             // Foco/flash de la navegación por teclado del menú (sin hit-test:
-            // el hover/pressed de ratón sale de la Response de egui).
-            let keyboard_focused =
-                !btn.key.is_empty() && focused_key.as_deref() == Some(btn.key.as_str());
-            let keyboard_pressed =
-                pressed_key.as_deref() == Some(btn.key.as_str()) && !btn.key.is_empty();
+            // el hover/pressed de ratón sale de la Response de egui). El
+            // panel contenedor queda sin estados ni activación en play.
+            let (item_interact, passive_container) =
+                button_interaction(&btn.key, layer_interact, edit_active);
+            let keyboard_focused = item_interact
+                && !btn.key.is_empty()
+                && focused_key.as_deref() == Some(btn.key.as_str());
+            let keyboard_pressed = item_interact
+                && pressed_key.as_deref() == Some(btn.key.as_str())
+                && !btn.key.is_empty();
             refs.push((btn.z_index, btn.id, HudRef::Button(snapshot.buttons.len())));
             snapshot.buttons.push(ButtonDraw {
                 id: btn.id,
+                screen_key: key.to_string(),
+                interact: item_interact,
+                passive_container,
                 script_key: button_script_key(btn),
                 rect,
                 shape_type: btn.shape_type.clone(),
@@ -1274,8 +1436,8 @@ impl State {
                 keyboard_pressed,
                 texture_path,
                 texture_tint: scaled_alpha(Color32::WHITE, alpha),
-                selected: edit_active && self.player_ui_selected_button_id == Some(btn.id),
-                handle_radius,
+                selected: effective_marked.contains(&HitTarget::Button(btn.id)),
+                handle_radius: item_handle_radius,
             });
         }
 
@@ -1284,32 +1446,43 @@ impl State {
             if !path.is_empty() {
                 snapshot.texture_paths.push(path.clone());
             }
-            let base_rect = ndc_rect_to_points(img.ui_hud_rect(), viewport_pts);
-            let (rect, alpha) =
-                animated_points_rect(base_rect, img.animation_config(), anim_t, round_scale);
+            let (rect, alpha) = animated_effective_rect_points(
+                img.ui_hud_rect(),
+                img.animation_config(),
+                anim_t,
+                viewport_pts,
+            );
             refs.push((img.z_index, img.id, HudRef::Image(snapshot.images.len())));
             snapshot.images.push(ImageItem {
                 id: img.id,
+                screen_key: key.to_string(),
+                interact: layer_interact,
                 rect,
                 path,
                 tint: scaled_alpha(Color32::WHITE, alpha),
-                selected: edit_active && self.player_ui_selected_image_id == Some(img.id),
-                handle_radius,
+                selected: effective_marked.contains(&HitTarget::Image(img.id)),
+                handle_radius: item_handle_radius,
             });
         }
 
         for obj in &objects {
             // Object se dibuja en su pase NDC (ver cabecera); aquí solo se
             // reserva su bbox en el orden z y se bloquea el click debajo.
-            let rect = ndc_rect_to_points(ui_hud_rect_from_vertices(&obj.vertices), viewport_pts);
+            let rect =
+                effective_rect_points(ui_hud_rect_from_vertices(&obj.vertices), viewport_pts);
             refs.push((obj.z_index, obj.id, HudRef::Object(snapshot.objects.len())));
-            snapshot.objects.push(ObjectItem { id: obj.id, rect });
+            snapshot.objects.push(ObjectItem {
+                id: obj.id,
+                screen_key: key.to_string(),
+                interact: layer_interact,
+                rect,
+            });
         }
 
         if show_common {
             let text_inputs = self
                 .player_ui_text_inputs
-                .get(&key)
+                .get(key)
                 .cloned()
                 .unwrap_or_default();
             for item in &text_inputs {
@@ -1324,7 +1497,7 @@ impl State {
                     &what,
                     &mut snapshot.fonts,
                 );
-                let rect = ndc_rect_to_points(item.ui_hud_rect(), viewport_pts);
+                let rect = effective_rect_points(item.ui_hud_rect(), viewport_pts);
                 let font_size_pts = (item.font_size * round_scale).max(1.0);
                 refs.push((
                     item.z_index,
@@ -1333,18 +1506,20 @@ impl State {
                 ));
                 snapshot.text_inputs.push(TextInputItem {
                     id: item.id,
+                    screen_key: key.to_string(),
+                    interact: layer_interact,
                     rect,
                     value,
                     placeholder: item.placeholder.clone(),
                     max_length: item.max_length,
                     read_only: item.read_only,
                     font_id: FontId::new(font_size_pts, family),
-                    selected: edit_active && self.player_ui_selected_text_input_id == Some(item.id),
-                    handle_radius,
+                    selected: effective_marked.contains(&HitTarget::TextInput(item.id)),
+                    handle_radius: item_handle_radius,
                 });
             }
 
-            let ranges = self.player_ui_ranges.get(&key).cloned().unwrap_or_default();
+            let ranges = self.player_ui_ranges.get(key).cloned().unwrap_or_default();
             for item in &ranges {
                 if !(edit_active || item.visible) {
                     continue;
@@ -1352,21 +1527,19 @@ impl State {
                 refs.push((item.z_index, item.id, HudRef::Range(snapshot.ranges.len())));
                 snapshot.ranges.push(RangeItem {
                     id: item.id,
-                    rect: ndc_rect_to_points(item.ui_hud_rect(), viewport_pts),
+                    screen_key: key.to_string(),
+                    interact: layer_interact,
+                    rect: effective_rect_points(item.ui_hud_rect(), viewport_pts),
                     value: range_action_value(item.value, item.min, item.max, item.step),
                     min: item.min,
                     max: item.max,
                     step: item.step,
-                    selected: edit_active && self.player_ui_selected_range_id == Some(item.id),
-                    handle_radius,
+                    selected: effective_marked.contains(&HitTarget::Range(item.id)),
+                    handle_radius: item_handle_radius,
                 });
             }
 
-            let selects = self
-                .player_ui_selects
-                .get(&key)
-                .cloned()
-                .unwrap_or_default();
+            let selects = self.player_ui_selects.get(key).cloned().unwrap_or_default();
             for item in &selects {
                 if !(edit_active || item.visible) {
                     continue;
@@ -1390,17 +1563,18 @@ impl State {
                 ));
                 snapshot.selects.push(SelectItem {
                     id: item.id,
-                    rect: ndc_rect_to_points(item.ui_hud_rect(), viewport_pts),
+                    screen_key: key.to_string(),
+                    interact: layer_interact,
+                    rect: effective_rect_points(item.ui_hud_rect(), viewport_pts),
                     options: item.options.clone(),
                     selected,
                     font_id: FontId::new((item.font_size * round_scale).max(1.0), family),
-                    selected_edit: edit_active
-                        && self.player_ui_selected_select_id == Some(item.id),
-                    handle_radius,
+                    selected_edit: effective_marked.contains(&HitTarget::Select(item.id)),
+                    handle_radius: item_handle_radius,
                 });
             }
 
-            let radios = self.player_ui_radios.get(&key).cloned().unwrap_or_default();
+            let radios = self.player_ui_radios.get(key).cloned().unwrap_or_default();
             for item in &radios {
                 if !(edit_active || item.visible) {
                     continue;
@@ -1420,20 +1594,19 @@ impl State {
                 refs.push((item.z_index, item.id, HudRef::Radio(snapshot.radios.len())));
                 snapshot.radios.push(RadioItem {
                     id: item.id,
-                    rect: ndc_rect_to_points(item.ui_hud_rect(), viewport_pts),
+                    screen_key: key.to_string(),
+                    interact: layer_interact,
+                    rect: effective_rect_points(item.ui_hud_rect(), viewport_pts),
                     options: item.options.clone(),
                     selected,
                     font_id: FontId::new((item.font_size * round_scale).max(1.0), family),
-                    selected_edit: edit_active && self.player_ui_selected_radio_id == Some(item.id),
-                    handle_radius,
+                    selected_edit: effective_marked.contains(&HitTarget::Radio(item.id)),
+                    handle_radius: item_handle_radius,
                 });
             }
         }
 
-        let _ = ppp;
-        snapshot.order = sort_hud_refs(refs);
-        snapshot.screen_key = Some(key);
-        snapshot
+        snapshot.order.extend(sort_hud_refs(refs));
     }
 
     /// Aplica al `State` lo que el pase egui produjo (valores, foco de
@@ -1469,37 +1642,52 @@ impl State {
                 .set_cursor(winit::window::Cursor::Icon(winit_cursor_icon(icon)));
         }
 
-        let Some(screen_key) = outcome.screen_key else {
-            return;
-        };
+        // Cada cambio lleva su pantalla de origen: con dos capas compuestas
+        // (jugador + menú) no hay una única clave para todo el pase.
         for action in outcome.actions {
             match action {
                 HudAction::UiClick(target) => {
                     self.player_ui_menu_pressed_key = None;
                     self.run_ui_menu_click(&target);
                 }
-                HudAction::TextChanged { id, value } => {
+                HudAction::TextChanged {
+                    screen_key,
+                    id,
+                    value,
+                } => {
                     if let Some(list) = self.player_ui_text_inputs.get_mut(&screen_key)
                         && let Some(item) = list.iter_mut().find(|item| item.id == id)
                     {
                         item.text = TextValue::literal(value);
                     }
                 }
-                HudAction::RangeChanged { id, value } => {
+                HudAction::RangeChanged {
+                    screen_key,
+                    id,
+                    value,
+                } => {
                     if let Some(list) = self.player_ui_ranges.get_mut(&screen_key)
                         && let Some(item) = list.iter_mut().find(|item| item.id == id)
                     {
                         item.value = value;
                     }
                 }
-                HudAction::SelectChanged { id, index } => {
+                HudAction::SelectChanged {
+                    screen_key,
+                    id,
+                    index,
+                } => {
                     if let Some(list) = self.player_ui_selects.get_mut(&screen_key)
                         && let Some(item) = list.iter_mut().find(|item| item.id == id)
                     {
                         item.selected = index.min(item.options.len().saturating_sub(1));
                     }
                 }
-                HudAction::RadioChanged { id, index } => {
+                HudAction::RadioChanged {
+                    screen_key,
+                    id,
+                    index,
+                } => {
                     if let Some(list) = self.player_ui_radios.get_mut(&screen_key)
                         && let Some(item) = list.iter_mut().find(|item| item.id == id)
                     {
@@ -1552,10 +1740,10 @@ impl State {
         } else {
             HudSnapshot::default()
         };
-        let (life_draws, life_fonts) = if hud_visible {
+        let (life_below_menu, life_above_menu, life_fonts) = if hud_visible {
             self.egui_life_bar_snapshot(viewport_pts, ppp)
         } else {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
         };
 
         let events = std::mem::take(&mut self.egui_hud_input.events);
@@ -1571,10 +1759,7 @@ impl State {
         let device = self.vulkan.device().clone();
         let full_extent = self.vulkan.extent();
 
-        let mut outcome = HudOutcome {
-            screen_key: snapshot.screen_key.clone(),
-            ..HudOutcome::default()
-        };
+        let mut outcome = HudOutcome::default();
         let mut primitives: Vec<egui::ClippedPrimitive>;
         let mut draw_failed = false;
 
@@ -1617,18 +1802,23 @@ impl State {
                 ..RawInput::default()
             };
             let mut full_output = hud.ctx.run_ui(raw_input, |ui| {
+                // Barras del jugador bajo el menú: se pintan antes de los
+                // items (el menú va encima); las del menú y la capa única
+                // conservan su sitio sobre los items.
+                for bar in &life_below_menu {
+                    super::life_egui::paint_life_bar(ui, bar);
+                }
                 for reference in &snapshot.order {
                     draw_hud_item(
                         ui,
                         &snapshot,
                         *reference,
                         &textures_map,
-                        interact,
                         menu_open,
                         &mut outcome,
                     );
                 }
-                for bar in &life_draws {
+                for bar in &life_above_menu {
                     super::life_egui::paint_life_bar(ui, bar);
                 }
             });
@@ -1724,53 +1914,57 @@ impl State {
 }
 
 /// Despacha un elemento del snapshot dentro de su `Area` (Id estable por
-/// pantalla+tipo+id), en el orden z ya calculado por el snapshot.
-#[allow(clippy::too_many_arguments)]
+/// pantalla+tipo+id), en el orden ya calculado por el snapshot (capas en
+/// orden, z dentro de cada capa). La interacción es por item: solo los de
+/// la capa de menú en play sensan clicks/cambios.
 fn draw_hud_item(
     ui: &mut egui::Ui,
     snapshot: &HudSnapshot,
     reference: HudRef,
     textures: &HashMap<String, TextureId>,
-    interact: bool,
     menu_open: bool,
     outcome: &mut HudOutcome,
 ) {
-    let (rect, tag, id) = snapshot.item_rect(reference);
-    let screen_key = snapshot.screen_key.as_deref().unwrap_or_default();
+    let (rect, tag, id, screen_key, interact) = snapshot.item_rect(reference);
     let area_id = Id::new(format!("hud:{tag}:{screen_key}:{id}"));
-    egui::Area::new(area_id)
-        .fixed_pos(rect.min)
-        .show(ui.ctx(), |ui| {
-            ui.set_min_size(rect.size());
-            ui.set_max_size(rect.size());
-            match reference {
-                HudRef::Text(i) => draw_text_widget(ui, &snapshot.texts[i], interact, outcome),
-                HudRef::Button(i) => {
-                    let btn = &snapshot.buttons[i];
-                    let texture = btn
-                        .texture_path
-                        .as_ref()
-                        .and_then(|path| textures.get(path).copied());
-                    draw_button_widget(ui, btn, texture, interact, menu_open, outcome);
-                }
-                HudRef::Image(i) => {
-                    let item = &snapshot.images[i];
-                    let texture = textures.get(&item.path).copied();
-                    draw_image_widget(ui, item, texture, interact, outcome);
-                }
-                HudRef::Object(i) => {
-                    draw_object_widget(ui, &snapshot.objects[i], interact, outcome)
-                }
-                HudRef::TextInput(i) => {
-                    draw_text_input_widget(ui, &snapshot.text_inputs[i], interact, outcome)
-                }
-                HudRef::Range(i) => draw_range_widget(ui, &snapshot.ranges[i], interact, outcome),
-                HudRef::Select(i) => {
-                    draw_select_widget(ui, &snapshot.selects[i], interact, outcome)
-                }
-                HudRef::Radio(i) => draw_radio_widget(ui, &snapshot.radios[i], interact, outcome),
+    // Panel contenedor pasivo en play: su Area queda en `Order::Background`
+    // y no interactuable. egui eleva el Area clicada dentro de su propio
+    // `Order` (`move_to_top` al pulsar sobre ella), así que en Background
+    // nunca puede superar a las Areas `Middle` de las casillas, mientras el
+    // fondo sí se pinta por encima de la escena y de la capa del jugador.
+    let passive_container =
+        matches!(reference, HudRef::Button(i) if snapshot.buttons[i].passive_container);
+    let mut area = egui::Area::new(area_id).fixed_pos(rect.min);
+    if passive_container {
+        area = area.order(egui::Order::Background).interactable(false);
+    }
+    area.show(ui.ctx(), |ui| {
+        ui.set_min_size(rect.size());
+        ui.set_max_size(rect.size());
+        match reference {
+            HudRef::Text(i) => draw_text_widget(ui, &snapshot.texts[i], interact, outcome),
+            HudRef::Button(i) => {
+                let btn = &snapshot.buttons[i];
+                let texture = btn
+                    .texture_path
+                    .as_ref()
+                    .and_then(|path| textures.get(path).copied());
+                draw_button_widget(ui, btn, texture, interact, menu_open, outcome);
             }
-        });
+            HudRef::Image(i) => {
+                let item = &snapshot.images[i];
+                let texture = textures.get(&item.path).copied();
+                draw_image_widget(ui, item, texture, interact, outcome);
+            }
+            HudRef::Object(i) => draw_object_widget(ui, &snapshot.objects[i], interact, outcome),
+            HudRef::TextInput(i) => {
+                draw_text_input_widget(ui, &snapshot.text_inputs[i], interact, outcome)
+            }
+            HudRef::Range(i) => draw_range_widget(ui, &snapshot.ranges[i], interact, outcome),
+            HudRef::Select(i) => draw_select_widget(ui, &snapshot.selects[i], interact, outcome),
+            HudRef::Radio(i) => draw_radio_widget(ui, &snapshot.radios[i], interact, outcome),
+        }
+    });
 }
 
 /// Widget de botón del HUD: interacción real de egui (`interact`) + pintado
@@ -1792,7 +1986,11 @@ fn draw_button_widget(
     } else {
         Sense::hover()
     };
-    let mut response = ui.interact(btn.rect, Id::new(("hud_button", btn.id)), sense);
+    let mut response = ui.interact(
+        btn.rect,
+        Id::new(format!("hud_button:{}:{}", btn.screen_key, btn.id)),
+        sense,
+    );
     if interact {
         if response.clicked() {
             outcome
@@ -1933,7 +2131,11 @@ fn draw_text_widget(ui: &mut egui::Ui, item: &TextItem, interact: bool, outcome:
     } else {
         Sense::hover()
     };
-    let response = ui.interact(item.rect, Id::new(("hud_text", item.id)), sense);
+    let response = ui.interact(
+        item.rect,
+        Id::new(format!("hud_text:{}:{}", item.screen_key, item.id)),
+        sense,
+    );
     if interact && response.clicked() {
         outcome
             .actions
@@ -1966,7 +2168,11 @@ fn draw_image_widget(
     } else {
         Sense::hover()
     };
-    let response = ui.interact(item.rect, Id::new(("hud_image", item.id)), sense);
+    let response = ui.interact(
+        item.rect,
+        Id::new(format!("hud_image:{}:{}", item.screen_key, item.id)),
+        sense,
+    );
     if interact && response.clicked() {
         outcome
             .actions
@@ -2001,7 +2207,11 @@ fn draw_object_widget(
     } else {
         Sense::hover()
     };
-    let response = ui.interact(item.rect, Id::new(("hud_object", item.id)), sense);
+    let response = ui.interact(
+        item.rect,
+        Id::new(format!("hud_object:{}:{}", item.screen_key, item.id)),
+        sense,
+    );
     if interact && response.clicked() {
         outcome
             .actions
@@ -2051,7 +2261,7 @@ fn draw_text_input_widget(
             .desired_width(item.rect.width())
             .interactive(interact),
     );
-    if response.has_focus() {
+    if interact && response.has_focus() {
         outcome.focused_text_input = Some(item.id);
         outcome.focused_widget_id = Some(response.id);
     }
@@ -2059,6 +2269,7 @@ fn draw_text_input_widget(
         let truncated = truncate_chars(&value, item.max_length);
         if truncated != item.value {
             outcome.actions.push(HudAction::TextChanged {
+                screen_key: item.screen_key.clone(),
                 id: item.id,
                 value: truncated,
             });
@@ -2102,6 +2313,7 @@ fn draw_range_widget(
         let quantized = range_action_value(value, item.min, item.max, item.step);
         if quantized != item.value {
             outcome.actions.push(HudAction::RangeChanged {
+                screen_key: item.screen_key.clone(),
                 id: item.id,
                 value: quantized,
             });
@@ -2176,7 +2388,7 @@ fn draw_select_widget(
     let inset_y = ((item.rect.height() - text_h) * 0.5).max(0.0);
     ui.add_space(inset_y);
     let mut picked: Option<usize> = None;
-    let combo = egui::ComboBox::from_id_salt(format!("hud_select:{}", item.id))
+    let combo = egui::ComboBox::from_id_salt(format!("hud_select:{}:{}", item.screen_key, item.id))
         .selected_text(
             RichText::new(current)
                 .font(item.font_id.clone())
@@ -2207,9 +2419,11 @@ fn draw_select_widget(
     if let Some(index) = picked
         && index != item.selected
     {
-        outcome
-            .actions
-            .push(HudAction::SelectChanged { id: item.id, index });
+        outcome.actions.push(HudAction::SelectChanged {
+            screen_key: item.screen_key.clone(),
+            id: item.id,
+            index,
+        });
     }
 }
 
@@ -2250,9 +2464,11 @@ fn draw_radio_widget(
             response.surrender_focus();
         }
         if interact && response.clicked() && item.selected != index {
-            outcome
-                .actions
-                .push(HudAction::RadioChanged { id: item.id, index });
+            outcome.actions.push(HudAction::RadioChanged {
+                screen_key: item.screen_key.clone(),
+                id: item.id,
+                index,
+            });
         }
     }
 }
@@ -2318,6 +2534,29 @@ mod tests {
         textured.key = "  ".to_string();
         textured.id = 42;
         assert_eq!(button_script_key(&textured), "42");
+    }
+
+    #[test]
+    fn inventory_panel_is_passive_in_play_but_not_in_edit() {
+        // (interact, passive_container) por capa y contexto.
+        // En la capa de menú el panel no sensa click ni estados…
+        assert_eq!(
+            button_interaction(INVENTORY_PANEL_KEY, true, false),
+            (false, true)
+        );
+        // …ni en la capa del jugador bajo el menú (play sin interacción).
+        assert_eq!(
+            button_interaction(INVENTORY_PANEL_KEY, false, false),
+            (false, true)
+        );
+        // En edición no es pasivo: elemento HUD normal y seleccionable.
+        assert_eq!(
+            button_interaction(INVENTORY_PANEL_KEY, false, true),
+            (false, false)
+        );
+        // Las casillas conservan la interacción de su capa.
+        assert_eq!(button_interaction("slot_1", true, false), (true, false));
+        assert_eq!(button_interaction("slot_1", false, false), (false, false));
     }
 
     #[test]

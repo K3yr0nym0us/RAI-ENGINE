@@ -430,6 +430,10 @@ pub struct SavePlayerUiTextBoxSnapshot {
     pub center_y: f32,
     pub width: f32,
     pub height: f32,
+    /// Physical width/height ratio (px) preserved across viewports;
+    /// always present in new saves (no legacy rescue default).
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: f32,
     #[serde(default)]
     pub z_index: i32,
     #[serde(default)]
@@ -685,6 +689,10 @@ pub struct SavePlayerUiObjectSnapshot {
     pub screen_id: String,
     pub id: u32,
     pub vertices: Vec<[f32; 2]>,
+    /// Physical width/height ratio (px) of the vertices' bbox, preserved
+    /// across viewports; always present in new saves (no legacy default).
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: f32,
     #[serde(alias = "fillColor", default = "default_object_fill")]
     pub fill_color: [f32; 4],
     #[serde(
@@ -1482,6 +1490,7 @@ mod tests {
             center_y: 0.0,
             width: 0.4,
             height: 0.1,
+            source_aspect: 7.111_111,
             z_index: 1,
             locked: false,
             animation: rai_engine_core::player_ui::HudElementAnimation::None,
@@ -1537,6 +1546,7 @@ mod tests {
             serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
         );
         assert_eq!(box_json["font_size"], 24.0);
+        assert!((box_json["source_aspect"].as_f64().unwrap() - 7.111_111).abs() < 1e-4);
         assert!(box_json.get("version").is_none());
         assert!(box_json["text"].get("textKey").is_none());
         let decoded_box: SavePlayerUiTextBoxSnapshot =

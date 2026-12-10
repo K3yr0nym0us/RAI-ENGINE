@@ -748,8 +748,6 @@ macro_rules! player_ui_hud_props_impl {
                         }
                     }
                     "radio" => {
-                        let vw = self.size.width.max(1) as f32;
-                        let vh = self.size.height.max(1) as f32;
                         let Some(list) = self.player_ui_radios.get_mut(&key) else {
                             return Err(format!("grupo de radio no encontrado: {id}"));
                         };
@@ -819,9 +817,14 @@ macro_rules! player_ui_hud_props_impl {
                             r.font_size,
                             r.padding_y,
                         );
+                        // Authored height/aspect at the reference viewport
+                        // (radio_group_height_ndc is already ref-based).
                         r.source_aspect =
                             rai_engine_core::player_ui::source_aspect_from_ndc_rect(
-                                r.width, r.height, vw, vh,
+                                r.width,
+                                r.height,
+                                rai_engine_core::player_ui::HUD_REFERENCE_WIDTH_PX,
+                                rai_engine_core::player_ui::HUD_REFERENCE_HEIGHT_PX,
                             );
                     }
                     "life_bar" => {

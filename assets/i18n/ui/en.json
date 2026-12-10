@@ -2955,11 +2955,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing"
+        "key": "Drag to move · [Shift] + drag snaps to grid · [Ctrl] + click marks multiple · Right click: properties · [Esc] exits HUD editing"
       },
-      "source": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing",
+      "source": "Drag to move · [Shift] + drag snaps to grid · [Ctrl] + click marks multiple · Right click: properties · [Esc] exits HUD editing",
       "template": {
-        "text": "Drag to move · [Ctrl] + drag snaps to grid · Right click: properties · [Esc] exits HUD editing"
+        "text": "Drag to move · [Shift] + drag snaps to grid · [Ctrl] + click marks multiple · Right click: properties · [Esc] exits HUD editing"
       }
     },
     {
@@ -3755,6 +3755,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Belt"
+      },
+      "source": "Belt",
+      "template": {
+        "text": "Belt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "New belt HUD"
       },
       "source": "New belt HUD",
@@ -3770,6 +3780,16 @@
       "source": "Add a 9-slot belt HUD to the active HUD screen",
       "template": {
         "text": "Add a 9-slot belt HUD to the active HUD screen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Inventory"
+      },
+      "source": "Inventory",
+      "template": {
+        "text": "Inventory"
       }
     },
     {
@@ -4190,6 +4210,16 @@
       "source": "OPEN",
       "template": {
         "text": "OPEN"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open key"
+      },
+      "source": "Open key",
+      "template": {
+        "text": "Open key"
       }
     },
     {
@@ -7198,6 +7228,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Delete belt"
+      },
+      "source": "Delete belt",
+      "template": {
+        "text": "Delete belt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete belt slot"
+      },
+      "source": "Delete belt slot",
+      "template": {
+        "text": "Delete belt slot"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Delete life bar"
       },
       "source": "Delete life bar",
@@ -7208,11 +7258,51 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "No belt slots yet"
+      },
+      "source": "No belt slots yet",
+      "template": {
+        "text": "No belt slots yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No belt yet"
+      },
+      "source": "No belt yet",
+      "template": {
+        "text": "No belt yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No inventory screens yet"
+      },
+      "source": "No inventory screens yet",
+      "template": {
+        "text": "No inventory screens yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "No life bars yet"
       },
       "source": "No life bars yet",
       "template": {
         "text": "No life bars yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the active HUD to list its belt slots"
+      },
+      "source": "Open the active HUD to list its belt slots",
+      "template": {
+        "text": "Open the active HUD to list its belt slots"
       }
     },
     {

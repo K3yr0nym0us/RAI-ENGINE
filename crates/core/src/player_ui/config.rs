@@ -37,6 +37,11 @@ pub struct PlayerUiTextBox {
     pub center_y: f32,
     pub width: f32,
     pub height: f32,
+    /// Physical width/height ratio (px) of this rect at the reference
+    /// viewport; the render-time Y transform preserves it at any aspect.
+    /// Always present; births (template/editor add/default) set it from
+    /// the initial rect.
+    pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
     /// Animación básica del elemento (ver `player_ui::animation`); el alta
@@ -45,6 +50,12 @@ pub struct PlayerUiTextBox {
     pub animation_duration: f32,
     pub animation_delay: f32,
     pub animation_loop: bool,
+}
+
+impl PlayerUiTextBox {
+    pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
+        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+    }
 }
 
 pub trait HasUiHudRect {
@@ -127,6 +138,13 @@ pub struct PlayerUiButton {
 /// isotrópica que ya usan los renders HUD (`2 / 1080` NDC por px).
 pub const HUD_REFERENCE_HEIGHT_PX: f32 = 1080.0;
 
+/// Ancho de referencia (px) del viewport canónico 1920×1080 para convertir
+/// tamaños/posiciones horizontales a NDC por eje (`px·2/1920`, la inversa
+/// de `hud_pixel_size` en el eje X). La escala isotrópica `2/1080` solo
+/// vale para el eje Y a esta referencia: aplicada también al ancho, un
+/// elemento «cuadrado» en px se dibuja 1.78× más ancho que alto.
+pub const HUD_REFERENCE_WIDTH_PX: f32 = 1920.0;
+
 /// Tamaño de fuente por defecto de un botón nuevo, en px lógicos a 1080p.
 ///
 /// Equivale al tamaño histórico del rect por defecto (`0.09` NDC de alto):
@@ -205,9 +223,12 @@ impl PlayerUiButton {
     /// más `2·padding_x` / `2·padding_y`. Crece y encoge según suban o
     /// bajen fuente/padding/texto, nunca por debajo de contener el texto
     /// actual con el padding vigente. El centro (`center_x`/`center_y`)
-    /// no se toca: el cambio es simétrico respecto al centro. Fija
-    /// `source_aspect` al rect resultante para que el sync por viewport
-    /// no revierta el tamaño ajustado.
+    /// no se toca: el cambio es simétrico respecto al centro. El tamaño
+    /// se mide para encajar en el viewport de edición y se guarda en el
+    /// espacio autorado (referencia): cada eje se divide por su factor
+    /// de [`hud_layout_factors`] y `source_aspect` se fija al rect
+    /// autorado, para que el render a cualquier aspecto conserve la
+    /// forma ajustada.
     pub fn fit_to_content(
         &mut self,
         text_w_px: f32,
@@ -215,7 +236,7 @@ impl PlayerUiButton {
         viewport_w: f32,
         viewport_h: f32,
     ) {
-        let (need_w, need_h) = button_size_ndc_for_text(
+        let (need_w_rendered, need_h_rendered) = button_size_ndc_for_text(
             text_w_px,
             text_h_px,
             self.padding_x,
@@ -223,14 +244,17 @@ impl PlayerUiButton {
             viewport_w,
             viewport_h,
         );
+        let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
+        let need_w = need_w_rendered / fx;
+        let need_h = need_h_rendered / fy;
         if need_w != self.width || need_h != self.height {
             self.width = need_w;
             self.height = need_h;
             self.source_aspect = source_aspect_from_ndc_rect(
                 self.width,
                 self.height,
-                viewport_w.max(1.0),
-                viewport_h.max(1.0),
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
             );
         }
     }
@@ -482,6 +506,10 @@ pub fn format_life_value(value: f32) -> String {
 }
 
 impl PlayerUiLifeBar {
+    pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
+        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+    }
+
     /// Sanea `max_health` (> 0) y clampea `current_health` a `0..=max`.
     /// Se aplica al importar desde save y al editar/aplicar props.
     pub fn sanitize_health(&mut self) {
@@ -538,6 +566,21 @@ impl_hud_rect!(PlayerUiSelect);
 impl_hud_rect!(PlayerUiRadioGroup);
 impl_hud_rect!(PlayerUiLifeBar);
 
+macro_rules! impl_sync_height_for_viewport {
+    ($ty:ty) => {
+        impl $ty {
+            pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
+                self.height =
+                    ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+            }
+        }
+    };
+}
+
+impl_sync_height_for_viewport!(PlayerUiRange);
+impl_sync_height_for_viewport!(PlayerUiSelect);
+impl_sync_height_for_viewport!(PlayerUiRadioGroup);
+
 /// Cuantiza `value` al paso dentro de `[min, max]` (paso `<= 0` = continuo).
 pub fn quantize_range_value(value: f32, min: f32, max: f32, step: f32) -> f32 {
     let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
@@ -563,6 +606,10 @@ pub fn point_in_hud_rect(rect: UiHudRect, x: f32, y: f32) -> bool {
 }
 
 impl PlayerUiTextInput {
+    pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
+        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+    }
+
     /// Misma regla de ajuste que el botón: bidireccional, centro fijo y
     /// aspecto fijado al rect resultante (ver [`PlayerUiButton::fit_to_content`]).
     pub fn fit_to_content(
@@ -572,7 +619,7 @@ impl PlayerUiTextInput {
         viewport_w: f32,
         viewport_h: f32,
     ) {
-        let (need_w, need_h) = button_size_ndc_for_text(
+        let (need_w_rendered, need_h_rendered) = button_size_ndc_for_text(
             text_w_px,
             text_h_px,
             self.padding_x,
@@ -580,14 +627,18 @@ impl PlayerUiTextInput {
             viewport_w,
             viewport_h,
         );
+        // Same authored-space conversion as the button (see its doc).
+        let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
+        let need_w = need_w_rendered / fx;
+        let need_h = need_h_rendered / fy;
         if need_w != self.width || need_h != self.height {
             self.width = need_w;
             self.height = need_h;
             self.source_aspect = source_aspect_from_ndc_rect(
                 self.width,
                 self.height,
-                viewport_w.max(1.0),
-                viewport_h.max(1.0),
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
             );
         }
     }
@@ -642,6 +693,11 @@ impl PlayerUiImage {
 pub struct PlayerUiObject {
     pub id: u32,
     pub vertices: Vec<[f32; 2]>,
+    /// Physical width/height ratio (px) of the vertices' bounding box,
+    /// preserved across viewports by `sync_height_for_viewport` (only the
+    /// Y offsets from the bbox centre scale; X stays untouched). Always
+    /// present; births set it from the initial bbox.
+    pub source_aspect: f32,
     pub fill_color: [f32; 4],
     pub texture_path: Option<String>,
     pub z_index: i32,
@@ -653,7 +709,105 @@ pub struct PlayerUiObject {
     pub animation_loop: bool,
 }
 
-/// Alto NDC para conservar proporción de píxeles en pantalla.
+impl PlayerUiObject {
+    /// Bounding box of the vertices as an NDC rect (`None` when empty).
+    pub fn vertices_bbox(&self) -> Option<UiHudRect> {
+        vertices_bbox(&self.vertices)
+    }
+
+    /// Physical aspect of a vertex set's bbox at the given viewport.
+    pub fn source_aspect_for_vertices(
+        vertices: &[[f32; 2]],
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> f32 {
+        match vertices_bbox(vertices) {
+            Some(rect) => {
+                source_aspect_from_ndc_rect(rect.width, rect.height, viewport_w, viewport_h)
+            }
+            None => 1.0,
+        }
+    }
+
+    /// Recomputes `source_aspect` from the current bbox at the given
+    /// viewport (after creation or a geometry edit; pure moves keep it).
+    pub fn refresh_source_aspect(&mut self, viewport_w: f32, viewport_h: f32) {
+        if let Some(rect) = self.vertices_bbox() {
+            self.source_aspect =
+                source_aspect_from_ndc_rect(rect.width, rect.height, viewport_w, viewport_h);
+        }
+    }
+
+    /// Scales only the Y offsets from the bbox centre so the bbox keeps
+    /// its stored physical aspect at this viewport. Idempotent at a fixed
+    /// viewport (the desired height derives from width + aspect, never
+    /// from the already-synced height) and restores the reference height
+    /// when the viewport returns to the reference aspect.
+    pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
+        let Some(rect) = self.vertices_bbox() else {
+            return;
+        };
+        if rect.width <= 0.0 || rect.height <= 0.0 || self.source_aspect <= 0.0 {
+            return;
+        }
+        let desired_height =
+            ndc_height_for_width(rect.width, self.source_aspect, viewport_w, viewport_h);
+        let factor = desired_height / rect.height;
+        if !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
+        for vertex in &mut self.vertices {
+            vertex[1] = rect.center_y + (vertex[1] - rect.center_y) * factor;
+        }
+    }
+
+    /// Vertices rendered at a viewport: the uniform layout transform
+    /// about the screen centre, preserving the bbox's physical aspect
+    /// and moving it with the layout (authored vertices never mutate).
+    pub fn effective_vertices(&self, viewport_w: f32, viewport_h: f32) -> Vec<[f32; 2]> {
+        let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
+        self.vertices
+            .iter()
+            .map(|vertex| [vertex[0] * fx, vertex[1] * fy])
+            .collect()
+    }
+}
+
+/// Bounding box of a vertex set as an NDC rect (`None` when empty).
+pub fn vertices_bbox(vertices: &[[f32; 2]]) -> Option<UiHudRect> {
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for [x, y] in vertices {
+        min_x = min_x.min(*x);
+        max_x = max_x.max(*x);
+        min_y = min_y.min(*y);
+        max_y = max_y.max(*y);
+    }
+    if vertices.is_empty() {
+        return None;
+    }
+    Some(UiHudRect {
+        center_x: (min_x + max_x) * 0.5,
+        center_y: (min_y + max_y) * 0.5,
+        width: (max_x - min_x).max(0.0),
+        height: (max_y - min_y).max(0.0),
+    })
+}
+
+/// Physical aspect of a vertex set's bbox at the given viewport.
+pub fn source_aspect_from_vertices(vertices: &[[f32; 2]], viewport_w: f32, viewport_h: f32) -> f32 {
+    PlayerUiObject::source_aspect_for_vertices(vertices, viewport_w, viewport_h)
+}
+
+/// NDC height that preserves the stored physical aspect at this viewport:
+/// with `width_px = width_ndc * viewport_w / 2` fixed by the caller, the
+/// height in px must be `width_px / source_aspect`, i.e.
+/// `height_ndc = width_ndc * viewport_w / (viewport_h * source_aspect)`.
+/// (The previous `width_ndc * viewport_h / (viewport_w * source_aspect)`
+/// form only restored the height at the reference viewport and distorted
+/// the shape at any other aspect.)
 pub fn ndc_height_for_width(
     width_ndc: f32,
     source_aspect: f32,
@@ -663,10 +817,12 @@ pub fn ndc_height_for_width(
     if source_aspect <= 0.0 || viewport_w <= 0.0 || viewport_h <= 0.0 {
         return width_ndc;
     }
-    width_ndc * viewport_h / (viewport_w * source_aspect)
+    width_ndc * viewport_w / (viewport_h * source_aspect)
 }
 
-/// Relación ancho/alto en píxeles equivalente al rect NDC actual en pantalla.
+/// Physical width/height ratio (px) of an NDC rect at the given viewport:
+/// `(width_ndc * viewport_w) / (height_ndc * viewport_h)`. Passing the
+/// reference size (1920x1080) yields the ratio the rect has at 1080p.
 pub fn source_aspect_from_ndc_rect(
     width_ndc: f32,
     height_ndc: f32,
@@ -676,7 +832,58 @@ pub fn source_aspect_from_ndc_rect(
     if height_ndc <= 0.0 || viewport_w <= 0.0 || viewport_h <= 0.0 {
         return 1.0;
     }
-    (width_ndc * viewport_h / (height_ndc * viewport_w)).max(0.01)
+    (width_ndc * viewport_w / (height_ndc * viewport_h)).max(0.01)
+}
+
+/// Uniform layout scale from the reference viewport to the given one:
+/// `min(vw / 1920, vh / 1080)`. Every authored physical size (rects,
+/// vertices, glyph sizes) renders at `reference_px * s` on both axes, so
+/// the whole authored canvas fits the viewport (letterboxed about the
+/// centre) at any aspect: shapes keep their physical ratio, gaps/pitches
+/// keep their proportion, and shrinking either dimension shrinks the
+/// whole layout once that dimension is the limiting one. (The previous
+/// Y-only aspect factor amplified centres past the edges whenever the
+/// embedded viewport aspect differed from 16:9.)
+pub fn hud_layout_scale(viewport_w: f32, viewport_h: f32) -> f32 {
+    if viewport_w <= 0.0 || viewport_h <= 0.0 {
+        return 1.0;
+    }
+    (viewport_w / HUD_REFERENCE_WIDTH_PX).min(viewport_h / HUD_REFERENCE_HEIGHT_PX)
+}
+
+/// Per-axis NDC factors of the uniform layout scale: authored NDC
+/// coordinates multiply by `(fx, fy)` to render at this viewport. Both
+/// factors are `<= 1`, so anything authored inside the reference canvas
+/// stays inside the viewport at any aspect.
+pub fn hud_layout_factors(viewport_w: f32, viewport_h: f32) -> (f32, f32) {
+    if viewport_w <= 0.0 || viewport_h <= 0.0 {
+        return (1.0, 1.0);
+    }
+    let s = hud_layout_scale(viewport_w, viewport_h);
+    (
+        HUD_REFERENCE_WIDTH_PX * s / viewport_w,
+        HUD_REFERENCE_HEIGHT_PX * s / viewport_h,
+    )
+}
+
+/// Authored rect rendered at a viewport (uniform layout scale about the
+/// screen centre). Pure function of the authored model, so re-rendering
+/// at any size never drifts (the model is never mutated).
+pub fn effective_hud_rect(authored: UiHudRect, viewport_w: f32, viewport_h: f32) -> UiHudRect {
+    let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
+    UiHudRect {
+        center_x: authored.center_x * fx,
+        center_y: authored.center_y * fy,
+        width: authored.width * fx,
+        height: authored.height * fy,
+    }
+}
+
+/// Rendered NDC point back to authored space: the exact inverse of the
+/// render-time transform above (divide each axis by its factor).
+pub fn rendered_to_authored_ndc(rendered: [f32; 2], viewport_w: f32, viewport_h: f32) -> [f32; 2] {
+    let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
+    [rendered[0] / fx, rendered[1] / fy]
 }
 
 pub fn default_image_width_ndc(source_aspect: f32) -> f32 {
@@ -922,7 +1129,7 @@ mod tests {
         // Centro fijo: el ajuste es simétrico en ambos ejes.
         assert_eq!((button.center_x, button.center_y), (0.2, -0.1));
         // `source_aspect_from_ndc_rect` pondera por el aspecto del viewport.
-        let expected = (need_w * 1080.0 / (need_h * 1920.0)).max(0.01);
+        let expected = (need_w * 1920.0 / (need_h * 1080.0)).max(0.01);
         assert!((button.source_aspect - expected).abs() < 1e-4);
 
         // Bajar texto/padding encoge el rect al nuevo contenido (mismo centro).
@@ -969,6 +1176,492 @@ mod tests {
         assert!(point_in_hud_rect(rect, -0.2, -0.1));
         assert!(!point_in_hud_rect(rect, 0.21, 0.0));
         assert!(!point_in_hud_rect(rect, 0.0, -0.11));
+    }
+
+    // Physical px size of an NDC rect at a viewport (half-size per axis).
+    fn px_size(width_ndc: f32, height_ndc: f32, vw: f32, vh: f32) -> (f32, f32) {
+        (width_ndc * vw * 0.5, height_ndc * vh * 0.5)
+    }
+
+    #[test]
+    fn aspect_helpers_measure_physical_ratio_and_preserve_it_across_viewports() {
+        // Square at the reference viewport: 96x96 px.
+        let (w, h) = (0.1_f32, 0.1_f32 * 1920.0 / 1080.0);
+        let aspect = source_aspect_from_ndc_rect(w, h, 1920.0, 1080.0);
+        assert!((aspect - 1.0).abs() < 1e-6, "square aspect {aspect}");
+        // Syncing to a vertical viewport keeps it square (and smaller).
+        let synced_h = ndc_height_for_width(w, aspect, 800.0, 1000.0);
+        let (sw, sh) = px_size(w, synced_h, 800.0, 1000.0);
+        assert!((sw - sh).abs() < 1e-4, "square at 800x1000: {sw}x{sh}");
+        assert!(sw < 96.0 && sh < 96.0);
+        // Back at the reference the original height is restored exactly.
+        let restored = ndc_height_for_width(w, aspect, 1920.0, 1080.0);
+        assert!((restored - h).abs() < 1e-6, "restored {restored} != {h}");
+        // A 2:1 rect keeps its ratio in both directions.
+        let (w2, h2) = (0.2_f32, 0.1_f32 * 1920.0 / 1080.0);
+        let aspect2 = source_aspect_from_ndc_rect(w2, h2, 1920.0, 1080.0);
+        assert!((aspect2 - 2.0).abs() < 1e-6, "2:1 aspect {aspect2}");
+        let synced2 = ndc_height_for_width(w2, aspect2, 800.0, 1000.0);
+        let (sw2, sh2) = px_size(w2, synced2, 800.0, 1000.0);
+        assert!(
+            (sw2 / sh2 - 2.0).abs() < 1e-4,
+            "2:1 at 800x1000: {sw2}x{sh2}"
+        );
+        let restored2 = ndc_height_for_width(w2, aspect2, 1920.0, 1080.0);
+        assert!(
+            (restored2 - h2).abs() < 1e-6,
+            "restored2 {restored2} != {h2}"
+        );
+    }
+
+    fn square_text_box() -> PlayerUiTextBox {
+        let (width, height) = (0.1_f32, 0.1_f32 * 1920.0 / 1080.0);
+        PlayerUiTextBox {
+            id: 1,
+            font_path: String::new(),
+            font_name: String::new(),
+            text: TextValue::literal("Title"),
+            text_color: [1.0, 1.0, 1.0, 1.0],
+            font_size: 20.0,
+            center_x: 0.0,
+            center_y: 0.0,
+            width,
+            height,
+            source_aspect: source_aspect_from_ndc_rect(
+                width,
+                height,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
+            z_index: 0,
+            locked: false,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+        }
+    }
+
+    #[test]
+    fn every_rect_type_keeps_physical_shape_and_restores_without_drift() {
+        // Square at reference -> effective rect square at 800x1000 and at
+        // 2560x1080; computing it twice is identical and the authored
+        // model is never mutated (no drift by construction). The second
+        // macro argument is kept for call-site symmetry and ignored.
+        macro_rules! check_square {
+            ($make:expr, $sync:expr) => {{
+                let element = $make;
+                let authored = element.ui_hud_rect();
+                for (vw, vh) in [(800.0_f32, 1000.0_f32), (2560.0, 1080.0)] {
+                    let eff = effective_hud_rect(authored, vw, vh);
+                    let eff_again = effective_hud_rect(authored, vw, vh);
+                    assert_eq!(
+                        (eff.center_y, eff.height),
+                        (eff_again.center_y, eff_again.height),
+                        "effective rect not repeatable at {vw}x{vh}"
+                    );
+                    let (sw, sh) = px_size(eff.width, eff.height, vw, vh);
+                    assert!((sw - sh).abs() < 1e-4, "square at {vw}x{vh}: {sw}x{sh}");
+                    let (fx, fy) = hud_layout_factors(vw, vh);
+                    assert_eq!(eff.width, authored.width * fx);
+                    assert_eq!(eff.center_x, authored.center_x * fx);
+                    assert_eq!(eff.center_y, authored.center_y * fy);
+                }
+                let back = effective_hud_rect(authored, 1920.0, 1080.0);
+                assert!(
+                    (back.height - authored.height).abs() < 1e-6,
+                    "restore drift"
+                );
+                assert!((back.center_y - authored.center_y).abs() < 1e-6);
+                // Authored model untouched by rendering computations.
+                assert_eq!(element.ui_hud_rect().height, authored.height);
+                assert_eq!(element.ui_hud_rect().center_y, authored.center_y);
+            }};
+        }
+
+        let square_aspect = 1.0_f32;
+        let (sw, sh) = (0.1_f32, 0.1_f32 * 1920.0 / 1080.0);
+        check_square!(
+            {
+                let mut b = button_with_states();
+                b.width = sw;
+                b.height = sh;
+                b.source_aspect = square_aspect;
+                b
+            },
+            PlayerUiButton::sync_height_for_viewport
+        );
+        check_square!(square_text_box(), PlayerUiTextBox::sync_height_for_viewport);
+        check_square!(
+            {
+                let mut bar = life_bar(100.0, 100.0);
+                bar.width = sw;
+                bar.height = sh;
+                bar.source_aspect = square_aspect;
+                bar
+            },
+            PlayerUiLifeBar::sync_height_for_viewport
+        );
+        check_square!(
+            PlayerUiTextInput {
+                id: 1,
+                key: "in".to_string(),
+                visible: true,
+                text: TextValue::literal(""),
+                placeholder: "Text".to_string(),
+                max_length: 0,
+                read_only: false,
+                font_path: String::new(),
+                font_name: String::new(),
+                font_size: 20.0,
+                padding_x: 8.0,
+                padding_y: 8.0,
+                center_x: 0.0,
+                center_y: 0.0,
+                width: sw,
+                height: sh,
+                source_aspect: square_aspect,
+                z_index: 0,
+                locked: false,
+            },
+            PlayerUiTextInput::sync_height_for_viewport
+        );
+        check_square!(
+            PlayerUiRange {
+                id: 1,
+                key: "range".to_string(),
+                visible: true,
+                value: 0.0,
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                center_x: 0.0,
+                center_y: 0.0,
+                width: sw,
+                height: sh,
+                source_aspect: square_aspect,
+                z_index: 0,
+                locked: false,
+            },
+            PlayerUiRange::sync_height_for_viewport
+        );
+        check_square!(
+            PlayerUiSelect {
+                id: 1,
+                key: "select".to_string(),
+                visible: true,
+                options: vec!["A".to_string()],
+                selected: 0,
+                font_path: String::new(),
+                font_name: String::new(),
+                font_size: 20.0,
+                padding_x: 8.0,
+                padding_y: 8.0,
+                center_x: 0.0,
+                center_y: 0.0,
+                width: sw,
+                height: sh,
+                source_aspect: square_aspect,
+                z_index: 0,
+                locked: false,
+            },
+            PlayerUiSelect::sync_height_for_viewport
+        );
+        check_square!(
+            PlayerUiRadioGroup {
+                id: 1,
+                key: "radio".to_string(),
+                visible: true,
+                options: vec!["A".to_string()],
+                selected: 0,
+                font_path: String::new(),
+                font_name: String::new(),
+                font_size: 20.0,
+                padding_x: 8.0,
+                padding_y: 8.0,
+                center_x: 0.0,
+                center_y: 0.0,
+                width: sw,
+                height: sh,
+                source_aspect: square_aspect,
+                z_index: 0,
+                locked: false,
+            },
+            PlayerUiRadioGroup::sync_height_for_viewport
+        );
+        check_square!(
+            {
+                let mut img = PlayerUiImage {
+                    id: 1,
+                    image_path: String::new(),
+                    image_name: String::new(),
+                    center_x: 0.0,
+                    center_y: 0.0,
+                    width: sw,
+                    height: sh,
+                    source_aspect: square_aspect,
+                    z_index: 0,
+                    locked: false,
+                    animation: crate::player_ui::HudElementAnimation::None,
+                    animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                    animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                    animation_loop: false,
+                };
+                img.source_aspect = square_aspect;
+                img
+            },
+            PlayerUiImage::sync_height_for_viewport
+        );
+    }
+
+    #[test]
+    fn object_effective_vertices_preserve_square_bbox_and_layout() {
+        // Square bbox at reference (0.1 NDC wide, 0.1*1920/1080 tall),
+        // centred off-origin so the centre scaling is exercised.
+        let half_h = 0.1_f32 * 1920.0 / 1080.0 * 0.5;
+        let center = [0.2_f32, -0.1_f32];
+        let vertices = vec![
+            [center[0] - 0.05, center[1] - half_h],
+            [center[0] + 0.05, center[1] - half_h],
+            [center[0] + 0.05, center[1] + half_h],
+            [center[0] - 0.05, center[1] + half_h],
+        ];
+        let object = PlayerUiObject {
+            id: 1,
+            source_aspect: PlayerUiObject::source_aspect_for_vertices(
+                &vertices,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
+            vertices: vertices.clone(),
+            fill_color: [1.0, 1.0, 1.0, 1.0],
+            texture_path: None,
+            z_index: 0,
+            locked: false,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+        };
+        assert!((object.source_aspect - 1.0).abs() < 1e-6);
+        // Effective vertices at a vertical viewport: square bbox in px,
+        // both axes through the uniform layout factors about screen centre
+        // (so the bbox centre moves with the layout, not fixed).
+        let eff = object.effective_vertices(800.0, 1000.0);
+        let eff_bbox = vertices_bbox(&eff).unwrap();
+        let (bw, bh) = px_size(eff_bbox.width, eff_bbox.height, 800.0, 1000.0);
+        assert!((bw - bh).abs() < 1e-4, "square bbox at 800x1000: {bw}x{bh}");
+        let (fx, fy) = hud_layout_factors(800.0, 1000.0);
+        for (before, after) in vertices.iter().zip(&eff) {
+            assert!((before[0] * fx - after[0]).abs() < 1e-7);
+            assert!((before[1] * fy - after[1]).abs() < 1e-7);
+        }
+        assert!((eff_bbox.center_y - center[1] * fy).abs() < 1e-6);
+        assert!((eff_bbox.center_x - center[0] * fx).abs() < 1e-6);
+        // Pure function of the authored model: repeatable, and back at the
+        // reference the authored vertices come out exactly. The model
+        // itself is never mutated.
+        assert_eq!(object.effective_vertices(800.0, 1000.0), eff);
+        assert_eq!(object.effective_vertices(1920.0, 1080.0), vertices);
+        assert_eq!(object.vertices, vertices);
+        // A 2:1 authored bbox keeps its ratio across viewports too.
+        let wide_vertices = vec![
+            [center[0] - 0.1, center[1] - half_h],
+            [center[0] + 0.1, center[1] - half_h],
+            [center[0] + 0.1, center[1] + half_h],
+            [center[0] - 0.1, center[1] + half_h],
+        ];
+        let wide = PlayerUiObject {
+            source_aspect: PlayerUiObject::source_aspect_for_vertices(
+                &wide_vertices,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
+            vertices: wide_vertices,
+            ..object
+        };
+        assert!((wide.source_aspect - 2.0).abs() < 1e-6);
+        let wide_eff = wide.effective_vertices(2560.0, 1080.0);
+        let wide_bbox = vertices_bbox(&wide_eff).unwrap();
+        let (bw, bh) = px_size(wide_bbox.width, wide_bbox.height, 2560.0, 1080.0);
+        assert!(
+            (bw / bh - 2.0).abs() < 1e-4,
+            "2:1 bbox at 2560x1080: {bw}x{bh}"
+        );
+    }
+
+    #[test]
+    fn inventory_layout_keeps_gaps_and_containment_at_any_aspect() {
+        // Regression: scaling only heights (centres fixed) ate the 12 px
+        // vertical gap on wide viewports (overlap at >= ~2.07:1) and
+        // overflowed the panel on tall ones; scaling Y alone pushed edge
+        // elements out of deformed embedded rects. With the uniform
+        // layout scale every physical distance scales by s.
+        let (buttons, texts) = crate::player_ui::inventory_hud_elements(500);
+        let authored = |key: &str| buttons.iter().find(|b| b.key == key).unwrap().ui_hud_rect();
+        let title_authored = texts[0].ui_hud_rect();
+        for (vw, vh) in [
+            (1920.0_f32, 1080.0_f32),
+            (2560.0, 1080.0),
+            (1890.0, 888.0),
+            (3440.0, 1440.0),
+            (1280.0, 960.0),
+            (800.0, 1000.0),
+        ] {
+            let sx = hud_layout_scale(vw, vh);
+            let panel = effective_hud_rect(authored("inventory_panel"), vw, vh);
+            let to_px_y = |ndc: f32| ndc * vh * 0.5;
+            let (py0, py1) = (
+                panel.center_y - panel.height * 0.5,
+                panel.center_y + panel.height * 0.5,
+            );
+            // (a) Every slot stays square in physical px.
+            let mut rows: Vec<f32> = Vec::new();
+            let mut cols: Vec<f32> = Vec::new();
+            for slot in buttons.iter().filter(|b| b.key.starts_with("slot_")) {
+                let eff = effective_hud_rect(slot.ui_hud_rect(), vw, vh);
+                let (sw, sh) = px_size(eff.width, eff.height, vw, vh);
+                assert!((sw - sh).abs() < 1e-3, "{vw}x{vh} {}: {sw}x{sh}", slot.key);
+                assert!(
+                    (sw - 72.0 * sx).abs() < 1e-3,
+                    "{vw}x{vh} {}: {sw}px",
+                    slot.key
+                );
+                rows.push(eff.center_y);
+                cols.push(eff.center_x);
+                // (c) Containment inside the panel, with measurable air.
+                assert!(
+                    eff.center_y + eff.height * 0.5 < py1 && eff.center_y - eff.height * 0.5 > py0,
+                    "{vw}x{vh} {} fuera del panel",
+                    slot.key
+                );
+            }
+            // (b) Vertical and horizontal gaps: design 12 px scaled by sx,
+            // never touching or overlapping.
+            let distinct = |values: &mut Vec<f32>| {
+                values.sort_by(|a, b| a.total_cmp(b));
+                values.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+                values.clone()
+            };
+            let row_centers = distinct(&mut rows);
+            let col_centers = distinct(&mut cols);
+            assert_eq!(row_centers.len(), 4);
+            assert_eq!(col_centers.len(), 5);
+            let slot_h_px = px_size(
+                authored("slot_1").width,
+                effective_hud_rect(authored("slot_1"), vw, vh).height,
+                vw,
+                vh,
+            )
+            .1;
+            for pair in row_centers.windows(2) {
+                let gap_px = to_px_y(pair[1] - pair[0]) - slot_h_px;
+                assert!(
+                    gap_px > 0.0 && (gap_px - 12.0 * sx).abs() < 1e-3,
+                    "{vw}x{vh}: gap vertical {gap_px} px (esperado {})",
+                    12.0 * sx
+                );
+            }
+            let slot_w_px = effective_hud_rect(authored("slot_1"), vw, vh).width * vw * 0.5;
+            for pair in col_centers.windows(2) {
+                let gap_px = (pair[1] - pair[0]) * vw * 0.5 - slot_w_px;
+                assert!(
+                    gap_px > 0.0 && (gap_px - 12.0 * sx).abs() < 1e-3,
+                    "{vw}x{vh}: gap horizontal {gap_px} px"
+                );
+            }
+            // (c) Air inside the panel: bottom air is the declared
+            // `INVENTORY_PANEL_PADDING_BOTTOM_PX` scaled; the title stays
+            // inside under the top air.
+            // Row centres sorted ascending: [0] is the bottom row, [3] the top.
+            let top_row_top =
+                row_centers[3] + effective_hud_rect(authored("slot_1"), vw, vh).height * 0.5;
+            let bottom_row_bottom =
+                row_centers[0] - effective_hud_rect(authored("slot_20"), vw, vh).height * 0.5;
+            let bottom_air = to_px_y(bottom_row_bottom - py0);
+            assert!(
+                (bottom_air - crate::player_ui::INVENTORY_PANEL_PADDING_BOTTOM_PX * sx).abs()
+                    < 1e-3,
+                "{vw}x{vh}: aire inferior {bottom_air} px"
+            );
+            assert!(
+                to_px_y(py1 - top_row_top) > 0.0,
+                "{vw}x{vh}: sin aire superior"
+            );
+            let title = effective_hud_rect(title_authored, vw, vh);
+            assert!(
+                title.center_y + title.height * 0.5 < py1
+                    && title.center_y - title.height * 0.5 > py0,
+                "{vw}x{vh}: título fuera del panel"
+            );
+            // (d) Idempotence/restore: effective is pure over the authored
+            // model; at the reference it reproduces the authored rects.
+            let panel_ref = effective_hud_rect(authored("inventory_panel"), 1920.0, 1080.0);
+            assert!((panel_ref.height - authored("inventory_panel").height).abs() < 1e-6);
+            assert!((panel_ref.center_y - authored("inventory_panel").center_y).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn edge_elements_stay_inside_and_drag_inverse_is_exact_at_deformed_aspects() {
+        // Default LifeBar authored rect (24 px reference margins, 0.36x0.09)
+        // and the belt's bottom row: both must stay inside the viewport
+        // with positive air at every aspect, including the deformed
+        // embedded rect from the editor (1890x888).
+        let life_bar_authored = UiHudRect {
+            center_x: -0.795,
+            center_y: 0.910_556,
+            width: 0.36,
+            height: 0.09,
+        };
+        let (belt_buttons, _belt_texts) = crate::player_ui::belt_hud_elements(1);
+        let belt_authored = belt_buttons[0].ui_hud_rect();
+        for (vw, vh) in [
+            (1920.0_f32, 1080.0_f32),
+            (2560.0, 1080.0),
+            (1890.0, 888.0),
+            (800.0, 600.0),
+            (800.0, 1000.0),
+        ] {
+            let s = hud_layout_scale(vw, vh);
+            let life = effective_hud_rect(life_bar_authored, vw, vh);
+            let life_top = life.center_y + life.height * 0.5;
+            assert!(life_top < 1.0, "{vw}x{vh}: LifeBar top {life_top} fuera");
+            let top_air_px = (1.0 - life_top) * vh * 0.5;
+            // Authored 24 px air scaled by s, plus half the letterbox slack.
+            let expected_top_air = 24.0 * s + (vh - HUD_REFERENCE_HEIGHT_PX * s) * 0.5;
+            assert!(
+                (top_air_px - expected_top_air).abs() < 1e-3,
+                "{vw}x{vh}: aire superior LifeBar {top_air_px} px"
+            );
+            assert!(life.center_x - life.width * 0.5 >= -1.0);
+
+            let belt = effective_hud_rect(belt_authored, vw, vh);
+            let belt_bottom = belt.center_y - belt.height * 0.5;
+            assert!(
+                belt_bottom > -1.0,
+                "{vw}x{vh}: cinturón bottom {belt_bottom} fuera"
+            );
+            let bottom_air_px = (belt_bottom + 1.0) * vh * 0.5;
+            let expected_bottom_air = 24.0 * s + (vh - HUD_REFERENCE_HEIGHT_PX * s) * 0.5;
+            assert!(
+                (bottom_air_px - expected_bottom_air).abs() < 1e-3,
+                "{vw}x{vh}: aire inferior cinturón {bottom_air_px} px"
+            );
+
+            // Drag inverse: the rendered centre of an element converts
+            // back (rendered px -> NDC -> authored) to its authored centre.
+            let rendered_center = [life.center_x, life.center_y];
+            let px = (rendered_center[0] + 1.0) * 0.5 * vw;
+            let py = (1.0 - rendered_center[1]) * 0.5 * vh;
+            let rendered_ndc = crate::player_ui::viewport::pixel_to_ndc(vw, vh, px, py);
+            let authored_point = rendered_to_authored_ndc(rendered_ndc, vw, vh);
+            assert!(
+                (authored_point[0] - life_bar_authored.center_x).abs() < 1e-5
+                    && (authored_point[1] - life_bar_authored.center_y).abs() < 1e-5,
+                "{vw}x{vh}: inversa {authored_point:?} != centro autorado"
+            );
+        }
     }
 
     fn life_bar(max_health: f32, current_health: f32) -> PlayerUiLifeBar {

@@ -208,6 +208,30 @@ impl EditorApp {
                 open_key: "ESC".to_string(),
             });
         }
+        // Pantalla de inventario por defecto (2D y 3D): el motor la garantiza
+        // en cada carga igual que el crosshair; el catálogo del sidebar debe
+        // reflejarla siempre que falte (proyecto nuevo o existente sin ella;
+        // si el usuario la borra y guarda, vuelve a aparecer al recargar).
+        let has_inventory_screen = ui_screens.menu.iter().any(|screen| {
+            screen.id
+                == rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+                || rai_engine_core::editor_defaults::player_ui::is_inventory_screen_name(
+                    &screen.name,
+                )
+        });
+        if !has_inventory_screen {
+            ui_screens.menu.push(UiScreenEntry {
+                id: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+                    .to_string(),
+                name:
+                    rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
+                        .to_string(),
+                active: false,
+                script_rhai: String::new(),
+                open_key: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_OPEN_KEY
+                    .to_string(),
+            });
+        }
         let scene_scripts: std::collections::BTreeMap<u64, String> = project_state
             .scenes
             .iter()
@@ -421,7 +445,7 @@ mod tests {
     #[test]
     fn new_3d_project_seeds_settings_menu_screen() {
         let app = test_app();
-        assert_eq!(app.ui_screens.menu.len(), 1);
+        assert_eq!(app.ui_screens.menu.len(), 2);
         assert_eq!(
             app.ui_screens.menu[0].id,
             rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID
@@ -434,6 +458,18 @@ mod tests {
         assert_eq!(app.ui_screens.menu[0].open_key, "ESC");
         assert!(!app.ui_screens.menu[0].script_rhai.is_empty());
         assert!(app.ui_screens.menu[0].script_rhai.contains("on_ui_click"));
+        // La pantalla de inventario por defecto se siembra tras la demo.
+        assert_eq!(
+            app.ui_screens.menu[1].id,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+        );
+        assert_eq!(
+            app.ui_screens.menu[1].name,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
+        );
+        assert!(!app.ui_screens.menu[1].active);
+        assert_eq!(app.ui_screens.menu[1].open_key, "TAB");
+        assert!(app.ui_screens.menu[1].script_rhai.is_empty());
     }
 
     #[test]
@@ -449,7 +485,13 @@ mod tests {
             rai_engine_core::editor_defaults::player_ui::DEFAULT_2D_PLAYER_UI_SCREEN_ID
         );
         assert!(app.ui_screens.player[0].active);
-        assert!(app.ui_screens.menu.is_empty());
+        // Sin menú demo en 2D, pero con la pantalla de inventario por defecto.
+        assert_eq!(app.ui_screens.menu.len(), 1);
+        assert_eq!(
+            app.ui_screens.menu[0].id,
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_ID
+        );
+        assert_eq!(app.ui_screens.menu[0].open_key, "TAB");
     }
 
     #[test]

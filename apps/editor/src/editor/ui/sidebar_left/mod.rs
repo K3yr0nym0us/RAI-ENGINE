@@ -74,9 +74,6 @@ pub struct SidebarLeftState {
     cam_filter_vhs_intensity: NumberDraft,
     cam_filter_blur_radius: NumberDraft,
     cam_filter_border_thickness: NumberDraft,
-    /// Borradores numéricos de las barras de vida del acordeón «Life»,
-    /// por `(id de elemento, campo)`.
-    pub(crate) life_drafts: std::collections::HashMap<(u32, &'static str), NumberDraft>,
     selected_sprite: Option<String>,
     selected_model: Option<String>,
     pub(crate) active_tool: Option<&'static str>,
@@ -279,23 +276,27 @@ enum LeftAction {
     /// activa, crea antes una pantalla «Belt» y la deja activa.
     CreateBeltHud,
     /// Crea una pantalla de menú nueva «Inventory» con la plantilla de
-    /// inventario (panel + rejilla 5×4), como un alta de menú normal.
+    /// inventario (panel + rejilla 5×4) y `open_key` TAB, como el alta
+    /// por defecto del motor.
     CreateInventoryHud,
+    /// Borra el cinturón entero de la pantalla listada (acordeón «Belt»,
+    /// botón eliminar): todas las casillas `belt_*` y sus textos-número
+    /// asociados, un comando de borrado por elemento.
+    RemoveBelt,
+    /// Abre la mini-modal de la primera casilla del cinturón (acordeón
+    /// «Belt», botón editar): como [`Self::EditLifeBar`], entra en edición
+    /// HUD si hace falta y fija `mini_element` para ese botón (la primera
+    /// casilla se resuelve en la acción, sin id en la fila).
+    EditBelt,
     /// Crea una barra de vida por defecto en la pantalla Player UI activa;
     /// si no hay ninguna, crea antes una «HUD» activa (como el cinturón).
     CreateLifeBar,
     /// Borra una barra de vida de la pantalla en edición.
     RemoveLifeBar(u32),
-    /// Fija la vida máxima de una barra de vida (acordeón «Life»).
-    SetLifeBarMaxHealth {
-        id: u32,
-        value: f32,
-    },
-    /// Fija la vida actual inicial de una barra de vida (acordeón «Life»).
-    SetLifeBarCurrentHealth {
-        id: u32,
-        value: f32,
-    },
+    /// Abre la mini-modal de configuración de una barra de vida (acordeón
+    /// «Life», botón editar): entra en edición HUD de su pantalla si hace
+    /// falta y fija `mini_element`, igual que el clic derecho en el viewport.
+    EditLifeBar(u32),
     /// Abre el editor HUD o renombra un menú en la ventana nativa.
     OpenUiEditor {
         scope: &'static str,
@@ -662,6 +663,54 @@ fn unique_ui_screen_name(
     }
 }
 
+/// Número de casilla de una clave `belt_N` de plantilla (`1..=9`).
+fn belt_slot_number(key: &str) -> Option<u32> {
+    let max = rai_engine_core::player_ui::BELT_SLOT_COUNT as u32;
+    key.strip_prefix("belt_")
+        .and_then(|suffix| suffix.parse::<u32>().ok())
+        .filter(|number| (1..=max).contains(number))
+}
+
+/// Casillas del cinturón presentes en la lista, por número ascendente:
+/// `(número, id del botón)`.
+fn belt_slots(items: &[crate::editor::hud_editor::HudElement]) -> Vec<(u32, u32)> {
+    let mut slots: Vec<(u32, u32)> = items
+        .iter()
+        .filter(|element| element.kind == crate::editor::hud_editor::HudElementKind::Button)
+        .filter_map(|element| belt_slot_number(&element.key).map(|n| (n, element.id)))
+        .collect();
+    slots.sort_by_key(|(number, _)| *number);
+    slots
+}
+
+/// Id de la primera casilla del cinturón (la menor `belt_N` presente).
+fn belt_first_slot_id(items: &[crate::editor::hud_editor::HudElement]) -> Option<u32> {
+    belt_slots(items).first().map(|(_, id)| *id)
+}
+
+/// Elementos del cinturón a borrar, por casilla ascendente: el botón y su
+/// texto-número asociado. La plantilla (`belt_hud_elements`) asigna ids
+/// entrelazados —botón `belt_N` y su texto `N` en el id siguiente— y el
+/// guardado conserva esos ids, así que el texto asociado es el `Text` con
+/// `id == botón + 1` cuyo literal es `N` (un texto «1» ajeno no se toca).
+fn belt_removal_ids(
+    items: &[crate::editor::hud_editor::HudElement],
+) -> Vec<(crate::editor::hud_editor::HudElementKind, u32)> {
+    use crate::editor::hud_editor::HudElementKind;
+    let mut removals = Vec::new();
+    for (number, button_id) in belt_slots(items) {
+        removals.push((HudElementKind::Button, button_id));
+        if let Some(text) = items.iter().find(|element| {
+            element.kind == HudElementKind::Text
+                && element.id == button_id.saturating_add(1)
+                && element.label == number.to_string()
+        }) {
+            removals.push((HudElementKind::Text, text.id));
+        }
+    }
+    removals
+}
+
 fn apply_action(app: &mut EditorApp, action: LeftAction) {
     match action {
         LeftAction::OpenCreateScene => {
@@ -847,9 +896,10 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             );
         }
         LeftAction::CreateInventoryHud => {
-            // Como el alta normal de menú (sin nombre a elegir): pantalla
-            // nueva inactiva, sin script ni tecla; el usuario la ajusta con
-            // su config de menú para abrirla en play.
+            // Como el alta normal de menú (sin nombre a elegir) pero con
+            // `open_key` TAB, igual que la pantalla por defecto: en play
+            // se abre y cierra con TAB (la normalización conserva TAB
+            // solo en pantallas `Inventory*`).
             let id = app.ui_screens.next_id();
             let name = unique_ui_screen_name(&app.ui_screens.menu, "Inventory");
             app.ui_screens
@@ -859,7 +909,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                     name: name.clone(),
                     active: false,
                     script_rhai: String::new(),
-                    open_key: String::new(),
+                    open_key: "TAB".to_string(),
                 });
             app.sync_ui_menus();
             crate::editor::hud_editor::begin_edit(app, "menu", &id);
@@ -917,38 +967,64 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::RemoveLifeBar(id) => {
             app.send_engine(json!({ "cmd": "remove_player_ui_life_bar", "id": id }));
         }
-        LeftAction::SetLifeBarMaxHealth { id, value } => {
-            if let Some(element) = app
-                .hud_elements
-                .items
-                .iter()
-                .find(|e| {
-                    e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == id
-                })
-                .cloned()
-            {
-                crate::editor::hud_editor::set_props(
-                    app,
-                    &element,
-                    json!({ "life_max_health": value }),
-                );
+        LeftAction::EditLifeBar(id) => {
+            // Misma apertura por elemento que el clic derecho en el viewport
+            // (`mini_element` + tarjeta abierta), entrando antes en edición
+            // HUD de la pantalla listada si no se está editando esa. No hay
+            // comando de selección al motor para ningún tipo HUD: pulsar la
+            // barra en el viewport la selecciona (y muestra su gizmo).
+            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
+                let screen_id = app.hud_elements.screen_id.clone();
+                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
+                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+                }
+            }
+            let kind = crate::editor::hud_editor::HudElementKind::LifeBar;
+            app.hud_editor.mini_element = Some((kind, id));
+            app.hud_editor.open_cards.insert((kind, id));
+        }
+        LeftAction::RemoveBelt => {
+            // El motor solo borra dentro del contexto de edición
+            // (`player_ui_screen_key`): sin edición abierta en la pantalla
+            // listada se entra primero (como en `EditBelt`).
+            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
+                let screen_id = app.hud_elements.screen_id.clone();
+                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
+                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+                }
+            }
+            // Un comando por elemento (casillas y textos-número); cada
+            // borrado apila SU snapshot de undo en el motor: deshacer el
+            // cinturón entero son tantos Ctrl+Z como elementos borrados
+            // (sin snapshot único de lote en el contrato actual).
+            let removals = belt_removal_ids(&app.hud_elements.items);
+            for (kind, id) in removals {
+                if kind == crate::editor::hud_editor::HudElementKind::Button {
+                    app.send_engine(json!({ "cmd": "remove_player_ui_button", "id": id }));
+                } else {
+                    app.send_engine(json!({ "cmd": "remove_player_ui_text_box", "id": id }));
+                }
+                // Borrado el elemento, su mini ya no puede seguir abierta.
+                if app.hud_editor.mini_element == Some((kind, id)) {
+                    app.hud_editor.mini_element = None;
+                }
+                app.hud_editor.open_cards.remove(&(kind, id));
             }
         }
-        LeftAction::SetLifeBarCurrentHealth { id, value } => {
-            if let Some(element) = app
-                .hud_elements
-                .items
-                .iter()
-                .find(|e| {
-                    e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == id
-                })
-                .cloned()
-            {
-                crate::editor::hud_editor::set_props(
-                    app,
-                    &element,
-                    json!({ "life_current_health": value }),
-                );
+        LeftAction::EditBelt => {
+            // Como `EditLifeBar` pero para el cinturón como grupo: entra
+            // en edición HUD de la pantalla listada si hace falta y abre
+            // la mini-modal de su primera casilla `belt_*`.
+            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
+                let screen_id = app.hud_elements.screen_id.clone();
+                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
+                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+                }
+            }
+            if let Some(id) = belt_first_slot_id(&app.hud_elements.items) {
+                let kind = crate::editor::hud_editor::HudElementKind::Button;
+                app.hud_editor.mini_element = Some((kind, id));
+                app.hud_editor.open_cards.insert((kind, id));
             }
         }
         LeftAction::OpenUiEditor { scope, screen_id } => {
@@ -1229,6 +1305,110 @@ mod tests {
         assert_eq!(cmd["preview_entity_category"], "character");
         assert_eq!(cmd["preview_spawn_kind"], "character");
         assert_eq!(cmd["preview_place_once"], true);
+    }
+
+    /// Lista HUD mínima de un cinturón de plantilla (ids entrelazados
+    /// botón/texto, como `belt_hud_elements`) más señuelos: un texto «1»
+    /// ajeno y un botón que no es casilla.
+    fn belt_test_items() -> Vec<crate::editor::hud_editor::HudElement> {
+        let mut buttons = Vec::new();
+        let mut boxes = Vec::new();
+        for number in (1..=rai_engine_core::player_ui::BELT_SLOT_COUNT).rev() {
+            let button_id = 100 + 2 * (number as u32 - 1);
+            buttons.push(json!({
+                "id": button_id,
+                "key": format!("belt_{number}"),
+                "text": {"kind": "literal", "value": ""},
+                "shape_type": "rect",
+                "round": 4.0,
+                "background_color": [0.1, 0.1, 0.1, 0.9],
+                "transparency_background": 1.0,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "font_size": 20.0,
+                "padding_x": 8.0,
+                "padding_y": 8.0,
+                "border_color": [0.5, 0.5, 0.5, 1.0],
+                "border_weight": 1.0,
+                "z_index": 0,
+                "locked": false
+            }));
+            boxes.push(json!({
+                "id": button_id + 1,
+                "font_path": "",
+                "font_name": "",
+                "text": {"kind": "literal", "value": number.to_string()},
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "font_size": 16.0,
+                "z_index": 0,
+                "locked": false
+            }));
+        }
+        // Señuelos: texto «1» sin casilla adyacente y botón no-cinturón.
+        boxes.push(json!({
+            "id": 900,
+            "font_path": "",
+            "font_name": "",
+            "text": {"kind": "literal", "value": "1"},
+            "text_color": [1.0, 1.0, 1.0, 1.0],
+            "font_size": 16.0,
+            "z_index": 0,
+            "locked": false
+        }));
+        buttons.push(json!({
+            "id": 901,
+            "key": "slot_1",
+            "text": {"kind": "literal", "value": ""},
+            "shape_type": "rect",
+            "round": 4.0,
+            "background_color": [0.1, 0.1, 0.1, 0.9],
+            "transparency_background": 1.0,
+            "text_color": [1.0, 1.0, 1.0, 1.0],
+            "transparency_text": 1.0,
+            "font_size": 20.0,
+            "padding_x": 8.0,
+            "padding_y": 8.0,
+            "border_color": [0.5, 0.5, 0.5, 1.0],
+            "border_weight": 1.0,
+            "z_index": 0,
+            "locked": false
+        }));
+        crate::editor::hud_editor::HudElements::from_event(&json!({
+            "scope": "player",
+            "screen_id": "hud-main",
+            "boxes": boxes,
+            "buttons": buttons,
+        }))
+        .items
+    }
+
+    #[test]
+    fn belt_group_resolves_first_slot_and_all_removal_ids() {
+        use crate::editor::hud_editor::HudElementKind;
+        let items = belt_test_items();
+
+        assert_eq!(belt_slot_number("belt_1"), Some(1));
+        assert_eq!(belt_slot_number("belt_9"), Some(9));
+        assert_eq!(belt_slot_number("belt_10"), None);
+        assert_eq!(belt_slot_number("slot_1"), None);
+
+        // Primera casilla por número, no por orden de lista (viene al revés).
+        assert_eq!(belt_first_slot_id(&items), Some(100));
+
+        // Botón + texto-número por casilla ascendente; sin señuelos.
+        let mut expected = Vec::new();
+        for number in 1..=rai_engine_core::player_ui::BELT_SLOT_COUNT as u32 {
+            let button_id = 100 + 2 * (number - 1);
+            expected.push((HudElementKind::Button, button_id));
+            expected.push((HudElementKind::Text, button_id + 1));
+        }
+        assert_eq!(belt_removal_ids(&items), expected);
+    }
+
+    #[test]
+    fn belt_group_is_absent_without_slots() {
+        assert_eq!(belt_first_slot_id(&[]), None);
+        assert!(belt_removal_ids(&[]).is_empty());
     }
 
     #[test]

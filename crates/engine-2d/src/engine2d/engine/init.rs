@@ -194,6 +194,7 @@ impl State {
             player_ui_selected_select_id: None,
             player_ui_selected_radio_id: None,
             player_ui_selected_life_bar_id: None,
+            player_ui_marked_elements: Vec::new(),
             player_ui_text_editing_id: None,
             player_ui_text_caret: 0,
             player_ui_caret_blink_epoch: Instant::now(),

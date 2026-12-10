@@ -15,7 +15,8 @@ use crate::engine3d::ipc::{PlayerUiLifeBarListItem, SavePlayerUiLifeBarSnapshot}
 use super::config::{
     BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_LIFE_BACKGROUND_COLOR,
     DEFAULT_LIFE_BORDER_COLOR, DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH,
-    DEFAULT_TEXT_COLOR, PlayerUiLifeBar, default_button_size_ndc, ndc_height_for_width,
+    DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, PlayerUiLifeBar,
+    default_button_size_ndc, source_aspect_from_ndc_rect,
 };
 use super::hud_layers::next_z_index_for_screen;
 
@@ -134,13 +135,20 @@ impl State {
             center_y: 0.12_f32 - index as f32 * BOX_STACK_GAP,
             width: w,
             height: h,
-            source_aspect: (w / h).max(0.01),
+            source_aspect: source_aspect_from_ndc_rect(
+                w,
+                h,
+                HUD_REFERENCE_WIDTH_PX,
+                HUD_REFERENCE_HEIGHT_PX,
+            ),
             z_index,
             locked: false,
         };
         self.player_ui_life_bars.entry(key).or_default().push(entry);
         self.clear_life_selection();
         self.player_ui_selected_life_bar_id = Some(id);
+        self.player_ui_marked_elements =
+            vec![rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::LifeBar(id)];
         self.rebuild_player_ui_overlay();
         self.emit_player_ui_text_boxes_list();
         Ok(id)
@@ -203,10 +211,14 @@ impl State {
                 center_y: snap.center_y,
                 width: snap.width,
                 height: snap.height,
-                source_aspect: snap
-                    .source_aspect
-                    .filter(|a| *a > 0.0)
-                    .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
+                source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(|| {
+                    source_aspect_from_ndc_rect(
+                        snap.width,
+                        snap.height,
+                        HUD_REFERENCE_WIDTH_PX,
+                        HUD_REFERENCE_HEIGHT_PX,
+                    )
+                }),
                 z_index: snap.z_index,
                 locked: snap.locked,
             };
@@ -215,13 +227,7 @@ impl State {
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
         }
-        let vw = self.size.width.max(1) as f32;
-        let vh = self.size.height.max(1) as f32;
-        for list in self.player_ui_life_bars.values_mut() {
-            for b in list.iter_mut() {
-                b.height = ndc_height_for_width(b.width, b.source_aspect, vw, vh);
-            }
-        }
+        // Heights stay authored; the render-time Y transform adapts them.
         self.sync_life_bar_readback();
         if self.player_ui_edit_active {
             self.rebuild_player_ui_overlay();

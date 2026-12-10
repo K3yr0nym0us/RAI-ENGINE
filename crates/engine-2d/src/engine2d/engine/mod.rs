@@ -189,6 +189,10 @@ pub struct State {
     pub player_ui_selected_select_id: Option<u32>,
     pub player_ui_selected_radio_id: Option<u32>,
     pub player_ui_selected_life_bar_id: Option<u32>,
+    /// Marcas múltiples de edición HUD (Ctrl+click): elementos marcados
+    /// entre todos los tipos; arrastrar uno marcado mueve el grupo.
+    pub player_ui_marked_elements:
+        Vec<rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget>,
     pub player_ui_text_editing_id: Option<u32>,
     pub player_ui_text_caret: usize,
     pub player_ui_caret_blink_epoch: Instant,
@@ -582,6 +586,11 @@ impl State {
         if self.player_ui_edit_active {
             self.rebuild_player_ui_screen_grid();
         }
+        // The render-time Y transform reads the new size, so a live
+        // rebuild shows the preserved layout on the very next frame.
+        if !self.player_ui_render_screen_layers().is_empty() {
+            self.rebuild_player_ui_overlay_live();
+        }
     }
 
     /// Fija el tamaño lógico del viewport sin tocar el swapchain.
@@ -598,6 +607,10 @@ impl State {
         }
         if self.player_ui_edit_active {
             self.rebuild_player_ui_screen_grid();
+        }
+        // Embedded preview resized: same render-time transform as standalone.
+        if !self.player_ui_render_screen_layers().is_empty() {
+            self.rebuild_player_ui_overlay_live();
         }
     }
 

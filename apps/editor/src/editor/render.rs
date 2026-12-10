@@ -84,23 +84,33 @@ impl EditorGpu {
 
     /// Dibuja un frame completo: escena opcional del motor + egui, y lo presenta.
     ///
-    /// `viewport` llega en puntos egui (coordenadas de ventana); la escena se graba en su
-    /// equivalente físico. Devuelve el retraso de repintado que egui solicita.
+    /// `build` construye la UI de egui y devuelve el rect del viewport que el
+    /// layout de ESTE frame dejó en el panel central (puntos egui, coordenadas
+    /// de ventana); la escena se graba en su equivalente físico. Componer sobre
+    /// ese rect —y no sobre el del frame anterior— es lo que mantiene el HUD
+    /// dentro del área visible cuando el rect cambia sin resize de ventana
+    /// (sidebars, consola). `viewport` (rect del frame anterior) solo cubre el
+    /// caso en que el build no dejó rect. Devuelve el retraso de repintado que
+    /// egui solicita.
     pub fn render(
         &mut self,
         window: &Window,
         egui_ctx: &egui::Context,
         egui_state: &mut egui_winit::State,
-        build: impl FnMut(&mut egui::Ui),
+        mut build: impl FnMut(&mut egui::Ui) -> Option<egui::Rect>,
         engine: Option<&mut crate::editor::host::InProcessEngine>,
         viewport: Option<egui::Rect>,
     ) -> Result<std::time::Duration, String> {
         let raw_input = egui_state.take_egui_input(window);
         let cursor_captured = engine.as_ref().is_some_and(|app| app.is_cursor_captured());
+        let mut built_viewport: Option<egui::Rect> = None;
         let mut full_output = {
             crate::editor_profile_scope!("egui/run_ui");
-            egui_ctx.run_ui(raw_input, build)
+            egui_ctx.run_ui(raw_input, |ui| {
+                built_viewport = build(ui);
+            })
         };
+        let viewport = scene_viewport(built_viewport, viewport);
         // Extraemos los deltas: egui exige vaciar `textures_delta` antes de
         // soltarlo (debug_assert en builds debug), también en early-returns.
         let texture_sets = std::mem::take(&mut full_output.textures_delta.set);
@@ -275,6 +285,16 @@ impl EditorGpu {
     }
 }
 
+/// Rect sobre el que se compone la escena este frame: manda el que el layout
+/// actual (recién construido por egui) dejó en el panel central; el del frame
+/// anterior solo vale como fallback si el build no dejó ninguno. Usar el
+/// anterior en cuanto el rect cambia (sidebars, consola, resize) componía el
+/// HUD sobre el área vieja y el recorte contra la chrome nueva lo dejaba
+/// cortado bajo la topbar o la consola.
+fn scene_viewport(current: Option<egui::Rect>, previous: Option<egui::Rect>) -> Option<egui::Rect> {
+    current.or(previous)
+}
+
 /// Convierte el rectángulo del `CentralPanel` (puntos) a píxeles físicos, recortado al swapchain.
 fn scene_rect(rect: egui::Rect, pixels_per_point: f32, extent: vk::Extent2D) -> Option<vk::Rect2D> {
     let x = (rect.min.x * pixels_per_point).round() as i32;
@@ -304,7 +324,7 @@ impl Drop for EditorGpu {
 
 #[cfg(test)]
 mod tests {
-    use super::scene_rect;
+    use super::{scene_rect, scene_viewport};
     use ash::vk;
 
     fn viewport() -> egui::Rect {
@@ -369,6 +389,20 @@ mod tests {
                 height: 100
             }
         );
+    }
+
+    #[test]
+    fn scene_uses_current_layout_rect_not_previous_frame() {
+        // El rect que el layout de este frame dejó en el CentralPanel manda
+        // sobre el del frame anterior: con la consola/sidebars recién
+        // cambiados, componer sobre el viejo recortaba el HUD contra la
+        // chrome nueva.
+        let current = egui::Rect::from_min_size(egui::pos2(268.0, 46.0), egui::vec2(744.0, 300.0));
+        let previous = egui::Rect::from_min_size(egui::pos2(268.0, 46.0), egui::vec2(744.0, 554.0));
+        assert_eq!(scene_viewport(Some(current), Some(previous)), Some(current));
+        // Sin rect del build (primer frame), vale el anterior como fallback.
+        assert_eq!(scene_viewport(None, Some(previous)), Some(previous));
+        assert_eq!(scene_viewport(None, None), None);
     }
 
     #[test]

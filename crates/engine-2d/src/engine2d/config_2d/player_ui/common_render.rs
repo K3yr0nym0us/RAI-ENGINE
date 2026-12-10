@@ -34,11 +34,13 @@ fn should_render(visible: bool, edit_active: bool) -> bool {
     edit_active || visible
 }
 
-fn append_selected_outline(verts: &mut Vec<GizmoVertex>, rect: UiHudRect) {
+fn append_selected_outline(verts: &mut Vec<GizmoVertex>, rect: UiHudRect, show_handles: bool) {
     append_rect_outline(verts, rect, SELECTED_OUTLINE);
-    let (x0, y0, x1, y1) = box_corners(rect);
-    for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
-        push_handle_disc(verts, cx, cy, 0.006, SELECTED_OUTLINE);
+    if show_handles {
+        let (x0, y0, x1, y1) = box_corners(rect);
+        for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
+            push_handle_disc(verts, cx, cy, 0.006, SELECTED_OUTLINE);
+        }
     }
 }
 
@@ -188,11 +190,12 @@ pub fn append_common_gizmo_verts(
     selects: &[PlayerUiSelect],
     radios: &[PlayerUiRadioGroup],
     edit_active: bool,
-    selected_text_input: Option<u32>,
-    selected_range: Option<u32>,
-    selected_select: Option<u32>,
-    selected_radio: Option<u32>,
+    selected_text_inputs: &[u32],
+    selected_ranges: &[u32],
+    selected_selects: &[u32],
+    selected_radios: &[u32],
     open_select_id: Option<u32>,
+    show_handles: bool,
 ) {
     for item in text_inputs {
         if !should_render(item.visible, edit_active) {
@@ -200,8 +203,8 @@ pub fn append_common_gizmo_verts(
         }
         let rect = item.ui_hud_rect();
         append_box(verts, rect);
-        if edit_active && selected_text_input == Some(item.id) {
-            append_selected_outline(verts, rect);
+        if edit_active && selected_text_inputs.contains(&item.id) {
+            append_selected_outline(verts, rect, show_handles);
         }
     }
     for range in ranges {
@@ -209,8 +212,8 @@ pub fn append_common_gizmo_verts(
             continue;
         }
         append_range_thumb(verts, range);
-        if edit_active && selected_range == Some(range.id) {
-            append_selected_outline(verts, range.ui_hud_rect());
+        if edit_active && selected_ranges.contains(&range.id) {
+            append_selected_outline(verts, range.ui_hud_rect(), show_handles);
         }
     }
     for select in selects {
@@ -221,8 +224,8 @@ pub fn append_common_gizmo_verts(
         let is_open = open_select_id == Some(select.id);
         append_box(verts, rect);
         append_select_chevron(verts, rect, is_open);
-        if edit_active && selected_select == Some(select.id) {
-            append_selected_outline(verts, rect);
+        if edit_active && selected_selects.contains(&select.id) {
+            append_selected_outline(verts, rect, show_handles);
         }
         if is_open {
             append_select_open_panel(verts, select, rect);
@@ -258,14 +261,14 @@ pub fn append_common_gizmo_verts(
                 },
             );
         }
-        if edit_active && selected_radio == Some(radio.id) {
-            append_selected_outline(verts, rect);
+        if edit_active && selected_radios.contains(&radio.id) {
+            append_selected_outline(verts, rect, show_handles);
         }
     }
 }
 
-fn font_size_px(font_size: f32, viewport_h: f32) -> f32 {
-    font_size * viewport_h / super::config::HUD_REFERENCE_HEIGHT_PX
+fn font_size_px(font_size: f32, viewport_w: f32, viewport_h: f32) -> f32 {
+    font_size * super::config::hud_layout_scale(viewport_w, viewport_h)
 }
 
 fn append_label(
@@ -304,7 +307,7 @@ fn append_label(
         }
     };
     let (width_px, height_px) = super::font::hud_pixel_size(rect, viewport_w, viewport_h);
-    let size_px = font_size_px(font_size, viewport_h);
+    let size_px = font_size_px(font_size, viewport_w, viewport_h);
     let mut style = hud_button_style(family, width_px, height_px, tint, None, size_px);
     style.align = align;
     let cache_key = super::font::hud_text_cache_key(text, &style);
@@ -377,8 +380,10 @@ fn ellipsize_to_width(
         return text.to_owned();
     };
     let max_width = super::font::hud_pixel_size(label_rect, viewport_w, viewport_h).0 as f32;
-    let mut style =
-        rai_engine_core::text::TextStyle::new(family, font_size_px(font_size, viewport_h));
+    let mut style = rai_engine_core::text::TextStyle::new(
+        family,
+        font_size_px(font_size, viewport_w, viewport_h),
+    );
     style.wrap = rai_engine_core::text::TextWrap::None;
     style.align = rai_engine_core::text::TextAlign::Left;
     ellipsize_with(text, max_width, |candidate| {
@@ -602,11 +607,12 @@ mod tests {
             std::slice::from_ref(select),
             &[],
             false,
-            None,
-            None,
-            None,
-            None,
+            &[],
+            &[],
+            &[],
+            &[],
             if open { Some(select.id) } else { None },
+            true,
         );
         verts
     }
