@@ -560,6 +560,8 @@ impl State {
         self.sync_player_rotation_from_look();
     }
 
+    // Excepción retenida: reubica los PIES del jugador tras encoger el mundo o
+    // restaurar una vista guardada. Un muro contiene movimiento continuo, no teleports.
     pub fn clamp_play_character_camera_to_bounds(&mut self) {
         let feet = self
             .world_bounds_3d

@@ -98,8 +98,10 @@ impl PhysicsWorld {
         position: [f32; 3],
         radius: f32,
     ) -> (RigidBodyHandle, ColliderHandle) {
+        // CCD: a alta velocidad el cuerpo no debe atravesar muros finos.
         let body = RigidBodyBuilder::dynamic()
             .translation(Vector::new(position[0], position[1], position[2]))
+            .ccd_enabled(true)
             .linear_damping(0.12)
             .angular_damping(0.18)
             .build();
@@ -311,7 +313,11 @@ impl PhysicsWorld {
                 (handle, collider_handle)
             }
             _ => {
-                let body = RigidBodyBuilder::dynamic().pose(pose(position)).build();
+                // CCD: a alta velocidad el cuerpo no debe atravesar muros finos.
+                let body = RigidBodyBuilder::dynamic()
+                    .pose(pose(position))
+                    .ccd_enabled(true)
+                    .build();
                 let handle = self.bodies.insert(body);
                 let collider = ColliderBuilder::cuboid(half[0], half[1], half[2])
                     .restitution(0.3)
@@ -504,6 +510,8 @@ impl PhysicsWorld {
 
     pub fn rebuild_world_bounds_colliders(&mut self, bounds: &WorldBounds3D) {
         const FLOOR_THICKNESS: f32 = 0.5;
+        /// Semigrosor de los muros laterales: 1 m en total, como el suelo.
+        const WALL_HALF_THICKNESS: f32 = 0.5;
 
         let handles = std::mem::take(&mut self.world_bounds_colliders);
         self.clear_collider_handles(handles);
@@ -523,6 +531,58 @@ impl PhysicsWorld {
         .build();
         self.world_bounds_colliders
             .push(self.colliders.insert(floor));
+
+        // Muros perimetrales en los cuatro bordes: sin ellos, cualquier cuerpo
+        // dinámico (no solo el jugador, que además se clampa en XZ) sale del
+        // mundo al cruzar una cara. Este/oeste se alargan un semigrosor para
+        // tapar las esquinas con norte/sur. La cara interna de cada muro cae
+        // exactamente sobre la cara del volumen.
+        let half_width = (bounds.width() * 0.5).max(0.5);
+        let half_depth = (bounds.depth() * 0.5).max(0.5);
+        let mid_y = (bounds.min_y() + bounds.height) * 0.5;
+        let half_height = ((bounds.height - bounds.min_y()) * 0.5).max(WALL_HALF_THICKNESS);
+        let walls = [
+            ColliderBuilder::cuboid(
+                WALL_HALF_THICKNESS,
+                half_height,
+                half_depth + WALL_HALF_THICKNESS,
+            )
+            .translation(Vector::new(
+                bounds.max_x() + WALL_HALF_THICKNESS,
+                mid_y,
+                center.z,
+            ))
+            .build(),
+            ColliderBuilder::cuboid(
+                WALL_HALF_THICKNESS,
+                half_height,
+                half_depth + WALL_HALF_THICKNESS,
+            )
+            .translation(Vector::new(
+                bounds.min_x() - WALL_HALF_THICKNESS,
+                mid_y,
+                center.z,
+            ))
+            .build(),
+            ColliderBuilder::cuboid(half_width, half_height, WALL_HALF_THICKNESS)
+                .translation(Vector::new(
+                    center.x,
+                    mid_y,
+                    bounds.min_z() - WALL_HALF_THICKNESS,
+                ))
+                .build(),
+            ColliderBuilder::cuboid(half_width, half_height, WALL_HALF_THICKNESS)
+                .translation(Vector::new(
+                    center.x,
+                    mid_y,
+                    bounds.max_z() + WALL_HALF_THICKNESS,
+                ))
+                .build(),
+        ];
+        for wall in walls {
+            self.world_bounds_colliders
+                .push(self.colliders.insert(wall));
+        }
     }
 
     /// Raycast vertical para colocar pies al spawn (solo contacto, sin Y fijo).
@@ -713,10 +773,9 @@ impl PhysicsWorld {
     }
 
     pub fn step(&mut self, dt: f32, ecs: &mut World, skip_ecs_sync: &[EntityId]) {
-        if self.entity_bodies.is_empty() {
-            return;
-        }
-
+        // Sin early-return por falta de cuerpos de entidad: el pipeline también
+        // sincroniza la broad-phase de los colliders sin padre (suelo y muros),
+        // que el shape-cast del jugador necesita ver en escenas solo-jugador.
         self.integration_params.dt = dt.clamp(0.0001, 0.05);
 
         self.physics_pipeline.step(
@@ -775,4 +834,41 @@ fn capsule_pose_at_feet(feet: Vec3, up: Vec3, radius: f32, half_height: f32) -> 
     let center = capsule_center_from_feet(feet, up, radius, half_height);
     let rot = Rotation::from_rotation_arc(Vector::Y, up);
     Pose::from_parts(center, rot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_dynamic_ball_does_not_cross_the_east_wall() {
+        let bounds = WorldBounds3D::new_square(30.0);
+        let mut physics = PhysicsWorld::new();
+        physics.set_gravity(0.0);
+        physics.rebuild_world_bounds_colliders(&bounds);
+        // Suelo + cuatro muros laterales.
+        assert_eq!(physics.world_bounds_colliders.len(), 5);
+
+        let mut ecs = World::new();
+        let entity = ecs.spawn(Some("Ball"));
+        physics.set_entity_sphere_physics(entity, true, "dynamic", [13.0, 1.0, 0.0], 0.3);
+        let handle = physics.entity_bodies[&entity];
+        // 300 m/s a dt=1/60 avanza 5 m/paso: sin CCD ni muro tunelaría.
+        physics
+            .bodies
+            .get_mut(handle)
+            .expect("cuerpo")
+            .set_linvel(Vector::new(300.0, 0.0, 0.0), true);
+
+        for _ in 0..30 {
+            physics.step(1.0 / 60.0, &mut ecs, &[]);
+        }
+
+        let body = physics.bodies.get(handle).expect("cuerpo");
+        assert!(
+            body.translation().x <= bounds.max_x(),
+            "la bola cruzó el muro este: x={}",
+            body.translation().x
+        );
+    }
 }

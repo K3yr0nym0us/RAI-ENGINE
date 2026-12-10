@@ -181,12 +181,91 @@ impl State {
             velocity.y = 0.0;
         }
 
-        feet = self.world_bounds_3d.clamp_sphere_center(feet, 0.0);
-
         self.set_play_character_feet_position(feet);
         self.sync_play_camera_on_player_feet_moved(old_feet, feet);
         self.play_controller_velocity = velocity;
         self.play_controller_on_floor = on_floor;
         self.play_controller_jump_queued = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine3d::config_3d::physics_3d::PhysicsWorld;
+    use crate::engine3d::config_3d::world_bounds::WorldBounds3D;
+    use crate::engine3d::ecs::World;
+
+    /// Sin clamp XZ ni ningún cuerpo de entidad (escena solo-jugador): el
+    /// shape-cast del controlador debe parar la cápsula en los muros laterales
+    /// (radio antes de la cara) en los 4 lados y una esquina, a sprint con el
+    /// dt máximo del controlador (0.05 s), y apoyarla en el suelo al caer.
+    /// Cada iteración replica la cadencia del runtime: `step` (en `update`)
+    /// sincroniza la broad-phase antes del movimiento del controlador.
+    #[test]
+    fn sprinting_capsule_stays_inside_world_walls() {
+        let bounds = WorldBounds3D::new_square(20.0);
+        let mut physics = PhysicsWorld::new();
+        physics.rebuild_world_bounds_colliders(&bounds);
+        let mut ecs = World::new();
+
+        let radius = 0.35;
+        let half_height = PhysicsWorld::capsule_half_height_from_scale(1.7, radius);
+        let speed = PLAY_CHARACTER_KEYBOARD_SPEED * PLAY_CHARACTER_SPRINT_MULTIPLIER;
+        let dt = 0.05;
+
+        let dirs = [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(-1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(1.0, 0.0, 1.0).normalize_or_zero(),
+        ];
+        for dir in dirs {
+            let mut feet = Vec3::new(-dir.x * 8.0, 0.05, -dir.z * 8.0);
+            for _ in 0..60 {
+                physics.step(dt, &mut ecs, &[]);
+                feet = physics
+                    .move_character_capsule_at_feet(
+                        feet,
+                        Vec3::Y,
+                        dir * speed,
+                        dt,
+                        radius,
+                        half_height,
+                        PLAY_CHARACTER_GROUND_PROBE,
+                        &[],
+                    )
+                    .0;
+            }
+            assert!(
+                feet.x >= bounds.min_x() + radius - 0.01
+                    && feet.x <= bounds.max_x() - radius + 0.01
+                    && feet.z >= bounds.min_z() + radius - 0.01
+                    && feet.z <= bounds.max_z() - radius + 0.01,
+                "la cápsula salió del mundo hacia {dir}: pies={feet}"
+            );
+        }
+
+        let mut feet = Vec3::new(0.0, 2.0, 0.0);
+        for _ in 0..60 {
+            physics.step(dt, &mut ecs, &[]);
+            feet = physics
+                .move_character_capsule_at_feet(
+                    feet,
+                    Vec3::Y,
+                    Vec3::new(0.0, -5.0, 0.0),
+                    dt,
+                    radius,
+                    half_height,
+                    PLAY_CHARACTER_GROUND_PROBE,
+                    &[],
+                )
+                .0;
+        }
+        assert!(
+            feet.y >= bounds.min_y() - 0.01 && feet.y <= 0.05,
+            "la cápsula no quedó apoyada en el suelo: pies={feet}"
+        );
     }
 }
