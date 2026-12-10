@@ -707,7 +707,7 @@ impl ParticlePool {
             .filter_map(|batch| {
                 self.active
                     .get(&batch.id)
-                    .map(|entry| (entry.capacity, entry.sets[slot], batch.read_is_a ^ 1))
+                    .map(|entry| (batch.max_particles, entry.sets[slot], batch.read_is_a ^ 1))
             })
             .collect()
     }

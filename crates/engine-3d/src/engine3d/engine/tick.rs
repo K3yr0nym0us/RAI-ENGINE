@@ -236,14 +236,19 @@ impl State {
     }
 
     /// Métricas instantáneas para el overlay del editor (fps, frame time, draws,
-    /// bodies, GPU%). CPU se deja en el evento 1 Hz: muestrearlo cada frame es caro.
-    pub fn live_frame_metrics(&self) -> (f32, f32, u32, u32, Option<f32>) {
+    /// bodies, GPU%, agua B9). CPU se deja en el evento 1 Hz: muestrearlo cada frame es caro.
+    /// El agua viaja como `WaterStats` y solo cuando hay celdas activas
+    /// (`cells > 0`); en caso contrario es `None`.
+    pub fn live_frame_metrics(&self) -> crate::engine3d::host::LiveFrameMetrics {
+        let water = self.water.stats();
+        let water = (water.cells > 0).then_some(water);
         (
             self.live_fps,
             self.delta_time * 1000.0,
             self.last_draw_calls,
             self.physics.body_count(),
             self.process_metrics_sampler.sample_gpu_percent(),
+            water,
         )
     }
 

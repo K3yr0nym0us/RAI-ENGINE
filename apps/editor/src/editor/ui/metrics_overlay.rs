@@ -28,7 +28,9 @@ pub(crate) fn show(
         return;
     };
 
-    let height = PAD * 2.0 + HEADER_H + ROW_H * 3.0;
+    // Sin agua activa el panel conserva su alto de siempre (3 filas); con
+    // celdas se añade una cuarta fila con el par del agua celular 3D.
+    let height = PAD * 2.0 + HEADER_H + ROW_H * if water_visible(&m) { 4.0 } else { 3.0 };
     let rect = egui::Rect::from_min_size(
         egui::pos2(viewport.right() - WIDTH - 12.0, viewport.top() + 12.0),
         egui::vec2(WIDTH, height),
@@ -124,6 +126,32 @@ pub(crate) fn show(
         &format_percent(m.gpu_percent),
         theme::TEXT,
     );
+    if water_visible(&m) {
+        pair(
+            ui,
+            rect.left() + PAD,
+            row_y(3),
+            col_w,
+            tr(locale, "Water cells"),
+            &m.water_cells.to_string(),
+            theme::TEXT,
+        );
+        pair(
+            ui,
+            rect.left() + PAD + col_w + 8.0,
+            row_y(3),
+            col_w,
+            tr(locale, "Water steps"),
+            &m.water_steps.to_string(),
+            theme::TEXT,
+        );
+    }
+}
+
+/// La fila del agua solo se pinta con celdas activas: sin sistema (o en 2D)
+/// no ensucia el panel.
+fn water_visible(metrics: &DebugMetrics) -> bool {
+    metrics.water_cells > 0
 }
 
 fn pair(ui: &egui::Ui, x: f32, y: f32, width: f32, label: &str, value: &str, color: Color32) {
@@ -171,6 +199,20 @@ mod tests {
         assert_eq!(format_percent(Some(0.0)), "0.0%");
         assert_eq!(format_percent(None), "—");
         assert_eq!(format_percent(Some(f32::NAN)), "—");
+    }
+
+    #[test]
+    fn water_row_visible_only_with_cells() {
+        assert!(!water_visible(&DebugMetrics::default()));
+        // Pasos sin celdas (p. ej. charco agotado) tampoco muestran la fila.
+        assert!(!water_visible(&DebugMetrics {
+            water_steps: 9,
+            ..DebugMetrics::default()
+        }));
+        assert!(water_visible(&DebugMetrics {
+            water_cells: 1,
+            ..DebugMetrics::default()
+        }));
     }
 
     #[test]

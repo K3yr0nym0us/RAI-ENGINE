@@ -8,15 +8,41 @@ const EMITTER_PICK_RADIUS_PX: f32 = 28.0;
 const SUN_PICK_MIN_RADIUS_PX: f32 = 14.0;
 /// Azul del hover de modelos, con alfa para que el disco sea translúcido.
 const HOVER_FILL: [f32; 4] = [0.12, 0.60, 0.88, 0.30];
+/// Círculo base de cada emisor en edición: mismo azul, más tenue que el hover.
+const EMITTER_BASE_FILL: [f32; 4] = [0.12, 0.60, 0.88, 0.15];
+
+/// Señal de visibilidad de los gizmos de escena en edición y de los helpers
+/// de debug en play (la misma que ya usan el probe gizmo y los límites del
+/// mundo en el render): visible en edición y en play con `debug_mode`
+/// (IPC `set_debug_mode`, botón de debug junto a Play); oculta en play
+/// normal y durante la edición de UI del jugador.
+fn show_emitter_circles(
+    preview_playing: bool,
+    player_ui_edit_active: bool,
+    debug_mode: bool,
+) -> bool {
+    (!preview_playing || debug_mode) && !player_ui_edit_active
+}
+
+/// Color del círculo de un emisor: el hover conserva el relleno actual como
+/// énfasis; el resto lleva el círculo base, siempre visible en edición.
+fn emitter_circle_color(hovered: bool) -> [f32; 4] {
+    if hovered {
+        HOVER_FILL
+    } else {
+        EMITTER_BASE_FILL
+    }
+}
 
 /// Disco relleno en el plano de la cámara para marcar la zona clickeable.
 /// Un único color en todos los vértices: se ve como un área homogénea y no
 /// como el anillo de líneas que usábamos antes para los emisores.
-fn filled_hover_disc(
+fn filled_disc(
     origin: GlamVec3,
     right: GlamVec3,
     up: GlamVec3,
     radius: f32,
+    color: [f32; 4],
 ) -> Vec<crate::engine3d::gizmo::GizmoVertex> {
     use crate::engine3d::gizmo::GizmoVertex;
 
@@ -29,11 +55,20 @@ fn filled_hover_disc(
         for p in [origin, a, b] {
             verts.push(GizmoVertex {
                 position: p.to_array(),
-                color: HOVER_FILL,
+                color,
             });
         }
     }
     verts
+}
+
+fn filled_hover_disc(
+    origin: GlamVec3,
+    right: GlamVec3,
+    up: GlamVec3,
+    radius: f32,
+) -> Vec<crate::engine3d::gizmo::GizmoVertex> {
+    filled_disc(origin, right, up, radius, HOVER_FILL)
 }
 
 impl State {
@@ -261,12 +296,20 @@ impl State {
         let mut hash = crate::engine3d::gizmo::overlay_hash();
         crate::engine3d::gizmo::mix_u64(&mut hash, u64::from(self.preview_playing));
         crate::engine3d::gizmo::mix_u64(&mut hash, u64::from(self.player_ui_edit_active));
+        crate::engine3d::gizmo::mix_u64(&mut hash, u64::from(self.debug_mode));
         let view_t = self.camera_view_matrix().transpose();
         crate::engine3d::gizmo::mix_vec3(&mut hash, view_t.x_axis.truncate().to_array());
         crate::engine3d::gizmo::mix_vec3(&mut hash, view_t.y_axis.truncate().to_array());
         crate::engine3d::gizmo::mix_u64(&mut hash, self.hovered_entity.map(u64::from).unwrap_or(0));
         crate::engine3d::gizmo::mix_u64(&mut hash, self.sun_entity.map(u64::from).unwrap_or(0));
         crate::engine3d::gizmo::mix_u64(&mut hash, self.hovered_emitter.unwrap_or(0));
+        // Los círculos base de todos los emisores dependen de la posición de
+        // la cámara (radio en pantalla) y de la lista de emisores pickables.
+        crate::engine3d::gizmo::mix_vec3(&mut hash, self.camera_world_position().to_array());
+        for (id, origin) in self.particles.pickable().chain(self.water.pickable()) {
+            crate::engine3d::gizmo::mix_u64(&mut hash, id);
+            crate::engine3d::gizmo::mix_vec3(&mut hash, origin);
+        }
         if let Some((origin, radius)) = self.sun_hover_circle() {
             crate::engine3d::gizmo::mix_vec3(&mut hash, origin.to_array());
             crate::engine3d::gizmo::mix_f32(&mut hash, radius);
@@ -274,46 +317,47 @@ impl State {
         hash
     }
 
-    /// Zona de hover del sol o del emisor bajo el cursor: un disco relleno y
-    /// translúcido del mismo azul que resalta los modelos 3D, no un anillo de
-    /// líneas. El radio es exactamente el que usa el pick.
+    /// Zona de hover del sol y círculos de los emisores de escena: un disco
+    /// relleno y translúcido del mismo azul que resalta los modelos 3D, no un
+    /// anillo de líneas. En edición (y en play con modo debug) cada emisor
+    /// pickable lleva siempre su círculo base (radio de pick); el que está
+    /// bajo el cursor conserva el relleno de hover como énfasis. En play
+    /// normal no se pinta ninguno. El radio es exactamente el que usa el pick.
     pub fn hover_highlight_overlay_verts(&self) -> Vec<crate::engine3d::gizmo::GizmoVertex> {
-        if self.preview_playing || self.player_ui_edit_active {
+        if !show_emitter_circles(
+            self.preview_playing,
+            self.player_ui_edit_active,
+            self.debug_mode,
+        ) {
             return Vec::new();
         }
         let view_t = self.camera_view_matrix().transpose();
         let right = view_t.x_axis.truncate().normalize();
         let up = view_t.y_axis.truncate().normalize();
 
+        let mut verts = Vec::new();
         if self
             .hovered_entity
             .is_some_and(|id| self.sun_entity == Some(id))
             && let Some((origin, radius)) = self.sun_hover_circle()
         {
-            return filled_hover_disc(origin, right, up, radius);
+            verts.extend(filled_hover_disc(origin, right, up, radius));
         }
 
-        let Some(id) = self.hovered_emitter else {
-            return Vec::new();
-        };
-        let Some((_, origin)) = self
-            .particles
-            .pickable()
-            .chain(self.water.pickable())
-            .find(|(pickable_id, _)| *pickable_id == id)
-        else {
-            return Vec::new();
-        };
-        let origin = GlamVec3::from(origin);
-        let Some((sx, _)) = self.project_to_screen(origin) else {
-            return Vec::new();
-        };
-        let Some((sx_right, _)) = self.project_to_screen(origin + right) else {
-            return Vec::new();
-        };
-        let px_per_m = (sx_right - sx).abs().max(1.0e-3);
-        let radius = (EMITTER_PICK_RADIUS_PX / px_per_m).clamp(0.05, 12.0);
-        filled_hover_disc(origin, right, up, radius)
+        for (id, origin) in self.particles.pickable().chain(self.water.pickable()) {
+            let origin = GlamVec3::from(origin);
+            let Some((sx, _)) = self.project_to_screen(origin) else {
+                continue;
+            };
+            let Some((sx_right, _)) = self.project_to_screen(origin + right) else {
+                continue;
+            };
+            let px_per_m = (sx_right - sx).abs().max(1.0e-3);
+            let radius = (EMITTER_PICK_RADIUS_PX / px_per_m).clamp(0.05, 12.0);
+            let color = emitter_circle_color(self.hovered_emitter == Some(id));
+            verts.extend(filled_disc(origin, right, up, radius, color));
+        }
+        verts
     }
 
     pub fn pick_gizmo_axis(&self, pixel_x: f32, pixel_y: f32) -> Option<usize> {
@@ -481,5 +525,38 @@ mod tests {
         let verts = filled_hover_disc(GlamVec3::ZERO, GlamVec3::X, GlamVec3::Y, 2.0);
         assert_eq!(verts.len(), 48 * 3);
         assert!(verts.iter().all(|vertex| vertex.color == HOVER_FILL));
+    }
+
+    #[test]
+    fn emitter_circles_show_in_edit_and_debug_play_only() {
+        // (preview_playing, player_ui_edit_active, debug_mode)
+        assert!(show_emitter_circles(false, false, false), "edición");
+        assert!(show_emitter_circles(false, false, true), "edición + debug");
+        assert!(!show_emitter_circles(true, false, false), "play normal");
+        assert!(show_emitter_circles(true, false, true), "play + debug");
+        assert!(
+            !show_emitter_circles(false, true, false),
+            "edición de UI del jugador"
+        );
+        assert!(
+            !show_emitter_circles(true, true, true),
+            "play + debug en edición de UI del jugador"
+        );
+    }
+
+    #[test]
+    fn hovered_emitter_keeps_hover_fill_others_get_base_circle() {
+        assert_eq!(emitter_circle_color(true), HOVER_FILL);
+        assert_eq!(emitter_circle_color(false), EMITTER_BASE_FILL);
+        assert!(emitter_circle_color(false)[3] < emitter_circle_color(true)[3]);
+        let verts = filled_disc(
+            GlamVec3::ZERO,
+            GlamVec3::X,
+            GlamVec3::Y,
+            2.0,
+            emitter_circle_color(false),
+        );
+        assert_eq!(verts.len(), 48 * 3);
+        assert!(verts.iter().all(|vertex| vertex.color == EMITTER_BASE_FILL));
     }
 }

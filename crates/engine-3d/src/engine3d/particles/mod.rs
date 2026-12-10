@@ -658,6 +658,14 @@ fn config_from_saved(
     config
 }
 
+/// Default ceiling on the summed effective pool capacities of every live emitter.
+/// The simulation/draw shaders never keep more particles than an emitter's capacity
+/// (`params.misc.y`), so bounding that sum in `batches()` bounds the total number of
+/// live particles across all emitters. 32768 slots is ~4 MiB of ping-pong particle
+/// buffers and leaves headroom over the heaviest presets (rain at intensity 10 asks
+/// for 5120 on its own).
+pub const DEFAULT_MAX_PARTICLES_GLOBAL: u32 = 32_768;
+
 /// Delta time máximo entregado al kernel: un hitch de 2 s no debe teleportar partículas.
 const MAX_DT: f32 = 0.05;
 
@@ -667,15 +675,37 @@ const WEATHER_ID: u64 = u64::MAX;
 /// Queda fuera del rango de la UI (`0x6000…`) y del de la demo (`0x00D0…`).
 pub const SUN_EMITTER_ID: u64 = 0x7000_0000_0000_0000;
 
-#[derive(Default)]
 pub struct ParticleSystem {
     emitters: Vec<Emitter>,
     next_id: u64,
+    /// Ceiling on the summed effective `max_particles` handed out by `batches()`.
+    max_particles_global: u32,
+}
+
+impl Default for ParticleSystem {
+    fn default() -> Self {
+        Self {
+            emitters: Vec::new(),
+            next_id: 0,
+            max_particles_global: DEFAULT_MAX_PARTICLES_GLOBAL,
+        }
+    }
 }
 
 impl ParticleSystem {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Current global particle budget (see [`DEFAULT_MAX_PARTICLES_GLOBAL`]).
+    pub fn max_particles_global(&self) -> u32 {
+        self.max_particles_global
+    }
+
+    /// Sets the global particle budget. Clamped to at least 1 so a zero value cannot
+    /// silently disable every emitter.
+    pub fn set_max_particles_global(&mut self, value: u32) {
+        self.max_particles_global = value.max(1);
     }
 
     /// Crea un emisor y devuelve su id.
@@ -958,16 +988,33 @@ impl ParticleSystem {
     /// `camera_pos` re-centra los emisores con `follow_camera` (clima, F2).
     pub fn batches(&mut self, delta_time: f32, camera_pos: [f32; 3]) -> Vec<ParticleBatch> {
         let dt = delta_time.clamp(0.0, MAX_DT);
+        // Global budget, spent in emitter (insertion) order: earlier emitters keep
+        // their full per-emitter capacity, later ones are trimmed to what remains.
+        // Applied here — the one path every emitter goes through — instead of in
+        // `add()`, so `add_or_with_id`/`set_weather`/`restore` cannot bypass it, and
+        // stored configs (and therefore saves) are never mutated.
+        let mut remaining_global = self.max_particles_global;
         self.emitters
             .iter_mut()
             .map(|emitter| {
                 let config = &emitter.config;
-                let max_particles = config.max_particles.max(MIN_PARTICLES);
+                let requested_particles = config.max_particles.max(MIN_PARTICLES);
+                // Per-emitter floor first, then the global trim: once the budget is
+                // spent a later emitter can end up below MIN_PARTICLES (or at 0,
+                // which the shaders treat as "keep nothing"). Computed before the
+                // spawn branch so the sun halo below can look at its real capacity.
+                let max_particles = requested_particles.min(remaining_global);
+                remaining_global = remaining_global.saturating_sub(max_particles);
                 let (spawn, next_spawn, origin) = if config.material == MaterialKind::Sun {
                     // Un único halo persistente: se emite una vez y nunca se
                     // recicla. El kernel lo ancla al sol y no lo envejece.
                     let spawn = if emitter.burst_done { 0 } else { 1 };
-                    emitter.burst_done = true;
+                    // Only latch once the halo really spawned: with the budget
+                    // exhausted spawn is clamped to 0 below, and latching anyway
+                    // would lose the halo forever.
+                    if spawn == 1 && max_particles > 0 {
+                        emitter.burst_done = true;
+                    }
                     (spawn, 0, config.origin)
                 } else {
                     // Emisión con acarreo fraccional: rate*dt + resto del frame anterior.
@@ -1604,5 +1651,126 @@ mod tests {
         // La intensidad escala densidad: capacidad Y tasa (lluvia a 10 = supernavalga).
         assert!(full.max_particles > light.max_particles * 5);
         assert!(full.spawn > light.spawn * 5);
+    }
+
+    #[test]
+    fn global_budget_trims_later_emitters_past_the_cap() {
+        let mut system = ParticleSystem::new();
+        system.set_max_particles_global(1_000);
+        for _ in 0..2 {
+            let mut config = EmitterConfig::fire_demo();
+            // Each emitter fits the global cap on its own; together they exceed it.
+            config.max_particles = 800;
+            config.rate = 60_000.0;
+            system.add(config);
+        }
+
+        let batches = system.batches(0.016, [0.0; 3]);
+        assert_eq!(batches[0].max_particles, 800);
+        assert_eq!(batches[1].max_particles, 200);
+        assert_eq!(batches[0].params.misc[1], 800);
+        assert_eq!(batches[1].params.misc[1], 200);
+        assert_eq!(
+            batches.iter().map(|batch| batch.max_particles).sum::<u32>(),
+            1_000
+        );
+        // The trimmed capacity also bounds this frame's spawn.
+        assert!(batches[1].spawn <= 199);
+    }
+
+    #[test]
+    fn global_budget_leaves_both_emitters_untouched_under_the_cap() {
+        let mut system = ParticleSystem::new();
+        system.set_max_particles_global(1_000);
+        for _ in 0..2 {
+            let mut config = EmitterConfig::fire_demo();
+            config.max_particles = 400;
+            system.add(config);
+        }
+
+        let batches = system.batches(0.016, [0.0; 3]);
+        assert_eq!(batches[0].max_particles, 400);
+        assert_eq!(batches[1].max_particles, 400);
+        assert_eq!(
+            batches.iter().map(|batch| batch.max_particles).sum::<u32>(),
+            800
+        );
+    }
+
+    #[test]
+    fn sun_halo_waits_for_budget_instead_of_losing_its_single_spawn() {
+        let mut system = ParticleSystem::new();
+        system.set_max_particles_global(1_000);
+        for max_particles in [800, 200] {
+            let mut config = EmitterConfig::fire_demo();
+            config.max_particles = max_particles;
+            system.add(config);
+        }
+        system.sync_sun_emitter([1.0, 2.0, 3.0], 0.5, [1.0, 0.95, 0.72, 1.0]);
+
+        // The two emitters exhaust the budget: the sun batch gets capacity 0 and
+        // must not spawn — nor latch its one-shot halo.
+        let starved = system.batches(0.016, [0.0; 3]);
+        let sun = starved
+            .iter()
+            .find(|batch| batch.id == SUN_EMITTER_ID)
+            .expect("batch del sol");
+        assert_eq!(sun.max_particles, 0);
+        assert_eq!(sun.spawn, 0);
+
+        // Freeing one emitter leaves room: the halo spawns on the next frame.
+        let freed_id = starved[1].id;
+        assert!(system.remove(freed_id));
+        let fed = system.batches(0.016, [0.0; 3]);
+        let sun = fed
+            .iter()
+            .find(|batch| batch.id == SUN_EMITTER_ID)
+            .expect("batch del sol");
+        assert_eq!(sun.spawn, 1);
+    }
+
+    #[test]
+    fn exhausted_global_budget_zeroes_later_capacities_without_panicking() {
+        let mut system = ParticleSystem::new();
+        system.set_max_particles_global(64);
+        for _ in 0..3 {
+            let mut config = EmitterConfig::fire_demo();
+            config.max_particles = 64;
+            system.add(config);
+        }
+
+        let batches = system.batches(0.016, [0.0; 3]);
+        assert_eq!(batches[0].max_particles, 64);
+        assert_eq!(batches[1].max_particles, 0);
+        assert_eq!(batches[2].max_particles, 0);
+        assert_eq!(batches[1].spawn, 0);
+        assert_eq!(batches[1].next_spawn, 0);
+        assert_eq!(batches[2].spawn, 0);
+        assert_eq!(batches[2].next_spawn, 0);
+        assert_eq!(
+            batches.iter().map(|batch| batch.max_particles).sum::<u32>(),
+            64
+        );
+    }
+
+    #[test]
+    fn export_keeps_the_original_max_particles_after_a_trimmed_batch() {
+        let mut system = ParticleSystem::new();
+        system.set_max_particles_global(1_000);
+        for _ in 0..2 {
+            let mut config = EmitterConfig::fire_demo();
+            config.max_particles = 800;
+            system.add(config);
+        }
+
+        // The second emitter is trimmed to 200 for the frame...
+        let batches = system.batches(0.016, [0.0; 3]);
+        assert_eq!(batches[1].max_particles, 200);
+
+        // ...but the stored config (and therefore the save) is never mutated.
+        let saved = system.export();
+        assert_eq!(saved.emitters.len(), 2);
+        assert_eq!(saved.emitters[0].max_particles, 800);
+        assert_eq!(saved.emitters[1].max_particles, 800);
     }
 }

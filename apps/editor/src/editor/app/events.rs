@@ -124,6 +124,11 @@ pub struct DebugMetrics {
     pub physics_bodies: u64,
     pub cpu_percent: Option<f32>,
     pub gpu_percent: Option<f32>,
+    /// B9 — contadores del agua celular 3D (0 sin agua activa; solo 3D).
+    pub water_cells: u64,
+    pub water_steps: u64,
+    pub water_mesh_vertices: u64,
+    pub water_mesh_indices: u64,
 }
 
 impl DebugMetrics {
@@ -144,6 +149,24 @@ impl DebugMetrics {
                 .get("gpu_percent")
                 .and_then(Value::as_f64)
                 .map(|value| value as f32),
+            // El agua llega por `live_frame_metrics` cada frame; el evento 1 Hz
+            // no la emite, así que sin claves se queda a 0 (sin fila en el overlay).
+            water_cells: event
+                .get("water_cells")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            water_steps: event
+                .get("water_steps")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            water_mesh_vertices: event
+                .get("water_mesh_vertices")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            water_mesh_indices: event
+                .get("water_mesh_indices")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
         }
     }
 }
@@ -749,6 +772,40 @@ mod tests {
 
         app.handle_engine_event(&json!({ "event": "tool_cancelled" }));
         assert!(app.placement_hint.is_none());
+    }
+
+    #[test]
+    fn debug_metrics_parse_water_counters_when_present_and_default_to_zero() {
+        let metrics = DebugMetrics::from_event(&json!({
+            "event": "debug_metrics",
+            "fps": 60.0,
+            "frame_time_ms": 16.6,
+            "draw_calls": 7,
+            "physics_bodies": 2,
+            "cpu_percent": 1.0,
+            "water_cells": 12,
+            "water_steps": 34,
+            "water_mesh_vertices": 56,
+            "water_mesh_indices": 78,
+        }));
+        assert_eq!(metrics.water_cells, 12);
+        assert_eq!(metrics.water_steps, 34);
+        assert_eq!(metrics.water_mesh_vertices, 56);
+        assert_eq!(metrics.water_mesh_indices, 78);
+
+        // Sin agua (2D o sin sistema): todo a cero, el overlay no pinta la fila.
+        let dry = DebugMetrics::from_event(&json!({
+            "event": "debug_metrics",
+            "fps": 60.0,
+            "frame_time_ms": 16.6,
+            "draw_calls": 7,
+            "physics_bodies": 2,
+            "cpu_percent": 1.0,
+        }));
+        assert_eq!(dry.water_cells, 0);
+        assert_eq!(dry.water_steps, 0);
+        assert_eq!(dry.water_mesh_vertices, 0);
+        assert_eq!(dry.water_mesh_indices, 0);
     }
 
     #[test]

@@ -82,12 +82,18 @@ impl InProcessEngine {
         }
     }
 
-    /// Métricas instantáneas del motor (fps, frame ms, draws, bodies, GPU%).
+    /// Métricas instantáneas del motor (fps, frame ms, draws, bodies, GPU%, agua).
     /// El editor las lee cada frame para el overlay dentro del viewport.
-    pub(crate) fn live_frame_metrics(&self) -> Option<(f32, f32, u32, u32, Option<f32>)> {
+    /// El agua es solo 3D: la rama 2D adapta su tupla de 5 sin tocar `engine-2d`.
+    pub(crate) fn live_frame_metrics(&self) -> Option<rai_engine_3d::host::LiveFrameMetrics> {
         match self {
             Self::Three(app) => app.live_frame_metrics(),
-            Self::Two(app) => app.live_frame_metrics(),
+            Self::Two(app) => {
+                app.live_frame_metrics()
+                    .map(|(fps, frame_ms, draws, bodies, gpu)| {
+                        (fps, frame_ms, draws, bodies, gpu, None)
+                    })
+            }
         }
     }
 
@@ -610,7 +616,9 @@ impl EditorWindow {
             // Métricas en caliente: se leen del motor cada frame, no del evento
             // `debug_metrics` (1 Hz). CPU sigue viniendo de ese evento porque
             // muestrearlo con sysinfo en cada frame es demasiado costoso.
-            if let Some((fps, frame_ms, draws, bodies, gpu_percent)) = engine.live_frame_metrics() {
+            if let Some((fps, frame_ms, draws, bodies, gpu_percent, water)) =
+                engine.live_frame_metrics()
+            {
                 let metrics = app
                     .metrics
                     .get_or_insert_with(crate::editor::app::DebugMetrics::default);
@@ -621,6 +629,14 @@ impl EditorWindow {
                 if gpu_percent.is_some() {
                     metrics.gpu_percent = gpu_percent;
                 }
+                // B9: copia barata por frame (campos, sin muestreo). `None`
+                // (2D o sin celdas) deja los contadores a 0 y el overlay oculta
+                // la fila.
+                let water = water.unwrap_or_default();
+                metrics.water_steps = water.steps;
+                metrics.water_cells = water.cells as u64;
+                metrics.water_mesh_vertices = water.mesh_vertices as u64;
+                metrics.water_mesh_indices = water.mesh_indices as u64;
             }
         }
 

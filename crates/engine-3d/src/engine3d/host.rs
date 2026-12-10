@@ -25,6 +25,19 @@ use crate::engine3d::config_3d::transform_gizmo::TransformGizmoMode;
 #[cfg(target_os = "linux")]
 use crate::engine3d::platform::{X11MouseMotionFilter, is_x11_backend};
 
+/// Métricas instantáneas que el editor lee cada frame para su overlay:
+/// (fps, frame_ms, draws, bodies, gpu%, agua B9 solo 3D). El agua es `None`
+/// sin celdas activas. Alias para no repetir la tupla en cada firma
+/// (clippy `type_complexity`).
+pub type LiveFrameMetrics = (
+    f32,
+    f32,
+    u32,
+    u32,
+    Option<f32>,
+    Option<crate::engine3d::water::WaterStats>,
+);
+
 /// Evita que Q/E se consuman como texto en player_ui mientras la herramienta plano está activa.
 fn is_plane_tool_rotate_key(key: PhysicalKey, text: Option<&str>) -> bool {
     if matches!(key, PhysicalKey::Code(KeyCode::KeyQ | KeyCode::KeyE)) {
@@ -533,7 +546,7 @@ impl App {
     }
 
     /// Métricas instantáneas del motor para el overlay del editor.
-    pub fn live_frame_metrics(&self) -> Option<(f32, f32, u32, u32, Option<f32>)> {
+    pub fn live_frame_metrics(&self) -> Option<LiveFrameMetrics> {
         self.state.as_ref().map(|state| state.live_frame_metrics())
     }
 
