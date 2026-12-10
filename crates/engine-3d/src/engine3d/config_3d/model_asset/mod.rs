@@ -12,6 +12,7 @@ use crate::engine3d::mesh::SkinnedVertex;
 
 pub mod animation;
 pub mod asset;
+pub mod humanoid;
 pub mod import;
 pub mod material;
 pub mod play;
@@ -20,6 +21,7 @@ pub mod types;
 
 pub use self::animation::*;
 pub use self::asset::*;
+pub use self::humanoid::*;
 pub use self::import::*;
 pub use self::material::*;
 pub use self::play::*;

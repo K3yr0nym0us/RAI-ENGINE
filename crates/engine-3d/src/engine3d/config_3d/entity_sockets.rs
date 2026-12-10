@@ -8,7 +8,6 @@ use crate::engine3d::config_3d::entity_attachments::{
     AttachmentAnchor, EntityAttachmentLocal, compute_local_attachment,
     world_transform_from_attachment,
 };
-use crate::engine3d::config_3d::model_animation::asset_joint_globals_with_clip;
 use crate::engine3d::config_3d::model_asset::ModelAsset;
 use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
@@ -69,6 +68,10 @@ pub fn transform_from_mat4(m: Mat4) -> Transform {
 }
 
 /// Transform mundial del hueso (posición + rotación) para una entidad skinned.
+///
+/// Uses [`State::asset_joint_globals_with_clip_for_entity`] so sockets share
+/// the GPU palette's retarget selection for `host_id`; with no source asset
+/// on the binding that variant is the exact legacy pose, bit-for-bit.
 pub fn bone_world_transform(
     state: &State,
     host_id: EntityId,
@@ -91,7 +94,7 @@ pub fn bone_world_transform(
         })
         .unwrap_or((None, 0.0));
 
-    let globals = asset_joint_globals_with_clip(&asset, clip, time_s);
+    let globals = state.asset_joint_globals_with_clip_for_entity(host_id, &asset, clip, time_s);
     let global = *globals.get(ji)?;
 
     let entity_t = state.world.get::<Transform>(host_id)?;

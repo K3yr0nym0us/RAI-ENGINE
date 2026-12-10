@@ -2,7 +2,6 @@
 
 use glam::{Mat4, Vec3};
 
-use crate::engine3d::config_3d::model_animation::asset_joint_globals_with_clip;
 use crate::engine3d::config_3d::model_asset::ModelAsset;
 use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
@@ -81,6 +80,13 @@ impl State {
         Some(out)
     }
 
+    /// Joint globals of `entity_id`'s rig (asset, globals, entity matrix).
+    ///
+    /// Uses [`State::asset_joint_globals_with_clip_for_entity`] so picking
+    /// shares the GPU palette's retarget selection; backs socket picking
+    /// here and bone-physics picking (`pick_bone_at_pixel` →
+    /// `collect_joint_screen_hits`). With no source asset on the binding
+    /// that variant is the exact legacy pose, bit-for-bit.
     pub fn entity_skeleton_globals(
         &self,
         entity_id: EntityId,
@@ -103,7 +109,8 @@ impl State {
             })
             .unwrap_or((None, 0.0));
 
-        let globals = asset_joint_globals_with_clip(&asset, clip, time_s);
+        let globals =
+            self.asset_joint_globals_with_clip_for_entity(entity_id, &asset, clip, time_s);
         Some((asset, globals, entity_model))
     }
 }
