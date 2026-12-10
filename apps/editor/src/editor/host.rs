@@ -169,6 +169,8 @@ fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
 /// El `Drop` del `State`/Vulkan tarda ~3 s (debug) en destruir cientos de recursos;
 /// tras confirmar la salida o escribir el `.save` no hay nada pendiente que perder.
 fn exit_editor_now() -> ! {
+    // process::exit runs no Drop: stop this session's OpenCode server first.
+    crate::editor::plugin_runtime::shutdown_for_exit();
     rai_engine_core::platform::release_cursor_clip();
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();

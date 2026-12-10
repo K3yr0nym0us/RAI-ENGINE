@@ -39,6 +39,10 @@ const OPENCODE_EXE_NAME: &str = "opencode";
 #[derive(Default)]
 struct RuntimeState {
     child: Option<Child>,
+    /// PIDs registered for the server spawned by this session (the spawned
+    /// child plus any `--service` daemon discovered under it).
+    session_pids: Vec<u32>,
+    session_exe: Option<PathBuf>,
     endpoint: Option<(String, String)>,
     status: String,
     error: Option<String>,
@@ -381,10 +385,14 @@ pub fn cancel_install() {
 fn prepare_workspace() -> Result<(), String> {
     let workspace = workspace_dir();
     fs::create_dir_all(&workspace).map_err(|error| error.to_string())?;
+    // Legacy per-language agents (before the single English guide) must not
+    // linger in an existing workspace.
+    for legacy in ["rai-assistant-es.md", "rai-assistant-en.md"] {
+        let _ = fs::remove_file(workspace.join(".opencode/agents").join(legacy));
+    }
     let files = [
         ("opencode.jsonc", PROJECT_CONFIG),
-        (".opencode/agents/rai-assistant-es.md", AGENT_ES),
-        (".opencode/agents/rai-assistant-en.md", AGENT_EN),
+        (".opencode/agents/rai-assistant.md", AGENT),
         (".opencode/plugins/rai-ui/index.ts", RAI_UI_PLUGIN),
     ];
     for (relative, content) in files {
@@ -441,7 +449,7 @@ const GLOBAL_CONFIG: &str = r#"{
 
 const PROJECT_CONFIG: &str = r#"{
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "rai-assistant-es",
+  "default_agent": "rai-assistant",
   "update": "disable",
   "snapshots": false,
   "formatter": false,
@@ -456,8 +464,7 @@ const PROJECT_CONFIG: &str = r#"{
 }
 "#;
 
-const AGENT_ES: &str = "---\ndescription: Asistente RAI-AGENT del editor RAI-ENGINE (solo docs/ai)\nmode: primary\nsteps: 10\n---\n\nEres RAI-AGENT, el asistente oficial del editor RAI-ENGINE. Responde siempre en español y usa solo la documentación en docs/ai. Lee siempre con rutas relativas dentro de docs/ai (p. ej. docs/ai/AI_Assistant_Editor_Guide.es.prompt.txt); nunca uses rutas absolutas, los permisos solo permiten docs/ai/**.\n";
-const AGENT_EN: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. Always reply in English and use only the documentation in docs/ai. Always read with relative paths inside docs/ai (e.g. docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt); never use absolute paths, permissions only allow docs/ai/**.\n";
+const AGENT: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. The documentation in docs/ai is in English and is your only knowledge source (e.g. docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt). Always answer the user in the language configured in the editor — the same language the user writes in — translating the guide's guidance into that language as needed. Always read with relative paths inside docs/ai; never use absolute paths, permissions only allow docs/ai/**.\n";
 
 // ---------------------------------------------------------------------------
 // Servidor OpenCode
@@ -494,6 +501,310 @@ fn free_port() -> u16 {
         .and_then(|listener| listener.local_addr().ok())
         .map(|address| address.port())
         .unwrap_or(4096)
+}
+
+// ---------------------------------------------------------------------------
+// Registro en disco de servidores lanzados + reap tras crash
+// ---------------------------------------------------------------------------
+
+/// One OpenCode server process launched by this editor installation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RegistryEntry {
+    pid: u32,
+    exe: String,
+    port: u16,
+}
+
+fn registry_path() -> PathBuf {
+    plugin_dir(ASSISTANT_ID).join("opencode-servers.json")
+}
+
+fn parse_registry(text: &str) -> Vec<RegistryEntry> {
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for item in &items {
+        let Some(pid) = item
+            .get("pid")
+            .and_then(Value::as_u64)
+            .filter(|pid| *pid > 0 && *pid <= u64::from(u32::MAX))
+        else {
+            continue;
+        };
+        let Some(exe) = item
+            .get("exe")
+            .and_then(Value::as_str)
+            .filter(|exe| !exe.is_empty())
+        else {
+            continue;
+        };
+        let port = item.get("port").and_then(Value::as_u64).unwrap_or(0);
+        entries.push(RegistryEntry {
+            pid: pid as u32,
+            exe: exe.to_string(),
+            port: port.min(u64::from(u16::MAX)) as u16,
+        });
+    }
+    entries
+}
+
+fn registry_to_json(entries: &[RegistryEntry]) -> String {
+    Value::Array(
+        entries
+            .iter()
+            .map(|entry| json!({ "pid": entry.pid, "exe": entry.exe, "port": entry.port }))
+            .collect(),
+    )
+    .to_string()
+}
+
+fn read_registry() -> Vec<RegistryEntry> {
+    fs::read_to_string(registry_path())
+        .map(|text| parse_registry(&text))
+        .unwrap_or_default()
+}
+
+fn write_registry(entries: &[RegistryEntry]) {
+    let path = registry_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    // Atomic-enough replace: tmp sibling + rename, so a crash mid-write
+    // leaves either the old or the new registry, never a torn file.
+    let tmp = path.with_file_name(format!("opencode-servers.json.tmp-{}", std::process::id()));
+    if fs::write(&tmp, registry_to_json(entries)).is_err() {
+        return;
+    }
+    if fs::rename(&tmp, &path).is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
+fn register_server(pid: u32, exe: &Path, port: u16) {
+    let mut entries = read_registry();
+    entries.retain(|entry| entry.pid != pid);
+    entries.push(RegistryEntry {
+        pid,
+        exe: exe.to_string_lossy().into_owned(),
+        port,
+    });
+    write_registry(&entries);
+}
+
+fn unregister_servers(pids: &[u32]) {
+    if pids.is_empty() {
+        return;
+    }
+    let mut entries = read_registry();
+    entries.retain(|entry| !pids.contains(&entry.pid));
+    write_registry(&entries);
+}
+
+fn normalize_path_string(path: &Path) -> String {
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut text = resolved.to_string_lossy().into_owned();
+    if let Some(stripped) = text.strip_prefix(r"\\?\") {
+        text = stripped.to_string();
+    }
+    #[cfg(windows)]
+    {
+        text = text.replace('/', "\\").to_ascii_lowercase();
+    }
+    text.trim_end_matches(['\\', '/']).to_string()
+}
+
+fn paths_equal(a: &Path, b: &Path) -> bool {
+    normalize_path_string(a) == normalize_path_string(b)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ReapDecision {
+    Kill,
+    Discard,
+}
+
+/// A registered pid is only ever killed when the process currently holding
+/// it still runs the exact registered image. Dead pids, pids reused by
+/// another program, and other OpenCode binaries (desktop/npm installs)
+/// are discarded without touching the process.
+fn reap_decision(entry: &RegistryEntry, live_exe: Option<&Path>) -> ReapDecision {
+    match live_exe {
+        Some(live) if paths_equal(live, Path::new(&entry.exe)) => ReapDecision::Kill,
+        _ => ReapDecision::Discard,
+    }
+}
+
+fn plan_reap(
+    entries: &[RegistryEntry],
+    live: &std::collections::HashMap<u32, Option<PathBuf>>,
+) -> (Vec<u32>, Vec<u32>) {
+    let mut kill = Vec::new();
+    let mut discard = Vec::new();
+    for entry in entries {
+        let live_exe = live.get(&entry.pid).and_then(|exe| exe.as_deref());
+        match reap_decision(entry, live_exe) {
+            ReapDecision::Kill => kill.push(entry.pid),
+            ReapDecision::Discard => discard.push(entry.pid),
+        }
+    }
+    (kill, discard)
+}
+
+fn live_exe_path(pid: u32) -> Option<PathBuf> {
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let mut system = System::new();
+    let spid = Pid::from_u32(pid);
+    system.refresh_processes(ProcessesToUpdate::Some(&[spid]), true);
+    system
+        .process(spid)
+        .and_then(|process| process.exe().map(Path::to_path_buf))
+}
+
+fn process_alive(pid: u32) -> bool {
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let mut system = System::new();
+    let spid = Pid::from_u32(pid);
+    system.refresh_processes(ProcessesToUpdate::Some(&[spid]), true);
+    system.process(spid).is_some()
+}
+
+fn cmd_has_service_port(cmd: &[std::ffi::OsString], port: &str) -> bool {
+    let args: Vec<String> = cmd
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    args.iter().any(|arg| arg == "serve")
+        && args.iter().any(|arg| arg == "--service")
+        && args
+            .windows(2)
+            .any(|pair| pair[0] == "--port" && pair[1] == port)
+}
+
+/// PIDs whose image is the exe we just spawned for this port: the spawned
+/// child itself, a `--service` daemon forked under it (which may reparent
+/// once the launcher exits), or any other process carrying our exact
+/// `--port`. Registration follows discovery so the reap/shutdown kill
+/// targets the real daemon pid, not only the launcher handle.
+fn discover_service_pids(child_pid: u32, exe: &Path, port: u16) -> Vec<u32> {
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes(ProcessesToUpdate::All, true);
+    let port = port.to_string();
+    let mut pids = Vec::new();
+    for (pid, process) in system.processes() {
+        let Some(live_exe) = process.exe() else {
+            continue;
+        };
+        if !paths_equal(live_exe, exe) {
+            continue;
+        }
+        let pid_u32 = pid.as_u32();
+        let is_ours = pid_u32 == child_pid
+            || process.parent() == Some(Pid::from_u32(child_pid))
+            || cmd_has_service_port(process.cmd(), &port);
+        if is_ours {
+            pids.push(pid_u32);
+        }
+    }
+    pids.sort_unstable();
+    pids
+}
+
+fn wait_until_dead(pid: u32, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if !process_alive(pid) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Graceful termination first (taskkill without `/F` / SIGTERM), forced
+/// kill only if the process survives the grace window.
+fn kill_pid(pid: u32) {
+    #[cfg(windows)]
+    {
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+        let taskkill = Path::new(&system_root).join("System32/taskkill.exe");
+        let _ = Command::new(&taskkill)
+            .args(["/PID", &pid.to_string(), "/T"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if wait_until_dead(pid, Duration::from_millis(1500)) {
+            return;
+        }
+        let _ = Command::new(&taskkill)
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = wait_until_dead(pid, Duration::from_secs(3));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if wait_until_dead(pid, Duration::from_millis(1500)) {
+            return;
+        }
+        let _ = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = wait_until_dead(pid, Duration::from_secs(3));
+    }
+}
+
+/// Kills `pid` only if its live image still matches the exe this session
+/// spawned (guards the long-lived session pids against pid reuse).
+fn kill_verified_pid(pid: u32, exe: &Path) {
+    if let Some(live) = live_exe_path(pid)
+        && paths_equal(&live, exe)
+    {
+        kill_pid(pid);
+    }
+}
+
+/// Reaps servers registered by a previous editor run before spawning a new
+/// one. A forced editor death (panic/kill, or `process::exit` skipping
+/// Drop) bypasses the normal shutdown, so the on-disk registry is the only
+/// trace of the orphaned `--service` child: every registered pid whose
+/// live image still matches the registered exe is killed here, before any
+/// new server starts. Dead/reused/foreign entries are only discarded.
+fn reap_registered_servers() {
+    let entries = read_registry();
+    if entries.is_empty() {
+        return;
+    }
+    let mut live = std::collections::HashMap::new();
+    for entry in &entries {
+        live.insert(entry.pid, live_exe_path(entry.pid));
+    }
+    let (kill, _discard) = plan_reap(&entries, &live);
+    for pid in &kill {
+        kill_pid(*pid);
+    }
+    // Keep only entries we failed to kill (still alive with our image), so
+    // the next start retries them; everything else leaves the registry.
+    let survivors: Vec<RegistryEntry> = entries
+        .into_iter()
+        .filter(|entry| {
+            kill.contains(&entry.pid)
+                && live_exe_path(entry.pid)
+                    .is_some_and(|live| paths_equal(&live, Path::new(&entry.exe)))
+        })
+        .collect();
+    write_registry(&survivors);
 }
 
 /// Server snapshot for the assistant settings popup and plugin snapshot sync.
@@ -599,20 +910,16 @@ fn start_server_inner() -> Result<(), String> {
             .clone()
             .unwrap_or_else(|| "OpenCode server did not exit in time".to_string()));
     }
-    // Reattach to a still-running `--service` server from a previous editor
-    // run (its registration persists in xdg/state) instead of stacking a
-    // second child on every launch.
     drop(runtime);
-    if let Some(registration) = read_service_registration()
-        && probe(&registration)
-    {
-        let mut runtime = RUNTIME.lock().expect("runtime");
-        runtime.endpoint = Some(registration);
-        runtime.status = "running".to_string();
-        runtime.error = None;
-        return Ok(());
-    }
+    // Kill any server a previous editor run left registered (including
+    // orphans of a forced exit) before spawning our own: never stack two.
+    reap_registered_servers();
     let mut runtime = RUNTIME.lock().expect("runtime");
+    // The reap may have terminated the child this session was tracking.
+    runtime.child = None;
+    runtime.session_pids.clear();
+    runtime.session_exe = None;
+    runtime.endpoint = None;
     let exe = opencode_exe();
     if !exe.is_file() {
         return Err(
@@ -643,13 +950,34 @@ fn start_server_inner() -> Result<(), String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| error.to_string())?;
+    let child_pid = child.id();
+    register_server(child_pid, &exe, port);
     runtime.child = Some(child);
+    runtime.session_pids = vec![child_pid];
+    runtime.session_exe = Some(exe.clone());
     runtime.status = "starting".to_string();
     runtime.error = None;
     drop(runtime);
 
     let deadline = Instant::now() + Duration::from_secs(90);
     while Instant::now() < deadline {
+        // The real `--service` daemon may be a child of the spawned
+        // launcher; register every pid belonging to this spawn so the
+        // reap/shutdown kill targets it even after the launcher exits.
+        for pid in discover_service_pids(child_pid, &exe, port) {
+            let is_new = {
+                let mut runtime = RUNTIME.lock().expect("runtime");
+                if runtime.session_pids.contains(&pid) {
+                    false
+                } else {
+                    runtime.session_pids.push(pid);
+                    true
+                }
+            };
+            if is_new {
+                register_server(pid, &exe, port);
+            }
+        }
         if let Some(registration) = read_service_registration()
             && probe(&registration)
         {
@@ -669,18 +997,27 @@ fn start_server_inner() -> Result<(), String> {
 }
 
 pub fn stop_server() -> Result<(), String> {
-    let mut runtime = RUNTIME.lock().expect("runtime");
-    if let Some(mut child) = runtime.child.take() {
-        #[cfg(windows)]
-        {
-            let system_root =
-                std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
-            let taskkill = Path::new(&system_root).join("System32/taskkill.exe");
-            let _ = Command::new(taskkill)
-                .args(["/PID", &child.id().to_string(), "/T", "/F"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
+    let (child, session_pids, session_exe) = {
+        let mut runtime = RUNTIME.lock().expect("runtime");
+        (
+            runtime.child.take(),
+            std::mem::take(&mut runtime.session_pids),
+            runtime.session_exe.take(),
+        )
+    };
+    // Kill by registered pid, not only the `Child` handle: the `--service`
+    // daemon can outlive its launcher, and only the discovery/registry
+    // knows its real pid. Each kill is verified against the spawned exe
+    // first, so a reused pid is never terminated.
+    let exe = session_exe.unwrap_or_else(opencode_exe);
+    for pid in &session_pids {
+        kill_verified_pid(*pid, &exe);
+    }
+    if let Some(mut child) = child {
+        // A handle-owned pid cannot be reused while the handle is open, so
+        // a child missing from session_pids is still safe to kill directly.
+        if !session_pids.contains(&child.id()) {
+            kill_pid(child.id());
         }
         #[cfg(not(windows))]
         {
@@ -688,10 +1025,19 @@ pub fn stop_server() -> Result<(), String> {
         }
         let _ = child.wait();
     }
+    unregister_servers(&session_pids);
+    let mut runtime = RUNTIME.lock().expect("runtime");
     runtime.endpoint = None;
     runtime.status = "idle".to_string();
     runtime.error = None;
     Ok(())
+}
+
+/// Normal-exit hook: stops this session's server before the editor process
+/// ends. `exit_editor_now` calls `process::exit`, which runs no Drop, so
+/// without this the `--service` child would survive every editor close.
+pub fn shutdown_for_exit() {
+    let _ = stop_server();
 }
 
 pub fn server_running() -> bool {
@@ -1235,5 +1581,128 @@ mod tests {
             None
         );
         assert_eq!(login_url_from_response(&json!({})), None);
+    }
+
+    fn registry_entry(pid: u32, exe: &str, port: u16) -> RegistryEntry {
+        RegistryEntry {
+            pid,
+            exe: exe.to_string(),
+            port,
+        }
+    }
+
+    #[test]
+    fn registry_roundtrip_preserves_entries() {
+        let entries = vec![
+            registry_entry(4242, r"C:\rai\target-debug\debug\opencode.exe", 4096),
+            registry_entry(777, "/opt/rai/opencode", 0),
+        ];
+        assert_eq!(parse_registry(&registry_to_json(&entries)), entries);
+    }
+
+    #[test]
+    fn registry_parse_tolerates_corrupt_and_malformed_entries() {
+        assert!(parse_registry("not json").is_empty());
+        assert!(parse_registry("{}").is_empty());
+        assert!(parse_registry("[]").is_empty());
+        let text = r#"[
+            {"pid": 10, "exe": "C:\\rai\\opencode.exe", "port": 4096},
+            {"pid": 0, "exe": "C:\\rai\\opencode.exe"},
+            {"exe": "C:\\rai\\opencode.exe"},
+            {"pid": "bad", "exe": "C:\\rai\\opencode.exe"},
+            {"pid": 20, "exe": ""}
+        ]"#;
+        let parsed = parse_registry(text);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].pid, 10);
+        assert_eq!(parsed[0].port, 4096);
+    }
+
+    #[test]
+    fn reap_decision_kills_only_when_live_image_matches_registered_exe() {
+        let ours = registry_entry(100, r"C:\rai\target-debug\debug\opencode.exe", 4096);
+        // Dead pid: discard, nothing to kill.
+        assert_eq!(reap_decision(&ours, None), ReapDecision::Discard);
+        // Alive with the exact registered image: kill.
+        assert_eq!(
+            reap_decision(
+                &ours,
+                Some(Path::new(r"C:\rai\target-debug\debug\opencode.exe"))
+            ),
+            ReapDecision::Kill
+        );
+        // Pid reused by another program: discard, never kill.
+        assert_eq!(
+            reap_decision(&ours, Some(Path::new(r"C:\Windows\System32\notepad.exe"))),
+            ReapDecision::Discard
+        );
+        // A different OpenCode binary (user desktop/npm install): discard.
+        assert_eq!(
+            reap_decision(
+                &ours,
+                Some(Path::new(r"C:\Users\x\AppData\Roaming\npm\opencode.exe"))
+            ),
+            ReapDecision::Discard
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reap_decision_tolerates_windows_case_and_extended_prefix() {
+        let ours = registry_entry(100, r"C:\rai\target-debug\debug\opencode.exe", 4096);
+        assert_eq!(
+            reap_decision(
+                &ours,
+                Some(Path::new(r"C:\RAI\TARGET-DEBUG\DEBUG\OPENCODE.EXE"))
+            ),
+            ReapDecision::Kill
+        );
+        assert_eq!(
+            reap_decision(
+                &ours,
+                Some(Path::new(r"\\?\C:\rai\target-debug\debug\opencode.exe"))
+            ),
+            ReapDecision::Kill
+        );
+    }
+
+    #[test]
+    fn plan_reap_partitions_kill_and_discard() {
+        let entries = vec![
+            registry_entry(100, r"C:\rai\opencode.exe", 4096),
+            registry_entry(200, r"C:\rai\opencode.exe", 4097),
+            registry_entry(300, r"C:\rai\opencode.exe", 4098),
+            registry_entry(400, r"C:\rai\opencode.exe", 4099),
+        ];
+        let mut live = std::collections::HashMap::new();
+        live.insert(100, Some(PathBuf::from(r"C:\rai\opencode.exe")));
+        live.insert(200, None);
+        live.insert(300, Some(PathBuf::from(r"C:\other\app.exe")));
+        // 400 absent from the snapshot: treated as dead.
+        let (kill, discard) = plan_reap(&entries, &live);
+        assert_eq!(kill, vec![100]);
+        assert_eq!(discard, vec![200, 300, 400]);
+    }
+
+    #[test]
+    fn service_port_detection_requires_serve_service_and_exact_port() {
+        use std::ffi::OsString;
+        let cmd = |parts: &[&str]| -> Vec<OsString> { parts.iter().map(OsString::from).collect() };
+        assert!(cmd_has_service_port(
+            &cmd(&["opencode", "serve", "--service", "--port", "4096"]),
+            "4096"
+        ));
+        assert!(!cmd_has_service_port(
+            &cmd(&["opencode", "serve", "--service", "--port", "40960"]),
+            "4096"
+        ));
+        assert!(!cmd_has_service_port(
+            &cmd(&["opencode", "serve", "--port", "4096"]),
+            "4096"
+        ));
+        assert!(!cmd_has_service_port(
+            &cmd(&["opencode", "--port", "4096"]),
+            "4096"
+        ));
     }
 }

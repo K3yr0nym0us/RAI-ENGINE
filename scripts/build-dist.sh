@@ -61,9 +61,10 @@ mkdir -p "$dist/docs/ai"
 cp -R "docs/ai/." "$dist/docs/ai/"
 
 # NOTE (Linux gap): the OpenCode binary is NOT bundled on Linux yet. Unlike
-# Windows (see build-dist.ps1, size-verified fetch next to the editor exe),
-# no verified SHA-256/size is pinned for opencode-linux-x64.zip, so this
-# script does not fetch it and the editor never downloads it at runtime.
+# Windows (see build-dist.ps1, which fetches the "latest" ZIP next to the
+# editor exe and validates it by structure, with no size pin), this script
+# does not fetch opencode-linux-x64.zip and the editor never downloads it
+# at runtime; the launcher update check is Windows-only for now.
 # The runtime resolves a bundled binary next to the editor first, then the
 # legacy user-data copy; with neither present the settings popup shows an
 # explanatory message instead of a download button.

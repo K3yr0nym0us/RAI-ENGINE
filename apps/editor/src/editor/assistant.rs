@@ -480,7 +480,7 @@ impl Default for OpenCodeBackend {
 }
 
 impl AssistantBackend for OpenCodeBackend {
-    fn send(&mut self, prompt: &str, locale: Locale) -> Result<(), String> {
+    fn send(&mut self, prompt: &str, _locale: Locale) -> Result<(), String> {
         if self.events.is_some() {
             // Also true while a cancelled turn winds down: its receiver is kept
             // until the worker reports `Finished`, so two workers never overlap.
@@ -495,7 +495,7 @@ impl AssistantBackend for OpenCodeBackend {
         let prompt = prompt.to_string();
         let handle = std::thread::Builder::new()
             .name("rai-assistant-chat".to_string())
-            .spawn(move || run_turn(sender, cancel, session, prompt, locale))
+            .spawn(move || run_turn(sender, cancel, session, prompt))
             .map_err(|error| format!("Could not start the assistant worker: {error}"))?;
         drop(handle);
         Ok(())
@@ -556,9 +556,8 @@ fn run_turn(
     cancel: Arc<AtomicBool>,
     session: Arc<Mutex<Option<ChatSession>>>,
     prompt: String,
-    locale: Locale,
 ) {
-    let result = run_turn_inner(&sender, &cancel, &session, &prompt, locale);
+    let result = run_turn_inner(&sender, &cancel, &session, &prompt);
     let _ = sender.send(AssistantEvent::Finished(result));
 }
 
@@ -567,13 +566,10 @@ fn run_turn_inner(
     cancel: &AtomicBool,
     session: &Mutex<Option<ChatSession>>,
     prompt: &str,
-    locale: Locale,
 ) -> Result<(), String> {
-    let agent = if locale.as_str() == "es" {
-        "rai-assistant-es"
-    } else {
-        "rai-assistant-en"
-    };
+    // One English guide for every locale; the agent prompt tells the model
+    // to answer in the language configured in the editor.
+    let agent = "rai-assistant";
     let (provider, model_id, model_ref) = resolve_model()?;
     if cancel.load(Ordering::Relaxed) {
         return Err("Chat cancelled".to_string());
@@ -1481,7 +1477,7 @@ mod tests {
     fn chat_session() -> ChatSession {
         ChatSession {
             id: "ses_1".to_string(),
-            agent: "rai-assistant-es".to_string(),
+            agent: "rai-assistant".to_string(),
             model: "opencode/model".to_string(),
         }
     }
@@ -1490,19 +1486,11 @@ mod tests {
     fn session_is_reused_only_with_the_same_agent_and_model() {
         let session = chat_session();
 
-        assert!(session_matches(
-            &session,
-            "rai-assistant-es",
-            "opencode/model"
-        ));
+        assert!(session_matches(&session, "rai-assistant", "opencode/model"));
+        assert!(!session_matches(&session, "other-agent", "opencode/model"));
         assert!(!session_matches(
             &session,
-            "rai-assistant-en",
-            "opencode/model"
-        ));
-        assert!(!session_matches(
-            &session,
-            "rai-assistant-es",
+            "rai-assistant",
             "opencode/other"
         ));
     }
@@ -1569,7 +1557,7 @@ mod tests {
         let result = acquire_session(
             &slot,
             &cancel,
-            "rai-assistant-es",
+            "rai-assistant",
             "opencode",
             "model",
             "opencode/model",

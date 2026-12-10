@@ -43,6 +43,7 @@ zip.workspace = true
 getrandom.workspace = true
 ureq.workspace = true
 base64.workspace = true
+sysinfo.workspace = true
 rai-engine-core = { path = "../../crates/core" }
 rai-engine-vulkan = { path = "../../crates/vulkan" }
 rai-engine-ui = { path = "../../crates/ui" }

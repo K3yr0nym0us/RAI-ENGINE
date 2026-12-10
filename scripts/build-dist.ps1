@@ -67,22 +67,40 @@ Copy-Item (Join-Path $root "docs\ai") (Join-Path $dist "docs\ai") -Recurse
 # Bundle OpenCode inside the package, next to rai_engine_editor.exe, so a
 # fresh install needs no download or install step. The ZIP is fetched at
 # packaging time and cached under target-release (git-ignored, never commit
-# the binary); the versionless "latest" URL is pinned only by expected size
-# (no Windows SHA-256 is published in the editor code to verify against).
+# the binary). No size pin: upstream publishes new versions unannounced at
+# the versionless "latest" URL, so integrity is validated by ZIP STRUCTURE
+# (a readable ZIP containing opencode.exe at its root) instead of an exact
+# byte count. Packaging still fails hard when no valid exe can be bundled.
+# The shipped opencode.sha256 sidecar records the bundled hashes; the
+# launcher re-checks upstream at every open and updates the exe in place,
+# so a later Velopack package carrying an older bundled exe is corrected
+# on the next launch (accepted behavior).
 $opencodeUrl = "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip"
-$opencodeExpectedSize = 135308214
 $opencodeCache = Join-Path $target "opencode-cache"
 $opencodeZip = Join-Path $opencodeCache "opencode-windows-x64.zip"
-if ((-not (Test-Path $opencodeZip)) -or ((Get-Item $opencodeZip).Length -ne $opencodeExpectedSize)) {
+function Test-OpenCodeZip([string]$Path) {
+    if (-not (Test-Path $Path)) { return $false }
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue | Out-Null
+        $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
+        try {
+            return [bool]($archive.Entries | Where-Object { $_.FullName -eq "opencode.exe" })
+        } finally {
+            $archive.Dispose()
+        }
+    } catch {
+        return $false
+    }
+}
+if (-not (Test-OpenCodeZip $opencodeZip)) {
     New-Item -ItemType Directory -Path $opencodeCache -Force | Out-Null
     Write-Host "==> downloading bundled OpenCode ($opencodeUrl)"
     $previousProgressPreference = $ProgressPreference
     $ProgressPreference = "SilentlyContinue"
     Invoke-WebRequest -Uri $opencodeUrl -OutFile $opencodeZip
     $ProgressPreference = $previousProgressPreference
-    $downloadedSize = (Get-Item $opencodeZip).Length
-    if ($downloadedSize -ne $opencodeExpectedSize) {
-        throw "bundled OpenCode ZIP size mismatch: got $downloadedSize bytes, expected $opencodeExpectedSize"
+    if (-not (Test-OpenCodeZip $opencodeZip)) {
+        throw "bundled OpenCode ZIP is invalid or does not contain opencode.exe at its root: $opencodeZip"
     }
 }
 $opencodeExtract = Join-Path $opencodeCache "extracted"
@@ -92,6 +110,13 @@ Copy-Item (Join-Path $opencodeExtract "opencode.exe") (Join-Path $dist "opencode
 if (-not (Test-Path (Join-Path $dist "opencode.exe"))) {
     throw "bundled OpenCode extraction did not produce opencode.exe"
 }
+$opencodeExeHash = (Get-FileHash (Join-Path $dist "opencode.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
+$opencodeZipHash = (Get-FileHash $opencodeZip -Algorithm SHA256).Hash.ToLowerInvariant()
+@(
+    "exe_sha256=$opencodeExeHash",
+    "zip_sha256=$opencodeZipHash",
+    "zip_size=$((Get-Item $opencodeZip).Length)"
+) | Set-Content -Path (Join-Path $dist "opencode.sha256") -Encoding utf8
 
 Write-Host "==> dist listo en $dist (version $Version)"
 

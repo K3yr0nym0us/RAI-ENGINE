@@ -28,3 +28,9 @@ ash.workspace = true
 image.workspace = true
 rfd = "0.18"
 velopack = "1.2"
+# Background OpenCode check at startup (opencode_updater.rs): HTTPS download,
+# ZIP extraction and SHA-256 comparison. Same workspace pins as plugin-host.
+ureq.workspace = true
+zip.workspace = true
+sha2.workspace = true
+hex.workspace = true
