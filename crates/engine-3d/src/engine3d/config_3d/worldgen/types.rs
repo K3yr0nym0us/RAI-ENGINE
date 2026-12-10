@@ -10,6 +10,8 @@ use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
 
+use rai_engine_core::terraform::TerraformSegment;
+
 use super::loader::WorldgenLibrary;
 use super::worker::{PendingCpuChunk, WorldgenJob, WorldgenWorkerMsg};
 
@@ -314,6 +316,11 @@ pub struct WorldgenState {
     pub lowest_mesh_y: f32,
     /// Y mundial máxima de las mallas subidas (picos de montaña).
     pub highest_mesh_y: f32,
+    /// Terraforming strokes (each a list of per-frame segments), persisted
+    /// in `worldGen3d.terraformEdits` and replayed on every chunk upload.
+    pub terrain_edits: Vec<Vec<TerraformSegment>>,
+    /// Stroke currently being sculpted (mouse held), if any.
+    pub terraform_stroke: Option<crate::engine3d::config_3d::terraform::TerraformStrokeInProgress>,
 }
 
 impl Default for WorldgenState {
@@ -352,6 +359,8 @@ impl Default for WorldgenState {
             worker: None,
             lowest_mesh_y: f32::MAX,
             highest_mesh_y: f32::MIN,
+            terrain_edits: Vec::new(),
+            terraform_stroke: None,
         }
     }
 }

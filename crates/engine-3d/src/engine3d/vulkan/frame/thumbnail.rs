@@ -454,6 +454,7 @@ fn thumbnail_frame_input<'a>(
         ssaa_scale: 1.0,
         taa_enabled: false,
         taa_blend: 0.0,
+        camera_filters: rai_engine_core::camera_filters::CameraFilters::default(),
         reflections: false,
         ssr: false,
         raytracing: false,

@@ -258,6 +258,12 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         "player_ui_radios",
         "playerUiRadios",
     );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_life_bars",
+        "playerUiLifeBars",
+    );
 
     Value::Object(root)
 }
@@ -1202,6 +1208,37 @@ mod tests {
             "locked": true
         }]);
 
+        scene["player_ui_life_bars"] = json!([{
+            "scope": "player",
+            "screen_id": "main",
+            "id": 7,
+            "key": "life_7",
+            "visible": true,
+            "script_rhai": "",
+            "max_health": 100.0,
+            "current_health": 75.0,
+            "show_text": true,
+            "background_color": [0.09, 0.1, 0.14, 1.0],
+            "transparency_background": 1.0,
+            "fill_color": [0.16, 0.75, 0.35, 1.0],
+            "transparency_fill": 1.0,
+            "text_color": [1.0, 1.0, 1.0, 1.0],
+            "transparency_text": 1.0,
+            "border_color": [0.25, 0.52, 0.92, 1.0],
+            "border_weight": 1.4,
+            "round": 4.0,
+            "font_path": "",
+            "font_name": "",
+            "font_size": 30.0,
+            "center_x": 0.0,
+            "center_y": 0.12,
+            "width": 0.36,
+            "height": 0.09,
+            "source_aspect": 4.0,
+            "z_index": 7,
+            "locked": false
+        }]);
+
         let manifest = build_manifest(&ManifestInput {
             engine_scene: &scene,
             state: &state(),
@@ -1214,6 +1251,7 @@ mod tests {
             ("player_ui_ranges", "playerUiRanges"),
             ("player_ui_selects", "playerUiSelects"),
             ("player_ui_radios", "playerUiRadios"),
+            ("player_ui_life_bars", "playerUiLifeBars"),
         ] {
             assert_eq!(manifest[manifest_key], scene[engine_key], "{manifest_key}");
         }
@@ -1245,6 +1283,13 @@ mod tests {
         assert_eq!(radios[0].options, ["low", "high"]);
         assert!(radios[0].locked);
 
+        let life_bars: Vec<rai_engine_2d::ipc::SavePlayerUiLifeBarSnapshot> =
+            serde_json::from_value(manifest["playerUiLifeBars"].clone()).unwrap();
+        assert_eq!(life_bars.len(), 1);
+        assert_eq!(life_bars[0].key, "life_7");
+        assert_eq!(life_bars[0].max_health, 100.0);
+        assert_eq!(life_bars[0].current_health, 75.0);
+
         // Sin elementos comunes el manifiesto omite las claves: los loaders
         // del motor parten de `#[serde(default)]` y decodifican a vacío.
         let manifest = build_manifest(&ManifestInput {
@@ -1258,6 +1303,7 @@ mod tests {
             "playerUiRanges",
             "playerUiSelects",
             "playerUiRadios",
+            "playerUiLifeBars",
         ] {
             assert!(manifest.get(manifest_key).is_none(), "{manifest_key}");
         }

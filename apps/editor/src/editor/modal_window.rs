@@ -73,6 +73,8 @@ pub(crate) enum NativeModal {
     /// Configuración de un elemento HUD colocado (mini-modal del alta o del
     /// clic derecho): ventana nativa auxiliar y coexistente, como el selector.
     ElementConfig,
+    /// Shape picker for the terraforming tool: Circle / Square / Triangle.
+    TerraformShape,
 }
 
 /// Ancho interior (puntos egui), alineado con el diseño de las modales nativas.
@@ -139,6 +141,9 @@ const PROFILER_WIDTH: f64 = 1024.0;
 const PROFILER_HEIGHT: f64 = 600.0;
 const PROFILER_MIN_WIDTH: f64 = 640.0;
 const PROFILER_MIN_HEIGHT: f64 = 400.0;
+/// Terraforming shape picker: intro line + three stacked full-width buttons.
+const TERRAFORM_PICKER_WIDTH: f64 = 340.0;
+const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
 
 fn uses_dynamic_size(kind: NativeModal) -> bool {
     matches!(
@@ -243,6 +248,7 @@ impl ModalWindow {
             NativeModal::ElementConfig => (ELEMENT_CONFIG_WIDTH, ELEMENT_CONFIG_HEIGHT),
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
+            NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
             _ => (INNER_WIDTH, 320.0),
         };
         // Windows ignora `request_inner_size` en ventanas no redimensionables,
@@ -508,6 +514,9 @@ impl ModalWindow {
             }
             NativeModal::SocketConfig => {
                 crate::editor::ui::socket_config_modal::show_in_window(ui, app)
+            }
+            NativeModal::TerraformShape => {
+                crate::editor::ui::terraform_modal::show_in_window(ui, app)
             }
             NativeModal::SceneScript => {
                 crate::editor::ui::scene_script_modal::show_in_window(ui, app)

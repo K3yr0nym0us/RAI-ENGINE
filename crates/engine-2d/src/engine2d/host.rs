@@ -68,6 +68,13 @@ fn map_keyboard_control_key(code: KeyCode) -> Option<String> {
     // Teclas especiales con nombre distinto al variant
     match code {
         KeyCode::Space => Some("SPACE".to_string()),
+        KeyCode::Tab => Some("TAB".to_string()),
+        KeyCode::Escape => Some("ESC".to_string()),
+        KeyCode::Enter => Some("ENTER".to_string()),
+        KeyCode::ArrowUp => Some("UP".to_string()),
+        KeyCode::ArrowDown => Some("DOWN".to_string()),
+        KeyCode::ArrowLeft => Some("LEFT".to_string()),
+        KeyCode::ArrowRight => Some("RIGHT".to_string()),
         KeyCode::ControlLeft | KeyCode::ControlRight => Some("CTRL".to_string()),
         KeyCode::ShiftLeft | KeyCode::ShiftRight => Some("SHIFT".to_string()),
         KeyCode::AltLeft | KeyCode::AltRight => Some("ALT".to_string()),
@@ -129,6 +136,8 @@ pub struct App {
     ctrl_held: bool, // Ctrl izquierdo o derecho presionado
     shift_held: bool,
     player_ui_left_press: Option<(f32, f32)>,
+    /// Ratón izquierdo pulsado sobre el menú abierto (bloquea el hover).
+    ui_menu_mouse_pressed: bool,
     keyboard_mouse_pressed: HashSet<String>,
     // Input de mando (gamepad)
     gilrs: Option<Gilrs>,
@@ -217,6 +226,7 @@ impl ApplicationHandler<EngineCommand> for App {
                 // quedaba pegada en `keyboard_mouse_pressed` para el siguiente play.
                 self.keyboard_mouse_pressed.clear();
                 self.gamepad_pressed.clear();
+                self.ui_menu_mouse_pressed = false;
                 state.clear_all_on_keep_horizontal_blocks();
             }
         }
@@ -249,14 +259,32 @@ impl ApplicationHandler<EngineCommand> for App {
                         match evt.event {
                             GamepadEventType::ButtonPressed(button, _) => {
                                 self.gamepad_pressed.insert(button);
-                                if let Some(control_key) = map_gamepad_control_key(button) {
+                                if state.ui_menu_open() {
+                                    match button {
+                                        GamepadButton::DPadUp => {
+                                            state.handle_ui_menu_key("UP");
+                                        }
+                                        GamepadButton::DPadDown => {
+                                            state.handle_ui_menu_key("DOWN");
+                                        }
+                                        GamepadButton::South => {
+                                            state.handle_ui_menu_key("ENTER");
+                                        }
+                                        GamepadButton::East => {
+                                            state.handle_ui_menu_key("ESC");
+                                        }
+                                        _ => {}
+                                    }
+                                } else if let Some(control_key) = map_gamepad_control_key(button) {
                                     state.dispatch_on_press("gamepad", control_key);
                                     state.dispatch_on_keep_key_down(control_key);
                                 }
                             }
                             GamepadEventType::ButtonReleased(button, _) => {
                                 self.gamepad_pressed.remove(&button);
-                                if let Some(control_key) = map_gamepad_control_key(button) {
+                                if !state.ui_menu_open()
+                                    && let Some(control_key) = map_gamepad_control_key(button)
+                                {
                                     state.dispatch_on_keep_key_up("gamepad", control_key);
                                 }
                             }
@@ -318,6 +346,7 @@ impl App {
             ctrl_held: false,
             shift_held: false,
             player_ui_left_press: None,
+            ui_menu_mouse_pressed: false,
             keyboard_mouse_pressed: HashSet::new(),
             gilrs: Gilrs::new().ok(),
             gamepad_pressed: HashSet::new(),
@@ -336,7 +365,7 @@ impl App {
         let Some(state) = self.state.as_mut() else {
             return;
         };
-        if state.is_preview_playing() {
+        if state.is_preview_playing() && !state.ui_menu_open() {
             for control_key in &self.keyboard_mouse_pressed {
                 state.dispatch_on_keep_frame("keyboard_mouse", control_key);
             }
@@ -345,19 +374,39 @@ impl App {
                     state.dispatch_on_keep_frame("gamepad", control_key);
                 }
             }
+        }
+        if state.is_preview_playing() {
             if let Some(gilrs) = self.gilrs.as_mut() {
                 while let Some(evt) = gilrs.next_event() {
                     match evt.event {
                         GamepadEventType::ButtonPressed(button, _) => {
                             self.gamepad_pressed.insert(button);
-                            if let Some(control_key) = map_gamepad_control_key(button) {
+                            if state.ui_menu_open() {
+                                match button {
+                                    GamepadButton::DPadUp => {
+                                        state.handle_ui_menu_key("UP");
+                                    }
+                                    GamepadButton::DPadDown => {
+                                        state.handle_ui_menu_key("DOWN");
+                                    }
+                                    GamepadButton::South => {
+                                        state.handle_ui_menu_key("ENTER");
+                                    }
+                                    GamepadButton::East => {
+                                        state.handle_ui_menu_key("ESC");
+                                    }
+                                    _ => {}
+                                }
+                            } else if let Some(control_key) = map_gamepad_control_key(button) {
                                 state.dispatch_on_press("gamepad", control_key);
                                 state.dispatch_on_keep_key_down(control_key);
                             }
                         }
                         GamepadEventType::ButtonReleased(button, _) => {
                             self.gamepad_pressed.remove(&button);
-                            if let Some(control_key) = map_gamepad_control_key(button) {
+                            if !state.ui_menu_open()
+                                && let Some(control_key) = map_gamepad_control_key(button)
+                            {
                                 state.dispatch_on_keep_key_up("gamepad", control_key);
                             }
                         }
@@ -371,6 +420,11 @@ impl App {
             state.clear_all_on_keep_horizontal_blocks();
         }
         state.update();
+        if state.ui_menu_open() {
+            // El menú es modal: no aplica input de juego sostenido.
+            self.keyboard_mouse_pressed.clear();
+            self.gamepad_pressed.clear();
+        }
     }
 
     /// Graba la escena en el `FrameTarget` del editor (swapchain compartido).
@@ -395,8 +449,18 @@ impl App {
 
     /// Despacha un comando ya parseado (el editor lo usa in-process).
     pub fn handle_command(&mut self, cmd: EngineCommand) {
+        let exiting_play = matches!(
+            cmd,
+            EngineCommand::Common(EngineCommandCommon::SetPreviewPlaying { playing: false })
+        );
         if let Some(state) = self.state.as_mut() {
+            let was_playing = exiting_play && state.is_preview_playing();
             state.handle_command(cmd);
+            if was_playing {
+                self.ui_menu_mouse_pressed = false;
+                self.keyboard_mouse_pressed.clear();
+                self.gamepad_pressed.clear();
+            }
         }
     }
     pub fn is_preview_playing(&self) -> bool {
@@ -440,6 +504,38 @@ impl App {
                 ..
             } => {
                 let pressed = btn_state == ElementState::Pressed;
+                if state.is_preview_playing() && state.ui_menu_open() {
+                    if button == MouseButton::Left {
+                        if pressed {
+                            // Los elementos comunes (range/select/radio/
+                            // text input) capturan antes que el menú de
+                            // botones; si ninguno reclama el click, sigue
+                            // el flujo de botones de siempre.
+                            let common_consumed = self
+                                .last_cursor
+                                .is_some_and(|cur| state.ui_common_mouse_down(cur.0, cur.1));
+                            if !common_consumed {
+                                self.ui_menu_mouse_pressed = true;
+                                if let Some(cur) = self.last_cursor {
+                                    state.menu_mouse_down_at(cur.0, cur.1);
+                                }
+                            }
+                        } else {
+                            self.ui_menu_mouse_pressed = false;
+                            let common_consumed = self
+                                .last_cursor
+                                .is_some_and(|cur| state.ui_common_mouse_up(cur.0, cur.1));
+                            if !common_consumed {
+                                if let Some(cur) = self.last_cursor {
+                                    state.menu_click_at(cur.0, cur.1);
+                                } else {
+                                    state.clear_ui_menu_pressed();
+                                }
+                            }
+                        }
+                    }
+                    return;
+                }
                 if state.is_preview_playing()
                     && let Some(control_key) = map_mouse_control_key(button)
                 {
@@ -686,6 +782,23 @@ impl App {
                     self.last_cursor = Some(cur);
                     return;
                 }
+                if state.ui_menu_open() && state.is_preview_playing() {
+                    // Arrastrando un range común: el valor sigue al cursor.
+                    if state.ui_common_mouse_move_drag(cur.0, cur.1) {
+                        self.last_cursor = Some(cur);
+                        return;
+                    }
+                    if self.ui_menu_mouse_pressed {
+                        // Pulsado: hover/foco quedan en el botón de la
+                        // pulsación hasta soltar; el click se resuelve
+                        // en `menu_click_at` con la posición de soltar.
+                        self.last_cursor = Some(cur);
+                        return;
+                    }
+                    state.menu_hover_at(cur.0, cur.1);
+                    self.last_cursor = Some(cur);
+                    return;
+                }
                 if state.is_preview_playing() {
                     if let Some(cur) = self.last_cursor {
                         state.set_play_mouse_px(cur.0, cur.1);
@@ -762,6 +875,30 @@ impl App {
                 let PhysicalKey::Code(code) = physical_key else {
                     return;
                 };
+                if state.is_preview_playing() && !state.player_ui_edit_active {
+                    // Un text input común enfocado captura el tecleo
+                    // antes que el menú de botones y que el juego.
+                    if state.ui_menu_text_input_focused() {
+                        if pressed
+                            && !repeat
+                            && let Some(key) = map_keyboard_control_key(code)
+                        {
+                            let _ = state
+                                .handle_ui_common_text_key(&key, text.as_ref().map(|s| s.as_str()));
+                        }
+                        return;
+                    }
+                    if let Some(key) = map_keyboard_control_key(code) {
+                        if pressed && !repeat && state.handle_ui_menu_key(&key) {
+                            return;
+                        }
+                        if !pressed && state.ui_menu_open() {
+                            return;
+                        }
+                    } else if state.ui_menu_open() {
+                        return;
+                    }
+                }
                 if state.player_ui_edit_key_input(code, pressed, repeat) {
                     return;
                 }
@@ -819,6 +956,10 @@ impl App {
             WindowEvent::Focused(false) => {
                 self.keyboard_mouse_pressed.clear();
                 self.gamepad_pressed.clear();
+                // Sin foco no llega el soltar: sin esto el pressed
+                // del menú quedaría colgado.
+                self.ui_menu_mouse_pressed = false;
+                state.clear_ui_menu_pressed();
                 state.clear_all_on_keep_horizontal_blocks();
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -844,7 +985,7 @@ impl App {
                 }
                 // on_keep: ejecutar cada frame mientras la tecla/botón esté sostenido.
                 // on_press ya se ejecutó en el evento KeyboardInput/MouseInput (una sola vez).
-                if state.is_preview_playing() {
+                if state.is_preview_playing() && !state.ui_menu_open() {
                     for control_key in &self.keyboard_mouse_pressed {
                         state.dispatch_on_keep_frame("keyboard_mouse", control_key);
                     }
@@ -855,6 +996,10 @@ impl App {
                     }
                 }
                 state.update();
+                if state.ui_menu_open() {
+                    self.keyboard_mouse_pressed.clear();
+                    self.gamepad_pressed.clear();
+                }
                 match state.render() {
                     Ok(_) => {}
                     Err(SurfacePresentError::Reconfigure) => {
@@ -900,6 +1045,7 @@ pub fn run() {
         ctrl_held: false,
         shift_held: false,
         player_ui_left_press: None,
+        ui_menu_mouse_pressed: false,
         keyboard_mouse_pressed: HashSet::new(),
         gilrs: Gilrs::new().ok(),
         gamepad_pressed: HashSet::new(),

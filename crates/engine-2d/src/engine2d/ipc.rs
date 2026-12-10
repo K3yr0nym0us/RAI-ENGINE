@@ -7,6 +7,7 @@ use std::{
 use winit::event_loop::EventLoopProxy;
 
 use rai_engine_core::i18n::TextValue;
+use rai_engine_core::player_ui::HudElementAnimation;
 use serde::{Deserialize, Serialize};
 
 pub use crate::engine2d::engine_command::{EngineCommand, EngineCommand2dOnly};
@@ -324,6 +325,12 @@ pub struct SavePlayerUiTextBoxSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -391,6 +398,12 @@ pub struct SavePlayerUiButtonSnapshot {
     pub padding_x: f32,
     /// Padding vertical (px de referencia) por lado; siempre presente.
     pub padding_y: f32,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -437,6 +450,51 @@ pub struct SavePlayerUiRangeSnapshot {
     pub min: f32,
     pub max: f32,
     pub step: f32,
+    #[serde(alias = "centerX")]
+    pub center_x: f32,
+    #[serde(alias = "centerY")]
+    pub center_y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(alias = "sourceAspect")]
+    pub source_aspect: Option<f32>,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+/// Barra de vida HUD en manifest / snapshot del motor. Todos los campos
+/// siempre presentes en saves nuevos (sin default de rescate legacy).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SavePlayerUiLifeBarSnapshot {
+    pub scope: String,
+    #[serde(alias = "screenId")]
+    pub screen_id: String,
+    pub id: u32,
+    pub key: String,
+    pub visible: bool,
+    pub script_rhai: String,
+    pub max_health: f32,
+    pub current_health: f32,
+    pub show_text: bool,
+    #[serde(alias = "backgroundColor")]
+    pub background_color: [f32; 4],
+    pub transparency_background: f32,
+    #[serde(alias = "fillColor")]
+    pub fill_color: [f32; 4],
+    pub transparency_fill: f32,
+    #[serde(alias = "textColor")]
+    pub text_color: [f32; 4],
+    pub transparency_text: f32,
+    #[serde(alias = "borderColor")]
+    pub border_color: [f32; 4],
+    pub border_weight: f32,
+    pub round: f32,
+    #[serde(alias = "fontPath")]
+    pub font_path: String,
+    #[serde(alias = "fontName")]
+    pub font_name: String,
+    #[serde(alias = "fontSize")]
+    pub font_size: f32,
     #[serde(alias = "centerX")]
     pub center_x: f32,
     #[serde(alias = "centerY")]
@@ -528,6 +586,12 @@ pub struct SavePlayerUiObjectSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 fn default_object_fill() -> [f32; 4] {
@@ -560,6 +624,12 @@ pub struct SavePlayerUiImageSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -592,6 +662,7 @@ pub struct SaveSceneSnapshotPayload {
     pub player_ui_ranges: Vec<SavePlayerUiRangeSnapshot>,
     pub player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
     pub player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
+    pub player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
 }
 
 // ---------------------------------------------------------------------------
@@ -618,6 +689,12 @@ pub enum EngineEvent {
     /// Emitido cuando el preview cambia de estado desde el motor.
     PreviewPlayingChanged {
         playing: bool,
+    },
+    /// Espejo del menú UI del juego abierto/cerrado en play.
+    UiMenuChanged {
+        open: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        screen_id: Option<String>,
     },
     /// Emitido cuando debe mostrarse/ocultarse el aviso textual de snap 2D.
     SnapHintChanged {
@@ -815,6 +892,7 @@ pub enum EngineEvent {
         ranges: Vec<PlayerUiRangeListItem>,
         selects: Vec<PlayerUiSelectListItem>,
         radios: Vec<PlayerUiRadioGroupListItem>,
+        life_bars: Vec<PlayerUiLifeBarListItem>,
     },
     PlayerUiButtonAdded {
         id: u32,
@@ -1022,6 +1100,12 @@ pub struct PlayerUiTextBoxListItem {
     pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1071,6 +1155,12 @@ pub struct PlayerUiButtonListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1108,6 +1198,35 @@ pub struct PlayerUiRangeListItem {
     pub min: f32,
     pub max: f32,
     pub step: f32,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiLifeBarListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub script_rhai: String,
+    pub max_health: f32,
+    pub current_health: f32,
+    pub show_text: bool,
+    pub background_color: [f32; 4],
+    pub transparency_background: f32,
+    pub fill_color: [f32; 4],
+    pub transparency_fill: f32,
+    pub text_color: [f32; 4],
+    pub transparency_text: f32,
+    pub border_color: [f32; 4],
+    pub border_weight: f32,
+    pub round: f32,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
 }
@@ -1156,6 +1275,12 @@ pub struct PlayerUiImageListItem {
     pub image_name: String,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1169,6 +1294,12 @@ pub struct PlayerUiObjectListItem {
     pub texture_name: String,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation` en core);
+    /// siempre presente en snapshots/listas (sin compat legacy).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 /// Información básica de un fondo almacenado en el motor.
@@ -1263,9 +1394,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        EngineEvent, PlayerUiButtonListItem, PlayerUiTextBoxListItem, ProjectLoaded2dEvent,
-        ProjectLoaded2dWorld, SavePlayerUiButtonSnapshot, SavePlayerUiRangeSnapshot,
-        SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot,
+        EngineEvent, PlayerUiButtonListItem, PlayerUiLifeBarListItem, PlayerUiTextBoxListItem,
+        ProjectLoaded2dEvent, ProjectLoaded2dWorld, SavePlayerUiButtonSnapshot,
+        SavePlayerUiRangeSnapshot, SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot,
     };
 
     #[test]
@@ -1362,6 +1493,10 @@ mod tests {
             height: 0.1,
             z_index: 1,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         };
         let button = SavePlayerUiButtonSnapshot {
             scope: "player".into(),
@@ -1389,6 +1524,10 @@ mod tests {
             source_aspect: Some(2.0),
             z_index: 2,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
             hover_background_color: Some([0.1, 0.2, 0.3, 0.4]),
             pressed_background_color: None,
             hover_text_color: None,
@@ -1509,6 +1648,10 @@ mod tests {
                 font_size: 24.0,
                 z_index: 1,
                 locked: false,
+                animation: rai_engine_core::player_ui::HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
             }],
             buttons: vec![PlayerUiButtonListItem {
                 id: 2,
@@ -1536,6 +1679,10 @@ mod tests {
                 padding_y: 16.0,
                 z_index: 2,
                 locked: false,
+                animation: rai_engine_core::player_ui::HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
             }],
             images: Vec::new(),
             objects: Vec::new(),
@@ -1543,6 +1690,29 @@ mod tests {
             ranges: Vec::new(),
             selects: Vec::new(),
             radios: Vec::new(),
+            life_bars: vec![PlayerUiLifeBarListItem {
+                id: 3,
+                key: "life_3".into(),
+                visible: true,
+                script_rhai: String::new(),
+                max_health: 100.0,
+                current_health: 75.0,
+                show_text: true,
+                background_color: [0.09, 0.1, 0.14, 1.0],
+                transparency_background: 1.0,
+                fill_color: [0.16, 0.75, 0.35, 1.0],
+                transparency_fill: 1.0,
+                text_color: [1.0, 1.0, 1.0, 1.0],
+                transparency_text: 1.0,
+                border_color: [0.25, 0.52, 0.92, 1.0],
+                border_weight: 1.4,
+                round: 4.0,
+                font_path: String::new(),
+                font_name: "Default".into(),
+                font_size: 30.0,
+                z_index: 3,
+                locked: false,
+            }],
         };
         let value = serde_json::to_value(event).unwrap();
         assert_eq!(
@@ -1559,6 +1729,8 @@ mod tests {
             serde_json::to_value([0.15f32, 0.25, 0.35, 0.85]).unwrap()
         );
         assert_eq!(value["boxes"][0]["font_size"], 24.0);
+        assert_eq!(value["life_bars"][0]["key"], "life_3");
+        assert_eq!(value["life_bars"][0]["current_health"], 75.0);
         assert_eq!(value["buttons"][0]["shape_type"], "rect");
         assert_eq!(value["buttons"][0]["round"], 4.0);
         assert_eq!(

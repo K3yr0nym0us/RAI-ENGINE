@@ -9,16 +9,58 @@ use super::font::build_hud_label_glyph;
 use super::ndc_draw::{append_rect_fill, append_rect_outline, push_handle_disc, push_quad};
 use super::text_render::HANDLE_RADIUS;
 
+/// `true` si `key` nombra a este botón (clave vacía nunca casa: el foco por
+/// id de botones sin clave no se pinta como hover).
+fn button_matches_focus_key(btn: &PlayerUiButton, key: Option<&str>) -> bool {
+    key.is_some_and(|key| !key.is_empty() && key == btn.key)
+}
+
+/// Contrato de visibilidad (core, `PlayerUiButton::visible`): en play manda
+/// `visible`; en edición el editor siempre muestra el botón.
+fn button_should_render(btn: &PlayerUiButton, edit_active: bool) -> bool {
+    edit_active || btn.visible
+}
+
+/// Fondo efectivo: color de estado (`pressed` → `hover`, ver core) tal cual,
+/// o la base multiplicada por `transparency_background`. El borde nunca tiene
+/// estado: siempre usa `border_color` base.
+fn effective_button_fill(btn: &PlayerUiButton, hovered: bool, pressed: bool) -> [f32; 4] {
+    if let Some(color) = btn.state_background_color(hovered, pressed) {
+        return color;
+    }
+    let mut fill = btn.background_color;
+    fill[3] *= btn.transparency_background.clamp(0.0, 1.0);
+    fill
+}
+
+/// Tinta efectiva del texto: color de estado tal cual, o la base multiplicada
+/// por `transparency_text`.
+fn effective_button_text_tint(btn: &PlayerUiButton, hovered: bool, pressed: bool) -> [f32; 4] {
+    if let Some(color) = btn.state_text_color(hovered, pressed) {
+        return color;
+    }
+    let mut tint = btn.text_color;
+    tint[3] *= btn.transparency_text.clamp(0.0, 1.0);
+    tint
+}
+
 pub fn append_button_gizmo_verts(
     verts: &mut Vec<GizmoVertex>,
     buttons: &[PlayerUiButton],
     selected: Option<u32>,
+    focused_key: Option<&str>,
+    pressed_key: Option<&str>,
+    edit_active: bool,
 ) {
     for btn in buttons {
+        if !button_should_render(btn, edit_active) {
+            continue;
+        }
         let rect = btn.ui_hud_rect();
         let is_selected = selected == Some(btn.id);
-        let mut fill = btn.background_color;
-        fill[3] *= btn.transparency_background.clamp(0.0, 1.0);
+        let hovered = button_matches_focus_key(btn, focused_key);
+        let pressed = button_matches_focus_key(btn, pressed_key);
+        let fill = effective_button_fill(btn, hovered, pressed);
         if btn.texture_path.is_none() {
             append_button_shape_fill(verts, btn, rect, fill);
         }
@@ -51,8 +93,14 @@ pub fn append_button_hud_glyphs(
         String,
         crate::engine2d::screen_hud_image::ScreenHudPackedImage,
     >,
+    focused_key: Option<&str>,
+    pressed_key: Option<&str>,
+    edit_active: bool,
 ) -> bool {
     for btn in buttons {
+        if !button_should_render(btn, edit_active) {
+            continue;
+        }
         if let Some(path) = btn.texture_path.as_deref() {
             super::font::build_hud_texture_quad_cached(
                 path,
@@ -86,8 +134,9 @@ pub fn append_button_hud_glyphs(
                 continue;
             }
         };
-        let mut tint = btn.text_color;
-        tint[3] *= btn.transparency_text.clamp(0.0, 1.0);
+        let hovered = button_matches_focus_key(btn, focused_key);
+        let pressed = button_matches_focus_key(btn, pressed_key);
+        let tint = effective_button_text_tint(btn, hovered, pressed);
         let rect = btn.ui_hud_rect();
         let (width_px, height_px) = super::font::hud_pixel_size(rect, viewport_w, viewport_h);
         let language = i18n.text_shaping_language(&btn.text);
@@ -119,6 +168,13 @@ pub fn append_button_hud_glyphs(
         }
     }
     true
+}
+
+pub fn append_button_hover_outline(verts: &mut Vec<GizmoVertex>, button: &PlayerUiButton) {
+    if !button.visible {
+        return;
+    }
+    append_rect_outline(verts, button.ui_hud_rect(), [0.35, 0.75, 1.0, 0.95]);
 }
 
 fn append_button_shape_fill(
@@ -457,5 +513,138 @@ mod tests {
             [0.0; 4],
         );
         assert_eq!(ring.len(), 4 * (CORNER_SEGMENTS + 1) * 6);
+    }
+
+    fn test_button() -> PlayerUiButton {
+        PlayerUiButton {
+            id: 1,
+            key: "play".to_string(),
+            visible: true,
+            script_rhai: String::new(),
+            shape_type: "rect".to_string(),
+            round: 0.0,
+            background_color: [0.0, 0.0, 0.0, 1.0],
+            texture_path: None,
+            transparency_background: 0.5,
+            text: rai_engine_core::i18n::TextValue::literal("Play"),
+            text_color: [1.0, 1.0, 1.0, 1.0],
+            transparency_text: 0.5,
+            hover_background_color: Some([0.1, 0.2, 0.3, 0.4]),
+            pressed_background_color: Some([0.5, 0.6, 0.7, 0.8]),
+            hover_text_color: Some([0.9, 0.8, 0.7, 0.6]),
+            pressed_text_color: None,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 30.0,
+            padding_x: 12.0,
+            padding_y: 12.0,
+            border_color: [0.25, 0.52, 0.92, 1.0],
+            border_weight: 1.4,
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: 4.0,
+            z_index: 0,
+            locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+        }
+    }
+
+    #[test]
+    fn state_colors_replace_base_fill_and_text_without_transparency() {
+        let btn = test_button();
+        // Base: alfa multiplicado por transparency_*.
+        assert_eq!(
+            effective_button_fill(&btn, false, false),
+            [0.0, 0.0, 0.0, 0.5]
+        );
+        assert_eq!(
+            effective_button_text_tint(&btn, false, false),
+            [1.0, 1.0, 1.0, 0.5]
+        );
+        // Hover: RGBA de estado tal cual (0.4, no 0.4 * 0.5).
+        assert_eq!(
+            effective_button_fill(&btn, true, false),
+            [0.1, 0.2, 0.3, 0.4]
+        );
+        assert_eq!(
+            effective_button_text_tint(&btn, true, false),
+            [0.9, 0.8, 0.7, 0.6]
+        );
+        // Pressed gana al hover; sin pressed_text propio cae al hover.
+        assert_eq!(
+            effective_button_fill(&btn, true, true),
+            [0.5, 0.6, 0.7, 0.8]
+        );
+        assert_eq!(
+            effective_button_text_tint(&btn, true, true),
+            [0.9, 0.8, 0.7, 0.6]
+        );
+    }
+
+    #[test]
+    fn gizmo_verts_use_state_fill_but_keep_base_border() {
+        let btn = test_button();
+        let mut verts = Vec::new();
+        append_button_gizmo_verts(
+            &mut verts,
+            std::slice::from_ref(&btn),
+            None,
+            Some("play"),
+            Some("play"),
+            false,
+        );
+        assert!(
+            verts.iter().any(|v| v.color == [0.5, 0.6, 0.7, 0.8]),
+            "el fondo pressed debe pintarse"
+        );
+        assert!(
+            verts.iter().any(|v| v.color == [0.25, 0.52, 0.92, 1.0]),
+            "el borde sigue siendo el base en pressed"
+        );
+        assert!(
+            !verts.iter().any(|v| v.color == [0.0, 0.0, 0.0, 0.5]),
+            "la base no debe aparecer si pressed trae color"
+        );
+
+        // Sin foco ni pressed: fondo base con transparencia.
+        let mut base = Vec::new();
+        append_button_gizmo_verts(&mut base, &[btn], None, None, None, false);
+        assert!(base.iter().any(|v| v.color == [0.0, 0.0, 0.0, 0.5]));
+    }
+
+    #[test]
+    fn invisible_button_renders_only_in_edit() {
+        let mut btn = test_button();
+        btn.visible = false;
+        // Contrato de core: play respeta `visible`; edición siempre muestra.
+        assert!(!button_should_render(&btn, false));
+        assert!(button_should_render(&btn, true));
+
+        let mut play = Vec::new();
+        append_button_gizmo_verts(
+            &mut play,
+            std::slice::from_ref(&btn),
+            None,
+            None,
+            None,
+            false,
+        );
+        assert!(play.is_empty(), "en play un invisible no pinta nada");
+
+        let mut edit = Vec::new();
+        append_button_gizmo_verts(
+            &mut edit,
+            std::slice::from_ref(&btn),
+            None,
+            None,
+            None,
+            true,
+        );
+        assert!(!edit.is_empty(), "en edición un invisible sí se muestra");
     }
 }

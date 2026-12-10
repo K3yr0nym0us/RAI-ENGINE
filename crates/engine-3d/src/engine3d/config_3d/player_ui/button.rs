@@ -1,4 +1,4 @@
-//! Lógica de botones HUD (alta/baja/lista); render en `button_render.rs`.
+//! Lógica de botones HUD (alta/baja/lista); render e interacción en el pase egui (`egui_hud.rs`).
 
 use rai_engine_core::i18n::TextValue;
 
@@ -87,6 +87,10 @@ impl State {
             source_aspect,
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         };
 
         self.player_ui_buttons
@@ -208,6 +212,10 @@ impl State {
                         .unwrap_or_else(|| (snap.width / snap.height.max(0.01)).max(0.01)),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animation,
+                    animation_duration: snap.animation_duration,
+                    animation_delay: snap.animation_delay,
+                    animation_loop: snap.animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -257,6 +265,10 @@ pub fn list_buttons_for_event(state: &State, key: &str) -> Vec<PlayerUiButtonLis
                     padding_y: b.padding_y,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animation: b.animation,
+                    animation_duration: b.animation_duration,
+                    animation_delay: b.animation_delay,
+                    animation_loop: b.animation_loop,
                 })
                 .collect()
         })

@@ -114,6 +114,7 @@ impl State {
                 camera_eye_position,
                 fps_camera_yaw,
                 fps_camera_pitch,
+                camera_filters,
             }) => {
                 if camera_only.unwrap_or(false) {
                     self.apply_play_camera_view_patch(
@@ -124,6 +125,7 @@ impl State {
                         frustum_distance,
                         camera_follow_mode,
                         camera_clip_radius,
+                        camera_filters,
                     );
                 } else {
                     let Some(pos) = position else {
@@ -149,6 +151,9 @@ impl State {
                     );
                     if let Some(radius) = camera_clip_radius {
                         self.play_camera_clip_radius = radius.clamp(0.0, 1.0);
+                    }
+                    if let Some(filters) = camera_filters {
+                        self.camera_filters = filters.sanitized();
                     }
                 }
             }
@@ -495,6 +500,7 @@ impl State {
                         self.world.despawn(ghost_id);
                     }
                     self.deactivate_plane_tool();
+                    self.deactivate_terraform();
                     self.quick_build_preview_path = None;
                     self.quick_build_preview_kind = None;
                     self.quick_build_preview_scale = None;
@@ -517,6 +523,9 @@ impl State {
                     if !plane_tool_cmd {
                         self.deactivate_plane_tool();
                     }
+                    if tool.as_str() != "terraform" {
+                        self.deactivate_terraform();
+                    }
                     self.quick_build_preview_path = None;
                     self.quick_build_preview_kind = None;
                     self.quick_build_preview_scale = None;
@@ -537,6 +546,18 @@ impl State {
                                 PlaneToolKind::ExecutionArea,
                                 [scale[0], scale[1]],
                             );
+                        }
+                        "terraform" => {
+                            let shape = preview_kind
+                                .as_deref()
+                                .and_then(rai_engine_core::terraform::TerraformShape::from_key)
+                                .unwrap_or(rai_engine_core::terraform::TerraformShape::Circle);
+                            let size = preview_scale
+                                .and_then(|s| if s[0] > 0.0 { Some(s[0]) } else { None })
+                                .unwrap_or_else(
+                                    crate::engine3d::engine::State::terraform_default_size,
+                                );
+                            self.activate_terraform(shape, size);
                         }
                         "quick_build_place" => {
                             self.active_tool = ActiveTool::QuickBuildPlace { cursor_world: None };

@@ -70,6 +70,13 @@ pub struct SidebarLeftState {
     cam3_fov: NumberDraft,
     cam3_frustum: NumberDraft,
     cam3_clip: NumberDraft,
+    cam_filter_pixel_scale: NumberDraft,
+    cam_filter_vhs_intensity: NumberDraft,
+    cam_filter_blur_radius: NumberDraft,
+    cam_filter_border_thickness: NumberDraft,
+    /// Borradores numéricos de las barras de vida del acordeón «Life»,
+    /// por `(id de elemento, campo)`.
+    pub(crate) life_drafts: std::collections::HashMap<(u32, &'static str), NumberDraft>,
     selected_sprite: Option<String>,
     selected_model: Option<String>,
     pub(crate) active_tool: Option<&'static str>,
@@ -115,6 +122,8 @@ pub struct SidebarLeftState {
     pub(crate) pending_remove_tooltip_script: bool,
     /// Selector de blueprints abierto en su ventana nativa.
     pub(crate) quick_build_open: bool,
+    /// Selector de forma de terraformación abierto en su ventana nativa.
+    pub(crate) terraform_picker_open: bool,
     /// Pestaña activa del selector de blueprints (persiste entre frames).
     pub(crate) quick_build_tab: usize,
     /// Biblioteca de modelos abierta en su ventana nativa.
@@ -166,6 +175,8 @@ pub(crate) struct UiScreenScriptDraft {
     pub open_key: String,
     /// `Some(id)` cuando el script es de un botón concreto.
     pub element_id: Option<u32>,
+    /// Tipo del elemento con script (`"button"`/`"life_bar"`); `None` = pantalla.
+    pub element_kind: Option<String>,
 }
 
 /// Blueprint a borrar ( datos sin serializar ) y nº de entidades vinculadas.
@@ -252,7 +263,11 @@ enum LeftAction {
     SetPlayCameraFov(f32),
     SetPlayCameraFrustum(f32),
     SetPlayCameraClipRadius(f32),
+    /// Filtros de cámara completos (sub-acordeón «Filters» de Cámara).
+    SetCameraFilters(rai_engine_core::camera_filters::CameraFilters),
     OpenSockets,
+    /// Abre la ventana nativa de selección de forma de terraformación.
+    OpenTerraformPicker,
     /// Abre el catálogo de plugins en su ventana nativa.
     OpenPlugins,
     OpenLegacyWindow(&'static str),
@@ -260,6 +275,27 @@ enum LeftAction {
     OpenControlBindings(&'static str),
     /// Crea una pantalla HUD/menú en la ventana nativa.
     CreateUiScreen(&'static str),
+    /// Añade el cinturón editable a la pantalla HUD activa; si no hay ninguna
+    /// activa, crea antes una pantalla «Belt» y la deja activa.
+    CreateBeltHud,
+    /// Crea una pantalla de menú nueva «Inventory» con la plantilla de
+    /// inventario (panel + rejilla 5×4), como un alta de menú normal.
+    CreateInventoryHud,
+    /// Crea una barra de vida por defecto en la pantalla Player UI activa;
+    /// si no hay ninguna, crea antes una «HUD» activa (como el cinturón).
+    CreateLifeBar,
+    /// Borra una barra de vida de la pantalla en edición.
+    RemoveLifeBar(u32),
+    /// Fija la vida máxima de una barra de vida (acordeón «Life»).
+    SetLifeBarMaxHealth {
+        id: u32,
+        value: f32,
+    },
+    /// Fija la vida actual inicial de una barra de vida (acordeón «Life»).
+    SetLifeBarCurrentHealth {
+        id: u32,
+        value: f32,
+    },
     /// Abre el editor HUD o renombra un menú en la ventana nativa.
     OpenUiEditor {
         scope: &'static str,
@@ -373,6 +409,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let enabled = app.status == EditorStatus::Ready;
     let assets = app.assets.clone();
     let ui_screens = app.ui_screens.clone();
+    let hud_elements = app.hud_elements.clone();
     let quick_build_active = app.quick_build_active.clone();
     let controls = app.player_controls.clone();
     let interaction_tooltips = app.project_state.interaction_tooltips.clone();
@@ -487,7 +524,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         icons::BROWSER,
                         crate::editor::i18n::tr(locale, "User interface"),
                         enabled,
-                        |ui, state| ui_body(ui, state, &ui_screens, locale, &mut actions),
+                        |ui, state| {
+                            ui_body(ui, state, &ui_screens, locale, &mut actions, &hud_elements)
+                        },
                     );
                     section(
                         ui,
@@ -605,6 +644,24 @@ fn sub_at(
     ui.add_space(2.0);
 }
 
+/// Nombre de pantalla único para una plantilla: `base` o `base 2`, `base 3`…
+fn unique_ui_screen_name(
+    screens: &[crate::editor::ui_screens::UiScreenEntry],
+    base: &str,
+) -> String {
+    if !screens.iter().any(|screen| screen.name == base) {
+        return base.to_string();
+    }
+    let mut suffix = 2;
+    loop {
+        let name = format!("{base} {suffix}");
+        if !screens.iter().any(|screen| screen.name == name) {
+            return name;
+        }
+        suffix += 1;
+    }
+}
+
 fn apply_action(app: &mut EditorApp, action: LeftAction) {
     match action {
         LeftAction::OpenCreateScene => {
@@ -677,6 +734,14 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 "camera_clip_radius": radius,
             }));
         }
+        LeftAction::SetCameraFilters(filters) => {
+            app.send_engine(json!({
+                "cmd": "set_play_character_view",
+                "camera_only": true,
+                "camera_filters": serde_json::to_value(filters.sanitized())
+                    .unwrap_or(serde_json::Value::Null),
+            }));
+        }
         LeftAction::OpenPlugins => {
             app.plugins_modal.open = true;
             crate::editor::plugins::request_snapshot(app);
@@ -692,6 +757,10 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 app.send_engine(json!({ "cmd": "list_entity_sockets", "entity_id": id }));
                 app.send_engine(json!({ "cmd": "list_entity_bones", "entity_id": id }));
             }
+        }
+        LeftAction::OpenTerraformPicker => {
+            // La ventana nativa elige la forma; al elegirla activa la herramienta.
+            app.left_sidebar.terraform_picker_open = true;
         }
         LeftAction::OpenLegacyWindow(kind) => {
             let scene_id = app.scenes.active_scene_id;
@@ -748,6 +817,140 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 default_name,
             });
         }
+        LeftAction::CreateBeltHud => {
+            // Solo una pantalla Player UI puede estar activa en play: el
+            // cinturón va a la activa si la hay (sin tocarla); si no hay
+            // ninguna, se crea «Belt» y queda activa.
+            let (screen_id, screen_name) = match app.ui_screens.player.iter().find(|s| s.active) {
+                Some(screen) => (screen.id.clone(), screen.name.clone()),
+                None => {
+                    let id = app.ui_screens.next_id();
+                    let name = unique_ui_screen_name(&app.ui_screens.player, "Belt");
+                    app.ui_screens
+                        .player
+                        .push(crate::editor::ui_screens::UiScreenEntry {
+                            id: id.clone(),
+                            name: name.clone(),
+                            active: true,
+                            script_rhai: String::new(),
+                            open_key: String::new(),
+                        });
+                    app.sync_player_ui_screens();
+                    (id, name)
+                }
+            };
+            crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+            app.send_engine(json!({ "cmd": "add_player_ui_template", "template": "belt" }));
+            app.push_log(
+                format!("[Interfaz de usuario] Cinturón añadido a la pantalla «{screen_name}»"),
+                false,
+            );
+        }
+        LeftAction::CreateInventoryHud => {
+            // Como el alta normal de menú (sin nombre a elegir): pantalla
+            // nueva inactiva, sin script ni tecla; el usuario la ajusta con
+            // su config de menú para abrirla en play.
+            let id = app.ui_screens.next_id();
+            let name = unique_ui_screen_name(&app.ui_screens.menu, "Inventory");
+            app.ui_screens
+                .menu
+                .push(crate::editor::ui_screens::UiScreenEntry {
+                    id: id.clone(),
+                    name: name.clone(),
+                    active: false,
+                    script_rhai: String::new(),
+                    open_key: String::new(),
+                });
+            app.sync_ui_menus();
+            crate::editor::hud_editor::begin_edit(app, "menu", &id);
+            app.send_engine(json!({ "cmd": "add_player_ui_template", "template": "inventory" }));
+            app.push_log(
+                format!("[Interfaz de usuario] Inventario añadido a la pantalla «{name}»"),
+                false,
+            );
+        }
+        LeftAction::CreateLifeBar => {
+            // Como el cinturón: la barra va a la pantalla Player UI activa
+            // si la hay; si no hay ninguna, se crea «HUD» y queda activa.
+            let (screen_id, screen_name) = match app.ui_screens.player.iter().find(|s| s.active) {
+                Some(screen) => (screen.id.clone(), screen.name.clone()),
+                None => {
+                    let id = app.ui_screens.next_id();
+                    let name = unique_ui_screen_name(&app.ui_screens.player, "HUD");
+                    app.ui_screens
+                        .player
+                        .push(crate::editor::ui_screens::UiScreenEntry {
+                            id: id.clone(),
+                            name: name.clone(),
+                            active: true,
+                            script_rhai: String::new(),
+                            open_key: String::new(),
+                        });
+                    app.sync_player_ui_screens();
+                    (id, name)
+                }
+            };
+            crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+            // Techo de id para que la mini-modal se abra solo con la barra
+            // recién creada (mismo flujo que el alta desde la modal HUD).
+            let ceiling =
+                if app.hud_elements.scope == "player" && app.hud_elements.screen_id == screen_id {
+                    app.hud_elements
+                        .items
+                        .iter()
+                        .filter(|e| e.kind == crate::editor::hud_editor::HudElementKind::LifeBar)
+                        .map(|e| e.id)
+                        .max()
+                } else {
+                    None
+                };
+            app.hud_editor.pending_creation =
+                Some((crate::editor::hud_editor::HudElementKind::LifeBar, ceiling));
+            app.send_engine(json!({ "cmd": "add_player_ui_life_bar" }));
+            app.push_log(
+                format!(
+                    "[Interfaz de usuario] Barra de vida añadida a la pantalla «{screen_name}»"
+                ),
+                false,
+            );
+        }
+        LeftAction::RemoveLifeBar(id) => {
+            app.send_engine(json!({ "cmd": "remove_player_ui_life_bar", "id": id }));
+        }
+        LeftAction::SetLifeBarMaxHealth { id, value } => {
+            if let Some(element) = app
+                .hud_elements
+                .items
+                .iter()
+                .find(|e| {
+                    e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == id
+                })
+                .cloned()
+            {
+                crate::editor::hud_editor::set_props(
+                    app,
+                    &element,
+                    json!({ "life_max_health": value }),
+                );
+            }
+        }
+        LeftAction::SetLifeBarCurrentHealth { id, value } => {
+            if let Some(element) = app
+                .hud_elements
+                .items
+                .iter()
+                .find(|e| {
+                    e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == id
+                })
+                .cloned()
+            {
+                crate::editor::hud_editor::set_props(
+                    app,
+                    &element,
+                    json!({ "life_current_health": value }),
+                );
+            }
+        }
         LeftAction::OpenUiEditor { scope, screen_id } => {
             // Editor nativo compartido por HUD y menús: el motor usa el scope
             // para editar la clave `scope:screen_id` correcta.
@@ -768,6 +971,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                     source: screen.script_rhai.clone(),
                     open_key: screen.open_key.clone(),
                     element_id: None,
+                    element_kind: None,
                 });
             }
         }

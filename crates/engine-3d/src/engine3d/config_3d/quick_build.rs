@@ -323,6 +323,11 @@ impl State {
     pub fn update_tool_overlay_cursor_3d(&mut self, pixel_x: f32, pixel_y: f32) {
         self.tool_cursor_pixels = Some((pixel_x, pixel_y));
 
+        if matches!(self.active_tool, ActiveTool::Terraform { .. }) {
+            self.update_terraform_cursor_3d(pixel_x, pixel_y);
+            return;
+        }
+
         if matches!(self.active_tool, ActiveTool::PlacePlaneTool { .. }) {
             self.update_plane_tool_cursor_3d(pixel_x, pixel_y);
             return;

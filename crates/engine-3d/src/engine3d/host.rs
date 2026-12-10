@@ -448,10 +448,6 @@ pub struct App {
     right_click_pos: Option<(f32, f32)>,
     /// Press izquierdo durante edición UI (para click vs drag).
     player_ui_left_press: Option<(f32, f32)>,
-    /// Botón izquierdo mantenido sobre el menú UI en play: mientras está a
-    /// `true`, `CursorMoved` no actualiza hover/foco (el pressed sigue al
-    /// botón de la pulsación hasta el soltar).
-    ui_menu_mouse_pressed: bool,
     // Drag de entidad / gizmo
     entity_drag: Option<EntityDragMode>,
     entity_drag_start: Option<Vec<crate::engine3d::engine::types::EntityTransformSnapshot>>,
@@ -493,7 +489,6 @@ impl App {
             last_cursor: None,
             left_click_pos: None,
             player_ui_left_press: None,
-            ui_menu_mouse_pressed: false,
             entity_drag: None,
             entity_drag_start: None,
             entity_grab: None,
@@ -684,7 +679,6 @@ impl App {
         self.mouse_right = false;
         self.editor_keys.clear();
         self.left_click_pos = None;
-        self.ui_menu_mouse_pressed = false;
         self.right_click_pos = None;
         clear_entity_drag_fields(&mut self.entity_drag, &mut self.entity_drag_start, state);
         cancel_entity_grab(&mut self.entity_grab, state);
@@ -1038,42 +1032,10 @@ impl App {
                 } => {
                     let pressed = btn_state == ElementState::Pressed;
                     if state.is_preview_playing() && state.ui_menu_open() {
-                        if button == MouseButton::Left {
-                            if pressed {
-                                // Los elementos comunes (range/select/radio/
-                                // text input) capturan antes que el menú de
-                                // botones; si ninguno reclama el click, sigue
-                                // el flujo de botones de siempre.
-                                let common_consumed = self
-                                    .last_cursor
-                                    .is_some_and(|cur| state.ui_common_mouse_down(cur.0, cur.1));
-                                if !common_consumed {
-                                    // Pressed mantenido: se fija al botón bajo el
-                                    // cursor y se pinta hasta soltar (ver menú).
-                                    self.ui_menu_mouse_pressed = true;
-                                    if let Some(cur) = self.last_cursor {
-                                        state.menu_mouse_down_at(cur.0, cur.1);
-                                    }
-                                }
-                            } else {
-                                self.ui_menu_mouse_pressed = false;
-                                // Soltar sobre un elemento común (fin de arrastre
-                                // de range o elección de select) no dispara el
-                                // click de botones.
-                                let common_consumed = self
-                                    .last_cursor
-                                    .is_some_and(|cur| state.ui_common_mouse_up(cur.0, cur.1));
-                                if !common_consumed {
-                                    if let Some(cur) = self.last_cursor {
-                                        // Click al soltar (semántica previa); el
-                                        // menú limpia siempre el pressed aquí.
-                                        state.menu_click_at(cur.0, cur.1);
-                                    } else {
-                                        state.clear_ui_menu_pressed();
-                                    }
-                                }
-                            }
-                        }
+                        // El HUD egui del juego ya recibió el evento (arriba,
+                        // antes de este match) y resuelve clicks/valores
+                        // desde su Response: el host no hace hit-test propio
+                        // ni despacha el ratón al juego con el menú abierto.
                         return false;
                     }
                     if pressed && !state.is_preview_playing() {
@@ -1100,12 +1062,6 @@ impl App {
                     match button {
                         MouseButton::Left => {
                             if state.is_preview_playing() {
-                                if state.ui_menu_open()
-                                    && !pressed
-                                    && let Some(cur) = self.last_cursor
-                                {
-                                    state.menu_click_at(cur.0, cur.1);
-                                }
                                 self.left_click_pos = None;
                                 clear_entity_drag_fields(
                                     &mut self.entity_drag,
@@ -1164,6 +1120,11 @@ impl App {
                                             } => {
                                                 state.place_particle_emitter_at_cursor(Some(cur));
                                             }
+                                            crate::engine3d::config_compat::ActiveTool::Terraform {
+                                                ..
+                                            } => {
+                                                state.terraform_press(1);
+                                            }
                                             _ => {}
                                         }
                                     }
@@ -1191,7 +1152,13 @@ impl App {
                                         &state.active_tool,
                                     );
                                 if is_placement_tool_release {
-                                    // Colocado en press.
+                                    // Colocado en press (terraform: fin del trazo).
+                                    if matches!(
+                                        state.active_tool,
+                                        crate::engine3d::config_compat::ActiveTool::Terraform { .. }
+                                    ) {
+                                        state.terraform_release();
+                                    }
                                 } else if self.entity_drag.is_some() {
                                     finish_entity_drag_fields(
                                         &mut self.entity_drag,
@@ -1241,7 +1208,11 @@ impl App {
                                 // armamos un posible click derecho para abrir propiedades.
                                 let arm = !state.is_preview_playing()
                                     && !state.player_ui_edit_active
-                                    && self.entity_grab.is_none();
+                                    && self.entity_grab.is_none()
+                                    && !state.terraform_is_active();
+                                if state.terraform_is_active() {
+                                    state.terraform_press(-1);
+                                }
                                 self.right_click_pos = if arm { self.last_cursor } else { None };
                                 self.right_click_motion = (0.0, 0.0);
                                 if arm {
@@ -1296,9 +1267,15 @@ impl App {
                                     cancel_entity_grab(&mut self.entity_grab, state);
                                     self.right_click_pos = None;
                                 }
+                                if state.terraform_is_active() {
+                                    state.terraform_release();
+                                }
                                 // Click derecho sin arrastre sobre una entidad → seleccionar
                                 // y abrir su modal de propiedades.
-                                if !state.is_preview_playing() && !state.player_ui_edit_active {
+                                if !state.is_preview_playing()
+                                    && !state.player_ui_edit_active
+                                    && !state.terraform_is_active()
+                                {
                                     keep_cursor_after_click = self.right_click_pos.is_some();
                                     if let (Some(start), Some(cur)) =
                                         (self.right_click_pos.take(), self.last_cursor)
@@ -1363,19 +1340,9 @@ impl App {
                         return false;
                     }
                     if state.ui_menu_open() && state.is_preview_playing() {
-                        // Arrastrando un range común: el valor sigue al cursor.
-                        if state.ui_common_mouse_move_drag(cur.0, cur.1) {
-                            self.last_cursor = Some(cur);
-                            return false;
-                        }
-                        if self.ui_menu_mouse_pressed {
-                            // Pulsado: hover/foco quedan en el botón de la
-                            // pulsación hasta soltar; el click se resuelve
-                            // en `menu_click_at` con la posición de soltar.
-                            self.last_cursor = Some(cur);
-                            return false;
-                        }
-                        state.menu_hover_at(cur.0, cur.1);
+                        // Con el menú abierto el movimiento es del HUD egui
+                        // (ya alimentado arriba); aquí solo se conserva el
+                        // cursor y no se despacha al juego.
                         self.last_cursor = Some(cur);
                         return false;
                     }
@@ -1580,15 +1547,12 @@ impl App {
                     }
 
                     if state.is_preview_playing() && !state.player_ui_edit_active {
-                        // Un text input común enfocado captura el tecleo
-                        // antes que el menú de botones y que el juego.
+                        // Un TextEdit egui enfocado captura el teclado (el
+                        // evento ya fue alimentado al ctx egui arriba, y el
+                        // propio TextEdit teclea/selecciona/pega ahí): ni
+                        // el menú ni el juego ven la tecla (ESC/Enter sueltan
+                        // el foco en egui sin cerrar el menú).
                         if state.ui_menu_text_input_focused() {
-                            if pressed
-                                && !repeat
-                                && let Some(key) = map_keyboard_control_key(code)
-                            {
-                                let _ = state.handle_ui_common_text_key(&key, text.as_deref());
-                            }
                             return false;
                         }
                         if let Some(key) = map_keyboard_control_key(code) {
@@ -1731,6 +1695,14 @@ impl App {
                         {
                             cancel_entity_grab(&mut self.entity_grab, state);
                         }
+                        KeyCode::Escape
+                            if pressed
+                                && !repeat
+                                && !state.is_preview_playing()
+                                && state.terraform_is_active() =>
+                        {
+                            state.cancel_terraform_tool();
+                        }
                         _ => {}
                     }
                 }
@@ -1744,11 +1716,11 @@ impl App {
                         self.editor_keys.clear();
                         self.mouse_right = false;
                         self.mouse_middle = false;
-                        // Sin foco no llega el soltar: sin esto el pressed
-                        // del menú quedaría colgado.
-                        self.ui_menu_mouse_pressed = false;
+                        // Sin foco no llega el soltar: sin esto el flash
+                        // `pressed` de teclado quedaría colgado.
                         state.clear_ui_menu_pressed();
                         state.clear_plane_tool_rotate_held();
+                        state.terraform_release();
                         if self.cursor_captured {
                             release_cursor_on_focus_loss = true;
                         }
@@ -1764,7 +1736,9 @@ impl App {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.05,
                     };
-                    if state.uses_editor_viewport_camera() {
+                    if state.terraform_is_active() {
+                        state.terraform_wheel(scroll);
+                    } else if state.uses_editor_viewport_camera() {
                         state.zoom_editor_viewport(scroll);
                     } else {
                         state.camera.zoom(scroll);
@@ -1951,7 +1925,6 @@ pub fn run() {
         last_cursor: None,
         left_click_pos: None,
         player_ui_left_press: None,
-        ui_menu_mouse_pressed: false,
         entity_drag: None,
         entity_drag_start: None,
         entity_grab: None,

@@ -89,7 +89,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
 
     if insert_example {
-        if is_element {
+        if draft.element_kind.as_deref() == Some("life_bar") {
+            draft.source = "// Life bar script: runs when its life changes.\nfn on_life_change(key, value, max) {\n    engine.log(key);\n}\n".to_string();
+        } else if is_element {
             draft.source = "// Button script: click on this element.\nfn on_click() {\n    engine.log(\"button clicked\");\n}\n".to_string();
         } else {
             draft.source = crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string();
@@ -111,8 +113,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             {
                 element.script_rhai = source.clone();
             }
+            let script_cmd = if draft.element_kind.as_deref() == Some("life_bar") {
+                "set_player_ui_life_bar_script"
+            } else {
+                "set_player_ui_button_script"
+            };
             app.send_engine(serde_json::json!({
-                "cmd": "set_player_ui_button_script",
+                "cmd": script_cmd,
                 "scope": scope.clone(),
                 "screen_id": id.clone(),
                 "id": element_id,

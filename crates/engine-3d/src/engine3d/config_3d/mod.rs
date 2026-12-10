@@ -48,6 +48,7 @@ pub mod socket_debug;
 pub mod ssaa_graphics;
 pub mod ssaa_settings;
 pub mod static_model_cache;
+pub mod terraform;
 pub mod texture_graphics;
 pub mod transform_gizmo;
 pub mod world_bounds;

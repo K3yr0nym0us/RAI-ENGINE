@@ -57,6 +57,10 @@ impl State {
             source_aspect,
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         };
 
         self.player_ui_images.entry(key).or_default().push(entry);
@@ -120,6 +124,10 @@ impl State {
                     source_aspect: snap.source_aspect.max(0.01),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animation,
+                    animation_duration: snap.animation_duration,
+                    animation_delay: snap.animation_delay,
+                    animation_loop: snap.animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -141,6 +149,10 @@ pub fn list_images_for_event(state: &State, key: &str) -> Vec<PlayerUiImageListI
                     image_name: img.image_name.clone(),
                     z_index: img.z_index,
                     locked: img.locked,
+                    animation: img.animation,
+                    animation_duration: img.animation_duration,
+                    animation_delay: img.animation_delay,
+                    animation_loop: img.animation_loop,
                 })
                 .collect()
         })

@@ -38,6 +38,10 @@ macro_rules! __rai_player_ui_text_emit {
                             font_size: b.font_size,
                             z_index: b.z_index,
                             locked: b.locked,
+                            animation: b.animation,
+                            animation_duration: b.animation_duration,
+                            animation_delay: b.animation_delay,
+                            animation_loop: b.animation_loop,
                         })
                         .collect()
                 })
@@ -49,6 +53,7 @@ macro_rules! __rai_player_ui_text_emit {
             let ranges = common::list_ranges_for_event(self, &key);
             let selects = common::list_selects_for_event(self, &key);
             let radios = common::list_radios_for_event(self, &key);
+            let life_bars = life::list_life_bars_for_event(self, &key);
             send_event(&EngineEvent::PlayerUiTextBoxesList {
                 scope,
                 screen_id,
@@ -60,6 +65,7 @@ macro_rules! __rai_player_ui_text_emit {
                 ranges,
                 selects,
                 radios,
+                life_bars,
             });
         }
 
@@ -88,6 +94,10 @@ macro_rules! __rai_player_ui_text_emit {
                         height: snap.height,
                         z_index: snap.z_index,
                         locked: snap.locked,
+                        animation: snap.animation,
+                        animation_duration: snap.animation_duration,
+                        animation_delay: snap.animation_delay,
+                        animation_loop: snap.animation_loop,
                     });
             }
             if max_id > 0 {

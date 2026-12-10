@@ -1,5 +1,7 @@
 //! Bloqueo y `z_index` de elementos HUD (editor), compartido entre motores.
 
+use super::animation::HudElementAnimation;
+
 /// Formas de botón que saben pintar ambos motores (`button_render`).
 pub const BUTTON_SHAPE_TYPES: [&str; 4] = ["rect", "circle", "diamond", "triangle"];
 
@@ -83,6 +85,22 @@ pub struct HudElementStyleProps {
     pub options: Option<Vec<String>>,
     /// Solo select/radio: índice seleccionado.
     pub selected_index: Option<usize>,
+    /// Solo life bar: color del relleno RGBA (fracción de vida).
+    pub fill_color: Option<[f32; 4]>,
+    /// Solo life bar: vida máxima (se sanea a `> 0` al aplicar).
+    pub life_max_health: Option<f32>,
+    /// Solo life bar: vida actual inicial (clamp `0..=max` al aplicar).
+    pub life_current_health: Option<f32>,
+    /// Solo life bar: mostrar el texto `actual/max` centrado.
+    pub life_show_text: Option<bool>,
+    /// Botón/objeto/imagen/texto: animación básica (`player_ui::animation`).
+    pub animation: Option<HudElementAnimation>,
+    /// Duración en segundos (`ANIMATION_DURATION_RANGE`).
+    pub animation_duration: Option<f32>,
+    /// Retraso en segundos (`ANIMATION_DELAY_RANGE`).
+    pub animation_delay: Option<f32>,
+    /// Repetir en bucle al acabar.
+    pub animation_loop: Option<bool>,
 }
 
 impl HudElementStyleProps {
@@ -112,24 +130,57 @@ impl HudElementStyleProps {
             && self.range_step.is_none()
             && self.options.is_none()
             && self.selected_index.is_none()
+            && self.fill_color.is_none()
+            && self.life_max_health.is_none()
+            && self.life_current_health.is_none()
+            && self.life_show_text.is_none()
+            && self.animation.is_none()
+            && self.animation_duration.is_none()
+            && self.animation_delay.is_none()
+            && self.animation_loop.is_none()
     }
 
     /// `true` si trae algún campo exclusivo de botón
-    /// (forma/fondo/borde/textura/estados). Ojo: `text_color` NO cuenta aquí
-    /// porque también es válido en la caja de texto; el macro lo valida por
-    /// tipo aparte. Limpiar un estado (`Some(None)`) también cuenta: sigue
-    /// siendo de botón.
+    /// (forma/textura/estados). Ojo: `text_color` NO cuenta aquí
+    /// porque también es válido en la caja de texto y en la barra de vida;
+    /// el macro lo valida por tipo aparte. Fondo/borde/grosor/radio tampoco
+    /// cuentan: los comparte la barra de vida (ver
+    /// [`Self::has_button_or_life_visual_fields`]). Limpiar un estado
+    /// (`Some(None)`) también cuenta: sigue siendo de botón.
     pub fn has_button_only_fields(&self) -> bool {
         self.shape_type.is_some()
-            || self.round.is_some()
-            || self.background_color.is_some()
-            || self.border_color.is_some()
-            || self.border_weight.is_some()
             || self.texture_path.is_some()
             || self.hover_background_color.is_some()
             || self.pressed_background_color.is_some()
             || self.hover_text_color.is_some()
             || self.pressed_text_color.is_some()
+    }
+
+    /// `true` si trae campos visuales compartidos por botón y barra de vida
+    /// (fondo, borde, grosor de borde, radio de esquina).
+    pub fn has_button_or_life_visual_fields(&self) -> bool {
+        self.round.is_some()
+            || self.background_color.is_some()
+            || self.border_color.is_some()
+            || self.border_weight.is_some()
+    }
+
+    /// `true` si trae algún campo exclusivo de la barra de vida
+    /// (relleno, vida máxima/actual, texto numérico visible).
+    pub fn has_life_bar_only_fields(&self) -> bool {
+        self.fill_color.is_some()
+            || self.life_max_health.is_some()
+            || self.life_current_health.is_some()
+            || self.life_show_text.is_some()
+    }
+
+    /// `true` si trae algún campo de animación (válido solo en
+    /// button/text/image/object; el macro lo valida por tipo aparte).
+    pub fn has_animation_fields(&self) -> bool {
+        self.animation.is_some()
+            || self.animation_duration.is_some()
+            || self.animation_delay.is_some()
+            || self.animation_loop.is_some()
     }
 
     /// `true` si trae tamaño de fuente o padding (botón, comunes con texto
@@ -185,23 +236,46 @@ macro_rules! player_ui_hud_props_impl {
                         "estilo de botón no soportado para este tipo de elemento HUD".into(),
                     );
                 }
-                // El color de texto lo comparten el botón y la caja de texto
-                // (únicos tipos con ese campo en el modelo); el resto de
-                // tipos con texto (text input/select/radio) no lo tienen.
+                // Fondo/borde/radio: botón y barra de vida (mismo modelo visual).
+                if style.has_button_or_life_visual_fields()
+                    && !matches!(element_kind, "button" | "life_bar")
+                {
+                    return Err(
+                        "estilo visual no soportado para este tipo de elemento HUD".into(),
+                    );
+                }
+                if style.has_life_bar_only_fields() && element_kind != "life_bar" {
+                    return Err(
+                        "propiedades de barra de vida no soportadas para este tipo de elemento HUD"
+                            .into(),
+                    );
+                }
+                // Animación: solo los 4 tipos animables de la card.
+                if style.has_animation_fields()
+                    && !matches!(element_kind, "button" | "text" | "image" | "object")
+                {
+                    return Err(
+                        "animación no soportada para este tipo de elemento HUD".into(),
+                    );
+                }
+                // El color de texto lo comparten el botón, la caja de texto
+                // y la barra de vida (únicos tipos con ese campo en el
+                // modelo); el resto de tipos con texto (text
+                // input/select/radio) no lo tienen.
                 if style.text_color.is_some()
-                    && !matches!(element_kind, "button" | "text")
+                    && !matches!(element_kind, "button" | "text" | "life_bar")
                 {
                     return Err(
                         "color de texto no soportado para este tipo de elemento HUD".into(),
                     );
                 }
-                // Tamaño de fuente: botón, comunes con texto y caja de texto
-                // (solo el glifo, sin padding ni crecimiento). Padding:
-                // botón y comunes, nunca la caja de texto.
+                // Tamaño de fuente: botón, comunes con texto, caja de texto
+                // (solo el glifo, sin padding ni crecimiento) y barra de
+                // vida. Padding: botón y comunes, nunca la caja ni la barra.
                 if style.font_size.is_some()
                     && !matches!(
                         element_kind,
-                        "button" | "text_input" | "select" | "radio" | "text"
+                        "button" | "text_input" | "select" | "radio" | "text" | "life_bar"
                     )
                 {
                     return Err(
@@ -249,7 +323,7 @@ macro_rules! player_ui_hud_props_impl {
                 if style.font_path.is_some()
                     && !matches!(
                         element_kind,
-                        "text" | "button" | "text_input" | "select" | "radio"
+                        "text" | "button" | "text_input" | "select" | "radio" | "life_bar"
                     )
                 {
                     return Err("fuente no soportada para este tipo de elemento HUD".into());
@@ -314,6 +388,28 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::TEXT_FONT_SIZE_RANGE.0,
                                 rai_engine_core::player_ui::TEXT_FONT_SIZE_RANGE.1,
                             );
+                        }
+                        if let Some(animation) = style.animation {
+                            b.animation = animation;
+                        }
+                        if let Some(duration) = style.animation_duration
+                            && duration.is_finite()
+                        {
+                            b.animation_duration = duration.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
+                            );
+                        }
+                        if let Some(delay) = style.animation_delay
+                            && delay.is_finite()
+                        {
+                            b.animation_delay = delay.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
+                            );
+                        }
+                        if let Some(looping) = style.animation_loop {
+                            b.animation_loop = looping;
                         }
                     }
                     "button" => {
@@ -455,6 +551,28 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::BUTTON_PADDING_RANGE.0,
                                 rai_engine_core::player_ui::BUTTON_PADDING_RANGE.1,
                             );
+                        }
+                        if let Some(animation) = style.animation {
+                            b.animation = animation;
+                        }
+                        if let Some(duration) = style.animation_duration
+                            && duration.is_finite()
+                        {
+                            b.animation_duration = duration.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
+                            );
+                        }
+                        if let Some(delay) = style.animation_delay
+                            && delay.is_finite()
+                        {
+                            b.animation_delay = delay.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
+                            );
+                        }
+                        if let Some(looping) = style.animation_loop {
+                            b.animation_loop = looping;
                         }
                     }
                     "text_input" => {
@@ -706,6 +824,104 @@ macro_rules! player_ui_hud_props_impl {
                                 r.width, r.height, vw, vh,
                             );
                     }
+                    "life_bar" => {
+                        let Some(list) = self.player_ui_life_bars.get_mut(&key) else {
+                            return Err(format!("barra de vida no encontrada: {id}"));
+                        };
+                        let Some(b) = list.iter_mut().find(|b| b.id == id) else {
+                            return Err(format!("barra de vida no encontrada: {id}"));
+                        };
+                        if let Some(l) = locked {
+                            b.locked = l;
+                        }
+                        if let Some(z) = z_index {
+                            b.z_index = z;
+                        }
+                        if let Some(name_key) = name_key {
+                            b.key = name_key;
+                        }
+                        if let Some(visible) = visible {
+                            b.visible = visible;
+                        }
+                        // Vida: primero el máximo saneado (> 0), después la
+                        // actual clampeada a `0..=max`; el saneado final
+                        // re-clampea si solo cambió el máximo.
+                        if let Some(max) = style.life_max_health
+                            && max.is_finite()
+                        {
+                            b.max_health =
+                                rai_engine_core::player_ui::sanitized_life_max_health(max);
+                        }
+                        if let Some(current) = style.life_current_health
+                            && current.is_finite()
+                        {
+                            b.current_health = rai_engine_core::player_ui::clamped_life_current_health(
+                                current,
+                                b.max_health,
+                            );
+                        }
+                        b.sanitize_health();
+                        if let Some(show_text) = style.life_show_text {
+                            b.show_text = show_text;
+                        }
+                        if let Some(round) = style.round {
+                            b.round = round.clamp(0.0, 64.0);
+                        }
+                        if let Some(color) = style.background_color {
+                            b.background_color = [
+                                color[0].clamp(0.0, 1.0),
+                                color[1].clamp(0.0, 1.0),
+                                color[2].clamp(0.0, 1.0),
+                                color[3].clamp(0.0, 1.0),
+                            ];
+                            b.transparency_background = 1.0;
+                        }
+                        if let Some(color) = style.fill_color {
+                            b.fill_color = [
+                                color[0].clamp(0.0, 1.0),
+                                color[1].clamp(0.0, 1.0),
+                                color[2].clamp(0.0, 1.0),
+                                color[3].clamp(0.0, 1.0),
+                            ];
+                            b.transparency_fill = 1.0;
+                        }
+                        if let Some(color) = style.text_color {
+                            b.text_color = [
+                                color[0].clamp(0.0, 1.0),
+                                color[1].clamp(0.0, 1.0),
+                                color[2].clamp(0.0, 1.0),
+                                color[3].clamp(0.0, 1.0),
+                            ];
+                            b.transparency_text = 1.0;
+                        }
+                        if let Some(color) = style.border_color {
+                            b.border_color = [
+                                color[0].clamp(0.0, 1.0),
+                                color[1].clamp(0.0, 1.0),
+                                color[2].clamp(0.0, 1.0),
+                                color[3].clamp(0.0, 1.0),
+                            ];
+                        }
+                        if let Some(border_weight) = style.border_weight {
+                            b.border_weight = border_weight.max(0.0);
+                        }
+                        if let Some(font_path) = style.font_path.as_ref() {
+                            b.font_path = font_path.clone();
+                            b.font_name = if font_path.is_empty() {
+                                String::new()
+                            } else {
+                                self.font_store.get(font_path).cloned().unwrap_or_default()
+                            };
+                        }
+                        if let Some(font_size) = style.font_size
+                            && font_size.is_finite()
+                        {
+                            b.font_size = font_size.clamp(
+                                rai_engine_core::player_ui::BUTTON_FONT_SIZE_RANGE.0,
+                                rai_engine_core::player_ui::BUTTON_FONT_SIZE_RANGE.1,
+                            );
+                        }
+                    }
                     "image" => {
                         let Some(list) = self.player_ui_images.get_mut(&key) else {
                             return Err(format!("imagen no encontrada: {id}"));
@@ -718,6 +934,28 @@ macro_rules! player_ui_hud_props_impl {
                         }
                         if let Some(z) = z_index {
                             img.z_index = z;
+                        }
+                        if let Some(animation) = style.animation {
+                            img.animation = animation;
+                        }
+                        if let Some(duration) = style.animation_duration
+                            && duration.is_finite()
+                        {
+                            img.animation_duration = duration.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
+                            );
+                        }
+                        if let Some(delay) = style.animation_delay
+                            && delay.is_finite()
+                        {
+                            img.animation_delay = delay.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
+                            );
+                        }
+                        if let Some(looping) = style.animation_loop {
+                            img.animation_loop = looping;
                         }
                     }
                     "object" => {
@@ -733,9 +971,36 @@ macro_rules! player_ui_hud_props_impl {
                         if let Some(z) = z_index {
                             obj.z_index = z;
                         }
+                        if let Some(animation) = style.animation {
+                            obj.animation = animation;
+                        }
+                        if let Some(duration) = style.animation_duration
+                            && duration.is_finite()
+                        {
+                            obj.animation_duration = duration.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
+                            );
+                        }
+                        if let Some(delay) = style.animation_delay
+                            && delay.is_finite()
+                        {
+                            obj.animation_delay = delay.clamp(
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
+                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
+                            );
+                        }
+                        if let Some(looping) = style.animation_loop {
+                            obj.animation_loop = looping;
+                        }
                     }
                     _ => return Err(format!("tipo de elemento HUD desconocido: {element_kind}")),
                 };
+
+                // Cambiar la animación la reinicia en la preview/play.
+                if style.has_animation_fields() {
+                    self.player_ui_animation_epoch = std::time::Instant::now();
+                }
 
                 // Ajuste al contenido del botón: si cambian texto, fuente,
                 // tamaño de fuente o padding (x/y), el rect se reajusta en
@@ -850,6 +1115,11 @@ macro_rules! player_ui_hud_props_impl {
                     }
                     if self.player_ui_selected_radio_id == Some(id) && element_kind == "radio" {
                         self.player_ui_selected_radio_id = None;
+                    }
+                    if self.player_ui_selected_life_bar_id == Some(id)
+                        && element_kind == "life_bar"
+                    {
+                        self.player_ui_selected_life_bar_id = None;
                     }
                     if self.player_ui_text_editing_id == Some(id) && element_kind == "text" {
                         self.player_ui_text_editing_id = None;
@@ -1098,5 +1368,20 @@ mod tests {
         assert!(!is_supported_button_shape_type("square"));
         assert!(!is_supported_button_shape_type("hexagon"));
         assert!(!is_supported_button_shape_type(""));
+    }
+
+    #[test]
+    fn animation_fields_are_changes_without_being_button_only() {
+        let props = HudElementStyleProps {
+            animation: Some(HudElementAnimation::FadeIn),
+            animation_duration: Some(0.6),
+            animation_delay: Some(0.1),
+            animation_loop: Some(true),
+            ..Default::default()
+        };
+        assert!(!props.is_empty());
+        assert!(props.has_animation_fields());
+        assert!(!props.has_button_only_fields());
+        assert!(!HudElementStyleProps::default().has_animation_fields());
     }
 }

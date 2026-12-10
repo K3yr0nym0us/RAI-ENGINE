@@ -70,6 +70,12 @@ impl State {
             self.sync_physics_anim_origins();
             self.update_execution_areas_2d();
         }
+        // Animaciones HUD en curso (play o preview de edición): el overlay
+        // es una malla reconstruida, así que hay que recomponerla por frame
+        // mientras la animación siga activa (ver hud.rs).
+        if self.player_ui_hud_visible() && self.player_ui_has_active_animation() {
+            self.rebuild_player_ui_overlay_live();
+        }
     }
 
     /// Avisa una sola vez por entidad si la física dejó su transform en NaN/Inf.

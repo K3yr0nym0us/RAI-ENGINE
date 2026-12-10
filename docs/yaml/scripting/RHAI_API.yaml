@@ -286,6 +286,26 @@ engine_3d_only:
       description: Devuelve si V-Sync está activo.
     - function: engine.get_taa()
       description: Devuelve si TAA está activo.
+    - function: engine.set_camera_filter(name, enabled)
+      description: |
+        Activa/desactiva un filtro de cámara del pase final 3D en runtime (no toca el
+        guardado del editor). `name`: "pixelated" (retro PS1), "vhs", "blur",
+        "color_borders" o "black_and_white". Nombre desconocido: se ignora con aviso.
+        Se combinan en orden fijo: blur → pixelado → VHS → blanco y negro → bordes.
+        Equivale al sub-acordeón Camera → Filters y al nodo Set camera filter (escena).
+        Ejemplo: `engine.set_camera_filter("blur", true);` para simular daño.
+    - function: engine.set_camera_filter_param(name, value)
+      description: |
+        Fija un parámetro numérico de un filtro de cámara 3D (clamp al rango válido).
+        `name`: "pixel_scale" (1..16, divisor de resolución del pixelado),
+        "vhs_intensity" (0..1), "blur_radius" (0..16 px) o
+        "border_thickness" (0..128 px). Ejemplo:
+        `engine.set_camera_filter_param("pixel_scale", 6.0);`
+    - function: engine.set_camera_border_color(r, g, b, a)
+      description: |
+        Fija el color RGBA (0..1) de los bordes de color de la cámara 3D; el alfa
+        mezcla el borde sobre la imagen. Ejemplo:
+        `engine.set_camera_border_color(1.0, 0.0, 0.0, 1.0);`
     - function: engine.get_reflection_mode()
       description: Devuelve el sistema de reflejos activo ("off", "ssr" o "rt").
     - function: engine.ui_show_menu(screen_id)
@@ -312,6 +332,26 @@ engine_3d_only:
         Permite construir el layout desde Rhai además de editarlo en el editor.
     - function: engine.ui_remove_element(key)
       description: Elimina el botón del menú abierto cuya `key` coincide.
+    - function: engine.damage_life(key, amount)
+      description: |
+        Daña la barra de vida HUD con esa `key` (p. ej. "life_1", la clave por
+        defecto al crearla) restándole `amount`. La vida queda siempre entre 0
+        y el máximo configurado en el editor; cantidades ≤ 0 no hacen nada.
+        Si la barra tiene script Rhai, se ejecuta su `on_life_change(key, value, max)`.
+        Sin sistema de muerte: a 0 la barra queda vacía. Ejemplo:
+        `engine.damage_life("life_1", 25.0);`
+    - function: engine.heal_life(key, amount)
+      description: |
+        Cura la barra de vida con esa `key` sumándole `amount` (clamp al máximo;
+        cantidades ≤ 0 no hacen nada). Ejemplo: `engine.heal_life("life_1", 10.0);`
+    - function: engine.set_life(key, value)
+      description: |
+        Fija la vida actual de la barra con esa `key` (clamp 0..=máximo).
+        Ejemplo: `engine.set_life("life_1", 50.0);`
+    - function: engine.life(key)
+      description: |
+        Vida actual sincronizada de la barra con esa `key` (0 si no existe
+        ninguna barra con esa clave en la pantalla activa).
     - function: engine.set_reflection_mode(mode)
       description: |
         Sistema de reflejos activo: "off", "ssr" o "rt". SSR y RTX son mutuamente
@@ -436,6 +476,8 @@ visual_scripting:
       rhai: engine.translate(entity.id, dx, dy) — delta relativo
     - node: Set reflection tier
       rhai: engine.set_reflection_tier("medium") — solo lógica de escena
+    - node: Set camera filter
+      rhai: engine.set_camera_filter("pixelated", true) — solo lógica de escena (3D)
   notes:
     - En lógica de entidad, los nodos de movimiento y escala usan siempre entity.id del script en ejecución.
     - En lógica de escena, Play animation permite elegir otra entidad por id.

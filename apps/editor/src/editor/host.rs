@@ -219,6 +219,8 @@ struct EditorWindow {
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
     /// para que pueda permanecer abierta junto al inspector (como en la UI nativa).
     model_picker_window: Option<ModalWindow>,
+    /// Selector de forma de terraformación: ventana nativa auxiliar.
+    terraform_window: Option<ModalWindow>,
     /// Panel de profiling de puffin: ventana nativa auxiliar independiente del
     /// `egui_ctx` principal, creada/destruida con el toggle «Profiler».
     #[cfg(feature = "profiling")]
@@ -297,6 +299,7 @@ impl EditorWindow {
             paused: false,
             modal_window: None,
             model_picker_window: None,
+            terraform_window: None,
             #[cfg(feature = "profiling")]
             profiler_window: None,
             element_config_window: None,
@@ -662,6 +665,7 @@ impl EditorWindow {
             paused: _,
             modal_window: _,
             model_picker_window: _,
+            terraform_window: _,
             #[cfg(feature = "profiling")]
                 profiler_window: _,
             element_config_window: _,
@@ -823,6 +827,36 @@ impl EditorWindow {
         }
     }
 
+    /// Mantiene abierta la ventana nativa del selector de forma de
+    /// terraformación (auxiliar y coexistente, como el selector de modelos).
+    fn sync_terraform_window(&mut self, event_loop: &ActiveEventLoop) {
+        let wants = self.app.left_sidebar.terraform_picker_open;
+        if wants == self.terraform_window.is_some() {
+            return;
+        }
+        if !wants {
+            self.terraform_window = None;
+            return;
+        }
+        let locale = self.app.cli.locale;
+        let title = tr(locale, "Terraforming tool").to_string();
+        let parent = self.window.as_ref();
+        match ModalWindow::open(
+            event_loop,
+            self.gpu.shared_gpu(),
+            parent,
+            app_window_icon(),
+            NativeModal::TerraformShape,
+            title,
+        ) {
+            Ok(window) => self.terraform_window = Some(window),
+            Err(error) => {
+                log::error!("[editor] ventana de forma de terraformación: {error}");
+                self.app.left_sidebar.terraform_picker_open = false;
+            }
+        }
+    }
+
     /// Mantiene abierta la ventana nativa del panel de profiling de puffin.
     /// Es auxiliar y coexistente (como el selector de modelos): no entra en la
     /// cadena exclusiva de `modal_window`. Apagar el toggle la destruye; la X
@@ -977,6 +1011,7 @@ impl EditorWindow {
             NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
+            NativeModal::TerraformShape => tr(locale, "Terraforming tool").to_string(),
             NativeModal::Profiler => tr(locale, "Profiler").to_string(),
             NativeModal::ElementConfig => {
                 match app.hud_editor.mini_element.and_then(|(kind, id)| {
@@ -1201,6 +1236,9 @@ impl EditorWindow {
                     NativeModal::ModelPicker => {
                         self.app.entity_properties.model_picker = None;
                     }
+                    NativeModal::TerraformShape => {
+                        self.app.left_sidebar.terraform_picker_open = false;
+                    }
                     NativeModal::ConvertToBlueprint => {
                         // La conversión se cancela y se vuelve al inspector.
                         self.app.entity_properties.convert_blueprint = None;
@@ -1308,6 +1346,7 @@ impl EditorApplication {
             editor.sync_particle_window(event_loop);
             editor.sync_modal_window(event_loop);
             editor.sync_model_picker_window(event_loop);
+            editor.sync_terraform_window(event_loop);
             editor.sync_element_config_window(event_loop);
             #[cfg(feature = "profiling")]
             editor.sync_profiler_window(event_loop);
@@ -1315,11 +1354,13 @@ impl EditorApplication {
             #[cfg(feature = "profiling")]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
+                || editor.terraform_window.is_some()
                 || editor.element_config_window.is_some()
                 || editor.profiler_window.is_some();
             #[cfg(not(feature = "profiling"))]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
+                || editor.terraform_window.is_some()
                 || editor.element_config_window.is_some();
             if has_aux {
                 let now = Instant::now();
@@ -1331,6 +1372,9 @@ impl EditorApplication {
                     }
                     if let Some(picker) = editor.model_picker_window.as_ref() {
                         picker.request_redraw();
+                    }
+                    if let Some(terraform) = editor.terraform_window.as_ref() {
+                        terraform.request_redraw();
                     }
                     if let Some(config) = editor.element_config_window.as_ref() {
                         config.request_redraw();
@@ -1638,6 +1682,9 @@ impl EditorApplication {
             Some(NativeModal::ModelPicker) => {
                 editor.app.entity_properties.model_picker = None;
             }
+            Some(NativeModal::TerraformShape) => {
+                editor.app.left_sidebar.terraform_picker_open = false;
+            }
             Some(NativeModal::ConvertToBlueprint) => {
                 // Cerrar con la X equivale a cancelar: vuelve al inspector.
                 editor.app.entity_properties.convert_blueprint = None;
@@ -1754,6 +1801,67 @@ impl EditorApplication {
             WindowEvent::RedrawRequested => {
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana selector modelos: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Eventos de la ventana del selector de forma de terraformación:
+    /// la X equivale a Cancelar (no activa la herramienta).
+    fn handle_terraform_window_event(&mut self, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.app.left_sidebar.terraform_picker_open = false;
+                editor.terraform_window = None;
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some(window) = editor.terraform_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana terraformación: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana terraformación: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = window.render(&mut editor.app) {
+                    log::error!("[editor] ventana terraformación: {error}");
                 }
             }
             _ => {}
@@ -2180,6 +2288,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_model_picker_window_event(event);
             return;
         }
+        let is_terraform = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .terraform_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_terraform {
+            self.handle_terraform_window_event(event);
+            return;
+        }
         let is_element_config = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .element_config_window
@@ -2361,6 +2479,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
                 editor.sync_model_picker_window(event_loop);
+                editor.sync_terraform_window(event_loop);
                 editor.sync_element_config_window(event_loop);
                 #[cfg(feature = "profiling")]
                 editor.sync_profiler_window(event_loop);

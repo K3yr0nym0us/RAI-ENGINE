@@ -56,6 +56,7 @@ pub(crate) mod sidebar_right;
 /// Cuerpo de la ventana nativa de configuración de sockets.
 pub(crate) mod socket_config_modal;
 mod switch_scene_modal;
+pub(crate) mod terraform_modal;
 pub(crate) mod tooltip_script_editor_modal;
 mod top_bar;
 pub(crate) mod ui_screen_script_modal;

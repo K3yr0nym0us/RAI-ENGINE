@@ -36,6 +36,22 @@ impl State {
                 self.worldgen_scatter(&rules_json);
                 None
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::TerraformGround {
+                shape,
+                center_x,
+                center_z,
+                size,
+                delta_height,
+            }) => {
+                self.terraform_ground_ipc(rai_engine_core::terraform::TerraformSegment::new(
+                    shape,
+                    center_x,
+                    center_z,
+                    size,
+                    delta_height,
+                ));
+                None
+            }
             _ => Some(cmd),
         }
     }

@@ -3,6 +3,8 @@
 pub mod mesh;
 pub use mesh::GridConfig;
 
+use rai_engine_core::terraform::TerraformShape;
+
 use crate::engine3d::config_3d::plane_tools::PlaneToolKind;
 
 #[derive(Debug, Default)]
@@ -23,6 +25,12 @@ pub enum ActiveTool {
     PlaceParticleEmitter {
         cursor_world: Option<[f32; 3]>,
     },
+    /// Terraforming: sculpt terrain by holding left (raise) / right (lower).
+    Terraform {
+        shape: TerraformShape,
+        size: f32,
+        cursor_world: Option<[f32; 3]>,
+    },
 }
 
 pub fn is_editor_placement_tool(tool: &ActiveTool) -> bool {
@@ -31,6 +39,7 @@ pub fn is_editor_placement_tool(tool: &ActiveTool) -> bool {
         ActiveTool::QuickBuildPlace { .. }
             | ActiveTool::PlacePlaneTool { .. }
             | ActiveTool::PlaceParticleEmitter { .. }
+            | ActiveTool::Terraform { .. }
     )
 }
 

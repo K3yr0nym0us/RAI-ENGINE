@@ -744,6 +744,36 @@ impl super::super::engine::State {
         if self.worldgen.library.is_some() && self.worldgen.config_json.is_some() {
             self.worldgen_start(false, false);
         }
+
+        // 5) Terraforming edits: se parsean tras `worldgen_start` (que limpia
+        // el estado al regenerar) para reaplicarlos al subir cada chunk, o
+        // de inmediato sobre el suelo checker si no hay chunks.
+        if let Some(edits) = section.get("terraformEdits").and_then(|e| e.as_array()) {
+            let mut strokes: Vec<Vec<rai_engine_core::terraform::TerraformSegment>> = Vec::new();
+            for stroke in edits {
+                let segments: Vec<rai_engine_core::terraform::TerraformSegment> = stroke
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| {
+                                serde_json::from_value::<
+                                    rai_engine_core::terraform::TerraformSegment,
+                                >(item.clone())
+                                .ok()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !segments.is_empty() {
+                    strokes.push(segments);
+                }
+            }
+            if !strokes.is_empty() {
+                self.worldgen.terrain_edits = strokes;
+                self.reapply_terrain_edits_to_ground();
+            }
+        }
         send_event(&EngineEvent::WorldGenStatus {
             state: self.worldgen.status.as_str().to_string(),
         });
@@ -1147,6 +1177,10 @@ impl super::super::engine::State {
         self.worldgen.completed_chunks = 0;
         self.worldgen.lowest_mesh_y = f32::MAX;
         self.worldgen.highest_mesh_y = f32::MIN;
+        // A fresh generation is pristine terrain: recorded sculpting and
+        // any stroke in progress no longer apply.
+        self.worldgen.terrain_edits.clear();
+        self.worldgen.terraform_stroke = None;
     }
 
     /// Coloca como máximo [`PLACEMENTS_PER_FRAME`] instancias de scatter.
@@ -1231,6 +1265,28 @@ impl super::super::engine::State {
             self.world_bounds_3d.depth() * 0.5,
         );
         clamp_chunk_uvs(&mut vertices);
+
+        // Terraforming edits recorded before this chunk existed (scene load
+        // or a bounds retrim) replay onto its pristine DLL geometry; UVs
+        // and splat stay untouched, only Y and normals change.
+        if !self.worldgen.terrain_edits.is_empty() {
+            let mut positions: Vec<[f32; 3]> =
+                vertices.iter().map(|v| v.position).collect();
+            self.apply_terrain_edits_to_positions(
+                &mut positions,
+                self.worldgen.scene_offset,
+            );
+            let normals =
+                crate::engine3d::config_3d::terraform::smooth_normals(&positions, &indices);
+            for (i, vertex) in vertices.iter_mut().enumerate() {
+                if let Some(p) = positions.get(i) {
+                    vertex.position = *p;
+                }
+                if let Some(n) = normals.get(i) {
+                    vertex.normal = *n;
+                }
+            }
+        }
 
         let origin_y = self.worldgen.scene_offset.y;
         for vertex in &vertices {

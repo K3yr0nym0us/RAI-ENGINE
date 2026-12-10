@@ -594,7 +594,10 @@ impl State {
                 | ScriptCmd::PlayControllerSetWalkSpeed(_)
                 | ScriptCmd::PlayControllerSetSprintMultiplier(_)
                 | ScriptCmd::PlayControllerSetJumpSpeed(_)
-                | ScriptCmd::SetTaa { .. } => {}
+                | ScriptCmd::SetTaa { .. }
+                | ScriptCmd::SetCameraFilter { .. }
+                | ScriptCmd::SetCameraFilterParam { .. }
+                | ScriptCmd::SetCameraBorderColor { .. } => {}
                 ScriptCmd::SetActivePlayerUiScreen { screen_id } => {
                     if let Err(e) = self.set_active_player_ui_screen(&screen_id) {
                         log::warn!("[script] set_active_player_ui: {e}");
@@ -612,15 +615,47 @@ impl State {
                 ScriptCmd::SetReflectionTier { .. }
                 | ScriptCmd::SetRtTier { .. }
                 | ScriptCmd::SetReflectionMode { .. }
-                | ScriptCmd::SetShadowTier { .. }
-                | ScriptCmd::UiShowMenu { .. }
-                | ScriptCmd::UiHideMenu
-                | ScriptCmd::UiToggleMenu { .. }
-                | ScriptCmd::UiSetText { .. }
-                | ScriptCmd::UiSetVisible { .. }
-                | ScriptCmd::UiSetColor { .. }
-                | ScriptCmd::UiAddButton { .. }
-                | ScriptCmd::UiRemoveElement { .. } => {}
+                | ScriptCmd::SetShadowTier { .. } => {}
+                ScriptCmd::UiShowMenu { screen_id } => {
+                    self.open_ui_menu(&screen_id);
+                }
+                ScriptCmd::UiHideMenu => {
+                    self.close_ui_menu();
+                }
+                ScriptCmd::UiToggleMenu { screen_id } => {
+                    self.toggle_ui_menu(&screen_id);
+                }
+                ScriptCmd::UiSetText { key, text } => {
+                    self.ui_menu_set_text(&key, &text);
+                }
+                ScriptCmd::UiSetVisible { key, visible } => {
+                    self.ui_menu_set_visible(&key, visible);
+                }
+                ScriptCmd::UiSetColor { key, r, g, b, a } => {
+                    self.ui_menu_set_color(&key, [r, g, b, a]);
+                }
+                ScriptCmd::UiAddButton {
+                    key,
+                    text,
+                    center_x,
+                    center_y,
+                    width,
+                    height,
+                } => {
+                    self.ui_menu_add_button(&key, &text, center_x, center_y, width, height);
+                }
+                ScriptCmd::UiRemoveElement { key } => {
+                    self.ui_menu_remove_element(&key);
+                }
+                ScriptCmd::DamageLife { key, amount } => {
+                    self.damage_life_by_key(&key, amount);
+                }
+                ScriptCmd::HealLife { key, amount } => {
+                    self.heal_life_by_key(&key, amount);
+                }
+                ScriptCmd::SetLife { key, value } => {
+                    self.set_life_by_key(&key, value);
+                }
                 ScriptCmd::SetInteractable { .. }
                 | ScriptCmd::DespawnEntity { .. }
                 | ScriptCmd::AddParticleEmitter { .. }

@@ -348,11 +348,15 @@ impl ScriptEngine {
     }
 
     pub fn sync_ui_menu_readback(&self, open: bool) {
-        if self.profile != ScriptEngineProfile::Engine3d {
-            return;
-        }
         if let Ok(mut guard) = self.api_ctx.ui_menu_open.lock() {
             *guard = open;
+        }
+    }
+
+    /// Sincroniza el readback de vida por `key` para `engine.life(key)`.
+    pub fn sync_life_readback(&self, values: &std::collections::HashMap<String, f32>) {
+        if let Ok(mut guard) = self.api_ctx.life_values.lock() {
+            *guard = values.clone();
         }
     }
 
@@ -445,6 +449,41 @@ impl ScriptEngine {
                 }
             }
             Err(e) => log::warn!("[scripting] compile on_click '{path}': {e}"),
+        }
+        self.api_ctx.drain_cmds()
+    }
+
+    /// Script opcional de una barra de vida (`fn on_life_change(key, value, max) { ... }`),
+    /// mismo contexto/globals UI que el `on_click` de botón.
+    pub fn run_ui_life_change_script(
+        &mut self,
+        path: &str,
+        source: &str,
+        key: &str,
+        value: f32,
+        max: f32,
+    ) -> Vec<ScriptCmd> {
+        if source.trim().is_empty() || !Self::source_defines_fn(source, "on_life_change") {
+            return vec![];
+        }
+        let cache_key = format!("ui::life::{path}::on_life_change::invoke");
+        let profile = self.profile;
+        match self.invoke_script_ast(
+            &cache_key,
+            source,
+            "on_life_change!(key, value, max_value);",
+            |src| wrap_ui_source(profile, src),
+        ) {
+            Ok(ast) => {
+                let mut scope = Scope::new();
+                scope.push("key", key.to_string());
+                scope.push("value", value as f64);
+                scope.push("max_value", max as f64);
+                if let Err(e) = self.engine.run_ast_with_scope(&mut scope, &ast) {
+                    log::warn!("[scripting] on_life_change '{path}': {e}");
+                }
+            }
+            Err(e) => log::warn!("[scripting] compile on_life_change '{path}': {e}"),
         }
         self.api_ctx.drain_cmds()
     }
@@ -1427,6 +1466,9 @@ engine.set_locale("es-MX");
     engine.set_reflection_tier("high");
     engine.set_graphics_texture_tier("high");
     engine.set_taa(true);
+    engine.set_camera_filter("blur", true);
+    engine.set_camera_filter_param("pixel_scale", 6.0);
+    engine.set_camera_border_color(1.0, 0.0, 0.0, 1.0);
 }"#;
         let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
         se.load_scene_script(1, source).expect("load scene");
@@ -1445,6 +1487,27 @@ engine.set_locale("es-MX");
             cmds.iter()
                 .any(|c| matches!(c, ScriptCmd::SetVsync { enabled: true })),
             "expected vsync cmd, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetCameraFilter { name, enabled: true } if name == "blur"
+            )),
+            "expected camera filter cmd, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetCameraFilterParam { name, value } if name == "pixel_scale" && *value == 6.0
+            )),
+            "expected camera filter param cmd, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetCameraBorderColor { color } if *color == [1.0, 0.0, 0.0, 1.0]
+            )),
+            "expected camera border color cmd, got {cmds:?}"
         );
     }
 
@@ -1556,6 +1619,64 @@ fn on_ui_click(key) {
                 ScriptCmd::UiRemoveElement { key } if key == "old"
             )),
             "expected ui_remove_element, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn life_script_commands_emit_expected_variants() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn on_ui_start() {
+    engine.damage_life("life", 25.0);
+    engine.heal_life("life", 10.0);
+    engine.set_life("life", 50.0);
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        se.load_ui_script("hud-main", source).expect("ui script");
+        let cmds = se.run_ui_start();
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 25.0
+            )),
+            "expected damage_life, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::HealLife { key, amount } if key == "life" && *amount == 10.0
+            )),
+            "expected heal_life, got {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetLife { key, value } if key == "life" && *value == 50.0
+            )),
+            "expected set_life, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn life_change_script_runs_with_key_value_max_and_readback() {
+        use crate::scripting::ScriptCmd;
+        // El readback alimenta `engine.life(key)` dentro del callback.
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine2d).unwrap();
+        se.sync_life_readback(&std::collections::HashMap::from([(
+            "life".to_string(),
+            75.0,
+        )]));
+        let source = r#"fn on_life_change(key, value, max) {
+    if engine.life(key) == value && value < max {
+        engine.set_life(key, value);
+    }
+}"#;
+        let cmds = se.run_ui_life_change_script("life#1", source, "life", 75.0, 100.0);
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetLife { key, value } if key == "life" && *value == 75.0
+            )),
+            "expected set_life echo with readback, got {cmds:?}"
         );
     }
 

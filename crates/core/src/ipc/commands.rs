@@ -6,6 +6,7 @@ use crate::ipc::types::{
     EntityRestoreAnimation, EntityRestorePhysics, EntityRestoreScript, EntityRestoreTransform,
     PlayerUiScreenInfo,
 };
+use crate::player_ui::HudElementAnimation;
 
 fn default_clip_loop() -> bool {
     true
@@ -286,6 +287,11 @@ pub enum EngineCommandCommon {
         #[serde(flatten)]
         payload: AddPlayerUiButtonPayload,
     },
+    /// Plantilla HUD editable sobre la pantalla en edición (`"belt"` o
+    /// `"inventory"`; ver `player_ui::templates` en el core).
+    AddPlayerUiTemplate {
+        template: String,
+    },
     RemovePlayerUiButton {
         #[serde(default)]
         id: Option<u32>,
@@ -311,6 +317,11 @@ pub enum EngineCommandCommon {
     },
     AddPlayerUiRadioGroup,
     RemovePlayerUiRadioGroup {
+        #[serde(default)]
+        id: Option<u32>,
+    },
+    AddPlayerUiLifeBar,
+    RemovePlayerUiLifeBar {
         #[serde(default)]
         id: Option<u32>,
     },
@@ -416,6 +427,37 @@ pub enum EngineCommandCommon {
         /// Solo select/radio: índice seleccionado.
         #[serde(default)]
         selected_index: Option<usize>,
+        /// Solo life bar: color del relleno RGBA (el alfa vive en `color[3]`).
+        #[serde(default)]
+        fill_color: Option<[f32; 4]>,
+        /// Solo life bar: vida máxima (se sanea a `> 0` al aplicar).
+        #[serde(default)]
+        life_max_health: Option<f32>,
+        /// Solo life bar: vida actual inicial (clamp `0..=max` al aplicar).
+        #[serde(default)]
+        life_current_health: Option<f32>,
+        /// Solo life bar: mostrar el texto `actual/max`.
+        #[serde(default)]
+        life_show_text: Option<bool>,
+        /// Animación básica (button/text/image/object): clave `snake_case`.
+        #[serde(default)]
+        animation: Option<HudElementAnimation>,
+        /// Duración de la animación en segundos.
+        #[serde(default)]
+        animation_duration: Option<f32>,
+        /// Retraso de la animación en segundos.
+        #[serde(default)]
+        animation_delay: Option<f32>,
+        /// Repetir la animación en bucle.
+        #[serde(default)]
+        animation_loop: Option<bool>,
+    },
+    /// Script Rhai opcional de una barra de vida (`fn on_life_change(...)`).
+    SetPlayerUiLifeBarScript {
+        scope: String,
+        screen_id: String,
+        id: u32,
+        source: String,
     },
     /// Script Rhai opcional de un botón del menú (`fn on_click() { ... }`).
     SetPlayerUiButtonScript {
@@ -625,6 +667,30 @@ mod tests {
                 font_size: None,
                 padding_x: None,
                 padding_y: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hud_props_deserialize_animation_fields() {
+        let command = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "image",
+            "id": 9,
+            "animation": "slide_in_from_bottom",
+            "animation_duration": 1.2,
+            "animation_delay": 0.25,
+            "animation_loop": true
+        }))
+        .expect("HUD animation props must deserialize");
+        assert!(matches!(
+            command,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                animation: Some(crate::player_ui::HudElementAnimation::SlideInFromBottom),
+                animation_duration: Some(1.2),
+                animation_delay: Some(0.25),
+                animation_loop: Some(true),
                 ..
             }
         ));

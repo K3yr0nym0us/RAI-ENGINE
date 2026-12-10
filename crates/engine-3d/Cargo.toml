@@ -53,6 +53,7 @@ gpu-allocator.workspace = true
 # ver player_ui/egui_hud.rs y egui_textures.rs). Directo, sin feature.
 egui.workspace = true
 egui-ash-renderer.workspace = true
+arboard.workspace = true
 rai-engine-core = { path = "../core" }
 rai-engine-vulkan = { path = "../vulkan" }
 puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }

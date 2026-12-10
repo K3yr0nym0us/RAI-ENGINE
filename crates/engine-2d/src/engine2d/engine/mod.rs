@@ -136,6 +136,18 @@ pub struct State {
     pub player_ui_edit_screen_id: Option<String>,
     pub player_ui_active_player_screen_id: Option<String>,
     pub player_ui_player_screen_names: HashMap<String, String>,
+    /// Catálogo de pantallas UI Menu en play (id → nombre/script/tecla).
+    pub player_ui_menu_screen_names: HashMap<String, String>,
+    pub player_ui_menu_screen_scripts: HashMap<String, String>,
+    pub player_ui_menu_screen_open_keys: HashMap<String, String>,
+    /// Pantalla de menú abierta en play (`menu:{id}` es su clave de elementos).
+    pub player_ui_active_menu_screen_id: Option<String>,
+    pub player_ui_menu_focused_key: Option<String>,
+    pub player_ui_menu_pressed_key: Option<String>,
+    /// Select común abierto en play y text input común enfocado en play.
+    pub player_ui_open_select_id: Option<u32>,
+    pub player_ui_focused_text_input_id: Option<u32>,
+    pub player_ui_dragged_range_id: Option<u32>,
     pub player_ui_text_boxes:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiTextBox>>,
     pub player_ui_buttons:
@@ -152,6 +164,10 @@ pub struct State {
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiSelect>>,
     pub player_ui_radios:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiRadioGroup>>,
+    pub player_ui_life_bars:
+        HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiLifeBar>>,
+    /// Guardia anti-recursión del callback `on_life_change`; transitorio.
+    pub player_ui_life_callback_active: bool,
     pub player_ui_object_draw:
         Option<crate::engine2d::config_2d::player_ui::object::PlayerUiObjectDrawSession>,
     pub player_ui_object_draw_overlay: GizmoBuffer,
@@ -172,9 +188,13 @@ pub struct State {
     pub player_ui_selected_range_id: Option<u32>,
     pub player_ui_selected_select_id: Option<u32>,
     pub player_ui_selected_radio_id: Option<u32>,
+    pub player_ui_selected_life_bar_id: Option<u32>,
     pub player_ui_text_editing_id: Option<u32>,
     pub player_ui_text_caret: usize,
     pub player_ui_caret_blink_epoch: Instant,
+    /// Reloj de animaciones HUD: se reinicia al entrar en play/edición y
+    /// al cambiar props de animación (ver `player_ui::animation` en core).
+    pub player_ui_animation_epoch: Instant,
     pub player_ui_caret_buffer: GizmoBuffer,
     pub player_ui_text_drag: Option<crate::engine2d::config_2d::player_ui::PlayerUiTextDrag>,
     pub player_ui_last_text_click: Option<(u32, Instant)>,

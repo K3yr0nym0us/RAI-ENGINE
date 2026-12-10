@@ -50,6 +50,15 @@ pub(super) fn tools_body(
 
     if is_3d {
         cards.push((
+            Some("terraform"),
+            icons::MOUNTAINS,
+            crate::editor::i18n::tr(locale, "Terrain"),
+            crate::editor::i18n::tr(locale, "Sculpt"),
+            crate::editor::i18n::tr(locale, "Terraforming tool"),
+            crate::editor::theme::WARNING,
+            crate::editor::i18n::tr(locale, "Open terraforming tool"),
+        ));
+        cards.push((
             Some("socket_config"),
             icons::TREE_STRUCTURE,
             "Socket",
@@ -78,6 +87,14 @@ pub(super) fn tools_body(
                 }
                 #[allow(clippy::collapsible_match)]
                 match tool {
+                    Some("terraform") => {
+                        let active = state.active_tool == Some("terraform");
+                        if widgets::tool_card_click(
+                            ui, icon, top, bottom, label, *color, active, tooltip,
+                        ) {
+                            actions.push(LeftAction::OpenTerraformPicker);
+                        }
+                    }
                     Some("socket_config") => {
                         if widgets::tool_card_click(
                             ui, icon, top, bottom, label, *color, false, tooltip,

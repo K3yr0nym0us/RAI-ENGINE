@@ -29,7 +29,7 @@ impl GraphContext {
     }
 }
 
-/// Los 14 tipos de nodo del MVP, con el mismo identificador que React.
+/// Los 15 tipos de nodo del MVP, con el mismo identificador que React.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NodeKind {
     SceneBegin,
@@ -46,6 +46,7 @@ pub(crate) enum NodeKind {
     MoveTo,
     Translate,
     SetReflectionTier,
+    SetCameraFilter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +57,7 @@ pub(crate) enum NodeCategory {
 }
 
 impl NodeKind {
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::SceneBegin,
         Self::Tick,
         Self::EntityStart,
@@ -71,6 +72,7 @@ impl NodeKind {
         Self::MoveTo,
         Self::Translate,
         Self::SetReflectionTier,
+        Self::SetCameraFilter,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -89,6 +91,7 @@ impl NodeKind {
             Self::MoveTo => "action.move_to",
             Self::Translate => "action.translate",
             Self::SetReflectionTier => "action.set_reflection_tier",
+            Self::SetCameraFilter => "action.set_camera_filter",
         }
     }
 
@@ -114,6 +117,7 @@ impl NodeKind {
             Self::MoveTo => "Teleport to",
             Self::Translate => "Translate",
             Self::SetReflectionTier => "Set reflection tier",
+            Self::SetCameraFilter => "Set camera filter",
         };
         crate::editor::i18n::tr(locale, en)
     }
@@ -130,9 +134,11 @@ impl NodeKind {
 
     pub(crate) fn available_in(self, context: GraphContext) -> bool {
         match self {
-            Self::SceneBegin | Self::Tick | Self::ForEachEntity | Self::SetReflectionTier => {
-                context == GraphContext::Scene
-            }
+            Self::SceneBegin
+            | Self::Tick
+            | Self::ForEachEntity
+            | Self::SetReflectionTier
+            | Self::SetCameraFilter => context == GraphContext::Scene,
             Self::EntityStart
             | Self::EntityUpdate
             | Self::SetScale
@@ -170,6 +176,10 @@ impl NodeKind {
                 data.dy = "0.0".into();
             }
             Self::SetReflectionTier => data.tier = "off".into(),
+            Self::SetCameraFilter => {
+                data.filter_name = "pixelated".into();
+                data.filter_enabled = true;
+            }
             _ => {}
         }
         data
@@ -192,6 +202,9 @@ pub(crate) struct NodeData {
     pub(crate) dx: String,
     pub(crate) dy: String,
     pub(crate) tier: String,
+    /// Nombre del filtro de cámara (`action.set_camera_filter`).
+    pub(crate) filter_name: String,
+    pub(crate) filter_enabled: bool,
 }
 
 impl Default for NodeData {
@@ -210,6 +223,8 @@ impl Default for NodeData {
             dx: String::new(),
             dy: String::new(),
             tier: String::new(),
+            filter_name: String::new(),
+            filter_enabled: false,
         }
     }
 }
@@ -232,6 +247,10 @@ impl NodeData {
             NodeKind::MoveTo => json!({ "x": self.x, "y": self.y }),
             NodeKind::Translate => json!({ "dx": self.dx, "dy": self.dy }),
             NodeKind::SetReflectionTier => json!({ "tier": self.tier }),
+            NodeKind::SetCameraFilter => json!({
+                "filterName": self.filter_name,
+                "filterEnabled": self.filter_enabled,
+            }),
             _ => json!({}),
         }
     }
@@ -303,6 +322,14 @@ impl NodeData {
             NodeKind::SetReflectionTier => {
                 if let Some(value) = str_field("tier") {
                     out.tier = value;
+                }
+            }
+            NodeKind::SetCameraFilter => {
+                if let Some(value) = str_field("filterName") {
+                    out.filter_name = value;
+                }
+                if let Some(value) = data.get("filterEnabled").and_then(Value::as_bool) {
+                    out.filter_enabled = value;
                 }
             }
             _ => {}
@@ -416,6 +443,15 @@ pub(crate) fn node_summary(node: &VisualNode, locale: crate::editor::cli::Locale
         NodeKind::SetScale => format!("{}, {}", d.scale_x, d.scale_y),
         NodeKind::MoveTo => format!("{}, {}", d.x, d.y),
         NodeKind::Translate => format!("Δ {}, {}", d.dx, d.dy),
+        NodeKind::SetCameraFilter => format!(
+            "{} · {}",
+            d.filter_name,
+            if d.filter_enabled {
+                tr("On")
+            } else {
+                tr("Off")
+            }
+        ),
         NodeKind::Sequence => tr("Then 0 → Then 1").to_string(),
         NodeKind::If => {
             if d.expression.is_empty() {
@@ -1186,6 +1222,7 @@ mod tests {
                 "action.log",
                 "action.play_animation",
                 "action.set_reflection_tier",
+                "action.set_camera_filter",
             ]
         );
         let entity: Vec<&str> = NodeKind::ALL

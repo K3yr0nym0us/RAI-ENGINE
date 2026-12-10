@@ -109,6 +109,9 @@ pub struct State {
     pub play_camera_eye_position: glam::Vec3,
     /// Modo de seguimiento del ojo FPS respecto al jugador en editor.
     pub play_camera_follow_mode: PlayCameraFollowMode,
+    /// Filtros de cámara del pase final (present). Runtime + persistido en
+    /// `config_camera`; Rhai lo muta sin tocar el guardado salvo save.
+    pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
     /// Offset mundo ojo−cabeza (legacy / depuración).
     pub play_camera_follow_offset: glam::Vec3,
     /// Offset ojo−cabeza en espacio local del jugador (yaw del cuerpo); `FollowCharacter`.
@@ -259,10 +262,11 @@ pub struct State {
     /// Clave del botón activado en el último click/Enter (ver `menu.rs`:
     /// el host dispara el click al soltar, sin hook de pulsación mantenida).
     pub player_ui_menu_pressed_key: Option<String>,
-    /// HUD egui del juego (Button migrado, fase 1): contexto + renderer
-    /// propios del motor, creados en el primer frame con HUD visible.
+    /// HUD egui del juego: contexto + renderer propios del motor, creados
+    /// en el primer frame con HUD visible. Único camino de dibujo e
+    /// interacción de los tipos del HUD (salvo Object, en su pase NDC).
     pub egui_hud: Option<crate::engine3d::config_3d::player_ui::egui_hud::EguiHud>,
-    /// `true` si crear el HUD egui falló: no reintentar (el HUD viejo sigue).
+    /// `true` si crear el HUD egui falló: no reintentar (sin capa HUD egui).
     pub egui_hud_unavailable: bool,
     /// Cola de input del HUD egui (existe antes que el contexto).
     pub egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput,
@@ -298,12 +302,15 @@ pub struct State {
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiRadioGroup>,
     >,
-    /// Select abierto en play (menú 3D); transitorio, nunca se persiste.
-    pub player_ui_open_select_id: Option<u32>,
-    /// Text input enfocado en play (menú 3D); transitorio.
+    pub player_ui_life_bars: std::collections::HashMap<
+        String,
+        Vec<crate::engine3d::config_3d::player_ui::PlayerUiLifeBar>,
+    >,
+    /// Guardia anti-recursión del callback `on_life_change`; transitorio.
+    pub player_ui_life_callback_active: bool,
+    /// TextEdit egui enfocado en play (menú 3D); transitorio, lo sincroniza
+    /// el pase egui desde la Response del widget.
     pub player_ui_focused_text_input_id: Option<u32>,
-    /// Range arrastrado en play; transitorio.
-    pub player_ui_dragged_range_id: Option<u32>,
     pub player_ui_object_draw:
         Option<crate::engine3d::config_3d::player_ui::object::PlayerUiObjectDrawSession>,
     pub player_ui_object_draw_overlay: GizmoBuffer,
@@ -372,10 +379,14 @@ pub struct State {
     pub player_ui_selected_range_id: Option<u32>,
     pub player_ui_selected_select_id: Option<u32>,
     pub player_ui_selected_radio_id: Option<u32>,
+    pub player_ui_selected_life_bar_id: Option<u32>,
     pub player_ui_text_editing_id: Option<u32>,
     /// Índice de carácter (UTF-8) del cursor en el cuadro en edición.
     pub player_ui_text_caret: usize,
     pub player_ui_caret_blink_epoch: std::time::Instant,
+    /// Reloj de animaciones HUD: se reinicia al entrar en play/edición y
+    /// al cambiar props de animación (ver `player_ui::animation` en core).
+    pub player_ui_animation_epoch: std::time::Instant,
     pub player_ui_caret_buffer: crate::engine3d::gizmo::GizmoBuffer,
     pub player_ui_text_drag: Option<crate::engine3d::config_3d::player_ui::PlayerUiTextDrag>,
     pub player_ui_last_text_click: Option<(u32, std::time::Instant)>,

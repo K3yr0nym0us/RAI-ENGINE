@@ -54,6 +54,11 @@ impl State {
                     }
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::AddPlayerUiTemplate { template }) => {
+                if let Err(message) = self.add_player_ui_template(&template) {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
             EngineCommand::Common(EngineCommandCommon::AddPlayerUiTextInput { font_path }) => {
                 if let Err(message) = self.add_player_ui_text_input(&font_path) {
                     send_event(&EngineEvent::Error { message });
@@ -92,6 +97,16 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::RemovePlayerUiRadioGroup { id }) => {
                 if let Some(id) = id {
                     self.remove_player_ui_radio_group(id);
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::AddPlayerUiLifeBar) => {
+                if let Err(message) = self.add_player_ui_life_bar() {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::RemovePlayerUiLifeBar { id }) => {
+                if let Some(id) = id {
+                    self.remove_player_ui_life_bar(id);
                 }
             }
             EngineCommand::Common(EngineCommandCommon::RemovePlayerUiButton { id }) => {
@@ -158,6 +173,14 @@ impl State {
                 range_step,
                 options,
                 selected_index,
+                fill_color,
+                life_max_health,
+                life_current_health,
+                life_show_text,
+                animation,
+                animation_duration,
+                animation_delay,
+                animation_loop,
             }) => {
                 let style = rai_engine_core::player_ui::HudElementStyleProps {
                     shape_type,
@@ -184,6 +207,14 @@ impl State {
                     range_step,
                     options,
                     selected_index,
+                    fill_color,
+                    life_max_health,
+                    life_current_health,
+                    life_show_text,
+                    animation,
+                    animation_duration,
+                    animation_delay,
+                    animation_loop,
                 };
                 if let Err(message) = self.set_player_ui_hud_element_props(
                     &element_kind,
@@ -232,6 +263,22 @@ impl State {
                     button.script_rhai = source;
                     self.script_engine.clear_ui_element_script_cache();
                     self.rebuild_player_ui_overlay();
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::SetPlayerUiLifeBarScript {
+                scope,
+                screen_id,
+                id,
+                source,
+            }) => {
+                let key = format!("{scope}:{screen_id}");
+                if let Some(bar) = self
+                    .player_ui_life_bars
+                    .get_mut(&key)
+                    .and_then(|bars| bars.iter_mut().find(|bar| bar.id == id))
+                {
+                    bar.script_rhai = source;
+                    self.script_engine.clear_ui_element_script_cache();
                 }
             }
             EngineCommand::Common(EngineCommandCommon::SyncPlayerUiScreens { screens }) => {

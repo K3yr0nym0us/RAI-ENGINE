@@ -1,9 +1,10 @@
 //! Elementos comunes HUD (text input, range, select, radio): alta/baja,
 //! importación desde save y listas para el evento del editor.
 //!
-//! La interacción en play (foco/tecleo/arrastre) vive en `common_play.rs`
-//! reutilizando el sistema de menú 3D; en 2D no hay menú y estos elementos
-//! se renderizan con su estado guardado (misma asimetría que hover/pressed).
+//! La interacción en play (foco/tecleo/arrastre) vive en el pase egui
+//! (`egui_hud.rs`) reutilizando el sistema de menú 3D; en 2D no hay menú y
+//! estos elementos se renderizan con su estado guardado (misma asimetría
+//! que hover/pressed).
 
 use rai_engine_core::i18n::TextValue;
 

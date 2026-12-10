@@ -23,6 +23,8 @@ const MAX_EXTRA_DENOISE_PASSES: usize = 3;
 const REFLECTION_PUSH_BYTES: u32 = 16;
 /// Push de SSR: cuatro vec4 con marcha, grosor, cámara y resolución.
 const SSR_PUSH_BYTES: u32 = 64;
+/// Push del pase final (present): cuatro vec4 de filtros de cámara.
+const PRESENT_PUSH_BYTES: u32 = 64;
 const COLOR: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const WORLD: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
 const VELOCITY: vk::Format = vk::Format::R16G16_SFLOAT;
@@ -245,6 +247,9 @@ pub struct FrameInput<'a> {
     pub ssaa_scale: f32,
     pub taa_enabled: bool,
     pub taa_blend: f32,
+    /// Filtros de cámara del pase final (`present.frag`). Todo apagado =
+    /// copia neutra del color fuente, igual que antes de los filtros.
+    pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
     /// Cualquier sistema de reflejos activo (SSR o RT).
     pub reflections: bool,
     /// `true`: se ejecuta la cadena SSR. `false`: solo RT (o ninguno).
@@ -449,6 +454,9 @@ pub struct FrameRenderer {
     layout_full: vk::PipelineLayout,
     /// Layout dedicado de SSR. Se appenda al registro para no desplazar índices de RT/probes.
     ssr_layout: vk::PipelineLayout,
+    /// Layout dedicado del present (push de 64 B para los filtros de cámara).
+    /// Se appenda al registro al final, tras SSR, sin desplazar ningún índice.
+    present_layout: vk::PipelineLayout,
 }
 
 /// Los sets se indexan por slot en vuelo (`FRAMES`). Un set único reescrito cada frame era
@@ -963,10 +971,13 @@ impl FrameRenderer {
             false,
             &mut pipelines,
         )?;
+        // Layout propio del present: el rango de 64 B de los filtros no toca
+        // el contrato vec4 (16 B) de composite/temporal en `full_layout`.
+        let present_layout = pipeline_layout(device, &[set_layouts.full], PRESENT_PUSH_BYTES)?;
         let present = graphics(
             device,
             gpu.pipeline_cache(),
-            full_layout,
+            present_layout,
             full_vert,
             Some(present_frag),
             &empty_vertex(),
@@ -1021,6 +1032,7 @@ impl FrameRenderer {
         let bvh_layout = *layouts.last().unwrap_or(&vk::PipelineLayout::null());
         // Registro final de SSR: RT (si existe) y BVH conservan sus posiciones históricas.
         layouts.push(ssr_layout);
+        layouts.push(present_layout);
         // Pipelines de solo-profundidad (sin adjuntos de color) para el segundo pase que rellena
         // la depth 1× cuando el G-buffer está multisampleado. Usan `depth_only.frag`, que solo
         // repite el `discard` del alfa cortado: así la profundidad coincide con la imagen resuelta.
@@ -1210,6 +1222,7 @@ impl FrameRenderer {
             sky_frag,
             layout_full: full_layout,
             ssr_layout,
+            present_layout,
             gpu: gpu.clone(),
             targets,
             shaders,

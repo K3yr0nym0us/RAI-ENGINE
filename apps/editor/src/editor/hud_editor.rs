@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use rai_engine_core::i18n::TextValue;
+use rai_engine_core::player_ui::HudElementAnimation;
 use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
@@ -21,6 +22,7 @@ pub enum HudElementKind {
     Range,
     Select,
     Radio,
+    LifeBar,
 }
 
 impl HudElementKind {
@@ -34,6 +36,7 @@ impl HudElementKind {
             Self::Range => "range",
             Self::Select => "select",
             Self::Radio => "radio",
+            Self::LifeBar => "life_bar",
         }
     }
 }
@@ -99,6 +102,18 @@ pub struct HudElement {
     pub options: Vec<String>,
     pub selected_index: usize,
     pub texture_path: Option<String>,
+    /// Botón/objeto/imagen/texto: animación básica persistida en el motor.
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
+    /// Solo life bar: vida máxima/actual persistidas y texto numérico visible.
+    /// El relleno usa `fill_color` (compartido con Object) y su opacidad va en
+    /// `transparency_fill`; fondo/texto/borde reusan los campos de botón.
+    pub life_max_health: f32,
+    pub life_current_health: f32,
+    pub life_show_text: bool,
+    pub transparency_fill: f32,
 }
 
 /// Submodal abierto sobre el editor de HUD.
@@ -203,6 +218,25 @@ fn float_required(value: Option<&Value>) -> f32 {
         .expect("la lista HUD del motor siempre incluye los campos de estilo del build actual")
 }
 
+/// Animación persistida de la entrada (`"none"` si ausente/desconocida).
+fn animation_of(entry: &Value) -> HudElementAnimation {
+    entry
+        .get("animation")
+        .and_then(Value::as_str)
+        .and_then(HudElementAnimation::parse)
+        .unwrap_or_default()
+}
+
+/// Campo numérico opcional con fallback (animación en listas de tipos sin
+/// animación o eventos de tests sin el campo).
+fn float_or(value: Option<&Value>, fallback: f32) -> f32 {
+    value
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+        .filter(|value| value.is_finite())
+        .unwrap_or(fallback)
+}
+
 fn text_required(value: Option<&Value>) -> String {
     let value = text(value);
     if value.is_empty() {
@@ -255,6 +289,10 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
                 text_value,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: 0.0,
+                animation_loop: false,
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -283,6 +321,10 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             }
         })
         .collect()
@@ -300,6 +342,10 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
             text_value: None,
             z_index: integer(entry.get("z_index")),
             locked: bool_value(entry.get("locked")),
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -328,6 +374,10 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
+            life_max_health: 0.0,
+            life_current_health: 0.0,
+            life_show_text: false,
+            transparency_fill: 1.0,
         })
         .collect()
 }
@@ -349,6 +399,10 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: 0.0,
+                animation_loop: false,
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -377,6 +431,10 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
                 options: options.clone(),
                 selected_index: number(entry.get("selected")) as usize,
                 texture_path: None,
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             }
         })
         .collect()
@@ -399,6 +457,10 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: 0.0,
+                animation_loop: false,
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -427,7 +489,63 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
                 options: options.clone(),
                 selected_index: number(entry.get("selected")) as usize,
                 texture_path: None,
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             }
+        })
+        .collect()
+}
+
+fn parse_life_bars(entries: &[Value]) -> Vec<HudElement> {
+    entries
+        .iter()
+        .map(|entry| HudElement {
+            kind: HudElementKind::LifeBar,
+            id: number(entry.get("id")),
+            key: text(entry.get("key")),
+            script_rhai: text(entry.get("script_rhai")),
+            label: text(entry.get("key")),
+            text_value: None,
+            z_index: integer(entry.get("z_index")),
+            locked: bool_value(entry.get("locked")),
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
+            fill_color: Some(color_required(entry.get("fill_color"))),
+            shape_type: String::new(),
+            round: float_required(entry.get("round")),
+            background_color: Some(color_required(entry.get("background_color"))),
+            transparency_background: float_required(entry.get("transparency_background")),
+            text_color: Some(color_required(entry.get("text_color"))),
+            transparency_text: float_required(entry.get("transparency_text")),
+            hover_background_color: None,
+            pressed_background_color: None,
+            hover_text_color: None,
+            pressed_text_color: None,
+            border_color: Some(color_required(entry.get("border_color"))),
+            border_weight: float_required(entry.get("border_weight")),
+            font_path: text(entry.get("font_path")),
+            font_name: text(entry.get("font_name")),
+            font_size: float_required(entry.get("font_size")),
+            padding_x: 0.0,
+            padding_y: 0.0,
+            placeholder: String::new(),
+            max_length: 0,
+            read_only: false,
+            range_value: 0.0,
+            range_min: 0.0,
+            range_max: 0.0,
+            range_step: 0.0,
+            options: Vec::new(),
+            selected_index: 0,
+            texture_path: None,
+            life_max_health: float_required(entry.get("max_health")),
+            life_current_health: float_required(entry.get("current_health")),
+            life_show_text: bool_value(entry.get("show_text")),
+            transparency_fill: float_required(entry.get("transparency_fill")),
         })
         .collect()
 }
@@ -458,6 +576,13 @@ impl HudElements {
                 text_value,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: animation_of(&entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -486,6 +611,10 @@ impl HudElements {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             });
         }
         for entry in list("buttons") {
@@ -502,6 +631,13 @@ impl HudElements {
                 text_value,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: animation_of(&entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
                 fill_color: None,
                 shape_type: text_required(entry.get("shape_type")),
                 round: float_required(entry.get("round")),
@@ -534,6 +670,10 @@ impl HudElements {
                     .and_then(Value::as_str)
                     .filter(|path| !path.is_empty())
                     .map(str::to_string),
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             });
         }
         for entry in list("images") {
@@ -546,6 +686,13 @@ impl HudElements {
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: animation_of(&entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -574,6 +721,10 @@ impl HudElements {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             });
         }
         for entry in list("objects") {
@@ -595,6 +746,13 @@ impl HudElements {
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
+                animation: animation_of(&entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
                 fill_color: color(entry.get("fill_color")),
                 shape_type: String::new(),
                 round: 0.0,
@@ -627,12 +785,17 @@ impl HudElements {
                     .and_then(Value::as_str)
                     .filter(|path| !path.is_empty())
                     .map(str::to_string),
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             });
         }
         items.extend(parse_text_inputs(&list("text_inputs")));
         items.extend(parse_ranges(&list("ranges")));
         items.extend(parse_selects(&list("selects")));
         items.extend(parse_radios(&list("radios")));
+        items.extend(parse_life_bars(&list("life_bars")));
 
         Self {
             scope: text(event.get("scope")),
@@ -1070,6 +1233,10 @@ mod tests {
             text_value: None,
             z_index: 0,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
             fill_color: None,
             shape_type: "rect".to_string(),
             round: 4.0,
@@ -1098,6 +1265,10 @@ mod tests {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
+            life_max_health: 0.0,
+            life_current_health: 0.0,
+            life_show_text: false,
+            transparency_fill: 1.0,
         }];
 
         // Lista aún sin el alta: mini sigue None y el pendiente intacto.
@@ -1323,6 +1494,10 @@ mod tests {
             text_value: None,
             z_index: 0,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -1351,6 +1526,10 @@ mod tests {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
+            life_max_health: 0.0,
+            life_current_health: 0.0,
+            life_show_text: false,
+            transparency_fill: 1.0,
         };
         let localized = json!({
             "kind": "localized",

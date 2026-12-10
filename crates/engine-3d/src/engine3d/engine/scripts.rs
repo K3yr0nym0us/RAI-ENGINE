@@ -460,6 +460,29 @@ impl State {
                 ScriptCmd::SetTaa { enabled } => {
                     self.set_taa(enabled, None, None);
                 }
+                ScriptCmd::SetCameraFilter { name, enabled } => {
+                    let mut filters = self.camera_filters;
+                    if filters.set_filter(&name, enabled) {
+                        self.set_camera_filters_runtime(filters);
+                    } else {
+                        log::warn!("[script] set_camera_filter: filtro desconocido '{name}'");
+                    }
+                }
+                ScriptCmd::SetCameraFilterParam { name, value } => {
+                    let mut filters = self.camera_filters;
+                    if filters.set_param(&name, value) {
+                        self.set_camera_filters_runtime(filters);
+                    } else {
+                        log::warn!(
+                            "[script] set_camera_filter_param: parámetro desconocido '{name}'"
+                        );
+                    }
+                }
+                ScriptCmd::SetCameraBorderColor { color } => {
+                    let mut filters = self.camera_filters;
+                    filters.set_border_color(color);
+                    self.set_camera_filters_runtime(filters);
+                }
                 ScriptCmd::SetActivePlayerUiScreen { screen_id } => {
                     if let Err(e) = self.set_active_player_ui_screen(&screen_id) {
                         log::warn!("[script] set_active_player_ui: {e}");
@@ -546,6 +569,15 @@ impl State {
                 }
                 ScriptCmd::UiRemoveElement { key } => {
                     self.ui_menu_remove_element(&key);
+                }
+                ScriptCmd::DamageLife { key, amount } => {
+                    self.damage_life_by_key(&key, amount);
+                }
+                ScriptCmd::HealLife { key, amount } => {
+                    self.heal_life_by_key(&key, amount);
+                }
+                ScriptCmd::SetLife { key, value } => {
+                    self.set_life_by_key(&key, value);
                 }
                 ScriptCmd::FireProjectile {
                     template_id,

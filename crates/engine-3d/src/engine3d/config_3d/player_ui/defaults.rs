@@ -47,6 +47,10 @@ impl State {
             texture_path: None,
             z_index: 1000,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         });
         objects.push(PlayerUiObject {
             id: DEFAULT_CROSSHAIR_V_OBJECT_ID,
@@ -55,6 +59,10 @@ impl State {
             texture_path: None,
             z_index: 1000,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         });
         self.player_ui_text_next_id = self
             .player_ui_text_next_id
@@ -119,6 +127,10 @@ fn default_3d_menu_elements() -> (Vec<PlayerUiObject>, Vec<PlayerUiButton>) {
         texture_path: None,
         z_index: 0,
         locked: false,
+        animation: rai_engine_core::player_ui::HudElementAnimation::None,
+        animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+        animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+        animation_loop: false,
     };
 
     let title = menu_button(MENU_TITLE_ID, "", "SETTINGS", 0.64, 0.56, 0.13, 20, true);
@@ -206,6 +218,10 @@ fn menu_button(
         source_aspect: (width / height.max(0.01)).max(0.01),
         z_index,
         locked: false,
+        animation: rai_engine_core::player_ui::HudElementAnimation::None,
+        animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+        animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+        animation_loop: false,
     }
 }
 
@@ -219,6 +235,10 @@ fn object_snapshot(object: &PlayerUiObject) -> SavePlayerUiObjectSnapshot {
         texture_path: object.texture_path.clone(),
         z_index: object.z_index,
         locked: object.locked,
+        animation: object.animation,
+        animation_duration: object.animation_duration,
+        animation_delay: object.animation_delay,
+        animation_loop: object.animation_loop,
     }
 }
 
@@ -249,6 +269,10 @@ fn button_snapshot(button: &PlayerUiButton) -> SavePlayerUiButtonSnapshot {
         source_aspect: Some(button.source_aspect),
         z_index: button.z_index,
         locked: button.locked,
+        animation: button.animation,
+        animation_duration: button.animation_duration,
+        animation_delay: button.animation_delay,
+        animation_loop: button.animation_loop,
         hover_background_color: button.hover_background_color,
         pressed_background_color: button.pressed_background_color,
         hover_text_color: button.hover_text_color,
@@ -288,6 +312,10 @@ pub fn default_3d_project_ui_objects() -> Vec<SavePlayerUiObjectSnapshot> {
             texture_path: None,
             z_index: 1000,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         },
         SavePlayerUiObjectSnapshot {
             scope: "player".to_string(),
@@ -298,6 +326,10 @@ pub fn default_3d_project_ui_objects() -> Vec<SavePlayerUiObjectSnapshot> {
             texture_path: None,
             z_index: 1000,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         },
     ];
     let (menu_objects, _) = default_3d_menu_elements();

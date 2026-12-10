@@ -396,6 +396,7 @@ impl State {
         frustum_distance: Option<f32>,
         camera_follow_mode: Option<crate::engine3d::ipc::PlayCameraFollowMode>,
         camera_clip_radius: Option<f32>,
+        camera_filters: Option<rai_engine_core::camera_filters::CameraFilters>,
     ) {
         if let Some(av) = position_axis {
             let mut eye = self.play_camera_eye_position;
@@ -429,6 +430,18 @@ impl State {
         if let Some(radius) = camera_clip_radius {
             self.play_camera_clip_radius = radius.clamp(0.0, 1.0);
         }
+        if let Some(filters) = camera_filters {
+            self.camera_filters = filters.sanitized();
+        }
+        self.emit_play_character_view_changed(false);
+    }
+
+    /// Fija los filtros de cámara del runtime (Rhai) sin tocar el guardado.
+    pub fn set_camera_filters_runtime(
+        &mut self,
+        filters: rai_engine_core::camera_filters::CameraFilters,
+    ) {
+        self.camera_filters = filters.sanitized();
         self.emit_play_character_view_changed(false);
     }
 
@@ -539,6 +552,7 @@ impl State {
             frustum_distance: self.fps_editor_frustum_distance,
             camera_clip_radius: self.play_camera_clip_radius,
             camera_follow_mode: self.play_camera_follow_mode,
+            camera_filters: self.camera_filters.sanitized(),
             body_center,
             body_rotation,
             body_scale,

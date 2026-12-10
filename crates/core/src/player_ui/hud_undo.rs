@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use super::config::{
-    PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange,
-    PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
+    PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject, PlayerUiRadioGroup,
+    PlayerUiRange, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
 };
 
 /// Snapshot de una pantalla del HUD, independiente del motor.
@@ -22,6 +22,7 @@ pub struct PlayerUiHudUndoSnapshot<D = ()> {
     pub ranges: Vec<PlayerUiRange>,
     pub selects: Vec<PlayerUiSelect>,
     pub radios: Vec<PlayerUiRadioGroup>,
+    pub life_bars: Vec<PlayerUiLifeBar>,
     pub object_draw: Option<D>,
     pub text_next_id: u32,
     pub selected_text_id: Option<u32>,
@@ -32,6 +33,7 @@ pub struct PlayerUiHudUndoSnapshot<D = ()> {
     pub selected_range_id: Option<u32>,
     pub selected_select_id: Option<u32>,
     pub selected_radio_id: Option<u32>,
+    pub selected_life_bar_id: Option<u32>,
     pub text_editing_id: Option<u32>,
 }
 
@@ -87,6 +89,7 @@ macro_rules! player_ui_hud_undo_impl {
                     ranges: self.player_ui_ranges.get(key).cloned().unwrap_or_default(),
                     selects: self.player_ui_selects.get(key).cloned().unwrap_or_default(),
                     radios: self.player_ui_radios.get(key).cloned().unwrap_or_default(),
+                    life_bars: self.player_ui_life_bars.get(key).cloned().unwrap_or_default(),
                     object_draw: self.player_ui_object_draw.clone(),
                     text_next_id: self.player_ui_text_next_id,
                     selected_text_id: self.player_ui_selected_text_id,
@@ -97,6 +100,7 @@ macro_rules! player_ui_hud_undo_impl {
                     selected_range_id: self.player_ui_selected_range_id,
                     selected_select_id: self.player_ui_selected_select_id,
                     selected_radio_id: self.player_ui_selected_radio_id,
+                    selected_life_bar_id: self.player_ui_selected_life_bar_id,
                     text_editing_id: self.player_ui_text_editing_id,
                 })
             }
@@ -163,6 +167,11 @@ macro_rules! player_ui_hud_undo_impl {
                     &key,
                     snap.radios,
                 );
+                $crate::player_ui::hud_undo::restore_hud_vec(
+                    &mut self.player_ui_life_bars,
+                    &key,
+                    snap.life_bars,
+                );
 
                 self.player_ui_object_draw = snap.object_draw;
                 self.player_ui_text_next_id = snap.text_next_id;
@@ -174,6 +183,7 @@ macro_rules! player_ui_hud_undo_impl {
                 self.player_ui_selected_range_id = snap.selected_range_id;
                 self.player_ui_selected_select_id = snap.selected_select_id;
                 self.player_ui_selected_radio_id = snap.selected_radio_id;
+                self.player_ui_selected_life_bar_id = snap.selected_life_bar_id;
                 self.player_ui_text_editing_id = snap.text_editing_id;
                 self.player_ui_text_drag = None;
                 self.player_ui_last_text_click = None;

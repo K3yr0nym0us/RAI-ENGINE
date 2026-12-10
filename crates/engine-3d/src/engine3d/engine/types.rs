@@ -61,6 +61,11 @@ pub enum UndoAction {
         before: Option<crate::engine3d::config_3d::bone_physics::BonePhysicsMode>,
         after: Option<crate::engine3d::config_3d::bone_physics::BonePhysicsMode>,
     },
+    /// Undo of one terraforming stroke: mesh positions before the stroke.
+    RestoreTerraform {
+        before: Vec<crate::engine3d::config_3d::terraform::TerraformMeshSnapshot>,
+        stroke: Vec<rai_engine_core::terraform::TerraformSegment>,
+    },
 }
 
 #[derive(Clone)]

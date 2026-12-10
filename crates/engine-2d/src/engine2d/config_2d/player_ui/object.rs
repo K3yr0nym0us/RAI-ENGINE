@@ -147,6 +147,10 @@ impl State {
             texture_path: None,
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         };
 
         self.player_ui_objects.entry(key).or_default().push(entry);
@@ -213,6 +217,10 @@ impl State {
                     texture_path: snap.texture_path.clone(),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animation,
+                    animation_duration: snap.animation_duration,
+                    animation_delay: snap.animation_delay,
+                    animation_loop: snap.animation_loop,
                 });
         }
         if max_id > 0 {
@@ -254,6 +262,10 @@ pub fn list_objects_for_event(state: &State, key: &str) -> Vec<PlayerUiObjectLis
                         texture_name,
                         z_index: o.z_index,
                         locked: o.locked,
+                        animation: o.animation,
+                        animation_duration: o.animation_duration,
+                        animation_delay: o.animation_delay,
+                        animation_loop: o.animation_loop,
                     }
                 })
                 .collect()

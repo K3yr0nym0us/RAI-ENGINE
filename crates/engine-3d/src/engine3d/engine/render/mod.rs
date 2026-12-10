@@ -1199,6 +1199,7 @@ impl State {
             debug_rt_view: self.reflection_debug_view == ReflectionDebugView::RtDebug,
             taa_enabled: self.taa_enabled,
             taa_blend: self.taa_blend,
+            camera_filters: self.camera_filters,
             reflections,
             ssr,
             raytracing,
@@ -1261,8 +1262,8 @@ impl State {
                 Validation
             })?;
 
-        // HUD egui del juego (Button migrado, fase 1): pase sobre la escena
-        // en el mismo command buffer, antes de `finish_present` en
+        // HUD egui del juego (todos los tipos del Player UI): pase sobre la
+        // escena en el mismo command buffer, antes de `finish_present` en
         // standalone o del pase egui del editor en embebido. Mismo camino
         // en ambos contextos: solo cambian el rect del `frame` y los
         // eventos ya traducidos que entrega el host.

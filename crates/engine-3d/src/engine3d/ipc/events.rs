@@ -568,6 +568,9 @@ pub enum EngineEvent {
         /// Radio de exclusión alrededor del ojo en primera persona (m).
         camera_clip_radius: f32,
         camera_follow_mode: PlayCameraFollowMode,
+        /// Filtros de cámara vigentes (editor + runtime Rhai).
+        #[serde(default)]
+        camera_filters: rai_engine_core::camera_filters::CameraFilters,
         body_center: [f32; 3],
         body_rotation: [f32; 4],
         body_scale: [f32; 3],
@@ -722,6 +725,7 @@ pub enum EngineEvent {
         ranges: Vec<PlayerUiRangeListItem>,
         selects: Vec<PlayerUiSelectListItem>,
         radios: Vec<PlayerUiRadioGroupListItem>,
+        life_bars: Vec<PlayerUiLifeBarListItem>,
     },
     PlayerUiButtonAdded {
         id: u32,

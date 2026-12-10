@@ -2,6 +2,8 @@
 
 use crate::i18n::TextValue;
 
+use super::animation::HudElementAnimation;
+
 /// Rectángulo en NDC (centro + tamaño).
 #[derive(Clone, Copy, Debug)]
 pub struct UiHudRect {
@@ -37,6 +39,12 @@ pub struct PlayerUiTextBox {
     pub height: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation`); el alta
+    /// nace con `None`/`DEFAULT_ANIMATION_DURATION`/`DEFAULT_ANIMATION_DELAY`.
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 pub trait HasUiHudRect {
@@ -107,6 +115,11 @@ pub struct PlayerUiButton {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation`).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 /// Altura de referencia (px) para los campos de botón expresados en píxeles
@@ -381,10 +394,149 @@ macro_rules! impl_hud_rect {
     };
 }
 
+/// Barra de vida HUD: fondo completo + relleno según `current_health / max_health`.
+///
+/// `current_health` es el valor persistido al crear/editar (inicial en play);
+/// en play los scripts lo mutan vía `engine.damage_life`/`heal_life`/`set_life`
+/// (clamp `0..=max_health` siempre, ver métodos). Sin sistema de muerte:
+/// llegar a 0 solo clampea. El diseño (colores/borde/radio/fuente) sigue el
+/// patrón del botón: RGBA con el alfa en `color[3]` multiplicado por la
+/// transparencia correspondiente (`transparency_background`/`transparency_fill`/
+/// `transparency_text`), que se fija a `1.0` al aplicar un color nuevo desde
+/// el editor (macro `hud_props`).
+#[derive(Clone, Debug)]
+pub struct PlayerUiLifeBar {
+    pub id: u32,
+    /// Clave estable para scripts (`engine.damage_life("life", 10)`).
+    pub key: String,
+    pub visible: bool,
+    /// Script Rhai opcional (`fn on_life_change(key, value, max) { ... }`),
+    /// ejecutado al cambiar la vida en play (mismo contexto UI que el botón).
+    pub script_rhai: String,
+    /// Vida máxima; saneada al importar/aplicar (`> 0`, si no: 100).
+    pub max_health: f32,
+    /// Vida actual (inicial persistida); clamp `0..=max_health` siempre.
+    pub current_health: f32,
+    /// Mostrar el texto `actual/max` centrado sobre la barra.
+    pub show_text: bool,
+    pub background_color: [f32; 4],
+    pub transparency_background: f32,
+    /// Color del relleno (fracción actual de la barra).
+    pub fill_color: [f32; 4],
+    pub transparency_fill: f32,
+    pub text_color: [f32; 4],
+    pub transparency_text: f32,
+    pub border_color: [f32; 4],
+    pub border_weight: f32,
+    pub round: f32,
+    pub font_path: String,
+    pub font_name: String,
+    /// Px lógicos a 1080p (misma convención que el botón).
+    pub font_size: f32,
+    pub center_x: f32,
+    pub center_y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub source_aspect: f32,
+    pub z_index: i32,
+    pub locked: bool,
+}
+
+/// Vida máxima por defecto de una barra nueva.
+pub const DEFAULT_LIFE_MAX_HEALTH: f32 = 100.0;
+/// Fondo por defecto (track vacío), mismo tono que el fondo de botón nuevo.
+pub const DEFAULT_LIFE_BACKGROUND_COLOR: [f32; 4] = [0.09, 0.10, 0.14, 1.0];
+/// Relleno por defecto (verde de vida llena).
+pub const DEFAULT_LIFE_FILL_COLOR: [f32; 4] = [0.16, 0.75, 0.35, 1.0];
+/// Borde por defecto, mismo azul que el del botón nuevo.
+pub const DEFAULT_LIFE_BORDER_COLOR: [f32; 4] = [0.25, 0.52, 0.92, 1.0];
+
+/// Sanea un máximo de salud: finito y `> 0` se conserva; cualquier otro
+/// valor (≤ 0 o no finito) cae al máximo por defecto.
+pub fn sanitized_life_max_health(max_health: f32) -> f32 {
+    if max_health.is_finite() && max_health > 0.0 {
+        max_health
+    } else {
+        DEFAULT_LIFE_MAX_HEALTH
+    }
+}
+
+/// Clamp de la vida actual al rango vivo `0..=max` (máximo ya saneado).
+pub fn clamped_life_current_health(current_health: f32, max_health: f32) -> f32 {
+    let max = sanitized_life_max_health(max_health);
+    if current_health.is_finite() {
+        current_health.clamp(0.0, max)
+    } else {
+        0.0
+    }
+}
+
+/// Formatea un monto de vida: sin decimales cuando es entero
+/// (`75` → `"75"`, `75.5` → `"75.5"`).
+pub fn format_life_value(value: f32) -> String {
+    if value.is_finite() && value.fract() == 0.0 && value.abs() < 1.0e15 {
+        format!("{}", value.round() as i64)
+    } else {
+        format!("{value}")
+    }
+}
+
+impl PlayerUiLifeBar {
+    /// Sanea `max_health` (> 0) y clampea `current_health` a `0..=max`.
+    /// Se aplica al importar desde save y al editar/aplicar props.
+    pub fn sanitize_health(&mut self) {
+        self.max_health = sanitized_life_max_health(self.max_health);
+        self.current_health = clamped_life_current_health(self.current_health, self.max_health);
+    }
+
+    /// Fracción de barra `current/max` en `0.0..=1.0` (0 si el máximo no es válido).
+    pub fn fraction(&self) -> f32 {
+        let max = sanitized_life_max_health(self.max_health);
+        clamped_life_current_health(self.current_health, max) / max
+    }
+
+    /// Aplica daño (monto ≤ 0 o no finito = sin efecto) y devuelve la vida actual.
+    pub fn damage(&mut self, amount: f32) -> f32 {
+        let amount = if amount.is_finite() {
+            amount.max(0.0)
+        } else {
+            0.0
+        };
+        self.set_current_health(self.current_health - amount)
+    }
+
+    /// Aplica curación (monto ≤ 0 o no finito = sin efecto) y devuelve la vida actual.
+    pub fn heal(&mut self, amount: f32) -> f32 {
+        let amount = if amount.is_finite() {
+            amount.max(0.0)
+        } else {
+            0.0
+        };
+        self.set_current_health(self.current_health + amount)
+    }
+
+    /// Fija la vida actual con clamp `0..=max` y devuelve el valor aplicado.
+    pub fn set_current_health(&mut self, value: f32) -> f32 {
+        self.max_health = sanitized_life_max_health(self.max_health);
+        self.current_health = clamped_life_current_health(value, self.max_health);
+        self.current_health
+    }
+
+    /// Texto numérico centrado `actual/max` (enteros sin decimales cuando aplica).
+    pub fn display_text(&self) -> String {
+        format!(
+            "{}/{}",
+            format_life_value(self.current_health),
+            format_life_value(sanitized_life_max_health(self.max_health))
+        )
+    }
+}
+
 impl_hud_rect!(PlayerUiTextInput);
 impl_hud_rect!(PlayerUiRange);
 impl_hud_rect!(PlayerUiSelect);
 impl_hud_rect!(PlayerUiRadioGroup);
+impl_hud_rect!(PlayerUiLifeBar);
 
 /// Cuantiza `value` al paso dentro de `[min, max]` (paso `<= 0` = continuo).
 pub fn quantize_range_value(value: f32, min: f32, max: f32, step: f32) -> f32 {
@@ -463,6 +615,11 @@ pub struct PlayerUiImage {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation`).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 impl PlayerUiImage {
@@ -489,6 +646,11 @@ pub struct PlayerUiObject {
     pub texture_path: Option<String>,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación básica del elemento (ver `player_ui::animation`).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
 }
 
 /// Alto NDC para conservar proporción de píxeles en pantalla.
@@ -718,6 +880,10 @@ mod tests {
             source_aspect: 4.0,
             z_index: 0,
             locked: false,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
         }
     }
 
@@ -803,6 +969,88 @@ mod tests {
         assert!(point_in_hud_rect(rect, -0.2, -0.1));
         assert!(!point_in_hud_rect(rect, 0.21, 0.0));
         assert!(!point_in_hud_rect(rect, 0.0, -0.11));
+    }
+
+    fn life_bar(max_health: f32, current_health: f32) -> PlayerUiLifeBar {
+        PlayerUiLifeBar {
+            id: 1,
+            key: "life_1".to_string(),
+            visible: true,
+            script_rhai: String::new(),
+            max_health,
+            current_health,
+            show_text: true,
+            background_color: DEFAULT_LIFE_BACKGROUND_COLOR,
+            transparency_background: 1.0,
+            fill_color: DEFAULT_LIFE_FILL_COLOR,
+            transparency_fill: 1.0,
+            text_color: DEFAULT_TEXT_COLOR,
+            transparency_text: 1.0,
+            border_color: DEFAULT_LIFE_BORDER_COLOR,
+            border_weight: 1.4,
+            round: 4.0,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: DEFAULT_BUTTON_FONT_SIZE,
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: 4.0,
+            z_index: 0,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn life_bar_sanitize_fixes_non_positive_max_and_clamps_current() {
+        let mut bar = life_bar(0.0, 50.0);
+        bar.sanitize_health();
+        assert_eq!(bar.max_health, DEFAULT_LIFE_MAX_HEALTH);
+        assert_eq!(bar.current_health, 50.0);
+
+        let mut bar = life_bar(-10.0, 999.0);
+        bar.sanitize_health();
+        assert_eq!(bar.max_health, 100.0);
+        assert_eq!(bar.current_health, 100.0);
+
+        let mut bar = life_bar(80.0, -5.0);
+        bar.sanitize_health();
+        assert_eq!(bar.current_health, 0.0);
+
+        assert_eq!(sanitized_life_max_health(f32::NAN), 100.0);
+        assert_eq!(clamped_life_current_health(150.0, 100.0), 100.0);
+    }
+
+    #[test]
+    fn life_bar_fraction_is_zero_half_and_full() {
+        assert_eq!(life_bar(100.0, 0.0).fraction(), 0.0);
+        assert_eq!(life_bar(100.0, 50.0).fraction(), 0.5);
+        assert_eq!(life_bar(100.0, 100.0).fraction(), 1.0);
+        // Fuera de rango clampea antes de fraccionar; máximo inválido no divide por cero.
+        assert_eq!(life_bar(100.0, 250.0).fraction(), 1.0);
+        assert_eq!(life_bar(0.0, 0.0).fraction(), 0.0);
+    }
+
+    #[test]
+    fn life_bar_damage_heal_and_set_clamp_to_range() {
+        let mut bar = life_bar(100.0, 80.0);
+        assert_eq!(bar.damage(30.0), 50.0);
+        assert_eq!(bar.damage(999.0), 0.0);
+        assert_eq!(bar.heal(25.0), 25.0);
+        assert_eq!(bar.heal(999.0), 100.0);
+        assert_eq!(bar.set_current_health(42.5), 42.5);
+        assert_eq!(bar.set_current_health(-1.0), 0.0);
+        // Montos inválidos/no positivos no tienen efecto.
+        assert_eq!(bar.heal(-10.0), 0.0);
+        assert_eq!(bar.damage(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn life_bar_display_text_drops_decimals_for_integers() {
+        assert_eq!(life_bar(100.0, 75.0).display_text(), "75/100");
+        assert_eq!(life_bar(100.0, 75.5).display_text(), "75.5/100");
+        assert_eq!(life_bar(0.0, 0.0).display_text(), "0/100");
     }
 
     #[test]

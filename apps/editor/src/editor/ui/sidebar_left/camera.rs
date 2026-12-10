@@ -130,6 +130,130 @@ pub(super) fn camera_body(
         if let Some(value) = clip {
             actions.push(LeftAction::SetPlayCameraClipRadius(value));
         }
+
+        // Sub-acordeón Filters: filtros del pase final de cámara (present).
+        // Se combinan en orden fijo en el shader:
+        // blur -> pixelado -> VHS -> blanco y negro -> bordes de color.
+        let base_filters = view.camera_filters;
+        let mut filters = base_filters;
+        let mut pixel_scale_draft = std::mem::take(&mut state.cam_filter_pixel_scale);
+        let mut vhs_draft = std::mem::take(&mut state.cam_filter_vhs_intensity);
+        let mut blur_draft = std::mem::take(&mut state.cam_filter_blur_radius);
+        let mut border_draft = std::mem::take(&mut state.cam_filter_border_thickness);
+        sub_at(
+            ui,
+            &mut state.open_sub,
+            "camera_filters",
+            icons::MAGIC_WAND,
+            crate::editor::i18n::tr(locale, "Filters"),
+            |ui| {
+                ui.add_enabled_ui(ready, |ui| {
+                    use rai_engine_core::camera_filters as cf;
+                    filter_switch(ui, locale, "Pixelated (retro PS1)", &mut filters.pixelated);
+                    if filters.pixelated {
+                        widgets::caption(ui, crate::editor::i18n::tr(locale, "Pixel scale"));
+                        ui.add_space(4.0);
+                        let width = ui.available_width();
+                        if let Some(value) = widgets::number_input_stepper(
+                            ui,
+                            width,
+                            &mut pixel_scale_draft,
+                            filters.pixel_scale,
+                            cf::PIXEL_SCALE_MIN,
+                            cf::PIXEL_SCALE_MAX,
+                            1.0,
+                            "editor_cam_filter_pixel_scale",
+                        ) {
+                            filters.pixel_scale = value;
+                        }
+                        ui.add_space(6.0);
+                    }
+
+                    filter_switch(ui, locale, "VHS camera", &mut filters.vhs);
+                    if filters.vhs {
+                        widgets::caption(ui, crate::editor::i18n::tr(locale, "VHS intensity"));
+                        ui.add_space(4.0);
+                        let width = ui.available_width();
+                        if let Some(value) = widgets::number_input_stepper(
+                            ui,
+                            width,
+                            &mut vhs_draft,
+                            filters.vhs_intensity,
+                            cf::VHS_INTENSITY_MIN,
+                            cf::VHS_INTENSITY_MAX,
+                            0.05,
+                            "editor_cam_filter_vhs_intensity",
+                        ) {
+                            filters.vhs_intensity = value;
+                        }
+                        ui.add_space(6.0);
+                    }
+
+                    filter_switch(ui, locale, "Blur", &mut filters.blur);
+                    if filters.blur {
+                        widgets::caption(ui, crate::editor::i18n::tr(locale, "Blur radius (px)"));
+                        ui.add_space(4.0);
+                        let width = ui.available_width();
+                        if let Some(value) = widgets::number_input_stepper(
+                            ui,
+                            width,
+                            &mut blur_draft,
+                            filters.blur_radius,
+                            cf::BLUR_RADIUS_MIN,
+                            cf::BLUR_RADIUS_MAX,
+                            0.5,
+                            "editor_cam_filter_blur_radius",
+                        ) {
+                            filters.blur_radius = value;
+                        }
+                        ui.add_space(6.0);
+                    }
+
+                    filter_switch(ui, locale, "Color borders", &mut filters.color_borders);
+                    if filters.color_borders {
+                        widgets::caption(ui, crate::editor::i18n::tr(locale, "Border color"));
+                        ui.add_space(4.0);
+                        let _ = widgets::color_edit_button_rgba(ui, &mut filters.border_color);
+                        ui.add_space(4.0);
+                        widgets::caption(
+                            ui,
+                            crate::editor::i18n::tr(locale, "Border thickness (px)"),
+                        );
+                        ui.add_space(4.0);
+                        let width = ui.available_width();
+                        if let Some(value) = widgets::number_input_stepper(
+                            ui,
+                            width,
+                            &mut border_draft,
+                            filters.border_thickness,
+                            cf::BORDER_THICKNESS_MIN,
+                            cf::BORDER_THICKNESS_MAX,
+                            1.0,
+                            "editor_cam_filter_border_thickness",
+                        ) {
+                            filters.border_thickness = value;
+                        }
+                        ui.add_space(6.0);
+                    }
+
+                    filter_switch(ui, locale, "Black and white", &mut filters.black_and_white);
+                    widgets::note(
+                        ui,
+                        crate::editor::i18n::tr(
+                            locale,
+                            "Combined order: blur, pixelated, VHS, black and white, color borders.",
+                        ),
+                    );
+                });
+            },
+        );
+        state.cam_filter_pixel_scale = pixel_scale_draft;
+        state.cam_filter_vhs_intensity = vhs_draft;
+        state.cam_filter_blur_radius = blur_draft;
+        state.cam_filter_border_thickness = border_draft;
+        if filters != base_filters {
+            actions.push(LeftAction::SetCameraFilters(filters));
+        }
         return;
     }
 
@@ -189,4 +313,19 @@ pub(super) fn camera_body(
             half_h: half_h.max(1.0),
         });
     }
+}
+
+/// Fila etiqueta + switch del sub-acordeón Filters (patrón de
+/// `sidebar_right/reflections.rs`).
+fn filter_switch(ui: &mut egui::Ui, locale: Locale, label: &'static str, value: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(crate::editor::i18n::tr(locale, label))
+                .size(12.0)
+                .strong()
+                .color(crate::editor::theme::TEXT_MUTED),
+        );
+        let _ = widgets::switch_value(ui, value, crate::editor::i18n::tr(locale, "Enable"));
+    });
+    ui.add_space(4.0);
 }

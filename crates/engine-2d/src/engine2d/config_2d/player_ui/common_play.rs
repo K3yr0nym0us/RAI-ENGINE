@@ -1,16 +1,61 @@
-//! Interacción en play de los elementos comunes (menú 3D).
+//! Interacción en play de los elementos comunes (menú 2D).
 //!
 //! Reutiliza el sistema de foco/click del menú (`menu.rs`): el host ya
 //! despacha ratón/teclado al menú con `ui_menu_open()` en play. Aquí se
 //! intercepta primero lo que pertenece a un elemento común (tecleo de un
 //! text input enfocado, arrastre de un range) y el resto cae al flujo de
-//! botones. En 2D no hay menú: nada de esto existe allí (ver `common.rs`).
+//! botones. Espejo 2D de la semántica de 3D, con implementación propia.
 
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::player_ui::config::HasUiHudRect;
 
 use super::common_render::option_row_rect;
-use crate::engine3d::engine::State;
+use crate::engine2d::engine::State;
+
+/// Decisión pura ante una tecla con un text input enfocado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextKeyAction {
+    /// ENTER/ESC: soltar el foco.
+    ReleaseFocus,
+    /// BACKSPACE: borrar el último carácter.
+    Backspace,
+    /// Insertar este texto (ya validado: no vacío y sin controles).
+    Insert(String),
+    /// Consumir sin editar (tecla de control sin texto).
+    Consume,
+    /// No consumir: la tecla sigue su curso.
+    Pass,
+}
+
+/// Clasifica una tecla de tecleo (misma tabla que el flujo de 3D).
+pub fn text_key_action(key: &str, text: Option<&str>) -> TextKeyAction {
+    match key {
+        "ENTER" | "ESC" => TextKeyAction::ReleaseFocus,
+        "BACKSPACE" => TextKeyAction::Backspace,
+        _ => match text {
+            Some(insert) if !insert.is_empty() && insert.chars().all(|c| !c.is_control()) => {
+                TextKeyAction::Insert(insert.to_string())
+            }
+            _ if key.len() == 1 || matches!(key, "SPACE" | "TAB") => TextKeyAction::Consume,
+            _ => TextKeyAction::Pass,
+        },
+    }
+}
+
+/// Fila de un radio group bajo una Y NDC (filas de arriba abajo).
+pub fn radio_index_from_pointer(
+    rect: rai_engine_core::player_ui::UiHudRect,
+    option_count: usize,
+    ndc_y: f32,
+) -> usize {
+    let rows = option_count.max(1) as f32;
+    let row_h = rect.height / rows;
+    if row_h <= 0.0 {
+        return 0;
+    }
+    (((rect.center_y + rect.height * 0.5 - ndc_y) / row_h) as usize)
+        .min(option_count.saturating_sub(1))
+}
 
 impl State {
     /// `true` si un text input tiene el foco de teclado en play.
@@ -50,39 +95,31 @@ impl State {
         if input.read_only {
             return true;
         }
-        match key {
-            "ENTER" => {
+        match text_key_action(key, text) {
+            TextKeyAction::ReleaseFocus => {
                 self.player_ui_focused_text_input_id = None;
                 self.rebuild_player_ui_overlay();
-                return true;
+                true
             }
-            "ESC" => {
-                self.player_ui_focused_text_input_id = None;
-                self.rebuild_player_ui_overlay();
-                return true;
-            }
-            "BACKSPACE" => {
+            TextKeyAction::Backspace => {
                 if let Some(literal) = input.text.as_literal_mut() {
                     literal.pop();
                 }
                 self.rebuild_player_ui_overlay();
-                return true;
+                true
             }
-            _ => {}
+            TextKeyAction::Insert(insert) => {
+                let truncated =
+                    input.truncated_to_max_length(&format!("{}{insert}", input.text.source_text()));
+                input.text = TextValue::literal(truncated);
+                self.rebuild_player_ui_overlay();
+                true
+            }
+            // Tecla de control sin texto (letras con `text=None` en este host):
+            // se consume igual para que no llegue al juego mientras se teclea.
+            TextKeyAction::Consume => true,
+            TextKeyAction::Pass => false,
         }
-        if let Some(insert) = text
-            && !insert.is_empty()
-            && insert.chars().all(|c| !c.is_control())
-        {
-            let truncated =
-                input.truncated_to_max_length(&format!("{}{insert}", input.text.source_text()));
-            input.text = TextValue::literal(truncated);
-            self.rebuild_player_ui_overlay();
-            return true;
-        }
-        // Tecla de control sin texto (letras con `text=None` en este host):
-        // se consume igual para que no llegue al juego mientras se teclea.
-        key.len() == 1 || matches!(key, "SPACE" | "TAB")
     }
 
     /// Pulsación de ratón en play con un elemento común bajo el cursor.
@@ -205,14 +242,10 @@ impl State {
         let Some(radio) = list.iter_mut().find(|r| r.id == id) else {
             return;
         };
-        let rect = radio.ui_hud_rect();
-        let rows = radio.options.len().max(1) as f32;
-        let row_h = rect.height / rows;
-        if row_h <= 0.0 {
+        if radio.ui_hud_rect().height <= 0.0 {
             return;
         }
-        let index = (((rect.center_y + rect.height * 0.5 - ndc[1]) / row_h) as usize)
-            .min(radio.options.len().saturating_sub(1));
+        let index = radio_index_from_pointer(radio.ui_hud_rect(), radio.options.len(), ndc[1]);
         radio.selected = index;
         self.rebuild_player_ui_overlay();
     }
@@ -427,5 +460,43 @@ mod tests {
         // Paso <= 0: continuo (crudo sin redondear).
         let continuous = range_value_from_pointer(rect, 0.0, 100.0, 0.0, x);
         assert!((continuous - 26.0).abs() < 0.01, "continuo: {continuous}");
+    }
+
+    #[test]
+    fn radio_index_maps_rows_top_to_bottom_and_clamps() {
+        // Alto 0.3 centrado en 0 con 3 filas: filas en [0,0.15), [-0.15,0), [-0.3,-0.15).
+        let rect = UiHudRect {
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.4,
+            height: 0.3,
+        };
+        assert_eq!(radio_index_from_pointer(rect, 3, 0.14), 0);
+        assert_eq!(radio_index_from_pointer(rect, 3, 0.0), 1);
+        assert_eq!(radio_index_from_pointer(rect, 3, -0.14), 2);
+        // Fuera por arriba/abajo: clampea a la primera/última fila.
+        assert_eq!(radio_index_from_pointer(rect, 3, 1.0), 0);
+        assert_eq!(radio_index_from_pointer(rect, 3, -1.0), 2);
+        // Sin opciones: índice 0 (nunca fuera de rango).
+        assert_eq!(radio_index_from_pointer(rect, 0, 0.0), 0);
+    }
+
+    #[test]
+    fn text_key_action_covers_editing_and_control_keys() {
+        assert_eq!(text_key_action("ENTER", None), TextKeyAction::ReleaseFocus);
+        assert_eq!(text_key_action("ESC", None), TextKeyAction::ReleaseFocus);
+        assert_eq!(text_key_action("BACKSPACE", None), TextKeyAction::Backspace);
+        assert_eq!(
+            text_key_action("A", Some("a")),
+            TextKeyAction::Insert("a".to_string())
+        );
+        // Texto IME con control embebido no se inserta.
+        assert_eq!(text_key_action("A", Some("\u{1}")), TextKeyAction::Consume);
+        // Letra sin texto (host sin `text`): se consume para no teclear al juego.
+        assert_eq!(text_key_action("B", None), TextKeyAction::Consume);
+        assert_eq!(text_key_action("SPACE", None), TextKeyAction::Consume);
+        assert_eq!(text_key_action("TAB", None), TextKeyAction::Consume);
+        // Función sin texto: pasa (p. ej. el hotkey del menú si no hay foco).
+        assert_eq!(text_key_action("F9", None), TextKeyAction::Pass);
     }
 }

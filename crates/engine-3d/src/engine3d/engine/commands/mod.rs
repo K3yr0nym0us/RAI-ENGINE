@@ -224,6 +224,15 @@ impl State {
                 });
                 self.apply_undo_bone_physics(entity_id, &bone_name, before);
             }
+            UndoAction::RestoreTerraform { before, stroke } => {
+                let current = self.terraform_current_snapshots(&before);
+                self.redo_stack.push(UndoAction::RestoreTerraform {
+                    before: current,
+                    stroke: stroke.clone(),
+                });
+                self.restore_terraform_snapshots(&before);
+                self.worldgen.terrain_edits.pop();
+            }
         }
         self.is_applying_undo = false;
         self.sync_editor_scenes_undo_dirty_to_renderer();
@@ -354,6 +363,15 @@ impl State {
                     after: before,
                 });
                 self.apply_undo_bone_physics(entity_id, &bone_name, after);
+            }
+            UndoAction::RestoreTerraform { before, stroke } => {
+                let current = self.terraform_current_snapshots(&before);
+                self.undo_stack.push(UndoAction::RestoreTerraform {
+                    before: current,
+                    stroke: stroke.clone(),
+                });
+                self.replay_terraform_stroke_live(&stroke);
+                self.worldgen.terrain_edits.push(stroke);
             }
         }
         self.is_applying_undo = false;

@@ -72,6 +72,8 @@ macro_rules! __rai_player_ui_text_core {
         ) {
             self.player_ui_edit_scope = scope;
             self.player_ui_edit_screen_id = screen_id;
+            // La preview de animaciones arranca al entrar en edición HUD.
+            self.player_ui_animation_epoch = std::time::Instant::now();
             self.clear_player_ui_text_interaction();
             self.rebuild_player_ui_overlay();
         }

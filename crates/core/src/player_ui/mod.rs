@@ -1,5 +1,6 @@
 //! Lógica compartida de Player UI entre los motores 2D y 3D.
 
+pub mod animation;
 pub mod config;
 pub mod geometry;
 pub mod grid;
@@ -10,18 +11,26 @@ pub mod hud_undo;
 pub mod ndc_draw;
 pub mod screen_hud_atlas;
 pub mod screens;
+pub mod templates;
 pub mod text_input;
 pub mod viewport;
 
+pub use animation::{
+    ANIMATION_DELAY_RANGE, ANIMATION_DURATION_RANGE, DEFAULT_ANIMATION_DELAY,
+    DEFAULT_ANIMATION_DURATION, HudAnimationConfig, HudAnimationTransform, HudElementAnimation,
+    animation_transform,
+};
 pub use config::{
     BOX_STACK_GAP, BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE, DEFAULT_BUTTON_FONT_SIZE,
-    DEFAULT_BUTTON_PADDING, DEFAULT_TEXT_COLOR, DEFAULT_TEXT_FONT_SIZE, HUD_REFERENCE_HEIGHT_PX,
-    HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange,
-    PlayerUiResizeHandle, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput, TEXT_FONT_SIZE_RANGE,
-    UiHudRect, apply_resize_free, apply_resize_locked_aspect, box_corners,
-    button_size_ndc_for_text, default_button_size_ndc, default_image_width_ndc,
-    ndc_height_for_width, parse_hex_color_rgba, point_in_hud_rect, quantize_range_value,
-    radio_group_height_ndc, source_aspect_from_ndc_rect,
+    DEFAULT_BUTTON_PADDING, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BORDER_COLOR,
+    DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, DEFAULT_TEXT_COLOR, DEFAULT_TEXT_FONT_SIZE,
+    HUD_REFERENCE_HEIGHT_PX, HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiLifeBar,
+    PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect,
+    PlayerUiTextBox, PlayerUiTextInput, TEXT_FONT_SIZE_RANGE, UiHudRect, apply_resize_free,
+    apply_resize_locked_aspect, box_corners, button_size_ndc_for_text, clamped_life_current_health,
+    default_button_size_ndc, default_image_width_ndc, format_life_value, ndc_height_for_width,
+    parse_hex_color_rgba, point_in_hud_rect, quantize_range_value, radio_group_height_ndc,
+    sanitized_life_max_health, source_aspect_from_ndc_rect,
 };
 pub use geometry::{point_in_polygon, polygon_centroid};
 pub use grid::{
@@ -40,5 +49,9 @@ pub use ndc_draw::{
 pub use screen_hud_atlas::{
     ScreenHudBottomLeftLayout, ScreenHudPackedImage, ndc_transform_bottom_left,
     pick_localized_screen_hud,
+};
+pub use templates::{
+    BELT_SLOT_COUNT, INVENTORY_COLUMNS, INVENTORY_ROWS, TEMPLATE_SLOT_GAP_PX, TEMPLATE_SLOT_PX,
+    belt_hud_elements, inventory_hud_elements, template_elements,
 };
 pub use viewport::{ndc_transform_top_left, pixel_to_ndc};

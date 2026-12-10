@@ -239,6 +239,7 @@ pub fn restore_player_from_manifest(
     state.play_camera_clip_radius = cam
         .camera_clip_radius
         .unwrap_or(crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_CAMERA_CLIP_RADIUS);
+    state.camera_filters = cam.camera_filters.sanitized();
     if let Some(eye) = cam.camera_eye_position {
         state.play_camera_eye_position = glam::Vec3::from_array(eye);
         state.capture_play_camera_follow_offset();
@@ -829,6 +830,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
     state.import_player_ui_ranges_from_save(&project.player_ui_ranges);
     state.import_player_ui_selects_from_save(&project.player_ui_selects);
     state.import_player_ui_radios_from_save(&project.player_ui_radios);
+    state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
     state.ensure_default_3d_player_ui();
     let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
         .playerUiScreens

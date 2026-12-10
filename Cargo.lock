@@ -3263,6 +3263,7 @@ dependencies = [
 name = "rai-engine-3d"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "ash",
  "bcdec_rs",
  "bevy_mikktspace",

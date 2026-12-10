@@ -106,6 +106,14 @@ fn compile_chain(
                 lines.push(format!("engine.set_reflection_tier(\"{tier}\");"));
                 current = next_target(doc, node, Pin::Exec);
             }
+            NodeKind::SetCameraFilter => {
+                let name = normalize_camera_filter(&data.filter_name);
+                lines.push(format!(
+                    "engine.set_camera_filter(\"{name}\", {});",
+                    data.filter_enabled
+                ));
+                current = next_target(doc, node, Pin::Exec);
+            }
             NodeKind::Sequence => {
                 compile_chain(
                     doc,
@@ -202,6 +210,13 @@ fn normalize_tier(tier: &str) -> &str {
     match tier {
         "low" | "medium" | "high" => tier,
         _ => "off",
+    }
+}
+
+fn normalize_camera_filter(name: &str) -> &str {
+    match name {
+        "pixelated" | "vhs" | "blur" | "color_borders" | "black_and_white" => name,
+        _ => "pixelated",
     }
 }
 
@@ -413,6 +428,9 @@ pub(crate) fn validate(doc: &GraphDocument) -> Vec<String> {
             }
             NodeKind::SetReflectionTier if doc.context != GraphContext::Scene => {
                 issues.push("Set reflection tier is only available in scene logic".to_string());
+            }
+            NodeKind::SetCameraFilter if doc.context != GraphContext::Scene => {
+                issues.push("Set camera filter is only available in scene logic".to_string());
             }
             NodeKind::PlayAnimation => {
                 let owner = doc.entity_id.unwrap_or(0);

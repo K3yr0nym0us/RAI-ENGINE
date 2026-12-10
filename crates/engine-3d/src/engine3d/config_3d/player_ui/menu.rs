@@ -1,10 +1,10 @@
-//! Runtime genérico de pantallas UI Menu: abrir/cerrar, foco, clics y scripts.
+//! Runtime genérico de pantallas UI Menu: abrir/cerrar, navegación por
+//! teclado/mando y scripts. El ratón ya no pasa por aquí: dibujo e
+//! interacción del HUD viven en el pase egui (`egui_hud.rs`), que dispara
+//! los clicks de script al soltar vía `run_ui_menu_click`.
 
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::ipc::PlayerUiScreenInfo;
-use rai_engine_core::player_ui::config::{HasUiHudRect, box_corners};
-use rai_engine_core::player_ui::geometry::point_in_polygon;
-use rai_engine_core::player_ui::hud_layers::{HudLayerKind, hud_hit_test_order};
 
 use crate::engine3d::config_3d::player_ui::PlayerUiButton;
 use crate::engine3d::engine::State;
@@ -198,66 +198,18 @@ impl State {
         false
     }
 
-    /// Pulsación real del ratón (`MouseInput` pressed del host): fija
-    /// `pressed` al botón bajo el cursor —el mismo objetivo que resolvería
-    /// `menu_hover_at`— y lo mantiene hasta el soltar. Pulsar fuera de todo
-    /// botón deja `pressed = None` (y consume un flash de teclado previo).
-    /// Mientras está pulsado el host no llama a `menu_hover_at`, así que
-    /// arrastrar fuera tampoco cambia el objetivo: sigue el botón original.
-    pub fn menu_mouse_down_at(&mut self, px: f32, py: f32) {
-        let key = self.ui_menu_target_key(self.pixel_to_ndc(px, py));
-        let changed =
-            self.player_ui_menu_focused_key != key || self.player_ui_menu_pressed_key != key;
-        self.player_ui_menu_focused_key = key.clone();
-        self.player_ui_menu_pressed_key = key;
-        if changed {
-            self.rebuild_player_ui_overlay();
-        }
-    }
-
-    /// Limpia el `pressed` sin disparar click (pérdida de foco de ventana o
-    /// soltar sin cursor conocido en ventana).
+    /// Limpia el `pressed` (flash de activación por teclado) sin disparar
+    /// click (pérdida de foco de ventana o soltar sin cursor en ventana).
     pub fn clear_ui_menu_pressed(&mut self) {
         if self.player_ui_menu_pressed_key.take().is_some() {
             self.rebuild_player_ui_overlay();
         }
     }
 
-    pub fn menu_click_at(&mut self, px: f32, py: f32) {
-        let ndc = self.pixel_to_ndc(px, py);
-        let key = self.ui_menu_target_key(ndc);
-        // El click sigue disparándose al SOLTAR (semántica previa intacta),
-        // pero el `pressed` mantenido por ratón se limpia SIEMPRE aquí: sin
-        // esto, con el ratón quieto tras soltar quedaría colgado hasta el
-        // siguiente movimiento.
-        let had_pressed = self.player_ui_menu_pressed_key.take().is_some();
-        let Some(key) = key else {
-            // Soltar fuera de todo botón: sin click; el foco sigue al cursor.
-            if self.player_ui_menu_focused_key.take().is_some() || had_pressed {
-                self.rebuild_player_ui_overlay();
-            }
-            return;
-        };
-        self.player_ui_menu_focused_key = Some(key.clone());
-        self.run_ui_menu_click(&key);
-        self.rebuild_player_ui_overlay();
-    }
-
-    pub fn menu_hover_at(&mut self, px: f32, py: f32) {
-        let ndc = self.pixel_to_ndc(px, py);
-        let key = self.ui_menu_target_key(ndc);
-        // Un movimiento sin ratón pulsado consume el flash `pressed` de la
-        // activación por teclado. Con el ratón pulsado el host ni siquiera
-        // llama aquí (el pressed mantenido es de `menu_mouse_down_at`).
-        let had_pressed = self.player_ui_menu_pressed_key.take().is_some();
-        if self.player_ui_menu_focused_key == key && !had_pressed {
-            return;
-        }
-        self.player_ui_menu_focused_key = key;
-        self.rebuild_player_ui_overlay();
-    }
-
-    fn run_ui_menu_click(&mut self, key: &str) {
+    /// Dispara el click de script de un elemento del menú abierto (clave del
+    /// botón o id de Text/Image/Object), una sola vez. Llamado desde el
+    /// pase egui al soltar sobre el widget (`clicked()`).
+    pub(crate) fn run_ui_menu_click(&mut self, key: &str) {
         let commands = self.script_engine.run_ui_click(key);
         self.apply_script_commands(commands);
         let element = self.active_ui_menu_key().and_then(|menu_key| {
@@ -306,9 +258,8 @@ impl State {
     fn activate_focused_ui_menu_button(&mut self) {
         if let Some(key) = self.player_ui_menu_focused_key.clone() {
             // Flash `pressed` de activación por teclado (ENTER/SPACE/mando):
-            // a diferencia del ratón —mantenido hasta soltar, ver
-            // `menu_mouse_down_at`— aquí no hay soltar que lo limpie; lo
-            // consumen el siguiente hover, cambio de foco o pulsación.
+            // lo pinta el pase egui hasta que lo consumen el siguiente
+            // cambio de hover de ratón, de foco o un click con ratón.
             self.player_ui_menu_pressed_key = Some(key.clone());
             self.run_ui_menu_click(&key);
             self.rebuild_player_ui_overlay();
@@ -451,6 +402,10 @@ impl State {
                     source_aspect: (width / height).max(0.01),
                     z_index,
                     locked: false,
+                    animation: rai_engine_core::player_ui::HudElementAnimation::None,
+                    animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                    animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+                    animation_loop: false,
                 });
             }
         }
@@ -472,68 +427,4 @@ impl State {
         }
         self.rebuild_player_ui_overlay();
     }
-
-    fn ui_menu_target_key(&self, ndc: [f32; 2]) -> Option<String> {
-        let key = self.active_ui_menu_key()?;
-        let text_boxes = self
-            .player_ui_text_boxes
-            .get(&key)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let buttons = self
-            .player_ui_buttons
-            .get(&key)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let images = self
-            .player_ui_images
-            .get(&key)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let objects = self
-            .player_ui_objects
-            .get(&key)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-
-        for layer in hud_hit_test_order(text_boxes, buttons, images, objects) {
-            match layer.kind {
-                HudLayerKind::Object => {
-                    let object = &objects[layer.index];
-                    if point_in_polygon(ndc, &object.vertices) {
-                        return Some(object.id.to_string());
-                    }
-                }
-                HudLayerKind::Image => {
-                    let image = &images[layer.index];
-                    if rect_contains(image.ui_hud_rect(), ndc) {
-                        return Some(image.id.to_string());
-                    }
-                }
-                HudLayerKind::Button => {
-                    let button = &buttons[layer.index];
-                    if button.visible && rect_contains(button.ui_hud_rect(), ndc) {
-                        let key = button.key.trim();
-                        return Some(if key.is_empty() {
-                            button.id.to_string()
-                        } else {
-                            key.to_string()
-                        });
-                    }
-                }
-                HudLayerKind::Text => {
-                    let text = &text_boxes[layer.index];
-                    if rect_contains(text.ui_hud_rect(), ndc) {
-                        return Some(text.id.to_string());
-                    }
-                }
-            }
-        }
-        None
-    }
-}
-
-fn rect_contains(rect: rai_engine_core::player_ui::config::UiHudRect, ndc: [f32; 2]) -> bool {
-    let (x0, y0, x1, y1) = box_corners(rect);
-    ndc[0] >= x0 && ndc[0] <= x1 && ndc[1] >= y0 && ndc[1] <= y1
 }

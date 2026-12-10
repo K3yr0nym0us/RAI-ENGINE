@@ -85,6 +85,7 @@ pub struct PlayView {
     pub fov_y: f32,
     pub frustum_distance: f32,
     pub camera_clip_radius: f32,
+    pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
 }
 
 impl PlayView {
@@ -111,6 +112,10 @@ impl PlayView {
                 .and_then(Value::as_f64)
                 .unwrap_or(rai_engine_3d::PLAY_CHARACTER_CAMERA_CLIP_RADIUS as f64)
                 as f32,
+            camera_filters: event
+                .get("camera_filters")
+                .and_then(|value| serde_json::from_value(value.clone()).ok())
+                .unwrap_or_default(),
         })
     }
 }

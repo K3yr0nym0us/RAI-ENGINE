@@ -61,6 +61,8 @@ pub struct ProjectSaveData {
     pub player_ui_selects: Vec<crate::engine3d::ipc::SavePlayerUiSelectSnapshot>,
     #[serde(default, rename = "playerUiRadios")]
     pub player_ui_radios: Vec<crate::engine3d::ipc::SavePlayerUiRadioGroupSnapshot>,
+    #[serde(default, rename = "playerUiLifeBars")]
+    pub player_ui_life_bars: Vec<crate::engine3d::ipc::SavePlayerUiLifeBarSnapshot>,
     #[serde(default, rename = "hudImages")]
     pub hud_images: Vec<NamedPath>,
     #[serde(default)]
@@ -197,6 +199,9 @@ pub struct SavedConfigCamera {
     pub camera_clip_radius: Option<f32>,
     #[serde(default)]
     pub camera_follow_mode: Option<String>,
+    /// Filtros de cámara persistidos junto a la config de cámara.
+    #[serde(default)]
+    pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
 }
 
 #[allow(non_snake_case)]

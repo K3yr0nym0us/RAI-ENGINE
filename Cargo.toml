@@ -92,6 +92,10 @@ egui-ash-renderer = "0.13"
 # sin él egui-winit usa un portapapeles interno en memoria y nada se puede pegar
 # fuera del editor (ni el botón "Copiar log", ni Ctrl+C en la consola).
 egui-winit = { version = "0.36", default-features = false, features = ["clipboard"] }
+# Portapapeles del SO para el HUD egui del motor 3D standalone (mismo pin que
+# trae egui-winit con `clipboard`): copiar/pegar de los TextEdit del juego sin
+# depender del crate de UI del editor.
+arboard = "3.7"
 egui-phosphor = "0.14"
 # Editor visual de nodos (0.12 exige egui 0.36).
 egui-snarl = { version = "0.12", features = ["serde"] }

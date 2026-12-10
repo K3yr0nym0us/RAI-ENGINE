@@ -16,7 +16,8 @@ use crate::editor::hud_editor::{self, HudElement, HudElementKind, HudNested};
 use crate::editor::i18n::tr;
 use crate::editor::theme;
 use rai_engine_core::player_ui::{
-    BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE, TEXT_FONT_SIZE_RANGE,
+    ANIMATION_DELAY_RANGE, ANIMATION_DURATION_RANGE, BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE,
+    HudElementAnimation, TEXT_FONT_SIZE_RANGE,
 };
 
 use super::components as ui_kit;
@@ -38,7 +39,8 @@ fn element_label(element: &HudElement, locale: Locale) -> String {
         HudElementKind::TextInput
         | HudElementKind::Range
         | HudElementKind::Select
-        | HudElementKind::Radio => {
+        | HudElementKind::Radio
+        | HudElementKind::LifeBar => {
             if !element.key.trim().is_empty() {
                 element.key.clone()
             } else {
@@ -61,6 +63,7 @@ fn element_label(element: &HudElement, locale: Locale) -> String {
             HudElementKind::Range => tr(locale, "Range").to_string(),
             HudElementKind::Select => tr(locale, "Select").to_string(),
             HudElementKind::Radio => tr(locale, "Radios").to_string(),
+            HudElementKind::LifeBar => tr(locale, "Life bar").to_string(),
         }
     } else {
         header
@@ -73,6 +76,7 @@ fn element_badge(element: &HudElement, locale: Locale) -> String {
         HudElementKind::Range => tr(locale, "Range").to_string(),
         HudElementKind::Select => tr(locale, "Select").to_string(),
         HudElementKind::Radio => tr(locale, "Radios").to_string(),
+        HudElementKind::LifeBar => tr(locale, "Life bar").to_string(),
         _ => String::new(),
     }
 }
@@ -127,6 +131,18 @@ fn effective_color(color: [f32; 4], transparency: f32) -> [f32; 4] {
         color[2],
         (color[3] * transparency.clamp(0.0, 1.0)).clamp(0.0, 1.0),
     ]
+}
+
+fn animation_label(locale: Locale, animation: HudElementAnimation) -> String {
+    match animation {
+        HudElementAnimation::None => tr(locale, "None").to_string(),
+        HudElementAnimation::FadeIn => tr(locale, "Fade in").to_string(),
+        HudElementAnimation::FadeOut => tr(locale, "Fade out").to_string(),
+        HudElementAnimation::SlideInFromBottom => tr(locale, "Slide in from bottom").to_string(),
+        HudElementAnimation::ScaleIn => tr(locale, "Scale in").to_string(),
+        HudElementAnimation::Pulse => tr(locale, "Pulse").to_string(),
+        HudElementAnimation::Float => tr(locale, "Float").to_string(),
+    }
 }
 
 fn shape_label(locale: Locale, shape_type: &str) -> String {
@@ -361,6 +377,144 @@ fn range_rows(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement, loca
     if let Some(props) = committed {
         hud_editor::set_props(app, element, props);
     }
+}
+
+/// Sección de la barra de vida en la mini-modal: montos (máxima/actual) con
+/// steppers numéricos, switch de texto, colores de fondo/relleno/texto/borde,
+/// grosor de borde, radio de esquina y tamaño de fuente + zIndex. Reusa los
+/// borradores `metric_drafts` y los mismos `set_props` que el botón; el
+/// relleno viaja como `fill_color` (nuevo campo del estilo HUD).
+fn life_bar_rows(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement, locale: Locale) {
+    ui.add_space(MINI_SECTION_GAP);
+    ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Max health"));
+            if let Some(value) = metric_number_input(
+                ui,
+                app,
+                element,
+                "life_max_health",
+                element.life_max_health.max(1.0),
+                1.0,
+                1_000_000_000.0,
+                1.0,
+            ) {
+                hud_editor::set_props(app, element, json!({ "life_max_health": value }));
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Current health"));
+            if let Some(value) = metric_number_input(
+                ui,
+                app,
+                element,
+                "life_current_health",
+                element
+                    .life_current_health
+                    .clamp(0.0, element.life_max_health.max(1.0)),
+                0.0,
+                element.life_max_health.max(1.0),
+                1.0,
+            ) {
+                hud_editor::set_props(app, element, json!({ "life_current_health": value }));
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Show text"));
+            let mut show_text = element.life_show_text;
+            if ui_kit::switch_value(ui, &mut show_text, "") && show_text != element.life_show_text {
+                hud_editor::set_props(app, element, json!({ "life_show_text": show_text }));
+            }
+        });
+    });
+
+    ui.add_space(MINI_SECTION_GAP);
+    ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Background color"));
+            if let Some(color) = element.background_color {
+                let mut rgba = effective_color(color, element.transparency_background);
+                if ui_kit::color_edit_button_rgba(ui, &mut rgba) {
+                    hud_editor::set_props(app, element, json!({ "background_color": rgba }));
+                }
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Fill color"));
+            if let Some(color) = element.fill_color {
+                let mut rgba = effective_color(color, element.transparency_fill);
+                if ui_kit::color_edit_button_rgba(ui, &mut rgba) {
+                    hud_editor::set_props(app, element, json!({ "fill_color": rgba }));
+                }
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Text color"));
+            if let Some(color) = element.text_color {
+                let mut rgba = effective_color(color, element.transparency_text);
+                if ui_kit::color_edit_button_rgba(ui, &mut rgba) {
+                    hud_editor::set_props(app, element, json!({ "text_color": rgba }));
+                }
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Border color"));
+            if let Some(color) = element.border_color {
+                let mut rgba = color;
+                if ui_kit::color_edit_button_rgba(ui, &mut rgba) {
+                    hud_editor::set_props(app, element, json!({ "border_color": rgba }));
+                }
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Border weight"));
+            if let Some(border_weight) = metric_number_input(
+                ui,
+                app,
+                element,
+                "border_weight",
+                element.border_weight,
+                0.0,
+                8.0,
+                0.5,
+            ) {
+                hud_editor::set_props(app, element, json!({ "border_weight": border_weight }));
+            }
+        });
+    });
+
+    ui.add_space(MINI_SECTION_GAP);
+    mini_label(ui, tr(locale, "Rounding"));
+    let mut round = element.round.clamp(0.0, 64.0);
+    if ui_kit::range_slider(ui, &mut round, 0.0, 64.0, 1.0, theme::CONTROL_BLUE) {
+        hud_editor::set_props(app, element, json!({ "round": round }));
+    }
+
+    ui.add_space(MINI_SECTION_GAP);
+    ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "Font size"));
+            let font_size = element
+                .font_size
+                .clamp(BUTTON_FONT_SIZE_RANGE.0, BUTTON_FONT_SIZE_RANGE.1);
+            if let Some(font_size) = metric_number_input(
+                ui,
+                app,
+                element,
+                "font_size",
+                font_size,
+                BUTTON_FONT_SIZE_RANGE.0,
+                BUTTON_FONT_SIZE_RANGE.1,
+                1.0,
+            ) {
+                hud_editor::set_props(app, element, json!({ "font_size": font_size }));
+            }
+        });
+        ui.vertical(|ui| {
+            mini_label(ui, tr(locale, "zIndex"));
+            z_index_input(ui, app, element);
+        });
+    });
 }
 
 fn open_texture_picker(app: &mut EditorApp, element: &HudElement) {
@@ -641,7 +795,10 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
         // el elemento ya va identificado en el título de la ventana.
         ui.horizontal(|ui| {
             let spacing = ui.spacing().item_spacing.x;
-            let icon_count = if element.kind == HudElementKind::Button {
+            let icon_count = if matches!(
+                element.kind,
+                HudElementKind::Button | HudElementKind::LifeBar
+            ) {
                 4.0
             } else {
                 3.0
@@ -694,8 +851,10 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
                 hud_editor::set_props(app, element, json!({ "locked": locked }));
             }
 
-            if element.kind == HudElementKind::Button
-                && ui_kit::small_icon_button_click(ui, icons::CODE, tr(locale, "Edit script"))
+            if matches!(
+                element.kind,
+                HudElementKind::Button | HudElementKind::LifeBar
+            ) && ui_kit::small_icon_button_click(ui, icons::CODE, tr(locale, "Edit script"))
             {
                 app.hud_editor.open = false;
                 app.left_sidebar.ui_screen_script =
@@ -706,6 +865,7 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
                         source: element.script_rhai.clone(),
                         open_key: String::new(),
                         element_id: Some(element.id),
+                        element_kind: Some(element.kind.as_str().to_string()),
                     });
             }
 
@@ -811,7 +971,10 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
             }
         }
 
-        if matches!(element.kind, HudElementKind::Select | HudElementKind::Radio) {
+        if matches!(
+            element.kind,
+            HudElementKind::Select | HudElementKind::Radio | HudElementKind::LifeBar
+        ) {
             ui.add_space(MINI_SECTION_GAP);
             mini_font_row(ui, app, element, locale);
         }
@@ -825,11 +988,12 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
         ) {
             ui.add_space(MINI_SECTION_GAP);
             mini_font_metric_rows(ui, app, element, locale);
-        } else if element.kind != HudElementKind::Text {
+        } else if element.kind != HudElementKind::Text && element.kind != HudElementKind::LifeBar {
             // Sin métricas de fuente: el zIndex va solo, con la misma celda
             // (etiqueta sobre stepper) en la posición del bloque de métricas.
             // Text no llega aquí: su Font size y zIndex van junto al
-            // Text color (ver la sección Text arriba).
+            // Text color (ver la sección Text arriba). LifeBar tampoco: su
+            // fila Font size + zIndex va en `life_bar_rows`.
             ui.add_space(MINI_SECTION_GAP);
             ui.vertical(|ui| {
                 mini_label(ui, tr(locale, "zIndex"));
@@ -889,6 +1053,10 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
 
         if element.kind == HudElementKind::Range {
             range_rows(ui, app, element, locale);
+        }
+
+        if element.kind == HudElementKind::LifeBar {
+            life_bar_rows(ui, app, element, locale);
         }
 
         if matches!(element.kind, HudElementKind::Select | HudElementKind::Radio) {
@@ -1009,6 +1177,98 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
                     }
                 }
             });
+        }
+
+        if matches!(
+            element.kind,
+            HudElementKind::Button
+                | HudElementKind::Object
+                | HudElementKind::Image
+                | HudElementKind::Text
+        ) {
+            ui.add_space(MINI_SECTION_GAP);
+            mini_label(ui, tr(locale, "Animation"));
+            let options: Vec<(String, String)> = HudElementAnimation::ALL
+                .iter()
+                .map(|animation| {
+                    (
+                        animation.as_str().to_string(),
+                        animation_label(locale, *animation),
+                    )
+                })
+                .collect();
+            let mut selected = Some(element.animation.as_str().to_string());
+            let combo_id = format!("hud_animation_{}", element.id);
+            let combo_width = (ui.available_width() - 4.0).max(60.0);
+            if ui_kit::combo_string(ui, &combo_id, combo_width, &options, &mut selected)
+                && let Some(value) = selected
+                && let Some(animation) = HudElementAnimation::parse(&value)
+                && animation != element.animation
+            {
+                hud_editor::set_props(app, element, json!({ "animation": animation.as_str() }));
+            }
+            if element.animation.is_animated() {
+                ui.add_space(MINI_SECTION_GAP);
+                ui.horizontal_wrapped(|ui| {
+                    ui.vertical(|ui| {
+                        mini_label(ui, tr(locale, "Duration"));
+                        let duration = element
+                            .animation_duration
+                            .clamp(ANIMATION_DURATION_RANGE.0, ANIMATION_DURATION_RANGE.1);
+                        if let Some(duration) = metric_number_input(
+                            ui,
+                            app,
+                            element,
+                            "animation_duration",
+                            duration,
+                            ANIMATION_DURATION_RANGE.0,
+                            ANIMATION_DURATION_RANGE.1,
+                            0.1,
+                        ) {
+                            hud_editor::set_props(
+                                app,
+                                element,
+                                json!({ "animation_duration": duration }),
+                            );
+                        }
+                    });
+                    ui.vertical(|ui| {
+                        mini_label(ui, tr(locale, "Delay"));
+                        let delay = element
+                            .animation_delay
+                            .clamp(ANIMATION_DELAY_RANGE.0, ANIMATION_DELAY_RANGE.1);
+                        if let Some(delay) = metric_number_input(
+                            ui,
+                            app,
+                            element,
+                            "animation_delay",
+                            delay,
+                            ANIMATION_DELAY_RANGE.0,
+                            ANIMATION_DELAY_RANGE.1,
+                            0.1,
+                        ) {
+                            hud_editor::set_props(
+                                app,
+                                element,
+                                json!({ "animation_delay": delay }),
+                            );
+                        }
+                    });
+                    ui.vertical(|ui| {
+                        mini_label(ui, tr(locale, "Loop"));
+                        let mut looping = element.animation_loop;
+                        if ui_kit::switch_value(ui, &mut looping, "")
+                            && looping != element.animation_loop
+                        {
+                            hud_editor::set_props(
+                                app,
+                                element,
+                                json!({ "animation_loop": looping }),
+                            );
+                        }
+                    });
+                });
+            }
         }
     }
     ui.add_space(4.0);
@@ -1340,6 +1600,7 @@ fn nested_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 HudElementKind::Range => "remove_player_ui_range",
                                 HudElementKind::Select => "remove_player_ui_select",
                                 HudElementKind::Radio => "remove_player_ui_radio_group",
+                                HudElementKind::LifeBar => "remove_player_ui_life_bar",
                             };
                             app.send_engine(json!({ "cmd": command, "id": element_id }));
                             // Borrado (desde cualquier ventana): el elemento ya
@@ -1639,6 +1900,10 @@ mod tests {
             text_value: None,
             z_index: 0,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -1667,6 +1932,10 @@ mod tests {
             options: Vec::new(),
             selected_index: 0,
             texture_path: Some("textures/current.png".to_owned()),
+            life_max_health: 0.0,
+            life_current_health: 0.0,
+            life_show_text: false,
+            transparency_fill: 1.0,
         };
 
         open_texture_picker(&mut app, &element);
@@ -1714,6 +1983,10 @@ mod tests {
                 ))),
                 z_index: id as i32,
                 locked: false,
+                animation: HudElementAnimation::None,
+                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: 0.0,
+                animation_loop: false,
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -1742,6 +2015,10 @@ mod tests {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
+                life_max_health: 0.0,
+                life_current_health: 0.0,
+                life_show_text: false,
+                transparency_fill: 1.0,
             })
             .collect();
 
@@ -1847,6 +2124,10 @@ mod tests {
             text_value: None,
             z_index: 0,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -1875,6 +2156,10 @@ mod tests {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
+            life_max_health: 0.0,
+            life_current_health: 0.0,
+            life_show_text: false,
+            transparency_fill: 1.0,
         };
 
         open_font_picker(&mut app, &element);
@@ -1908,6 +2193,10 @@ mod tests {
             text_value: None,
             z_index: 0,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: 0.0,
+            animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -1936,6 +2225,10 @@ mod tests {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
+            life_max_health: 0.0,
+            life_current_health: 0.0,
+            life_show_text: false,
+            transparency_fill: 1.0,
         }
     }
 

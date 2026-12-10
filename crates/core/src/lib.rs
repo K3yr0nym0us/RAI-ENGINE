@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod backend_policy;
 pub mod bundled_models;
+pub mod camera_filters;
 pub mod editor_defaults;
 pub mod embedded_fonts;
 pub mod gizmo;
@@ -17,6 +18,7 @@ pub mod save_container;
 pub mod save_format;
 pub mod scripting;
 pub mod surface;
+pub mod terraform;
 pub mod text;
 
 /// Magnitud de gravedad por defecto del mundo (m/s², positiva = hacia abajo).

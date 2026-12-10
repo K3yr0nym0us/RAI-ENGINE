@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use crate::ipc::PlayerUiScreenInfo;
 
-use super::config::{PlayerUiButton, PlayerUiImage, PlayerUiObject, PlayerUiTextBox};
+use super::config::{
+    PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject, PlayerUiTextBox,
+};
 
 /// ¿Coinciden el catálogo recibido y el nombre de cada pantalla?
 pub fn screens_catalog_matches(
@@ -31,11 +33,13 @@ pub fn screen_has_hud_content(
     buttons: &HashMap<String, Vec<PlayerUiButton>>,
     images: &HashMap<String, Vec<PlayerUiImage>>,
     objects: &HashMap<String, Vec<PlayerUiObject>>,
+    life_bars: &HashMap<String, Vec<PlayerUiLifeBar>>,
 ) -> bool {
     text_boxes.get(key).is_some_and(|v| !v.is_empty())
         || buttons.get(key).is_some_and(|v| !v.is_empty())
         || images.get(key).is_some_and(|v| !v.is_empty())
         || objects.get(key).is_some_and(|v| !v.is_empty())
+        || life_bars.get(key).is_some_and(|v| !v.is_empty())
 }
 
 /// Genera en el motor el `impl State` del catálogo de pantallas.
@@ -170,6 +174,7 @@ macro_rules! player_ui_screens_impl {
                     &self.player_ui_buttons,
                     &self.player_ui_images,
                     &self.player_ui_objects,
+                    &self.player_ui_life_bars,
                 )
             }
         }

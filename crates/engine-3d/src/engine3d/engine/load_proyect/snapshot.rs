@@ -168,6 +168,7 @@ pub fn saved_scene_from_snapshot_payload(
                 frustum_distance: Some(c.frustum_distance),
                 camera_clip_radius: c.camera_clip_radius,
                 camera_follow_mode: Some(follow.to_string()),
+                camera_filters: c.camera_filters.sanitized(),
             }
         }),
         config_editor_camera: p
@@ -372,6 +373,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             frustum_distance: None,
             camera_clip_radius: None,
             camera_follow_mode: Some("move_with_character".to_string()),
+            camera_filters: rai_engine_core::camera_filters::CameraFilters::default(),
         }),
         config_editor_camera: None,
         sprites: Vec::new(),
@@ -413,6 +415,7 @@ pub fn build_minimal_project_from_store(
         player_ui_ranges: Vec::new(),
         player_ui_selects: Vec::new(),
         player_ui_radios: Vec::new(),
+        player_ui_life_bars: Vec::new(),
         hud_images: Vec::new(),
         resources: None,
         worldGen3d: None,

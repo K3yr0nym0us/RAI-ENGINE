@@ -3755,6 +3755,46 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "New belt HUD"
+      },
+      "source": "New belt HUD",
+      "template": {
+        "text": "New belt HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a 9-slot belt HUD to the active HUD screen"
+      },
+      "source": "Add a 9-slot belt HUD to the active HUD screen",
+      "template": {
+        "text": "Add a 9-slot belt HUD to the active HUD screen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New inventory HUD"
+      },
+      "source": "New inventory HUD",
+      "template": {
+        "text": "New inventory HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new inventory menu with a 5x4 grid of slots"
+      },
+      "source": "Create a new inventory menu with a 5x4 grid of slots",
+      "template": {
+        "text": "Create a new inventory menu with a 5x4 grid of slots"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "New HUD"
       },
       "source": "New HUD",
@@ -6993,6 +7033,396 @@
       "source": "System font",
       "template": {
         "text": "System font"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Duration"
+      },
+      "source": "Duration",
+      "template": {
+        "text": "Duration"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delay"
+      },
+      "source": "Delay",
+      "template": {
+        "text": "Delay"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fade in"
+      },
+      "source": "Fade in",
+      "template": {
+        "text": "Fade in"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fade out"
+      },
+      "source": "Fade out",
+      "template": {
+        "text": "Fade out"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Slide in from bottom"
+      },
+      "source": "Slide in from bottom",
+      "template": {
+        "text": "Slide in from bottom"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scale in"
+      },
+      "source": "Scale in",
+      "template": {
+        "text": "Scale in"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pulse"
+      },
+      "source": "Pulse",
+      "template": {
+        "text": "Pulse"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Float"
+      },
+      "source": "Float",
+      "template": {
+        "text": "Float"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Life"
+      },
+      "source": "Life",
+      "template": {
+        "text": "Life"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Life bar"
+      },
+      "source": "Life bar",
+      "template": {
+        "text": "Life bar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New life bar"
+      },
+      "source": "New life bar",
+      "template": {
+        "text": "New life bar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a life bar to the active HUD screen"
+      },
+      "source": "Add a life bar to the active HUD screen",
+      "template": {
+        "text": "Add a life bar to the active HUD screen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max health"
+      },
+      "source": "Max health",
+      "template": {
+        "text": "Max health"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current health"
+      },
+      "source": "Current health",
+      "template": {
+        "text": "Current health"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show text"
+      },
+      "source": "Show text",
+      "template": {
+        "text": "Show text"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fill color"
+      },
+      "source": "Fill color",
+      "template": {
+        "text": "Fill color"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete life bar"
+      },
+      "source": "Delete life bar",
+      "template": {
+        "text": "Delete life bar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No life bars yet"
+      },
+      "source": "No life bars yet",
+      "template": {
+        "text": "No life bars yet"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the active HUD to list its life bars"
+      },
+      "source": "Open the active HUD to list its life bars",
+      "template": {
+        "text": "Open the active HUD to list its life bars"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Filters"
+      },
+      "source": "Filters",
+      "template": {
+        "text": "Filters"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pixelated (retro PS1)"
+      },
+      "source": "Pixelated (retro PS1)",
+      "template": {
+        "text": "Pixelated (retro PS1)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pixel scale"
+      },
+      "source": "Pixel scale",
+      "template": {
+        "text": "Pixel scale"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VHS camera"
+      },
+      "source": "VHS camera",
+      "template": {
+        "text": "VHS camera"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VHS intensity"
+      },
+      "source": "VHS intensity",
+      "template": {
+        "text": "VHS intensity"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blur"
+      },
+      "source": "Blur",
+      "template": {
+        "text": "Blur"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blur radius (px)"
+      },
+      "source": "Blur radius (px)",
+      "template": {
+        "text": "Blur radius (px)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Color borders"
+      },
+      "source": "Color borders",
+      "template": {
+        "text": "Color borders"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Border thickness (px)"
+      },
+      "source": "Border thickness (px)",
+      "template": {
+        "text": "Border thickness (px)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Black and white"
+      },
+      "source": "Black and white",
+      "template": {
+        "text": "Black and white"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Combined order: blur, pixelated, VHS, black and white, color borders."
+      },
+      "source": "Combined order: blur, pixelated, VHS, black and white, color borders.",
+      "template": {
+        "text": "Combined order: blur, pixelated, VHS, black and white, color borders."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera filter"
+      },
+      "source": "Camera filter",
+      "template": {
+        "text": "Camera filter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Set camera filter"
+      },
+      "source": "Set camera filter",
+      "template": {
+        "text": "Set camera filter"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Square"
+      },
+      "source": "Square",
+      "template": {
+        "text": "Square"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terraforming tool"
+      },
+      "source": "Terraforming tool",
+      "template": {
+        "text": "Terraforming tool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain"
+      },
+      "source": "Terrain",
+      "template": {
+        "text": "Terrain"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sculpt"
+      },
+      "source": "Sculpt",
+      "template": {
+        "text": "Sculpt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open terraforming tool"
+      },
+      "source": "Open terraforming tool",
+      "template": {
+        "text": "Open terraforming tool"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose a shape to sculpt the terrain."
+      },
+      "source": "Choose a shape to sculpt the terrain.",
+      "template": {
+        "text": "Choose a shape to sculpt the terrain."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left click raise · Right click lower · Wheel resize · Esc exit"
+      },
+      "source": "Left click raise · Right click lower · Wheel resize · Esc exit",
+      "template": {
+        "text": "Left click raise · Right click lower · Wheel resize · Esc exit"
       }
     }
   ]

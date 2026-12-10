@@ -1,16 +1,18 @@
-//! Fase 1 de la migración del Player UI a egui real: el botón (`Button`) se
-//! pinta y se sensa con widgets egui dentro del motor, conviviendo con el
-//! render NDC a medida del resto de tipos (Text/Image/Object/TextInput/
-//! Range/Select/Radio siguen por el camino viejo hasta migrarlos).
+//! HUD del juego en egui real (migración completa): todos los tipos del
+//! Player UI (Text, Button con/sin textura, Image, TextInput, Range, Select,
+//! RadioGroup y Object) se pintan y se sensan con widgets/painter de egui en
+//! este pase, en orden `z_index` entremezclado. No hay camino NDC de dibujo
+//! ni de hit-test para estos tipos: la interacción sale de la `Response` de
+//! egui (`clicked()`, `changed()`, foco de teclado).
 //!
 //! Arquitectura del pase:
 //! - Un único `egui::Context` del juego (tema mínimo propio en
 //!   `apply_game_theme`, con el panel transparente; sin arrastre del crate
 //!   de UI del editor) y su propio `egui-ash-renderer` + `EguiTextureSync`
 //!   de este crate, creados perezosamente en el primer frame con HUD
-//!   visible. Coexisten con los del editor en proceso:
-//!   cada renderer sube sus texturas en el mismo command buffer y dibuja en
-//!   su pase de *dynamic rendering* con `LOAD` sobre la escena.
+//!   visible. Coexisten con los del editor en proceso: cada renderer sube
+//!   sus texturas en el mismo command buffer y dibuja en su pase de
+//!   *dynamic rendering* con `LOAD` sobre la escena.
 //! - El pase va al final de `State::render_into`, inmediatamente después del
 //!   pase de escena (`FrameRenderer::record` deja la imagen en
 //!   `COLOR_ATTACHMENT_OPTIMAL`, igual que espera el pase egui del editor) y
@@ -22,49 +24,66 @@
 //!   puntos). El host del editor ya traduce el cursor a píxeles del viewport
 //!   antes de reenviarlo, y el standalone usa la ventana entera como
 //!   viewport, así que el mismo mapeo sirve en ambos contextos.
-//! - El input solo se reenvía al ctx cuando hay menú UI abierto o edición
-//!   HUD activa (la misma condición que gobierna el ratón de juego hoy). La
-//!   activación por click al soltar, el foco por teclado y los scripts por
-//!   key siguen viniendo del flujo existente (`menu.rs`/`common_play.rs`):
-//!   el widget egui aporta el render y el hover/pressed visual de egui, sin
-//!   disparar un segundo click (su `clicked()` queda como fuente futura).
+//! - Cada elemento vive en su `egui::Area` (Id estable pantalla+tipo+id),
+//!   creadas en orden ascendente de `z_index` (última creada encima). El
+//!   popup de un Select es un Area interno de egui sobre el tema del juego.
+//! - Interacción real solo en play con el menú abierto
+//!   (`preview_playing && !edit_active && ui_menu_open`): en edición los
+//!   widgets se dibujan sin capturar (TextEdit no interactivo, Slider/Radio
+//!   deshabilitados o con la salida ignorada, ComboBox sustituido por la
+//!   caja cerrada pintada) para no pelear con el gizmo/drag del editor.
+//! - Foco de teclado: solo los TextEdit conservan el foco egui (para
+//!   teclear). La navegación de menú con flechas/Enter/Espacio/mando sigue
+//!   en `menu.rs` (estado `player_ui_menu_focused_key`, sin hit-test): los
+//!   botones usan `Sense::CLICK` (no enfocable) para que egui nunca
+//!   dispare una segunda activación por teclado, y Slider/Select/Radio
+//!   sueltan el foco tras cada frame. El hover de ratón sincroniza ese
+//!   foco de menú por borde de entrada (como el viejo `menu_hover_at`).
+//! - Clicks de ratón: `clicked()` de egui (soltar sobre el mismo widget).
+//!   Text/Image/Object sensan click en su rect (el bbox en Object) para
+//!   bloquear lo que haya debajo y disparar `on_ui_click("<id>")` igual
+//!   que el viejo `menu_click_at`; su dibujo no va por aquí (Text/Image en
+//!   painter, Object en su pase NDC de siempre: ver abajo).
+//! - Object (`PlayerUiObject`) es un polígono NDC: se compone fuera del
+//!   pase egui (relleno en el overlay gizmo y textura en el atlas HUD, como
+//!   hasta ahora, sin doble dibujo). El pase egui solo reserva su bbox en
+//!   el orden z (bloqueo de click y hueco en la pila), sin pintar encima.
+//! - Portapapeles del SO (arboard): el `OutputCommand::CopyText` de egui se
+//!   escribe al portapapeles; Ctrl/Cmd+V se traduce a `Event::Paste` con
+//!   el texto del SO (con respaldo interno si el SO no está disponible).
+//! - Cursor: el `cursor_icon` de `PlatformOutput` se aplica a la ventana
+//!   (en play; en embebido el cursor final lo fija el pase egui del editor,
+//!   que va después en el mismo frame).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
 use ash::vk;
 use egui::epaint::{EllipseShape, Primitive, Shape, StrokeKind};
 use egui::{
-    Color32, CornerRadius, Event, FontFamily, FontId, Id, Modifiers, PointerButton, RawInput, Rect,
-    Sense, Stroke, Vec2, ViewportId, ViewportInfo,
+    Color32, CornerRadius, Event, FontFamily, FontId, Id, Modifiers, OutputCommand, PointerButton,
+    RawInput, Rect, RichText, Sense, Stroke, TextureId, Vec2, ViewportId, ViewportInfo,
 };
 use egui_ash_renderer::{
     DynamicRendering, Options, RenderMode, Renderer, allocator::DefaultAllocator,
 };
-use rai_engine_core::player_ui::config::{HasUiHudRect, UiHudRect};
+use rai_engine_core::i18n::TextValue;
+use rai_engine_core::player_ui::config::{
+    HasUiHudRect, PlayerUiButton, UiHudRect, quantize_range_value,
+};
 
 use super::egui_textures::{EguiTextureSync, PendingTextureOp};
+use super::object::ui_hud_rect_from_vertices;
 use rai_engine_vulkan::{FRAMES_IN_FLIGHT, FrameTarget, SharedGpu, select::is_srgb_format};
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 
-use super::config::PlayerUiButton;
 use crate::engine3d::engine::State;
-
-/// Un botón está migrado a egui si no lleva textura propia: la textura de
-/// botón sigue por el camino viejo (ella y su etiqueta) hasta que exista
-/// subida de imágenes HUD como texturas egui (fase Image/Object).
-pub fn button_uses_egui(btn: &PlayerUiButton) -> bool {
-    btn.texture_path
-        .as_deref()
-        .is_none_or(|path| path.trim().is_empty())
-}
 
 /// Cola de input para el ctx egui del juego. Vive siempre en `State` (aunque
 /// el ctx aún no exista) para no perder eventos entre la apertura del menú
 /// y el primer frame con HUD.
-#[derive(Debug)]
 pub struct EguiHudInput {
     pub(crate) events: Vec<Event>,
     modifiers: Modifiers,
@@ -75,6 +94,17 @@ pub struct EguiHudInput {
     focused: bool,
     /// Claves ya avisadas por log (el snapshot corre cada frame).
     warned: HashSet<String>,
+    /// Portapapeles del SO perezoso (arboard); `None` si no está disponible.
+    clipboard: Option<arboard::Clipboard>,
+    /// Último texto copiado por el HUD (respaldo si el SO no responde).
+    clipboard_fallback: String,
+    /// Clave del botón bajo el cursor en el último pase interactivo
+    /// (detección de borde para sincronizar el foco de menú).
+    hovered_button_key: Option<String>,
+    /// Widget egui enfocado en el último pase (un TextEdit en play).
+    focused_widget_id: Option<Id>,
+    /// Último cursor aplicado a la ventana.
+    cursor_icon: Option<egui::CursorIcon>,
 }
 
 impl Default for EguiHudInput {
@@ -86,6 +116,11 @@ impl Default for EguiHudInput {
             ppp: 1.0,
             focused: true,
             warned: HashSet::new(),
+            clipboard: None,
+            clipboard_fallback: String::new(),
+            hovered_button_key: None,
+            focused_widget_id: None,
+            cursor_icon: None,
         }
     }
 }
@@ -98,6 +133,45 @@ impl EguiHudInput {
     fn warn_once(&mut self, key: String, message: String) {
         if self.warned.insert(key) {
             log::warn!("{message}");
+        }
+    }
+
+    /// Texto del portapapeles del SO para pegar (Ctrl/Cmd+V); si el SO no
+    /// responde se usa el último copiado dentro del HUD.
+    fn read_clipboard(&mut self) -> Option<String> {
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        if let Some(clipboard) = self.clipboard.as_mut()
+            && let Ok(text) = clipboard.get_text()
+            && !text.is_empty()
+        {
+            self.clipboard_fallback.clone_from(&text);
+            return Some(text);
+        }
+        (!self.clipboard_fallback.is_empty()).then(|| self.clipboard_fallback.clone())
+    }
+
+    /// Texto a pegar para una tecla física: solo Ctrl/Cmd+V pulsado.
+    fn paste_text_for(&mut self, pressed: bool, physical_key: PhysicalKey) -> Option<String> {
+        if pressed
+            && (self.modifiers.ctrl || self.modifiers.command)
+            && matches!(physical_key, PhysicalKey::Code(KeyCode::KeyV))
+        {
+            self.read_clipboard()
+        } else {
+            None
+        }
+    }
+
+    /// Escribe al portapapeles del SO lo que egui copió (`CopyText`).
+    fn write_clipboard(&mut self, text: &str) {
+        self.clipboard_fallback = text.to_owned();
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        if let Some(clipboard) = self.clipboard.as_mut() {
+            let _ = clipboard.set_text(text.to_owned());
         }
     }
 
@@ -151,6 +225,11 @@ impl EguiHudInput {
                 event: key_event, ..
             } => {
                 let pressed = key_event.state == ElementState::Pressed;
+                // Ctrl/Cmd+V: egui espera que el host traduzca el atajo a
+                // `Event::Paste` con el texto del portapapeles (como hace
+                // egui-winit); el resto de atajos (copiar/cortar) los
+                // resuelve el propio TextEdit desde `Event::Key`.
+                let paste_text = self.paste_text_for(pressed, key_event.physical_key);
                 if let PhysicalKey::Code(code) = key_event.physical_key
                     && let Some(key) = map_key_code(code)
                 {
@@ -161,6 +240,11 @@ impl EguiHudInput {
                         repeat: key_event.repeat,
                         modifiers: self.modifiers,
                     });
+                }
+                if let Some(text) = paste_text
+                    && !text.is_empty()
+                {
+                    self.events.push(Event::Paste(text));
                 }
                 if pressed
                     && let Some(text) = key_event.text.as_deref()
@@ -207,8 +291,7 @@ fn map_pointer_button(button: MouseButton) -> Option<PointerButton> {
 }
 
 /// Mapeo físico (posición en el teclado) de `KeyCode` a `Key` de egui, como
-/// hace el resto del motor con las teclas de juego. Lo no mapeado no llega
-/// a egui (ningún widget de la fase 1 lo necesita).
+/// hace el resto del motor con las teclas de juego.
 fn map_key_code(code: KeyCode) -> Option<egui::Key> {
     use egui::Key;
     Some(match code {
@@ -406,8 +489,7 @@ fn install_game_fonts(ctx: &egui::Context) {
 }
 
 /// Contexto egui del juego + renderer Vulkan. Se crea una vez, en el primer
-/// frame con HUD visible; si la creación falla se marca no disponible y el
-/// HUD sigue por el camino viejo sin reintentar cada frame.
+/// frame con HUD visible; si la creación falla se marca no disponible.
 pub struct EguiHud {
     ctx: egui::Context,
     renderer: Renderer<DefaultAllocator>,
@@ -415,6 +497,12 @@ pub struct EguiHud {
     pending: Vec<PendingTextureOp>,
     started: Instant,
     registered_fonts: HashSet<String>,
+    /// Texturas de imagen del HUD por ruta (botones texturizados e imágenes):
+    /// se cargan una sola vez y el `TextureHandle` se conserva siempre
+    /// (si se soltara, egui liberaría la textura gestionada).
+    textures_by_path: HashMap<String, egui::TextureHandle>,
+    /// Rutas que ya fallaron al cargar (aviso único, sin reintentar).
+    failed_textures: HashSet<String>,
 }
 
 impl EguiHud {
@@ -462,6 +550,8 @@ impl EguiHud {
             pending,
             started: Instant::now(),
             registered_fonts: HashSet::new(),
+            textures_by_path: HashMap::new(),
+            failed_textures: HashSet::new(),
         })
     }
 
@@ -490,12 +580,82 @@ impl EguiHud {
         self.ctx.set_fonts(definitions);
         self.registered_fonts.insert(path.to_owned());
     }
+
+    /// Textura egui para una imagen del HUD (ruta ya resuelta por el
+    /// proyecto), cargada una sola vez y cacheada por ruta. Devuelve el
+    /// `TextureId` gestionado o `None` si no se pudo leer/decodificar.
+    fn ensure_texture(&mut self, path: &str) -> Option<TextureId> {
+        if let Some(handle) = self.textures_by_path.get(path) {
+            return Some(handle.id());
+        }
+        if self.failed_textures.contains(path) {
+            return None;
+        }
+        let fail = |hud: &mut Self| {
+            log::warn!("[player-ui] textura HUD no legible: {path}");
+            hud.failed_textures.insert(path.to_owned());
+            None
+        };
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(_) => return fail(self),
+        };
+        use image::ImageReader;
+        let img = match ImageReader::new(std::io::Cursor::new(&bytes))
+            .with_guessed_format()
+            .ok()
+            .and_then(|reader| reader.decode().ok())
+            .map(|img| img.to_rgba8())
+        {
+            Some(img) => img,
+            None => return fail(self),
+        };
+        let (w, h) = img.dimensions();
+        if w == 0 || h == 0 {
+            return fail(self);
+        }
+        let color_image =
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
+        let handle =
+            self.ctx
+                .load_texture(path.to_owned(), color_image, egui::TextureOptions::LINEAR);
+        let id = handle.id();
+        self.textures_by_path.insert(path.to_owned(), handle);
+        Some(id)
+    }
 }
 
-/// Datos ya resueltos de un botón para pintar en un frame (sin referencias
-/// al `State`: el closure de egui no puede pedir prestados los mapas).
+// ---------------------------------------------------------------------------
+// Snapshot del frame: datos ya resueltos (sin referencias al `State`, el
+// closure de egui no puede pedir prestados los mapas).
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HudRef {
+    Text(usize),
+    Button(usize),
+    Image(usize),
+    Object(usize),
+    TextInput(usize),
+    Range(usize),
+    Select(usize),
+    Radio(usize),
+}
+
+struct TextItem {
+    id: u32,
+    rect: Rect,
+    text: String,
+    color: Color32,
+    font_id: FontId,
+}
+
+/// Datos ya resueltos de un botón para pintar en un frame.
 struct ButtonDraw {
     id: u32,
+    /// Clave de script al clicar: `key` o el id si la clave está vacía
+    /// (misma regla que el viejo hit-test de menú).
+    script_key: String,
     rect: Rect,
     shape_type: String,
     corner_radius: f32,
@@ -509,9 +669,162 @@ struct ButtonDraw {
     text_hover: Option<Color32>,
     text_pressed: Option<Color32>,
     font_id: FontId,
-    legacy_focused: bool,
-    legacy_pressed: bool,
-    outline_width: f32,
+    /// Foco de navegación por teclado/mando (`menu.rs`), sin hit-test.
+    keyboard_focused: bool,
+    /// Flash de activación por teclado del frame anterior.
+    keyboard_pressed: bool,
+    /// Ruta de textura propia (el pase la resuelve a `TextureId`).
+    texture_path: Option<String>,
+    /// Seleccionado en el editor (contorno amarillo).
+    selected: bool,
+    handle_radius: f32,
+}
+
+struct ImageItem {
+    id: u32,
+    rect: Rect,
+    path: String,
+    selected: bool,
+    handle_radius: f32,
+}
+
+struct ObjectItem {
+    id: u32,
+    rect: Rect,
+}
+
+struct TextInputItem {
+    id: u32,
+    rect: Rect,
+    value: String,
+    placeholder: String,
+    max_length: u32,
+    read_only: bool,
+    font_id: FontId,
+    selected: bool,
+    handle_radius: f32,
+}
+
+struct RangeItem {
+    id: u32,
+    rect: Rect,
+    value: f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    selected: bool,
+    handle_radius: f32,
+}
+
+struct SelectItem {
+    id: u32,
+    rect: Rect,
+    options: Vec<String>,
+    selected: usize,
+    font_id: FontId,
+    selected_edit: bool,
+    handle_radius: f32,
+}
+
+struct RadioItem {
+    id: u32,
+    rect: Rect,
+    options: Vec<String>,
+    selected: usize,
+    font_id: FontId,
+    selected_edit: bool,
+    handle_radius: f32,
+}
+
+#[derive(Default)]
+struct HudSnapshot {
+    screen_key: Option<String>,
+    order: Vec<HudRef>,
+    texts: Vec<TextItem>,
+    buttons: Vec<ButtonDraw>,
+    images: Vec<ImageItem>,
+    objects: Vec<ObjectItem>,
+    text_inputs: Vec<TextInputItem>,
+    ranges: Vec<RangeItem>,
+    selects: Vec<SelectItem>,
+    radios: Vec<RadioItem>,
+    fonts: Vec<(String, String)>,
+    texture_paths: Vec<String>,
+}
+
+impl HudSnapshot {
+    fn item_rect(&self, reference: HudRef) -> (Rect, &'static str, u32) {
+        match reference {
+            HudRef::Text(i) => {
+                let item = &self.texts[i];
+                (item.rect, "text", item.id)
+            }
+            HudRef::Button(i) => {
+                let item = &self.buttons[i];
+                (item.rect, "button", item.id)
+            }
+            HudRef::Image(i) => {
+                let item = &self.images[i];
+                (item.rect, "image", item.id)
+            }
+            HudRef::Object(i) => {
+                let item = &self.objects[i];
+                (item.rect, "object", item.id)
+            }
+            HudRef::TextInput(i) => {
+                let item = &self.text_inputs[i];
+                (item.rect, "text_input", item.id)
+            }
+            HudRef::Range(i) => {
+                let item = &self.ranges[i];
+                (item.rect, "range", item.id)
+            }
+            HudRef::Select(i) => {
+                let item = &self.selects[i];
+                (item.rect, "select", item.id)
+            }
+            HudRef::Radio(i) => {
+                let item = &self.radios[i];
+                (item.rect, "radio", item.id)
+            }
+        }
+    }
+}
+
+/// Cambios que produjo el pase egui, a aplicar sobre el `State` ya fuera
+/// del cierre (el ctx egui no puede pedir prestados los mapas). Los
+/// callbacks de script se disparan en ese momento, una sola vez.
+enum HudAction {
+    /// Click de ratón al soltar sobre el elemento (botón por clave, o
+    /// Text/Image/Object por id, como el viejo `menu_click_at`).
+    UiClick(String),
+    TextChanged {
+        id: u32,
+        value: String,
+    },
+    RangeChanged {
+        id: u32,
+        value: f32,
+    },
+    SelectChanged {
+        id: u32,
+        index: usize,
+    },
+    RadioChanged {
+        id: u32,
+        index: usize,
+    },
+}
+
+#[derive(Default)]
+struct HudOutcome {
+    screen_key: Option<String>,
+    actions: Vec<HudAction>,
+    focused_text_input: Option<u32>,
+    focused_widget_id: Option<Id>,
+    hovered_button_key: Option<String>,
+    cursor_icon: Option<egui::CursorIcon>,
+    copied_texts: Vec<String>,
 }
 
 fn color32(color: [f32; 4]) -> Color32 {
@@ -524,9 +837,24 @@ fn color32(color: [f32; 4]) -> Color32 {
     )
 }
 
+// Paleta constante de los elementos comunes (la misma del render viejo en
+// `common_render`): fondo oscuro, borde azul y texto claro. Estos tipos no
+// tienen colores propios en la config (`HudElementStyleProps` solo trae
+// fondo/borde/estados para botones y texto para cajas de texto).
+const COMMON_BG: [f32; 4] = [0.09, 0.10, 0.14, 0.94];
+const COMMON_BORDER: [f32; 4] = [0.25, 0.52, 0.92, 1.0];
+const COMMON_TEXT: [f32; 4] = [0.96, 0.97, 1.0, 1.0];
+const COMMON_TEXT_MUTED: [f32; 4] = [0.55, 0.60, 0.72, 1.0];
+const COMMON_TRACK: [f32; 4] = [0.30, 0.34, 0.44, 1.0];
+/// Contorno amarillo de selección del editor (el mismo de los gizmos NDC).
+const SELECTED_OUTLINE: [f32; 4] = [1.0, 0.85, 0.2, 0.95];
+/// Radio de los discos de esquina de la selección, en NDC (el de los gizmos
+/// del editor); el snapshot lo pasa a puntos por elemento.
+const HANDLE_RADIUS_NDC: f32 = 0.008;
+
 /// Fondo/tinta efectiva por estado, con la misma cascada que el render
 /// viejo: `pressed` → `hover` → base (ver `state_background_color` en core
-/// y `effective_button_fill` en `button_render`).
+/// y `effective_button_fill` en el render viejo).
 fn state_color(
     base: Color32,
     hover: Option<Color32>,
@@ -564,6 +892,146 @@ fn corner_radius(radius_pts: f32) -> CornerRadius {
     CornerRadius::same(radius_pts.round().clamp(0.0, 255.0) as u8)
 }
 
+/// Clave de script de un botón al clicar: su `key`, o el id si está vacía
+/// (misma regla que el viejo `ui_menu_target_key`).
+fn button_script_key(btn: &PlayerUiButton) -> String {
+    let key = btn.key.trim();
+    if key.is_empty() {
+        btn.id.to_string()
+    } else {
+        key.to_string()
+    }
+}
+
+/// Tamaño de fuente (puntos) de una caja de texto: el persistido reescalado
+/// a 1080p, o el fallback histórico (`0.62·alto del rect`) si es `0`.
+fn text_box_font_size_pts(font_size: f32, rect_height_pts: f32, round_scale: f32) -> f32 {
+    if font_size > 0.0 && font_size.is_finite() {
+        font_size * round_scale
+    } else {
+        rect_height_pts * 0.62
+    }
+}
+
+/// Trunca por caracteres como `PlayerUiTextInput::truncated_to_max_length`.
+fn truncate_chars(value: &str, max_length: u32) -> String {
+    if max_length == 0 {
+        return value.to_owned();
+    }
+    value.chars().take(max_length as usize).collect()
+}
+
+/// Valor cuantizado de un Range ya con el widget aplicado (paso `<= 0` =
+/// continuo), con la misma regla de core que usaba el arrastre viejo.
+fn range_action_value(value: f32, min: f32, max: f32, step: f32) -> f32 {
+    quantize_range_value(value, min, max, step)
+}
+
+/// Orden de dibujo unificado: ascendente por (`z_index`, id), como el
+/// `hud_draw_order` de core pero incluyendo los elementos comunes.
+fn sort_hud_refs(mut refs: Vec<(i32, u32, HudRef)>) -> Vec<HudRef> {
+    refs.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    refs.into_iter()
+        .map(|(_, _, reference)| reference)
+        .collect()
+}
+
+/// Altura de línea en puntos de una medida con esa fuente (para centrar
+/// verticalmente los widgets en su rect).
+fn line_height_pts(ui: &egui::Ui, font_id: &FontId) -> f32 {
+    ui.painter()
+        .layout(
+            "Ag".to_owned(),
+            font_id.clone(),
+            Color32::WHITE,
+            f32::INFINITY,
+        )
+        .size()
+        .y
+}
+
+/// Caja común de TextInput/Range/Select/Radio: el fondo y el borde
+/// constantes del render viejo (esquinas rectas, como entonces).
+fn paint_common_frame(painter: &egui::Painter, rect: Rect) {
+    painter.add(Shape::rect_filled(
+        rect,
+        CornerRadius::ZERO,
+        color32(COMMON_BG),
+    ));
+    painter.add(Shape::rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, color32(COMMON_BORDER)),
+        StrokeKind::Inside,
+    ));
+}
+
+/// Contorno amarillo + discos de esquina de la selección en edición (en el
+/// pase egui va encima del relleno del widget; en gizmos NDC quedaría
+/// tapado por él).
+fn paint_selected_outline(painter: &egui::Painter, rect: Rect, handle_radius: f32) {
+    let color = color32(SELECTED_OUTLINE);
+    painter.add(Shape::rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, color),
+        StrokeKind::Inside,
+    ));
+    for corner in [
+        rect.left_top(),
+        rect.right_top(),
+        rect.left_bottom(),
+        rect.right_bottom(),
+    ] {
+        painter.add(Shape::Ellipse(EllipseShape {
+            center: corner,
+            radius: egui::Vec2::splat(handle_radius),
+            fill: color,
+            stroke: Stroke::NONE,
+            angle: 0.0,
+        }));
+    }
+}
+
+fn winit_cursor_icon(icon: egui::CursorIcon) -> winit::window::CursorIcon {
+    use egui::CursorIcon as E;
+    use winit::window::CursorIcon as W;
+    match icon {
+        E::Default | E::None => W::Default,
+        E::ContextMenu => W::ContextMenu,
+        E::Help => W::Help,
+        E::PointingHand => W::Pointer,
+        E::Progress => W::Progress,
+        E::Wait => W::Wait,
+        E::Cell => W::Cell,
+        E::Crosshair => W::Crosshair,
+        E::Text => W::Text,
+        E::VerticalText => W::VerticalText,
+        E::Alias => W::Alias,
+        E::Copy => W::Copy,
+        E::Move => W::Move,
+        E::NoDrop => W::NoDrop,
+        E::NotAllowed => W::NotAllowed,
+        E::Grab => W::Grab,
+        E::Grabbing => W::Grabbing,
+        E::AllScroll => W::AllScroll,
+        E::ResizeHorizontal | E::ResizeColumn => W::EwResize,
+        E::ResizeVertical | E::ResizeRow => W::NsResize,
+        E::ResizeNeSw => W::NeswResize,
+        E::ResizeNwSe => W::NwseResize,
+        E::ResizeEast => W::EResize,
+        E::ResizeNorth => W::NResize,
+        E::ResizeNorthEast => W::NeResize,
+        E::ResizeNorthWest => W::NwResize,
+        E::ResizeSouth => W::SResize,
+        E::ResizeSouthEast => W::SeResize,
+        E::ResizeSouthWest => W::SwResize,
+        E::ResizeWest => W::WResize,
+        E::ZoomIn => W::ZoomIn,
+        E::ZoomOut => W::ZoomOut,
+    }
+}
+
 impl State {
     /// `true` cuando el ctx egui del juego debe recibir input: menú UI
     /// abierto en play o edición HUD (misma condición que el ratón de
@@ -579,27 +1047,91 @@ impl State {
         }
     }
 
-    /// Snapshot de los botones migrados de la pantalla activa, en el orden
-    /// de dibujo del HUD. Resuelve i18n/fuentes y devuelve además las
-    /// fuentes de proyecto a registrar en egui esta frame.
-    fn egui_button_snapshot(
+    /// `true` si un TextEdit del HUD tiene el foco en play (el host traga
+    /// el teclado para que no llegue ni al menú ni al juego).
+    pub fn ui_menu_text_input_focused(&self) -> bool {
+        self.player_ui_focused_text_input_id.is_some()
+    }
+
+    /// Limpia el foco/transitorios comunes (cerrar menú, salir a edición):
+    /// el foco de teclado egui vive en el ctx, así que también se suelta
+    /// el widget enfocado conocido.
+    pub fn clear_ui_common_play_state(&mut self) {
+        self.player_ui_focused_text_input_id = None;
+        self.egui_hud_input.hovered_button_key = None;
+        let focused_widget = self.egui_hud_input.focused_widget_id.take();
+        if let (Some(hud), Some(widget_id)) = (self.egui_hud.as_mut(), focused_widget) {
+            hud.ctx
+                .memory_mut(|memory| memory.surrender_focus(widget_id));
+        }
+    }
+
+    /// Familia egui para una fuente de proyecto del elemento (resuelve vía
+    /// i18n como el render viejo y anota la fuente a registrar en egui).
+    /// `what` describe el elemento para el aviso único de carga.
+    fn egui_font_family(
         &mut self,
-        viewport_pts: Vec2,
-        ppp: f32,
-    ) -> (Vec<ButtonDraw>, Vec<(String, String)>) {
+        font_path: &str,
+        font_name: &str,
+        what: &str,
+        fonts: &mut Vec<(String, String)>,
+    ) -> FontFamily {
+        if font_path.trim().is_empty() {
+            return FontFamily::Proportional;
+        }
+        match self.i18n.ensure_font(font_path, font_name) {
+            Ok(rai_engine_core::text::FontFamily::Custom(alias)) => {
+                fonts.push((font_path.to_owned(), alias.clone()));
+                FontFamily::Name(alias.into())
+            }
+            Ok(_) => FontFamily::Proportional,
+            Err(error) => {
+                self.egui_hud_input.warn_once(
+                    format!("font:{font_path}"),
+                    format!("[player-ui] no se pudo cargar fuente para {what}: {error}"),
+                );
+                FontFamily::Proportional
+            }
+        }
+    }
+
+    /// Texto resuelto (i18n) de un elemento, con aviso único si falla.
+    fn egui_resolved_text(&mut self, value: &TextValue, what: &str) -> String {
+        match self.i18n.resolve(value) {
+            Ok(resolved) => resolved.display,
+            Err(_) => {
+                self.egui_hud_input.warn_once(
+                    format!("text:{what}"),
+                    format!("[player-ui] no se pudo resolver texto para {what}"),
+                );
+                String::new()
+            }
+        }
+    }
+
+    /// Snapshot completo de la pantalla activa para el pase egui: todos los
+    /// tipos visibles (edición siempre muestra; en play manda `visible`),
+    /// resueltos (i18n/fuentes) y en orden de dibujo unificado por z.
+    /// Los elementos comunes solo entran en edición o con el menú abierto
+    /// (el contexto en que el render viejo los pintaba).
+    fn egui_hud_snapshot(&mut self, viewport_pts: Vec2, ppp: f32) -> HudSnapshot {
+        let mut snapshot = HudSnapshot::default();
         let Some(key) = self.player_ui_screen_key() else {
-            return (Vec::new(), Vec::new());
+            return snapshot;
         };
-        let buttons = self
-            .player_ui_buttons
+        let edit_active = self.player_ui_edit_active;
+        let show_common = edit_active || self.ui_menu_open();
+        let vh_pts = viewport_pts.y;
+        let round_scale = vh_pts / super::config::HUD_REFERENCE_HEIGHT_PX;
+        let handle_radius = HANDLE_RADIUS_NDC * 0.5 * vh_pts;
+
+        let text_boxes = self
+            .player_ui_text_boxes
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        // El orden entremezcla tipos (z): se respeta el orden de dibujo
-        // relativo entre botones; el resto de tipos sigue en NDC y este
-        // pase va encima de la escena (ver limitaciones de la fase 1).
-        let text_boxes = self
-            .player_ui_text_boxes
+        let buttons = self
+            .player_ui_buttons
             .get(&key)
             .cloned()
             .unwrap_or_default();
@@ -609,60 +1141,38 @@ impl State {
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        let draw_order =
-            super::hud_layers::hud_draw_order(&text_boxes, &buttons, &images, &objects);
         let focused_key = self.player_ui_menu_focused_key.clone();
         let pressed_key = self.player_ui_menu_pressed_key.clone();
-        let vh_pts = viewport_pts.y;
-        let round_scale = vh_pts / super::config::HUD_REFERENCE_HEIGHT_PX;
-        let mut draws = Vec::new();
-        let mut fonts = Vec::new();
-        for layer in &draw_order {
-            if layer.kind != super::hud_layers::HudLayerKind::Button {
+
+        let mut refs: Vec<(i32, u32, HudRef)> = Vec::new();
+
+        for b in &text_boxes {
+            let rect = ndc_rect_to_points(b.ui_hud_rect(), viewport_pts);
+            let what = format!("cuadro {}", b.id);
+            let text = self.egui_resolved_text(&b.text, &what);
+            let family =
+                self.egui_font_family(&b.font_path, &b.font_name, &what, &mut snapshot.fonts);
+            let font_size_pts =
+                text_box_font_size_pts(b.font_size, rect.height(), round_scale).max(1.0);
+            refs.push((b.z_index, b.id, HudRef::Text(snapshot.texts.len())));
+            snapshot.texts.push(TextItem {
+                id: b.id,
+                rect,
+                text,
+                color: color32(b.text_color),
+                font_id: FontId::new(font_size_pts, family),
+            });
+        }
+
+        for btn in &buttons {
+            if !(edit_active || btn.visible) {
                 continue;
             }
-            let btn = &buttons[layer.index];
-            if !button_uses_egui(btn) || !(self.player_ui_edit_active || btn.visible) {
-                continue;
-            }
-            let text = match self.i18n.resolve(&btn.text) {
-                Ok(resolved) => resolved.display,
-                Err(_) => {
-                    self.egui_hud_input.warn_once(
-                        format!("text:{}", btn.id),
-                        format!(
-                            "[player-ui] no se pudo resolver texto para botón {}",
-                            btn.id
-                        ),
-                    );
-                    String::new()
-                }
-            };
-            let (family, register) = if btn.font_path.trim().is_empty() {
-                (FontFamily::Proportional, None)
-            } else {
-                match self.i18n.ensure_font(&btn.font_path, &btn.font_name) {
-                    Ok(rai_engine_core::text::FontFamily::Custom(alias)) => {
-                        let register = Some((btn.font_path.clone(), alias.clone()));
-                        (FontFamily::Name(alias.into()), register)
-                    }
-                    Ok(_) => (FontFamily::Proportional, None),
-                    Err(error) => {
-                        self.egui_hud_input.warn_once(
-                            format!("font:{}", btn.font_path),
-                            format!(
-                                "[player-ui] no se pudo cargar fuente para botón {}: {error}",
-                                btn.id
-                            ),
-                        );
-                        (FontFamily::Proportional, None)
-                    }
-                }
-            };
-            if let Some(register) = register {
-                fonts.push(register);
-            }
-            let font_size_pts = btn.font_size * round_scale;
+            let what = format!("botón {}", btn.id);
+            let text = self.egui_resolved_text(&btn.text, &what);
+            let family =
+                self.egui_font_family(&btn.font_path, &btn.font_name, &what, &mut snapshot.fonts);
+            let font_size_pts = (btn.font_size * round_scale).max(1.0);
             let mut fill_base = btn.background_color;
             fill_base[3] *= btn.transparency_background.clamp(0.0, 1.0);
             let mut text_base = btn.text_color;
@@ -672,13 +1182,24 @@ impl State {
                 .min(rect.width() * 0.5)
                 .min(rect.height() * 0.5)
                 .max(0.0);
-            // Misma regla que `button_matches_focus_key` del camino viejo.
-            let legacy_focused =
+            let texture_path = btn
+                .texture_path
+                .as_deref()
+                .filter(|path| !path.trim().is_empty())
+                .map(str::to_owned);
+            if let Some(path) = &texture_path {
+                snapshot.texture_paths.push(path.clone());
+            }
+            // Foco/flash de la navegación por teclado del menú (sin hit-test:
+            // el hover/pressed de ratón sale de la Response de egui).
+            let keyboard_focused =
                 !btn.key.is_empty() && focused_key.as_deref() == Some(btn.key.as_str());
-            let legacy_pressed =
+            let keyboard_pressed =
                 pressed_key.as_deref() == Some(btn.key.as_str()) && !btn.key.is_empty();
-            draws.push(ButtonDraw {
+            refs.push((btn.z_index, btn.id, HudRef::Button(snapshot.buttons.len())));
+            snapshot.buttons.push(ButtonDraw {
                 id: btn.id,
+                script_key: button_script_key(btn),
                 rect,
                 shape_type: btn.shape_type.clone(),
                 corner_radius,
@@ -691,21 +1212,249 @@ impl State {
                 text_base: color32(text_base),
                 text_hover: btn.hover_text_color.map(color32),
                 text_pressed: btn.pressed_text_color.map(color32),
-                font_id: FontId::new(font_size_pts.max(1.0), family),
-                legacy_focused,
-                legacy_pressed,
-                outline_width: 1.0 / ppp.max(0.01),
+                font_id: FontId::new(font_size_pts, family),
+                keyboard_focused,
+                keyboard_pressed,
+                texture_path,
+                selected: edit_active && self.player_ui_selected_button_id == Some(btn.id),
+                handle_radius,
             });
         }
-        (draws, fonts)
+
+        for img in &images {
+            let path = img.image_path.trim().to_owned();
+            if !path.is_empty() {
+                snapshot.texture_paths.push(path.clone());
+            }
+            refs.push((img.z_index, img.id, HudRef::Image(snapshot.images.len())));
+            snapshot.images.push(ImageItem {
+                id: img.id,
+                rect: ndc_rect_to_points(img.ui_hud_rect(), viewport_pts),
+                path,
+                selected: edit_active && self.player_ui_selected_image_id == Some(img.id),
+                handle_radius,
+            });
+        }
+
+        for obj in &objects {
+            // Object se dibuja en su pase NDC (ver cabecera); aquí solo se
+            // reserva su bbox en el orden z y se bloquea el click debajo.
+            let rect = ndc_rect_to_points(ui_hud_rect_from_vertices(&obj.vertices), viewport_pts);
+            refs.push((obj.z_index, obj.id, HudRef::Object(snapshot.objects.len())));
+            snapshot.objects.push(ObjectItem { id: obj.id, rect });
+        }
+
+        if show_common {
+            let text_inputs = self
+                .player_ui_text_inputs
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            for item in &text_inputs {
+                if !(edit_active || item.visible) {
+                    continue;
+                }
+                let what = format!("elemento común {}", item.id);
+                let value = self.egui_resolved_text(&item.text, &what);
+                let family = self.egui_font_family(
+                    &item.font_path,
+                    &item.font_name,
+                    &what,
+                    &mut snapshot.fonts,
+                );
+                let rect = ndc_rect_to_points(item.ui_hud_rect(), viewport_pts);
+                let font_size_pts = (item.font_size * round_scale).max(1.0);
+                refs.push((
+                    item.z_index,
+                    item.id,
+                    HudRef::TextInput(snapshot.text_inputs.len()),
+                ));
+                snapshot.text_inputs.push(TextInputItem {
+                    id: item.id,
+                    rect,
+                    value,
+                    placeholder: item.placeholder.clone(),
+                    max_length: item.max_length,
+                    read_only: item.read_only,
+                    font_id: FontId::new(font_size_pts, family),
+                    selected: edit_active && self.player_ui_selected_text_input_id == Some(item.id),
+                    handle_radius,
+                });
+            }
+
+            let ranges = self.player_ui_ranges.get(&key).cloned().unwrap_or_default();
+            for item in &ranges {
+                if !(edit_active || item.visible) {
+                    continue;
+                }
+                refs.push((item.z_index, item.id, HudRef::Range(snapshot.ranges.len())));
+                snapshot.ranges.push(RangeItem {
+                    id: item.id,
+                    rect: ndc_rect_to_points(item.ui_hud_rect(), viewport_pts),
+                    value: range_action_value(item.value, item.min, item.max, item.step),
+                    min: item.min,
+                    max: item.max,
+                    step: item.step,
+                    selected: edit_active && self.player_ui_selected_range_id == Some(item.id),
+                    handle_radius,
+                });
+            }
+
+            let selects = self
+                .player_ui_selects
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            for item in &selects {
+                if !(edit_active || item.visible) {
+                    continue;
+                }
+                let what = format!("elemento común {}", item.id);
+                let family = self.egui_font_family(
+                    &item.font_path,
+                    &item.font_name,
+                    &what,
+                    &mut snapshot.fonts,
+                );
+                let selected = if item.options.is_empty() {
+                    0
+                } else {
+                    item.selected.min(item.options.len() - 1)
+                };
+                refs.push((
+                    item.z_index,
+                    item.id,
+                    HudRef::Select(snapshot.selects.len()),
+                ));
+                snapshot.selects.push(SelectItem {
+                    id: item.id,
+                    rect: ndc_rect_to_points(item.ui_hud_rect(), viewport_pts),
+                    options: item.options.clone(),
+                    selected,
+                    font_id: FontId::new((item.font_size * round_scale).max(1.0), family),
+                    selected_edit: edit_active
+                        && self.player_ui_selected_select_id == Some(item.id),
+                    handle_radius,
+                });
+            }
+
+            let radios = self.player_ui_radios.get(&key).cloned().unwrap_or_default();
+            for item in &radios {
+                if !(edit_active || item.visible) {
+                    continue;
+                }
+                let what = format!("elemento común {}", item.id);
+                let family = self.egui_font_family(
+                    &item.font_path,
+                    &item.font_name,
+                    &what,
+                    &mut snapshot.fonts,
+                );
+                let selected = if item.options.is_empty() {
+                    0
+                } else {
+                    item.selected.min(item.options.len() - 1)
+                };
+                refs.push((item.z_index, item.id, HudRef::Radio(snapshot.radios.len())));
+                snapshot.radios.push(RadioItem {
+                    id: item.id,
+                    rect: ndc_rect_to_points(item.ui_hud_rect(), viewport_pts),
+                    options: item.options.clone(),
+                    selected,
+                    font_id: FontId::new((item.font_size * round_scale).max(1.0), family),
+                    selected_edit: edit_active && self.player_ui_selected_radio_id == Some(item.id),
+                    handle_radius,
+                });
+            }
+        }
+
+        let _ = ppp;
+        snapshot.order = sort_hud_refs(refs);
+        snapshot.screen_key = Some(key);
+        snapshot
+    }
+
+    /// Aplica al `State` lo que el pase egui produjo (valores, foco de
+    /// tecleo, sincronía de hover del menú, portapapeles y cursor) y
+    /// dispara los scripts de click una sola vez, en el momento del soltar.
+    fn apply_egui_hud_outcome(&mut self, outcome: HudOutcome, interact: bool) {
+        self.player_ui_focused_text_input_id = outcome.focused_text_input;
+        self.egui_hud_input.focused_widget_id = outcome.focused_widget_id;
+
+        if interact {
+            // Borde de entrada del hover: el foco de menú sigue al cursor,
+            // como el viejo `menu_hover_at` (y consume el flash pressed).
+            if self.egui_hud_input.hovered_button_key != outcome.hovered_button_key {
+                self.egui_hud_input.hovered_button_key = outcome.hovered_button_key.clone();
+                self.player_ui_menu_focused_key = outcome.hovered_button_key.clone();
+                self.player_ui_menu_pressed_key = None;
+            }
+        } else {
+            self.egui_hud_input.hovered_button_key = None;
+        }
+
+        for text in &outcome.copied_texts {
+            self.egui_hud_input.write_clipboard(text);
+        }
+
+        // Cursor desde egui (en edición manda el editor: no tocar).
+        if !self.player_ui_edit_active
+            && let Some(icon) = outcome.cursor_icon
+            && self.egui_hud_input.cursor_icon != Some(icon)
+        {
+            self.egui_hud_input.cursor_icon = Some(icon);
+            self.window()
+                .set_cursor(winit::window::Cursor::Icon(winit_cursor_icon(icon)));
+        }
+
+        let Some(screen_key) = outcome.screen_key else {
+            return;
+        };
+        for action in outcome.actions {
+            match action {
+                HudAction::UiClick(target) => {
+                    self.player_ui_menu_pressed_key = None;
+                    self.run_ui_menu_click(&target);
+                }
+                HudAction::TextChanged { id, value } => {
+                    if let Some(list) = self.player_ui_text_inputs.get_mut(&screen_key)
+                        && let Some(item) = list.iter_mut().find(|item| item.id == id)
+                    {
+                        item.text = TextValue::literal(value);
+                    }
+                }
+                HudAction::RangeChanged { id, value } => {
+                    if let Some(list) = self.player_ui_ranges.get_mut(&screen_key)
+                        && let Some(item) = list.iter_mut().find(|item| item.id == id)
+                    {
+                        item.value = value;
+                    }
+                }
+                HudAction::SelectChanged { id, index } => {
+                    if let Some(list) = self.player_ui_selects.get_mut(&screen_key)
+                        && let Some(item) = list.iter_mut().find(|item| item.id == id)
+                    {
+                        item.selected = index.min(item.options.len().saturating_sub(1));
+                    }
+                }
+                HudAction::RadioChanged { id, index } => {
+                    if let Some(list) = self.player_ui_radios.get_mut(&screen_key)
+                        && let Some(item) = list.iter_mut().find(|item| item.id == id)
+                    {
+                        item.selected = index.min(item.options.len().saturating_sub(1));
+                    }
+                }
+            }
+        }
     }
 
     /// Pase egui del juego tras grabar la escena en `frame` (mismo command
     /// buffer). Nunca propaga error: si egui falla se loguea y la escena se
-    /// presenta sin la capa egui (el HUD viejo de no migrados sigue ahí).
+    /// presenta sin la capa egui del HUD.
     pub fn render_egui_hud(&mut self, frame: &FrameTarget) {
         if self.egui_hud_unavailable {
             self.egui_hud_input.events.clear();
+            self.player_ui_focused_text_input_id = None;
             return;
         }
         let hud_visible = self.player_ui_hud_visible();
@@ -720,6 +1469,7 @@ impl State {
                     log::error!("[player-ui] HUD egui no disponible: {error}");
                     self.egui_hud_unavailable = true;
                     self.egui_hud_input.events.clear();
+                    self.player_ui_focused_text_input_id = None;
                     return;
                 }
             }
@@ -732,13 +1482,14 @@ impl State {
             frame.extent.width as f32 / ppp,
             frame.extent.height as f32 / ppp,
         );
-        let (draws, fonts) = if hud_visible {
-            self.egui_button_snapshot(viewport_pts, ppp)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        let interact = self.preview_playing && !self.player_ui_edit_active && self.ui_menu_open();
+        let edit_active = self.player_ui_edit_active;
         let menu_open = self.ui_menu_open();
+        let interact = self.preview_playing && !edit_active && menu_open;
+        let snapshot = if hud_visible {
+            self.egui_hud_snapshot(viewport_pts, ppp)
+        } else {
+            HudSnapshot::default()
+        };
 
         let events = std::mem::take(&mut self.egui_hud_input.events);
         let focused = self.egui_hud_input.focused;
@@ -753,60 +1504,104 @@ impl State {
         let device = self.vulkan.device().clone();
         let full_extent = self.vulkan.extent();
 
-        let hud = self.egui_hud.as_mut().expect("HUD egui creado arriba");
-        for (path, alias) in &fonts {
-            hud.register_font(path, alias);
+        let mut outcome = HudOutcome {
+            screen_key: snapshot.screen_key.clone(),
+            ..HudOutcome::default()
+        };
+        let mut primitives: Vec<egui::ClippedPrimitive>;
+        let mut draw_failed = false;
+
+        {
+            let hud = self.egui_hud.as_mut().expect("HUD egui creado arriba");
+            if !interact && let Some(widget_id) = self.egui_hud_input.focused_widget_id {
+                // Sin interacción (edición o menú cerrado) el foco egui de
+                // un TextEdit no debe sobrevivir al siguiente pase.
+                hud.ctx
+                    .memory_mut(|memory| memory.surrender_focus(widget_id));
+            }
+            for (path, alias) in &snapshot.fonts {
+                hud.register_font(path, alias);
+            }
+            let textures_map: HashMap<String, TextureId> = snapshot
+                .texture_paths
+                .iter()
+                .filter_map(|path| hud.ensure_texture(path).map(|id| (path.clone(), id)))
+                .collect();
+
+            let mut viewports = egui::ViewportIdMap::default();
+            viewports.insert(
+                ViewportId::ROOT,
+                ViewportInfo {
+                    native_pixels_per_point: Some(ppp),
+                    ..ViewportInfo::default()
+                },
+            );
+            let raw_input = RawInput {
+                viewport_id: ViewportId::ROOT,
+                viewports,
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, viewport_pts)),
+                time: Some(hud.started.elapsed().as_secs_f64()),
+                predicted_dt: 1.0 / 60.0,
+                events,
+                focused,
+                ..RawInput::default()
+            };
+            let mut full_output = hud.ctx.run_ui(raw_input, |ui| {
+                for reference in &snapshot.order {
+                    draw_hud_item(
+                        ui,
+                        &snapshot,
+                        *reference,
+                        &textures_map,
+                        interact,
+                        menu_open,
+                        &mut outcome,
+                    );
+                }
+            });
+            outcome.cursor_icon = Some(full_output.platform_output.cursor_icon);
+            outcome.copied_texts = full_output
+                .platform_output
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    OutputCommand::CopyText(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .collect();
+            let texture_sets: Vec<(egui::TextureId, Vec<egui::epaint::ImageDelta>)> = full_output
+                .textures_delta
+                .set
+                .drain()
+                .map(|(id, deltas)| (id, deltas.into_iter().collect()))
+                .collect();
+            let texture_frees: Vec<egui::TextureId> =
+                full_output.textures_delta.free.drain().collect();
+            // `platform_output` más allá de cursor/copia no se aplica: en
+            // embebido el resto del cursor lo fija el ctx del editor.
+            primitives = hud
+                .ctx
+                .tessellate(full_output.shapes, full_output.pixels_per_point);
+            if let Err(error) = hud.textures.apply(
+                &mut hud.renderer,
+                command,
+                slot,
+                &mut hud.pending,
+                texture_sets,
+            ) {
+                log::error!("[player-ui] no se pudieron subir texturas egui del HUD: {error}");
+                hud.textures.queue_frees(slot, &texture_frees);
+                draw_failed = true;
+            } else {
+                hud.textures.remap(&mut primitives);
+                hud.textures.queue_frees(slot, &texture_frees);
+            }
         }
 
-        let mut viewports = egui::ViewportIdMap::default();
-        viewports.insert(
-            ViewportId::ROOT,
-            ViewportInfo {
-                native_pixels_per_point: Some(ppp),
-                ..ViewportInfo::default()
-            },
-        );
-        let raw_input = RawInput {
-            viewport_id: ViewportId::ROOT,
-            viewports,
-            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, viewport_pts)),
-            time: Some(hud.started.elapsed().as_secs_f64()),
-            predicted_dt: 1.0 / 60.0,
-            events,
-            focused,
-            ..RawInput::default()
-        };
-        let mut full_output = hud.ctx.run_ui(raw_input, |ui| {
-            for btn in &draws {
-                draw_button_widget(ui, btn, interact, menu_open);
-            }
-        });
-        let texture_sets: Vec<(egui::TextureId, Vec<egui::epaint::ImageDelta>)> = full_output
-            .textures_delta
-            .set
-            .drain()
-            .map(|(id, deltas)| (id, deltas.into_iter().collect()))
-            .collect();
-        let texture_frees: Vec<egui::TextureId> = full_output.textures_delta.free.drain().collect();
-        // `platform_output` no se aplica a propósito: en embebido el cursor
-        // y el portapapeles son del ctx del editor en la misma ventana.
-        let mut primitives = hud
-            .ctx
-            .tessellate(full_output.shapes, full_output.pixels_per_point);
-        if let Err(error) = hud.textures.apply(
-            &mut hud.renderer,
-            command,
-            slot,
-            &mut hud.pending,
-            texture_sets,
-        ) {
-            log::error!("[player-ui] no se pudieron subir texturas egui del HUD: {error}");
-            hud.textures.queue_frees(slot, &texture_frees);
-            return;
-        }
-        hud.textures.remap(&mut primitives);
-        hud.textures.queue_frees(slot, &texture_frees);
-        if primitives.is_empty() {
+        // Fuera del borrow del HUD: valores, scripts, portapapeles y cursor.
+        self.apply_egui_hud_outcome(std::mem::take(&mut outcome), interact);
+
+        if draw_failed || primitives.is_empty() {
             return;
         }
         // Las primitivas van en puntos del viewport; el renderer dibuja en
@@ -830,6 +1625,7 @@ impl State {
             }
         }
 
+        let hud = self.egui_hud.as_mut().expect("HUD egui creado arriba");
         unsafe {
             let attachment = vk::RenderingAttachmentInfo::default()
                 .image_view(color_view)
@@ -842,12 +1638,10 @@ impl State {
                 .color_attachments(std::slice::from_ref(&attachment));
             device.cmd_begin_rendering(command, &rendering);
         }
-        if let Err(error) = hud.renderer.cmd_draw(
-            command,
-            full_extent,
-            full_output.pixels_per_point,
-            &primitives,
-        ) {
+        if let Err(error) = hud
+            .renderer
+            .cmd_draw(command, full_extent, ppp, &primitives)
+        {
             log::error!("[player-ui] no se pudo grabar el HUD egui: {error}");
         }
         unsafe {
@@ -856,19 +1650,89 @@ impl State {
     }
 }
 
+/// Despacha un elemento del snapshot dentro de su `Area` (Id estable por
+/// pantalla+tipo+id), en el orden z ya calculado por el snapshot.
+#[allow(clippy::too_many_arguments)]
+fn draw_hud_item(
+    ui: &mut egui::Ui,
+    snapshot: &HudSnapshot,
+    reference: HudRef,
+    textures: &HashMap<String, TextureId>,
+    interact: bool,
+    menu_open: bool,
+    outcome: &mut HudOutcome,
+) {
+    let (rect, tag, id) = snapshot.item_rect(reference);
+    let screen_key = snapshot.screen_key.as_deref().unwrap_or_default();
+    let area_id = Id::new(format!("hud:{tag}:{screen_key}:{id}"));
+    egui::Area::new(area_id)
+        .fixed_pos(rect.min)
+        .show(ui.ctx(), |ui| {
+            ui.set_min_size(rect.size());
+            ui.set_max_size(rect.size());
+            match reference {
+                HudRef::Text(i) => draw_text_widget(ui, &snapshot.texts[i], interact, outcome),
+                HudRef::Button(i) => {
+                    let btn = &snapshot.buttons[i];
+                    let texture = btn
+                        .texture_path
+                        .as_ref()
+                        .and_then(|path| textures.get(path).copied());
+                    draw_button_widget(ui, btn, texture, interact, menu_open, outcome);
+                }
+                HudRef::Image(i) => {
+                    let item = &snapshot.images[i];
+                    let texture = textures.get(&item.path).copied();
+                    draw_image_widget(ui, item, texture, interact, outcome);
+                }
+                HudRef::Object(i) => {
+                    draw_object_widget(ui, &snapshot.objects[i], interact, outcome)
+                }
+                HudRef::TextInput(i) => {
+                    draw_text_input_widget(ui, &snapshot.text_inputs[i], interact, outcome)
+                }
+                HudRef::Range(i) => draw_range_widget(ui, &snapshot.ranges[i], interact, outcome),
+                HudRef::Select(i) => {
+                    draw_select_widget(ui, &snapshot.selects[i], interact, outcome)
+                }
+                HudRef::Radio(i) => draw_radio_widget(ui, &snapshot.radios[i], interact, outcome),
+            }
+        });
+}
+
 /// Widget de botón del HUD: interacción real de egui (`interact`) + pintado
 /// exacto de la caja del catálogo (forma, fondo/borde por estado y etiqueta
-/// centrada). En edición o sin menú el widget solo sensa hover (la
-/// manipulación es del editor, como hasta ahora).
-fn draw_button_widget(ui: &mut egui::Ui, btn: &ButtonDraw, interact: bool, menu_open: bool) {
+/// centrada; imagen de fondo si lleva textura). En edición o sin menú el
+/// widget solo sensa hover (la manipulación es del editor, como hasta
+/// ahora). El click (soltar) se reporta como acción para el pase de
+/// aplicación, donde se dispara el script una sola vez.
+fn draw_button_widget(
+    ui: &mut egui::Ui,
+    btn: &ButtonDraw,
+    texture: Option<TextureId>,
+    interact: bool,
+    menu_open: bool,
+    outcome: &mut HudOutcome,
+) {
     let sense = if interact {
-        Sense::click()
+        Sense::CLICK
     } else {
         Sense::hover()
     };
-    let response = ui.interact(btn.rect, Id::new(("hud_button", btn.id)), sense);
-    let hovered = btn.legacy_focused || (interact && response.hovered());
-    let pressed = btn.legacy_pressed || (interact && response.is_pointer_button_down_on());
+    let mut response = ui.interact(btn.rect, Id::new(("hud_button", btn.id)), sense);
+    if interact {
+        if response.clicked() {
+            outcome
+                .actions
+                .push(HudAction::UiClick(btn.script_key.clone()));
+        }
+        if response.hovered() {
+            outcome.hovered_button_key = Some(btn.script_key.clone());
+            response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+    }
+    let hovered = btn.keyboard_focused || (interact && response.hovered());
+    let pressed = btn.keyboard_pressed || (interact && response.is_pointer_button_down_on());
     let fill = state_color(
         btn.fill_base,
         btn.fill_hover,
@@ -891,47 +1755,59 @@ fn draw_button_widget(ui: &mut egui::Ui, btn: &ButtonDraw, interact: bool, menu_
     } else {
         0.0
     };
-    match btn.shape_type.as_str() {
-        "circle" => {
-            painter.add(Shape::Ellipse(EllipseShape {
-                center: btn.rect.center(),
-                radius: btn.rect.size() * 0.5,
-                fill,
-                stroke: Stroke::NONE,
-                angle: 0.0,
-            }));
-        }
-        "diamond" => {
-            let rect = btn.rect;
-            painter.add(Shape::convex_polygon(
-                vec![
-                    egui::pos2(rect.center().x, rect.min.y),
-                    egui::pos2(rect.max.x, rect.center().y),
-                    egui::pos2(rect.center().x, rect.max.y),
-                    egui::pos2(rect.min.x, rect.center().y),
-                ],
-                fill,
-                Stroke::NONE,
-            ));
-        }
-        "triangle" => {
-            let rect = btn.rect;
-            painter.add(Shape::convex_polygon(
-                vec![
-                    egui::pos2(rect.center().x, rect.min.y),
-                    egui::pos2(rect.min.x, rect.max.y),
-                    egui::pos2(rect.max.x, rect.max.y),
-                ],
-                fill,
-                Stroke::NONE,
-            ));
-        }
-        _ => {
-            painter.add(Shape::rect_filled(
-                btn.rect,
-                corner_radius(btn.corner_radius),
-                fill,
-            ));
+    if let Some(texture_id) = texture {
+        // Botón con textura: imagen estirada al rect (como el quad viejo),
+        // sin tinte de estado (el viejo tampoco lo aplicaba a la textura);
+        // los colores de hover/pressed siguen mandando en la etiqueta.
+        painter.image(
+            texture_id,
+            btn.rect,
+            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    } else {
+        match btn.shape_type.as_str() {
+            "circle" => {
+                painter.add(Shape::Ellipse(EllipseShape {
+                    center: btn.rect.center(),
+                    radius: btn.rect.size() * 0.5,
+                    fill,
+                    stroke: Stroke::NONE,
+                    angle: 0.0,
+                }));
+            }
+            "diamond" => {
+                let rect = btn.rect;
+                painter.add(Shape::convex_polygon(
+                    vec![
+                        egui::pos2(rect.center().x, rect.min.y),
+                        egui::pos2(rect.max.x, rect.center().y),
+                        egui::pos2(rect.center().x, rect.max.y),
+                        egui::pos2(rect.min.x, rect.center().y),
+                    ],
+                    fill,
+                    Stroke::NONE,
+                ));
+            }
+            "triangle" => {
+                let rect = btn.rect;
+                painter.add(Shape::convex_polygon(
+                    vec![
+                        egui::pos2(rect.center().x, rect.min.y),
+                        egui::pos2(rect.min.x, rect.max.y),
+                        egui::pos2(rect.max.x, rect.max.y),
+                    ],
+                    fill,
+                    Stroke::NONE,
+                ));
+            }
+            _ => {
+                painter.add(Shape::rect_filled(
+                    btn.rect,
+                    corner_radius(btn.corner_radius),
+                    fill,
+                ));
+            }
         }
     }
     if let Some(stroke) = border {
@@ -950,9 +1826,12 @@ fn draw_button_widget(ui: &mut egui::Ui, btn: &ButtonDraw, interact: bool, menu_
         painter.add(Shape::rect_stroke(
             btn.rect,
             corner_radius(rect_radius),
-            Stroke::new(btn.outline_width, color32(HOVER_OUTLINE_COLOR)),
+            Stroke::new(1.0, color32(HOVER_OUTLINE_COLOR)),
             StrokeKind::Inside,
         ));
+    }
+    if btn.selected {
+        paint_selected_outline(&painter, btn.rect, btn.handle_radius);
     }
     if !btn.text.trim().is_empty() {
         let text_painter = painter.with_clip_rect(btn.rect);
@@ -969,6 +1848,340 @@ fn draw_button_widget(ui: &mut egui::Ui, btn: &ButtonDraw, interact: bool, menu_
 
 fn is_rect_shape(shape_type: &str) -> bool {
     !matches!(shape_type, "circle" | "diamond" | "triangle")
+}
+
+/// Caja de texto decorativa: etiqueta centrada y recortada a su rect (como
+/// el raster viejo dentro de su caja, que no crece con el contenido). En
+/// play con menú sensa el click para bloquear lo de debajo y disparar
+/// `on_ui_click("<id>")`, igual que el viejo hit-test de menú.
+fn draw_text_widget(ui: &mut egui::Ui, item: &TextItem, interact: bool, outcome: &mut HudOutcome) {
+    let sense = if interact {
+        Sense::CLICK
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(item.rect, Id::new(("hud_text", item.id)), sense);
+    if interact && response.clicked() {
+        outcome
+            .actions
+            .push(HudAction::UiClick(item.id.to_string()));
+    }
+    if !item.text.trim().is_empty() {
+        let painter = ui.painter().with_clip_rect(item.rect);
+        let galley = painter.layout(
+            item.text.clone(),
+            item.font_id.clone(),
+            item.color,
+            item.rect.width().max(1.0),
+        );
+        let pos = item.rect.center() - galley.size() * 0.5;
+        painter.galley(pos, galley, item.color);
+    }
+}
+
+/// Imagen del HUD: textura estirada a su rect (sin tinte ni radio en la
+/// config, como el quad viejo). Click en play igual que en Text.
+fn draw_image_widget(
+    ui: &mut egui::Ui,
+    item: &ImageItem,
+    texture: Option<TextureId>,
+    interact: bool,
+    outcome: &mut HudOutcome,
+) {
+    let sense = if interact {
+        Sense::CLICK
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(item.rect, Id::new(("hud_image", item.id)), sense);
+    if interact && response.clicked() {
+        outcome
+            .actions
+            .push(HudAction::UiClick(item.id.to_string()));
+    }
+    if let Some(texture_id) = texture {
+        ui.painter().image(
+            texture_id,
+            item.rect,
+            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
+    if item.selected {
+        let painter = ui.painter().with_clip_rect(ui.clip_rect());
+        paint_selected_outline(&painter, item.rect, item.handle_radius);
+    }
+}
+
+/// Object: el área egui reserva su bbox en la pila (bloqueo de click en
+/// play, como el viejo `point_in_polygon` salvo que aquí manda el bbox);
+/// el polígono en sí se sigue dibujando en su pase NDC (overlay gizmo +
+/// atlas), sin pintar nada aquí para no duplicarlo.
+fn draw_object_widget(
+    ui: &mut egui::Ui,
+    item: &ObjectItem,
+    interact: bool,
+    outcome: &mut HudOutcome,
+) {
+    let sense = if interact {
+        Sense::CLICK
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(item.rect, Id::new(("hud_object", item.id)), sense);
+    if interact && response.clicked() {
+        outcome
+            .actions
+            .push(HudAction::UiClick(item.id.to_string()));
+    }
+}
+
+/// Campo de texto editable (`TextEdit` singleline: el tipo no define
+/// multiline ni password). El valor vive en el snapshot (texto resuelto);
+/// los cambios viajan como acción y se aplican al `TextValue` como literal
+/// (igual que el tecleo viejo), truncados a `max_length`. En solo-lectura
+/// el widget sigue sensando (foco y_keys consumidos por el host) pero los
+/// cambios se descartan. En edición no es interactivo (lo pinta el editor
+/// en su preview sin capturar).
+fn draw_text_input_widget(
+    ui: &mut egui::Ui,
+    item: &TextInputItem,
+    interact: bool,
+    outcome: &mut HudOutcome,
+) {
+    let painter = ui.painter().with_clip_rect(ui.clip_rect());
+    paint_common_frame(&painter, item.rect);
+    if item.selected {
+        paint_selected_outline(&painter, item.rect, item.handle_radius);
+    }
+    let mut value = item.value.clone();
+    let text_h = line_height_pts(ui, &item.font_id);
+    let inset_y = ((item.rect.height() - text_h) * 0.5).max(0.0);
+    let place_rect = Rect::from_min_size(
+        egui::pos2(item.rect.min.x, item.rect.min.y + inset_y),
+        egui::vec2(
+            item.rect.width(),
+            (item.rect.height() - 2.0 * inset_y).max(text_h),
+        ),
+    );
+    let response = ui.place(
+        place_rect,
+        egui::TextEdit::singleline(&mut value)
+            .hint_text(
+                RichText::new(item.placeholder.clone())
+                    .font(item.font_id.clone())
+                    .color(color32(COMMON_TEXT_MUTED)),
+            )
+            .font(item.font_id.clone())
+            .text_color(color32(COMMON_TEXT))
+            .frame(egui::Frame::NONE)
+            .desired_width(item.rect.width())
+            .interactive(interact),
+    );
+    if response.has_focus() {
+        outcome.focused_text_input = Some(item.id);
+        outcome.focused_widget_id = Some(response.id);
+    }
+    if interact && !item.read_only && response.changed() {
+        let truncated = truncate_chars(&value, item.max_length);
+        if truncated != item.value {
+            outcome.actions.push(HudAction::TextChanged {
+                id: item.id,
+                value: truncated,
+            });
+        }
+    }
+}
+
+/// Slider numérico `[min, max]` con paso: el valor se actualiza en vivo
+/// durante el arrastre (acción por frame con `changed()`), igual que el
+/// viejo arrastre por puntero, y se cuantiza con la regla de core. Sin
+/// callbacks de script en el tipo (hoy tampoco los había): el valor queda
+/// en la config. `min >= max` pinta solo la caja (degenerado).
+fn draw_range_widget(
+    ui: &mut egui::Ui,
+    item: &RangeItem,
+    interact: bool,
+    outcome: &mut HudOutcome,
+) {
+    let painter = ui.painter().with_clip_rect(ui.clip_rect());
+    paint_common_frame(&painter, item.rect);
+    if item.selected {
+        paint_selected_outline(&painter, item.rect, item.handle_radius);
+    }
+    if item.min >= item.max {
+        return;
+    }
+    let mut value = item.value;
+    let mut slider = egui::Slider::new(&mut value, item.min..=item.max).show_value(false);
+    if item.step > 0.0 {
+        slider = slider.step_by(item.step as f64);
+    }
+    let text_h = line_height_pts(ui, &FontId::proportional(14.0));
+    let inset_y = ((item.rect.height() - text_h) * 0.5).max(0.0);
+    ui.add_space(inset_y);
+    let response = ui.add_enabled(interact, slider);
+    if response.has_focus() {
+        // El foco de teclado es solo para los TextEdit (ver cabecera).
+        response.surrender_focus();
+    }
+    if interact && response.changed() {
+        let quantized = range_action_value(value, item.min, item.max, item.step);
+        if quantized != item.value {
+            outcome.actions.push(HudAction::RangeChanged {
+                id: item.id,
+                value: quantized,
+            });
+        }
+    }
+}
+
+/// Desplegable: en play, `ComboBox` de egui (popup sobre el tema del
+/// juego); en edición, la caja cerrada pintada con su chevron, sin popup
+/// que capture. La selección viaja como acción al elegir en el popup.
+fn draw_select_widget(
+    ui: &mut egui::Ui,
+    item: &SelectItem,
+    interact: bool,
+    outcome: &mut HudOutcome,
+) {
+    let painter = ui.painter().with_clip_rect(ui.clip_rect());
+    paint_common_frame(&painter, item.rect);
+    if item.selected_edit {
+        paint_selected_outline(&painter, item.rect, item.handle_radius);
+    }
+    let current = item.options.get(item.selected).cloned().unwrap_or_default();
+
+    if !interact {
+        // Caja cerrada como el render viejo: texto a la izquierda con su
+        // padding (4 % del ancho), truncado antes del chevron (13 %).
+        let strip_w = item.rect.width() * 0.13;
+        let pad = item.rect.width() * 0.04;
+        let sep_x = item.rect.max.x - strip_w;
+        let clip = Rect::from_min_max(
+            egui::pos2(item.rect.min.x, item.rect.min.y),
+            egui::pos2(sep_x, item.rect.max.y),
+        );
+        if !current.is_empty() {
+            let text_painter = painter.with_clip_rect(clip);
+            let galley = text_painter.layout(
+                current.clone(),
+                item.font_id.clone(),
+                color32(COMMON_TEXT),
+                (clip.width() - pad).max(1.0),
+            );
+            let pos = egui::pos2(
+                item.rect.min.x + pad,
+                item.rect.center().y - galley.size().y * 0.5,
+            );
+            text_painter.galley(pos, galley, color32(COMMON_TEXT));
+        }
+        painter.line_segment(
+            [
+                egui::pos2(sep_x, item.rect.min.y),
+                egui::pos2(sep_x, item.rect.max.y),
+            ],
+            Stroke::new(1.0, color32(COMMON_TRACK)),
+        );
+        let cx = sep_x + strip_w * 0.5;
+        let cy = item.rect.center().y;
+        let half_w = strip_w * 0.30;
+        let half_h = item.rect.height() * 0.20;
+        painter.add(Shape::convex_polygon(
+            vec![
+                egui::pos2(cx - half_w, cy + half_h),
+                egui::pos2(cx + half_w, cy + half_h),
+                egui::pos2(cx, cy - half_h),
+            ],
+            color32(COMMON_TEXT),
+            Stroke::NONE,
+        ));
+        return;
+    }
+
+    let text_h = line_height_pts(ui, &item.font_id);
+    let inset_y = ((item.rect.height() - text_h) * 0.5).max(0.0);
+    ui.add_space(inset_y);
+    let mut picked: Option<usize> = None;
+    let combo = egui::ComboBox::from_id_salt(format!("hud_select:{}", item.id))
+        .selected_text(
+            RichText::new(current)
+                .font(item.font_id.clone())
+                .color(color32(COMMON_TEXT)),
+        )
+        .width(item.rect.width());
+    let inner = combo.show_ui(ui, |ui| {
+        for (index, option) in item.options.iter().enumerate() {
+            let label = RichText::new(option.clone())
+                .font(item.font_id.clone())
+                .color(color32(COMMON_TEXT));
+            if ui.selectable_label(item.selected == index, label).clicked() {
+                picked = Some(index);
+            }
+        }
+    });
+    if inner.response.has_focus() {
+        inner.response.surrender_focus();
+    }
+    // El botón del ComboBox pinta su propio fondo del tema; el borde azul
+    // común se repinta encima para conservar la caja del tipo.
+    painter.add(Shape::rect_stroke(
+        item.rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, color32(COMMON_BORDER)),
+        StrokeKind::Inside,
+    ));
+    if let Some(index) = picked
+        && index != item.selected
+    {
+        outcome
+            .actions
+            .push(HudAction::SelectChanged { id: item.id, index });
+    }
+}
+
+/// Grupo de radio: un `RadioButton` por fila sobre la caja común. El
+/// click elige al momento (el viejo elegía al pulsar, no al soltar).
+fn draw_radio_widget(
+    ui: &mut egui::Ui,
+    item: &RadioItem,
+    interact: bool,
+    outcome: &mut HudOutcome,
+) {
+    let painter = ui.painter().with_clip_rect(ui.clip_rect());
+    paint_common_frame(&painter, item.rect);
+    if item.selected_edit {
+        paint_selected_outline(&painter, item.rect, item.handle_radius);
+    }
+    if item.options.is_empty() {
+        return;
+    }
+    let row_h = item.rect.height() / item.options.len() as f32;
+    let text_h = line_height_pts(ui, &item.font_id);
+    let pad_x = item.rect.width() * 0.04;
+    for (index, option) in item.options.iter().enumerate() {
+        let row_y = item.rect.min.y + row_h * index as f32;
+        let inset_y = ((row_h - text_h) * 0.5).max(0.0);
+        let place_rect = Rect::from_min_size(
+            egui::pos2(item.rect.min.x + pad_x, row_y + inset_y),
+            egui::vec2((item.rect.width() - 2.0 * pad_x).max(1.0), text_h.max(1.0)),
+        );
+        let label = RichText::new(option.clone())
+            .font(item.font_id.clone())
+            .color(color32(COMMON_TEXT));
+        let response = ui.place(
+            place_rect,
+            egui::RadioButton::new(item.selected == index, label),
+        );
+        if response.has_focus() {
+            response.surrender_focus();
+        }
+        if interact && response.clicked() && item.selected != index {
+            outcome
+                .actions
+                .push(HudAction::RadioChanged { id: item.id, index });
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1011,10 +2224,23 @@ mod tests {
     }
 
     #[test]
-    fn only_untextured_buttons_migrate_to_egui() {
-        assert!(button_uses_egui(&test_button(None)));
-        assert!(button_uses_egui(&test_button(Some(""))));
-        assert!(!button_uses_egui(&test_button(Some("btn.png"))));
+    fn textured_buttons_keep_their_script_key_and_texture_path() {
+        // Fase 2: el botón con textura también va por egui (no cae a legacy).
+        let plain = test_button(None);
+        assert_eq!(button_script_key(&plain), "play");
+
+        let mut textured = test_button(Some("btn.png"));
+        assert_eq!(button_script_key(&textured), "play");
+        assert_eq!(
+            textured.texture_path.as_deref(),
+            Some("btn.png"),
+            "la textura viaja en el snapshot para subirla a egui"
+        );
+
+        // Sin clave, el click cae al id (regla del viejo hit-test de menú).
+        textured.key = "  ".to_string();
+        textured.id = 42;
+        assert_eq!(button_script_key(&textured), "42");
     }
 
     #[test]
@@ -1077,9 +2303,81 @@ mod tests {
         assert_eq!(map_key_code(KeyCode::Escape), Some(egui::Key::Escape));
         assert_eq!(map_key_code(KeyCode::ArrowDown), Some(egui::Key::ArrowDown));
         assert_eq!(map_key_code(KeyCode::KeyA), Some(egui::Key::A));
+        assert_eq!(map_key_code(KeyCode::KeyV), Some(egui::Key::V));
+        assert_eq!(map_key_code(KeyCode::KeyC), Some(egui::Key::C));
         assert_eq!(map_key_code(KeyCode::Digit3), Some(egui::Key::Num3));
         assert_eq!(map_key_code(KeyCode::F5), Some(egui::Key::F5));
         assert_eq!(map_key_code(KeyCode::Space), Some(egui::Key::Space));
         assert_eq!(map_key_code(KeyCode::AltLeft), None);
+    }
+
+    #[test]
+    fn hud_refs_sort_by_z_then_id_across_kinds() {
+        let refs = sort_hud_refs(vec![
+            (2, 5, HudRef::Text(0)),
+            (1, 9, HudRef::Button(0)),
+            (2, 3, HudRef::Range(0)),
+            (1, 4, HudRef::Select(0)),
+        ]);
+        assert_eq!(
+            refs,
+            vec![
+                HudRef::Select(0),
+                HudRef::Button(0),
+                HudRef::Range(0),
+                HudRef::Text(0)
+            ]
+        );
+    }
+
+    #[test]
+    fn text_box_font_size_falls_back_to_rect_height_when_zero() {
+        // Persistido: 30 px a 1080p sobre viewport de 540 pt → 15 pt.
+        assert!((text_box_font_size_pts(30.0, 100.0, 0.5) - 15.0).abs() < 1e-4);
+        // Fallback histórico: 0.62 del alto del rect.
+        assert!((text_box_font_size_pts(0.0, 100.0, 0.5) - 62.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn range_action_quantizes_like_the_old_drag() {
+        assert_eq!(range_action_value(26.0, 0.0, 100.0, 10.0), 30.0);
+        assert_eq!(range_action_value(26.0, 0.0, 100.0, 1.0), 26.0);
+        assert_eq!(range_action_value(150.0, 0.0, 100.0, 1.0), 100.0);
+        assert!((range_action_value(26.0, 0.0, 100.0, 0.0) - 26.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn truncate_chars_respects_max_length() {
+        assert_eq!(truncate_chars("abcdef", 0), "abcdef");
+        assert_eq!(truncate_chars("abcdef", 3), "abc");
+        assert_eq!(truncate_chars("áéí", 2), "áé");
+    }
+
+    #[test]
+    fn ctrl_v_is_the_only_paste_gesture() {
+        let v = PhysicalKey::Code(KeyCode::KeyV);
+        let with = |modifiers: Modifiers| EguiHudInput {
+            modifiers,
+            clipboard_fallback: "pegado".to_string(),
+            ..EguiHudInput::default()
+        };
+
+        // Sin Ctrl/Cmd no hay pegado (el texto tecleado va por Event::Text).
+        assert_eq!(with(Modifiers::default()).paste_text_for(true, v), None);
+        let ctrl = || Modifiers {
+            ctrl: true,
+            command: true,
+            ..Modifiers::default()
+        };
+        // Soltar la tecla tampoco pega.
+        assert_eq!(with(ctrl()).paste_text_for(false, v), None);
+        // Ctrl+otra tecla tampoco (copiar/cortar los resuelve el TextEdit).
+        assert_eq!(
+            with(ctrl()).paste_text_for(true, PhysicalKey::Code(KeyCode::KeyC)),
+            None
+        );
+        // Ctrl+V pulsado: hay texto que pegar (SO o respaldo interno).
+        let pasted = with(ctrl()).paste_text_for(true, v);
+        assert!(pasted.is_some_and(|text| !text.is_empty()));
     }
 }

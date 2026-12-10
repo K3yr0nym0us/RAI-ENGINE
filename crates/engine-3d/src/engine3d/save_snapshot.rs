@@ -178,6 +178,7 @@ impl State {
             player_ui_ranges: self.export_player_ui_ranges_snapshot(),
             player_ui_selects: self.export_player_ui_selects_snapshot(),
             player_ui_radios: self.export_player_ui_radios_snapshot(),
+            player_ui_life_bars: self.export_player_ui_life_bars_snapshot(),
             world_gen_3d: self.build_world_gen_3d_snapshot(),
         }
     }
@@ -185,8 +186,15 @@ impl State {
     /// Sección `worldGen3d` del snapshot: config, reglas de scatter y
     /// colocaciones de blueprints. `None` si no hay mundo generado.
     fn build_world_gen_3d_snapshot(&self) -> Option<serde_json::Value> {
-        let config: serde_json::Value =
-            serde_json::from_str(self.worldgen.config_json.as_deref()?).ok()?;
+        let config: serde_json::Value = self
+            .worldgen
+            .config_json
+            .as_deref()
+            .and_then(|json| serde_json::from_str(json).ok())
+            .unwrap_or(serde_json::Value::Null);
+        if config.is_null() && self.worldgen.terrain_edits.is_empty() {
+            return None;
+        }
         let scatter_rules: Vec<serde_json::Value> = self
             .worldgen
             .scatter_rules
@@ -212,10 +220,17 @@ impl State {
                 })
             })
             .collect();
+        let terraform_edits: Vec<serde_json::Value> = self
+            .worldgen
+            .terrain_edits
+            .iter()
+            .map(|stroke| serde_json::to_value(stroke).unwrap_or(serde_json::json!([])))
+            .collect();
         Some(serde_json::json!({
             "config": config,
             "scatterRules": scatter_rules,
             "placements": placements,
+            "terraformEdits": terraform_edits,
         }))
     }
 
@@ -241,6 +256,10 @@ impl State {
                     height: b.height,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animation: b.animation,
+                    animation_duration: b.animation_duration,
+                    animation_delay: b.animation_delay,
+                    animation_loop: b.animation_loop,
                 });
             }
         }
@@ -289,6 +308,10 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
+                    animation: b.animation,
+                    animation_duration: b.animation_duration,
+                    animation_delay: b.animation_delay,
+                    animation_loop: b.animation_loop,
                     hover_background_color: b.hover_background_color,
                     pressed_background_color: b.pressed_background_color,
                     hover_text_color: b.hover_text_color,
@@ -498,6 +521,10 @@ impl State {
                     source_aspect: img.source_aspect,
                     z_index: img.z_index,
                     locked: img.locked,
+                    animation: img.animation,
+                    animation_duration: img.animation_duration,
+                    animation_delay: img.animation_delay,
+                    animation_loop: img.animation_loop,
                 });
             }
         }
@@ -532,6 +559,10 @@ impl State {
                     texture_path: obj.texture_path.clone(),
                     z_index: obj.z_index,
                     locked: obj.locked,
+                    animation: obj.animation,
+                    animation_duration: obj.animation_duration,
+                    animation_delay: obj.animation_delay,
+                    animation_loop: obj.animation_loop,
                 });
             }
         }
@@ -641,7 +672,8 @@ mod tests {
             "player_ui_text_inputs": [],
             "player_ui_ranges": [],
             "player_ui_selects": [],
-            "player_ui_radios": []
+            "player_ui_radios": [],
+            "player_ui_life_bars": []
         }))
         .expect("snapshot 3D de muestra")
     }

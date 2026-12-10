@@ -3755,6 +3755,46 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "New belt HUD"
+      },
+      "source": "New belt HUD",
+      "template": {
+        "text": "新建腰带 HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a 9-slot belt HUD to the active HUD screen"
+      },
+      "source": "Add a 9-slot belt HUD to the active HUD screen",
+      "template": {
+        "text": "将 9 格腰带 HUD 添加到当前活动 HUD 界面"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New inventory HUD"
+      },
+      "source": "New inventory HUD",
+      "template": {
+        "text": "新建物品栏 HUD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create a new inventory menu with a 5x4 grid of slots"
+      },
+      "source": "Create a new inventory menu with a 5x4 grid of slots",
+      "template": {
+        "text": "创建带 5x4 槽位网格的新物品栏菜单"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "New HUD"
       },
       "source": "New HUD",
@@ -6733,6 +6773,396 @@
       "source": "System font",
       "template": {
         "text": "系统字体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Duration"
+      },
+      "source": "Duration",
+      "template": {
+        "text": "时长"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delay"
+      },
+      "source": "Delay",
+      "template": {
+        "text": "延迟"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fade in"
+      },
+      "source": "Fade in",
+      "template": {
+        "text": "淡入"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fade out"
+      },
+      "source": "Fade out",
+      "template": {
+        "text": "淡出"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Slide in from bottom"
+      },
+      "source": "Slide in from bottom",
+      "template": {
+        "text": "从底部滑入"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Scale in"
+      },
+      "source": "Scale in",
+      "template": {
+        "text": "缩放进入"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pulse"
+      },
+      "source": "Pulse",
+      "template": {
+        "text": "脉冲"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Float"
+      },
+      "source": "Float",
+      "template": {
+        "text": "浮动"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Life"
+      },
+      "source": "Life",
+      "template": {
+        "text": "生命"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Life bar"
+      },
+      "source": "Life bar",
+      "template": {
+        "text": "生命条"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "New life bar"
+      },
+      "source": "New life bar",
+      "template": {
+        "text": "新建生命条"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Add a life bar to the active HUD screen"
+      },
+      "source": "Add a life bar to the active HUD screen",
+      "template": {
+        "text": "向当前活动 HUD 添加生命条"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Max health"
+      },
+      "source": "Max health",
+      "template": {
+        "text": "最大生命值"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Current health"
+      },
+      "source": "Current health",
+      "template": {
+        "text": "当前生命值"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Show text"
+      },
+      "source": "Show text",
+      "template": {
+        "text": "显示文本"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Fill color"
+      },
+      "source": "Fill color",
+      "template": {
+        "text": "填充颜色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Delete life bar"
+      },
+      "source": "Delete life bar",
+      "template": {
+        "text": "删除生命条"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No life bars yet"
+      },
+      "source": "No life bars yet",
+      "template": {
+        "text": "暂无生命条"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open the active HUD to list its life bars"
+      },
+      "source": "Open the active HUD to list its life bars",
+      "template": {
+        "text": "打开当前活动 HUD 以列出其生命条"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Filters"
+      },
+      "source": "Filters",
+      "template": {
+        "text": "滤镜"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pixelated (retro PS1)"
+      },
+      "source": "Pixelated (retro PS1)",
+      "template": {
+        "text": "像素化（复古 PS1）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pixel scale"
+      },
+      "source": "Pixel scale",
+      "template": {
+        "text": "像素缩放"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VHS camera"
+      },
+      "source": "VHS camera",
+      "template": {
+        "text": "VHS 摄像机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VHS intensity"
+      },
+      "source": "VHS intensity",
+      "template": {
+        "text": "VHS 强度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blur"
+      },
+      "source": "Blur",
+      "template": {
+        "text": "模糊"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blur radius (px)"
+      },
+      "source": "Blur radius (px)",
+      "template": {
+        "text": "模糊半径（px）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Color borders"
+      },
+      "source": "Color borders",
+      "template": {
+        "text": "彩色边框"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Border thickness (px)"
+      },
+      "source": "Border thickness (px)",
+      "template": {
+        "text": "边框粗细（px）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Black and white"
+      },
+      "source": "Black and white",
+      "template": {
+        "text": "黑白"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Combined order: blur, pixelated, VHS, black and white, color borders."
+      },
+      "source": "Combined order: blur, pixelated, VHS, black and white, color borders.",
+      "template": {
+        "text": "组合顺序：模糊、像素化、VHS、黑白、彩色边框。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Camera filter"
+      },
+      "source": "Camera filter",
+      "template": {
+        "text": "摄像机滤镜"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Set camera filter"
+      },
+      "source": "Set camera filter",
+      "template": {
+        "text": "设置摄像机滤镜"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Square"
+      },
+      "source": "Square",
+      "template": {
+        "text": "方形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terraforming tool"
+      },
+      "source": "Terraforming tool",
+      "template": {
+        "text": "地形改造工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Terrain"
+      },
+      "source": "Terrain",
+      "template": {
+        "text": "地形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sculpt"
+      },
+      "source": "Sculpt",
+      "template": {
+        "text": "雕刻"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Open terraforming tool"
+      },
+      "source": "Open terraforming tool",
+      "template": {
+        "text": "打开地形改造工具"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose a shape to sculpt the terrain."
+      },
+      "source": "Choose a shape to sculpt the terrain.",
+      "template": {
+        "text": "选择一个形状来雕刻地形。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Left click raise · Right click lower · Wheel resize · Esc exit"
+      },
+      "source": "Left click raise · Right click lower · Wheel resize · Esc exit",
+      "template": {
+        "text": "左键升高 · 右键降低 · 滚轮缩放 · Esc 退出"
       }
     }
   ]

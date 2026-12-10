@@ -201,6 +201,10 @@ pub enum EngineCommand3dOnly {
         fps_camera_yaw: Option<f32>,
         #[serde(default)]
         fps_camera_pitch: Option<f32>,
+        /// Filtros de cámara (pase final). Con `camera_only` viaja en el
+        /// patch del acordeón Cámara; en carga completa también se aplica.
+        #[serde(default)]
+        camera_filters: Option<rai_engine_core::camera_filters::CameraFilters>,
     },
     SetGraphicsTextureTier {
         tier: String,
@@ -496,6 +500,15 @@ pub enum EngineCommand3dOnly {
         fall_speed: Option<f32>,
         #[serde(default)]
         wind_x: Option<f32>,
+    },
+    /// Terraforming: one signed sculpt segment (`delta_height` in metres,
+    /// already scaled by duration). Applied as a standalone stroke.
+    TerraformGround {
+        shape: rai_engine_core::terraform::TerraformShape,
+        center_x: f32,
+        center_z: f32,
+        size: f32,
+        delta_height: f32,
     },
 }
 

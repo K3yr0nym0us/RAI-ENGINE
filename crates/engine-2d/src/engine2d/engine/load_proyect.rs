@@ -12,10 +12,11 @@ use crate::engine2d::ipc::{
     EntityRestoreTransform, HudImageInfo, ImportSceneCamera2d, ImportSceneEntity,
     ImportScenePayload, ImportSceneSprite, ImportSceneWorld, PlayerUiScreenInfo,
     ProjectLoaded2dCamera2d, ProjectLoaded2dEvent, ProjectLoaded2dSceneTab, ProjectLoaded2dWorld,
-    SavePlayerUiButtonSnapshot, SavePlayerUiImageSnapshot, SavePlayerUiObjectSnapshot,
-    SavePlayerUiRadioGroupSnapshot, SavePlayerUiRangeSnapshot, SavePlayerUiSelectSnapshot,
-    SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot, SaveUiScreenSnapshot,
-    send_load_progress, send_project_load_2d_complete_event, send_project_loaded_2d_event,
+    SavePlayerUiButtonSnapshot, SavePlayerUiImageSnapshot, SavePlayerUiLifeBarSnapshot,
+    SavePlayerUiObjectSnapshot, SavePlayerUiRadioGroupSnapshot, SavePlayerUiRangeSnapshot,
+    SavePlayerUiSelectSnapshot, SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot,
+    SaveUiScreenSnapshot, send_load_progress, send_project_load_2d_complete_event,
+    send_project_loaded_2d_event,
 };
 
 use super::State;
@@ -85,6 +86,8 @@ struct ProjectSaveData {
     player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
     #[serde(default, rename = "playerUiRadios")]
     player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
+    #[serde(default, rename = "playerUiLifeBars")]
+    player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
     #[serde(default, rename = "hudImages")]
     hud_images: Vec<NamedPath>,
 }
@@ -959,6 +962,8 @@ fn import_player_ui_from_project(state: &mut State, project: &ProjectSaveData) {
     state.import_player_ui_ranges_from_save(&project.player_ui_ranges);
     state.import_player_ui_selects_from_save(&project.player_ui_selects);
     state.import_player_ui_radios_from_save(&project.player_ui_radios);
+    state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
+    state.import_ui_menus_from_save(&project.menuUiScreens);
     state.ensure_default_player_ui();
     let player_screens: Vec<PlayerUiScreenInfo> = if project.playerUiScreens.is_empty() {
         crate::engine2d::config_2d::player_ui::defaults::default_2d_project_ui_screens_info()

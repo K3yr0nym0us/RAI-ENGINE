@@ -22,6 +22,49 @@ struct PassPush {
     params: [f32; 4],
 }
 
+/// Push del present (64 B, espejo de `present.frag`):
+/// a = flags (pixelated, vhs, blur, black_and_white),
+/// b = (pixel_scale, vhs_intensity, blur_radius_px, border_thickness_px),
+/// c = border_color RGBA,
+/// d = (source_width, source_height, time_s, color_borders_enabled).
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PresentPush {
+    a: [f32; 4],
+    b: [f32; 4],
+    c: [f32; 4],
+    d: [f32; 4],
+}
+
+fn present_push(
+    filters: rai_engine_core::camera_filters::CameraFilters,
+    extent: vk::Extent2D,
+    time_s: f32,
+) -> PresentPush {
+    let f = filters.sanitized();
+    PresentPush {
+        a: [
+            f32::from(f.pixelated),
+            f32::from(f.vhs),
+            f32::from(f.blur),
+            f32::from(f.black_and_white),
+        ],
+        b: [
+            f.pixel_scale,
+            f.vhs_intensity,
+            f.blur_radius,
+            f.border_thickness,
+        ],
+        c: f.border_color,
+        d: [
+            extent.width.max(1) as f32,
+            extent.height.max(1) as f32,
+            time_s,
+            f32::from(f.color_borders),
+        ],
+    }
+}
+
 fn scene_near_far(scene: &[u8]) -> (f32, f32) {
     let offset = SceneUniforms::DEPTH_PLANE_OFFSET as usize;
     let mut near = 0.1;
@@ -531,15 +574,30 @@ impl FrameRenderer {
         };
         begin_swapchain(device, cmd, frame.color_view, area);
         set_viewport_rect(device, cmd, area);
+        // Las vistas de debug RT/SSR se presentan en crudo: sin filtros.
+        let debug_view = (input.debug_rt_view && input.raytracing) || (input.debug_ssr_view && ssr);
+        let effective_filters = if debug_view {
+            rai_engine_core::camera_filters::CameraFilters::default()
+        } else {
+            input.camera_filters
+        };
+        let push = present_push(effective_filters, extent, self.taa_frame as f32 / 60.0);
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipes.present);
             device.cmd_bind_descriptor_sets(
                 cmd,
                 vk::PipelineBindPoint::GRAPHICS,
-                self.layouts[6],
+                self.present_layout,
                 0,
                 &[self.sets.present[slot]],
                 &[],
+            );
+            device.cmd_push_constants(
+                cmd,
+                self.present_layout,
+                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                0,
+                bytemuck::bytes_of(&push),
             );
             device.cmd_draw(cmd, 3, 1, 0, 0);
         }
@@ -626,6 +684,42 @@ mod tests {
         assert_eq!(MODE_RT, 2.0);
         assert_eq!(TAA_MODE_SSR, 2.0);
         assert_eq!(TAA_MODE_NORMAL, 1.0);
+    }
+
+    #[test]
+    fn present_push_matches_camera_filter_contract() {
+        use rai_engine_core::camera_filters::CameraFilters;
+        assert_eq!(
+            std::mem::size_of::<PresentPush>(),
+            PRESENT_PUSH_BYTES as usize
+        );
+        let mut filters = CameraFilters::default();
+        filters.pixelated = true;
+        filters.pixel_scale = 99.0;
+        filters.border_color = [0.25, 0.5, 0.75, 1.0];
+        let push = present_push(
+            filters,
+            vk::Extent2D {
+                width: 640,
+                height: 360,
+            },
+            1.5,
+        );
+        assert_eq!(push.a, [1.0, 0.0, 0.0, 0.0]);
+        // pixel_scale clampado al máximo del contrato.
+        assert_eq!(push.b[0], rai_engine_core::camera_filters::PIXEL_SCALE_MAX);
+        assert_eq!(push.c, [0.25, 0.5, 0.75, 1.0]);
+        assert_eq!(push.d, [640.0, 360.0, 1.5, 0.0]);
+
+        let off = present_push(
+            CameraFilters::default(),
+            vk::Extent2D {
+                width: 2,
+                height: 2,
+            },
+            0.0,
+        );
+        assert_eq!(off.a, [0.0, 0.0, 0.0, 0.0]);
     }
 
     #[test]

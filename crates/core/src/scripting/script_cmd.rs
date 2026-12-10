@@ -82,6 +82,20 @@ pub enum ScriptCmd {
     SetTaa {
         enabled: bool,
     },
+    /// Activa/desactiva un filtro de cámara por nombre (solo 3D).
+    SetCameraFilter {
+        name: String,
+        enabled: bool,
+    },
+    /// Fija un parámetro numérico de filtro de cámara por nombre (solo 3D).
+    SetCameraFilterParam {
+        name: String,
+        value: f32,
+    },
+    /// Fija el color RGBA de los bordes de color de la cámara (solo 3D).
+    SetCameraBorderColor {
+        color: [f32; 4],
+    },
     SetActivePlayerUiScreen {
         screen_id: String,
     },
@@ -140,6 +154,21 @@ pub enum ScriptCmd {
     },
     UiRemoveElement {
         key: String,
+    },
+    /// Daña una barra de vida por `key` (clamp `0..=max` en el motor).
+    DamageLife {
+        key: String,
+        amount: f32,
+    },
+    /// Cura una barra de vida por `key` (clamp `0..=max` en el motor).
+    HealLife {
+        key: String,
+        amount: f32,
+    },
+    /// Fija la vida actual de una barra por `key` (clamp `0..=max`).
+    SetLife {
+        key: String,
+        value: f32,
     },
     FireProjectile {
         template_id: u32,

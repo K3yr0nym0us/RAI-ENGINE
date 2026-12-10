@@ -215,6 +215,7 @@ pub(crate) fn show_in_window(ui: &mut Ui, app: &mut EditorApp) {
                                 | NodeKind::Translate
                                 | NodeKind::PlayAnimation
                                 | NodeKind::SetReflectionTier
+                                | NodeKind::SetCameraFilter
                         ) {
                             240.0
                         } else {
@@ -280,6 +281,7 @@ fn inspector_kind(kind: Option<NodeKind>) -> Option<NodeKind> {
                 | NodeKind::MoveTo
                 | NodeKind::Translate
                 | NodeKind::SetReflectionTier
+                | NodeKind::SetCameraFilter
                 | NodeKind::PlayAnimation
         )
     })
@@ -661,6 +663,48 @@ fn inspector(
                             }
                         });
                     data.tier = tier;
+                }
+                NodeKind::SetCameraFilter => {
+                    ui.label(
+                        RichText::new(tr(locale, "Camera filter"))
+                            .size(12.0)
+                            .color(theme::TEXT_MUTED),
+                    );
+                    let mut filter_name = data.filter_name.clone();
+                    egui::ComboBox::from_id_salt("visual_script_camera_filter")
+                        .selected_text(filter_name.clone())
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            for (value, label) in [
+                                ("pixelated", tr(locale, "Pixelated (retro PS1)")),
+                                ("vhs", tr(locale, "VHS camera")),
+                                ("blur", tr(locale, "Blur")),
+                                ("color_borders", tr(locale, "Color borders")),
+                                ("black_and_white", tr(locale, "Black and white")),
+                            ] {
+                                ui.selectable_value(&mut filter_name, value.to_string(), label);
+                            }
+                        });
+                    data.filter_name = filter_name;
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(tr(locale, "Enable"))
+                            .size(12.0)
+                            .color(theme::TEXT_MUTED),
+                    );
+                    let mut filter_enabled = data.filter_enabled;
+                    egui::ComboBox::from_id_salt("visual_script_camera_filter_enabled")
+                        .selected_text(if filter_enabled {
+                            tr(locale, "On")
+                        } else {
+                            tr(locale, "Off")
+                        })
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut filter_enabled, true, tr(locale, "On"));
+                            ui.selectable_value(&mut filter_enabled, false, tr(locale, "Off"));
+                        });
+                    data.filter_enabled = filter_enabled;
                 }
                 NodeKind::PlayAnimation => {
                     ui.label(

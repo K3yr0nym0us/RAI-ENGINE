@@ -133,6 +133,8 @@ pub struct ScriptApiContext {
     pub taa_enabled: Arc<Mutex<bool>>,
     /// ¿Hay un menú UI abierto en play?
     pub ui_menu_open: Arc<Mutex<bool>>,
+    /// Vida actual por `key` de barra de vida (readback para `engine.life`).
+    pub life_values: Arc<Mutex<std::collections::HashMap<String, f32>>>,
     /// Tecla del binding activo en scripts de control 2D (`move_control`).
     pub control_binding_key: Arc<Mutex<String>>,
     /// Input de juego (ratón / cruceta) para scripts de control en play.
@@ -158,6 +160,7 @@ impl ScriptApiContext {
             vsync_enabled: Arc::new(Mutex::new(true)),
             taa_enabled: Arc::new(Mutex::new(false)),
             ui_menu_open: Arc::new(Mutex::new(false)),
+            life_values: Arc::new(Mutex::new(std::collections::HashMap::new())),
             control_binding_key: Arc::new(Mutex::new(String::new())),
             play_input: Arc::new(Mutex::new(PlayScriptInput::default())),
             interaction: Arc::new(Mutex::new(InteractionState::default())),
@@ -624,6 +627,45 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         });
 
         let c = ctx.clone();
+        engine.register_fn(
+            "__engine_set_camera_filter",
+            move |name: String, enabled: bool| {
+                c.push(ScriptCmd::SetCameraFilter { name, enabled });
+            },
+        );
+
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_set_camera_filter_param",
+            move |name: String, value: f64| {
+                c.push(ScriptCmd::SetCameraFilterParam {
+                    name,
+                    value: value as f32,
+                });
+            },
+        );
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_set_camera_filter_param",
+            move |name: String, value: INT| {
+                c.push(ScriptCmd::SetCameraFilterParam {
+                    name,
+                    value: value as f32,
+                });
+            },
+        );
+
+        let c = ctx.clone();
+        engine.register_fn(
+            "__engine_set_camera_border_color",
+            move |r: f64, g: f64, b: f64, a: f64| {
+                c.push(ScriptCmd::SetCameraBorderColor {
+                    color: [r as f32, g as f32, b as f32, a as f32],
+                });
+            },
+        );
+
+        let c = ctx.clone();
         engine.register_fn("__engine_set_active_player_ui", move |screen_id: String| {
             c.push(ScriptCmd::SetActivePlayerUiScreen { screen_id });
         });
@@ -885,6 +927,39 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             },
         );
     }
+
+    // Barras de vida: API disponible en ambos motores (2D y 3D), por eso el
+    // registro va fuera del bloque Engine3d de arriba.
+    let c = ctx.clone();
+    engine.register_fn("__engine_damage_life", move |key: String, amount: f64| {
+        c.push(ScriptCmd::DamageLife {
+            key,
+            amount: amount as f32,
+        });
+    });
+    let c = ctx.clone();
+    engine.register_fn("__engine_heal_life", move |key: String, amount: f64| {
+        c.push(ScriptCmd::HealLife {
+            key,
+            amount: amount as f32,
+        });
+    });
+    let c = ctx.clone();
+    engine.register_fn("__engine_set_life", move |key: String, value: f64| {
+        c.push(ScriptCmd::SetLife {
+            key,
+            value: value as f32,
+        });
+    });
+    let life_ctx = ctx.life_values.clone();
+    engine.register_fn("__engine_life", move |key: String| -> f64 {
+        life_ctx
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&key).copied())
+            .map(|v| v as f64)
+            .unwrap_or(0.0)
+    });
 }
 
 pub fn api_preamble(profile: ScriptEngineProfile) -> &'static str {
@@ -919,6 +994,19 @@ let engine = #{
     mouse_world_x: || { __engine_mouse_world_x() },
     mouse_world_y: || { __engine_mouse_world_y() },
     fire_projectile: |template_id, from_id, dir_x, dir_y, dir_z| { __engine_fire_projectile(template_id, from_id, dir_x, dir_y, dir_z); },
+    ui_show_menu: |screen_id| { __engine_ui_show_menu(screen_id); },
+    ui_hide_menu: || { __engine_ui_hide_menu(); },
+    ui_toggle_menu: |screen_id| { __engine_ui_toggle_menu(screen_id); },
+    ui_is_open: || { __engine_ui_is_open() },
+    ui_set_text: |key, text| { __engine_ui_set_text(key, text); },
+    ui_set_visible: |key, visible| { __engine_ui_set_visible(key, visible); },
+    ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
+    ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
+    ui_remove_element: |key| { __engine_ui_remove_element(key); },
+    damage_life: |key, amount| { __engine_damage_life(key, amount); },
+    heal_life: |key, amount| { __engine_heal_life(key, amount); },
+    set_life: |key, value| { __engine_set_life(key, value); },
+    life: |key| { __engine_life(key) },
 };
 "#;
 
@@ -942,6 +1030,9 @@ let engine = #{
     set_vsync: |enabled| { __engine_set_vsync(enabled); },
     is_play_mode: || { __engine_is_play_mode() },
     set_taa: |enabled| { __engine_set_taa(enabled); },
+    set_camera_filter: |name, enabled| { __engine_set_camera_filter(name, enabled); },
+    set_camera_filter_param: |name, value| { __engine_set_camera_filter_param(name, value); },
+    set_camera_border_color: |r, g, b, a| { __engine_set_camera_border_color(r, g, b, a); },
     fp_press_key: |key| { __engine_fp_press_key(key); },
     fp_jump: || { __engine_fp_jump(); },
     fp_set_walk_speed: |speed| { __engine_fp_set_walk_speed(speed); },
@@ -971,6 +1062,10 @@ let engine = #{
     ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
+    damage_life: |key, amount| { __engine_damage_life(key, amount); },
+    heal_life: |key, amount| { __engine_heal_life(key, amount); },
+    set_life: |key, value| { __engine_set_life(key, value); },
+    life: |key| { __engine_life(key) },
     play_aim_dir_x: || { __engine_play_aim_dir_x() },
     play_aim_dir_y: || { __engine_play_aim_dir_y() },
     play_aim_dir_z: || { __engine_play_aim_dir_z() },
@@ -1009,6 +1104,19 @@ let engine = #{
     set_locale: |locale| { __engine_set_locale(locale); },
     get_language: || { __engine_get_language() },
     get_locale: || { __engine_get_locale() },
+    ui_show_menu: |screen_id| { __engine_ui_show_menu(screen_id); },
+    ui_hide_menu: || { __engine_ui_hide_menu(); },
+    ui_toggle_menu: |screen_id| { __engine_ui_toggle_menu(screen_id); },
+    ui_is_open: || { __engine_ui_is_open() },
+    ui_set_text: |key, text| { __engine_ui_set_text(key, text); },
+    ui_set_visible: |key, visible| { __engine_ui_set_visible(key, visible); },
+    ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
+    ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
+    ui_remove_element: |key| { __engine_ui_remove_element(key); },
+    damage_life: |key, amount| { __engine_damage_life(key, amount); },
+    heal_life: |key, amount| { __engine_heal_life(key, amount); },
+    set_life: |key, value| { __engine_set_life(key, value); },
+    life: |key| { __engine_life(key) },
 };
 "#;
 
@@ -1021,6 +1129,9 @@ let engine = #{
     get_locale: || { __engine_get_locale() },
     set_vsync: |enabled| { __engine_set_vsync(enabled); },
     set_taa: |enabled| { __engine_set_taa(enabled); },
+    set_camera_filter: |name, enabled| { __engine_set_camera_filter(name, enabled); },
+    set_camera_filter_param: |name, value| { __engine_set_camera_filter_param(name, value); },
+    set_camera_border_color: |r, g, b, a| { __engine_set_camera_border_color(r, g, b, a); },
     set_graphics_texture_tier: |tier| { __engine_set_graphics_texture_tier(tier); },
     get_graphics_texture_tier: || { __engine_get_graphics_texture_tier() },
     set_reflection_tier: |tier| { __engine_set_reflection_tier(tier); },
@@ -1041,6 +1152,10 @@ let engine = #{
     ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
+    damage_life: |key, amount| { __engine_damage_life(key, amount); },
+    heal_life: |key, amount| { __engine_heal_life(key, amount); },
+    set_life: |key, value| { __engine_set_life(key, value); },
+    life: |key| { __engine_life(key) },
 };
 "#;
 
