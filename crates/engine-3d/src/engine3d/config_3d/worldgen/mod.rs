@@ -69,6 +69,10 @@ struct WgBoundsLite {
 #[serde(rename_all = "camelCase")]
 struct WgResolutionLite {
     voxel_size: f32,
+    /// `resolution.lodEnabled` del plugin. Sin el campo, `false` (como el
+    /// default del plugin): el editor lo envía siempre.
+    #[serde(default)]
+    lod_enabled: bool,
 }
 
 impl super::super::engine::State {
@@ -229,6 +233,7 @@ impl super::super::engine::State {
             max_y,
             cell,
             camera: camera_pos.to_array(),
+            lod_enabled: config.resolution.lod_enabled,
             collected: Vec::new(),
             columns: None,
             column_index: 0,
@@ -387,7 +392,13 @@ impl super::super::engine::State {
             }
             dedupe_pending(&mut collected);
             let origin = self.worldgen.scene_offset;
-            finalize_pending(&mut collected, cell, cell_camera, origin);
+            finalize_pending(
+                &mut collected,
+                cell,
+                cell_camera,
+                origin,
+                config.resolution.lod_enabled,
+            );
             self.worldgen.total_chunks = collected.len() as u32;
             self.worldgen.pending = collected;
             self.worldgen.scan = None;
@@ -415,6 +426,7 @@ impl super::super::engine::State {
             max_y,
             cell,
             camera: cell_camera.to_array(),
+            lod_enabled: config.resolution.lod_enabled,
             collected,
             columns: Some(columns),
             column_index: 0,
@@ -1598,9 +1610,54 @@ fn mix_terrain_u(a: f32, b: f32, t: f32) -> f32 {
     if cave { u + 2.0 } else { u }
 }
 
+/// Distancia XZ mínima a la cámara para bajar a LOD 1 (metros). El chunk se
+/// genera siempre a LOD 0 dentro de este radio, aunque la celda sea grande.
+pub const TERRAIN_LOD1_MIN_DISTANCE_M: f32 = 128.0;
+/// Distancia XZ mínima a la cámara para bajar a LOD 2 (metros).
+pub const TERRAIN_LOD2_MIN_DISTANCE_M: f32 = 256.0;
+/// Celdas de chunk completas alrededor de la cámara antes de bajar a LOD 1:
+/// el anillo pegado al foco nunca cambia de nivel entre vecinos inmediatos.
+const TERRAIN_LOD1_MIN_CELLS: f32 = 4.0;
+/// Ídem para LOD 2.
+const TERRAIN_LOD2_MIN_CELLS: f32 = 8.0;
+
+/// Nivel de terreno para una distancia XZ cámara→centro del chunk (m).
+///
+/// Sin radio de carga radial en este módulo (se genera todo el rectángulo del
+/// mundo), el umbral combina metros absolutos con celdas: LOD 1 solo desde
+/// `max(128 m, 4 celdas)` y LOD 2 desde `max(256 m, 8 celdas)`. Con el voxel
+/// por defecto (1 m, celda de 32 m) eso es 128/256 m; con voxel de 2 m
+/// (celda de 64 m), 256/512 m. `lod_enabled = false` o una entrada no finita
+/// dan siempre LOD 0 (el comportamiento previo, sin riesgo de huecos).
+#[must_use]
+pub fn terrain_lod_for_distance(distance_xz_m: f32, cell_m: f32, lod_enabled: bool) -> u32 {
+    if !lod_enabled || !distance_xz_m.is_finite() || !cell_m.is_finite() || cell_m <= 0.0 {
+        return 0;
+    }
+    let lod1_min = TERRAIN_LOD1_MIN_DISTANCE_M.max(TERRAIN_LOD1_MIN_CELLS * cell_m);
+    let lod2_min = TERRAIN_LOD2_MIN_DISTANCE_M.max(TERRAIN_LOD2_MIN_CELLS * cell_m);
+    if distance_xz_m < lod1_min {
+        0
+    } else if distance_xz_m < lod2_min {
+        1
+    } else {
+        2
+    }
+}
+
 /// Ordena por capa alta y cercanía, asigna LOD y deja el vector listo para
 /// `pop` (el primero a generar queda al final).
-pub fn finalize_pending(pending: &mut [PendingChunk], cell: f32, camera: Vec3, origin: Vec3) {
+///
+/// El ancla de distancia es la cámara capturada al planificar la generación
+/// (`ScanCursor::camera` en el barrido; la actual en el retrim): es la que ya
+/// ordena la cola y no hay cámara viva en el hilo del worker.
+pub fn finalize_pending(
+    pending: &mut [PendingChunk],
+    cell: f32,
+    camera: Vec3,
+    origin: Vec3,
+    lod_enabled: bool,
+) {
     pending.sort_by(|a, b| {
         let score = |c: &PendingChunk| -> (i32, f32) {
             let chunk_center = origin
@@ -1615,10 +1672,21 @@ pub fn finalize_pending(pending: &mut [PendingChunk], cell: f32, camera: Vec3, o
         let (layer_b, dist_b) = score(b);
         layer_a.cmp(&layer_b).then(dist_a.total_cmp(&dist_b))
     });
-    // Terreno horneado: el LOD lejano dejaba huecos en las esquinas del
-    // rectángulo (malla gruesa + recorte AABB). Siempre LOD 0.
+    // LOD por distancia XZ al ancla: la altura de la capa Y no degrada un
+    // chunk bajo la cámara. El mesher del plugin añade la skirt de perímetro
+    // en LOD > 0, que cubre el escalón contra el vecino fino cuando el lado
+    // grueso queda por encima; con grueso < fino puede quedar una banda
+    // residual (medida ≤ 0,11 m en campo real; subpíxel a ≥ 128 m, sin
+    // verificación visual en runtime).
     for chunk in pending.iter_mut() {
-        chunk.lod = 0;
+        let center_xz = (
+            origin.x + (chunk.key.0 as f32 + 0.5) * cell,
+            origin.z + (chunk.key.2 as f32 + 0.5) * cell,
+        );
+        let distance_xz = ((center_xz.0 - camera.x) * (center_xz.0 - camera.x)
+            + (center_xz.1 - camera.z) * (center_xz.1 - camera.z))
+            .sqrt();
+        chunk.lod = terrain_lod_for_distance(distance_xz, cell, lod_enabled);
     }
     pending.reverse();
 }
@@ -2150,7 +2218,10 @@ mod tests {
                 length,
                 height: 128.0,
             },
-            resolution: WgResolutionLite { voxel_size: voxel },
+            resolution: WgResolutionLite {
+                voxel_size: voxel,
+                lod_enabled: false,
+            },
         }
     }
 
@@ -2549,6 +2620,32 @@ mod tests {
             assert!(buffers.vertex_count > 0);
             assert_eq!(buffers.index_count % 3, 0);
 
+            // LOD 2 por la misma frontera FFI: la skirt del perímetro deja
+            // pares de vértices con la misma XZ separados un voxel LOD (8 m
+            // con voxelSize 2.0), el inferior colgando bajo la superficie.
+            let mut buffers_lod2 = super::abi::WgMeshBuffers::empty();
+            let status = (library.mesh_chunk)(handle, 0, 0, 0, 2, &mut buffers_lod2);
+            assert_eq!(
+                status,
+                Status::Ok as i32,
+                "wg_mesh_chunk lod=2 falló: {}",
+                library.last_error_text(handle)
+            );
+            assert!(buffers_lod2.vertex_count > 0);
+            assert_eq!(buffers_lod2.index_count % 3, 0);
+            let pos2 =
+                std::slice::from_raw_parts(buffers_lod2.positions, buffers_lod2.vertex_count * 3);
+            let drops = (0..buffers_lod2.vertex_count).any(|i| {
+                let (x, y, z) = (pos2[i * 3], pos2[i * 3 + 1], pos2[i * 3 + 2]);
+                (0..buffers_lod2.vertex_count).any(|j| {
+                    pos2[j * 3] == x
+                        && pos2[j * 3 + 2] == z
+                        && (pos2[j * 3 + 1] - y - 8.0).abs() < 1.0e-3
+                })
+            });
+            assert!(drops, "lod=2 sin skirt de perímetro en el buffer FFI");
+            (library.free_mesh_buffers)(&buffers_lod2);
+
             // La posición del primer vértice debe estar dentro de los límites.
             // El apoyo en el suelo (y = 0) lo aplica el engine al colocar el chunk.
             let x = *buffers.positions;
@@ -2577,10 +2674,102 @@ mod tests {
                 lod: 0,
             },
         ];
-        super::finalize_pending(&mut pending, 32.0, glam::Vec3::ZERO, glam::Vec3::ZERO);
+        super::finalize_pending(
+            &mut pending,
+            32.0,
+            glam::Vec3::ZERO,
+            glam::Vec3::ZERO,
+            false,
+        );
         let first = pending.pop().expect("la cola no está vacía");
         assert_eq!(first.key.1, 3, "la capa más alta sale primero");
         assert_eq!(first.lod, 0);
+    }
+
+    #[test]
+    fn terrain_lod_por_distancia_xz_con_boundaries_por_celda() {
+        // Celda de 32 m (voxel de 1 m): mandan los mínimos en metros.
+        assert_eq!(super::terrain_lod_for_distance(0.0, 32.0, true), 0);
+        assert_eq!(super::terrain_lod_for_distance(127.9, 32.0, true), 0);
+        assert_eq!(super::terrain_lod_for_distance(128.0, 32.0, true), 1);
+        assert_eq!(super::terrain_lod_for_distance(255.9, 32.0, true), 1);
+        assert_eq!(super::terrain_lod_for_distance(256.0, 32.0, true), 2);
+        assert_eq!(super::terrain_lod_for_distance(10_000.0, 32.0, true), 2);
+
+        // Celda de 64 m (voxel de 2 m): mandan las celdas (4 y 8).
+        assert_eq!(super::terrain_lod_for_distance(200.0, 64.0, true), 0);
+        assert_eq!(super::terrain_lod_for_distance(255.9, 64.0, true), 0);
+        assert_eq!(super::terrain_lod_for_distance(256.0, 64.0, true), 1);
+        assert_eq!(super::terrain_lod_for_distance(511.9, 64.0, true), 1);
+        assert_eq!(super::terrain_lod_for_distance(512.0, 64.0, true), 2);
+
+        // Sin flag, todo LOD 0 (comportamiento previo).
+        assert_eq!(super::terrain_lod_for_distance(10_000.0, 32.0, false), 0);
+        // Entradas degeneradas: resolución completa, nunca grueso a ciegas.
+        assert_eq!(super::terrain_lod_for_distance(f32::NAN, 32.0, true), 0);
+        assert_eq!(super::terrain_lod_for_distance(10_000.0, 0.0, true), 0);
+    }
+
+    #[test]
+    fn finalize_pending_asigna_lod_por_distancia_xz_a_la_camara() {
+        // Cámara en el centro del chunk (0, ·, 0); celda de 32 m.
+        let camera = glam::Vec3::new(16.0, 0.0, 16.0);
+        let key = |c: &Vec<super::PendingChunk>, k: (i32, i32, i32)| {
+            c.iter().find(|p| p.key == k).expect("chunk presente").lod
+        };
+        let mut pending = vec![
+            super::PendingChunk {
+                key: (0, 0, 0),
+                lod: 0,
+            },
+            // Misma XZ que el de la cámara pero 9 capas arriba: la distancia
+            // XZ es 0 y el LOD debe ser 0 aunque la 3D supere el umbral.
+            super::PendingChunk {
+                key: (0, 9, 0),
+                lod: 0,
+            },
+            // Centro a 128 m en XZ (4 celdas): primer anillo LOD 1.
+            super::PendingChunk {
+                key: (4, 0, 0),
+                lod: 0,
+            },
+            // Centro a 256 m en XZ (8 celdas): LOD 2.
+            super::PendingChunk {
+                key: (8, 0, 0),
+                lod: 0,
+            },
+            super::PendingChunk {
+                key: (0, 0, 8),
+                lod: 0,
+            },
+        ];
+        super::finalize_pending(&mut pending, 32.0, camera, glam::Vec3::ZERO, true);
+        assert_eq!(key(&pending, (0, 0, 0)), 0);
+        assert_eq!(key(&pending, (0, 9, 0)), 0, "la política es XZ, no 3D");
+        assert_eq!(key(&pending, (4, 0, 0)), 1);
+        assert_eq!(key(&pending, (8, 0, 0)), 2);
+        assert_eq!(key(&pending, (0, 0, 8)), 2);
+
+        // Con el flag apagado, la asignación vuelve al 0 fijo anterior.
+        for chunk in &mut pending {
+            chunk.lod = 9;
+        }
+        super::finalize_pending(&mut pending, 32.0, camera, glam::Vec3::ZERO, false);
+        assert!(pending.iter().all(|c| c.lod == 0));
+    }
+
+    #[test]
+    fn la_config_sin_lod_enabled_parsea_como_apagado() {
+        let sin_flag: super::WgConfigLite = serde_json::from_str(
+            r#"{"bounds":{"width":100.0,"length":80.0,"height":96.0},"resolution":{"voxelSize":2.0}}"#,
+        )
+        .expect("config sin lodEnabled debe parsear");
+        assert!(!sin_flag.resolution.lod_enabled);
+        let con_flag: super::WgConfigLite = serde_json::from_str(
+            r#"{"bounds":{"width":100.0,"length":80.0,"height":96.0},"resolution":{"voxelSize":2.0,"lodEnabled":true}}"#,
+        )
+        .expect("config con lodEnabled debe parsear");
+        assert!(con_flag.resolution.lod_enabled);
     }
 
     #[test]

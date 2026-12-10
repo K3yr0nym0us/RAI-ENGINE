@@ -153,6 +153,8 @@ pub struct ScanCursor {
     pub cell: f32,
     /// Cámara en el momento de `world_gen_start` (orden y LOD).
     pub camera: [f32; 3],
+    /// `resolution.lodEnabled` efectivo: sin él, la política da LOD 0 siempre.
+    pub lod_enabled: bool,
     /// Chunks con contenido hallados hasta ahora.
     pub collected: Vec<PendingChunk>,
     /// Columnas XZ explícitas (recorte o crecimiento); `None` = barrido

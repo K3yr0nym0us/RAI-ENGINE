@@ -207,6 +207,7 @@ fn run_job(
                     scan.cell,
                     Vec3::from_array(scan.camera),
                     origin,
+                    scan.lod_enabled,
                 );
             }
         }
@@ -478,6 +479,7 @@ mod tests {
             max_y: 0,
             cell: 32.0,
             camera: [0.0; 3],
+            lod_enabled: false,
             collected: Vec::new(),
             columns: None,
             column_index: 0,

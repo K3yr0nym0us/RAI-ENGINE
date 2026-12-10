@@ -23,7 +23,7 @@ fn mesh_geometry_matches_reference() {
             2228usize,
         ),
         (ChunkKey { x: 7, y: 1, z: 5 }, 0, 0xcbf2_9ce4_8422_2325, 0),
-        (ChunkKey { x: 3, y: 0, z: 2 }, 2, 0x6963_0b32_bc19_080a, 240),
+        (ChunkKey { x: 3, y: 0, z: 2 }, 2, 0xafca_e793_bf8c_5136, 240),
     ];
 
     for (chunk, lod, expected_hash, expected_tris) in cases {

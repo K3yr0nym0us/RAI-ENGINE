@@ -125,7 +125,9 @@ impl WorldBounds {
 pub struct Resolution {
     /// Tamaño de voxel en metros. Valores menores = más detalle = más coste.
     pub voxel_size: f32,
-    /// LOD por anillos de distancia (implementado en fases posteriores).
+    /// LOD por anillos de distancia. Lo lee el engine (`WgResolutionLite` en
+    /// `config_3d/worldgen/mod.rs`) al asignar el nivel de cada chunk; el
+    /// editor lo envía siempre. El default `false` mantiene LOD 0.
     pub lod_enabled: bool,
 }
 

@@ -16,20 +16,21 @@
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
 version: 1
-updated: 2026-12-07
+updated: 2026-12-09
 
 principle:
   owner: motor_3d
   pipeline: |
-    1. Horneado (al importar): `assets/bake.rs::bake_static_lods` reduce cada parte con
-       `meshopt::simplify` a ratios fijos (`LOD_TARGET_RATIOS = [0.5, 0.25]`, con
-       `SimplifyOptions::LockBorder` para no abrir la silueta) y los guarda como chunks
-       propios del `.raiasset` (`MeshEditorLod1/2`, `MeshPlayLod1/2`). Vienen de disco: no
-       cuestan CPU al cargar.
-    2. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload.rs) sube la
-       malla LOD0 junto con las variantes horneadas y las registra en
+    1. Horneado (al importar, fuente preferida): `assets/bake.rs::bake_static_lods` reduce
+       cada parte con `meshopt::simplify` a ratios fijos (`LOD_TARGET_RATIOS = [0.5, 0.25]`,
+       con `SimplifyOptions::LockBorder` para no abrir la silueta; partes con menos de
+       2048 vértices no hornean variantes) y los guarda como chunks propios del `.raiasset`
+       (`MeshEditorLod1/2`, `MeshPlayLod1/2`). Vienen de disco: no cuestan CPU al cargar.
+    2. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload.rs) prefiere
+       el LOD horneado: sube la malla LOD0 y, por nivel, usa el chunk horneado si existe;
+       solo si falta decima en carga como respaldo (paso 3). Registra las variantes en
        `State.mesh_lod_variants` (LOD0 idx → [LOD1, LOD2]).
-    3. Respaldo: si el asset no trae LOD horneado, la precarga decima con
+    3. Respaldo: si el asset no trae LOD horneado, esa misma subida decima con
        `config_3d/model_lod.rs::decimate_part_for_level` (vertex clustering: se cuantiza la
        posición de cada vértice a una rejilla `extent * cell_factor` y los vértices de la
        misma celda, con UV y normales cuantizadas a la clave, se colapsan a uno solo
@@ -49,8 +50,10 @@ principle:
     `append_static_model_part_batches` no aplica `select_lod_level`).
     Lo que le falta al sistema (piezas extra, skinned, override por entidad, RT/BVH y
     probes) está en `extended_scope`, que es la tabla de pendientes de este documento.
-    Terreno del worldgen, agua y partículas no pasan por `mesh_lod_variants`: tienen su
-    propio sistema de LOD o se gestionan fuera de este documento.
+    Terreno del worldgen y agua no pasan por `mesh_lod_variants` (su LOD es propio o
+    está pendiente: ver `lod_terrain_worldgen` y `lod_water` en `extended_scope`).
+    Las partículas tampoco usan variantes de malla; su presupuesto global sí está
+    especificado en `particles_global_budget`.
     El LOD NO toca texturas: solo cambia `mesh_idx`; la capa de textura (`tex_idx`) y su
     resolución dependen exclusivamente del tier global de texturas
     (ver docs/yaml/editor/Entity_Textures.yaml).
@@ -139,3 +142,90 @@ extended_scope:
       (`model_animation_bindings` → pases skinned) y sus mallas no registran variantes.
       Añadirlo requiere decimación consciente de skinning (promediar joints/pesos) y
       variantes por pieza en `part_gpu_indices`.
+  lod_terrain_worldgen:
+    status: implementado
+    detail: |
+      El terrain worldgen ya aplica LOD por chunk. Política (engine,
+      `config_3d/worldgen/mod.rs::finalize_pending` + `terrain_lod_for_distance`):
+      el nivel se asigna por distancia XZ de la cámara de generación al centro
+      del chunk — nunca por la capa Y, así un chunk bajo la cámara no se degrada
+      por altura — con el ancla de cámara capturada al planificar la generación
+      (`ScanCursor::camera` en el barrido; la actual en el retrim), porque no hay
+      cámara viva en el hilo del worker. Umbrales: LOD 1 desde
+      `max(128 m, 4 celdas)` y LOD 2 desde `max(256 m, 8 celdas)` — con voxel de
+      1 m (celda de 32 m) son 128/256 m; con voxel de 2 m (celda de 64 m),
+      256/512 m. `lod_enabled` cableado de punta a punta: el editor lo envía
+      `lodEnabled: true` al crear el mundo (`editor/worldgen.rs`), el engine lo
+      lee de `resolution.lodEnabled` de la config del plugin y lo pasa a la
+      política; `false`, ausente o una distancia no finita fuerzan LOD 0.
+      Muestreo en `plugins/worldgen/src/chunks.rs::sample_chunk_grid_lod`
+      (niveles 0/1/2 duplicando el voxel sobre las mismas celdas de chunk) y
+      skirt de perímetro preexistente del mesher (`mesher/mod.rs::add_lod_skirt`,
+      un voxel LOD, solo con LOD > 0) con el winding corregido hacia fuera.
+      Test de costura entre chunks vecinos a distinto LOD (pares 1/0 y 2/1) en
+      `plugins/worldgen/tests/lod_skirt.rs`: el escalón positivo cabe en el drop
+      y la skirt lo tapa; la banda negativa queda acotada en el test.
+      Pendientes explícitos:
+      - Ancla fija: el nivel se fija al planificar/finalizar la generación; no
+        hay reasignación al alejarse ni al acercarse la cámara en vivo.
+      - Banda grueso < fino: donde el lado grueso queda por debajo del fino la
+        skirt (que solo desciende) no la cubre; medida ≤ 0,11 m en campo real,
+        subpíxel a ≥ 128 m, sin verificación visual en runtime.
+      - Verificación visual en runtime de la costura: pendientes fuertes y
+        bordes del rectángulo del mundo (el test es geométrico, sin GPU).
+      - Coste de la skirt también entre iguales: se genera en todo el perímetro
+        de cada chunk con LOD > 0 aunque el vecino tenga el mismo nivel.
+  lod_water:
+    status: implementado
+    detail: |
+      La superficie de agua aplica LOD global por distancia en
+      `water.rs::build_mesh(floors, alpha, lod_step)`: el campo de alturas y
+      la señal radial se construyen en la rejilla fina igual que siempre y la
+      emisión muestrea bloques de paso×paso celdas cuyas esquinas son
+      vértices de ese mismo campo (misma altura en cada vértice muestreado,
+      sin promediar de más; el paso 1 reproduce la malla previa exactamente,
+      verificado por conteo y checksum en los tests de `water.rs`). Paso
+      según `water_lod_step_for_distance` (distancia cámara→centro del bbox
+      de las celdas vivas, o el de las fuentes si aún no hay agua): 1 si
+      < 128 m, 2 si < 256 m y 4 en el resto; umbrales alineados con
+      `lod_terrain_worldgen` (128/256 m sobre voxel de 1 m) y, con la celda
+      por defecto de 0,5 m, espaciados entre vértices de 0,5/1/2 m.
+      `water_sync_mesh` (en `water.rs`, método de `State`) calcula el paso
+      con el ojo vivo del render (`State::camera_world_position` en
+      `config_3d/fps_camera.rs`) y reutiliza los buffers dinámicos como
+      antes; anota el resultado en `WaterStats` (incluido el nuevo
+      `mesh_lod_step`), que viaja al overlay B9 del editor. Sin cambios en
+      el solver `step()`: sobre una rejilla llena 64×64 los tests miden
+      18499 → 4627 → 1292 vértices (pasos 1/2/4: ~1/4 y ~1/16 del paso 1,
+      el exceso sobre 1/16 es el perímetro de la fila final), con el
+      volumen del autómata intacto. Limitaciones: paso global para todo el
+      charco (rejilla gruesa regular, sin grietas T-junction, pero la
+      silueta se aproxima a bloques de paso×paso celdas); sin histéresis,
+      así que al cruzar 128/256 m la malla cambia de golpe (popping en la
+      orilla y en la fila final); un bloque grueso con agua pero con las
+      cuatro esquinas fuera del círculo se emite entero para que un charco
+      pequeño no desaparezca de lejos (en paso 1 no aplica: manda el
+      recorte fino de siempre); la extensión del campo de suelo crece a
+      paso+1 celdas con LOD para dar altura/radial reales a las esquinas
+      lejanas de la fila final. Sin verificación visual en runtime: la
+      evidencia es geométrica (conteos, umbrales y tests existentes del
+      solver), no una captura.
+  particles_global_budget:
+    status: implementado
+    detail: |
+      Presupuesto global de partículas en `ParticleSystem`
+      (`crates/engine-3d/src/engine3d/particles/mod.rs`): constante pública
+      `DEFAULT_MAX_PARTICLES_GLOBAL = 32768`, configurable por API con
+      `set_max_particles_global` (aún sin cablear en IPC/editor). Se aplica en
+      `batches()` — el único camino por el que pasan todos los emisores (`add`,
+      `add_or_with_id`, `set_weather`, `restore`)
+      — sin mutar la configuración guardada de cada emisor: en orden de inserción,
+      cada emisor conserva su `max_particles` (con el suelo por emisor
+      `MIN_PARTICLES` aplicado primero) hasta agotar el presupuesto, y los siguientes
+      se recortan a lo que queda (pueden quedar bajo el mínimo o a 0). Como los
+      shaders acotan las vivas a la capacidad del pool (`params.misc.y`), la suma de
+      capacidades efectivas acota el total de partículas vivas entre todos los
+      emisores. Abierto: no hay prioridades (el clima, añadido el último, puede
+      quedar recortado en escenas enormes) ni reparto proporcional; y la memoria GPU
+      pedida por pool se redondea a potencia de dos, así que el búfer asignado puede
+      superar levemente el presupuesto aunque las vivas no.

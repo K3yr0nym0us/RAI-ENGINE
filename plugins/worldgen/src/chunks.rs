@@ -109,7 +109,9 @@ pub fn sample_chunk_grid(
 ///
 /// `lod = 0`: voxels de la config (32 celdas por eje). Cada nivel duplica el
 /// tamaño de voxel y reduce a la mitad las celdas por eje, cubriendo la misma
-/// área de chunk: LOD para chunks lejanos (16 o 8 celdas).
+/// área de chunk: LOD para chunks lejanos (16 o 8 celdas). El nivel viaja en
+/// `DensityGrid::lod`; el mesher añade con él la skirt de perímetro que cierra
+/// el escalón contra el vecino fino (ver `mesher::add_lod_skirt`).
 ///
 /// Coste: `dim³` evaluaciones de densidad; cada evaluación es una función pura
 /// de la posición de mundo.

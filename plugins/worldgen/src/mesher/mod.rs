@@ -484,8 +484,11 @@ fn chunk_top_is_solid(grid: &DensityGrid) -> bool {
     total > 0 && solid * 4 >= total * 3
 }
 
-/// Falda vertical de un voxel en el perímetro XZ. Cierra el hueco entre un
-/// chunk de LOD grueso y el vecino más fino sin cambiar la ABI.
+/// Falda vertical de un voxel en el perímetro XZ. Cubre el escalón entre un
+/// chunk de LOD grueso y el vecino más fino cuando el lado grueso queda por
+/// encima (grueso ≥ fino). Con grueso < fino la skirt no puede subir y puede
+/// quedar una banda residual (medida ≤ 0,11 m en campo real; subpíxel a
+/// ≥ 128 m, sin verificación visual en runtime).
 fn add_lod_skirt(grid: &DensityGrid, out: &mut MeshBuffer, buried_chunk: bool) {
     if out.positions.is_empty() {
         return;
@@ -544,7 +547,10 @@ fn add_lod_skirt(grid: &DensityGrid, out: &mut MeshBuffer, buried_chunk: bool) {
         out.positions.extend([pa, pb, db, da]);
         out.normals.extend([outward, outward, outward, outward]);
         out.uvs.extend([uva, uvb, uvb, uva]);
+        // Winding hacia fuera (el borde del mesher va en sentido horario
+        // visto desde fuera del sólido; sin invertir, la falda quedaba
+        // de espaldas al vecino y el cull la borraba).
         out.indices
-            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+            .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
     }
 }
