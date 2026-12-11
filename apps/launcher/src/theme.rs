@@ -4,11 +4,21 @@ use std::sync::Arc;
 
 use egui::Color32;
 
-// Window: 1280x800, minimum 900x600, root background #050508.
-pub const WINDOW_WIDTH: f64 = 1280.0;
-pub const WINDOW_HEIGHT: f64 = 800.0;
-pub const MIN_WINDOW_WIDTH: f64 = 900.0;
-pub const MIN_WINDOW_HEIGHT: f64 = 600.0;
+// Window: 1152x720 (1.6:1, 0.9x the original 1280x800 design), minimum
+// 789x677.86, root background #050508.
+// User-requested smaller window keeping the original 1.6 proportion, with
+// extra side air instead of hugging the 741px card row. 0.9x is the smallest
+// round 1.6 size that still fits: at 1024x640 (0.8x) the 597.86px block with
+// the update line plus the 56px top clearance alone needs 653.86px of height
+// (709.86px to stay centered), so the update line would clip at the bottom.
+// The minimum is content-imposed (741px row + 24px per side; block with
+// update line + CONTENT_TOP_MIN on top + 24px at the bottom), so it breaks
+// the 1.6 aspect (~1.16) only at the minimum; the startup size keeps 1.6.
+pub const WINDOW_WIDTH: f64 = 1152.0;
+pub const WINDOW_HEIGHT: f64 = 720.0;
+pub const MIN_WINDOW_WIDTH: f64 = (CONTENT_WIDTH + 2.0 * WINDOW_PADDING_X) as f64;
+pub const MIN_WINDOW_HEIGHT: f64 =
+    (CONTENT_BLOCK_HEIGHT_WITH_UPDATE + CONTENT_TOP_MIN + WINDOW_PADDING_BOTTOM) as f64;
 
 pub const BACKGROUND: Color32 = Color32::from_rgb(0x05, 0x05, 0x08);
 pub const CARD_BG: Color32 = Color32::from_rgba_premultiplied(13, 15, 28, 255);
@@ -58,6 +68,33 @@ pub const UPDATE_MARGIN_TOP: f32 = 8.0;
 pub const TOGGLE_TOP: f32 = 16.0;
 pub const TOGGLE_RIGHT: f32 = 16.0;
 pub const TOGGLE_HEIGHT: f32 = 30.0;
+
+// Window sizing derived from the content above (card row + centered block).
+pub const WINDOW_PADDING_X: f32 = 24.0;
+pub const WINDOW_PADDING_BOTTOM: f32 = 24.0;
+/// Minimum distance from the screen top to the content block: the smallest
+/// value that clears both the language toggle (16+30=46) and a two-line
+/// error banner (20+2*18=56) in `ui.rs`, so neither overlaps the logo. At the
+/// default height the centered position (~61px with the update line) already
+/// exceeds it, keeping top and bottom air equal.
+pub const CONTENT_TOP_MIN: f32 = 56.0;
+pub const CONTENT_WIDTH: f32 =
+    3.0 * CARD_WIDTH + 3.0 * CARD_GAP + SEPARATOR_WIDTH + 2.0 * SEPARATOR_MARGIN;
+pub const SUBTITLE_HEIGHT: f32 = SUBTITLE_FONT_SIZE * 1.5;
+pub const FOOTER_HEIGHT: f32 = FOOTER_FONT_SIZE * 1.5;
+pub const UPDATE_HEIGHT: f32 = UPDATE_FONT_SIZE * 1.5;
+/// Height of the centered block without the update line (573.36px).
+pub const CONTENT_BLOCK_HEIGHT: f32 = LOGO_SIZE
+    + LOGO_MARGIN_BOTTOM
+    + SUBTITLE_MARGIN_TOP
+    + SUBTITLE_HEIGHT
+    + SUBTITLE_MARGIN_BOTTOM
+    + CARD_HEIGHT
+    + FOOTER_MARGIN_TOP
+    + FOOTER_HEIGHT;
+/// Height with the update line visible (597.86px); the minimum window is sized for this.
+pub const CONTENT_BLOCK_HEIGHT_WITH_UPDATE: f32 =
+    CONTENT_BLOCK_HEIGHT + UPDATE_MARGIN_TOP + UPDATE_HEIGHT;
 
 pub const BOLD_FAMILY: &str = "rai-bold";
 
@@ -188,5 +225,65 @@ fn srgb_to_linear(channel: u8) -> f32 {
         value / 12.92
     } else {
         ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_keeps_original_aspect_at_smaller_size() {
+        assert!((CONTENT_WIDTH - 741.0).abs() < 0.01, "{CONTENT_WIDTH}");
+        assert!(
+            (CONTENT_BLOCK_HEIGHT_WITH_UPDATE - 597.86).abs() < 0.01,
+            "{CONTENT_BLOCK_HEIGHT_WITH_UPDATE}"
+        );
+        // Startup size: original 1.6 proportion (1280x800) scaled down,
+        // smaller than the original design on both axes.
+        assert!((WINDOW_WIDTH - 1152.0).abs() < 0.01, "{WINDOW_WIDTH}");
+        assert!((WINDOW_HEIGHT - 720.0).abs() < 0.01, "{WINDOW_HEIGHT}");
+        let aspect = WINDOW_WIDTH / WINDOW_HEIGHT;
+        assert!((aspect - 1.6).abs() < 0.01, "{aspect}");
+        const {
+            assert!(WINDOW_WIDTH < 1280.0 && WINDOW_HEIGHT < 800.0);
+        }
+        // Minimum is content-imposed and never exceeds the default.
+        let min_width = f64::from(CONTENT_WIDTH + 2.0 * WINDOW_PADDING_X);
+        assert!(
+            (MIN_WINDOW_WIDTH - min_width).abs() < 0.01,
+            "{MIN_WINDOW_WIDTH} vs {min_width}"
+        );
+        let min_height =
+            f64::from(CONTENT_BLOCK_HEIGHT_WITH_UPDATE + CONTENT_TOP_MIN + WINDOW_PADDING_BOTTOM);
+        assert!(
+            (MIN_WINDOW_HEIGHT - min_height).abs() < 0.01,
+            "{MIN_WINDOW_HEIGHT} vs {min_height}"
+        );
+        const {
+            assert!(MIN_WINDOW_WIDTH <= WINDOW_WIDTH && MIN_WINDOW_HEIGHT <= WINDOW_HEIGHT);
+            assert!(MIN_WINDOW_WIDTH >= CONTENT_WIDTH as f64);
+        }
+        // Bottom air at the minimum, with the update line, is the declared
+        // 24px (WINDOW_PADDING_BOTTOM); nothing clips.
+        let bottom_at_minimum =
+            MIN_WINDOW_HEIGHT as f32 - CONTENT_TOP_MIN - CONTENT_BLOCK_HEIGHT_WITH_UPDATE;
+        assert!(
+            bottom_at_minimum + 0.01 >= WINDOW_PADDING_BOTTOM,
+            "{bottom_at_minimum}"
+        );
+    }
+
+    #[test]
+    fn content_top_min_clears_toggle_and_error_banner() {
+        const {
+            assert!(CONTENT_TOP_MIN >= TOGGLE_TOP + TOGGLE_HEIGHT);
+        }
+        // Error banner in ui.rs: top 20, 18px line height; allow two lines.
+        // CONTENT_TOP_MIN is the smallest value that clears both.
+        const {
+            assert!(CONTENT_TOP_MIN >= 20.0 + 2.0 * 18.0);
+            assert!(CONTENT_TOP_MIN == 20.0 + 2.0 * 18.0);
+        }
     }
 }

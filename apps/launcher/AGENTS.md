@@ -27,8 +27,12 @@
 - Never block the winit/egui loop on network I/O; keep all checks in the updater thread.
 
 ## UI Rules
-- Visual parity with the original selector: `1280x800` (min `900x600`), logo `200x200`, cards `220px`,
-  Inter fonts, and the palette in `theme.rs`.
+- Visual parity with the original selector except window size (user-requested smaller, keeping
+  the original 1.6 proportion): `1152x720` (min `789x677.86`, content-imposed: 741px card row +
+  24px side padding; block with update line + 56px top clearance + 24px bottom; the minimum breaks
+  the 1.6 aspect, the startup size does not), logo `200x200`, cards `220px`,
+  Inter fonts, and the palette in `theme.rs`. The window spawns centered on the primary monitor
+  (no detectable primary monitor: the OS decides the position).
 - Vulkan/Ash only. No `wgpu`, OpenGL, DX12, WebGL or fallback.
 - Keep the binary light: depend on `rai-engine-core`, `rai-engine-vulkan`, `rai-engine-ui` and `glam`; never on the engine or editor crates.
 - The footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash · AI`).

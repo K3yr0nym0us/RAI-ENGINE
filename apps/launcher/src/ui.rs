@@ -38,10 +38,7 @@ struct CardContent {
     description: &'static str,
 }
 
-const ROW_WIDTH: f32 = 3.0 * theme::CARD_WIDTH
-    + 3.0 * theme::CARD_GAP
-    + theme::SEPARATOR_WIDTH
-    + 2.0 * theme::SEPARATOR_MARGIN;
+const ROW_WIDTH: f32 = theme::CONTENT_WIDTH;
 
 /// Draws the whole launcher UI and returns the user's action, if any.
 pub fn show(
@@ -129,7 +126,11 @@ pub fn show(
             0.0
         };
 
-    let content_top = screen.top() + ((screen.height() - total_height) * 0.5).max(0.0);
+    let centered_top = ((screen.height() - total_height) * 0.5).max(0.0);
+    // Keep the block clear of the language toggle and error banner at the
+    // screen top; at/above the derived window height the bottom padding
+    // still fits the full block (including the update line).
+    let content_top = screen.top() + centered_top.max(theme::CONTENT_TOP_MIN);
     let center_x = screen.center().x;
 
     let logo_rect = Rect::from_min_size(

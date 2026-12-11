@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::{Window, WindowId};
@@ -362,6 +362,7 @@ impl LauncherWindow {
 
         let logo = load_logo(&egui_ctx)?;
 
+        center_on_primary_monitor(window.as_ref(), event_loop);
         window.set_visible(true);
         window.focus_window();
         window.request_redraw();
@@ -407,4 +408,87 @@ fn load_logo(ctx: &egui::Context) -> Result<egui::TextureHandle, String> {
     let color_image =
         egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], rgba.as_raw());
     Ok(ctx.load_texture("launcher-logo", color_image, egui::TextureOptions::LINEAR))
+}
+
+/// Centers the still-hidden window on the primary monitor using its real
+/// outer size. Without a detectable primary monitor (e.g. Wayland in
+/// winit 0.30) the OS-chosen position is left untouched.
+fn center_on_primary_monitor(window: &Window, event_loop: &ActiveEventLoop) {
+    let Some(monitor) = event_loop.primary_monitor() else {
+        return;
+    };
+    let outer_size = window.outer_size();
+    if outer_size.width == 0 || outer_size.height == 0 {
+        return;
+    }
+    let position = centered_position(monitor.position(), monitor.size(), outer_size);
+    window.set_outer_position(position);
+}
+
+/// Physical top-left position that centers a window on a monitor. The
+/// offset saturates to 0 when the window is larger than the monitor, so
+/// the result clamps to the monitor origin on that axis.
+fn centered_position(
+    monitor_position: PhysicalPosition<i32>,
+    monitor_size: PhysicalSize<u32>,
+    window_size: PhysicalSize<u32>,
+) -> PhysicalPosition<i32> {
+    let centered_axis = |monitor_offset: i32, monitor_extent: u32, window_extent: u32| {
+        let free = i64::from(monitor_extent) - i64::from(window_extent);
+        let offset = (free / 2).max(0);
+        monitor_offset.saturating_add(i32::try_from(offset).unwrap_or(i32::MAX))
+    };
+    PhysicalPosition::new(
+        centered_axis(monitor_position.x, monitor_size.width, window_size.width),
+        centered_axis(monitor_position.y, monitor_size.height, window_size.height),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centers_window_on_monitor_at_origin() {
+        assert_eq!(
+            centered_position(
+                PhysicalPosition::new(0, 0),
+                PhysicalSize::new(1920, 1080),
+                PhysicalSize::new(800, 600),
+            ),
+            PhysicalPosition::new(560, 240)
+        );
+    }
+
+    #[test]
+    fn centers_window_on_offset_monitor() {
+        assert_eq!(
+            centered_position(
+                PhysicalPosition::new(-1920, 0),
+                PhysicalSize::new(1920, 1080),
+                PhysicalSize::new(800, 600),
+            ),
+            PhysicalPosition::new(-1360, 240)
+        );
+    }
+
+    #[test]
+    fn saturates_to_monitor_origin_when_window_does_not_fit() {
+        assert_eq!(
+            centered_position(
+                PhysicalPosition::new(100, 50),
+                PhysicalSize::new(800, 600),
+                PhysicalSize::new(1000, 700),
+            ),
+            PhysicalPosition::new(100, 50)
+        );
+        assert_eq!(
+            centered_position(
+                PhysicalPosition::new(10, 20),
+                PhysicalSize::new(800, 600),
+                PhysicalSize::new(800, 600),
+            ),
+            PhysicalPosition::new(10, 20)
+        );
+    }
 }
