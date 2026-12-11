@@ -7274,6 +7274,26 @@
       "template": {
         "text": "左键升高 · 右键降低 · 滚轮缩放 · Q/E 旋转 · Esc 退出"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate this element"
+      },
+      "source": "Activate this element",
+      "template": {
+        "text": "启用此元素"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active life bar"
+      },
+      "source": "Active life bar",
+      "template": {
+        "text": "活动生命条"
+      }
     }
   ]
 }

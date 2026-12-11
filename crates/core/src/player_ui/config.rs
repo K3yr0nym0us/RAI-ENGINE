@@ -431,12 +431,16 @@ macro_rules! impl_hud_rect {
 #[derive(Clone, Debug)]
 pub struct PlayerUiLifeBar {
     pub id: u32,
-    /// Clave estable para scripts (`engine.damage_life("life", 10)`).
+    /// Clave estable de la barra (informativa; el daño va a la activa).
     pub key: String,
     pub visible: bool,
     /// Script Rhai opcional (`fn on_life_change(key, value, max) { ... }`),
     /// ejecutado al cambiar la vida en play (mismo contexto UI que el botón).
     pub script_rhai: String,
+    /// Barra activa de su pantalla (una por pantalla): es la que resuelven
+    /// `engine.damage_life`/`heal_life`/`set_life`/`life`, ignorando la clave
+    /// que pase el script. Se marca desde la mini-modal (radio).
+    pub active: bool,
     /// Vida máxima; saneada al importar/aplicar (`> 0`, si no: 100).
     pub max_health: f32,
     /// Vida actual (inicial persistida); clamp `0..=max_health` siempre.
@@ -474,6 +478,96 @@ pub const DEFAULT_LIFE_BACKGROUND_COLOR: [f32; 4] = [0.09, 0.10, 0.14, 1.0];
 pub const DEFAULT_LIFE_FILL_COLOR: [f32; 4] = [0.16, 0.75, 0.35, 1.0];
 /// Borde por defecto, mismo azul que el del botón nuevo.
 pub const DEFAULT_LIFE_BORDER_COLOR: [f32; 4] = [0.25, 0.52, 0.92, 1.0];
+
+/// Clave canónica de la barra de vida por defecto: es la que usan los
+/// ejemplos (`engine.damage_life(50)`) y la consola. Una barra nueva
+/// nace con esta clave si está libre en su pantalla; si otra barra ya la
+/// ocupa, se cae al fallback autogenerado `life_{id}` para no colisionar.
+pub const DEFAULT_LIFE_BAR_KEY: &str = "life";
+
+/// Clave para una barra de vida nueva con `id`: [`DEFAULT_LIFE_BAR_KEY`] si
+/// ninguna barra existente en la pantalla la usa; si no, `life_{id}`.
+pub fn life_bar_key_for_new(id: u32, existing: &[PlayerUiLifeBar]) -> String {
+    if existing.iter().any(|bar| bar.key == DEFAULT_LIFE_BAR_KEY) {
+        format!("life_{id}")
+    } else {
+        DEFAULT_LIFE_BAR_KEY.to_string()
+    }
+}
+
+/// Migración de la clave autogenerada histórica a la canónica: si ninguna
+/// barra usa [`DEFAULT_LIFE_BAR_KEY`] y existe una cuya clave es exactamente
+/// `life_<su propio id>` (la huella del alta automática anterior), se renombra
+/// a `"life"` y devuelve `true`. Idempotente; no toca claves puestas por el
+/// usuario ni renombra si `"life"` ya está ocupada por otra barra. Si el
+/// usuario renombra la barra a mano después, su clave manda (esta función ya
+/// no la reconoce como autogenerada).
+pub fn migrate_default_life_bar_key(bars: &mut [PlayerUiLifeBar]) -> bool {
+    if bars.iter().any(|bar| bar.key == DEFAULT_LIFE_BAR_KEY) {
+        return false;
+    }
+    let Some(bar) = bars
+        .iter_mut()
+        .find(|bar| bar.key == format!("life_{}", bar.id))
+    else {
+        return false;
+    };
+    bar.key = DEFAULT_LIFE_BAR_KEY.to_string();
+    true
+}
+
+/// Clave centinela del readback de scripts para la vida de la barra activa
+/// resuelta (`engine.life(...)` la devuelve sea cual sea la clave pasada).
+pub const LIFE_BAR_ACTIVE_READBACK_KEY: &str = "\u{0}active_life_bar";
+
+/// Barra activa resuelta de una pantalla: la marcada `active`; si un save
+/// editado a mano marca varias, manda la de menor id. `None` si ninguna.
+pub fn resolved_active_life_bar(bars: &[PlayerUiLifeBar]) -> Option<&PlayerUiLifeBar> {
+    bars.iter()
+        .filter(|bar| bar.active)
+        .min_by_key(|bar| bar.id)
+}
+
+/// Marca una barra como activa (radio): desmarca todas las demás de la
+/// pantalla en la misma operación. Devuelve `false` si el id no existe.
+pub fn set_active_life_bar(bars: &mut [PlayerUiLifeBar], id: u32) -> bool {
+    if !bars.iter().any(|bar| bar.id == id) {
+        return false;
+    }
+    for bar in bars.iter_mut() {
+        bar.active = bar.id == id;
+    }
+    true
+}
+
+/// Garantiza exactamente una barra activa en la pantalla: si ninguna lo está,
+/// marca la de clave canónica `"life"` si existe, o la de menor id; si hay
+/// varias marcadas (save a mano), deja solo la de menor id activa. Devuelve
+/// `true` si cambió algo. Idempotente.
+pub fn ensure_active_life_bar(bars: &mut [PlayerUiLifeBar]) -> bool {
+    if bars.is_empty() {
+        return false;
+    }
+    let marked: Vec<u32> = bars
+        .iter()
+        .filter(|bar| bar.active)
+        .map(|bar| bar.id)
+        .collect();
+    if marked.len() == 1 {
+        return false;
+    }
+    if marked.len() > 1 {
+        let keep = *marked.iter().min().expect("hay marcadas");
+        return set_active_life_bar(bars, keep);
+    }
+    let target_id = bars
+        .iter()
+        .find(|bar| bar.key == DEFAULT_LIFE_BAR_KEY)
+        .map(|bar| bar.id)
+        .or_else(|| bars.iter().map(|bar| bar.id).min())
+        .expect("lista no vacía");
+    set_active_life_bar(bars, target_id)
+}
 
 /// Sanea un máximo de salud: finito y `> 0` se conserva; cualquier otro
 /// valor (≤ 0 o no finito) cae al máximo por defecto.
@@ -1670,6 +1764,7 @@ mod tests {
             key: "life_1".to_string(),
             visible: true,
             script_rhai: String::new(),
+            active: false,
             max_health,
             current_health,
             show_text: true,
@@ -1693,6 +1788,112 @@ mod tests {
             z_index: 0,
             locked: false,
         }
+    }
+
+    #[test]
+    fn life_bar_new_key_is_stable_life_unless_taken() {
+        assert_eq!(life_bar_key_for_new(12, &[]), "life");
+        let mut taken = life_bar(100.0, 100.0);
+        taken.key = "life".to_string();
+        assert_eq!(life_bar_key_for_new(12, &[taken]), "life_12");
+        // Otra clave autogenerada no ocupa la canónica.
+        let other = life_bar(100.0, 100.0);
+        assert_eq!(life_bar_key_for_new(12, &[other]), "life");
+    }
+
+    #[test]
+    fn life_bar_migration_renames_only_autogenerated_key_once() {
+        let mut bars = vec![life_bar(100.0, 100.0)];
+        bars[0].id = 12;
+        bars[0].key = "life_12".to_string();
+        assert!(migrate_default_life_bar_key(&mut bars));
+        assert_eq!(bars[0].key, "life");
+        // Idempotente: la segunda pasada no encuentra autogenerada libre.
+        assert!(!migrate_default_life_bar_key(&mut bars));
+        assert_eq!(bars[0].key, "life");
+    }
+
+    #[test]
+    fn life_bar_migration_never_touches_user_keys_or_collides() {
+        // Clave puesta por el usuario: intacta.
+        let mut bars = vec![life_bar(100.0, 100.0)];
+        bars[0].key = "salud".to_string();
+        assert!(!migrate_default_life_bar_key(&mut bars));
+        assert_eq!(bars[0].key, "salud");
+
+        // Ya existe otra barra con "life": la autogenerada se queda.
+        let mut canonical = life_bar(100.0, 100.0);
+        canonical.id = 3;
+        canonical.key = "life".to_string();
+        let mut bars = vec![canonical, life_bar(100.0, 100.0)];
+        bars[1].id = 12;
+        bars[1].key = "life_12".to_string();
+        assert!(!migrate_default_life_bar_key(&mut bars));
+        assert_eq!(bars[1].key, "life_12");
+    }
+
+    #[test]
+    fn life_bar_active_resolution_none_marked_and_several() {
+        // Ninguna marcada.
+        let bars = vec![life_bar(100.0, 100.0), life_bar(100.0, 50.0)];
+        assert!(resolved_active_life_bar(&bars).is_none());
+
+        // Una marcada: es ella aunque haya otra con menor id sin marcar.
+        let mut bars = vec![life_bar(100.0, 100.0), life_bar(100.0, 50.0)];
+        bars[0].id = 1;
+        bars[1].id = 2;
+        bars[1].active = true;
+        assert_eq!(resolved_active_life_bar(&bars).map(|b| b.id), Some(2));
+
+        // Varias marcadas (save a mano): manda la de menor id.
+        bars[0].active = true;
+        assert_eq!(resolved_active_life_bar(&bars).map(|b| b.id), Some(1));
+    }
+
+    #[test]
+    fn life_bar_ensure_active_marks_canonical_or_lowest_id() {
+        // Ninguna activa: marca la de clave "life" si existe.
+        let mut bars = vec![life_bar(100.0, 100.0), life_bar(100.0, 100.0)];
+        bars[0].id = 5;
+        bars[1].id = 9;
+        bars[1].key = "life".to_string();
+        assert!(ensure_active_life_bar(&mut bars));
+        assert_eq!(resolved_active_life_bar(&bars).map(|b| b.id), Some(9));
+        // Idempotente.
+        assert!(!ensure_active_life_bar(&mut bars));
+
+        // Sin clave canónica: la de menor id.
+        let mut bars = vec![life_bar(100.0, 100.0), life_bar(100.0, 100.0)];
+        bars[0].id = 7;
+        bars[1].id = 3;
+        assert!(ensure_active_life_bar(&mut bars));
+        assert_eq!(resolved_active_life_bar(&bars).map(|b| b.id), Some(3));
+
+        // Varias marcadas: el ensure deja solo la de menor id.
+        bars[0].active = true;
+        bars[1].active = true;
+        assert!(ensure_active_life_bar(&mut bars));
+        assert_eq!(
+            bars.iter()
+                .filter(|b| b.active)
+                .map(|b| b.id)
+                .collect::<Vec<_>>(),
+            vec![3]
+        );
+
+        assert!(!ensure_active_life_bar(&mut []));
+    }
+
+    #[test]
+    fn life_bar_set_active_is_atomic_radio() {
+        let mut bars = vec![life_bar(100.0, 100.0), life_bar(100.0, 100.0)];
+        bars[0].id = 1;
+        bars[1].id = 2;
+        bars[0].active = true;
+        assert!(set_active_life_bar(&mut bars, 2));
+        assert!(!bars[0].active && bars[1].active);
+        assert!(!set_active_life_bar(&mut bars, 99));
+        assert!(bars[1].active);
     }
 
     #[test]

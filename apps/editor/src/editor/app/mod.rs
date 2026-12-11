@@ -236,6 +236,7 @@ impl EditorApp {
                 id: id.to_string(),
                 name: name.to_string(),
                 active: true,
+                enabled: true,
                 script_rhai: String::new(),
                 open_key: String::new(),
             });
@@ -249,6 +250,7 @@ impl EditorApp {
                 name: rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_NAME
                     .to_string(),
                 active: false,
+                enabled: true,
                 script_rhai: crate::editor::ui_screens::DEMO_SETTINGS_MENU_SCRIPT.to_string(),
                 open_key: "ESC".to_string(),
             });
@@ -272,6 +274,7 @@ impl EditorApp {
                     rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_MENU_SCREEN_NAME
                         .to_string(),
                 active: false,
+                enabled: true,
                 script_rhai: String::new(),
                 open_key: rai_engine_core::editor_defaults::player_ui::DEFAULT_INVENTORY_OPEN_KEY
                     .to_string(),
@@ -453,6 +456,7 @@ impl EditorApp {
                     "id": screen.id,
                     "name": screen.name,
                     "active": screen.active,
+                    "enabled": screen.enabled,
                     "script_rhai": screen.script_rhai,
                     "open_key": screen.open_key,
                 })

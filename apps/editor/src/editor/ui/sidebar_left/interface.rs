@@ -115,7 +115,7 @@ pub(super) fn ui_body(
                     && is_belt_slot_key(&element.key)
             });
             if has_belt {
-                belt_row(ui, locale, actions);
+                belt_row(ui, &hud_elements.items, locale, actions);
             } else {
                 widgets::caption(ui, crate::editor::i18n::tr(locale, "No belt yet"));
             }
@@ -269,15 +269,21 @@ fn life_bar_row(
 }
 
 /// Fila única del cinturón completo (mismo esqueleto que `life_bar_row`):
-/// el nombre fijo «Belt» + editar (primera casilla) + eliminar (grupo).
-fn belt_row(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) {
+/// el nombre fijo «Belt» + check de activación del grupo + editar (primera
+/// casilla) + eliminar (grupo).
+fn belt_row(
+    ui: &mut egui::Ui,
+    items: &[crate::editor::hud_editor::HudElement],
+    locale: Locale,
+    actions: &mut Vec<LeftAction>,
+) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(8, 6))
         .corner_radius(4)
         .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 48.0).max(0.0);
+                let name_width = (ui.available_width() - 72.0).max(0.0);
                 ui.add_sized(
                     [name_width, 18.0],
                     egui::Label::new(
@@ -287,6 +293,17 @@ fn belt_row(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) {
                     )
                     .truncate(),
                 );
+                let mut belt_active = belt_group_active(items);
+                if widgets::check_value(
+                    ui,
+                    &mut belt_active,
+                    "",
+                    crate::editor::i18n::tr(locale, "Activate this element"),
+                )
+                .changed()
+                {
+                    actions.push(LeftAction::SetBeltActive(belt_active));
+                }
                 if widgets::icon_action(
                     ui,
                     icons::PENCIL,
@@ -334,7 +351,7 @@ fn inventory_screen_row(
         .stroke(egui::Stroke::new(1.0, crate::editor::theme::BORDER))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 70.0).max(0.0);
+                let name_width = (ui.available_width() - 96.0).max(0.0);
                 ui.add_sized(
                     [name_width, 18.0],
                     egui::Label::new(
@@ -381,6 +398,20 @@ fn inventory_screen_row(
                         actions.push(LeftAction::OpenUiEditor {
                             scope: "menu",
                             screen_id: screen.id.clone(),
+                        });
+                    }
+                    let mut enabled = screen.enabled;
+                    if widgets::check_value(
+                        ui,
+                        &mut enabled,
+                        "",
+                        crate::editor::i18n::tr(locale, "Activate this element"),
+                    )
+                    .changed()
+                    {
+                        actions.push(LeftAction::SetInventoryEnabled {
+                            id: screen.id.clone(),
+                            enabled,
                         });
                     }
                 });
@@ -459,11 +490,14 @@ fn screen_row(
                     }
                     if scope == "player" {
                         let mut active = screen.active;
-                        if widgets::switch_value(
+                        if widgets::check_value(
                             ui,
                             &mut active,
-                            crate::editor::i18n::tr(locale, "Active in play"),
-                        ) {
+                            "",
+                            crate::editor::i18n::tr(locale, "Activate this element"),
+                        )
+                        .changed()
+                        {
                             actions.push(LeftAction::SetActiveUiScreen(if active {
                                 Some(screen.id.clone())
                             } else {

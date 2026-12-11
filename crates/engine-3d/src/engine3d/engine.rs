@@ -255,6 +255,8 @@ pub struct State {
     pub player_ui_menu_screen_scripts: HashMap<String, String>,
     /// Tecla que abre/cierra cada menú en play.
     pub player_ui_menu_screen_open_keys: HashMap<String, String>,
+    /// Habilitación por pantalla de menú (Inventory deshabilitada no abre).
+    pub player_ui_menu_screen_enabled: HashMap<String, bool>,
     /// Menú abierto durante play.
     pub player_ui_active_menu_screen_id: Option<String>,
     /// Clave del botón enfocado/resaltado con ratón o teclado.

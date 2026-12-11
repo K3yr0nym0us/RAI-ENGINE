@@ -7274,6 +7274,26 @@
       "template": {
         "text": "Klick links heben · Klick rechts senken · Mausrad Größe · Q/E drehen · Esc beenden"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate this element"
+      },
+      "source": "Activate this element",
+      "template": {
+        "text": "Dieses Element aktivieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active life bar"
+      },
+      "source": "Active life bar",
+      "template": {
+        "text": "Aktiver Lebensbalken"
+      }
     }
   ]
 }

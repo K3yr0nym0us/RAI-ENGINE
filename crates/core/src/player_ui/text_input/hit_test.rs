@@ -343,6 +343,7 @@ mod tests {
             key: format!("life_{id}"),
             visible: true,
             script_rhai: String::new(),
+            active: false,
             max_health: 100.0,
             current_health: 100.0,
             show_text: true,

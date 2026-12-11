@@ -155,20 +155,26 @@ pub enum ScriptCmd {
     UiRemoveElement {
         key: String,
     },
-    /// Daña una barra de vida por `key` (clamp `0..=max` en el motor).
+    /// Daña la barra de vida ACTIVA (clamp `0..=max` en el motor).
     DamageLife {
-        key: String,
         amount: f32,
     },
-    /// Cura una barra de vida por `key` (clamp `0..=max` en el motor).
+    /// Cura la barra de vida ACTIVA (clamp `0..=max` en el motor).
     HealLife {
-        key: String,
         amount: f32,
     },
-    /// Fija la vida actual de una barra por `key` (clamp `0..=max`).
+    /// Fija la vida actual de la barra ACTIVA (clamp `0..=max`).
     SetLife {
-        key: String,
         value: f32,
+    },
+    /// Activa/desactiva el grupo Belt de la pantalla de jugador activa.
+    SetBeltActive {
+        active: bool,
+    },
+    /// Activa/desactiva las pantallas de menú «Inventory» (deshabilitada no
+    /// abre por su tecla y se cierra si estaba abierta).
+    SetInventoryActive {
+        active: bool,
     },
     FireProjectile {
         template_id: u32,

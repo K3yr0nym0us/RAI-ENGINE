@@ -105,11 +105,20 @@ pub struct EntityRestoreScript {
     pub source: String,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct PlayerUiScreenInfo {
     pub id: String,
     pub name: String,
     pub active: bool,
+    /// Pantalla habilitada para abrirse en play (relevante en menús
+    /// «Inventory»: deshabilitada no abre por su `open_key`). Transición:
+    /// saves sin el campo cargan como habilitada; al serializar siempre va.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     /// Script Rhai controlador de la pantalla (menús).
     #[serde(default, alias = "scriptRhai")]
     pub script_rhai: String,

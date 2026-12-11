@@ -73,17 +73,39 @@ impl State {
     }
 }
 
+/// Line positions of the editing grid in *effective* viewport NDC:
+/// effective steps are the authored snap steps scaled by the layout
+/// factors, and lines sit at multiples of the effective step from the
+/// centre covering `[-1, 1]` on both axes. A line therefore coincides
+/// exactly with the transformed authored snap position it belongs to,
+/// while the grid always reaches the viewport edges (unlike scaling an
+/// authored `[-1, 1]` grid, which insets it by the letterbox factors).
+fn grid_line_positions(viewport_w: f32, viewport_h: f32) -> (Vec<f32>, Vec<f32>) {
+    let (step_x_auth, step_y_auth) = rai_engine_core::player_ui::grid::player_ui_grid_steps(
+        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+    );
+    let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(viewport_w, viewport_h);
+    let axis = |step_eff: f32| {
+        let max_k = (1.0 / step_eff.max(1e-6)).floor() as i32;
+        (-max_k..=max_k).map(|k| k as f32 * step_eff).collect()
+    };
+    (axis(step_x_auth * fx), axis(step_y_auth * fy))
+}
+
 /// Cuadrícula de trabajo en NDC (regla sobre el viewport).
 fn build_player_ui_screen_grid(viewport_w: f32, viewport_h: f32) -> GizmoBuffer {
     let mut verts: Vec<GizmoVertex> = Vec::new();
 
     let extent = 1.0_f32;
-    // Authored-space grid (reference steps), Y-scaled to render below so
-    // the lines align with authored snap positions at any aspect.
-    let (step_x, step_y) = rai_engine_core::player_ui::grid::player_ui_grid_steps(
+    let (step_x_auth, step_y_auth) = rai_engine_core::player_ui::grid::player_ui_grid_steps(
         rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
         rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
     );
+    let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(viewport_w, viewport_h);
+    let step_x = step_x_auth * fx;
+    let step_y = step_y_auth * fy;
+    let (xs, ys) = grid_line_positions(viewport_w, viewport_h);
     let z = 0.0_f32;
 
     let gc = [0.42_f32, 0.42, 0.52, 0.38];
@@ -103,30 +125,84 @@ fn build_player_ui_screen_grid(viewport_w: f32, viewport_h: f32) -> GizmoBuffer 
     push_line(&mut verts, [-extent, 0.0, z], [extent, 0.0, z], xc);
     push_line(&mut verts, [0.0, -extent, z], [0.0, extent, z], yc);
 
-    let mut x = -extent;
-    while x <= extent + 1e-4 {
+    for x in xs {
         if x.abs() > step_x * 0.45 {
             push_line(&mut verts, [x, -extent, z], [x, extent, z], gc);
         }
-        x += step_x;
     }
-    let mut y = -extent;
-    while y <= extent + 1e-4 {
+    for y in ys {
         if y.abs() > step_y * 0.45 {
             push_line(&mut verts, [-extent, y, z], [extent, y, z], gc);
         }
-        y += step_y;
     }
 
-    let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(viewport_w, viewport_h);
-    for vert in &mut verts {
-        vert.position[0] *= fx;
-        vert.position[1] *= fy;
-    }
     gizmo::build_from_vertices(&verts)
 }
 
 fn push_line(verts: &mut Vec<GizmoVertex>, a: [f32; 3], b: [f32; 3], color: [f32; 4]) {
     verts.push(GizmoVertex { position: a, color });
     verts.push(GizmoVertex { position: b, color });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_lines_cover_viewport_and_match_transformed_snap_at_any_aspect() {
+        let (step_x_auth, step_y_auth) = player_ui_grid_steps(
+            rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
+            rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
+        );
+        let (ref_xs, ref_ys) = grid_line_positions(1920.0, 1080.0);
+        for (vw, vh) in [
+            (1920.0_f32, 1080.0_f32),
+            (2560.0, 1080.0),
+            (1890.0, 888.0),
+            (800.0, 1000.0),
+        ] {
+            let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(vw, vh);
+            let (step_x, step_y) = (step_x_auth * fx, step_y_auth * fy);
+            let (xs, ys) = grid_line_positions(vw, vh);
+            // (a) Coverage: first/last lines within one step of each edge.
+            assert!(
+                xs[0] >= -1.0 && xs[0] <= -1.0 + step_x + 1e-6,
+                "{vw}x{vh}: primera vertical {} lejos del borde",
+                xs[0]
+            );
+            assert!(
+                *xs.last().unwrap() >= 1.0 - step_x - 1e-6 && *xs.last().unwrap() <= 1.0,
+                "{vw}x{vh}: última vertical lejos del borde"
+            );
+            assert!(ys[0] >= -1.0 && ys[0] <= -1.0 + step_y + 1e-6);
+            assert!(*ys.last().unwrap() >= 1.0 - step_y - 1e-6 && *ys.last().unwrap() <= 1.0);
+            // (b) Every line is a multiple of the effective step and maps
+            // back to an authored snap multiple.
+            for x in &xs {
+                let k = x / step_x;
+                assert!((k - k.round()).abs() < 1e-4, "{vw}x{vh}: x={x} no múltiplo");
+                let authored_k = (x / fx) / step_x_auth;
+                assert!(
+                    (authored_k - authored_k.round()).abs() < 1e-4,
+                    "{vw}x{vh}: x={x} sin correspondencia de snap"
+                );
+            }
+            for y in &ys {
+                let k = y / step_y;
+                assert!((k - k.round()).abs() < 1e-4, "{vw}x{vh}: y={y} no múltiplo");
+            }
+            // (c) Density follows the effective step: on the axis whose
+            // factor is 1 the count matches the reference exactly.
+            if fy == 1.0 {
+                assert_eq!(ys.len(), ref_ys.len(), "{vw}x{vh}: conteo horizontal");
+            }
+            if fx == 1.0 {
+                assert_eq!(xs.len(), ref_xs.len(), "{vw}x{vh}: conteo vertical");
+            }
+            assert!(
+                xs.len() <= ref_xs.len() * 3 / 2 + 2,
+                "{vw}x{vh}: demasiadas verticales"
+            );
+        }
+    }
 }

@@ -1681,32 +1681,26 @@ fn on_ui_click(key) {
     fn life_script_commands_emit_expected_variants() {
         use crate::scripting::ScriptCmd;
         let source = r#"fn on_ui_start() {
-    engine.damage_life("life", 25.0);
-    engine.heal_life("life", 10.0);
-    engine.set_life("life", 50.0);
+    engine.damage_life(25.0);
+    engine.heal_life(10.0);
+    engine.set_life(50.0);
 }"#;
         let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
         se.load_ui_script("hud-main", source).expect("ui script");
         let cmds = se.run_ui_start();
         assert!(
-            cmds.iter().any(|c| matches!(
-                c,
-                ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 25.0
-            )),
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 25.0)),
             "expected damage_life, got {cmds:?}"
         );
         assert!(
-            cmds.iter().any(|c| matches!(
-                c,
-                ScriptCmd::HealLife { key, amount } if key == "life" && *amount == 10.0
-            )),
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::HealLife { amount } if *amount == 10.0)),
             "expected heal_life, got {cmds:?}"
         );
         assert!(
-            cmds.iter().any(|c| matches!(
-                c,
-                ScriptCmd::SetLife { key, value } if key == "life" && *value == 50.0
-            )),
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::SetLife { value } if *value == 50.0)),
             "expected set_life, got {cmds:?}"
         );
     }
@@ -1717,29 +1711,33 @@ fn on_ui_click(key) {
         for profile in [ScriptEngineProfile::Engine3d, ScriptEngineProfile::Engine2d] {
             let mut se = ScriptEngine::new(profile).unwrap();
             se.sync_life_readback(&std::collections::HashMap::from([(
-                "life".to_string(),
+                crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
                 100.0,
             )]));
             let (value, cmds) = se
-                .eval_console_snippet("engine.damage_life(\"life\", 25.0)")
+                .eval_console_snippet("engine.damage_life(25.0)")
                 .expect("damage snippet");
             assert_eq!(value, None, "damage_life no retorna valor");
             assert!(
-                cmds.iter().any(|c| matches!(
-                    c,
-                    ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 25.0
-                )),
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 25.0)),
                 "expected DamageLife drained, got {cmds:?}"
             );
-            // El host aplica el daño y re-sincroniza el readback: la consola
-            // devuelve el valor ya aplicado.
+            // El host aplica el daño y re-sincroniza el readback (centinela de
+            // la activa): la consola devuelve el valor ya aplicado.
             se.sync_life_readback(&std::collections::HashMap::from([(
-                "life".to_string(),
+                crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
                 75.0,
             )]));
             let (value, cmds) = se
-                .eval_console_snippet("engine.life(\"life\")")
+                .eval_console_snippet("engine.life()")
                 .expect("life snippet");
+            assert_eq!(value.as_deref(), Some("75"));
+            assert!(cmds.is_empty(), "life no encola comandos, got {cmds:?}");
+            // Shim: la forma vieja con clave sigue leyendo la activa.
+            let (value, _cmds) = se
+                .eval_console_snippet("engine.life(\"life\")")
+                .expect("life(key) shim snippet");
             assert_eq!(value.as_deref(), Some("75"));
             assert!(cmds.is_empty(), "life no encola comandos, got {cmds:?}");
         }
@@ -1753,45 +1751,63 @@ fn on_ui_click(key) {
         for profile in [ScriptEngineProfile::Engine3d, ScriptEngineProfile::Engine2d] {
             let mut se = ScriptEngine::new(profile).unwrap();
             let (_, cmds) = se
-                .eval_console_snippet("engine.damage_life(\"life\", 50)")
+                .eval_console_snippet("engine.damage_life(50)")
                 .expect("damage_life with i64 literal");
             assert!(
-                cmds.iter().any(|c| matches!(
-                    c,
-                    ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 50.0
-                )),
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 50.0)),
                 "expected DamageLife 50.0 from integer, got {cmds:?}"
             );
             let (_, cmds) = se
-                .eval_console_snippet("engine.heal_life(\"life\", 10)")
+                .eval_console_snippet("engine.heal_life(10)")
                 .expect("heal_life with i64 literal");
             assert!(
-                cmds.iter().any(|c| matches!(
-                    c,
-                    ScriptCmd::HealLife { key, amount } if key == "life" && *amount == 10.0
-                )),
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::HealLife { amount } if *amount == 10.0)),
                 "expected HealLife 10.0 from integer, got {cmds:?}"
             );
             let (_, cmds) = se
-                .eval_console_snippet("engine.set_life(\"life\", 75)")
+                .eval_console_snippet("engine.set_life(75)")
                 .expect("set_life with i64 literal");
             assert!(
-                cmds.iter().any(|c| matches!(
-                    c,
-                    ScriptCmd::SetLife { key, value } if key == "life" && *value == 75.0
-                )),
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::SetLife { value } if *value == 75.0)),
                 "expected SetLife 75.0 from integer, got {cmds:?}"
             );
             // El float sigue yendo a su registro, sin ambigüedad.
             let (_, cmds) = se
-                .eval_console_snippet("engine.damage_life(\"life\", 25.0)")
+                .eval_console_snippet("engine.damage_life(25.0)")
                 .expect("damage_life with f64 literal");
             assert!(
-                cmds.iter().any(|c| matches!(
-                    c,
-                    ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 25.0
-                )),
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 25.0)),
                 "expected DamageLife 25.0 from float, got {cmds:?}"
+            );
+            // Shim de compatibilidad: la forma vieja (clave, monto) sigue
+            // drenando el mismo comando, ignorando la clave.
+            let (_, cmds) = se
+                .eval_console_snippet("engine.damage_life(\"life\", 50)")
+                .expect("damage_life shim (clave, i64)");
+            assert!(
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::DamageLife { amount } if *amount == 50.0)),
+                "expected shim DamageLife 50.0, got {cmds:?}"
+            );
+            let (_, cmds) = se
+                .eval_console_snippet("engine.heal_life(\"cualquier\", 10.0)")
+                .expect("heal_life shim (clave, f64)");
+            assert!(
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::HealLife { amount } if *amount == 10.0)),
+                "expected shim HealLife 10.0, got {cmds:?}"
+            );
+            let (_, cmds) = se
+                .eval_console_snippet("engine.set_life(\"life\", 75.0)")
+                .expect("set_life shim (clave, f64)");
+            assert!(
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::SetLife { value } if *value == 75.0)),
+                "expected shim SetLife 75.0, got {cmds:?}"
             );
             // No hay natives i32/u32 en la API: los ids son i64 (INT de Rhai) y
             // el literal entero les llega tal cual, sin sobrecarga.
@@ -1924,20 +1940,18 @@ fn on_ui_click(key) {
         // El readback alimenta `engine.life(key)` dentro del callback.
         let mut se = ScriptEngine::new(ScriptEngineProfile::Engine2d).unwrap();
         se.sync_life_readback(&std::collections::HashMap::from([(
-            "life".to_string(),
+            crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
             75.0,
         )]));
         let source = r#"fn on_life_change(key, value, max) {
-    if engine.life(key) == value && value < max {
-        engine.set_life(key, value);
+    if engine.life() == value && value < max {
+        engine.set_life(value);
     }
 }"#;
         let cmds = se.run_ui_life_change_script("life#1", source, "life", 75.0, 100.0);
         assert!(
-            cmds.iter().any(|c| matches!(
-                c,
-                ScriptCmd::SetLife { key, value } if key == "life" && *value == 75.0
-            )),
+            cmds.iter()
+                .any(|c| matches!(c, ScriptCmd::SetLife { value } if *value == 75.0)),
             "expected set_life echo with readback, got {cmds:?}"
         );
     }

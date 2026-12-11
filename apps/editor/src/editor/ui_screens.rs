@@ -7,6 +7,9 @@ pub struct UiScreenEntry {
     pub id: String,
     pub name: String,
     pub active: bool,
+    /// Habilitada para abrirse en play (Inventory deshabilitada no abre).
+    /// Saves sin el campo parsean como habilitada (transición).
+    pub enabled: bool,
     /// Script Rhai controlador (menús).
     pub script_rhai: String,
     /// Tecla que abre/cierra el menú en play (p. ej. "ESC").
@@ -187,6 +190,10 @@ fn parse_screens(value: Option<&Value>) -> Vec<UiScreenEntry> {
                             .get("active")
                             .and_then(Value::as_bool)
                             .unwrap_or(false),
+                        enabled: screen
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(true),
                         script_rhai: screen
                             .get("script_rhai")
                             .or_else(|| screen.get("scriptRhai"))
@@ -220,7 +227,8 @@ mod tests {
                 { "id": "hud-2", "name": "HUD secundario" }
             ],
             "menu": [
-                { "id": "menu-1", "name": "Menu pausa", "script_rhai": "fn on_ui_start() {}", "open_key": "ESC" }
+                { "id": "menu-1", "name": "Menu pausa", "script_rhai": "fn on_ui_start() {}", "open_key": "ESC" },
+                { "id": "menu-inventory", "name": "Inventory", "enabled": false, "open_key": "TAB" }
             ]
         }));
 
@@ -229,10 +237,15 @@ mod tests {
         assert_eq!(lists.player[0].name, "HUD principal");
         assert!(lists.player[0].active);
         assert!(!lists.player[1].active);
-        assert_eq!(lists.menu.len(), 1);
+        assert_eq!(lists.menu.len(), 2);
         assert_eq!(lists.menu[0].id, "menu-1");
         assert_eq!(lists.menu[0].script_rhai, "fn on_ui_start() {}");
         assert_eq!(lists.menu[0].open_key, "ESC");
+        // Sin campo `enabled` (save anterior): habilitada.
+        assert!(lists.menu[0].enabled);
+        // Inventory deshabilitada explícita en el manifest/sync.
+        assert!(!lists.menu[1].enabled);
+        assert_eq!(lists.menu[1].open_key, "TAB");
     }
 
     #[test]

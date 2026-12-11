@@ -252,6 +252,75 @@ pub fn belt_hud_elements(start_id: u32) -> (Vec<PlayerUiButton>, Vec<PlayerUiTex
     (buttons, texts)
 }
 
+/// Texto-número asociado a una casilla del cinturón: la plantilla asigna ids
+/// entrelazados (botón y su texto en el id siguiente) y el texto literal es
+/// el número de casilla. Misma regla que el borrado del grupo en el editor:
+/// un texto «1» ajeno (otro id) no pertenece al grupo.
+fn belt_number_text<'a>(
+    texts: &'a [PlayerUiTextBox],
+    button: &PlayerUiButton,
+) -> Option<&'a PlayerUiTextBox> {
+    let number = template_slot_number(&button.key, "belt_")?;
+    texts.iter().find(|text| {
+        text.id == button.id.saturating_add(1) && text.text.source_text() == number.to_string()
+    })
+}
+
+/// Estado del grupo Belt derivado de los elementos existentes (sin struct de
+/// grupo persistido): activado cuando TODAS las casillas `belt_*` presentes
+/// están visibles y sus textos-número asociados tienen alfa > 0. Mixto ⇒
+/// `false`. Sin casillas ⇒ `false`.
+#[must_use]
+pub fn belt_group_visible(buttons: &[PlayerUiButton], texts: &[PlayerUiTextBox]) -> bool {
+    let mut any_slot = false;
+    for button in buttons {
+        if template_slot_number(&button.key, "belt_").is_none() {
+            continue;
+        }
+        any_slot = true;
+        if !button.visible {
+            return false;
+        }
+        if let Some(text) = belt_number_text(texts, button)
+            && text.text_color[3] <= 0.0
+        {
+            return false;
+        }
+    }
+    any_slot
+}
+
+/// Pone todo el grupo Belt visible/invisible en una sola operación: las
+/// casillas `belt_*` vía su `visible` y los textos-número asociados vía el
+/// alfa de su color (1.0 visible / 0.0 invisible; el RGB se conserva).
+/// Devuelve `true` si tocó al menos una casilla.
+pub fn set_belt_group_visible(
+    buttons: &mut [PlayerUiButton],
+    texts: &mut [PlayerUiTextBox],
+    visible: bool,
+) -> bool {
+    let alpha = if visible { 1.0 } else { 0.0 };
+    let mut touched = false;
+    // Recoger primero los ids de texto asociados (borrow de buttons/texts).
+    let text_ids: Vec<u32> = buttons
+        .iter()
+        .filter(|button| template_slot_number(&button.key, "belt_").is_some())
+        .filter_map(|button| belt_number_text(texts, button).map(|text| text.id))
+        .collect();
+    for button in buttons.iter_mut() {
+        if template_slot_number(&button.key, "belt_").is_some() {
+            button.visible = visible;
+            touched = true;
+        }
+    }
+    for text in texts.iter_mut() {
+        if text_ids.contains(&text.id) {
+            text.text_color[3] = alpha;
+        }
+    }
+    touched
+}
+
 /// Inventario: panel central semitransparente con título centrado y una
 /// rejilla de 5×4 slots (`slot_1..=slot_20`), cada uno con su caja de
 /// cantidad (vacía = sin contar). Sin botón de cerrar ficticio: el cierre
@@ -851,6 +920,28 @@ mod tests {
             assert!(text.center_x < slot.center_x);
             assert!(text.center_y > slot.center_y);
         }
+    }
+
+    #[test]
+    fn belt_group_visibility_derives_from_slots_and_numbers() {
+        let (mut buttons, mut texts) = belt_hud_elements(100);
+        // Recién creado: todo visible ⇒ grupo activado.
+        assert!(belt_group_visible(&buttons, &texts));
+
+        // Ocultar el grupo entero: casillas invisibles y números con alfa 0.
+        assert!(set_belt_group_visible(&mut buttons, &mut texts, false));
+        assert!(buttons.iter().all(|b| !b.visible));
+        assert!(texts.iter().all(|t| t.text_color[3] == 0.0));
+        assert!(!belt_group_visible(&buttons, &texts));
+
+        // Mixto (una casilla visible): el grupo se lee apagado.
+        buttons[0].visible = true;
+        assert!(!belt_group_visible(&buttons, &texts));
+
+        // Reactivar pone todo visible en una sola operación.
+        assert!(set_belt_group_visible(&mut buttons, &mut texts, true));
+        assert!(belt_group_visible(&buttons, &texts));
+        assert!(texts.iter().all(|t| t.text_color[3] == 1.0));
     }
 
     #[test]

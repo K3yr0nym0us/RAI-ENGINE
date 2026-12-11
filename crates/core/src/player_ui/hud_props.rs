@@ -93,6 +93,9 @@ pub struct HudElementStyleProps {
     pub life_current_health: Option<f32>,
     /// Solo life bar: mostrar el texto `actual/max` centrado.
     pub life_show_text: Option<bool>,
+    /// Solo life bar: marcar como barra activa de la pantalla (radio: al
+    /// aplicar `true` se desmarcan las demás de la misma pantalla).
+    pub life_active: Option<bool>,
     /// Botón/objeto/imagen/texto: animación básica (`player_ui::animation`).
     pub animation: Option<HudElementAnimation>,
     /// Duración en segundos (`ANIMATION_DURATION_RANGE`).
@@ -134,6 +137,7 @@ impl HudElementStyleProps {
             && self.life_max_health.is_none()
             && self.life_current_health.is_none()
             && self.life_show_text.is_none()
+            && self.life_active.is_none()
             && self.animation.is_none()
             && self.animation_duration.is_none()
             && self.animation_delay.is_none()
@@ -172,6 +176,7 @@ impl HudElementStyleProps {
             || self.life_max_health.is_some()
             || self.life_current_health.is_some()
             || self.life_show_text.is_some()
+            || self.life_active.is_some()
     }
 
     /// `true` si trae algún campo de animación (válido solo en
@@ -924,6 +929,20 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::BUTTON_FONT_SIZE_RANGE.1,
                             );
                         }
+                        // Activa (radio atómico): marcar esta desmarca las
+                        // demás barras de la misma pantalla en esta misma
+                        // aplicación (el undo ya se apiló arriba). Desmarcar
+                        // solo la deja a ella inactiva (el ensure la
+                        // re-marca en la próxima pasada de carga).
+                        if let Some(active) = style.life_active {
+                            if active {
+                                rai_engine_core::player_ui::set_active_life_bar(list, id);
+                            } else if let Some(bar) =
+                                list.iter_mut().find(|bar| bar.id == id)
+                            {
+                                bar.active = false;
+                            }
+                        }
                     }
                     "image" => {
                         let Some(list) = self.player_ui_images.get_mut(&key) else {
@@ -1131,6 +1150,7 @@ macro_rules! player_ui_hud_props_impl {
                 }
 
                 self.rebuild_player_ui_overlay();
+                self.sync_life_bar_readback();
                 self.emit_player_ui_text_boxes_list();
                 Ok(())
             }

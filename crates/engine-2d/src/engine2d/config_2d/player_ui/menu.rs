@@ -57,11 +57,18 @@ pub fn normalize_open_key_for_screen(screen_id: &str, screen_name: &str, open_ke
     }
 }
 
-/// Pantalla cuya tecla configurada es `key` (sin importar mayúsculas).
-pub fn find_open_key_screen(open_keys: &HashMap<String, String>, key: &str) -> Option<String> {
+/// Pantalla cuya tecla configurada es `key` (sin importar mayúsculas). Las
+/// pantallas deshabilitadas (`enabled=false`) se saltan como si no existieran.
+pub fn find_open_key_screen(
+    open_keys: &HashMap<String, String>,
+    enabled: &HashMap<String, bool>,
+    key: &str,
+) -> Option<String> {
     open_keys
         .iter()
-        .find(|(_, open_key)| open_key.eq_ignore_ascii_case(key))
+        .find(|(id, open_key)| {
+            open_key.eq_ignore_ascii_case(key) && enabled.get(*id).copied().unwrap_or(true)
+        })
         .map(|(id, _)| id.clone())
 }
 
@@ -93,6 +100,7 @@ impl State {
         self.player_ui_menu_screen_names.clear();
         self.player_ui_menu_screen_scripts.clear();
         self.player_ui_menu_screen_open_keys.clear();
+        self.player_ui_menu_screen_enabled.clear();
         for screen in screens {
             self.player_ui_menu_screen_names
                 .insert(screen.id.clone(), screen.name.clone());
@@ -102,12 +110,16 @@ impl State {
                 normalize_open_key_for_screen(&screen.id, &screen.name, &screen.open_key);
             self.player_ui_menu_screen_open_keys
                 .insert(screen.id.clone(), open_key);
+            self.player_ui_menu_screen_enabled
+                .insert(screen.id.clone(), screen.enabled);
         }
 
         let Some(active) = old_active else {
             return;
         };
-        if !self.player_ui_menu_screen_names.contains_key(&active) {
+        if !self.player_ui_menu_screen_names.contains_key(&active)
+            || !self.ui_menu_screen_enabled(&active)
+        {
             self.close_ui_menu();
             return;
         }
@@ -134,6 +146,7 @@ impl State {
                 id: screen.id.clone(),
                 name: screen.name.clone(),
                 active: screen.active,
+                enabled: screen.enabled,
                 script_rhai: screen.script_rhai.clone(),
                 open_key: screen.open_key.clone(),
             })
@@ -158,8 +171,45 @@ impl State {
             .map(|id| format!("menu:{id}"))
     }
 
+    /// ¿La pantalla de menú está habilitada para abrirse? (sin entrada en el
+    /// mapa = habilitada, saves anteriores).
+    pub fn ui_menu_screen_enabled(&self, screen_id: &str) -> bool {
+        self.player_ui_menu_screen_enabled
+            .get(screen_id)
+            .copied()
+            .unwrap_or(true)
+    }
+
+    /// Activa/desactiva las pantallas «Inventory» (id reservado o nombre
+    /// `Inventory*`): deshabilitada no abre por su tecla ni por script, y si
+    /// estaba abierta se cierra. Las demás pantallas no se tocan.
+    pub fn set_inventory_active(&mut self, active: bool) {
+        let ids: Vec<String> = self
+            .player_ui_menu_screen_names
+            .iter()
+            .filter(|(id, name)| {
+                rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(id, name)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &ids {
+            self.player_ui_menu_screen_enabled
+                .insert(id.clone(), active);
+        }
+        if !active
+            && let Some(open_id) = self.player_ui_active_menu_screen_id.clone()
+            && ids.contains(&open_id)
+        {
+            self.close_ui_menu();
+        }
+    }
+
     pub fn open_ui_menu(&mut self, screen_id: &str) {
         if !self.preview_playing {
+            return;
+        }
+        if !self.ui_menu_screen_enabled(screen_id) {
+            log::warn!("[ui-menu] pantalla deshabilitada, no abre: {screen_id}");
             return;
         }
         if !self.player_ui_menu_screen_names.is_empty()
@@ -230,9 +280,14 @@ impl State {
         }
     }
 
-    /// Tecla configurada que abre un menú; devuelve su id.
+    /// Tecla configurada que abre un menú; devuelve su id. Las pantallas
+    /// deshabilitadas se saltan (ver `find_open_key_screen`).
     pub fn ui_menu_open_key(&self, key: &str) -> Option<String> {
-        find_open_key_screen(&self.player_ui_menu_screen_open_keys, key)
+        find_open_key_screen(
+            &self.player_ui_menu_screen_open_keys,
+            &self.player_ui_menu_screen_enabled,
+            key,
+        )
     }
 
     fn active_ui_menu_open_key_matches(&self, key: &str) -> bool {
@@ -684,11 +739,11 @@ mod tests {
             normalize_open_key_for_screen("menu-main", "Settings", "TAB"),
         );
         assert_eq!(
-            find_open_key_screen(&open_keys, "TAB").as_deref(),
+            find_open_key_screen(&open_keys, &HashMap::new(), "TAB").as_deref(),
             Some("menu-inventory")
         );
         assert_eq!(
-            find_open_key_screen(&open_keys, "ESC").as_deref(),
+            find_open_key_screen(&open_keys, &HashMap::new(), "ESC").as_deref(),
             Some("menu-main")
         );
     }
@@ -700,20 +755,55 @@ mod tests {
         open_keys.insert("menu-alt".to_string(), "F9".to_string());
         // La plantilla vieja (TAB) abre con ESC tras normalizar.
         assert_eq!(
-            find_open_key_screen(&open_keys, "ESC").as_deref(),
+            find_open_key_screen(&open_keys, &HashMap::new(), "ESC").as_deref(),
             Some("menu-main")
         );
         assert_eq!(
-            find_open_key_screen(&open_keys, "esc").as_deref(),
+            find_open_key_screen(&open_keys, &HashMap::new(), "esc").as_deref(),
             Some("menu-main")
         );
         assert_eq!(
-            find_open_key_screen(&open_keys, "f9").as_deref(),
+            find_open_key_screen(&open_keys, &HashMap::new(), "f9").as_deref(),
             Some("menu-alt")
         );
         // TAB ya no abre nada.
-        assert_eq!(find_open_key_screen(&open_keys, "TAB"), None);
-        assert_eq!(find_open_key_screen(&open_keys, "ENTER"), None);
+        assert_eq!(
+            find_open_key_screen(&open_keys, &HashMap::new(), "TAB"),
+            None
+        );
+        assert_eq!(
+            find_open_key_screen(&open_keys, &HashMap::new(), "ENTER"),
+            None
+        );
+    }
+
+    #[test]
+    fn disabled_inventory_screen_is_skipped_by_open_key_lookup() {
+        let mut open_keys = HashMap::new();
+        open_keys.insert("menu-inventory".to_string(), "TAB".to_string());
+        let mut enabled = HashMap::new();
+        enabled.insert("menu-inventory".to_string(), false);
+        // Deshabilitada: su TAB no abre nada (como si no existiera).
+        assert_eq!(find_open_key_screen(&open_keys, &enabled, "TAB"), None);
+        // Sin entrada en el mapa = habilitada (saves anteriores).
+        assert_eq!(
+            find_open_key_screen(&open_keys, &HashMap::new(), "TAB").as_deref(),
+            Some("menu-inventory")
+        );
+    }
+
+    #[test]
+    fn menu_screen_save_without_enabled_loads_as_enabled() {
+        // Transición: saves anteriores a `enabled` cargan habilitadas.
+        let snap: SaveUiScreenSnapshot = serde_json::from_value(serde_json::json!({
+            "id": "menu-inventory",
+            "name": "Inventory",
+            "active": false,
+            "scriptRhai": "",
+            "openKey": "TAB"
+        }))
+        .expect("save sin campo enabled");
+        assert!(snap.enabled);
     }
 
     #[test]

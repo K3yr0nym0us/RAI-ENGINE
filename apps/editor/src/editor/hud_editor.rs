@@ -113,7 +113,13 @@ pub struct HudElement {
     pub life_max_health: f32,
     pub life_current_health: f32,
     pub life_show_text: bool,
+    /// Solo life bar: barra activa de su pantalla (la que recibe el daño).
+    pub life_active: bool,
     pub transparency_fill: f32,
+    /// Visibilidad en play del elemento (botones y comunes la persisten; los
+    /// tipos sin flag en el motor parsean como `true`). En edición todo se
+    /// muestra igual.
+    pub visible: bool,
 }
 
 /// Submodal abierto sobre el editor de HUD.
@@ -207,6 +213,15 @@ fn text_value(value: Option<&Value>) -> Option<TextValue> {
 
 fn bool_value(value: Option<&Value>) -> bool {
     value.and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// Visibilidad persistida del elemento (los list-items de botón/comunes/barra
+/// la emiten siempre; ausente = visible, como en el motor).
+fn visible_value(entry: &Value) -> bool {
+    entry
+        .get("visible")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
 }
 
 /// Campo numérico obligatorio de la lista HUD: el motor del mismo build lo
@@ -324,6 +339,8 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
         })
@@ -377,6 +394,8 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
             life_max_health: 0.0,
             life_current_health: 0.0,
             life_show_text: false,
+            life_active: false,
+            visible: visible_value(entry),
             transparency_fill: 1.0,
         })
         .collect()
@@ -434,6 +453,8 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
         })
@@ -492,6 +513,8 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
         })
@@ -545,7 +568,9 @@ fn parse_life_bars(entries: &[Value]) -> Vec<HudElement> {
             life_max_health: float_required(entry.get("max_health")),
             life_current_health: float_required(entry.get("current_health")),
             life_show_text: bool_value(entry.get("show_text")),
+            life_active: bool_value(entry.get("active")),
             transparency_fill: float_required(entry.get("transparency_fill")),
+            visible: visible_value(entry),
         })
         .collect()
 }
@@ -614,6 +639,8 @@ impl HudElements {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: visible_value(&entry),
                 transparency_fill: 1.0,
             });
         }
@@ -673,6 +700,8 @@ impl HudElements {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: true,
                 transparency_fill: 1.0,
             });
         }
@@ -724,6 +753,8 @@ impl HudElements {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: true,
                 transparency_fill: 1.0,
             });
         }
@@ -788,6 +819,8 @@ impl HudElements {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: visible_value(&entry),
                 transparency_fill: 1.0,
             });
         }
@@ -1155,6 +1188,7 @@ mod tests {
                 id: "hud-first".to_owned(),
                 name: "First".to_owned(),
                 active: false,
+                enabled: true,
                 script_rhai: String::new(),
                 open_key: String::new(),
             },
@@ -1162,6 +1196,7 @@ mod tests {
                 id: "hud-active".to_owned(),
                 name: "Active HUD".to_owned(),
                 active: true,
+                enabled: true,
                 script_rhai: String::new(),
                 open_key: String::new(),
             },
@@ -1268,6 +1303,8 @@ mod tests {
             life_max_health: 0.0,
             life_current_health: 0.0,
             life_show_text: false,
+            life_active: false,
+            visible: true,
             transparency_fill: 1.0,
         }];
 
@@ -1529,6 +1566,8 @@ mod tests {
             life_max_health: 0.0,
             life_current_health: 0.0,
             life_show_text: false,
+            life_active: false,
+            visible: true,
             transparency_fill: 1.0,
         };
         let localized = json!({

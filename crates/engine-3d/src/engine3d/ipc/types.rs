@@ -400,6 +400,10 @@ pub struct SaveUiScreenSnapshot {
     pub name: String,
     #[serde(default)]
     pub active: bool,
+    /// Habilitada para abrirse en play. Transición: saves sin el campo
+    /// cargan como habilitada; al serializar siempre se escribe.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     #[serde(default, alias = "scriptRhai")]
     pub script_rhai: String,
     #[serde(default, alias = "openKey")]
@@ -577,7 +581,10 @@ pub struct SavePlayerUiRangeSnapshot {
 }
 
 /// Barra de vida HUD en manifest / snapshot del motor. Todos los campos
-/// siempre presentes en saves nuevos (sin default de rescate legacy).
+/// siempre presentes en saves nuevos. Única excepción transitoria:
+/// `active` lleva `#[serde(default)]` al deserializar para no romper saves
+/// anteriores a la barra activa (el ensure marca la activa si ninguna lo
+/// está); al serializar siempre se escribe.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SavePlayerUiLifeBarSnapshot {
     pub scope: String,
@@ -587,6 +594,10 @@ pub struct SavePlayerUiLifeBarSnapshot {
     pub key: String,
     pub visible: bool,
     pub script_rhai: String,
+    /// Barra activa de su pantalla (ver `PlayerUiLifeBar::active` en core).
+    /// `#[serde(default)]` solo al deserializar saves sin el campo (transición).
+    #[serde(default)]
+    pub active: bool,
     pub max_health: f32,
     pub current_health: f32,
     pub show_text: bool,
@@ -922,6 +933,7 @@ pub struct PlayerUiLifeBarListItem {
     pub visible: bool,
     #[serde(default)]
     pub script_rhai: String,
+    pub active: bool,
     pub max_health: f32,
     pub current_health: f32,
     pub show_text: bool,

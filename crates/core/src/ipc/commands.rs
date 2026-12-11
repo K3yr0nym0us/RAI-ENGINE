@@ -444,6 +444,9 @@ pub enum EngineCommandCommon {
         /// Solo life bar: mostrar el texto `actual/max`.
         #[serde(default)]
         life_show_text: Option<bool>,
+        /// Solo life bar: marcar como activa de la pantalla (radio).
+        #[serde(default)]
+        life_active: Option<bool>,
         /// Animación básica (button/text/image/object): clave `snake_case`.
         #[serde(default)]
         animation: Option<HudElementAnimation>,

@@ -140,6 +140,8 @@ pub struct State {
     pub player_ui_menu_screen_names: HashMap<String, String>,
     pub player_ui_menu_screen_scripts: HashMap<String, String>,
     pub player_ui_menu_screen_open_keys: HashMap<String, String>,
+    /// Habilitación por pantalla de menú (Inventory deshabilitada no abre).
+    pub player_ui_menu_screen_enabled: HashMap<String, bool>,
     /// Pantalla de menú abierta en play (`menu:{id}` es su clave de elementos).
     pub player_ui_active_menu_screen_id: Option<String>,
     pub player_ui_menu_focused_key: Option<String>,

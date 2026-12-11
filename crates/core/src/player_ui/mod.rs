@@ -22,16 +22,18 @@ pub use animation::{
 };
 pub use config::{
     BOX_STACK_GAP, BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE, DEFAULT_BUTTON_FONT_SIZE,
-    DEFAULT_BUTTON_PADDING, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BORDER_COLOR,
-    DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, DEFAULT_TEXT_COLOR, DEFAULT_TEXT_FONT_SIZE,
-    HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, HasUiHudRect, PlayerUiButton, PlayerUiImage,
-    PlayerUiLifeBar, PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange, PlayerUiResizeHandle,
-    PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput, TEXT_FONT_SIZE_RANGE, UiHudRect,
-    apply_resize_free, apply_resize_locked_aspect, box_corners, button_size_ndc_for_text,
-    clamped_life_current_health, default_button_size_ndc, default_image_width_ndc,
-    effective_hud_rect, format_life_value, hud_layout_factors, hud_layout_scale,
-    ndc_height_for_width, parse_hex_color_rgba, point_in_hud_rect, quantize_range_value,
-    radio_group_height_ndc, rendered_to_authored_ndc, sanitized_life_max_health,
+    DEFAULT_BUTTON_PADDING, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_KEY,
+    DEFAULT_LIFE_BORDER_COLOR, DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH,
+    DEFAULT_TEXT_COLOR, DEFAULT_TEXT_FONT_SIZE, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX,
+    HasUiHudRect, LIFE_BAR_ACTIVE_READBACK_KEY, PlayerUiButton, PlayerUiImage, PlayerUiLifeBar,
+    PlayerUiObject, PlayerUiRadioGroup, PlayerUiRange, PlayerUiResizeHandle, PlayerUiSelect,
+    PlayerUiTextBox, PlayerUiTextInput, TEXT_FONT_SIZE_RANGE, UiHudRect, apply_resize_free,
+    apply_resize_locked_aspect, box_corners, button_size_ndc_for_text, clamped_life_current_health,
+    default_button_size_ndc, default_image_width_ndc, effective_hud_rect, ensure_active_life_bar,
+    format_life_value, hud_layout_factors, hud_layout_scale, life_bar_key_for_new,
+    migrate_default_life_bar_key, ndc_height_for_width, parse_hex_color_rgba, point_in_hud_rect,
+    quantize_range_value, radio_group_height_ndc, rendered_to_authored_ndc,
+    resolved_active_life_bar, sanitized_life_max_health, set_active_life_bar,
     source_aspect_from_ndc_rect, source_aspect_from_vertices, vertices_bbox,
 };
 pub use geometry::{point_in_polygon, polygon_centroid};
@@ -55,8 +57,8 @@ pub use screen_hud_atlas::{
 pub use templates::{
     BELT_SLOT_COUNT, INVENTORY_COLUMNS, INVENTORY_PANEL_PADDING_BOTTOM_PX,
     INVENTORY_PANEL_PADDING_X_PX, INVENTORY_ROWS, INVENTORY_SLOT_GAP_PX, INVENTORY_SLOT_PX,
-    TEMPLATE_LABEL_PX, TEMPLATE_SLOT_GAP_PX, TEMPLATE_SLOT_PX, belt_hud_elements,
-    inventory_hud_elements, remove_inventory_close_button, repair_legacy_template_geometry,
-    template_elements,
+    TEMPLATE_LABEL_PX, TEMPLATE_SLOT_GAP_PX, TEMPLATE_SLOT_PX, belt_group_visible,
+    belt_hud_elements, inventory_hud_elements, remove_inventory_close_button,
+    repair_legacy_template_geometry, set_belt_group_visible, template_elements,
 };
 pub use viewport::{ndc_transform_top_left, pixel_to_ndc};

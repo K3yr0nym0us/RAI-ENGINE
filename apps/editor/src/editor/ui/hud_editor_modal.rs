@@ -426,6 +426,20 @@ fn life_bar_rows(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElement, l
                 hud_editor::set_props(app, element, json!({ "life_show_text": show_text }));
             }
         });
+        ui.vertical(|ui| {
+            let mut active = element.life_active;
+            if ui_kit::check_value(
+                ui,
+                &mut active,
+                tr(locale, "Active life bar"),
+                tr(locale, "Activate this element"),
+            )
+            .changed()
+                && active != element.life_active
+            {
+                hud_editor::set_props(app, element, json!({ "life_active": active }));
+            }
+        });
     });
 
     ui.add_space(MINI_SECTION_GAP);
@@ -1935,6 +1949,8 @@ mod tests {
             life_max_health: 0.0,
             life_current_health: 0.0,
             life_show_text: false,
+            life_active: false,
+            visible: true,
             transparency_fill: 1.0,
         };
 
@@ -2018,6 +2034,8 @@ mod tests {
                 life_max_health: 0.0,
                 life_current_health: 0.0,
                 life_show_text: false,
+                life_active: false,
+                visible: true,
                 transparency_fill: 1.0,
             })
             .collect();
@@ -2159,6 +2177,8 @@ mod tests {
             life_max_health: 0.0,
             life_current_health: 0.0,
             life_show_text: false,
+            life_active: false,
+            visible: true,
             transparency_fill: 1.0,
         };
 
@@ -2228,6 +2248,8 @@ mod tests {
             life_max_health: 0.0,
             life_current_health: 0.0,
             life_show_text: false,
+            life_active: false,
+            visible: true,
             transparency_fill: 1.0,
         }
     }

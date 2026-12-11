@@ -288,6 +288,15 @@ enum LeftAction {
     /// HUD si hace falta y fija `mini_element` para ese botón (la primera
     /// casilla se resuelve en la acción, sin id en la fila).
     EditBelt,
+    /// Activa/desactiva el grupo Belt entero (acordeón «Belt», check):
+    /// casillas y textos-número en una sola pasada por props.
+    SetBeltActive(bool),
+    /// Habilita/deshabilita una pantalla de menú «Inventory» (acordeón
+    /// «Inventory», check): deshabilitada no abre por su tecla en play.
+    SetInventoryEnabled {
+        id: String,
+        enabled: bool,
+    },
     /// Crea una barra de vida por defecto en la pantalla Player UI activa;
     /// si no hay ninguna, crea antes una «HUD» activa (como el cinturón).
     CreateLifeBar,
@@ -711,6 +720,34 @@ fn belt_removal_ids(
     removals
 }
 
+/// Estado derivado del grupo Belt (sin struct persistido): activado cuando
+/// TODAS las casillas `belt_*` están visibles y sus textos-número asociados
+/// tienen alfa > 0. Mixto ⇒ apagado.
+fn belt_group_active(items: &[crate::editor::hud_editor::HudElement]) -> bool {
+    use crate::editor::hud_editor::HudElementKind;
+    let slots = belt_slots(items);
+    if slots.is_empty() {
+        return false;
+    }
+    slots.iter().all(|(number, button_id)| {
+        let button_visible = items
+            .iter()
+            .find(|e| e.kind == HudElementKind::Button && e.id == *button_id)
+            .map(|e| e.visible)
+            .unwrap_or(false);
+        let text_visible = items
+            .iter()
+            .find(|e| {
+                e.kind == HudElementKind::Text
+                    && e.id == button_id.saturating_add(1)
+                    && e.label == number.to_string()
+            })
+            .map(|e| e.text_color.map(|c| c[3] > 0.0).unwrap_or(true))
+            .unwrap_or(true);
+        button_visible && text_visible
+    })
+}
+
 fn apply_action(app: &mut EditorApp, action: LeftAction) {
     match action {
         LeftAction::OpenCreateScene => {
@@ -881,6 +918,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                             id: id.clone(),
                             name: name.clone(),
                             active: true,
+                            enabled: true,
                             script_rhai: String::new(),
                             open_key: String::new(),
                         });
@@ -908,6 +946,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                     id: id.clone(),
                     name: name.clone(),
                     active: false,
+                    enabled: true,
                     script_rhai: String::new(),
                     open_key: "TAB".to_string(),
                 });
@@ -933,6 +972,7 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                             id: id.clone(),
                             name: name.clone(),
                             active: true,
+                            enabled: true,
                             script_rhai: String::new(),
                             open_key: String::new(),
                         });
@@ -1026,6 +1066,53 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 app.hud_editor.mini_element = Some((kind, id));
                 app.hud_editor.open_cards.insert((kind, id));
             }
+        }
+        LeftAction::SetBeltActive(active) => {
+            // Como el borrado del grupo: el motor solo aplica props dentro
+            // del contexto de edición; se entra primero si hace falta. Cada
+            // elemento apila su snapshot de undo en el motor (sin lote único
+            // en el contrato actual, igual que `RemoveBelt`).
+            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
+                let screen_id = app.hud_elements.screen_id.clone();
+                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
+                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+                }
+            }
+            let items = belt_removal_ids(&app.hud_elements.items);
+            for (kind, id) in items {
+                let Some(element) = app
+                    .hud_elements
+                    .items
+                    .iter()
+                    .find(|e| e.kind == kind && e.id == id)
+                    .cloned()
+                else {
+                    continue;
+                };
+                if kind == crate::editor::hud_editor::HudElementKind::Button {
+                    crate::editor::hud_editor::set_props(
+                        app,
+                        &element,
+                        json!({ "visible": active }),
+                    );
+                } else {
+                    let mut color = element.text_color.unwrap_or([1.0, 1.0, 1.0, 1.0]);
+                    color[3] = if active { 1.0 } else { 0.0 };
+                    crate::editor::hud_editor::set_props(
+                        app,
+                        &element,
+                        json!({ "text_color": color }),
+                    );
+                }
+            }
+        }
+        LeftAction::SetInventoryEnabled { id, enabled } => {
+            for screen in &mut app.ui_screens.menu {
+                if screen.id == id {
+                    screen.enabled = enabled;
+                }
+            }
+            app.sync_ui_menus();
         }
         LeftAction::OpenUiEditor { scope, screen_id } => {
             // Editor nativo compartido por HUD y menús: el motor usa el scope
@@ -1410,6 +1497,46 @@ mod tests {
     fn belt_group_is_absent_without_slots() {
         assert_eq!(belt_first_slot_id(&[]), None);
         assert!(belt_removal_ids(&[]).is_empty());
+        assert!(!belt_group_active(&[]));
+    }
+
+    #[test]
+    fn belt_group_active_derives_from_slots_and_number_texts() {
+        use crate::editor::hud_editor::HudElementKind;
+        let mut items = belt_test_items();
+        // Recién parseado: casillas visibles (sin campo = visible) y numeros
+        // con alfa 1 ⇒ grupo activado.
+        assert!(belt_group_active(&items));
+
+        // Una casilla oculta ⇒ mixto ⇒ apagado.
+        {
+            let slot = items
+                .iter_mut()
+                .find(|e| e.kind == HudElementKind::Button && e.key == "belt_3")
+                .expect("belt_3");
+            slot.visible = false;
+        }
+        assert!(!belt_group_active(&items));
+        {
+            let slot = items
+                .iter_mut()
+                .find(|e| e.kind == HudElementKind::Button && e.key == "belt_3")
+                .expect("belt_3");
+            slot.visible = true;
+        }
+        assert!(belt_group_active(&items));
+
+        // Un texto-número con alfa 0 ⇒ apagado aunque las casillas estén.
+        {
+            let text = items
+                .iter_mut()
+                .find(|e| e.kind == HudElementKind::Text && e.id == 103)
+                .expect("texto belt_2");
+            if let Some(color) = &mut text.text_color {
+                color[3] = 0.0;
+            }
+        }
+        assert!(!belt_group_active(&items));
     }
 
     #[test]

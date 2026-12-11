@@ -7534,6 +7534,26 @@
       "template": {
         "text": "Click izquierdo subir · Click derecho bajar · Rueda redimensionar · Q/E girar · Esc salir"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate this element"
+      },
+      "source": "Activate this element",
+      "template": {
+        "text": "Activar este elemento"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active life bar"
+      },
+      "source": "Active life bar",
+      "template": {
+        "text": "Barra de vida activa"
+      }
     }
   ]
 }

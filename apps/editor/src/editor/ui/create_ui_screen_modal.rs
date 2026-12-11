@@ -70,6 +70,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             id: id.clone(),
             name: name.clone(),
             active: false,
+            enabled: true,
             script_rhai: String::new(),
             open_key: String::new(),
         });

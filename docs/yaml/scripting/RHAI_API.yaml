@@ -332,26 +332,38 @@ engine_3d_only:
         Permite construir el layout desde Rhai además de editarlo en el editor.
     - function: engine.ui_remove_element(key)
       description: Elimina el botón del menú abierto cuya `key` coincide.
-    - function: engine.damage_life(key, amount)
+    - function: engine.damage_life(amount)
       description: |
-        Daña la barra de vida HUD con esa `key` (p. ej. "life_1", la clave por
-        defecto al crearla) restándole `amount`. La vida queda siempre entre 0
-        y el máximo configurado en el editor; cantidades ≤ 0 no hacen nada.
-        Si la barra tiene script Rhai, se ejecuta su `on_life_change(key, value, max)`.
-        Sin sistema de muerte: a 0 la barra queda vacía. Ejemplo:
-        `engine.damage_life("life_1", 25.0);`
-    - function: engine.heal_life(key, amount)
+        Daña la barra de vida ACTIVA de la pantalla mostrada restándole `amount`
+        (la `key` pasada se ignora para elegir objetivo; la firma se conserva).
+        La vida queda siempre entre 0 y el máximo; cantidades ≤ 0 no hacen nada.
+        Si la barra activa tiene script Rhai, se ejecuta su
+        `on_life_change(key, value, max)` con su clave real. Sin sistema de
+        muerte: a 0 la barra queda vacía. Ejemplo:
+        `engine.damage_life(25.0);` (la forma vieja con clave,
+        `damage_life("life", 25.0)`, sigue aceptándose e ignorando la clave)
+    - function: engine.heal_life(amount)
       description: |
-        Cura la barra de vida con esa `key` sumándole `amount` (clamp al máximo;
-        cantidades ≤ 0 no hacen nada). Ejemplo: `engine.heal_life("life_1", 10.0);`
-    - function: engine.set_life(key, value)
+        Cura la barra de vida ACTIVA sumándole `amount` (clamp al máximo;
+        cantidades ≤ 0 no hacen nada). Ejemplo: `engine.heal_life(10.0);`
+    - function: engine.set_life(value)
       description: |
-        Fija la vida actual de la barra con esa `key` (clamp 0..=máximo).
-        Ejemplo: `engine.set_life("life_1", 50.0);`
-    - function: engine.life(key)
+        Fija la vida actual de la barra ACTIVA (clamp 0..=máximo).
+        Ejemplo: `engine.set_life(50.0);`
+    - function: engine.life()
       description: |
-        Vida actual sincronizada de la barra con esa `key` (0 si no existe
-        ninguna barra con esa clave en la pantalla activa).
+        Vida actual de la barra ACTIVA resuelta (la clave pasada se ignora
+        para elegir objetivo). Ejemplo: `engine.life();`
+    - function: engine.set_belt_active(active)
+      description: |
+        Activa o desactiva el grupo Belt (casillas `belt_*` y sus textos-número)
+        de la pantalla de jugador activa, visible al instante en play. Ejemplo:
+        `engine.set_belt_active(false);`
+    - function: engine.set_inventory_active(active)
+      description: |
+        Habilita o deshabilita las pantallas de menú «Inventory». Deshabilitada
+        no abre por su tecla (TAB) y se cierra si estaba abierta. Ejemplo:
+        `engine.set_inventory_active(false);`
     - function: engine.set_reflection_mode(mode)
       description: |
         Sistema de reflejos activo: "off", "ssr" o "rt". SSR y RTX son mutuamente

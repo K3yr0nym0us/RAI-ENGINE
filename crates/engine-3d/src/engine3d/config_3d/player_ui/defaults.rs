@@ -12,7 +12,8 @@ use super::config::{
     DEFAULT_BUTTON_FONT_SIZE, DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BORDER_COLOR,
     DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX,
     HUD_REFERENCE_WIDTH_PX, PlayerUiButton, PlayerUiLifeBar, PlayerUiObject,
-    default_button_size_ndc, source_aspect_from_ndc_rect, source_aspect_from_vertices,
+    default_button_size_ndc, life_bar_key_for_new, migrate_default_life_bar_key,
+    source_aspect_from_ndc_rect, source_aspect_from_vertices,
 };
 
 const MENU_PANEL_ID: u32 = 3;
@@ -107,29 +108,31 @@ impl State {
     /// Barra de vida por defecto en la esquina superior izquierda de la
     /// pantalla HUD por defecto, si aún no hay ninguna (idempotente por
     /// presencia, como el crosshair: si el usuario la borra a mano, el
-    /// siguiente `ensure` la recrea).
+    /// siguiente `ensure` la recrea). Si ya hay barras, migra la clave
+    /// autogenerada histórica (`life_<id>`) a la canónica `"life"` cuando
+    /// está libre (ver `migrate_default_life_bar_key` en core).
     fn ensure_default_life_bar(&mut self, key: &str) {
-        if self
+        let needs_create = self
             .player_ui_life_bars
             .get(key)
-            .is_some_and(|bars| !bars.is_empty())
-        {
-            return;
-        }
-        let z_index = super::hud_layers::next_z_index_for_screen(
-            self.player_ui_text_boxes.get(key).map(|v| v.as_slice()),
-            self.player_ui_buttons.get(key).map(|v| v.as_slice()),
-            self.player_ui_images.get(key).map(|v| v.as_slice()),
-            self.player_ui_objects.get(key).map(|v| v.as_slice()),
-        );
-        let id = self
-            .player_ui_text_next_id
-            .max(FIRST_ID_AFTER_RESERVED_DEMO);
-        self.player_ui_text_next_id = id.saturating_add(1);
-        self.player_ui_life_bars
-            .entry(key.to_string())
-            .or_default()
-            .push(default_life_bar(id, z_index));
+            .is_none_or(|bars| bars.is_empty());
+        let (id, z_index) = if needs_create {
+            let z_index = super::hud_layers::next_z_index_for_screen(
+                self.player_ui_text_boxes.get(key).map(|v| v.as_slice()),
+                self.player_ui_buttons.get(key).map(|v| v.as_slice()),
+                self.player_ui_images.get(key).map(|v| v.as_slice()),
+                self.player_ui_objects.get(key).map(|v| v.as_slice()),
+            );
+            let id = self
+                .player_ui_text_next_id
+                .max(FIRST_ID_AFTER_RESERVED_DEMO);
+            self.player_ui_text_next_id = id.saturating_add(1);
+            (id, z_index)
+        } else {
+            (0, 0)
+        };
+        let bars = self.player_ui_life_bars.entry(key.to_string()).or_default();
+        ensure_default_life_bar_in(bars, id, z_index);
     }
 
     /// Cinturón por defecto (plantilla `belt`) en la pantalla HUD por
@@ -169,6 +172,32 @@ impl State {
             .entry(key.to_string())
             .or_default()
             .extend(texts);
+    }
+
+    /// Activa/desactiva el grupo Belt de la pantalla de jugador activa
+    /// (`engine.set_belt_active`): casillas `belt_*` vía `visible` y sus
+    /// textos-número vía alfa, en una sola operación (helper puro en core).
+    /// Invisible = no se pinta ni recibe clicks, como cualquier elemento.
+    pub fn set_belt_active(&mut self, active: bool) {
+        let Some(key) = self
+            .player_ui_active_player_screen_id
+            .as_ref()
+            .map(|id| format!("player:{id}"))
+            .or_else(|| self.player_ui_screen_key())
+        else {
+            return;
+        };
+        if let (Some(buttons), Some(texts)) = (
+            self.player_ui_buttons.get_mut(&key),
+            self.player_ui_text_boxes.get_mut(&key),
+        ) {
+            rai_engine_core::player_ui::set_belt_group_visible(buttons, texts, active);
+        } else if let Some(buttons) = self.player_ui_buttons.get_mut(&key) {
+            rai_engine_core::player_ui::set_belt_group_visible(buttons, &mut [], active);
+        } else {
+            return;
+        }
+        self.rebuild_player_ui_overlay();
     }
 
     /// Pantalla de menú «Inventory» por defecto (plantilla `inventory`,
@@ -329,16 +358,33 @@ fn slice_has_inventory_panel(buttons: &[PlayerUiButton]) -> bool {
     buttons.iter().any(|button| button.key == "inventory_panel")
 }
 
+/// Garantiza la barra por defecto en la lista de una pantalla: crea una con
+/// la clave canónica `"life"` (o el fallback `life_{id}` si ya estaba ocupada)
+/// cuando la lista está vacía; si ya hay barras, migra la autogenerada
+/// histórica a `"life"` cuando está libre. Devuelve `true` si creó o migró.
+fn ensure_default_life_bar_in(bars: &mut Vec<PlayerUiLifeBar>, id: u32, z_index: i32) -> bool {
+    if bars.is_empty() {
+        let key = life_bar_key_for_new(id, bars);
+        bars.push(default_life_bar(id, z_index, &key, true));
+        true
+    } else {
+        let migrated = migrate_default_life_bar_key(bars);
+        let activated = super::config::ensure_active_life_bar(bars);
+        migrated || activated
+    }
+}
+
 /// Barra de vida por defecto (mismo aspecto/tamaño que el alta desde el
 /// acordeón «Life»), anclada arriba a la izquierda con ~24 px de referencia
 /// 1080 desde los bordes: centro `(-0.795, 0.9106)` NDC para `0.36×0.09`.
-fn default_life_bar(id: u32, z_index: i32) -> PlayerUiLifeBar {
+fn default_life_bar(id: u32, z_index: i32, key: &str, active: bool) -> PlayerUiLifeBar {
     let (w, h) = default_button_size_ndc("rect");
     PlayerUiLifeBar {
         id,
-        key: format!("life_{id}"),
+        key: key.to_string(),
         visible: true,
         script_rhai: String::new(),
+        active,
         max_health: DEFAULT_LIFE_MAX_HEALTH,
         current_health: DEFAULT_LIFE_MAX_HEALTH,
         show_text: true,
@@ -554,6 +600,7 @@ pub fn default_3d_project_ui_screens() -> Vec<SaveUiScreenSnapshot> {
         id: DEFAULT_3D_PLAYER_UI_SCREEN_ID.to_string(),
         name: DEFAULT_3D_PLAYER_UI_SCREEN_NAME.to_string(),
         active: true,
+        enabled: true,
         script_rhai: String::new(),
         open_key: String::new(),
     }]
@@ -623,8 +670,9 @@ mod tests {
 
     #[test]
     fn default_life_bar_sits_top_left_at_reference_margin() {
-        let bar = default_life_bar(7, 1001);
-        assert_eq!(bar.key, "life_7");
+        let bar = default_life_bar(7, 1001, "life", true);
+        assert_eq!(bar.key, "life");
+        assert!(bar.active);
         assert_eq!(bar.max_health, 100.0);
         assert_eq!(bar.current_health, 100.0);
         assert!(bar.visible && !bar.locked);
@@ -633,6 +681,78 @@ mod tests {
         assert!((bar.center_x - -0.795).abs() < 1e-6, "{}", bar.center_x);
         assert!((bar.center_y - 0.910_556).abs() < 1e-5, "{}", bar.center_y);
         assert_eq!(bar.z_index, 1001);
+    }
+
+    #[test]
+    fn ensure_life_bar_creates_default_with_stable_life_key() {
+        let mut bars: Vec<PlayerUiLifeBar> = Vec::new();
+        assert!(ensure_default_life_bar_in(&mut bars, 12, 5));
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].key, "life");
+        assert_eq!(bars[0].id, 12);
+    }
+
+    #[test]
+    fn ensure_life_bar_migrates_autogenerated_key_idempotently() {
+        let mut bars = vec![default_life_bar(12, 5, "life_12", false)];
+        assert!(ensure_default_life_bar_in(&mut bars, 99, 5));
+        assert_eq!(bars[0].key, "life");
+        // Segunda pasada: ya es la canónica, no queda nada que migrar.
+        assert!(!ensure_default_life_bar_in(&mut bars, 99, 5));
+        assert_eq!(bars[0].key, "life");
+    }
+
+    #[test]
+    fn ensure_life_bar_never_renames_user_keys_or_collides() {
+        // Clave puesta por el usuario: intacta.
+        let mut bars = vec![default_life_bar(12, 5, "salud", true)];
+        assert!(!ensure_default_life_bar_in(&mut bars, 99, 5));
+        assert_eq!(bars[0].key, "salud");
+
+        // Otra barra ya usa "life": la autogenerada se queda como está.
+        let mut bars = vec![
+            default_life_bar(3, 5, "life", true),
+            default_life_bar(12, 6, "life_12", false),
+        ];
+        assert!(!ensure_default_life_bar_in(&mut bars, 99, 5));
+        assert_eq!(bars[1].key, "life_12");
+    }
+
+    #[test]
+    fn damage_on_default_life_bar_leaves_fraction_at_half() {
+        // Mismo seam que pinta la barra: el `PlayerUiLifeBar` por defecto
+        // respondiendo a `engine.damage_life("life", 50)`.
+        let mut bars: Vec<PlayerUiLifeBar> = Vec::new();
+        ensure_default_life_bar_in(&mut bars, 12, 5);
+        let bar = &mut bars[0];
+        assert_eq!(bar.key, "life");
+        assert_eq!(bar.damage(50.0), 50.0);
+        assert_eq!(bar.current_health, 50.0);
+        assert_eq!(bar.fraction(), 0.5);
+    }
+
+    #[test]
+    fn damage_targets_only_the_active_life_bar() {
+        use rai_engine_core::player_ui::{resolved_active_life_bar, set_active_life_bar};
+        let mut bars: Vec<PlayerUiLifeBar> = Vec::new();
+        ensure_default_life_bar_in(&mut bars, 12, 5);
+        bars.push(default_life_bar(13, 6, "life_13", false));
+        assert_eq!(bars[0].key, "life");
+        assert!(bars[0].active && !bars[1].active);
+
+        // Daño a la activa (como `damage_life("cualquier-clave", 50)`): solo ella baja.
+        let active = resolved_active_life_bar(&bars).expect("hay activa").id;
+        let target = bars.iter_mut().find(|b| b.id == active).expect("activa");
+        assert_eq!(target.damage(50.0), 50.0);
+        assert_eq!(bars[1].current_health, 100.0);
+
+        // Tras marcar la otra como activa (radio), el mismo comando la daña a ella.
+        assert!(set_active_life_bar(&mut bars, 13));
+        let active = resolved_active_life_bar(&bars).expect("hay activa").id;
+        assert_eq!(active, 13);
+        let target = bars.iter_mut().find(|b| b.id == active).expect("activa");
+        assert_eq!(target.damage(30.0), 70.0);
+        assert_eq!(bars[0].current_health, 50.0);
     }
 
     #[test]

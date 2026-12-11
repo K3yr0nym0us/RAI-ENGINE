@@ -7274,6 +7274,26 @@
       "template": {
         "text": "左クリックで上げる · 右クリックで下げる · ホイールでサイズ変更 · Q/Eで回転 · Escで終了"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate this element"
+      },
+      "source": "Activate this element",
+      "template": {
+        "text": "この要素を有効化"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active life bar"
+      },
+      "source": "Active life bar",
+      "template": {
+        "text": "アクティブなライフバー"
+      }
     }
   ]
 }

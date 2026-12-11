@@ -38,6 +38,7 @@ impl State {
         self.player_ui_menu_screen_names.clear();
         self.player_ui_menu_screen_scripts.clear();
         self.player_ui_menu_screen_open_keys.clear();
+        self.player_ui_menu_screen_enabled.clear();
         for screen in screens {
             self.player_ui_menu_screen_names
                 .insert(screen.id.clone(), screen.name.clone());
@@ -46,12 +47,16 @@ impl State {
             let open_key = normalize_menu_open_key(&screen.id, &screen.name, &screen.open_key);
             self.player_ui_menu_screen_open_keys
                 .insert(screen.id.clone(), open_key);
+            self.player_ui_menu_screen_enabled
+                .insert(screen.id.clone(), screen.enabled);
         }
 
         let Some(active) = old_active else {
             return;
         };
-        if !self.player_ui_menu_screen_names.contains_key(&active) {
+        if !self.player_ui_menu_screen_names.contains_key(&active)
+            || !self.ui_menu_screen_enabled(&active)
+        {
             self.close_ui_menu();
             return;
         }
@@ -78,6 +83,7 @@ impl State {
                 id: screen.id.clone(),
                 name: screen.name.clone(),
                 active: screen.active,
+                enabled: screen.enabled,
                 script_rhai: screen.script_rhai.clone(),
                 open_key: screen.open_key.clone(),
             })
@@ -103,8 +109,45 @@ impl State {
             .map(|id| format!("menu:{id}"))
     }
 
+    /// ¿La pantalla de menú está habilitada para abrirse? (sin entrada en el
+    /// mapa = habilitada, saves anteriores).
+    pub fn ui_menu_screen_enabled(&self, screen_id: &str) -> bool {
+        self.player_ui_menu_screen_enabled
+            .get(screen_id)
+            .copied()
+            .unwrap_or(true)
+    }
+
+    /// Activa/desactiva las pantallas «Inventory» (id reservado o nombre
+    /// `Inventory*`): deshabilitada no abre por su tecla ni por script, y si
+    /// estaba abierta se cierra. Las demás pantallas no se tocan.
+    pub fn set_inventory_active(&mut self, active: bool) {
+        let ids: Vec<String> = self
+            .player_ui_menu_screen_names
+            .iter()
+            .filter(|(id, name)| {
+                rai_engine_core::editor_defaults::player_ui::is_inventory_menu_screen(id, name)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &ids {
+            self.player_ui_menu_screen_enabled
+                .insert(id.clone(), active);
+        }
+        if !active
+            && let Some(open_id) = self.player_ui_active_menu_screen_id.clone()
+            && ids.contains(&open_id)
+        {
+            self.close_ui_menu();
+        }
+    }
+
     pub fn open_ui_menu(&mut self, screen_id: &str) {
         if !self.preview_playing {
+            return;
+        }
+        if !self.ui_menu_screen_enabled(screen_id) {
+            log::warn!("[ui-menu] pantalla deshabilitada, no abre: {screen_id}");
             return;
         }
         if !self.player_ui_menu_screen_names.is_empty()
@@ -175,11 +218,14 @@ impl State {
         }
     }
 
-    /// Tecla configurada que abre un menú; devuelve su id.
+    /// Tecla configurada que abre un menú; devuelve su id. Las pantallas
+    /// deshabilitadas (`enabled=false`) se saltan como si no existieran.
     pub fn ui_menu_open_key(&self, key: &str) -> Option<String> {
         self.player_ui_menu_screen_open_keys
             .iter()
-            .find(|(_, open_key)| open_key.eq_ignore_ascii_case(key))
+            .find(|(id, open_key)| {
+                open_key.eq_ignore_ascii_case(key) && self.ui_menu_screen_enabled(id)
+            })
             .map(|(id, _)| id.clone())
     }
 
@@ -458,6 +504,20 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_screen_save_without_enabled_loads_as_enabled() {
+        // Transición: saves anteriores a `enabled` cargan habilitadas.
+        let snap: SaveUiScreenSnapshot = serde_json::from_value(serde_json::json!({
+            "id": "menu-inventory",
+            "name": "Inventory",
+            "active": false,
+            "scriptRhai": "",
+            "openKey": "TAB"
+        }))
+        .expect("save sin campo enabled");
+        assert!(snap.enabled);
+    }
 
     #[test]
     fn tab_open_key_migrates_to_esc_except_on_inventory_screens() {

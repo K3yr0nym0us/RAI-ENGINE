@@ -648,10 +648,7 @@ fn console_input_row(ui: &mut egui::Ui, app: &mut EditorApp) {
                 let width =
                     (ui.available_width() - CONSOLE_SEND_WIDTH - ui.spacing().item_spacing.x)
                         .max(80.0);
-                let hint = format!(
-                    "{} — engine.damage_life(\"life\", 25.0)",
-                    tr(locale, "Rhai console")
-                );
+                let hint = format!("{} — engine.damage_life(25)", tr(locale, "Rhai console"));
                 let field = ui_kit::text_field_with_id_salt_sized_height(
                     ui,
                     width,
@@ -1486,14 +1483,14 @@ mod tests {
         use crate::editor::cli::Cli;
 
         let mut app = EditorApp::new(Cli::default());
-        app.rhai_console_input = "engine.damage_life(\"life\", 25.0)".to_string();
+        app.rhai_console_input = "engine.damage_life(25)".to_string();
         // Sin motor listo no se envía ni se registra, y el borrador queda
         // intacto (deshabilitada ≠ limpiada): al llegar a Ready se envía tal cual.
         submit_rhai_console(&mut app);
         assert!(app.pending_engine.borrow().is_empty());
         assert!(app.log_history.is_empty());
         assert_eq!(
-            app.rhai_console_input, "engine.damage_life(\"life\", 25.0)",
+            app.rhai_console_input, "engine.damage_life(25)",
             "el borrador debe conservarse mientras carga el motor"
         );
 
@@ -1509,13 +1506,13 @@ mod tests {
         );
         assert_eq!(
             pending[0].get("source").and_then(serde_json::Value::as_str),
-            Some("engine.damage_life(\"life\", 25.0)")
+            Some("engine.damage_life(25)")
         );
         drop(pending);
         assert!(
             app.log_history
                 .iter()
-                .any(|entry| entry.text == "[Consola] > engine.damage_life(\"life\", 25.0)"),
+                .any(|entry| entry.text == "[Consola] > engine.damage_life(25)"),
             "la línea enviada debe quedar en la consola"
         );
 

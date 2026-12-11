@@ -1792,6 +1792,7 @@ impl EditorApplication {
                     "id": screen.id,
                     "name": screen.name,
                     "active": screen.active,
+                    "enabled": screen.enabled,
                     "script_rhai": screen.script_rhai,
                     "open_key": screen.open_key,
                 })
@@ -1807,6 +1808,7 @@ impl EditorApplication {
                     "id": screen.id,
                     "name": screen.name,
                     "active": screen.active,
+                    "enabled": screen.enabled,
                     "script_rhai": screen.script_rhai,
                     "open_key": screen.open_key,
                 })

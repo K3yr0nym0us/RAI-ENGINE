@@ -889,6 +889,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             id: s.id.clone(),
             name: s.name.clone(),
             active: s.active,
+            enabled: s.enabled,
             script_rhai: s.script_rhai.clone(),
             open_key: s.open_key.clone(),
         })

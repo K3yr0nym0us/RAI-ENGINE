@@ -998,55 +998,86 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     }
 
     // Barras de vida: API disponible en ambos motores (2D y 3D), por eso el
-    // registro va fuera del bloque Engine3d de arriba.
+    // registro va fuera del bloque Engine3d de arriba. Son natives GLOBALES
+    // (`damage_life(engine_map, …)`): Rhai despacha `engine.damage_life(…)`
+    // contra la función global cuando el mapa del preámbulo no trae la clave
+    // (una clausura en el mapa tiene aridad fija y bloquearía el fallback).
+    // Así conviven por nº/tipo de argumentos:
+    // - firma nueva sin clave: `(mapa, amount)` / `(mapa, value)`;
+    // - shim de compatibilidad: `(mapa, clave, amount)` con la clave ignorada
+    //   (scripts viejos `damage_life("life", 50)` siguen funcionando).
+    // Enteros (i64) y floats (f64) van registrados por separado: Rhai no
+    // convierte literales enteros a f64 al llamar natives.
+    macro_rules! register_life_fn {
+        ($name:literal, $variant:ident, $field:ident) => {
+            let c = ctx.clone();
+            engine.register_fn($name, move |_engine: rhai::Map, amount: f64| {
+                c.push(ScriptCmd::$variant {
+                    $field: amount as f32,
+                });
+            });
+            let c = ctx.clone();
+            engine.register_fn($name, move |_engine: rhai::Map, amount: INT| {
+                c.push(ScriptCmd::$variant {
+                    $field: amount as f32,
+                });
+            });
+            let c = ctx.clone();
+            engine.register_fn(
+                $name,
+                move |_engine: rhai::Map, _key: String, amount: f64| {
+                    c.push(ScriptCmd::$variant {
+                        $field: amount as f32,
+                    });
+                },
+            );
+            let c = ctx.clone();
+            engine.register_fn(
+                $name,
+                move |_engine: rhai::Map, _key: String, amount: INT| {
+                    c.push(ScriptCmd::$variant {
+                        $field: amount as f32,
+                    });
+                },
+            );
+        };
+    }
+    register_life_fn!("damage_life", DamageLife, amount);
+    register_life_fn!("heal_life", HealLife, amount);
+    register_life_fn!("set_life", SetLife, value);
     let c = ctx.clone();
-    engine.register_fn("__engine_damage_life", move |key: String, amount: f64| {
-        c.push(ScriptCmd::DamageLife {
-            key,
-            amount: amount as f32,
-        });
+    engine.register_fn("__engine_set_belt_active", move |active: bool| {
+        c.push(ScriptCmd::SetBeltActive { active });
     });
     let c = ctx.clone();
-    engine.register_fn("__engine_damage_life", move |key: String, amount: INT| {
-        c.push(ScriptCmd::DamageLife {
-            key,
-            amount: amount as f32,
-        });
+    engine.register_fn("__engine_set_inventory_active", move |active: bool| {
+        c.push(ScriptCmd::SetInventoryActive { active });
     });
-    let c = ctx.clone();
-    engine.register_fn("__engine_heal_life", move |key: String, amount: f64| {
-        c.push(ScriptCmd::HealLife {
-            key,
-            amount: amount as f32,
-        });
-    });
-    let c = ctx.clone();
-    engine.register_fn("__engine_heal_life", move |key: String, amount: INT| {
-        c.push(ScriptCmd::HealLife {
-            key,
-            amount: amount as f32,
-        });
-    });
-    let c = ctx.clone();
-    engine.register_fn("__engine_set_life", move |key: String, value: f64| {
-        c.push(ScriptCmd::SetLife {
-            key,
-            value: value as f32,
-        });
-    });
-    let c = ctx.clone();
-    engine.register_fn("__engine_set_life", move |key: String, value: INT| {
-        c.push(ScriptCmd::SetLife {
-            key,
-            value: value as f32,
-        });
-    });
+    // `life()` sin argumentos: current de la barra ACTIVA (centinela que
+    // sincroniza el motor). Shim `life(key)`: misma lectura, clave ignorada
+    // (sin centinela cae a la entrada por clave real de syncs antiguos).
     let life_ctx = ctx.life_values.clone();
-    engine.register_fn("__engine_life", move |key: String| -> f64 {
+    engine.register_fn("life", move |_engine: rhai::Map| -> f64 {
         life_ctx
             .lock()
             .ok()
-            .and_then(|g| g.get(&key).copied())
+            .and_then(|g| {
+                g.get(crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY)
+                    .copied()
+            })
+            .map(|v| v as f64)
+            .unwrap_or(0.0)
+    });
+    let life_ctx = ctx.life_values.clone();
+    engine.register_fn("life", move |_engine: rhai::Map, key: String| -> f64 {
+        life_ctx
+            .lock()
+            .ok()
+            .and_then(|g| {
+                g.get(crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY)
+                    .copied()
+                    .or_else(|| g.get(&key).copied())
+            })
             .map(|v| v as f64)
             .unwrap_or(0.0)
     });
@@ -1093,10 +1124,8 @@ let engine = #{
     ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
-    damage_life: |key, amount| { __engine_damage_life(key, amount); },
-    heal_life: |key, amount| { __engine_heal_life(key, amount); },
-    set_life: |key, value| { __engine_set_life(key, value); },
-    life: |key| { __engine_life(key) },
+    set_belt_active: |active| { __engine_set_belt_active(active); },
+    set_inventory_active: |active| { __engine_set_inventory_active(active); },
 };
 "#;
 
@@ -1152,10 +1181,8 @@ let engine = #{
     ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
-    damage_life: |key, amount| { __engine_damage_life(key, amount); },
-    heal_life: |key, amount| { __engine_heal_life(key, amount); },
-    set_life: |key, value| { __engine_set_life(key, value); },
-    life: |key| { __engine_life(key) },
+    set_belt_active: |active| { __engine_set_belt_active(active); },
+    set_inventory_active: |active| { __engine_set_inventory_active(active); },
     play_aim_dir_x: || { __engine_play_aim_dir_x() },
     play_aim_dir_y: || { __engine_play_aim_dir_y() },
     play_aim_dir_z: || { __engine_play_aim_dir_z() },
@@ -1203,10 +1230,8 @@ let engine = #{
     ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
-    damage_life: |key, amount| { __engine_damage_life(key, amount); },
-    heal_life: |key, amount| { __engine_heal_life(key, amount); },
-    set_life: |key, value| { __engine_set_life(key, value); },
-    life: |key| { __engine_life(key) },
+    set_belt_active: |active| { __engine_set_belt_active(active); },
+    set_inventory_active: |active| { __engine_set_inventory_active(active); },
 };
 "#;
 
@@ -1242,10 +1267,8 @@ let engine = #{
     ui_set_color: |key, r, g, b, a| { __engine_ui_set_color(key, r, g, b, a); },
     ui_add_button: |key, text, x, y, width, height| { __engine_ui_add_button(key, text, x, y, width, height); },
     ui_remove_element: |key| { __engine_ui_remove_element(key); },
-    damage_life: |key, amount| { __engine_damage_life(key, amount); },
-    heal_life: |key, amount| { __engine_heal_life(key, amount); },
-    set_life: |key, value| { __engine_set_life(key, value); },
-    life: |key| { __engine_life(key) },
+    set_belt_active: |active| { __engine_set_belt_active(active); },
+    set_inventory_active: |active| { __engine_set_inventory_active(active); },
 };
 "#;
 
@@ -1301,6 +1324,19 @@ pub fn console_completion_candidates(
                     is_function,
                 });
             }
+        }
+    }
+    // Vida: natives globales por aridad (sin clave en el mapa, ver el
+    // registro en `register_native_api`); se listan explícitamente para que
+    // el catálogo siga mostrando los mismos nombres en ambos perfiles.
+    for member in ["damage_life", "heal_life", "set_life", "life"] {
+        let label = format!("engine.{member}");
+        if seen.insert(label.clone()) {
+            out.push(ConsoleCompletionCandidate {
+                label,
+                name: member.to_string(),
+                is_function: true,
+            });
         }
     }
     out
@@ -1444,8 +1480,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 36usize),
-            (ScriptEngineProfile::Engine3d, 66usize),
+            (ScriptEngineProfile::Engine2d, 38usize),
+            (ScriptEngineProfile::Engine3d, 68usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.
@@ -1469,7 +1505,13 @@ mod completion_catalog_tests {
                 );
             }
             // Vida en ambos perfiles; nada inventado.
-            for label in ["engine.damage_life", "engine.heal_life", "engine.life"] {
+            for label in [
+                "engine.damage_life",
+                "engine.heal_life",
+                "engine.life",
+                "engine.set_belt_active",
+                "engine.set_inventory_active",
+            ] {
                 assert!(find(&catalog, label).is_some(), "missing {label}");
             }
             assert!(find(&catalog, "engine.nope").is_none());

@@ -647,14 +647,20 @@ impl State {
                 ScriptCmd::UiRemoveElement { key } => {
                     self.ui_menu_remove_element(&key);
                 }
-                ScriptCmd::DamageLife { key, amount } => {
-                    self.damage_life_by_key(&key, amount);
+                ScriptCmd::DamageLife { amount } => {
+                    self.damage_life_by_key(amount);
                 }
-                ScriptCmd::HealLife { key, amount } => {
-                    self.heal_life_by_key(&key, amount);
+                ScriptCmd::HealLife { amount } => {
+                    self.heal_life_by_key(amount);
                 }
-                ScriptCmd::SetLife { key, value } => {
-                    self.set_life_by_key(&key, value);
+                ScriptCmd::SetLife { value } => {
+                    self.set_life_by_key(value);
+                }
+                ScriptCmd::SetBeltActive { active } => {
+                    self.set_belt_active(active);
+                }
+                ScriptCmd::SetInventoryActive { active } => {
+                    self.set_inventory_active(active);
                 }
                 ScriptCmd::SetInteractable { .. }
                 | ScriptCmd::DespawnEntity { .. }

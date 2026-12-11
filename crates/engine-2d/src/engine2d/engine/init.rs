@@ -161,6 +161,7 @@ impl State {
             player_ui_menu_screen_names: HashMap::new(),
             player_ui_menu_screen_scripts: HashMap::new(),
             player_ui_menu_screen_open_keys: HashMap::new(),
+            player_ui_menu_screen_enabled: HashMap::new(),
             player_ui_active_menu_screen_id: None,
             player_ui_menu_focused_key: None,
             player_ui_menu_pressed_key: None,

@@ -15,8 +15,9 @@ use crate::engine3d::ipc::{PlayerUiLifeBarListItem, SavePlayerUiLifeBarSnapshot}
 use super::config::{
     BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_LIFE_BACKGROUND_COLOR,
     DEFAULT_LIFE_BORDER_COLOR, DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH,
-    DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, PlayerUiLifeBar,
-    default_button_size_ndc, source_aspect_from_ndc_rect,
+    DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX,
+    LIFE_BAR_ACTIVE_READBACK_KEY, PlayerUiLifeBar, default_button_size_ndc, life_bar_key_for_new,
+    resolved_active_life_bar, source_aspect_from_ndc_rect,
 };
 use super::hud_layers::next_z_index_for_screen;
 
@@ -79,8 +80,48 @@ impl State {
         self.player_ui_text_drag = None;
     }
 
-    /// Sincroniza el readback `engine.life(key)` del motor de scripts con la
-    /// vida actual: primero todas las pantallas, encima la activa si la hay.
+    /// Pantallas mostradas en orden de resolución de la barra activa: la de
+    /// menú abierto primero; después la de jugador activa. En edición, la de
+    /// edición. Primera pantalla mostrada **con** barra activa gana.
+    fn shown_life_screen_keys(&self) -> Vec<String> {
+        let mut keys = Vec::new();
+        if self.player_ui_edit_active {
+            if let Some(key) = self.player_ui_screen_key() {
+                keys.push(key);
+            }
+            return keys;
+        }
+        if self.preview_playing
+            && let Some(menu_id) = self.player_ui_active_menu_screen_id.as_ref()
+        {
+            keys.push(format!("menu:{menu_id}"));
+        }
+        if let Some(player_id) = self.player_ui_active_player_screen_id.as_ref() {
+            let key = format!("player:{player_id}");
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys
+    }
+
+    /// Barra activa resuelta: primera pantalla mostrada con barra activa
+    /// (varias marcadas → menor id, ver core). Devuelve `(screen_key, bar_id)`.
+    fn resolve_active_life_bar(&self) -> Option<(String, u32)> {
+        for screen_key in self.shown_life_screen_keys() {
+            if let Some(list) = self.player_ui_life_bars.get(&screen_key)
+                && let Some(bar) = resolved_active_life_bar(list)
+            {
+                return Some((screen_key, bar.id));
+            }
+        }
+        None
+    }
+
+    /// Sincroniza el readback `engine.life(...)` con la vida de la barra
+    /// activa resuelta (centinela): el getter la devuelve sea cual sea la
+    /// clave que pase el script. Las entradas por clave real se conservan
+    /// para callbacks internos.
     pub fn sync_life_bar_readback(&self) {
         let mut values: HashMap<String, f32> = HashMap::new();
         for list in self.player_ui_life_bars.values() {
@@ -88,12 +129,13 @@ impl State {
                 values.insert(bar.key.clone(), bar.current_health);
             }
         }
-        if let Some(key) = self.player_ui_screen_key()
-            && let Some(list) = self.player_ui_life_bars.get(&key)
+        if let Some((screen_key, bar_id)) = self.resolve_active_life_bar()
+            && let Some(bar) = self
+                .player_ui_life_bars
+                .get(&screen_key)
+                .and_then(|list| list.iter().find(|b| b.id == bar_id))
         {
-            for bar in list {
-                values.insert(bar.key.clone(), bar.current_health);
-            }
+            values.insert(LIFE_BAR_ACTIVE_READBACK_KEY.to_string(), bar.current_health);
         }
         self.script_engine.sync_life_readback(&values);
     }
@@ -111,11 +153,25 @@ impl State {
         let (w, h) = default_button_size_ndc("rect");
         let z_index = next_life_z_index(self, &key);
         self.push_undo_player_ui_hud();
+        // Clave canónica `"life"` si está libre en esta pantalla (misma
+        // regla que la barra por defecto); si no, fallback `life_{id}`.
+        let bar_key = life_bar_key_for_new(
+            id,
+            self.player_ui_life_bars
+                .get(&key)
+                .map_or(&[][..], |v| v.as_slice()),
+        );
+        // Activa al nacer solo si ninguna otra de esta pantalla lo está.
+        let active = self
+            .player_ui_life_bars
+            .get(&key)
+            .is_none_or(|bars| resolved_active_life_bar(bars).is_none());
         let entry = PlayerUiLifeBar {
             id,
-            key: format!("life_{id}"),
+            key: bar_key,
             visible: true,
             script_rhai: String::new(),
+            active,
             max_health: DEFAULT_LIFE_MAX_HEALTH,
             current_health: DEFAULT_LIFE_MAX_HEALTH,
             show_text: true,
@@ -189,6 +245,7 @@ impl State {
                 key: snap.key.clone(),
                 visible: snap.visible,
                 script_rhai: snap.script_rhai.clone(),
+                active: snap.active,
                 max_health: snap.max_health,
                 current_health: snap.current_health,
                 show_text: snap.show_text,
@@ -248,6 +305,7 @@ impl State {
                     key: b.key.clone(),
                     visible: b.visible,
                     script_rhai: b.script_rhai.clone(),
+                    active: b.active,
                     max_health: b.max_health,
                     current_health: b.current_health,
                     show_text: b.show_text,
@@ -283,51 +341,39 @@ impl State {
         out
     }
 
-    /// Localiza una barra por `key`: primero en la pantalla activa
-    /// (edición o play), después en cualquier pantalla cargada.
-    fn find_life_bar_key(&self, key: &str) -> Option<String> {
-        if let Some(screen_key) = self.player_ui_screen_key()
-            && self
-                .player_ui_life_bars
-                .get(&screen_key)
-                .is_some_and(|list| list.iter().any(|b| b.key == key))
-        {
-            return Some(screen_key);
-        }
-        self.player_ui_life_bars
-            .iter()
-            .find(|(_, list)| list.iter().any(|b| b.key == key))
-            .map(|(screen_key, _)| screen_key.clone())
-    }
-
-    /// Vida actual de una barra por `key` (`None` si no existe).
-    pub fn player_ui_life(&self, key: &str) -> Option<f32> {
-        let screen_key = self.find_life_bar_key(key)?;
+    /// Vida actual de la barra activa resuelta.
+    pub fn player_ui_life(&self) -> Option<f32> {
+        let (screen_key, bar_id) = self.resolve_active_life_bar()?;
         self.player_ui_life_bars
             .get(&screen_key)
-            .and_then(|list| list.iter().find(|b| b.key == key))
+            .and_then(|list| list.iter().find(|b| b.id == bar_id))
             .map(|b| b.current_health)
     }
 
-    /// Aplica un cambio de vida por `key` (clamp `0..=max` vía core), repinta,
-    /// sincroniza el readback y ejecuta `on_life_change` si la barra tiene
-    /// script y el valor cambió de verdad. Devuelve la vida aplicada.
-    fn apply_life_change_by_key(
+    /// Aplica un cambio de vida sobre la barra activa resuelta (clamp
+    /// `0..=max` vía core), repinta, sincroniza el readback y ejecuta
+    /// `on_life_change` con la clave real de la activa si tiene script y el
+    /// valor cambió de verdad.
+    fn apply_life_change(
         &mut self,
-        key: &str,
         apply: impl FnOnce(&mut PlayerUiLifeBar) -> f32,
     ) -> Option<f32> {
-        let screen_key = self.find_life_bar_key(key)?;
-        let (value, max, script_rhai, id, changed) = {
+        let Some((screen_key, bar_id)) = self.resolve_active_life_bar() else {
+            log::warn!(
+                "[vida] no hay barra de vida activa en la pantalla mostrada; el cambio se ignora"
+            );
+            return None;
+        };
+        let (value, max, script_rhai, real_key, changed) = {
             let list = self.player_ui_life_bars.get_mut(&screen_key)?;
-            let bar = list.iter_mut().find(|b| b.key == key)?;
+            let bar = list.iter_mut().find(|b| b.id == bar_id)?;
             let before = bar.current_health;
             let value = apply(bar);
             (
                 value,
                 bar.max_health,
                 bar.script_rhai.clone(),
-                bar.id,
+                bar.key.clone(),
                 value != before,
             )
         };
@@ -336,9 +382,9 @@ impl State {
         if changed && !script_rhai.trim().is_empty() && !self.player_ui_life_callback_active {
             self.player_ui_life_callback_active = true;
             let commands = self.script_engine.run_ui_life_change_script(
-                &format!("{key}#{id}"),
+                &format!("{real_key}#{bar_id}"),
                 &script_rhai,
-                key,
+                &real_key,
                 value,
                 max,
             );
@@ -348,19 +394,19 @@ impl State {
         Some(value)
     }
 
-    /// `engine.damage_life(key, amount)`: daña con clamp `0..=max`.
-    pub fn damage_life_by_key(&mut self, key: &str, amount: f32) -> Option<f32> {
-        self.apply_life_change_by_key(key, |bar| bar.damage(amount))
+    /// `engine.damage_life(amount)`: daña la activa con clamp `0..=max`.
+    pub fn damage_life_by_key(&mut self, amount: f32) -> Option<f32> {
+        self.apply_life_change(|bar| bar.damage(amount))
     }
 
-    /// `engine.heal_life(key, amount)`: cura con clamp `0..=max`.
-    pub fn heal_life_by_key(&mut self, key: &str, amount: f32) -> Option<f32> {
-        self.apply_life_change_by_key(key, |bar| bar.heal(amount))
+    /// `engine.heal_life(amount)`: cura la activa con clamp `0..=max`.
+    pub fn heal_life_by_key(&mut self, amount: f32) -> Option<f32> {
+        self.apply_life_change(|bar| bar.heal(amount))
     }
 
-    /// `engine.set_life(key, value)`: fija con clamp `0..=max`.
-    pub fn set_life_by_key(&mut self, key: &str, value: f32) -> Option<f32> {
-        self.apply_life_change_by_key(key, |bar| bar.set_current_health(value))
+    /// `engine.set_life(value)`: fija la activa con clamp `0..=max`.
+    pub fn set_life_by_key(&mut self, value: f32) -> Option<f32> {
+        self.apply_life_change(|bar| bar.set_current_health(value))
     }
 }
 
@@ -375,6 +421,7 @@ pub fn list_life_bars_for_event(state: &State, key: &str) -> Vec<PlayerUiLifeBar
                     key: b.key.clone(),
                     visible: b.visible,
                     script_rhai: b.script_rhai.clone(),
+                    active: b.active,
                     max_health: b.max_health,
                     current_health: b.current_health,
                     show_text: b.show_text,

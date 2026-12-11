@@ -7534,6 +7534,26 @@
       "template": {
         "text": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Activate this element"
+      },
+      "source": "Activate this element",
+      "template": {
+        "text": "Activate this element"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Active life bar"
+      },
+      "source": "Active life bar",
+      "template": {
+        "text": "Active life bar"
+      }
     }
   ]
 }
