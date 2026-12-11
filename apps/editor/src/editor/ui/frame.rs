@@ -9,6 +9,7 @@
 
 use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
+use egui_phosphor::regular as icons;
 
 use super::{bottom_bar, sidebar_left, sidebar_right, top_bar, widgets};
 
@@ -131,11 +132,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             }
 
             // Aviso textual de snap durante el arrastre del gizmo 2D.
-            if !app.engine_loading
+            let snap_pill_drawn = !app.engine_loading
                 && app.engine_error.is_none()
                 && !app.preview_playing
-                && app.snap_hint_visible
-            {
+                && app.snap_hint_visible;
+            if snap_pill_drawn {
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::LEFT_TOP,
@@ -145,6 +146,73 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::INFO,
                 );
+            }
+
+            // Píldora de coordenadas de la cámara activa, arriba a la izquierda:
+            // siempre en edición y en play solo con el modo debug (botón
+            // Debug/F3). El texto es solo lectura y pasivo
+            // (`viewport_notification` pinta con el painter y no captura clicks
+            // del viewport); únicamente el segmento-boton adyacente, con el
+            // mismo estilo de píldora, es interactivo. Si la píldora de snap
+            // se pinta este frame, la de cámara va debajo (el botón no cambia
+            // el alto de la fila: el apilado sigue usando VIEWPORT_PILL_HEIGHT).
+            if !app.engine_loading
+                && app.engine_error.is_none()
+                && camera_pill_visible(app.preview_playing, app.debug_mode)
+                && let Some(position) = app.camera_position
+            {
+                let is_3d = app.cli.context.is_3d();
+                let pos = camera_pill_pos(rect, snap_pill_drawn);
+                let font = egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into()));
+                let text = camera_pill_text(position, is_3d);
+                // Presupuesto total (texto + segmento del botón), como el snap.
+                let max_width =
+                    (rect.width().min(420.0) - (VIEWPORT_PILL_HEIGHT + COPY_BUTTON_GAP)).max(1.0);
+                widgets::viewport_notification(
+                    ui,
+                    egui::Align2::LEFT_TOP,
+                    pos,
+                    max_width,
+                    &text,
+                    font.clone(),
+                    crate::editor::theme::TEXT,
+                );
+                // Ancho que aplicó el widget a la píldora de texto (sin spans
+                // de tecla en este texto: ancho del glyph + 28 de padding).
+                let pill_width = (ui
+                    .painter()
+                    .layout_no_wrap(text, font, crate::editor::theme::TEXT)
+                    .size()
+                    .x
+                    + 28.0)
+                    .min(max_width)
+                    .max(1.0);
+                let segment = camera_copy_button_rect(pos, pill_width);
+                if segment.right() <= rect.max.x {
+                    ui.painter().rect_filled(
+                        segment,
+                        egui::CornerRadius::same(6),
+                        egui::Color32::from_black_alpha(150),
+                    );
+                    let icon_rect = egui::Rect::from_center_size(
+                        segment.center(),
+                        egui::vec2(COPY_BUTTON_ICON_SIZE, COPY_BUTTON_ICON_SIZE),
+                    );
+                    let copied = ui
+                        .scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |ui| {
+                            widgets::icon_action(
+                                ui,
+                                icons::COPY,
+                                COPY_BUTTON_ICON_SIZE,
+                                crate::editor::theme::TEXT,
+                                crate::editor::i18n::tr(app.cli.locale, "Copy coordinates"),
+                            )
+                        })
+                        .inner;
+                    if copied {
+                        ui.ctx().copy_text(camera_coords_copy_text(position, is_3d));
+                    }
+                }
             }
 
             // Ayuda permanente de navegación en modo edición (no en play, donde
@@ -276,6 +344,66 @@ fn bottom_hint_kind(placement_active: bool, hud_edit_active: bool) -> BottomHint
     }
 }
 
+/// Margen de la esquina superior izquierda del viewport (el mismo de las
+/// píldoras de snap y de métricas).
+const VIEWPORT_TOP_LEFT_MARGIN: f32 = 12.0;
+/// Alto fijo de la píldora `viewport_notification` (ver `crates/ui/src/widgets.rs`).
+const VIEWPORT_PILL_HEIGHT: f32 = 34.0;
+/// Hueco entre la píldora de texto y su segmento-boton adyacente.
+const COPY_BUTTON_GAP: f32 = 6.0;
+/// Lado del glyph del botón copiar; cabe en el alto de la píldora (34).
+const COPY_BUTTON_ICON_SIZE: f32 = 22.0;
+
+/// Visibilidad pura de la píldora «CAM …»: siempre en edición; en play solo
+/// con el modo debug activo (botón Debug/F3, `app.debug_mode`).
+fn camera_pill_visible(preview_playing: bool, debug_mode: bool) -> bool {
+    !preview_playing || debug_mode
+}
+
+/// Coordenadas tal cual se copian al portapapeles, sin prefijo:
+/// `X(<num>), Y(<num>), Z(<num>)` en 3D y `X(<num>), Y(<num>)` en 2D, con 2
+/// decimales; el signo del número va dentro del paréntesis (`Z(-8.91)`) y el
+/// `-0.0` se normaliza a `0.00`.
+fn camera_coords_copy_text(position: [f32; 3], is_3d: bool) -> String {
+    let coord = |value: f32| if value == 0.0 { 0.0 } else { value };
+    if is_3d {
+        format!(
+            "X({:.2}), Y({:.2}), Z({:.2})",
+            coord(position[0]),
+            coord(position[1]),
+            coord(position[2])
+        )
+    } else {
+        format!("X({:.2}), Y({:.2})", coord(position[0]), coord(position[1]))
+    }
+}
+
+/// Texto de la píldora: prefijo `COORDS` + las coordenadas de copiar.
+fn camera_pill_text(position: [f32; 3], is_3d: bool) -> String {
+    format!("COORDS {}", camera_coords_copy_text(position, is_3d))
+}
+
+/// Ancla superior izquierda de la píldora de cámara: con el margen habitual, o
+/// debajo de la píldora de snap (alto fijo + hueco de 8) si se pinta este frame.
+fn camera_pill_pos(rect: egui::Rect, below_snap_hint: bool) -> egui::Pos2 {
+    let y = if below_snap_hint {
+        VIEWPORT_TOP_LEFT_MARGIN + VIEWPORT_PILL_HEIGHT + 8.0
+    } else {
+        VIEWPORT_TOP_LEFT_MARGIN
+    };
+    rect.min + egui::vec2(VIEWPORT_TOP_LEFT_MARGIN, y)
+}
+
+/// Rect del segmento-boton copiar adyacente a la píldora de texto: cuadrado
+/// del mismo alto que la píldora, a `COPY_BUTTON_GAP` de su borde derecho (el
+/// alto total no cambia, así el apilado sobre la píldora de snap se mantiene).
+fn camera_copy_button_rect(pill_pos: egui::Pos2, pill_width: f32) -> egui::Rect {
+    egui::Rect::from_min_size(
+        egui::pos2(pill_pos.x + pill_width + COPY_BUTTON_GAP, pill_pos.y),
+        egui::vec2(VIEWPORT_PILL_HEIGHT, VIEWPORT_PILL_HEIGHT),
+    )
+}
+
 /// Controles de edición HUD universales y reales (verificados en el código
 /// del motor), acotados a lo cierto para cualquier elemento: arrastrar
 /// mueve los que se pueden arrastrar, [Shift]+arrastrar ajusta a la
@@ -390,5 +518,93 @@ mod tests {
         // Viewport bajo: se respeta el margen inferior de 20 px.
         let short = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 100.0));
         assert_eq!(viewport_bottom_hint_pos(short).y, 80.0);
+    }
+
+    #[test]
+    fn camera_pill_visible_in_edit_and_only_with_debug_in_play() {
+        // Edición: siempre visible, con o sin debug.
+        assert!(camera_pill_visible(false, false));
+        assert!(camera_pill_visible(false, true));
+        // Play: oculta salvo con el modo debug (botón Debug/F3) activo.
+        assert!(!camera_pill_visible(true, false));
+        assert!(camera_pill_visible(true, true));
+    }
+
+    #[test]
+    fn camera_pill_text_formats_3d_and_2d_with_two_decimals() {
+        assert_eq!(
+            camera_pill_text([12.34, 5.6, -8.91], true),
+            "COORDS X(12.34), Y(5.60), Z(-8.91)"
+        );
+        assert_eq!(
+            camera_pill_text([12.34, 5.6, -8.91], false),
+            "COORDS X(12.34), Y(5.60)"
+        );
+        assert_eq!(
+            camera_pill_text([-1.5, -2.25, -3.0], true),
+            "COORDS X(-1.50), Y(-2.25), Z(-3.00)"
+        );
+        assert_eq!(
+            camera_pill_text([-1.5, -2.25, -3.0], false),
+            "COORDS X(-1.50), Y(-2.25)"
+        );
+        // El cero negativo no se muestra como «-0.00».
+        assert_eq!(
+            camera_pill_text([-0.0, 0.0, 0.0], true),
+            "COORDS X(0.00), Y(0.00), Z(0.00)"
+        );
+    }
+
+    #[test]
+    fn camera_coords_copy_text_omits_the_coords_prefix() {
+        assert_eq!(
+            camera_coords_copy_text([12.34, 5.6, -8.91], true),
+            "X(12.34), Y(5.60), Z(-8.91)"
+        );
+        assert_eq!(
+            camera_coords_copy_text([12.34, 5.6, -8.91], false),
+            "X(12.34), Y(5.60)"
+        );
+        assert_eq!(
+            camera_coords_copy_text([-1.5, -2.25, -3.0], true),
+            "X(-1.50), Y(-2.25), Z(-3.00)"
+        );
+        assert_eq!(
+            camera_coords_copy_text([-0.0, 0.0, 0.0], false),
+            "X(0.00), Y(0.00)"
+        );
+        // La píldora es exactamente el prefijo + el texto que se copia.
+        assert_eq!(
+            camera_pill_text([1.0, 2.0, 3.0], true),
+            format!("COORDS {}", camera_coords_copy_text([1.0, 2.0, 3.0], true))
+        );
+    }
+
+    #[test]
+    fn camera_copy_button_sits_beside_the_pill_at_pill_height() {
+        let segment = camera_copy_button_rect(egui::pos2(112.0, 62.0), 200.0);
+        // Adyacente: hueco de 6 tras el borde derecho de la píldora de texto.
+        assert_eq!(segment.min, egui::pos2(112.0 + 200.0 + 6.0, 62.0));
+        // Mismo alto que la píldora: el apilado sobre el snap no se desajusta.
+        assert_eq!(segment.height(), VIEWPORT_PILL_HEIGHT);
+        // El glyph cabe dentro del segmento en ambas dimensiones.
+        let icon_rect = egui::Rect::from_center_size(
+            segment.center(),
+            egui::vec2(COPY_BUTTON_ICON_SIZE, COPY_BUTTON_ICON_SIZE),
+        );
+        assert!(segment.contains_rect(icon_rect));
+    }
+
+    #[test]
+    fn camera_pill_stacks_below_the_snap_hint() {
+        let rect = egui::Rect::from_min_max(egui::pos2(100.0, 50.0), egui::pos2(900.0, 650.0));
+        // Sin snap: esquina superior izquierda con el margen de 12 px.
+        assert_eq!(camera_pill_pos(rect, false), egui::pos2(112.0, 62.0));
+        // Con snap: debajo de su píldora (alto 34 + hueco 8 sobre el margen).
+        assert_eq!(
+            camera_pill_pos(rect, true),
+            egui::pos2(112.0, 50.0 + 12.0 + 34.0 + 8.0)
+        );
+        assert!(camera_pill_pos(rect, true).y > camera_pill_pos(rect, false).y);
     }
 }

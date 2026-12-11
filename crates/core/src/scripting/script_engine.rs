@@ -554,6 +554,40 @@ impl ScriptEngine {
         self.api_ctx.drain_cmds()
     }
 
+    /// Evalúa un snippet suelto de la consola Rhai del editor.
+    ///
+    /// Usa el preámbulo completo de UI (`wrap_ui_source`, el global de
+    /// menú/HUD: superconjunto del de escena en ambos perfiles) porque la
+    /// consola es global, sin `entity`/`self` de script de entidad. Devuelve
+    /// el valor formateado si la expresión retorna algo (`None` para `()`)
+    /// junto a los comandos encolados por la API, ya drenados para aplicar
+    /// al momento. Si hay error de compilación o runtime, los comandos
+    /// parciales se descartan y el error vuelve como texto (nunca panic).
+    pub fn eval_console_snippet(
+        &mut self,
+        source: &str,
+    ) -> ScriptResult<(Option<String>, Vec<ScriptCmd>)> {
+        if source.trim().is_empty() {
+            return Err("Consola Rhai: snippet vacío".to_string());
+        }
+        // Nada pendiente de ejecuciones anteriores debe mezclarse con ésta.
+        let _ = self.api_ctx.drain_cmds();
+        let wrapped = wrap_ui_source(self.profile, source);
+        let ast = self
+            .engine
+            .compile(&wrapped)
+            .map_err(|e| format!("Error compilando en consola Rhai: {e}"))?;
+        let value = match self.engine.eval_ast::<Dynamic>(&ast) {
+            Ok(value) => value,
+            Err(e) => {
+                let _ = self.api_ctx.drain_cmds();
+                return Err(format!("Error ejecutando en consola Rhai: {e}"));
+            }
+        };
+        let cmds = self.api_ctx.drain_cmds();
+        Ok((format_console_value(&value), cmds))
+    }
+
     fn source_defines_fn(source: &str, method: &str) -> bool {
         source.contains(&format!("fn {method}(")) || source.contains(&format!("fn {method} ("))
     }
@@ -926,6 +960,27 @@ impl ScriptEngine {
             }
         }
     }
+}
+
+/// Formatea el valor de retorno de un snippet de consola para mostrarlo
+/// (`75.0` → `75`, cadena sin comillas, `()` → `None`).
+fn format_console_value(value: &Dynamic) -> Option<String> {
+    if value.is_unit() {
+        return None;
+    }
+    if let Ok(value) = value.as_int() {
+        return Some(value.to_string());
+    }
+    if let Ok(value) = value.as_float() {
+        return Some(value.to_string());
+    }
+    if let Ok(value) = value.as_bool() {
+        return Some(value.to_string());
+    }
+    if let Ok(value) = value.as_immutable_string_ref() {
+        return Some(value.to_string());
+    }
+    Some(format!("{value}"))
 }
 
 fn entity_to_dynamic(entity_id: u32, snap: Option<&EntitySnapshot>) -> Dynamic {
@@ -1654,6 +1709,213 @@ fn on_ui_click(key) {
             )),
             "expected set_life, got {cmds:?}"
         );
+    }
+
+    #[test]
+    fn console_snippet_drains_damage_and_returns_life_value() {
+        use crate::scripting::ScriptCmd;
+        for profile in [ScriptEngineProfile::Engine3d, ScriptEngineProfile::Engine2d] {
+            let mut se = ScriptEngine::new(profile).unwrap();
+            se.sync_life_readback(&std::collections::HashMap::from([(
+                "life".to_string(),
+                100.0,
+            )]));
+            let (value, cmds) = se
+                .eval_console_snippet("engine.damage_life(\"life\", 25.0)")
+                .expect("damage snippet");
+            assert_eq!(value, None, "damage_life no retorna valor");
+            assert!(
+                cmds.iter().any(|c| matches!(
+                    c,
+                    ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 25.0
+                )),
+                "expected DamageLife drained, got {cmds:?}"
+            );
+            // El host aplica el daño y re-sincroniza el readback: la consola
+            // devuelve el valor ya aplicado.
+            se.sync_life_readback(&std::collections::HashMap::from([(
+                "life".to_string(),
+                75.0,
+            )]));
+            let (value, cmds) = se
+                .eval_console_snippet("engine.life(\"life\")")
+                .expect("life snippet");
+            assert_eq!(value.as_deref(), Some("75"));
+            assert!(cmds.is_empty(), "life no encola comandos, got {cmds:?}");
+        }
+    }
+
+    #[test]
+    fn console_snippet_life_accepts_integer_literals() {
+        use crate::scripting::ScriptCmd;
+        // Rhai despacha los literales enteros como i64 y no los convierte a
+        // f64 al llamar natives: `50` debe valer igual que `50.0`.
+        for profile in [ScriptEngineProfile::Engine3d, ScriptEngineProfile::Engine2d] {
+            let mut se = ScriptEngine::new(profile).unwrap();
+            let (_, cmds) = se
+                .eval_console_snippet("engine.damage_life(\"life\", 50)")
+                .expect("damage_life with i64 literal");
+            assert!(
+                cmds.iter().any(|c| matches!(
+                    c,
+                    ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 50.0
+                )),
+                "expected DamageLife 50.0 from integer, got {cmds:?}"
+            );
+            let (_, cmds) = se
+                .eval_console_snippet("engine.heal_life(\"life\", 10)")
+                .expect("heal_life with i64 literal");
+            assert!(
+                cmds.iter().any(|c| matches!(
+                    c,
+                    ScriptCmd::HealLife { key, amount } if key == "life" && *amount == 10.0
+                )),
+                "expected HealLife 10.0 from integer, got {cmds:?}"
+            );
+            let (_, cmds) = se
+                .eval_console_snippet("engine.set_life(\"life\", 75)")
+                .expect("set_life with i64 literal");
+            assert!(
+                cmds.iter().any(|c| matches!(
+                    c,
+                    ScriptCmd::SetLife { key, value } if key == "life" && *value == 75.0
+                )),
+                "expected SetLife 75.0 from integer, got {cmds:?}"
+            );
+            // El float sigue yendo a su registro, sin ambigüedad.
+            let (_, cmds) = se
+                .eval_console_snippet("engine.damage_life(\"life\", 25.0)")
+                .expect("damage_life with f64 literal");
+            assert!(
+                cmds.iter().any(|c| matches!(
+                    c,
+                    ScriptCmd::DamageLife { key, amount } if key == "life" && *amount == 25.0
+                )),
+                "expected DamageLife 25.0 from float, got {cmds:?}"
+            );
+            // No hay natives i32/u32 en la API: los ids son i64 (INT de Rhai) y
+            // el literal entero les llega tal cual, sin sobrecarga.
+            let (_, cmds) = se
+                .eval_console_snippet("engine.stop_animation(3)")
+                .expect("stop_animation with i64 literal");
+            assert!(
+                cmds.iter()
+                    .any(|c| matches!(c, ScriptCmd::StopAnimation { id } if *id == 3)),
+                "expected StopAnimation id 3, got {cmds:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn console_snippet_float_natives_accept_integers_3d() {
+        use crate::scripting::ScriptCmd;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        let (_, cmds) = se
+            .eval_console_snippet("engine.set_camera_filter_param(\"vignette\", 2)")
+            .expect("camera filter param with i64 literal");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetCameraFilterParam { name, value } if name == "vignette" && *value == 2.0
+            )),
+            "expected SetCameraFilterParam 2.0, got {cmds:?}"
+        );
+        let (_, cmds) = se
+            .eval_console_snippet("engine.fp_set_walk_speed(3)")
+            .expect("fp_set_walk_speed with i64 literal");
+        assert!(
+            cmds.iter().any(
+                |c| matches!(c, ScriptCmd::PlayControllerSetWalkSpeed(speed) if *speed == 3.0)
+            ),
+            "expected walk speed 3.0, got {cmds:?}"
+        );
+        // Mixto int/float en un nativo de 4 floats (color RGBA).
+        let (_, cmds) = se
+            .eval_console_snippet("engine.set_camera_border_color(1, 0.0, 0, 1.0)")
+            .expect("border color mixed int/float");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::SetCameraBorderColor { color } if *color == [1.0, 0.0, 0.0, 1.0]
+            )),
+            "expected border color [1,0,0,1], got {cmds:?}"
+        );
+        let (_, cmds) = se
+            .eval_console_snippet("engine.ui_set_color(\"title\", 1, 0, 0, 1)")
+            .expect("ui_set_color with i64 literals");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiSetColor { key, r, g, b, a }
+                    if key == "title" && *r == 1.0 && *g == 0.0 && *b == 0.0 && *a == 1.0
+            )),
+            "expected UiSetColor 1,0,0,1, got {cmds:?}"
+        );
+        let (_, cmds) = se
+            .eval_console_snippet("engine.ui_add_button(\"ok\", \"OK\", 1, 2, 3, 4)")
+            .expect("ui_add_button with i64 literals");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::UiAddButton { key, text, center_x, center_y, width, height }
+                    if key == "ok" && text == "OK" && *center_x == 1.0 && *center_y == 2.0
+                        && *width == 3.0 && *height == 4.0
+            )),
+            "expected UiAddButton 1,2,3,4, got {cmds:?}"
+        );
+        let (_, cmds) = se
+            .eval_console_snippet("engine.fire_projectile(1, 2, 1, 0.0, 0)")
+            .expect("fire_projectile mixed int/float");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::FireProjectile { template_id, from_id, dir_x, dir_y, dir_z }
+                    if *template_id == 1 && *from_id == 2 && *dir_x == 1.0 && *dir_y == 0.0 && *dir_z == 0.0
+            )),
+            "expected FireProjectile 1,2,1,0,0, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn console_snippet_float_natives_accept_integers_2d() {
+        use crate::scripting::ScriptCmd;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine2d).unwrap();
+        let (_, cmds) = se
+            .eval_console_snippet("engine.apply_kinematic_gravity(5, 1, 2.0, 3)")
+            .expect("apply_kinematic_gravity mixed int/float");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::ApplyKinematicGravity { id, speed_x, jump_speed_y, gravity }
+                    if *id == 5 && *speed_x == 1.0 && *jump_speed_y == 2.0 && *gravity == 3.0
+            )),
+            "expected ApplyKinematicGravity 5,1,2,3, got {cmds:?}"
+        );
+        let (_, cmds) = se
+            .eval_console_snippet("engine.fire_projectile(1, 2, 1, 0.0, 0)")
+            .expect("fire_projectile mixed int/float 2d");
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCmd::FireProjectile { template_id, from_id, dir_x, dir_y, dir_z }
+                    if *template_id == 1 && *from_id == 2 && *dir_x == 1.0 && *dir_y == 0.0 && *dir_z == 0.0
+            )),
+            "expected FireProjectile 2d 1,2,1,0,0, got {cmds:?}"
+        );
+    }
+
+    #[test]
+    fn console_snippet_errors_do_not_panic_or_leak_commands() {
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        let syntax = se.eval_console_snippet("engine.damage_life(\"life\", )");
+        assert!(syntax.is_err(), "syntax error must return Err");
+        // Error de runtime tras encolar: lo parcial se descarta.
+        let runtime = se.eval_console_snippet("engine.damage_life(\"life\", 5.0); nope()");
+        assert!(runtime.is_err(), "runtime error must return Err");
+        let (value, cmds) = se.eval_console_snippet("1 + 2").expect("clean snippet");
+        assert_eq!(value.as_deref(), Some("3"));
+        assert!(cmds.is_empty(), "no commands may leak between snippets");
+        assert!(se.eval_console_snippet("  ").is_err());
     }
 
     #[test]

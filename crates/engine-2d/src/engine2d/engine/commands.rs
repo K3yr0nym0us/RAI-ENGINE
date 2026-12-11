@@ -1379,6 +1379,9 @@ impl State {
                     });
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::EvalRhaiSnippet { source }) => {
+                self.handle_rhai_snippet(&source);
+            }
             EngineCommand::Common(EngineCommandCommon::LoadScript { id, path, source }) => {
                 log::info!("[IPC] LoadScript: entity_id={} path={}", id, path);
                 if let Err(e) = self.script_engine.attach_script(id, &path, &source) {

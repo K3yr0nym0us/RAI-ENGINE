@@ -15,6 +15,9 @@ impl State {
                     });
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::EvalRhaiSnippet { source }) => {
+                self.handle_rhai_snippet(&source);
+            }
             EngineCommand::Common(EngineCommandCommon::LoadScript { id, path, source }) => {
                 if let Err(e) = self.script_engine.attach_script(id, &path, &source) {
                     log::error!("[scripting] Error cargando script '{}': {}", path, e);

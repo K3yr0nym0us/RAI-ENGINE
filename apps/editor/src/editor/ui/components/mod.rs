@@ -17,6 +17,7 @@
 //! |-----------|-----|--------|
 //! | Botón de modal (crear, aplicar, cancelar, borrar) | [`modal_button`] / [`modal_button_bold`] + [`ModalButtonStyle`] | `egui::Button`, `ui.button` |
 //! | Botón ancho de sidebar | [`wide_button_click_sized`] | `egui::Button` |
+//! | Botón ancho sólido (relleno) | [`wide_button_solid_sized`] | `egui::Button` relleno a mano |
 //! | Botón de icono 30×30 | [`small_icon_button_click`] | `egui::Button` |
 //! | Botón de icono sólido | [`solid_icon_button_click`] | `egui::Button` relleno a mano |
 //! | Icono de fila (escenas, assets) | [`icon_action`] | `egui::Button` |

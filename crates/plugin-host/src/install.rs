@@ -163,6 +163,16 @@ fn read_manifest(zip: &mut zip::ZipArchive<fs::File>) -> Result<Option<PluginMan
     entry
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
+    // Una entrada presente pero sin contenido (vacía o solo BOM/espacios) no
+    // aporta manifiesto: `install_archive` usa el fallback de
+    // `PluginRelease::manifest` (metadatos confiables compilados + ZIP ya
+    // verificado por SHA-256) en vez de fallar el parseo de un archivo vacío.
+    let without_bom = bytes
+        .strip_prefix(&[0xEF, 0xBB, 0xBF][..])
+        .unwrap_or(&bytes);
+    if without_bom.iter().all(|byte| byte.is_ascii_whitespace()) {
+        return Ok(None);
+    }
     PluginManifest::from_json(&bytes).map(Some)
 }
 
@@ -355,6 +365,78 @@ mod tests {
                 .iter()
                 .any(|id| id == "test-plugin")
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn test_release() -> PluginRelease {
+        PluginRelease {
+            id: "test-plugin",
+            name: "Test Plugin",
+            version: "1.0.0",
+            api_version: rai_plugin_api::PLUGIN_API_VERSION,
+            capabilities: &["worldgen"],
+            library: "libtest.dll",
+            url: "https://example.invalid/test.zip",
+            sha256: None,
+            size: 0,
+        }
+    }
+
+    fn archive_with_manifest(root: &std::path::Path, manifest: &[u8]) -> std::path::PathBuf {
+        let archive_path = root.join("test.zip");
+        fs::create_dir_all(root).expect("temp root");
+        let file = fs::File::create(&archive_path).expect("archive");
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("plugin.json", options)
+            .expect("manifest entry");
+        zip.write_all(manifest).expect("manifest bytes");
+        zip.start_file("libtest.dll", options)
+            .expect("library entry");
+        zip.write_all(b"not a real dll").expect("library bytes");
+        zip.finish().expect("finish zip");
+        archive_path
+    }
+
+    #[test]
+    fn archive_with_bom_manifest_installs() {
+        // Reproducción del artefacto publicado: `plugin.json` con BOM UTF-8
+        // (EF BB BF) de `Set-Content -Encoding utf8` en Windows PowerShell
+        // 5.1. Antes de retirar el BOM, la instalación fallaba con
+        // "invalid plugin.json: expected value at line 1 column 1".
+        let root = temp_root("install-bom");
+        let _ = fs::remove_dir_all(&root);
+        let host = PluginHost::new(&root);
+        let mut manifest = vec![0xEF, 0xBB, 0xBF];
+        manifest.extend_from_slice(
+            br#"{
+                "id": "test-plugin",
+                "name": "Test Plugin",
+                "version": "1.0.0",
+                "api_version": 1,
+                "capabilities": ["worldgen"],
+                "library": "libtest.dll"
+            }"#,
+        );
+        let archive_path = archive_with_manifest(&root, &manifest);
+        let manifest =
+            install_archive(&host, &test_release(), &archive_path).expect("install with BOM");
+        assert_eq!(manifest.id, "test-plugin");
+        assert!(host.library_path("test-plugin").is_some());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn archive_with_empty_manifest_uses_release_fallback() {
+        let root = temp_root("install-empty-manifest");
+        let _ = fs::remove_dir_all(&root);
+        let host = PluginHost::new(&root);
+        let archive_path = archive_with_manifest(&root, b"");
+        let manifest =
+            install_archive(&host, &test_release(), &archive_path).expect("fallback install");
+        assert_eq!(manifest.id, "test-plugin");
+        assert_eq!(manifest.library, "libtest.dll");
+        assert!(host.library_path("test-plugin").is_some());
         let _ = fs::remove_dir_all(&root);
     }
 

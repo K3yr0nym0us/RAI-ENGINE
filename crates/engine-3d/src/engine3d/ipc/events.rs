@@ -30,6 +30,15 @@ pub enum EngineEvent {
     Error {
         message: String,
     },
+    /// Resultado de evaluar un snippet Rhai desde la consola del editor
+    /// (valor de retorno formateado o error de compilación/runtime).
+    RhaiSnippetResult {
+        source: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// Mesh visual de una entidad reemplazado por otro archivo 3D.
     EntityModelReplaced {
         id: u32,

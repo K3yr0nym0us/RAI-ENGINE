@@ -1595,6 +1595,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Copy coordinates"
+      },
+      "source": "Copy coordinates",
+      "template": {
+        "text": "Copiar coordenadas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Copy entity ID"
       },
       "source": "Copy entity ID",
@@ -4880,6 +4890,16 @@
       "source": "Rhai script",
       "template": {
         "text": "Script Rhai"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rhai console"
+      },
+      "source": "Rhai console",
+      "template": {
+        "text": "Consola Rhai"
       }
     },
     {

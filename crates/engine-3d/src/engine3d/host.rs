@@ -567,6 +567,14 @@ impl App {
         self.state.as_ref().map(|state| state.live_frame_metrics())
     }
 
+    /// Posición instantánea de la cámara activa para la píldora del editor:
+    /// ojo orbital en edición y ojo FP en play (ramifica `camera_world_position`).
+    pub fn live_camera_position(&self) -> Option<[f32; 3]> {
+        self.state
+            .as_ref()
+            .map(|state| state.camera_world_position().to_array())
+    }
+
     pub fn is_preview_playing(&self) -> bool {
         self.state
             .as_ref()

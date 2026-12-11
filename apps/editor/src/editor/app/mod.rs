@@ -69,6 +69,31 @@ pub struct EditorApp {
     pub log_layers: rai_engine_core::logging::LogLayers,
     /// Nivel del selector de la consola; `Debug` revela también `Runtime`/teclas.
     pub log_verbosity: rai_engine_core::logging::LogVerbosity,
+    /// Borrador de la consola Rhai de la barra inferior.
+    pub rhai_console_input: String,
+    /// Historial de snippets enviados desde la consola Rhai (↑/↓).
+    pub rhai_console_history: Vec<String>,
+    /// Posición durante la navegación del historial (`None` = borrador).
+    pub rhai_console_history_index: Option<usize>,
+    /// Borrador guardado al empezar a navegar el historial.
+    pub rhai_console_draft: Option<String>,
+    /// ¿El campo de la consola tenía foco el frame anterior? Permite
+    /// interceptar ↑/↓ antes de que el `TextEdit` los procese.
+    pub rhai_console_focused: bool,
+    /// Catálogo de autocompletado de la consola (core, derivado de los
+    /// preámbulos del perfil activo); vacío = aún no cargado.
+    pub rhai_console_candidates: Vec<rai_engine_core::scripting::ConsoleCompletionCandidate>,
+    /// Id del `TextEdit` de la consola en el último frame (cursor/ghost).
+    pub rhai_console_field_id: Option<egui::Id>,
+    /// Elemento resaltado de la lista de sugerencias, si la hay.
+    pub rhai_console_completion_index: Option<usize>,
+    /// ¿El usuario navegó/hoveró la lista en esta apertura? (Enter acepta
+    /// solo con selección activa; ver `bottom_bar`.)
+    pub rhai_console_completion_active: bool,
+    /// Token para el que se fijaron índice/activo (se resetean al cambiar).
+    pub rhai_console_completion_token: String,
+    /// Token suprimido con Esc: sin ghost/lista hasta que el token cambie.
+    pub rhai_console_completion_suppressed: Option<String>,
     /// Validación de Vulkan aplicada en esta sesión. El check «Vulkan» guarda la
     /// preferencia para el próximo arranque; no puede cambiarla en caliente.
     pub vulkan_validation_active: bool,
@@ -77,6 +102,10 @@ pub struct EditorApp {
     pub metrics: Option<DebugMetrics>,
     /// Muestra el overlay de métricas dentro del viewport del motor.
     pub show_metrics: bool,
+    /// Posición instantánea de la cámara activa, leída del motor cada frame
+    /// por el host junto a las métricas; alimenta la píldora «CAM …» del
+    /// viewport. En 2D solo x/y son significativos (z = 0.0).
+    pub camera_position: Option<[f32; 3]>,
     /// Shows the puffin profiling panel (only built with the `profiling` feature).
     #[cfg(feature = "profiling")]
     pub show_profiling: bool,
@@ -270,10 +299,22 @@ impl EditorApp {
             scene_loading: false,
             log_layers,
             log_verbosity: rai_engine_core::logging::verbosity(),
+            rhai_console_input: String::new(),
+            rhai_console_history: Vec::new(),
+            rhai_console_history_index: None,
+            rhai_console_draft: None,
+            rhai_console_focused: false,
+            rhai_console_candidates: Vec::new(),
+            rhai_console_field_id: None,
+            rhai_console_completion_index: None,
+            rhai_console_completion_active: false,
+            rhai_console_completion_token: String::new(),
+            rhai_console_completion_suppressed: None,
             vulkan_validation_active: vulkan_validation,
             vulkan_restart_notice: false,
             metrics: None,
             show_metrics: true,
+            camera_position: None,
             #[cfg(feature = "profiling")]
             show_profiling: false,
             world: WorldSettings::default(),

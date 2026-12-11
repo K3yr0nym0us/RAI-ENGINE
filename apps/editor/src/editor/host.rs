@@ -97,6 +97,16 @@ impl InProcessEngine {
         }
     }
 
+    /// Posición instantánea de la cámara activa para la píldora del viewport.
+    /// La rama 2D normaliza su (x, y) a `[x, y, 0.0]`; sin cámara ortográfica
+    /// activa devuelve `None` y la píldora no se pinta.
+    pub(crate) fn live_camera_position(&self) -> Option<[f32; 3]> {
+        match self {
+            Self::Three(app) => app.live_camera_position(),
+            Self::Two(app) => app.live_camera_position().map(|[x, y]| [x, y, 0.0]),
+        }
+    }
+
     /// Radio del mundo 3D tras un comando que pueda haberlo cambiado.
     pub(crate) fn world_radius(&self) -> Option<f32> {
         match self {
@@ -907,6 +917,10 @@ impl EditorWindow {
                 metrics.water_mesh_vertices = water.mesh_vertices as u64;
                 metrics.water_mesh_indices = water.mesh_indices as u64;
             }
+            // Posición de cámara en caliente para la píldora del viewport: se
+            // lee tras tick/frame_update (mismo frame que el render), como las
+            // métricas, para que siga a la órbita/pan/zoom sin lag de eventos.
+            app.camera_position = engine.live_camera_position();
         }
 
         // Rect del frame anterior como fallback: el layout de egui se conoce al

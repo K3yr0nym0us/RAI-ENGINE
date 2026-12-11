@@ -57,7 +57,15 @@ $manifest = [ordered]@{
     library      = "rai_worldgen.dll"
     description  = "Procedural 3D world generation plugin for RAI-ENGINE."
 } | ConvertTo-Json -Depth 4
-Set-Content -Path (Join-Path $stage "plugin.json") -Value $manifest -Encoding utf8
+# Sin BOM en ambas ediciones: en Windows PowerShell 5.1, `-Encoding utf8`
+# antepone EF BB BF y serde_json lo rechaza al leer el manifiesto
+# ("expected value at line 1 column 1"). UTF8Encoding($false) es UTF-8 sin
+# BOM también donde `utf8NoBOM` (PS 7+) no existe.
+[System.IO.File]::WriteAllText(
+    (Join-Path $stage "plugin.json"),
+    "$manifest`n",
+    (New-Object System.Text.UTF8Encoding $false)
+)
 
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath
 Remove-Item $stage -Recurse -Force

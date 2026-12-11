@@ -447,6 +447,15 @@ impl App {
         self.state.as_ref().map(|state| state.live_frame_metrics())
     }
 
+    /// Centro instantáneo de la cámara ortográfica activa (x, y) para la
+    /// píldora del editor; `None` si no hay cámara 2D activa.
+    pub fn live_camera_position(&self) -> Option<[f32; 2]> {
+        self.state
+            .as_ref()
+            .and_then(|state| state.camera_2d.as_ref())
+            .map(|camera| [camera.x, camera.y])
+    }
+
     /// Despacha un comando ya parseado (el editor lo usa in-process).
     pub fn handle_command(&mut self, cmd: EngineCommand) {
         let exiting_play = matches!(

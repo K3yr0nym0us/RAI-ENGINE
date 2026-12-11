@@ -122,9 +122,9 @@ const CONTROLS_HEIGHT: f64 = 460.0;
 /// blueprints van uno al lado del otro (antes `xl` medía 1140 + 48 de padding).
 const WORLDGEN_WIDTH: f64 = 1140.0;
 const WORLDGEN_HEIGHT: f64 = 780.0;
-/// La modal de plugins era `lg` (800 de contenido + 48 de padding).
-const PLUGINS_WIDTH: f64 = 848.0;
-const PLUGINS_HEIGHT: f64 = 640.0;
+/// La modal de Plugins ya no tiene tamaño fijo: su ancho/alto iniciales se
+/// derivan del nº de tarjetas y del mensaje visible (ver
+/// `plugins_modal::window_layout_for_content`).
 /// El editor de HUD usa un ancho de trabajo compacto y alto adaptativo.
 const HUD_WIDTH: f64 = 420.0;
 const HUD_HEIGHT: f64 = 360.0;
@@ -231,6 +231,11 @@ impl ModalWindow {
         title: String,
         outer_position: Option<PhysicalPosition<i32>>,
     ) -> Result<Self, String> {
+        // Windows ignora `request_inner_size` en ventanas no redimensionables,
+        // así que el ancho inicial es el definitivo: se limita al 90 % del
+        // editor para que la modal nunca se corte en el costado de la pantalla.
+        let scale = beside.scale_factor();
+        let max_initial_width = (f64::from(beside.outer_size().width) / scale) * 0.9;
         let (width, height) = match kind {
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, ENTITY_PROPS_HEIGHT),
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
@@ -243,7 +248,17 @@ impl ModalWindow {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_WIDTH, VISUAL_SCRIPT_HEIGHT),
             NativeModal::ControlBindings => (CONTROLS_WIDTH, CONTROLS_HEIGHT),
             NativeModal::WorldGen => (WORLDGEN_WIDTH, WORLDGEN_HEIGHT),
-            NativeModal::Plugins => (PLUGINS_WIDTH, PLUGINS_HEIGHT),
+            // Sin app al crear: tamaño inicial desde el catálogo (sin
+            // instalación ni mensaje); el primer frame ya reajusta al estado real.
+            NativeModal::Plugins => {
+                let layout = crate::editor::ui::plugins_modal::window_layout_for_content(
+                    crate::editor::ui::plugins_modal::card_count(),
+                    false,
+                    false,
+                    max_initial_width as f32,
+                );
+                (f64::from(layout.width), f64::from(layout.estimated_height))
+            }
             NativeModal::HudEditor => (HUD_WIDTH, HUD_HEIGHT),
             NativeModal::ElementConfig => (ELEMENT_CONFIG_WIDTH, ELEMENT_CONFIG_HEIGHT),
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
@@ -251,14 +266,10 @@ impl ModalWindow {
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
             _ => (INNER_WIDTH, 320.0),
         };
-        // Windows ignora `request_inner_size` en ventanas no redimensionables,
-        // así que el ancho inicial es el definitivo: se limita al 90 % del
-        // editor para que la modal nunca se corte en el costado de la pantalla.
-        let scale = beside.scale_factor();
-        let max_initial_width = (f64::from(beside.outer_size().width) / scale) * 0.9;
         let width = width.min(max_initial_width).max(320.0);
-        // Propiedades y HUD también deben poder crecer: con `resizable=false`
-        // Windows ignora `request_inner_size` y deja el tamaño inicial fijo.
+        // Propiedades, HUD y Plugins también deben poder crecer/encoger: con
+        // `resizable=false` Windows ignora `request_inner_size` y deja el
+        // tamaño inicial fijo.
         let resizable = matches!(
             kind,
             NativeModal::SceneVisualScript
@@ -266,6 +277,7 @@ impl ModalWindow {
                 | NativeModal::HudEditor
                 | NativeModal::ElementConfig
                 | NativeModal::UiScreenScript
+                | NativeModal::Plugins
                 | NativeModal::Profiler
         );
         let (min_width, min_height) = match kind {
@@ -463,6 +475,19 @@ impl ModalWindow {
         }
         let kind = self.kind;
         let raw_input = self.egui_state.take_egui_input(self.window.as_ref());
+        // Plugins se reajusta cada frame (ancho desde el contenido, alto
+        // medido): el layout se calcula antes de pintar para que las filas de
+        // tarjetas usen las mismas columnas que el ancho de la ventana.
+        let plugins_layout = if kind == NativeModal::Plugins {
+            let max_width =
+                (f64::from(self.parent_outer.width) / self.window.scale_factor() * 0.9) as f32;
+            Some(crate::editor::ui::plugins_modal::layout_for_app(
+                app, max_width,
+            ))
+        } else {
+            None
+        };
+        let mut plugins_content_height: Option<f32> = None;
         let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| match kind {
             NativeModal::EntityProperties => {
                 crate::editor::ui::entity_properties_modal::show_in_window(ui, app)
@@ -498,7 +523,19 @@ impl ModalWindow {
                 crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
             }
             NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
-            NativeModal::Plugins => crate::editor::ui::plugins_modal::show_in_window(ui, app),
+            NativeModal::Plugins => {
+                let layout = plugins_layout.unwrap_or_else(|| {
+                    crate::editor::ui::plugins_modal::window_layout_for_content(
+                        crate::editor::ui::plugins_modal::card_count(),
+                        false,
+                        false,
+                        f32::MAX,
+                    )
+                });
+                plugins_content_height = Some(crate::editor::ui::plugins_modal::show_in_window(
+                    ui, app, layout,
+                ));
+            }
             NativeModal::HudEditor => crate::editor::ui::hud_editor_modal::show_in_window(ui, app),
             NativeModal::ElementConfig => {
                 crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
@@ -551,7 +588,7 @@ impl ModalWindow {
         let texture_frees = std::mem::take(&mut full_output.textures_delta.free);
         self.egui_state
             .handle_platform_output(self.window.as_ref(), full_output.platform_output);
-        self.fit_to_content(app);
+        self.fit_to_content(app, plugins_content_height);
 
         let mut primitives = self
             .egui_ctx
@@ -676,17 +713,26 @@ impl ModalWindow {
 
     /// Ajusta la ventana al contenido y la centra sobre el editor solo en el
     /// primer ajuste. Las ventanas dinámicas (sockets) se reajustan cada frame
-    /// sin recentrarse; las demás solo una vez.
-    fn fit_to_content(&mut self, app: &EditorApp) {
+    /// sin recentrarse; las demás solo una vez. Plugins es la excepción a
+    /// «solo una vez»: su ancho sale del nº de tarjetas y su alto del contenido
+    /// medido, así que crece/encoge cuando aparece o desaparece un mensaje.
+    fn fit_to_content(&mut self, app: &EditorApp, plugins_content_height: Option<f32>) {
         if !self.fit_to_content && !self.dynamic_size {
             return;
         }
-        if self.fit_to_content && self.fitted {
+        if self.fit_to_content && self.fitted && self.kind != NativeModal::Plugins {
             return;
         }
         let scale = self.window.scale_factor();
         let current_width = f64::from(self.window.inner_size().width) / scale;
-        let (width, height) = if self.dynamic_size {
+        let (width, height) = if self.kind == NativeModal::Plugins {
+            let max_width = (f64::from(self.parent_outer.width) / scale * 0.9) as f32;
+            let layout = crate::editor::ui::plugins_modal::layout_for_app(app, max_width);
+            let height = plugins_content_height
+                .map(|measured| f64::from(measured).ceil())
+                .unwrap_or_else(|| f64::from(layout.estimated_height));
+            (f64::from(layout.width), height.max(MIN_INNER_HEIGHT))
+        } else if self.dynamic_size {
             dynamic_content_size(app, self.kind, self.base_width, current_width)
         } else {
             let used = self.egui_ctx.globally_used_rect();
@@ -698,11 +744,11 @@ impl ModalWindow {
             } else {
                 INNER_WIDTH
             };
-            // Plugins y WorldGen conservan el ancho `lg` para el que están
-            // diseñadas sus columnas (4 tarjetas / 3×3 campos / 5 biomas);
-            // solo se ajusta la altura al contenido. Medir también el ancho
-            // puede encoger la ventana y apretar esas rejillas.
-            let width = if matches!(self.kind, NativeModal::Plugins | NativeModal::WorldGen) {
+            // WorldGen conserva el ancho `lg` para el que está diseñado
+            // (3×3 campos / 5 biomas); solo se ajusta la altura al contenido.
+            // Medir también el ancho puede encoger la ventana y apretar esas
+            // rejillas. (Plugins ya quedó arriba: su ancho es derivado.)
+            let width = if self.kind == NativeModal::WorldGen {
                 self.base_width
             } else {
                 f64::from(used.width()).max(min_width)

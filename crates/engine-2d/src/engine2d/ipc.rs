@@ -694,6 +694,15 @@ pub enum EngineEvent {
     Error {
         message: String,
     },
+    /// Resultado de evaluar un snippet Rhai desde la consola del editor
+    /// (valor de retorno formateado o error de compilación/runtime).
+    RhaiSnippetResult {
+        source: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// Emitido cuando el preview cambia de estado desde el motor.
     PreviewPlayingChanged {
         playing: bool,

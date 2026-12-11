@@ -17,14 +17,29 @@ const CARD_WIDTH: f32 = 200.0;
 const CARD_INSTALL_WIDTH: f32 = 220.0;
 const MIN_CARD_HEIGHT: f32 = 200.0;
 const ICON_SIZE: f32 = 88.0;
+/// Gap entre tarjetas y entre filas de la rejilla.
+const CARD_GAP: f32 = 8.0;
+/// Margen del marco exterior de la ventana (`Margin::same(OUTER_MARGIN)`).
+const OUTER_MARGIN: i8 = 12;
+const OUTER_MARGIN_PX: f32 = 12.0;
+/// Tarjetas «Coming soon» que siempre se pintan tras el catálogo real.
+pub(crate) const PLACEHOLDER_CARD_COUNT: usize = 2;
+/// Máximo de columnas en pantalla ancha: el diseño `lg` original era de
+/// 4 tarjetas (848 px con el marco). Con más tarjetas se envuelve a 2+ filas.
+const MAX_COLUMNS: usize = 4;
+/// Alto estimado de la tarjeta más alta (icono + título + badge + acciones +
+/// marco), por encima del mínimo de 200 px. Solo fija el tamaño inicial de la
+/// ventana; el alto en caliente se mide del contenido real en cada frame.
+const ESTIMATED_CARD_HEIGHT: f32 = 264.0;
+/// Espacio entre las tarjetas y el banner inferior de aviso/error.
+const BANNER_GAP: f32 = 8.0;
+/// Alto estimado de un banner: márgenes 6 + 6 + dos líneas de texto.
+const BANNER_ESTIMATED_HEIGHT: f32 = 44.0;
 const BLUE: Color32 = Color32::from_rgb(0x0d, 0x6e, 0xfd);
 const GREEN: Color32 = Color32::from_rgb(0x19, 0x87, 0x54);
 const RED: Color32 = Color32::from_rgb(0xdc, 0x35, 0x45);
 const OUTLINE: Color32 = Color32::from_rgb(0x6c, 0x75, 0x7d);
 const BADGE_BG: Color32 = Color32::from_rgb(0x6c, 0x75, 0x7d);
-const DANGER_BG: Color32 = Color32::from_rgb(0x84, 0x1c, 0x24);
-const WARNING_BG: Color32 = Color32::from_rgb(0xff, 0xf3, 0xcd);
-const WARNING_TEXT: Color32 = Color32::from_rgb(0x66, 0x4d, 0x00);
 
 #[derive(Clone, Copy)]
 enum ButtonKind {
@@ -121,6 +136,97 @@ fn install_status_label(progress: Option<&DownloadProgress>, locale: Locale) -> 
 
 fn is_installing(app: &EditorApp, id: &str) -> bool {
     app.plugins_modal.busy_id.as_deref() == Some(id)
+}
+
+/// Nº de tarjetas que pinta la modal: catálogo real + placeholders.
+pub(crate) fn card_count() -> usize {
+    CATALOG.len() + PLACEHOLDER_CARD_COUNT
+}
+
+/// Tamaño derivado del contenido de la ventana nativa de Plugins.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PluginsWindowLayout {
+    /// Ancho interior: columnas × ancho de tarjeta + gaps + marco exterior.
+    pub width: f32,
+    /// Alto estimado (tarjetas + banner si hay mensaje + marco). Es el tamaño
+    /// inicial al crear la ventana; en caliente manda el alto medido.
+    pub estimated_height: f32,
+    pub columns: usize,
+    pub rows: usize,
+}
+
+/// Columnas que caben en `max_width` (ancho útil de pantalla), mínimo 1.
+fn columns_fit_in(max_width: f32) -> usize {
+    let budget = max_width - 2.0 * OUTER_MARGIN_PX;
+    if budget < CARD_WIDTH {
+        return 1;
+    }
+    (((budget + CARD_GAP) / (CARD_WIDTH + CARD_GAP)).floor() as usize).max(1)
+}
+
+/// Única fuente del tamaño de la ventana: columnas = nº de tarjetas si caben
+/// en `max_width` (con el máximo razonable de [`MAX_COLUMNS`]); si no, se
+/// envuelve a filas. Una tarjeta en instalación ocupa
+/// [`CARD_INSTALL_WIDTH`] en su fila, así que la ventana suma la diferencia.
+pub(crate) fn window_layout_for_content(
+    card_count: usize,
+    any_installing: bool,
+    message_visible: bool,
+    max_width: f32,
+) -> PluginsWindowLayout {
+    let columns = if card_count == 0 {
+        0
+    } else {
+        card_count.min(MAX_COLUMNS).min(columns_fit_in(max_width))
+    };
+    let rows = if columns == 0 {
+        0
+    } else {
+        card_count.div_ceil(columns)
+    };
+    let installing_extra = if any_installing && columns > 0 {
+        CARD_INSTALL_WIDTH - CARD_WIDTH
+    } else {
+        0.0
+    };
+    let width = 2.0 * OUTER_MARGIN_PX
+        + if columns == 0 {
+            CARD_WIDTH
+        } else {
+            columns as f32 * CARD_WIDTH + (columns - 1) as f32 * CARD_GAP + installing_extra
+        };
+    let rows_height = if rows == 0 {
+        ESTIMATED_CARD_HEIGHT
+    } else {
+        rows as f32 * ESTIMATED_CARD_HEIGHT + (rows - 1) as f32 * CARD_GAP
+    };
+    let banner = if message_visible {
+        BANNER_GAP + BANNER_ESTIMATED_HEIGHT
+    } else {
+        0.0
+    };
+    PluginsWindowLayout {
+        width,
+        estimated_height: 2.0 * OUTER_MARGIN_PX + rows_height + banner,
+        columns,
+        rows,
+    }
+}
+
+/// Layout desde el estado actual (instalación en curso / mensajes visibles).
+pub(crate) fn layout_for_app(app: &EditorApp, max_width: f32) -> PluginsWindowLayout {
+    let any_installing = CATALOG.iter().any(|entry| is_installing(app, entry.id));
+    let message_visible =
+        app.plugins_modal.error.is_some() || app.plugins_modal.llm.error.is_some();
+    window_layout_for_content(card_count(), any_installing, message_visible, max_width)
+}
+
+fn card_width_at(app: &EditorApp, index: usize) -> f32 {
+    if index < CATALOG.len() && is_installing(app, CATALOG[index].id) {
+        CARD_INSTALL_WIDTH
+    } else {
+        CARD_WIDTH
+    }
 }
 
 fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntry) {
@@ -398,90 +504,181 @@ fn coming_soon_card(ui: &mut egui::Ui, locale: Locale, title: Option<&str>) {
     );
 }
 
-/// Dibuja el cuerpo en la ventana modal externa.
-pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
+/// Dibuja el cuerpo en la ventana modal externa y devuelve el alto real del
+/// contenido (tarjetas + banners + marco), para que la ventana nativa crezca o
+/// encoja al aparecer/desaparecer un mensaje sin recortar ni dejar hueco.
+pub(crate) fn show_in_window(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    layout: PluginsWindowLayout,
+) -> f32 {
     let locale = app.cli.locale;
+    let mut content_height = 0.0;
 
     egui::Frame::new()
         .fill(theme::PANEL_BG)
-        .inner_margin(egui::Margin::same(12))
+        .inner_margin(egui::Margin::same(OUTER_MARGIN))
         .show(ui, |ui| {
-            egui::ScrollArea::vertical()
+            let scroll = egui::ScrollArea::vertical()
                 .id_salt("plugins_scroll")
                 .show(ui, |ui| {
-                    if let Some(error) = &app.plugins_modal.error {
-                        alert(ui, DANGER_BG, Color32::WHITE, error);
-                        ui.add_space(8.0);
-                    }
-                    if let Some(error) = &app.plugins_modal.llm.error {
-                        alert(ui, WARNING_BG, WARNING_TEXT, error);
-                        ui.add_space(8.0);
-                    }
-
                     // React: `.plugins-modal-grid` = flex + space-evenly con
                     // tarjetas de 200 px. `horizontal()` centra cada hijo en un
                     // row que crece hacia abajo (efecto escalera); con
                     // `horizontal_top` todas comparten la misma línea base.
-                    super::widgets::top_row(ui, |ui| {
-                        let gap = 8.0;
-                        let widths: Vec<f32> = CATALOG
-                            .iter()
-                            .map(|entry| {
-                                if is_installing(app, entry.id) {
-                                    CARD_INSTALL_WIDTH
-                                } else {
-                                    CARD_WIDTH
-                                }
-                            })
-                            .chain([CARD_WIDTH, CARD_WIDTH])
-                            .collect();
-                        let row_width: f32 =
-                            widths.iter().sum::<f32>() + gap * (widths.len() - 1) as f32;
-                        let leading = (ui.available_width() - row_width) * 0.5;
-                        if leading > 0.0 {
-                            ui.add_space(leading);
+                    // Las filas se cortan con las columnas del layout derivado
+                    // del contenido (una fila hoy; dos si no cabe en pantalla).
+                    let columns = layout.columns.max(1);
+                    let total = card_count();
+                    let mut index = 0;
+                    while index < total {
+                        if index > 0 {
+                            ui.add_space(CARD_GAP);
                         }
-                        let mut widths = widths.into_iter();
-                        for (index, entry) in CATALOG.iter().enumerate() {
-                            if index > 0 {
-                                ui.add_space(gap);
+                        let row_end = (index + columns).min(total);
+                        super::widgets::top_row(ui, |ui| {
+                            let row_width: f32 =
+                                (index..row_end).map(|i| card_width_at(app, i)).sum::<f32>()
+                                    + CARD_GAP * (row_end - index - 1) as f32;
+                            let leading = (ui.available_width() - row_width) * 0.5;
+                            if leading > 0.0 {
+                                ui.add_space(leading);
                             }
-                            let width = widths.next().unwrap_or(CARD_WIDTH);
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(width, 0.0),
-                                Layout::top_down(Align::Min),
-                                |ui| plugin_card(ui, app, entry),
-                            );
-                        }
-                        ui.add_space(gap);
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(widths.next().unwrap_or(CARD_WIDTH), 0.0),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                coming_soon_card(
-                                    ui,
-                                    locale,
-                                    Some(tr(locale, "2D frame generation AI")),
-                                )
-                            },
+                            for (offset, i) in (index..row_end).enumerate() {
+                                if offset > 0 {
+                                    ui.add_space(CARD_GAP);
+                                }
+                                let width = card_width_at(app, i);
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(width, 0.0),
+                                    Layout::top_down(Align::Min),
+                                    |ui| {
+                                        if i < CATALOG.len() {
+                                            plugin_card(ui, app, &CATALOG[i]);
+                                        } else if i == CATALOG.len() {
+                                            coming_soon_card(
+                                                ui,
+                                                locale,
+                                                Some(tr(locale, "2D frame generation AI")),
+                                            );
+                                        } else {
+                                            coming_soon_card(ui, locale, None);
+                                        }
+                                    },
+                                );
+                            }
+                        });
+                        index = row_end;
+                    }
+
+                    // Banners al final del contenido, integrados en el tema:
+                    // fondo danger sutil + borde + texto danger claro.
+                    if let Some(error) = &app.plugins_modal.error {
+                        ui.add_space(BANNER_GAP);
+                        alert(
+                            ui,
+                            theme::DANGER.gamma_multiply(0.16),
+                            theme::DANGER,
+                            theme::METRIC_FPS_BAD,
+                            error,
                         );
-                        ui.add_space(gap);
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(widths.next().unwrap_or(CARD_WIDTH), 0.0),
-                            Layout::top_down(Align::Min),
-                            |ui| coming_soon_card(ui, locale, None),
+                    }
+                    if let Some(error) = &app.plugins_modal.llm.error {
+                        ui.add_space(BANNER_GAP);
+                        alert(
+                            ui,
+                            theme::WARNING.gamma_multiply(0.15),
+                            theme::WARNING,
+                            theme::WARNING,
+                            error,
                         );
-                    });
+                    }
                 });
+            content_height = scroll.content_size.y + 2.0 * OUTER_MARGIN_PX;
         });
+    content_height
 }
 
-fn alert(ui: &mut egui::Ui, background: Color32, text: Color32, message: &str) {
+fn alert(ui: &mut egui::Ui, background: Color32, stroke: Color32, text: Color32, message: &str) {
     egui::Frame::new()
         .fill(background)
-        .corner_radius(4)
+        .stroke(egui::Stroke::new(1.0, stroke))
+        .corner_radius(6)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.label(RichText::new(message).size(12.0).color(text));
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn three_cards_fit_one_row_without_a_phantom_column() {
+        // 24 de marco + 3 × 200 de tarjeta + 2 gaps de 8: sin la 4ª columna
+        // fantasma del antiguo ancho fijo de 848 px.
+        let layout = window_layout_for_content(3, false, false, 1920.0);
+        assert_eq!(layout.columns, 3);
+        assert_eq!(layout.rows, 1);
+        assert_eq!(layout.width, 640.0);
+    }
+
+    #[test]
+    fn a_visible_message_grows_the_height_by_the_banner() {
+        let plain = window_layout_for_content(3, false, false, 1920.0);
+        let with_error = window_layout_for_content(3, false, true, 1920.0);
+        assert_eq!(with_error.width, plain.width);
+        assert_eq!(
+            with_error.estimated_height - plain.estimated_height,
+            BANNER_GAP + BANNER_ESTIMATED_HEIGHT
+        );
+        assert!(with_error.estimated_height > plain.estimated_height);
+    }
+
+    #[test]
+    fn zero_and_future_card_counts_derive_their_size() {
+        let empty = window_layout_for_content(0, false, false, 1920.0);
+        assert_eq!(empty.columns, 0);
+        assert_eq!(empty.rows, 0);
+        assert_eq!(empty.width, 2.0 * OUTER_MARGIN_PX + CARD_WIDTH);
+
+        // Pantalla ancha: máximo de 4 columnas y envoltura a una 2ª fila.
+        let five = window_layout_for_content(5, false, false, 1920.0);
+        assert_eq!(five.columns, 4);
+        assert_eq!(five.rows, 2);
+        assert_eq!(five.width, 848.0);
+
+        // Pantalla estrecha: envuelve antes (3 columnas) aunque haya sitio
+        // para el máximo en una pantalla típica.
+        let five_narrow = window_layout_for_content(5, false, false, 700.0);
+        assert_eq!(five_narrow.columns, 3);
+        assert_eq!(five_narrow.rows, 2);
+        assert_eq!(five_narrow.width, 640.0);
+
+        let nine = window_layout_for_content(9, false, false, 1920.0);
+        assert_eq!(nine.columns, 4);
+        assert_eq!(nine.rows, 3);
+    }
+
+    #[test]
+    fn installing_widens_the_row_by_the_extra_card_width() {
+        let plain = window_layout_for_content(3, false, false, 1920.0);
+        let installing = window_layout_for_content(3, true, false, 1920.0);
+        assert_eq!(
+            installing.width - plain.width,
+            CARD_INSTALL_WIDTH - CARD_WIDTH
+        );
+        assert_eq!(installing.columns, plain.columns);
+    }
+
+    #[test]
+    fn card_count_tracks_the_catalog_plus_placeholders() {
+        assert_eq!(card_count(), CATALOG.len() + PLACEHOLDER_CARD_COUNT);
+        // Y el layout de la app real (3 tarjetas hoy) no deja columna hueca.
+        let app = EditorApp::new(crate::editor::cli::Cli::default());
+        let layout = layout_for_app(&app, 1920.0);
+        assert_eq!(layout.columns, card_count());
+        assert_eq!(layout.rows, 1);
+    }
 }

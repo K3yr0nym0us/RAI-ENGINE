@@ -1,5 +1,11 @@
 use super::*;
 
+/// Finite bound for free camera positions in the steppers: the engine does
+/// not clamp the eye (3D) or X/Y (2D), but `number_input_stepper` requires
+/// finite min/max. Generous enough never to clip legitimate world positions.
+const CAMERA_POSITION_MIN: f32 = -1_000_000.0;
+const CAMERA_POSITION_MAX: f32 = 1_000_000.0;
+
 pub(super) fn camera_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
@@ -57,6 +63,7 @@ pub(super) fn camera_body(
         let mut axis = None;
         ui.add_enabled_ui(ready, |ui| {
             ui.columns(3, |columns| {
+                let salts = ["editor_cam3_x", "editor_cam3_y", "editor_cam3_z"];
                 for (index, draft) in [
                     (0usize, &mut state.cam3_x),
                     (1, &mut state.cam3_y),
@@ -68,9 +75,16 @@ pub(super) fn camera_body(
                             .size(11.5)
                             .color(crate::editor::theme::TEXT_MUTED),
                     );
-                    if widgets::number_input(&mut columns[index], width, &mut draft.text)
-                        && let Some(value) = draft.parsed()
-                    {
+                    if let Some(value) = widgets::number_input_stepper(
+                        &mut columns[index],
+                        width,
+                        draft,
+                        view.eye[index],
+                        CAMERA_POSITION_MIN,
+                        CAMERA_POSITION_MAX,
+                        0.1,
+                        salts[index],
+                    ) {
                         axis = Some((index as u8, value));
                     }
                 }
@@ -98,6 +112,33 @@ pub(super) fn camera_body(
                     &mut state.cam3_frustum,
                     &mut state.cam3_clip,
                 ];
+                // Values in UI units (degrees for yaw/FOV). Ranges mirror the
+                // engine clamps in `apply_play_camera_view_patch`: FOV
+                // 0.1..PI/2-0.01 rad, frustum 0.5..50 m, clip 0..1. The engine
+                // assigns yaw unclamped, so the stepper bound is presentation
+                // only (-360..360 deg).
+                let values = [
+                    view.yaw.to_degrees(),
+                    view.fov_y.to_degrees(),
+                    view.frustum_distance,
+                    view.camera_clip_radius,
+                ];
+                let ranges = [
+                    (-360.0, 360.0),
+                    (
+                        0.1f32.to_degrees(),
+                        (std::f32::consts::FRAC_PI_2 - 0.01).to_degrees(),
+                    ),
+                    (0.5, 50.0),
+                    (0.0, 1.0),
+                ];
+                let steps = [1.0, 1.0, 0.5, 0.05];
+                let salts = [
+                    "editor_cam3_yaw",
+                    "editor_cam3_fov",
+                    "editor_cam3_frustum",
+                    "editor_cam3_clip",
+                ];
                 for (index, (label, draft)) in labels.into_iter().zip(drafts).enumerate() {
                     let width = columns[index].available_width();
                     columns[index].label(
@@ -105,14 +146,22 @@ pub(super) fn camera_body(
                             .size(11.5)
                             .color(crate::editor::theme::TEXT_MUTED),
                     );
-                    if widgets::number_input(&mut columns[index], width, &mut draft.text)
-                        && let Some(value) = draft.parsed()
-                    {
+                    let (min, max) = ranges[index];
+                    if let Some(value) = widgets::number_input_stepper(
+                        &mut columns[index],
+                        width,
+                        draft,
+                        values[index],
+                        min,
+                        max,
+                        steps[index],
+                        salts[index],
+                    ) {
                         match index {
                             0 => yaw = Some(value.to_radians()),
                             1 => fov = Some(value.to_radians()),
-                            2 => frustum = Some(value.max(0.5)),
-                            _ => clip = Some(value.clamp(0.0, 1.0)),
+                            2 => frustum = Some(value),
+                            _ => clip = Some(value),
                         }
                     }
                 }
@@ -267,7 +316,12 @@ pub(super) fn camera_body(
     state.cam_zoom.sync(camera.half_h);
 
     widgets::caption(ui, crate::editor::i18n::tr(locale, "Editor camera"));
-    let mut commit = false;
+    // Steppers: X/Y step 0.1 within the generous finite position bound; Zoom
+    // (`half_h`) steps 0.5 within the engine clamp 1.0..50.0
+    // (`SetCamera2d` in engine-2d commands).
+    let mut changed_x = None;
+    let mut changed_y = None;
+    let mut changed_zoom = None;
     ui.columns(3, |columns| {
         let width = columns[0].available_width();
         columns[0].label(
@@ -275,9 +329,16 @@ pub(super) fn camera_body(
                 .size(11.5)
                 .color(crate::editor::theme::TEXT_MUTED),
         );
-        if widgets::number_input(&mut columns[0], width, &mut state.cam_x.text) {
-            commit = true;
-        }
+        changed_x = widgets::number_input_stepper(
+            &mut columns[0],
+            width,
+            &mut state.cam_x,
+            camera.x,
+            CAMERA_POSITION_MIN,
+            CAMERA_POSITION_MAX,
+            0.1,
+            "editor_cam2d_x",
+        );
 
         let width = columns[1].available_width();
         columns[1].label(
@@ -285,9 +346,16 @@ pub(super) fn camera_body(
                 .size(11.5)
                 .color(crate::editor::theme::TEXT_MUTED),
         );
-        if widgets::number_input(&mut columns[1], width, &mut state.cam_y.text) {
-            commit = true;
-        }
+        changed_y = widgets::number_input_stepper(
+            &mut columns[1],
+            width,
+            &mut state.cam_y,
+            camera.y,
+            CAMERA_POSITION_MIN,
+            CAMERA_POSITION_MAX,
+            0.1,
+            "editor_cam2d_y",
+        );
 
         let width = columns[2].available_width();
         columns[2].label(
@@ -295,22 +363,25 @@ pub(super) fn camera_body(
                 .size(11.5)
                 .color(crate::editor::theme::TEXT_MUTED),
         );
-        if widgets::number_input(&mut columns[2], width, &mut state.cam_zoom.text) {
-            commit = true;
-        }
+        changed_zoom = widgets::number_input_stepper(
+            &mut columns[2],
+            width,
+            &mut state.cam_zoom,
+            camera.half_h,
+            1.0,
+            50.0,
+            0.5,
+            "editor_cam2d_zoom",
+        );
     });
 
-    if commit
-        && let (Some(x), Some(y), Some(half_h)) = (
-            state.cam_x.parsed(),
-            state.cam_y.parsed(),
-            state.cam_zoom.parsed(),
-        )
-    {
+    // Joint commit: the changed field takes its stepper value (already
+    // clamped); the others keep the current synced camera values.
+    if changed_x.is_some() || changed_y.is_some() || changed_zoom.is_some() {
         actions.push(LeftAction::SetCamera2d {
-            x,
-            y,
-            half_h: half_h.max(1.0),
+            x: changed_x.unwrap_or(camera.x),
+            y: changed_y.unwrap_or(camera.y),
+            half_h: changed_zoom.unwrap_or(camera.half_h).max(1.0),
         });
     }
 }

@@ -73,6 +73,9 @@ fn engine_event_layer(name: &str) -> LogLayer {
     }
     match name {
         "ready" | "stopped" | "error" | "pong" => LogLayer::Engine,
+        // Líneas de la consola Rhai del usuario: capa Editor, junto a su
+        // propio eco `>` que registra el editor al enviar.
+        "rhai_snippet_result" => LogLayer::Editor,
         "load_progress" => LogLayer::Loading,
         // La primera vista del jugador y la cámara del editor son pasos de carga.
         "play_character_view_changed" | "character_loaded" => LogLayer::Loading,
@@ -693,6 +696,22 @@ impl EditorApp {
                     None => format!("[Física] Proyectil {projectile} {outcome} en el entorno"),
                 };
                 lines.push((body, false));
+            }
+            "rhai_snippet_result" => {
+                if let Some(error) = event
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .filter(|error| !error.is_empty())
+                {
+                    lines.push((format!("[Consola] {error}"), true));
+                } else {
+                    let value = event
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .filter(|value| !value.is_empty())
+                        .unwrap_or("ok");
+                    lines.push((format!("[Consola] => {value}"), false));
+                }
             }
             _ => {
                 let json = event.to_string();

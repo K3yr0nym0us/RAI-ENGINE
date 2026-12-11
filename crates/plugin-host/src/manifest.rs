@@ -29,6 +29,11 @@ impl PluginManifest {
     ///
     /// Returns an error for malformed JSON or an invalid manifest.
     pub fn from_json(bytes: &[u8]) -> Result<Self, String> {
+        // `serde_json` rechaza un BOM UTF-8 inicial (EF BB BF) con
+        // "expected value at line 1 column 1"; el `plugin.json` del artefacto
+        // publicado v2.0.0 lo trae (generado con `Set-Content -Encoding utf8`
+        // en Windows PowerShell 5.1). Se retira antes de parsear.
+        let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
         let manifest: Self = serde_json::from_slice(bytes)
             .map_err(|error| format!("invalid plugin.json: {error}"))?;
         manifest.validate()?;
@@ -150,6 +155,28 @@ mod tests {
             "library": "../evil.dll"
         }"#;
         assert!(PluginManifest::from_json(json).is_err());
+    }
+
+    #[test]
+    fn manifest_accepts_a_utf8_bom_prefix() {
+        // Bytes exactos del `plugin.json` del artefacto v2.0.0 publicado:
+        // BOM UTF-8 (EF BB BF, de `Set-Content -Encoding utf8` en PS 5.1)
+        // seguido del JSON. Sin retirar el BOM, `serde_json` falla con
+        // "expected value at line 1 column 1".
+        let mut json = vec![0xEF, 0xBB, 0xBF];
+        json.extend_from_slice(
+            br#"{
+            "id": "world-gen",
+            "name": "World Generator",
+            "version": "2.0.0",
+            "api_version": 1,
+            "capabilities": ["worldgen"],
+            "library": "rai_worldgen.dll"
+        }"#,
+        );
+        let manifest = PluginManifest::from_json(&json).expect("BOM manifest");
+        assert_eq!(manifest.id, "world-gen");
+        assert_eq!(manifest.library, "rai_worldgen.dll");
     }
 
     #[test]

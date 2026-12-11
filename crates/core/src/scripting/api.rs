@@ -115,6 +115,129 @@ macro_rules! register_particle_emitter_fn {
     }};
 }
 
+macro_rules! register_num4 {
+    ($engine:expr, $ctx:expr, $name:expr, |$a:ident, $b:ident, $c:ident, $d:ident| $cmd:expr) => {{
+        macro_rules! reg4 {
+            ($t1:ty, $t2:ty, $t3:ty, $t4:ty) => {{
+                let api = $ctx.clone();
+                $engine.register_fn($name, move |$a: $t1, $b: $t2, $c: $t3, $d: $t4| {
+                    api.clone().push($cmd);
+                });
+            }};
+        }
+        reg4!(f64, f64, f64, f64);
+        reg4!(INT, INT, INT, INT);
+        reg4!(INT, f64, f64, f64);
+        reg4!(f64, INT, f64, f64);
+        reg4!(f64, f64, INT, f64);
+        reg4!(f64, f64, f64, INT);
+        reg4!(INT, INT, f64, f64);
+        reg4!(INT, f64, INT, f64);
+        reg4!(INT, f64, f64, INT);
+        reg4!(f64, INT, INT, f64);
+        reg4!(f64, INT, f64, INT);
+        reg4!(f64, f64, INT, INT);
+        reg4!(INT, INT, INT, f64);
+        reg4!(INT, INT, f64, INT);
+        reg4!(INT, f64, INT, INT);
+        reg4!(f64, INT, INT, INT);
+    }};
+}
+
+macro_rules! register_key_num4 {
+    ($engine:expr, $ctx:expr, $name:expr, $key:ident, |$a:ident, $b:ident, $c:ident, $d:ident| $cmd:expr) => {{
+        macro_rules! reg_key4 {
+            ($t1:ty, $t2:ty, $t3:ty, $t4:ty) => {{
+                let api = $ctx.clone();
+                $engine.register_fn(
+                    $name,
+                    move |$key: String, $a: $t1, $b: $t2, $c: $t3, $d: $t4| {
+                        api.clone().push($cmd);
+                    },
+                );
+            }};
+        }
+        reg_key4!(f64, f64, f64, f64);
+        reg_key4!(INT, INT, INT, INT);
+        reg_key4!(INT, f64, f64, f64);
+        reg_key4!(f64, INT, f64, f64);
+        reg_key4!(f64, f64, INT, f64);
+        reg_key4!(f64, f64, f64, INT);
+        reg_key4!(INT, INT, f64, f64);
+        reg_key4!(INT, f64, INT, f64);
+        reg_key4!(INT, f64, f64, INT);
+        reg_key4!(f64, INT, INT, f64);
+        reg_key4!(f64, INT, f64, INT);
+        reg_key4!(f64, f64, INT, INT);
+        reg_key4!(INT, INT, INT, f64);
+        reg_key4!(INT, INT, f64, INT);
+        reg_key4!(INT, f64, INT, INT);
+        reg_key4!(f64, INT, INT, INT);
+    }};
+}
+
+macro_rules! register_key_text_num4 {
+    ($engine:expr, $ctx:expr, $name:expr, $key:ident, $text:ident, |$a:ident, $b:ident, $c:ident, $d:ident| $cmd:expr) => {{
+        macro_rules! reg_key_text4 {
+            ($t1:ty, $t2:ty, $t3:ty, $t4:ty) => {{
+                let api = $ctx.clone();
+                $engine.register_fn(
+                    $name,
+                    move |$key: String, $text: String, $a: $t1, $b: $t2, $c: $t3, $d: $t4| {
+                        api.clone().push($cmd);
+                    },
+                );
+            }};
+        }
+        reg_key_text4!(f64, f64, f64, f64);
+        reg_key_text4!(INT, INT, INT, INT);
+        reg_key_text4!(INT, f64, f64, f64);
+        reg_key_text4!(f64, INT, f64, f64);
+        reg_key_text4!(f64, f64, INT, f64);
+        reg_key_text4!(f64, f64, f64, INT);
+        reg_key_text4!(INT, INT, f64, f64);
+        reg_key_text4!(INT, f64, INT, f64);
+        reg_key_text4!(INT, f64, f64, INT);
+        reg_key_text4!(f64, INT, INT, f64);
+        reg_key_text4!(f64, INT, f64, INT);
+        reg_key_text4!(f64, f64, INT, INT);
+        reg_key_text4!(INT, INT, INT, f64);
+        reg_key_text4!(INT, INT, f64, INT);
+        reg_key_text4!(INT, f64, INT, INT);
+        reg_key_text4!(f64, INT, INT, INT);
+    }};
+}
+
+macro_rules! register_projectile_fn {
+    ($engine:expr, $ctx:expr, $name:expr) => {{
+        macro_rules! reg_projectile {
+            ($t1:ty, $t2:ty, $t3:ty) => {{
+                let api = $ctx.clone();
+                $engine.register_fn(
+                    $name,
+                    move |template_id: i64, from_id: i64, dir_x: $t1, dir_y: $t2, dir_z: $t3| {
+                        api.clone().push(ScriptCmd::FireProjectile {
+                            template_id: template_id as u32,
+                            from_id: from_id as u32,
+                            dir_x: dir_x as f32,
+                            dir_y: dir_y as f32,
+                            dir_z: dir_z as f32,
+                        });
+                    },
+                );
+            }};
+        }
+        reg_projectile!(f64, f64, f64);
+        reg_projectile!(INT, INT, INT);
+        reg_projectile!(INT, INT, f64);
+        reg_projectile!(INT, f64, INT);
+        reg_projectile!(INT, f64, f64);
+        reg_projectile!(f64, INT, INT);
+        reg_projectile!(f64, INT, f64);
+        reg_projectile!(f64, f64, INT);
+    }};
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptEngineProfile {
     Engine2d,
@@ -570,32 +693,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
                 .unwrap_or(0.0)
         });
 
-        let c = ctx.clone();
-        engine.register_fn(
-            "__engine_fire_projectile",
-            move |template_id: i64, from_id: i64, dir_x: f64, dir_y: f64, dir_z: f64| {
-                c.push(ScriptCmd::FireProjectile {
-                    template_id: template_id as u32,
-                    from_id: from_id as u32,
-                    dir_x: dir_x as f32,
-                    dir_y: dir_y as f32,
-                    dir_z: dir_z as f32,
-                });
-            },
-        );
-        let c = ctx.clone();
-        engine.register_fn(
-            "__engine_fire_projectile",
-            move |template_id: INT, from_id: INT, dir_x: INT, dir_y: INT, dir_z: INT| {
-                c.push(ScriptCmd::FireProjectile {
-                    template_id: template_id as u32,
-                    from_id: from_id as u32,
-                    dir_x: dir_x as f32,
-                    dir_y: dir_y as f32,
-                    dir_z: dir_z as f32,
-                });
-            },
-        );
+        register_projectile_fn!(engine, ctx, "__engine_fire_projectile");
     }
 
     if ctx.profile == ScriptEngineProfile::Engine3d {
@@ -655,14 +753,13 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             },
         );
 
-        let c = ctx.clone();
-        engine.register_fn(
+        register_num4!(
+            engine,
+            ctx,
             "__engine_set_camera_border_color",
-            move |r: f64, g: f64, b: f64, a: f64| {
-                c.push(ScriptCmd::SetCameraBorderColor {
-                    color: [r as f32, g as f32, b as f32, a as f32],
-                });
-            },
+            |r, g, b, a| ScriptCmd::SetCameraBorderColor {
+                color: [r as f32, g as f32, b as f32, a as f32]
+            }
         );
 
         let c = ctx.clone();
@@ -781,32 +878,29 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
                 c.push(ScriptCmd::UiSetVisible { key, visible });
             },
         );
-        let c = ctx.clone();
-        engine.register_fn(
-            "__engine_ui_set_color",
-            move |key: String, r: f64, g: f64, b: f64, a: f64| {
-                c.push(ScriptCmd::UiSetColor {
-                    key,
-                    r: r as f32,
-                    g: g as f32,
-                    b: b as f32,
-                    a: a as f32,
-                });
-            },
-        );
-        let c = ctx.clone();
-        engine.register_fn(
+        register_key_num4!(engine, ctx, "__engine_ui_set_color", key, |r, g, b, a| {
+            ScriptCmd::UiSetColor {
+                key,
+                r: r as f32,
+                g: g as f32,
+                b: b as f32,
+                a: a as f32,
+            }
+        });
+        register_key_text_num4!(
+            engine,
+            ctx,
             "__engine_ui_add_button",
-            move |key: String, text: String, x: f64, y: f64, width: f64, height: f64| {
-                c.push(ScriptCmd::UiAddButton {
-                    key,
-                    text,
-                    center_x: x as f32,
-                    center_y: y as f32,
-                    width: width as f32,
-                    height: height as f32,
-                });
-            },
+            key,
+            text,
+            |x, y, width, height| ScriptCmd::UiAddButton {
+                key,
+                text,
+                center_x: x as f32,
+                center_y: y as f32,
+                width: width as f32,
+                height: height as f32,
+            }
         );
         let c = ctx.clone();
         engine.register_fn("__engine_ui_remove_element", move |key: String| {
@@ -900,38 +994,20 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         });
         register_particle_emitter_fn!(engine, ctx, "__engine_add_particle_emitter");
 
-        let c = ctx.clone();
-        engine.register_fn(
-            "__engine_fire_projectile",
-            move |template_id: i64, from_id: i64, dir_x: f64, dir_y: f64, dir_z: f64| {
-                c.push(ScriptCmd::FireProjectile {
-                    template_id: template_id as u32,
-                    from_id: from_id as u32,
-                    dir_x: dir_x as f32,
-                    dir_y: dir_y as f32,
-                    dir_z: dir_z as f32,
-                });
-            },
-        );
-        let c = ctx.clone();
-        engine.register_fn(
-            "__engine_fire_projectile",
-            move |template_id: INT, from_id: INT, dir_x: INT, dir_y: INT, dir_z: INT| {
-                c.push(ScriptCmd::FireProjectile {
-                    template_id: template_id as u32,
-                    from_id: from_id as u32,
-                    dir_x: dir_x as f32,
-                    dir_y: dir_y as f32,
-                    dir_z: dir_z as f32,
-                });
-            },
-        );
+        register_projectile_fn!(engine, ctx, "__engine_fire_projectile");
     }
 
     // Barras de vida: API disponible en ambos motores (2D y 3D), por eso el
     // registro va fuera del bloque Engine3d de arriba.
     let c = ctx.clone();
     engine.register_fn("__engine_damage_life", move |key: String, amount: f64| {
+        c.push(ScriptCmd::DamageLife {
+            key,
+            amount: amount as f32,
+        });
+    });
+    let c = ctx.clone();
+    engine.register_fn("__engine_damage_life", move |key: String, amount: INT| {
         c.push(ScriptCmd::DamageLife {
             key,
             amount: amount as f32,
@@ -945,7 +1021,21 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         });
     });
     let c = ctx.clone();
+    engine.register_fn("__engine_heal_life", move |key: String, amount: INT| {
+        c.push(ScriptCmd::HealLife {
+            key,
+            amount: amount as f32,
+        });
+    });
+    let c = ctx.clone();
     engine.register_fn("__engine_set_life", move |key: String, value: f64| {
+        c.push(ScriptCmd::SetLife {
+            key,
+            value: value as f32,
+        });
+    });
+    let c = ctx.clone();
+    engine.register_fn("__engine_set_life", move |key: String, value: INT| {
         c.push(ScriptCmd::SetLife {
             key,
             value: value as f32,
@@ -1161,4 +1251,235 @@ let engine = #{
 
 pub fn wrap_scene_source(profile: ScriptEngineProfile, user_source: &str) -> String {
     format!("{}\n{}", scene_script_preamble(profile), user_source)
+}
+
+/// Candidato de autocompletado de la consola Rhai del editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsoleCompletionCandidate {
+    /// Texto completo del candidato (p. ej. `engine.damage_life`).
+    pub label: String,
+    /// Último segmento (`damage_life`; en el namespace, el propio nombre).
+    pub name: String,
+    /// ¿Es función (clausura en el preámbulo)? Aceptarlo añade `(`.
+    pub is_function: bool,
+}
+
+/// Catálogo de autocompletado para la consola Rhai, derivado de los mismos
+/// preámbulos que el runtime envuelve en cada script (`wrap_ui_source` y
+/// `wrap_scene_source`): el namespace de cada `let` de nivel superior (p. ej.
+/// `engine`, sin paréntesis) y los miembros de su mapa `#{ ... }` (función si
+/// el valor es una clausura `|args| { ... }`). Sin lista paralela: si el
+/// preámbulo cambia, el catálogo cambia con él. Los natives internos
+/// `__engine_*` no son candidatos (no se escriben en scripts).
+#[must_use]
+pub fn console_completion_candidates(
+    profile: ScriptEngineProfile,
+) -> Vec<ConsoleCompletionCandidate> {
+    let mut out: Vec<ConsoleCompletionCandidate> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for preamble in [api_preamble(profile), scene_script_preamble(profile)] {
+        let namespaces = parse_preamble_lets(preamble);
+        for namespace in &namespaces {
+            if seen.insert(namespace.clone()) {
+                out.push(ConsoleCompletionCandidate {
+                    label: namespace.clone(),
+                    name: namespace.clone(),
+                    is_function: false,
+                });
+            }
+        }
+        // El mapa de cada preámbulo cuelga del primer `let` (hoy, solo `engine`).
+        let Some(namespace) = namespaces.first() else {
+            continue;
+        };
+        for (member, is_function) in parse_engine_map_members(preamble) {
+            let label = format!("{namespace}.{member}");
+            if seen.insert(label.clone()) {
+                out.push(ConsoleCompletionCandidate {
+                    label,
+                    name: member,
+                    is_function,
+                });
+            }
+        }
+    }
+    out
+}
+
+fn is_ident_start(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_'
+}
+
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Nombres de los `let <nombre> =` de nivel superior (fuera de cualquier
+/// mapa/clausura) del preámbulo, en orden de aparición.
+fn parse_preamble_lets(preamble: &str) -> Vec<String> {
+    let chars: Vec<char> = preamble.chars().collect();
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut i = 0usize;
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            _ if depth == 0 && is_ident_start(c) => {
+                let start = i;
+                while i < chars.len() && is_ident_char(chars[i]) {
+                    i += 1;
+                }
+                let word: String = chars[start..i].iter().collect();
+                if word == "let" {
+                    while i < chars.len() && chars[i].is_whitespace() {
+                        i += 1;
+                    }
+                    let name_start = i;
+                    while i < chars.len() && is_ident_char(chars[i]) {
+                        i += 1;
+                    }
+                    if name_start < i {
+                        out.push(chars[name_start..i].iter().collect());
+                    }
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Miembros `(nombre, es_función)` del mapa `#{ ... }` del preámbulo: claves
+/// de primer nivel seguidas de `:`; función si el valor abre con `|`.
+fn parse_engine_map_members(preamble: &str) -> Vec<(String, bool)> {
+    let chars: Vec<char> = preamble.chars().collect();
+    let Some(map_start) = chars
+        .windows(2)
+        .position(|pair| pair[0] == '#' && pair[1] == '{')
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut depth = 1usize;
+    let mut prev_significant = '{';
+    let mut i = map_start + 2;
+    while i < chars.len() && depth > 0 {
+        let c = chars[i];
+        if c == '{' {
+            depth += 1;
+            prev_significant = c;
+            i += 1;
+        } else if c == '}' {
+            depth -= 1;
+            prev_significant = c;
+            i += 1;
+        } else if depth == 1
+            && is_ident_start(c)
+            && (prev_significant == '{' || prev_significant == ',')
+        {
+            let start = i;
+            while i < chars.len() && is_ident_char(chars[i]) {
+                i += 1;
+            }
+            let member: String = chars[start..i].iter().collect();
+            let mut j = i;
+            while j < chars.len() && chars[j].is_whitespace() {
+                j += 1;
+            }
+            if j < chars.len() && chars[j] == ':' {
+                let mut k = j + 1;
+                while k < chars.len() && chars[k].is_whitespace() {
+                    k += 1;
+                }
+                let is_function = k < chars.len() && chars[k] == '|';
+                out.push((member, is_function));
+                prev_significant = ':';
+                i = j + 1;
+            } else {
+                prev_significant = chars[i - 1];
+            }
+        } else {
+            if !c.is_whitespace() {
+                prev_significant = c;
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod completion_catalog_tests {
+    use super::{ConsoleCompletionCandidate, ScriptEngineProfile, console_completion_candidates};
+
+    fn find<'a>(
+        catalog: &'a [ConsoleCompletionCandidate],
+        label: &str,
+    ) -> Option<&'a ConsoleCompletionCandidate> {
+        catalog.iter().find(|candidate| candidate.label == label)
+    }
+
+    #[test]
+    fn catalog_profiles_differ_by_their_exclusive_members() {
+        let catalog3d = console_completion_candidates(ScriptEngineProfile::Engine3d);
+        let catalog2d = console_completion_candidates(ScriptEngineProfile::Engine2d);
+
+        // Solo-3D: filtros de cámara (preámbulo 3D) — ausente en 2D.
+        let filter = find(&catalog3d, "engine.set_camera_filter").expect("3D camera filter");
+        assert!(filter.is_function);
+        assert_eq!(filter.name, "set_camera_filter");
+        assert!(find(&catalog2d, "engine.set_camera_filter").is_none());
+
+        // Solo-2D: control/mundo 2D — ausente en 3D.
+        assert!(find(&catalog2d, "engine.move_control").is_some());
+        assert!(find(&catalog2d, "engine.mouse_world_x").is_some());
+        assert!(find(&catalog3d, "engine.move_control").is_none());
+        assert!(find(&catalog3d, "engine.mouse_world_x").is_none());
+    }
+
+    #[test]
+    fn catalog_matches_preamble_members_without_invented_names() {
+        for (profile, expected_members) in [
+            (ScriptEngineProfile::Engine2d, 36usize),
+            (ScriptEngineProfile::Engine3d, 66usize),
+        ] {
+            let catalog = console_completion_candidates(profile);
+            // Namespace `engine` primero y sin paréntesis.
+            let namespace = catalog.first().expect("namespace");
+            assert_eq!(namespace.label, "engine");
+            assert_eq!(namespace.name, "engine");
+            assert!(!namespace.is_function);
+
+            let members: Vec<_> = catalog
+                .iter()
+                .filter(|candidate| candidate.label.contains('.'))
+                .collect();
+            assert_eq!(members.len(), expected_members, "profile {profile:?}");
+            for member in &members {
+                assert!(member.label.starts_with("engine."));
+                assert_eq!(member.label.rsplit('.').next(), Some(member.name.as_str()));
+                assert!(
+                    member.is_function,
+                    "{} es clausura en el preámbulo",
+                    member.label
+                );
+            }
+            // Vida en ambos perfiles; nada inventado.
+            for label in ["engine.damage_life", "engine.heal_life", "engine.life"] {
+                assert!(find(&catalog, label).is_some(), "missing {label}");
+            }
+            assert!(find(&catalog, "engine.nope").is_none());
+            assert!(find(&catalog, "engine.teleport_home").is_none());
+            // Sin duplicados (full + escena comparten preámbulo).
+            let mut labels: Vec<_> = catalog.iter().map(|c| c.label.as_str()).collect();
+            let total = labels.len();
+            labels.sort_unstable();
+            labels.dedup();
+            assert_eq!(labels.len(), total);
+        }
+    }
 }

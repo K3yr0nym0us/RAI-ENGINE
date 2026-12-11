@@ -16,11 +16,14 @@ import {
   rmSync,
   statSync,
   copyFileSync,
+  renameSync,
+  readdirSync,
   createWriteStream,
   createReadStream,
   readFileSync,
   writeFileSync,
 } from 'node:fs'
+import os from 'node:os'
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -34,6 +37,9 @@ const manifest = path.join(root, 'Cargo.toml')
 const mode = (process.argv[2] ?? 'dev').trim()
 const cleanFirst = process.argv.includes('--clean')
 const skipBuild = process.argv.includes('--no-build')
+// Modo seco: siembra worldgen (abajo) y sale sin lanzar el launcher ni tocar
+// la red. Útil para verificar la siembra dev: RAI_ENGINE_SEED_WORLDGEN_ONLY=1
+const seedOnly = process.env.RAI_ENGINE_SEED_WORLDGEN_ONLY === '1'
 if (mode !== 'dev' && mode !== 'start') {
   console.error(`[run] modo desconocido: ${mode || '(vacío)'}. Usa: dev | start`)
   process.exit(2)
@@ -250,12 +256,142 @@ async function ensureOpenCodeNextToEditor() {
   }
 }
 
-if (skipBuild) {
-  for (const bin of [exe, editorExe]) {
-    if (!existsSync(bin)) {
+// World Generator se siembra como instalación local de dev en cada arranque
+// (restauración del histórico `install-worldgen-dev.mjs`, borrado al crear
+// este run.mjs): compila `rai-worldgen`, copia la biblioteca (+ texturas de
+// terreno si cambiaron) a `{userData}/plugins/world-gen/` y deja
+// `state.json` con installed+enabled, igual que `install_archive`. Así la
+// modal lo muestra instalado/activado sin descarga. Omitir con
+// RAI_SKIP_WORLDGEN_INSTALL=1 (alias legado RER_SKIP_WORLDGEN_INSTALL=1).
+const WORLDGEN_ID = 'world-gen'
+// Debe coincidir con `version` en plugins/worldgen/Cargo.toml y
+// WORLDGEN_VERSION en crates/plugin-host/src/releases.rs.
+const WORLDGEN_VERSION = '2.0.0'
+const WORLDGEN_LIBRARY_NAME =
+  process.platform === 'win32' ? 'rai_worldgen.dll' : 'librai_worldgen.so'
+
+// Espejo de `rai_engine_core::platform::user_data_dir` (rutas absolutas,
+// nunca relativas al cwd del launcher/editor).
+function userDataDir() {
+  if (process.platform === 'win32') {
+    const appdata = process.env.APPDATA
+    if (!appdata) fail('APPDATA no está definido; no se puede sembrar world-gen')
+    for (const name of ['RAI-ENGINE', 'rai-engine']) {
+      const dir = path.join(appdata, name)
+      if (existsSync(dir)) return dir
+    }
+    return path.join(appdata, 'RAI-ENGINE')
+  }
+  const configHome =
+    process.env.XDG_CONFIG_HOME?.trim() || path.join(os.homedir(), '.config')
+  return path.join(configHome, 'RAI-ENGINE')
+}
+
+function copyReplace(src, dest) {
+  try {
+    copyFileSync(src, dest)
+    return
+  } catch {
+    // Destino bloqueado (p. ej. DLL cargada): copiar a .tmp y renombrar.
+    const tmp = `${dest}.tmp-${process.pid}`
+    try {
+      copyFileSync(src, tmp)
+      rmSync(dest, { force: true })
+      renameSync(tmp, dest)
+    } catch {
+      try {
+        rmSync(tmp, { force: true })
+      } catch {}
       fail(
-        `no existe el ejecutable ${bin}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
+        `no se pudo copiar ${dest}. Cierra el editor (yarn dev / yarn start) y vuelve a lanzarlo.`,
       )
+    }
+  }
+}
+
+function seedWorldgenDevInstall() {
+  if (
+    process.env.RAI_SKIP_WORLDGEN_INSTALL === '1' ||
+    process.env.RER_SKIP_WORLDGEN_INSTALL === '1'
+  ) {
+    console.log('[run] siembra de world-gen omitida (RAI_SKIP_WORLDGEN_INSTALL=1)')
+    return
+  }
+
+  const librarySrc = path.join(targetDir, profile, WORLDGEN_LIBRARY_NAME)
+  if (!existsSync(librarySrc)) {
+    // Con build la biblioteca debe existir (cargo ya fallaría antes si no);
+    // sin build (`--no-build`) se avisa y se continúa, como OpenCode.
+    if (!skipBuild) fail(`no se encontró la biblioteca de world-gen: ${librarySrc}`)
+    console.warn(
+      `[run] world-gen no sembrado: falta ${librarySrc}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
+    )
+    return
+  }
+
+  const destDir = path.join(userDataDir(), 'plugins', WORLDGEN_ID)
+  const libraryDest = path.join(destDir, WORLDGEN_LIBRARY_NAME)
+  mkdirSync(destDir, { recursive: true })
+  copyReplace(librarySrc, libraryDest)
+
+  // Texturas de terreno junto a la DLL (las usa el engine en paquetes sin
+  // checkout). Copia solo si falta o cambió el tamaño: son ~99 MB en total.
+  const terrainSrc = path.join(root, 'plugins', 'worldgen', 'assets', 'terrain')
+  if (existsSync(terrainSrc)) {
+    const terrainDest = path.join(destDir, 'terrain')
+    for (const name of readdirSync(terrainSrc)) {
+      if (!name.toLowerCase().endsWith('.jpg')) continue
+      const src = path.join(terrainSrc, name)
+      const dest = path.join(terrainDest, name)
+      if (existsSync(dest) && statSync(dest).size === statSync(src).size) continue
+      mkdirSync(terrainDest, { recursive: true })
+      copyReplace(src, dest)
+    }
+  }
+
+  // state.json compatible con el host: installed/enabled (y el resto de
+  // claves existentes, p. ej. preferences, se conservan).
+  const statePath = path.join(userDataDir(), 'plugins', 'state.json')
+  let state = { installed: {}, enabled: [] }
+  try {
+    const parsed = JSON.parse(readFileSync(statePath, 'utf8'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) state = parsed
+  } catch {
+    // Primera siembra: estado vacío.
+  }
+  if (
+    !state.installed ||
+    typeof state.installed !== 'object' ||
+    Array.isArray(state.installed)
+  )
+    state.installed = {}
+  if (!Array.isArray(state.enabled)) state.enabled = []
+
+  const previous = state.installed[WORLDGEN_ID]
+  state.installed[WORLDGEN_ID] = {
+    version: WORLDGEN_VERSION,
+    libraryPath: libraryDest,
+    installedAt:
+      previous?.installedAt ?? String(Math.floor(Date.now() / 1000)),
+    source: 'local-dev',
+  }
+  if (!state.enabled.includes(WORLDGEN_ID)) state.enabled.push(WORLDGEN_ID)
+
+  mkdirSync(path.dirname(statePath), { recursive: true })
+  writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`)
+  console.log(`==> World Generator (dev) instalado: ${libraryDest}`)
+}
+
+if (skipBuild) {
+  // En modo seco no se exige el launcher/editor: basta la biblioteca ya
+  // compilada de world-gen para sembrar.
+  if (!seedOnly) {
+    for (const bin of [exe, editorExe]) {
+      if (!existsSync(bin)) {
+        fail(
+          `no existe el ejecutable ${bin}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
+        )
+      }
     }
   }
   console.log('==> reutilizando los artefactos existentes (sin compilar)')
@@ -272,7 +408,11 @@ if (skipBuild) {
   if (profile !== 'release') editorArgs.push('--features', 'profiling')
   build(editorArgs)
   build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
+  build(['-p', 'rai-worldgen'])
 }
+
+seedWorldgenDevInstall()
+if (seedOnly) process.exit(0)
 
 await ensureOpenCodeNextToEditor()
 

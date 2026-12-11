@@ -6,24 +6,8 @@ pub(super) fn controls_body(
     controls: Option<&ControlSummary>,
     actions: &mut Vec<LeftAction>,
 ) {
-    widgets::caption(ui, crate::editor::i18n::tr(locale, "Player controls"));
-
     let enabled = controls.is_some();
-    if let Some(controls) = controls {
-        if let Some(name) = &controls.player_name {
-            widgets::tiny(ui, name);
-        }
-        widgets::label_value(
-            ui,
-            crate::editor::i18n::tr(locale, "Keyboard + mouse"),
-            &format_controls(&controls.keyboard, locale),
-        );
-        widgets::label_value(
-            ui,
-            crate::editor::i18n::tr(locale, "Gamepads"),
-            &format_controls(&controls.gamepad, locale),
-        );
-    } else {
+    if controls.is_none() {
         widgets::note(
             ui,
             crate::editor::i18n::tr(
@@ -68,20 +52,4 @@ pub(super) fn controls_body(
             actions.push(LeftAction::OpenControlBindings("gamepad"));
         }
     });
-
-    widgets::note(
-        ui,
-        crate::editor::i18n::tr(
-            locale,
-            "Changes are saved with the project and apply in game mode.",
-        ),
-    );
-}
-
-pub(super) fn format_controls(keys: &[String], locale: Locale) -> String {
-    if keys.is_empty() {
-        crate::editor::i18n::tr(locale, "No bindings").to_string()
-    } else {
-        keys.join(", ")
-    }
 }

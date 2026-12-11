@@ -346,7 +346,15 @@ impl Log for EngineLogger {
         let layer = layer_for_target(record.target());
         let tag = tag_for_module(record.target()).to_owned();
         let raw = record.args().to_string();
-        let text = strip_tag_prefix(&tag, &raw).to_owned();
+        // `gilrs` avisa en inglés cuando un mando no tiene mapeo conocido: se
+        // anuncia en español conservando su UUID. Solo ese aviso (`Warn`); el
+        // resto de sus mensajes pasa intacto.
+        let text = if record.level() == Level::Warn {
+            gilrs_unmapped_message(record.target(), &raw)
+                .unwrap_or_else(|| strip_tag_prefix(&tag, &raw).to_owned())
+        } else {
+            strip_tag_prefix(&tag, &raw).to_owned()
+        };
         let line = LogLine {
             level: record.level(),
             layer,
@@ -418,6 +426,39 @@ pub fn set_verbosity(level: LogVerbosity) {
 fn is_xrandr_zero_size_warning(target: &str, message: &str) -> bool {
     target.starts_with("winit::platform_impl::linux::x11::util::randr")
         && message.starts_with("XRandR reported that the display's 0mm in size")
+}
+
+/// Traduce el aviso de mapeo no encontrado de `gilrs` a español, conservando
+/// el UUID del mensaje original. El UUID cero es un marcador sin información,
+/// así que se anuncia sin ID en vez de imprimir ceros. Devuelve `None` para
+/// cualquier otro `target` o mensaje, que pasa intacto.
+fn gilrs_unmapped_message(target: &str, raw: &str) -> Option<String> {
+    if !target.starts_with("gilrs") {
+        return None;
+    }
+    let rest = raw.strip_prefix("No mapping found for UUID ")?;
+    let token = rest
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ',', ';']);
+    let is_uuid = token.len() == 36
+        && token.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        });
+    if !is_uuid || token.bytes().all(|byte| byte == b'0' || byte == b'-') {
+        return Some(
+            "Mando detectado sin ID reconocido; se aplicará la configuración por defecto."
+                .to_owned(),
+        );
+    }
+    Some(format!(
+        "Mando detectado con ID {token} no reconocido; se aplicará la configuración por defecto."
+    ))
 }
 
 /// Mapea el `target` de `log` a la capa visible en la consola.
@@ -555,6 +596,54 @@ mod tests {
             "winit::platform_impl::linux::x11::window",
             "XRandR reported that the display's 0mm in size",
         ));
+    }
+
+    #[test]
+    fn gilrs_unmapped_message_translates_uuid_and_zero_uuid() {
+        assert_eq!(
+            gilrs_unmapped_message(
+                "gilrs::gamepad",
+                "No mapping found for UUID 03000000-5e04-0000-ff02-000001000000\n\tDefault mapping will be used."
+            ),
+            Some(
+                "Mando detectado con ID 03000000-5e04-0000-ff02-000001000000 no reconocido; se aplicará la configuración por defecto."
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            gilrs_unmapped_message(
+                "gilrs::gamepad",
+                "No mapping found for UUID 00000000-0000-0000-0000-000000000000\n\tDefault mapping will be used."
+            ),
+            Some(
+                "Mando detectado sin ID reconocido; se aplicará la configuración por defecto."
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn gilrs_unmapped_message_ignores_other_messages_and_targets() {
+        // Otros mensajes de `gilrs` pasan intactos.
+        assert_eq!(
+            gilrs_unmapped_message("gilrs::gamepad", "Force feedback not supported"),
+            None
+        );
+        assert_eq!(
+            gilrs_unmapped_message(
+                "gilrs::gamepad",
+                "Unable to parse SDL mapping for UUID 03000000-5e04-0000-ff02-000001000000"
+            ),
+            None
+        );
+        // El mismo texto fuera de `gilrs` no se toca.
+        assert_eq!(
+            gilrs_unmapped_message(
+                "otra_crate",
+                "No mapping found for UUID 03000000-5e04-0000-ff02-000001000000\n\tDefault mapping will be used."
+            ),
+            None
+        );
     }
 
     #[test]

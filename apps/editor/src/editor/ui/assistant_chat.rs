@@ -24,7 +24,7 @@ use crate::editor::theme;
 use crate::editor::ui::components::{self as ui_kit, ModalButtonStyle};
 
 /// Size of the floating mascot.
-const PET_SIZE: f32 = 104.0;
+const PET_SIZE: f32 = 128.0;
 /// Gap between the mascot and its speech bubble.
 const BUBBLE_GAP: f32 = 10.0;
 /// Length of the speech bubble tail.
@@ -72,8 +72,8 @@ const THINKING_RESERVE: f32 = 22.0;
 const GEAR_BUTTON_SIZE: f32 = 22.0;
 /// How far beyond the ellipse-inscribed south-east boundary point the gear
 /// center sits, along the south-east diagonal. The ellipse point itself is
-/// ~2.1px beyond the measured alpha exit point, so this places the center
-/// ~5px outside the painted idle edge while the 22px circle (radius 11px)
+/// ~2.5px beyond the measured alpha exit point, so this places the center
+/// ~5.5px outside the painted idle edge while the 22px circle (radius 11px)
 /// still crosses that edge with no floating gap.
 const GEAR_EDGE_OUTSET: f32 = 3.0;
 /// Solid gear glyph geometry inside the 22px circle (see
@@ -229,12 +229,12 @@ fn visual_mascot_rect(pet: egui::Rect) -> egui::Rect {
 /// Gear rect overlapped on the artwork's south-east edge: the center sits
 /// [`GEAR_EDGE_OUTSET`] beyond the 45-degree boundary point of the ellipse
 /// inscribed in [`visual_mascot_rect`], along the SE diagonal. At
-/// [`PET_SIZE`] the ellipse point is ~(74.0, 71.0) and the directly measured
-/// alpha exit point of the idle pose is ~(72.5, 69.6) (~2.1px inside the
-/// ellipse point), so the center lands at ~(76.1, 73.2): ~5px outside the
+/// [`PET_SIZE`] the ellipse point is ~(91.1, 87.4) and the directly measured
+/// alpha exit point of the idle pose is ~(89.2, 85.7) (~2.5px inside the
+/// ellipse point), so the center lands at ~(93.2, 89.6): ~5.5px outside the
 /// painted idle edge, yet the 22px circle still crosses it (and the
 /// thinking/pointing edges, whose exits are within ~4px of the center).
-/// Even shifted outward the gear rect ends at ~(87.1, 84.2), inside the
+/// Even shifted outward the gear rect ends at ~(104.2, 100.6), inside the
 /// allocation square, so no protruding allocation strips are needed.
 fn gear_rect(pet: egui::Rect) -> egui::Rect {
     let visual = visual_mascot_rect(pet);
@@ -309,7 +309,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
         .sense(egui::Sense::click_and_drag())
         .show(ctx, |ui| {
             // Allocate exactly the mascot square. Even shifted outward, the
-            // gear rect ends at ~(87, 84) inside this square, so no
+            // gear rect ends at ~(104, 101) inside this square, so no
             // protruding allocation is needed: clicks/drags on the gear are
             // handled by its own child response, and there are no invisible
             // strips past the right/bottom edges toggling the bubble.
@@ -424,19 +424,26 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
 /// Mascot anchor: the pinned drag position once the user has dragged the
 /// mascot, otherwise the bottom-right corner of the full editor window
 /// (over the right sidebar, where the old sidebar assistant section used
-/// to sit), not the engine viewport.
+/// to sit), not the engine viewport. A pinned position is clamped inside
+/// the content rect: a top-left saved with a smaller mascot (or before a
+/// window shrink) must not leave the square partly off-screen, while any
+/// position already inside is returned unchanged (it does not follow the
+/// corner on resize).
 fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2 {
-    if let Some(pos) = pinned_pos {
-        return pos;
-    }
-    let pos = egui::pos2(
+    let corner = egui::pos2(
         content.right() - PET_SIZE - EDGE_MARGIN,
         content.bottom() - PET_SIZE - EDGE_MARGIN,
     );
-    egui::pos2(
-        pos.x.max(content.left() + EDGE_MARGIN),
-        pos.y.max(content.top() + EDGE_MARGIN),
-    )
+    let clamp_inside = |pos: egui::Pos2| {
+        egui::pos2(
+            pos.x.min(corner.x).max(content.left() + EDGE_MARGIN),
+            pos.y.min(corner.y).max(content.top() + EDGE_MARGIN),
+        )
+    };
+    match pinned_pos {
+        Some(pos) => clamp_inside(pos),
+        None => clamp_inside(corner),
+    }
 }
 
 /// Raw estimated history height (uncapped): greeting-only when empty,
@@ -1646,6 +1653,21 @@ fn composer(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     }
 }
 
+/// Edge length (px) of the prefiltered mascot texture for a given
+/// `pixels_per_point`: twice the physical pixels the mascot occupies at
+/// that DPI, so minification stays at most 2:1 there and still smooth if
+/// the window later moves to a monitor with up to 2x the load-time DPI.
+/// Clamped to [2 * PET_SIZE, 1024]: never below 2x the logical size at
+/// 1.0 ppp, never above the bundled 1024px source art.
+fn pet_texture_edge(pixels_per_point: f32) -> u32 {
+    let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+        pixels_per_point
+    } else {
+        1.0
+    };
+    (PET_SIZE * ppp * 2.0).ceil().clamp(256.0, 1024.0) as u32
+}
+
 /// Loads one RAI-AGENT pose once per egui context.
 fn ensure_icon(
     ctx: &egui::Context,
@@ -1657,13 +1679,43 @@ fn ensure_icon(
         return;
     }
     if let Ok(image) = image::load_from_memory(bytes) {
+        // The 1024px source is minified ~8:1 (128 logical px at 1.0 ppp,
+        // 4:1 at 2.0), and plain linear sampling of the full texture
+        // aliases badly at that ratio. egui 0.36 has no
+        // LINEAR_MIPMAP_LINEAR constant; the mipmap request is
+        // `with_mipmap_mode(Some(Linear))`. The editor's Ash upload
+        // (`EguiTextureSync`) creates single-mip images and ignores
+        // `TextureOptions`, so the flag alone would be a no-op there:
+        // prefilter on the CPU at load (Triangle kernel widened to the
+        // downscale ratio) to the display-sized edge above, which
+        // achieves the same minification smoothing on the current path
+        // and stays correct if the upload ever honors mipmaps.
+        let (width, height) = (image.width(), image.height());
+        let edge = pet_texture_edge(ctx.pixels_per_point())
+            .min(width)
+            .min(height);
+        let image = if width > edge || height > edge {
+            let longest = width.max(height) as f32;
+            let scaled = |dim: u32| ((dim as f32 * edge as f32 / longest).round() as u32).max(1);
+            image.resize_exact(
+                scaled(width),
+                scaled(height),
+                image::imageops::FilterType::Triangle,
+            )
+        } else {
+            image
+        };
         let rgba = image.to_rgba8();
         let (width, height) = rgba.dimensions();
         let color = egui::ColorImage::from_rgba_unmultiplied(
             [width as usize, height as usize],
             rgba.as_raw(),
         );
-        *slot = Some(ctx.load_texture(name, color, egui::TextureOptions::LINEAR));
+        *slot = Some(ctx.load_texture(
+            name,
+            color,
+            egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+        ));
     }
 }
 
@@ -1681,18 +1733,45 @@ mod tests {
         let restore = rect(0.0, 0.0, 1536.0, 864.0);
         let maximized = rect(0.0, 0.0, 1920.0, 1080.0);
 
-        assert_eq!(pet_anchor(restore, None), egui::pos2(1416.0, 744.0));
-        assert_eq!(pet_anchor(maximized, None), egui::pos2(1800.0, 960.0));
+        assert_eq!(pet_anchor(restore, None), egui::pos2(1392.0, 720.0));
+        assert_eq!(pet_anchor(maximized, None), egui::pos2(1776.0, 936.0));
 
         let pinned = egui::pos2(300.0, 200.0);
         assert_eq!(pet_anchor(restore, Some(pinned)), pinned);
         assert_eq!(pet_anchor(maximized, Some(pinned)), pinned);
+
+        // A top-left pinned at the old 104px corner (1416, 744 in the
+        // restore rect) re-seats inside with the current PET_SIZE
+        // instead of hanging partly off-screen.
+        assert_eq!(
+            pet_anchor(restore, Some(egui::pos2(1416.0, 744.0))),
+            egui::pos2(1392.0, 720.0)
+        );
+        assert_eq!(
+            pet_anchor(maximized, Some(egui::pos2(1900.0, 1050.0))),
+            egui::pos2(1776.0, 936.0)
+        );
 
         // Tiny windows keep the old edge clamp.
         assert_eq!(
             pet_anchor(rect(0.0, 0.0, 100.0, 100.0), None),
             egui::pos2(EDGE_MARGIN, EDGE_MARGIN)
         );
+    }
+
+    #[test]
+    fn pet_texture_edge_tracks_ppp_with_headroom_and_clamps() {
+        // 2x headroom over the physical size at each DPI.
+        assert_eq!(pet_texture_edge(1.0), 256);
+        assert_eq!(pet_texture_edge(1.5), 384);
+        assert_eq!(pet_texture_edge(2.0), 512);
+        assert_eq!(pet_texture_edge(3.0), 768);
+        // Never above the bundled 1024px source art.
+        assert_eq!(pet_texture_edge(8.0), 1024);
+        // Degenerate DPI readings fall back to the 1.0 ppp edge.
+        assert_eq!(pet_texture_edge(0.0), 256);
+        assert_eq!(pet_texture_edge(f32::NAN), 256);
+        assert_eq!(pet_texture_edge(f32::INFINITY), 256);
     }
 
     #[test]
@@ -2079,7 +2158,7 @@ mod tests {
 
     #[test]
     fn greeting_sits_left_of_the_spawn_corner() {
-        let pet = rect(1800.0, 960.0, PET_SIZE, PET_SIZE);
+        let pet = rect(1776.0, 936.0, PET_SIZE, PET_SIZE);
         let content = rect(0.0, 0.0, 1920.0, 1080.0);
         let size = egui::vec2(GREETING_WIDTH, GREETING_HEIGHT);
 
@@ -2148,15 +2227,16 @@ mod tests {
         assert!(visual.intersects(gear));
         assert!(gear.right() > visual.right() && gear.bottom() > visual.bottom());
         assert!(gear.left() < visual.right() && gear.top() < visual.bottom());
-        // Center pushed ~5px out along the SE diagonal past the painted
-        // edge (visual center to gear center distance ~33px): the on-edge
-        // placement (~28px) and the corner anchor (~71px) both fail this.
+        // Center pushed ~5.5px out along the SE diagonal past the painted
+        // edge (visual center to gear center distance ~40px): the on-edge
+        // placement (~34px) and the corner anchor (~89px) both fail this.
         let offset = gear.center() - visual.center();
         assert!(offset.x > 15.0 && offset.y > 15.0);
         assert!((offset.x - offset.y).abs() < 1.0);
-        assert!((30.0..=35.0).contains(&offset.length()));
-        // ~5px beyond the previous on-edge center (72.6, 69.6 relative).
-        let on_edge_center = egui::pos2(pet.left() + 72.6, pet.top() + 69.6);
+        assert!((38.0..=42.0).contains(&offset.length()));
+        // ~5.5px beyond the previous on-edge center (89.4, 85.7 relative
+        // at the current PET_SIZE; 72.6, 69.6 at the old 104px size).
+        let on_edge_center = egui::pos2(pet.left() + 89.4, pet.top() + 85.7);
         assert!((4.0..=6.5).contains(&(gear.center() - on_edge_center).length()));
         // Far from the old allocation-corner anchor (pet corner inset 2px).
         let old_center = egui::pos2(pet.right() - 2.0, pet.bottom() - 2.0);

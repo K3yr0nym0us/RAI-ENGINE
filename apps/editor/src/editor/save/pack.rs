@@ -9,7 +9,11 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use rai_engine_3d::assets::bundled::resolve_engine_models_dir;
 use rai_engine_3d::assets::registry::tier_side_from_file_name;
+use rai_engine_core::bundled_models::{
+    DEFAULT_PLAY_CHARACTER_MODEL_ID, DEFAULT_PLAY_CHARACTER_RAIASSET,
+};
 use rai_engine_core::i18n::I18nConfig;
 use rai_engine_core::save_container::{EntryKind, write_container_from_dir};
 use serde_json::Value;
@@ -354,6 +358,21 @@ fn copy_raiasset_models(
     extract_dir: Option<&Path>,
     staging: &Path,
 ) -> Result<(), String> {
+    let bundled_dir = bundled_models_dir();
+    copy_raiasset_models_with_bundled_dir(manifest, extract_dir, staging, bundled_dir.as_deref())
+}
+
+/// Directorio `Models` del motor, con el mismo criterio que engine-3d.
+fn bundled_models_dir() -> Option<PathBuf> {
+    resolve_engine_models_dir()
+}
+
+fn copy_raiasset_models_with_bundled_dir(
+    manifest: &mut Value,
+    extract_dir: Option<&Path>,
+    staging: &Path,
+    bundled_dir: Option<&Path>,
+) -> Result<(), String> {
     let Some(models) = manifest
         .get_mut("resources")
         .and_then(|resources| resources.get_mut("models"))
@@ -371,12 +390,25 @@ fn copy_raiasset_models(
             .and_then(Value::as_str)
             .filter(|asset| !asset.is_empty())
             .map(str::to_string);
-        let sources = model_raiasset_files(extract_dir, &id, rel.as_deref());
+        let sources =
+            model_raiasset_files_with_bundled_dir(extract_dir, &id, rel.as_deref(), bundled_dir);
         if sources.is_empty() {
-            return Err(format!(
-                "asset no encontrado en disco: {id} ({})",
-                rel.as_deref().unwrap_or("imported/models")
-            ));
+            let rel_label = rel.as_deref().unwrap_or("imported/models");
+            if id == DEFAULT_PLAY_CHARACTER_MODEL_ID {
+                let searched = match bundled_dir {
+                    Some(dir) => dir
+                        .join(DEFAULT_PLAY_CHARACTER_RAIASSET)
+                        .display()
+                        .to_string(),
+                    None => format!(
+                        "<directorio de modelos del motor no resuelto>/{DEFAULT_PLAY_CHARACTER_RAIASSET}"
+                    ),
+                };
+                return Err(format!(
+                    "asset no encontrado en disco: {id} ({rel_label}); asset bundled del motor no encontrado en {searched}"
+                ));
+            }
+            return Err(format!("asset no encontrado en disco: {id} ({rel_label})"));
         }
 
         let destination_dir = staging.join("imported").join("models");
@@ -423,11 +455,23 @@ fn copy_raiasset_models(
 /// `.raiasset` de `model_id` que existen en disco, sin repetir nombre: todos los
 /// assets por tier y, si está, el legado/empaquetado `<id>.raiasset`. La
 /// carpeta de la ruta del manifiesto manda; luego las carpetas de escena del
-/// `.save` extraído, la biblioteca global y la temporal de la sesión.
+/// `.save` extraído, la biblioteca global y la temporal de la sesión. Para el
+/// jugador por defecto el directorio `Models` del motor es el último recurso.
+#[cfg(test)]
 fn model_raiasset_files(
     extract_dir: Option<&Path>,
     model_id: &str,
     rel: Option<&str>,
+) -> Vec<PathBuf> {
+    let bundled_dir = bundled_models_dir();
+    model_raiasset_files_with_bundled_dir(extract_dir, model_id, rel, bundled_dir.as_deref())
+}
+
+fn model_raiasset_files_with_bundled_dir(
+    extract_dir: Option<&Path>,
+    model_id: &str,
+    rel: Option<&str>,
+    bundled_dir: Option<&Path>,
 ) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let mut explicit: Vec<PathBuf> = Vec::new();
@@ -457,6 +501,14 @@ fn model_raiasset_files(
             .join("rai-engine-imported")
             .join("models"),
     );
+    // Último recurso solo para el jugador por defecto: su `.raiasset` vive
+    // en el motor (`player_demo_model.raiasset`), no en el proyecto. Como va
+    // el último y la búsqueda deduplica por nombre, una copia local manda.
+    if model_id == DEFAULT_PLAY_CHARACTER_MODEL_ID
+        && let Some(bundled_dir) = bundled_dir
+    {
+        dirs.push(bundled_dir.to_path_buf());
+    }
 
     let mut seen_dirs: HashSet<PathBuf> = HashSet::new();
     let mut seen_names: HashSet<String> = HashSet::new();
@@ -491,9 +543,12 @@ fn model_raiasset_files(
 }
 
 /// `true` si `name` es un `.raiasset` de `model_id`: por tier
-/// (`<id>_t<lado>.raiasset`) o legado/empaquetado (`<id>.raiasset`).
+/// (`<id>_t<lado>.raiasset`), legado/empaquetado (`<id>.raiasset`) o, solo
+/// para el jugador por defecto, el nombre bundled (`player_demo_model.raiasset`).
 fn is_model_raiasset(model_id: &str, name: &str) -> bool {
-    name == format!("{model_id}.raiasset") || tier_side_from_file_name(model_id, name).is_some()
+    name == format!("{model_id}.raiasset")
+        || tier_side_from_file_name(model_id, name).is_some()
+        || (model_id == DEFAULT_PLAY_CHARACTER_MODEL_ID && name == DEFAULT_PLAY_CHARACTER_RAIASSET)
 }
 
 /// Nombre del `.raiasset` que el manifiesto debe referenciar cuando la ruta
@@ -929,6 +984,132 @@ mod tests {
         let mut expected = tiers.to_vec();
         expected.sort();
         assert_eq!(found, expected);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_raiasset_files_finds_bundled_default_player_in_engine_dir() {
+        // Proyecto nuevo: no hay copia local y el `.raiasset` bundled vive
+        // solo en el directorio `Models` del motor, con un nombre de archivo
+        // distinto del `model_id`.
+        let dir = pack_temp_dir("bundled");
+        let extract = dir.join("extract");
+        fs::create_dir_all(&extract).unwrap();
+        let engine_dir = dir.join("engine-models");
+        fs::create_dir_all(&engine_dir).unwrap();
+        let bundled = engine_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        fs::write(&bundled, b"bundled").unwrap();
+        let rel = format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}");
+
+        let files = model_raiasset_files_with_bundled_dir(
+            Some(&extract),
+            DEFAULT_PLAY_CHARACTER_MODEL_ID,
+            Some(&rel),
+            Some(&engine_dir),
+        );
+        assert_eq!(files, vec![bundled]);
+
+        // El nombre bundled solo casa con el modelo por defecto del jugador.
+        assert!(is_model_raiasset(
+            DEFAULT_PLAY_CHARACTER_MODEL_ID,
+            DEFAULT_PLAY_CHARACTER_RAIASSET
+        ));
+        assert!(!is_model_raiasset(
+            "model_other",
+            DEFAULT_PLAY_CHARACTER_RAIASSET
+        ));
+
+        // Precedencia: una copia local con el mismo nombre gana a la del motor.
+        let local_dir = extract.join("imported").join("models");
+        fs::create_dir_all(&local_dir).unwrap();
+        let local = local_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        fs::write(&local, b"local").unwrap();
+        let files = model_raiasset_files_with_bundled_dir(
+            Some(&extract),
+            DEFAULT_PLAY_CHARACTER_MODEL_ID,
+            Some(&rel),
+            Some(&engine_dir),
+        );
+        assert_eq!(files, vec![local]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_raiasset_models_packs_bundled_default_player_without_local_copy() {
+        let dir = pack_temp_dir("bundled-pack");
+        let engine_dir = dir.join("engine-models");
+        fs::create_dir_all(&engine_dir).unwrap();
+        fs::write(
+            engine_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET),
+            b"bundled-player",
+        )
+        .unwrap();
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let mut manifest = json!({
+            "resources": { "models": [{
+                "id": DEFAULT_PLAY_CHARACTER_MODEL_ID,
+                "asset": format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
+            }]}
+        });
+
+        copy_raiasset_models_with_bundled_dir(&mut manifest, None, &staging, Some(&engine_dir))
+            .unwrap();
+
+        assert_eq!(
+            fs::read(
+                staging
+                    .join("imported")
+                    .join("models")
+                    .join(DEFAULT_PLAY_CHARACTER_RAIASSET)
+            )
+            .unwrap(),
+            b"bundled-player"
+        );
+        assert_eq!(
+            manifest["resources"]["models"][0]["asset"],
+            json!(format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"))
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_raiasset_models_bundled_missing_error_names_engine_dir() {
+        let dir = pack_temp_dir("bundled-missing");
+        let engine_dir = dir.join("engine-models");
+        fs::create_dir_all(&engine_dir).unwrap();
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let mut manifest = json!({
+            "resources": { "models": [{
+                "id": DEFAULT_PLAY_CHARACTER_MODEL_ID,
+                "asset": format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
+            }]}
+        });
+
+        let error =
+            copy_raiasset_models_with_bundled_dir(&mut manifest, None, &staging, Some(&engine_dir))
+                .unwrap_err();
+        let expected = engine_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        assert!(error.contains(&expected.display().to_string()), "{error}");
+        assert!(error.contains(DEFAULT_PLAY_CHARACTER_MODEL_ID), "{error}");
+
+        // Un modelo normal conserva el mensaje genérico, sin ruta del motor.
+        let id = unique_model_id("missing");
+        let mut manifest = json!({
+            "resources": { "models": [{
+                "id": id,
+                "asset": format!("imported/models/{id}.raiasset"),
+            }]}
+        });
+        let error =
+            copy_raiasset_models_with_bundled_dir(&mut manifest, None, &staging, Some(&engine_dir))
+                .unwrap_err();
+        assert!(error.contains("asset no encontrado en disco"), "{error}");
+        assert!(!error.contains(&expected.display().to_string()), "{error}");
 
         let _ = fs::remove_dir_all(&dir);
     }

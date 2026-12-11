@@ -1225,13 +1225,14 @@ fn footer(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) -> O
 
     let mut next = None;
     ui.horizontal(|ui| {
-        if widgets::wide_button_click_sized(
+        if widgets::wide_button_solid_sized(
             ui,
             plugins_width,
             icons::PUZZLE_PIECE,
             crate::editor::i18n::tr(locale, "Plugins"),
             crate::editor::i18n::tr(locale, "Open the plugins catalog"),
-            crate::editor::theme::OUTLINE_SECONDARY,
+            crate::editor::theme::INFO,
+            crate::editor::theme::TEXT_ON_WHITE,
         ) {
             actions.push(LeftAction::OpenPlugins);
         }

@@ -223,6 +223,11 @@ pub enum EngineCommandCommon {
         scene_id: u32,
         source: String,
     },
+    /// Evalúa un snippet Rhai suelto (consola del editor) con la API
+    /// `engine.*` global; el resultado vuelve como `RhaiSnippetResult`.
+    EvalRhaiSnippet {
+        source: String,
+    },
     LoadSprite {
         path: String,
         name: String,
