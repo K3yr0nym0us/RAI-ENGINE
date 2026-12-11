@@ -638,6 +638,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     entity.position,
                     entity.scale,
                     false,
+                    None,
                     entity.rotation,
                 ) {
                     apply_full_entity_restore(
@@ -661,6 +662,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     entity.position,
                     entity.scale,
                     false,
+                    None,
                     entity.rotation,
                 ) {
                     apply_full_entity_restore(

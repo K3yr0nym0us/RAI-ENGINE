@@ -43,7 +43,8 @@ assistant:
     (or with the packaged build) already brings the assistant ready and the
     server starts by itself on launch. You never have to download or reinstall
     anything to use it. The assistant is not an installable plugin: the Plugins
-    modal only contains world-gen. On Linux the binary is not included yet:
+    modal contains the installable plugins (World Generator and AI Texture
+    Upscale), not the assistant. On Linux the binary is not included yet:
     place it next to the editor executable and that's it.
   proposals: |
     If you ask for something that opens an editor panel, the assistant

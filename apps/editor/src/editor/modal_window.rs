@@ -46,6 +46,11 @@ pub(crate) enum NativeModal {
     ControlBindings,
     WorldGen,
     Plugins,
+    /// Texture Upscale plugin window (models, textures by tier, job queue).
+    /// Closing it never cancels background jobs.
+    TextureUpscale,
+    /// Independent before/after review of a finished texture job.
+    TextureUpscaleReview,
     HudEditor,
     QuickBuild,
     /// Biblioteca de modelos: pestañas por categoría, rejilla e importación.
@@ -141,9 +146,35 @@ const PROFILER_WIDTH: f64 = 1024.0;
 const PROFILER_HEIGHT: f64 = 600.0;
 const PROFILER_MIN_WIDTH: f64 = 640.0;
 const PROFILER_MIN_HEIGHT: f64 = 400.0;
+/// Texture Upscale: model combo + tiered texture list + job queue.
+const TEXTURE_UPSCALE_WIDTH: f64 = 760.0;
+const TEXTURE_UPSCALE_HEIGHT: f64 = 620.0;
+/// Review of one finished texture: before/after previews side by side.
+const TEXTURE_UPSCALE_REVIEW_WIDTH: f64 = 780.0;
+const TEXTURE_UPSCALE_REVIEW_HEIGHT: f64 = 560.0;
 /// Terraforming shape picker: intro line + three stacked full-width buttons.
 const TERRAFORM_PICKER_WIDTH: f64 = 340.0;
 const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
+
+/// Decisión de ancho manual de Plugins (flex): hay «ancho del usuario» si la
+/// firma de contenido cambió recientemente se sale del modo (vuelve el
+/// auto-fit); si ya estaba en manual se mantiene; si no, lo hay cuando el
+/// ancho interior real difiere en >2 px del último que pidió el auto-fit
+/// (redimensionado a mano entre frames). El alto nunca entra aquí.
+fn plugins_manual_width_decision(
+    last_requested: Option<f64>,
+    inner_width: f64,
+    signature_changed: bool,
+    currently_manual: bool,
+) -> bool {
+    if signature_changed {
+        return false;
+    }
+    if currently_manual {
+        return true;
+    }
+    last_requested.is_some_and(|requested| (inner_width - requested).abs() > 2.0)
+}
 
 fn uses_dynamic_size(kind: NativeModal) -> bool {
     matches!(
@@ -200,6 +231,13 @@ pub(crate) struct ModalWindow {
     dynamic_size: bool,
     /// Ancho base elegido al abrir (se mantiene al reajustar la altura).
     base_width: f64,
+    /// Plugins (flex): el usuario redimensionó el ancho a mano; se respeta
+    /// hasta que cambie la firma de contenido (cards/instalando).
+    plugins_manual_width: bool,
+    /// Último ancho lógico que el auto-fit de Plugins pidió/aplicó con éxito.
+    plugins_last_requested_width: Option<f64>,
+    /// Firma de contenido de Plugins en el último frame (anchos pintados).
+    plugins_width_signature: Vec<f32>,
     kind: NativeModal,
     /// Idioma con el que se calculó el título; se refresca si cambia en el editor.
     locale: Locale,
@@ -248,15 +286,15 @@ impl ModalWindow {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_WIDTH, VISUAL_SCRIPT_HEIGHT),
             NativeModal::ControlBindings => (CONTROLS_WIDTH, CONTROLS_HEIGHT),
             NativeModal::WorldGen => (WORLDGEN_WIDTH, WORLDGEN_HEIGHT),
+            NativeModal::TextureUpscale => (TEXTURE_UPSCALE_WIDTH, TEXTURE_UPSCALE_HEIGHT),
+            NativeModal::TextureUpscaleReview => {
+                (TEXTURE_UPSCALE_REVIEW_WIDTH, TEXTURE_UPSCALE_REVIEW_HEIGHT)
+            }
             // Sin app al crear: tamaño inicial desde el catálogo (sin
             // instalación ni mensaje); el primer frame ya reajusta al estado real.
             NativeModal::Plugins => {
-                let layout = crate::editor::ui::plugins_modal::window_layout_for_content(
-                    crate::editor::ui::plugins_modal::card_count(),
-                    false,
-                    false,
-                    max_initial_width as f32,
-                );
+                let layout =
+                    crate::editor::ui::plugins_modal::initial_layout(max_initial_width as f32);
                 (f64::from(layout.width), f64::from(layout.estimated_height))
             }
             NativeModal::HudEditor => (HUD_WIDTH, HUD_HEIGHT),
@@ -266,7 +304,13 @@ impl ModalWindow {
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
             _ => (INNER_WIDTH, 320.0),
         };
-        let width = width.min(max_initial_width).max(320.0);
+        // Plugins (flex) puede auto-ajustarse a menos de 320 px (1 card +
+        // márgenes); el suelo de 320 del resto de modales le dejaría hueco.
+        let width = if kind == NativeModal::Plugins {
+            width.min(max_initial_width)
+        } else {
+            width.min(max_initial_width).max(320.0)
+        };
         // Propiedades, HUD y Plugins también deben poder crecer/encoger: con
         // `resizable=false` Windows ignora `request_inner_size` y deja el
         // tamaño inicial fijo.
@@ -279,6 +323,8 @@ impl ModalWindow {
                 | NativeModal::UiScreenScript
                 | NativeModal::Plugins
                 | NativeModal::Profiler
+                | NativeModal::TextureUpscale
+                | NativeModal::TextureUpscaleReview
         );
         let (min_width, min_height) = match kind {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_MIN_WIDTH, VISUAL_SCRIPT_MIN_HEIGHT),
@@ -286,8 +332,15 @@ impl ModalWindow {
             NativeModal::ModelPicker => (MODEL_PICKER_MIN_WIDTH, MIN_INNER_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_MIN_WIDTH, 360.0),
             NativeModal::HudEditor => (HUD_WIDTH, 220.0),
+            NativeModal::TextureUpscale => (560.0, 420.0),
+            NativeModal::TextureUpscaleReview => (560.0, 380.0),
             NativeModal::ElementConfig => (ELEMENT_CONFIG_MIN_WIDTH, ELEMENT_CONFIG_MIN_HEIGHT),
             NativeModal::Profiler => (PROFILER_MIN_WIDTH, PROFILER_MIN_HEIGHT),
+            // Flex: la ventana puede estrecharse hasta una sola card.
+            NativeModal::Plugins => (
+                f64::from(crate::editor::ui::plugins_modal::MIN_WINDOW_WIDTH_PX),
+                MIN_INNER_HEIGHT,
+            ),
             _ => (320.0, MIN_INNER_HEIGHT),
         };
         let mut attributes = Window::default_attributes()
@@ -399,6 +452,9 @@ impl ModalWindow {
             ),
             dynamic_size: uses_dynamic_size(kind),
             base_width: width,
+            plugins_manual_width: false,
+            plugins_last_requested_width: Some(width),
+            plugins_width_signature: Vec::new(),
             kind,
             locale: Locale::parse("en"),
             occluded: false,
@@ -475,15 +531,40 @@ impl ModalWindow {
         }
         let kind = self.kind;
         let raw_input = self.egui_state.take_egui_input(self.window.as_ref());
-        // Plugins se reajusta cada frame (ancho desde el contenido, alto
-        // medido): el layout se calcula antes de pintar para que las filas de
-        // tarjetas usen las mismas columnas que el ancho de la ventana.
+        // Plugins es flex: el layout se calcula antes de pintar para que las
+        // filas usen las columnas del ancho vigente. En modo auto manda el
+        // ancho derivado del contenido (con tope del 90 % del editor); si el
+        // usuario redimensionó a mano, las columnas salen de su ancho actual
+        // y el auto-fit no lo sobrescribe hasta que cambie la firma.
         let plugins_layout = if kind == NativeModal::Plugins {
-            let max_width =
-                (f64::from(self.parent_outer.width) / self.window.scale_factor() * 0.9) as f32;
-            Some(crate::editor::ui::plugins_modal::layout_for_app(
-                app, max_width,
-            ))
+            let scale = self.window.scale_factor();
+            let inner_width = f64::from(self.window.inner_size().width) / scale;
+            let card_widths = crate::editor::ui::plugins_modal::card_widths_for_app(app);
+            let signature_changed = card_widths != self.plugins_width_signature;
+            if signature_changed {
+                self.plugins_width_signature.clone_from(&card_widths);
+            }
+            let manual = plugins_manual_width_decision(
+                self.plugins_last_requested_width,
+                inner_width,
+                signature_changed,
+                self.plugins_manual_width,
+            );
+            self.plugins_manual_width = manual;
+            if manual {
+                Some(
+                    crate::editor::ui::plugins_modal::window_layout_for_inner_width(
+                        &card_widths,
+                        crate::editor::ui::plugins_modal::message_visible(app),
+                        inner_width as f32,
+                    ),
+                )
+            } else {
+                let max_width = (f64::from(self.parent_outer.width) / scale * 0.9) as f32;
+                Some(crate::editor::ui::plugins_modal::layout_for_app(
+                    app, max_width,
+                ))
+            }
         } else {
             None
         };
@@ -523,15 +604,15 @@ impl ModalWindow {
                 crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
             }
             NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
+            NativeModal::TextureUpscale => {
+                crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)
+            }
+            NativeModal::TextureUpscaleReview => {
+                crate::editor::ui::texture_upscale_modal::show_review_in_window(ui, app)
+            }
             NativeModal::Plugins => {
-                let layout = plugins_layout.unwrap_or_else(|| {
-                    crate::editor::ui::plugins_modal::window_layout_for_content(
-                        crate::editor::ui::plugins_modal::card_count(),
-                        false,
-                        false,
-                        f32::MAX,
-                    )
-                });
+                let layout = plugins_layout
+                    .unwrap_or_else(|| crate::editor::ui::plugins_modal::initial_layout(f32::MAX));
                 plugins_content_height = Some(crate::editor::ui::plugins_modal::show_in_window(
                     ui, app, layout,
                 ));
@@ -714,8 +795,10 @@ impl ModalWindow {
     /// Ajusta la ventana al contenido y la centra sobre el editor solo en el
     /// primer ajuste. Las ventanas dinámicas (sockets) se reajustan cada frame
     /// sin recentrarse; las demás solo una vez. Plugins es la excepción a
-    /// «solo una vez»: su ancho sale del nº de tarjetas y su alto del contenido
-    /// medido, así que crece/encoge cuando aparece o desaparece un mensaje.
+    /// «solo una vez» y además es flex: en auto su ancho sale de las tarjetas
+    /// pintadas, pero si el usuario lo redimensiona a mano ese ancho se
+    /// respeta (columnas desde el ancho vigente) hasta que cambie el
+    /// contenido; su alto sale siempre del contenido medido.
     fn fit_to_content(&mut self, app: &EditorApp, plugins_content_height: Option<f32>) {
         if !self.fit_to_content && !self.dynamic_size {
             return;
@@ -731,7 +814,14 @@ impl ModalWindow {
             let height = plugins_content_height
                 .map(|measured| f64::from(measured).ceil())
                 .unwrap_or_else(|| f64::from(layout.estimated_height));
-            (f64::from(layout.width), height.max(MIN_INNER_HEIGHT))
+            // Flex: en manual el ancho es el vigente (no se pide otro); el
+            // alto medido manda siempre. En auto, el ancho derivado.
+            let width = if self.plugins_manual_width {
+                current_width
+            } else {
+                f64::from(layout.width)
+            };
+            (width, height.max(MIN_INNER_HEIGHT))
         } else if self.dynamic_size {
             dynamic_content_size(app, self.kind, self.base_width, current_width)
         } else {
@@ -761,8 +851,16 @@ impl ModalWindow {
         } else {
             height
         };
+        // Red de seguridad de pantalla para todas las kinds: el ancho nunca
+        // supera el 90 % del editor. Sin condicionar a `base_width` (el ancho
+        // inicial al crear): ese guard dejaba pasar anchos por encima del
+        // límite cuando la base ya nacía grande.
         let max_width = (f64::from(self.parent_outer.width) / scale) * 0.9;
-        let width = if max_width > self.base_width {
+        // En manual (Plugins) ni el clamp de pantalla pelea con el arrastre:
+        // el usuario puede ensanchar más allá del 90 % del editor si quiere.
+        let width = if self.kind == NativeModal::Plugins && self.plugins_manual_width {
+            width
+        } else if max_width > 0.0 {
             width.min(max_width)
         } else {
             width
@@ -773,6 +871,10 @@ impl ModalWindow {
         if (f64::from(current.width) / scale - width).abs() < 1.0
             && (f64::from(current.height) / scale - height).abs() < 1.0
         {
+            // Plugins en auto: el ancho vigente es el pedido (sin resize).
+            if self.kind == NativeModal::Plugins && !self.plugins_manual_width {
+                self.plugins_last_requested_width = Some(f64::from(current.width) / scale);
+            }
             return;
         }
         let logical = LogicalSize::new(width, height);
@@ -780,6 +882,12 @@ impl ModalWindow {
             .window
             .request_inner_size(logical)
             .unwrap_or_else(|| logical.to_physical(scale));
+        // Plugins en auto: se recuerda el ancho realmente aplicado (no el
+        // pedido) para detectar el próximo resize manual sin falsos positivos
+        // por cuantización del SO.
+        if self.kind == NativeModal::Plugins && !self.plugins_manual_width {
+            self.plugins_last_requested_width = Some(f64::from(inner.width) / scale);
+        }
         // Solo se centra en el primer ajuste (apertura). Si el contenido cambia
         // después (dropdowns, grupos, campos), la ventana conserva su posición:
         // recentrarla en cada cambio la hacía saltar al centro constantemente.
@@ -844,5 +952,47 @@ mod tests {
         let (resized_width, _) =
             dynamic_content_size(&app, NativeModal::HudEditor, HUD_WIDTH, 510.0);
         assert_eq!(resized_width, 510.0);
+    }
+
+    #[test]
+    fn plugins_manual_width_is_respected_until_content_changes() {
+        // Sin cambio de firma y ancho = el pedido por el auto-fit (±2 px de
+        // cuantización): no hay resize manual.
+        assert!(!plugins_manual_width_decision(
+            Some(848.0),
+            848.0,
+            false,
+            false
+        ));
+        assert!(!plugins_manual_width_decision(
+            Some(848.0),
+            849.5,
+            false,
+            false
+        ));
+        // Mismo contenido, ancho distinto del pedido: resize manual del
+        // usuario → se respeta (y se mantiene aunque vuelva al ancho pedido).
+        assert!(plugins_manual_width_decision(
+            Some(848.0),
+            640.0,
+            false,
+            false
+        ));
+        assert!(plugins_manual_width_decision(
+            Some(848.0),
+            848.0,
+            false,
+            true
+        ));
+        // Nueva firma de contenido (cards/instalando): sale del manual y el
+        // auto-fit vuelve a mandar.
+        assert!(!plugins_manual_width_decision(
+            Some(848.0),
+            640.0,
+            true,
+            true
+        ));
+        // Sin ancho pedido previo no hay evidencia de resize manual.
+        assert!(!plugins_manual_width_decision(None, 640.0, false, false));
     }
 }

@@ -138,9 +138,42 @@ fn is_installing(app: &EditorApp, id: &str) -> bool {
     app.plugins_modal.busy_id.as_deref() == Some(id)
 }
 
-/// Nº de tarjetas que pinta la modal: catálogo real + placeholders.
+/// Una tarjeta que la modal realmente pinta, en orden de rejilla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PluginsCard {
+    /// Entrada del catálogo (índice en [`CATALOG`]).
+    Catalog(usize),
+    /// Placeholder «Coming soon» con título (2D frame generation AI).
+    ComingSoonTitled,
+    /// Placeholder «Coming soon» sin título (solo icono + badge).
+    ComingSoonUntitled,
+}
+
+/// Única verdad de lo que se pinta: la consumen el bucle de pintado de
+/// [`show_in_window`] y el cálculo de tamaño ([`layout_for_app`]). Hoy no hay
+/// filtrado (todas las entradas del catálogo se pintan siempre; la plataforma
+/// o la publicación solo afectan al botón dentro de `plugin_card`): si algún
+/// día una card se oculta según estado/plataforma, ese filtro va aquí y el
+/// ancho de la ventana lo seguirá sin tocar nada más.
+pub(crate) fn visible_cards() -> Vec<PluginsCard> {
+    let mut cards: Vec<PluginsCard> = CATALOG
+        .iter()
+        .enumerate()
+        .map(|(index, _)| PluginsCard::Catalog(index))
+        .collect();
+    for placeholder in 0..PLACEHOLDER_CARD_COUNT {
+        cards.push(if placeholder == 0 {
+            PluginsCard::ComingSoonTitled
+        } else {
+            PluginsCard::ComingSoonUntitled
+        });
+    }
+    cards
+}
+
+/// Nº de tarjetas realmente pintadas (para el tamaño inicial sin `app`).
 pub(crate) fn card_count() -> usize {
-    CATALOG.len() + PLACEHOLDER_CARD_COUNT
+    visible_cards().len()
 }
 
 /// Tamaño derivado del contenido de la ventana nativa de Plugins.
@@ -155,46 +188,53 @@ pub(crate) struct PluginsWindowLayout {
     pub rows: usize,
 }
 
-/// Columnas que caben en `max_width` (ancho útil de pantalla), mínimo 1.
-fn columns_fit_in(max_width: f32) -> usize {
-    let budget = max_width - 2.0 * OUTER_MARGIN_PX;
+/// Ancho interior mínimo de la ventana: una tarjeta + marco exterior. Es el
+/// `min_inner_size` de Plugins al crearla (no el genérico de 320 px).
+pub(crate) const MIN_WINDOW_WIDTH_PX: f32 = 2.0 * OUTER_MARGIN_PX + CARD_WIDTH;
+
+/// Columnas que caben en un ancho interior dado, mínimo 1:
+/// `floor((inner − márgenes + gap) / (ancho_card + gap))`.
+fn columns_fit_in(inner_width: f32) -> usize {
+    let budget = inner_width - 2.0 * OUTER_MARGIN_PX;
     if budget < CARD_WIDTH {
         return 1;
     }
     (((budget + CARD_GAP) / (CARD_WIDTH + CARD_GAP)).floor() as usize).max(1)
 }
 
-/// Única fuente del tamaño de la ventana: columnas = nº de tarjetas si caben
-/// en `max_width` (con el máximo razonable de [`MAX_COLUMNS`]); si no, se
-/// envuelve a filas. Una tarjeta en instalación ocupa
-/// [`CARD_INSTALL_WIDTH`] en su fila, así que la ventana suma la diferencia.
-pub(crate) fn window_layout_for_content(
-    card_count: usize,
-    any_installing: bool,
+/// Ancho de la fila pintada más ancha al cortar `card_widths` en `columns`.
+fn widest_row_width(card_widths: &[f32], columns: usize) -> f32 {
+    if columns == 0 || card_widths.is_empty() {
+        return CARD_WIDTH;
+    }
+    card_widths
+        .chunks(columns)
+        .map(|row| row.iter().sum::<f32>() + CARD_GAP * (row.len() - 1) as f32)
+        .fold(0.0_f32, f32::max)
+}
+
+/// Baja columnas hasta que la fila más ancha quepa en `available` (sin
+/// recorte): una card instalando (220) en una fila pensada para 200×n.
+fn shrink_columns_to_fit(card_widths: &[f32], mut columns: usize, available: f32) -> usize {
+    while columns > 1 && widest_row_width(card_widths, columns) > available {
+        columns -= 1;
+    }
+    columns
+}
+
+/// Layout con columnas ya decididas: filas, ancho de la fila más ancha
+/// pintada y alto estimado (banner si hay mensaje).
+fn layout_with_columns(
+    card_widths: &[f32],
     message_visible: bool,
-    max_width: f32,
+    columns: usize,
 ) -> PluginsWindowLayout {
-    let columns = if card_count == 0 {
-        0
-    } else {
-        card_count.min(MAX_COLUMNS).min(columns_fit_in(max_width))
-    };
     let rows = if columns == 0 {
         0
     } else {
-        card_count.div_ceil(columns)
+        card_widths.len().div_ceil(columns)
     };
-    let installing_extra = if any_installing && columns > 0 {
-        CARD_INSTALL_WIDTH - CARD_WIDTH
-    } else {
-        0.0
-    };
-    let width = 2.0 * OUTER_MARGIN_PX
-        + if columns == 0 {
-            CARD_WIDTH
-        } else {
-            columns as f32 * CARD_WIDTH + (columns - 1) as f32 * CARD_GAP + installing_extra
-        };
+    let width = 2.0 * OUTER_MARGIN_PX + widest_row_width(card_widths, columns);
     let rows_height = if rows == 0 {
         ESTIMATED_CARD_HEIGHT
     } else {
@@ -213,27 +253,102 @@ pub(crate) fn window_layout_for_content(
     }
 }
 
-/// Layout desde el estado actual (instalación en curso / mensajes visibles).
-pub(crate) fn layout_for_app(app: &EditorApp, max_width: f32) -> PluginsWindowLayout {
-    let any_installing = CATALOG.iter().any(|entry| is_installing(app, entry.id));
-    let message_visible =
-        app.plugins_modal.error.is_some() || app.plugins_modal.llm.error.is_some();
-    window_layout_for_content(card_count(), any_installing, message_visible, max_width)
+/// Única fuente del tamaño de la ventana: columnas = nº de tarjetas pintadas
+/// si caben en `max_width` (con el máximo razonable de [`MAX_COLUMNS`]); si
+/// no, se envuelve a filas. El ancho es el de la fila realmente pintada más
+/// ancha (suma de `card_widths` por fila + gaps + marco), así que una tarjeta
+/// en instalación ([`CARD_INSTALL_WIDTH`]) solo ensancha si su fila manda.
+pub(crate) fn window_layout_for_content(
+    card_widths: &[f32],
+    message_visible: bool,
+    max_width: f32,
+) -> PluginsWindowLayout {
+    let columns = if card_widths.is_empty() {
+        0
+    } else {
+        card_widths
+            .len()
+            .min(MAX_COLUMNS)
+            .min(columns_fit_in(max_width))
+    };
+    let columns = shrink_columns_to_fit(
+        card_widths,
+        columns,
+        (max_width - 2.0 * OUTER_MARGIN_PX).max(0.0),
+    );
+    layout_with_columns(card_widths, message_visible, columns)
 }
 
-fn card_width_at(app: &EditorApp, index: usize) -> f32 {
-    if index < CATALOG.len() && is_installing(app, CATALOG[index].id) {
-        CARD_INSTALL_WIDTH
+/// Layout flex: columnas derivadas del ancho interior **vigente** de la
+/// ventana (`window_layout_for_content` manda solo en modo auto y al crear).
+/// `clamp(floor((inner − márgenes + gap) / (ancho_card + gap)), 1, 4)` y
+/// `≤ nº de cards`, sin recorte: si la fila más ancha no cabe (instalando),
+/// se baja una columna. El `width` devuelto es el de la fila pintada más
+/// ancha (≤ `inner_width` salvo con una sola card más ancha que el hueco);
+/// en modo manual `fit_to_content` no lo impone, manda el ancho del usuario.
+pub(crate) fn window_layout_for_inner_width(
+    card_widths: &[f32],
+    message_visible: bool,
+    inner_width: f32,
+) -> PluginsWindowLayout {
+    let columns = if card_widths.is_empty() {
+        0
     } else {
-        CARD_WIDTH
+        card_widths
+            .len()
+            .min(MAX_COLUMNS)
+            .min(columns_fit_in(inner_width))
+    };
+    let columns = shrink_columns_to_fit(
+        card_widths,
+        columns,
+        (inner_width - 2.0 * OUTER_MARGIN_PX).max(0.0),
+    );
+    layout_with_columns(card_widths, message_visible, columns)
+}
+
+/// Ancho que ocupa al pintarla cada tarjeta visible (instalando: 220).
+fn card_width(app: &EditorApp, card: &PluginsCard) -> f32 {
+    match card {
+        PluginsCard::Catalog(index) if is_installing(app, CATALOG[*index].id) => CARD_INSTALL_WIDTH,
+        _ => CARD_WIDTH,
     }
+}
+
+/// Anchos pintados de las tarjetas visibles, en orden. Es la «firma de
+/// contenido» para el ancho (nº de cards + card instalando) que usa
+/// `ModalWindow` para decidir auto-fit vs. ancho manual.
+pub(crate) fn card_widths_for_app(app: &EditorApp) -> Vec<f32> {
+    visible_cards()
+        .iter()
+        .map(|card| card_width(app, card))
+        .collect()
+}
+
+/// ¿Se pinta algún banner (error de plugin o aviso del LLM)? Solo afecta al
+/// alto (medido en caliente), nunca al ancho.
+pub(crate) fn message_visible(app: &EditorApp) -> bool {
+    app.plugins_modal.error.is_some() || app.plugins_modal.llm.error.is_some()
+}
+
+/// Layout desde el estado actual: las tarjetas y anchos son exactamente los
+/// que va a pintar [`show_in_window`] (misma lista, mismo `card_width`).
+pub(crate) fn layout_for_app(app: &EditorApp, max_width: f32) -> PluginsWindowLayout {
+    let card_widths = card_widths_for_app(app);
+    window_layout_for_content(&card_widths, message_visible(app), max_width)
+}
+
+/// Layout para crear la ventana (sin `app` aún): anchos nominales de las
+/// tarjetas visibles; el primer frame ya reajusta con [`layout_for_app`].
+pub(crate) fn initial_layout(max_width: f32) -> PluginsWindowLayout {
+    let card_widths = vec![CARD_WIDTH; card_count()];
+    window_layout_for_content(&card_widths, false, max_width)
 }
 
 fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntry) {
     let locale = app.cli.locale;
     let id = entry.id;
     let installed = app.plugins_modal.plugins.is_installed(id);
-    let enabled = app.plugins_modal.plugins.is_enabled(id);
     let installing = is_installing(app, id);
     let install_available = crate::editor::plugin_runtime::plugin_install_available(id);
     let card_width = if installing {
@@ -263,6 +378,12 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                             .size(ICON_SIZE)
                             .color(theme::INFO),
                     );
+                } else if id == "texture-upscale" {
+                    ui.label(
+                        RichText::new(icons::IMAGE)
+                            .size(ICON_SIZE)
+                            .color(theme::INFO),
+                    );
                 } else {
                     ui.label(
                         RichText::new(icons::ROBOT)
@@ -270,12 +391,32 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                             .color(theme::INFO),
                     );
                 }
-                ui.label(
-                    RichText::new(plugin_title(entry, locale))
-                        .size(13.6)
-                        .strong()
-                        .color(theme::TEXT),
-                );
+                if id == "texture-upscale" {
+                    // Info glyph right of the title: hover-only capsule with
+                    // what the plugin does, which AI it runs and its size.
+                    // Inert by design (no click action).
+                    ui.horizontal_centered(|ui| {
+                        ui.label(
+                            RichText::new(plugin_title(entry, locale))
+                                .size(13.6)
+                                .strong()
+                                .color(theme::TEXT),
+                        );
+                        ui.label(
+                            RichText::new(icons::INFO)
+                                .size(14.0)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .on_hover_text(texture_upscale_info_tooltip(locale));
+                    });
+                } else {
+                    ui.label(
+                        RichText::new(plugin_title(entry, locale))
+                            .size(13.6)
+                            .strong()
+                            .color(theme::TEXT),
+                    );
+                }
                 ui.horizontal(|ui| {
                     badge(ui, &format!("v{}", entry.version));
                     ui.label(
@@ -397,21 +538,6 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                         }
                     } else {
                         ui.vertical_centered(|ui| {
-                            if id != "world-gen" {
-                                // React: `.form-check.form-switch` (pastilla + label).
-                                let mut enabled_value = enabled;
-                                let label = tr(locale, "Enabled");
-                                super::widgets::top_row(ui, |ui| {
-                                    if super::widgets::switch_value(ui, &mut enabled_value, label) {
-                                        plugins::action(
-                                            app,
-                                            "set_enabled",
-                                            json!({ "plugin_id": id, "enabled": enabled_value }),
-                                        );
-                                    }
-                                    ui.label(RichText::new(label).size(12.0).color(theme::TEXT));
-                                });
-                            }
                             if id == "world-gen"
                                 && styled_button(
                                     ui,
@@ -430,6 +556,18 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                                 app.worldgen.library_path =
                                     crate::editor::plugin_runtime::worldgen_library_path();
                                 app.worldgen.open = true;
+                            }
+                            if id == "texture-upscale"
+                                && styled_button(
+                                    ui,
+                                    tr(locale, "Run plugin"),
+                                    ButtonKind::Success,
+                                    width,
+                                    true,
+                                )
+                            {
+                                app.plugins_modal.open = false;
+                                app.texture_upscale.open = true;
                             }
                             let uninstall_label = if id == "world-gen" {
                                 tr(locale, "Delete plugin")
@@ -456,6 +594,52 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
 
 fn plugin_title(entry: &PluginCatalogEntry, _locale: Locale) -> String {
     entry.name.to_string()
+}
+
+/// ZIP size of the published texture-upscale v1.1.0 artifact (bytes,
+/// measured from `dist/ai-upscale/rai-texture-upscale-1.1.0-win-x64.zip`:
+/// compressed entries sum 41 965 124 + ZIP headers).
+const TEXTURE_UPSCALE_DOWNLOAD_BYTES: u64 = 41_966_848;
+/// Installed size of the same artifact (sum of uncompressed entries:
+/// exe 6 161 408 + vcomp140 182 704 + x4plus 33 540 549 + anime 8 973 790
+/// + plugin DLL 1 109 504 + licenses/json 10 515).
+const TEXTURE_UPSCALE_INSTALLED_BYTES: u64 = 49_978_470;
+
+/// Decimal MB with `~` prefix, matching the catalog size label basis
+/// (41 966 848 B = ~42 MB download; 49 978 470 B = ~50 MB installed).
+fn format_mb_decimal(bytes: u64) -> String {
+    format!("~{:.0} MB", bytes as f64 / 1_000_000.0)
+}
+
+/// Multiline hover capsule for the texture-upscale card info icon:
+/// what it does, which AI it runs, measured download/installed sizes
+/// and the GPU/OS requirement. Composed from short translated lines.
+fn texture_upscale_info_tooltip(locale: Locale) -> String {
+    let lines = [
+        tr(
+            locale,
+            "Enhances and upscales textures of imported models with AI up to 4K, tier by tier, in a background queue with accept/reject review.",
+        )
+        .to_string(),
+        tr(
+            locale,
+            "AI: Real-ESRGAN (ncnn-Vulkan) on your GPU via Vulkan. Included models: realesrgan-x4plus (photo) and realesrgan-x4plus-anime.",
+        )
+        .to_string(),
+        format!(
+            "{} {} · {} {}",
+            tr(locale, "Download"),
+            format_mb_decimal(TEXTURE_UPSCALE_DOWNLOAD_BYTES),
+            tr(locale, "Installed on disk"),
+            format_mb_decimal(TEXTURE_UPSCALE_INSTALLED_BYTES),
+        ),
+        tr(
+            locale,
+            "Needs a Vulkan GPU (4 GB VRAM recommended for large tiles; smaller tiles work with less). Windows x64; Linux build pending.",
+        )
+        .to_string(),
+    ];
+    lines.join("\n\n")
 }
 
 /// Espejo de `formatDownloadBytes` del renderer: — / GB / MB / KB.
@@ -528,47 +712,46 @@ pub(crate) fn show_in_window(
                     // `horizontal_top` todas comparten la misma línea base.
                     // Las filas se cortan con las columnas del layout derivado
                     // del contenido (una fila hoy; dos si no cabe en pantalla).
+                    // La lista es la misma que dimensiona la ventana
+                    // (`visible_cards` vía `layout_for_app`): ancho = pintado.
                     let columns = layout.columns.max(1);
-                    let total = card_count();
-                    let mut index = 0;
-                    while index < total {
-                        if index > 0 {
+                    let cards = visible_cards();
+                    for (row_index, row) in cards.chunks(columns).enumerate() {
+                        if row_index > 0 {
                             ui.add_space(CARD_GAP);
                         }
-                        let row_end = (index + columns).min(total);
                         super::widgets::top_row(ui, |ui| {
                             let row_width: f32 =
-                                (index..row_end).map(|i| card_width_at(app, i)).sum::<f32>()
-                                    + CARD_GAP * (row_end - index - 1) as f32;
+                                row.iter().map(|card| card_width(app, card)).sum::<f32>()
+                                    + CARD_GAP * (row.len() - 1) as f32;
                             let leading = (ui.available_width() - row_width) * 0.5;
                             if leading > 0.0 {
                                 ui.add_space(leading);
                             }
-                            for (offset, i) in (index..row_end).enumerate() {
+                            for (offset, card) in row.iter().enumerate() {
                                 if offset > 0 {
                                     ui.add_space(CARD_GAP);
                                 }
-                                let width = card_width_at(app, i);
+                                let width = card_width(app, card);
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(width, 0.0),
                                     Layout::top_down(Align::Min),
-                                    |ui| {
-                                        if i < CATALOG.len() {
-                                            plugin_card(ui, app, &CATALOG[i]);
-                                        } else if i == CATALOG.len() {
-                                            coming_soon_card(
-                                                ui,
-                                                locale,
-                                                Some(tr(locale, "2D frame generation AI")),
-                                            );
-                                        } else {
-                                            coming_soon_card(ui, locale, None);
+                                    |ui| match card {
+                                        PluginsCard::Catalog(index) => {
+                                            plugin_card(ui, app, &CATALOG[*index])
+                                        }
+                                        PluginsCard::ComingSoonTitled => coming_soon_card(
+                                            ui,
+                                            locale,
+                                            Some(tr(locale, "2D frame generation AI")),
+                                        ),
+                                        PluginsCard::ComingSoonUntitled => {
+                                            coming_soon_card(ui, locale, None)
                                         }
                                     },
                                 );
                             }
                         });
-                        index = row_end;
                     }
 
                     // Banners al final del contenido, integrados en el tema:
@@ -614,11 +797,15 @@ fn alert(ui: &mut egui::Ui, background: Color32, stroke: Color32, text: Color32,
 mod tests {
     use super::*;
 
+    fn nominal_widths(count: usize) -> Vec<f32> {
+        vec![CARD_WIDTH; count]
+    }
+
     #[test]
     fn three_cards_fit_one_row_without_a_phantom_column() {
         // 24 de marco + 3 × 200 de tarjeta + 2 gaps de 8: sin la 4ª columna
         // fantasma del antiguo ancho fijo de 848 px.
-        let layout = window_layout_for_content(3, false, false, 1920.0);
+        let layout = window_layout_for_content(&nominal_widths(3), false, 1920.0);
         assert_eq!(layout.columns, 3);
         assert_eq!(layout.rows, 1);
         assert_eq!(layout.width, 640.0);
@@ -626,8 +813,8 @@ mod tests {
 
     #[test]
     fn a_visible_message_grows_the_height_by_the_banner() {
-        let plain = window_layout_for_content(3, false, false, 1920.0);
-        let with_error = window_layout_for_content(3, false, true, 1920.0);
+        let plain = window_layout_for_content(&nominal_widths(3), false, 1920.0);
+        let with_error = window_layout_for_content(&nominal_widths(3), true, 1920.0);
         assert_eq!(with_error.width, plain.width);
         assert_eq!(
             with_error.estimated_height - plain.estimated_height,
@@ -638,47 +825,171 @@ mod tests {
 
     #[test]
     fn zero_and_future_card_counts_derive_their_size() {
-        let empty = window_layout_for_content(0, false, false, 1920.0);
+        let empty = window_layout_for_content(&[], false, 1920.0);
         assert_eq!(empty.columns, 0);
         assert_eq!(empty.rows, 0);
         assert_eq!(empty.width, 2.0 * OUTER_MARGIN_PX + CARD_WIDTH);
 
         // Pantalla ancha: máximo de 4 columnas y envoltura a una 2ª fila.
-        let five = window_layout_for_content(5, false, false, 1920.0);
+        let five = window_layout_for_content(&nominal_widths(5), false, 1920.0);
         assert_eq!(five.columns, 4);
         assert_eq!(five.rows, 2);
         assert_eq!(five.width, 848.0);
 
         // Pantalla estrecha: envuelve antes (3 columnas) aunque haya sitio
         // para el máximo en una pantalla típica.
-        let five_narrow = window_layout_for_content(5, false, false, 700.0);
+        let five_narrow = window_layout_for_content(&nominal_widths(5), false, 700.0);
         assert_eq!(five_narrow.columns, 3);
         assert_eq!(five_narrow.rows, 2);
         assert_eq!(five_narrow.width, 640.0);
 
-        let nine = window_layout_for_content(9, false, false, 1920.0);
+        let nine = window_layout_for_content(&nominal_widths(9), false, 1920.0);
         assert_eq!(nine.columns, 4);
         assert_eq!(nine.rows, 3);
     }
 
     #[test]
-    fn installing_widens_the_row_by_the_extra_card_width() {
-        let plain = window_layout_for_content(3, false, false, 1920.0);
-        let installing = window_layout_for_content(3, true, false, 1920.0);
+    fn installing_widens_only_the_row_that_contains_it() {
+        let plain = window_layout_for_content(&nominal_widths(3), false, 1920.0);
+        let installing =
+            window_layout_for_content(&[CARD_INSTALL_WIDTH, CARD_WIDTH, CARD_WIDTH], false, 1920.0);
         assert_eq!(
             installing.width - plain.width,
             CARD_INSTALL_WIDTH - CARD_WIDTH
         );
         assert_eq!(installing.columns, plain.columns);
+
+        // Instalando en la 2ª fila (3 columnas en pantalla estrecha): la 1ª
+        // fila (3 × 200) sigue mandando; la ventana no suma los 20 px.
+        let second_row = window_layout_for_content(
+            &[CARD_WIDTH, CARD_WIDTH, CARD_WIDTH, CARD_INSTALL_WIDTH],
+            false,
+            700.0,
+        );
+        assert_eq!(second_row.columns, 3);
+        assert_eq!(second_row.rows, 2);
+        assert_eq!(second_row.width, 640.0);
+    }
+
+    #[test]
+    fn texture_upscale_title_has_no_parenthesised_suffix() {
+        let entry = CATALOG
+            .iter()
+            .find(|entry| entry.id == "texture-upscale")
+            .expect("texture-upscale catalog entry");
+        assert_eq!(plugin_title(entry, Locale::default()), "AI Texture Upscale");
+        assert!(!entry.name.contains('('));
+    }
+
+    #[test]
+    fn texture_upscale_info_tooltip_states_ai_and_measured_sizes() {
+        let tooltip = texture_upscale_info_tooltip(Locale::parse("en"));
+        // What it does + which AI it is.
+        assert!(tooltip.contains("Real-ESRGAN (ncnn-Vulkan)"), "{tooltip}");
+        assert!(tooltip.contains("realesrgan-x4plus"), "{tooltip}");
+        // Measured from the real v1.1.0 ZIP: 41 966 848 B download,
+        // 49 978 470 B installed (decimal MB, same basis as the badge).
+        assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_DOWNLOAD_BYTES), "~42 MB");
+        assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_INSTALLED_BYTES), "~50 MB");
+        assert!(tooltip.contains("~42 MB"), "{tooltip}");
+        assert!(tooltip.contains("~50 MB"), "{tooltip}");
+        // Multiline capsule (four blocks separated by blank lines).
+        assert_eq!(tooltip.split("\n\n").count(), 4);
     }
 
     #[test]
     fn card_count_tracks_the_catalog_plus_placeholders() {
         assert_eq!(card_count(), CATALOG.len() + PLACEHOLDER_CARD_COUNT);
-        // Y el layout de la app real (3 tarjetas hoy) no deja columna hueca.
+        assert_eq!(card_count(), visible_cards().len());
+        // Y el layout de la app real no deja columna hueca: el ancho es el de
+        // la fila pintada (suma de `card_width` de las tarjetas visibles).
         let app = EditorApp::new(crate::editor::cli::Cli::default());
         let layout = layout_for_app(&app, 1920.0);
         assert_eq!(layout.columns, card_count());
         assert_eq!(layout.rows, 1);
+        let painted_row: f32 = visible_cards()
+            .iter()
+            .map(|card| card_width(&app, card))
+            .sum::<f32>()
+            + CARD_GAP * (card_count() - 1) as f32;
+        assert_eq!(layout.width, 2.0 * OUTER_MARGIN_PX + painted_row);
+    }
+
+    #[test]
+    fn sizing_uses_the_painted_cards_in_representative_states() {
+        // La lista visible es el catálogo completo + placeholders (el primero
+        // con título): es la misma que pinta `show_in_window`.
+        let cards = visible_cards();
+        assert_eq!(cards.len(), CATALOG.len() + PLACEHOLDER_CARD_COUNT);
+        assert_eq!(cards[CATALOG.len()], PluginsCard::ComingSoonTitled);
+        assert!(
+            cards[CATALOG.len() + 1..]
+                .iter()
+                .all(|card| *card == PluginsCard::ComingSoonUntitled)
+        );
+
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        let plain = layout_for_app(&app, 1920.0);
+
+        // Instalando una card del catálogo: su fila se ensancha (220 px) y la
+        // ventana sigue en el acto; columnas/filas no cambian.
+        app.plugins_modal.busy_id = Some("texture-upscale".to_string());
+        let installing = layout_for_app(&app, 1920.0);
+        assert_eq!(
+            installing.width - plain.width,
+            CARD_INSTALL_WIDTH - CARD_WIDTH
+        );
+        assert_eq!(installing.columns, plain.columns);
+        assert_eq!(installing.rows, plain.rows);
+
+        // Mensaje visible: el ancho no se toca; solo crece el alto estimado.
+        app.plugins_modal.busy_id = None;
+        app.plugins_modal.error = Some("invalid plugin.json".to_string());
+        let with_error = layout_for_app(&app, 1920.0);
+        assert_eq!(with_error.width, plain.width);
+        assert_eq!(
+            with_error.estimated_height - plain.estimated_height,
+            BANNER_GAP + BANNER_ESTIMATED_HEIGHT
+        );
+    }
+
+    #[test]
+    fn flex_layout_wraps_from_the_current_inner_width() {
+        // (a) Ancho auto para 4 en fila (848): la 5ª envuelve, la 9ª también.
+        let five = window_layout_for_inner_width(&nominal_widths(5), false, 848.0);
+        assert_eq!((five.columns, five.rows), (4, 2));
+        let nine = window_layout_for_inner_width(&nominal_widths(9), false, 848.0);
+        assert_eq!((nine.columns, nine.rows), (4, 3));
+
+        // (b) Estrechar la ventana baja columnas y sube filas sin recorte:
+        // el ancho de la fila pintada nunca supera el interior disponible.
+        for (inner, columns, rows) in [(640.0, 3, 2), (432.0, 2, 2), (224.0, 1, 4)] {
+            let layout = window_layout_for_inner_width(&nominal_widths(4), false, inner);
+            assert_eq!(
+                (layout.columns, layout.rows),
+                (columns, rows),
+                "inner {inner}"
+            );
+            assert!(
+                layout.width <= inner,
+                "fila recortada: {} > {inner}",
+                layout.width
+            );
+        }
+
+        // (c) Al volver a ensanchar, regresa a 4 en fila.
+        let wide_again = window_layout_for_inner_width(&nominal_widths(4), false, 848.0);
+        assert_eq!((wide_again.columns, wide_again.rows), (4, 1));
+
+        // (d) Flex con una card instalando (220) en un ancho justo para 4×200:
+        // su fila no cabe (844 > 824), así que baja a 3 columnas sin recorte;
+        // en auto-fit sigue mandando su fila (test anterior).
+        let installing = window_layout_for_inner_width(
+            &[CARD_INSTALL_WIDTH, CARD_WIDTH, CARD_WIDTH, CARD_WIDTH],
+            false,
+            848.0,
+        );
+        assert_eq!((installing.columns, installing.rows), (3, 2));
+        assert!(installing.width <= 848.0);
     }
 }

@@ -81,12 +81,19 @@ pub struct DemoPlaneWallSpec {
     pub display_name: &'static str,
     pub position: [f32; 3],
     pub scale: [f32; 3],
+    /// Yaw en radianes (mismo que el `yaw` de la herramienta al colocar).
+    pub yaw: f32,
 }
 
 /// Muros demo de las esquinas sur de la plantilla FP. Sin muros perimetrales
 /// vecinos en esas esquinas (la pista parkour ocupa el norte), la longitud es
-/// el defecto de la herramienta (`DEFAULT_PLANE_WIDTH`) y la orientación es
-/// `yaw = 0` (longitud en X, paralela al borde sur y al muro norte parkour).
+/// el defecto de la herramienta (`DEFAULT_PLANE_WIDTH`). En diagonal: cada
+/// muro orienta su cara ancha hacia el spawn del jugador (centro del mapa,
+/// `camera.target` en XZ = (0, 0) en `setup_default_3d_scene`), de modo que
+/// desde el spawn se ve el plano completo hacia cada esquina y no el canto.
+/// Con `Quat::from_rotation_y(yaw)` la normal local +Z pasa a
+/// `(sin yaw, 0, cos yaw)`; para que apunte al origen desde `(x, z)` hace
+/// falta `yaw = atan2(-x, -z)` (literal derivado de la posición, ver test).
 pub const DEMO_PLANE_WALLS: &[DemoPlaneWallSpec] = &[
     DemoPlaneWallSpec {
         kind: PlaneToolKind::Collider,
@@ -94,6 +101,8 @@ pub const DEMO_PLANE_WALLS: &[DemoPlaneWallSpec] = &[
         display_name: "DemoInvisibleWall",
         position: [-10.45, 2.31, -10.10],
         scale: [DEFAULT_PLANE_WIDTH, DEMO_PLANE_WALL_HEIGHT, 1.0],
+        // atan2(10.45, 10.10) ≈ 45.98°
+        yaw: 0.802_428_15,
     },
     DemoPlaneWallSpec {
         kind: PlaneToolKind::ExecutionArea,
@@ -101,6 +110,8 @@ pub const DEMO_PLANE_WALLS: &[DemoPlaneWallSpec] = &[
         display_name: "DemoTriggerWall",
         position: [11.31, 2.31, -11.04],
         scale: [DEFAULT_PLANE_WIDTH, DEMO_PLANE_WALL_HEIGHT, 1.0],
+        // atan2(-11.31, 11.04) ≈ -45.69°
+        yaw: -0.797_478_13,
     },
 ];
 
@@ -687,6 +698,7 @@ impl State {
         position: [f32; 3],
         scale: [f32; 3],
         track_undo: bool,
+        yaw: Option<f32>,
         saved_rotation: Option<[f32; 4]>,
     ) -> Option<EntityId> {
         self.spawn_plane_entity_with_marker(
@@ -697,7 +709,7 @@ impl State {
             None,
             Some(display_name),
             track_undo,
-            None,
+            yaw,
             saved_rotation,
             false,
         )
@@ -724,6 +736,7 @@ impl State {
                 spec.position,
                 spec.scale,
                 true,
+                Some(spec.yaw),
                 None,
             );
         }
@@ -748,6 +761,31 @@ mod demo_plane_wall_tests {
         assert_eq!(trigger.kind, PlaneToolKind::ExecutionArea);
         assert_eq!(trigger.marker_path, DEMO_TRIGGER_WALL_MARKER);
         assert_eq!(trigger.position, [11.31, 2.31, -11.04]);
+
+        // Diagonal de cara al spawn: el jugador nace en el centro del mapa
+        // (pies = `camera.target`, XZ = (0, 0) en `setup_default_3d_scene`).
+        // La normal del quad tras `Quat::from_rotation_y(yaw)` es
+        // (sin yaw, 0, cos yaw); debe apuntar al origen desde el centro del
+        // muro (producto punto con la dirección al spawn ≈ 1), para que desde
+        // el spawn se vea la cara ancha y no el canto del muro.
+        for spec in DEMO_PLANE_WALLS {
+            let to_spawn = glam::Vec3::new(-spec.position[0], 0.0, -spec.position[2]);
+            let normal = glam::Vec3::new(spec.yaw.sin(), 0.0, spec.yaw.cos());
+            let dot = normal.dot(to_spawn.normalize());
+            assert!(
+                (dot - 1.0).abs() < 1e-4,
+                "{}: la normal debe apuntar al spawn (dot={dot})",
+                spec.display_name
+            );
+            // Y también coincide con atan2(-x, -z) derivado de la posición.
+            let expected_yaw = (-spec.position[0]).atan2(-spec.position[2]);
+            assert!(
+                (spec.yaw - expected_yaw).abs() < 1e-4,
+                "{}: yaw {} != atan2 esperado {expected_yaw}",
+                spec.display_name,
+                spec.yaw
+            );
+        }
 
         for spec in DEMO_PLANE_WALLS {
             // Marcadores demo propios (borrables/excluidos del guardado)…

@@ -407,13 +407,18 @@ impl EditorWindow {
             Some(gpu.max_texture_dimension_2d() as usize),
         );
 
+        let mut app = EditorApp::new(cli);
+        // VRAM budget for the texture-upscale tiles (device-local heaps).
+        app.texture_upscale.vram_mb =
+            crate::editor::texture_upscale::vram_mb_from_gpu(&gpu.shared_gpu());
+
         Ok(Self {
             window,
             engine: None,
             gpu,
             egui_ctx,
             egui_state,
-            app: EditorApp::new(cli),
+            app,
             paused: false,
             modal_window: None,
             model_picker_window: None,
@@ -1203,6 +1208,8 @@ impl EditorWindow {
             }
             NativeModal::WorldGen => tr(locale, "World Generator").to_string(),
             NativeModal::Plugins => tr(locale, "Plugins").to_string(),
+            NativeModal::TextureUpscale => tr(locale, "Texture Upscale").to_string(),
+            NativeModal::TextureUpscaleReview => tr(locale, "Texture finished").to_string(),
             NativeModal::HudEditor => {
                 let name = app.hud_editor.name_draft.clone();
                 let title = if app.hud_editor.scope == "menu" {
@@ -1305,10 +1312,16 @@ impl EditorWindow {
             Some(NativeModal::RenameUiScreen)
         } else if self.app.control_bindings.open {
             Some(NativeModal::ControlBindings)
+        } else if self.app.texture_upscale.review_open {
+            // Independent review of a finished job: it interrupts the main
+            // plugin window (which stays open underneath in app state).
+            Some(NativeModal::TextureUpscaleReview)
         } else if self.app.worldgen.open {
             Some(NativeModal::WorldGen)
         } else if self.app.plugins_modal.open {
             Some(NativeModal::Plugins)
+        } else if self.app.texture_upscale.open {
+            Some(NativeModal::TextureUpscale)
         } else if self.app.hud_editor.open {
             Some(NativeModal::HudEditor)
         } else if self.app.left_sidebar.quick_build_open {
@@ -1367,6 +1380,12 @@ impl EditorWindow {
         ) {
             self.app.model_thumbnails.clear_textures();
         }
+        if matches!(
+            self.modal_window.as_ref().map(ModalWindow::kind),
+            Some(NativeModal::TextureUpscaleReview)
+        ) {
+            self.app.texture_upscale.clear_review_textures();
+        }
         self.modal_window = None;
         let Some(kind) = wanted else {
             return;
@@ -1419,6 +1438,13 @@ impl EditorWindow {
                     }
                     NativeModal::Plugins => {
                         self.app.plugins_modal.open = false;
+                    }
+                    NativeModal::TextureUpscale => {
+                        self.app.texture_upscale.open = false;
+                    }
+                    NativeModal::TextureUpscaleReview => {
+                        self.app.texture_upscale.review_open = false;
+                        self.app.texture_upscale.clear_review_textures();
                     }
                     NativeModal::HudEditor => {
                         // La X de la grande solo la oculta: la edición HUD
@@ -1863,6 +1889,16 @@ impl EditorApplication {
             }
             Some(NativeModal::Plugins) => {
                 editor.app.plugins_modal.open = false;
+            }
+            Some(NativeModal::TextureUpscale) => {
+                // Closing the plugin window never cancels background jobs.
+                editor.app.texture_upscale.open = false;
+            }
+            Some(NativeModal::TextureUpscaleReview) => {
+                // Closing the review defers the decision: the finished
+                // texture stays pending in the main plugin window.
+                editor.app.texture_upscale.review_open = false;
+                editor.app.texture_upscale.clear_review_textures();
             }
             Some(NativeModal::HudEditor) => {
                 // Cancelar la grande solo la oculta (salida solo por ESC).
