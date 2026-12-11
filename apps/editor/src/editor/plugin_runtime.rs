@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::user_event::UserEvent;
 
-use rai_plugin_host::WORLDGEN_ID;
+use rai_plugin_host::{TEXTURE_UPSCALE_ID, WORLDGEN_ID};
 
 /// Internal storage id of the native assistant runtime (`state.json` key and
 /// install directory). It is intentionally not a plugins-catalog entry: the
@@ -157,12 +157,31 @@ pub fn worldgen_library_path() -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+pub fn texture_upscale_library_path() -> Option<PathBuf> {
+    host().library_path(TEXTURE_UPSCALE_ID)
+}
+
+/// Whether the texture-upscale plugin is installed and enabled.
+pub fn texture_upscale_ready() -> bool {
+    let state = host().read_state();
+    state
+        .get("enabled")
+        .and_then(Value::as_array)
+        .is_some_and(|enabled| {
+            enabled
+                .iter()
+                .any(|id| id.as_str() == Some(TEXTURE_UPSCALE_ID))
+        })
+        && texture_upscale_library_path().is_some()
+}
+
 /// Indica si el catálogo puede ofrecer instalación on-demand en esta plataforma.
 /// El asistente no es entrada del catálogo: el binario se instala junto al
 /// editor en tiempo de build (build-dist / run.mjs); el runtime no descarga.
 pub fn plugin_install_available(plugin_id: &str) -> bool {
     match plugin_id {
         WORLDGEN_ID => rai_plugin_host::worldgen_release().is_available(),
+        TEXTURE_UPSCALE_ID => rai_plugin_host::texture_upscale_release().is_available(),
         _ => false,
     }
 }
@@ -223,6 +242,24 @@ fn install_worldgen(
     proxy: winit::event_loop::EventLoopProxy<UserEvent>,
 ) -> Result<(), String> {
     let release = rai_plugin_host::worldgen_release();
+    rai_plugin_host::install_release(&host(), &release, &cancel, |update| {
+        progress(
+            &proxy,
+            update.plugin_id,
+            update.phase,
+            update.percent,
+            update.received,
+            update.total,
+        );
+    })
+    .map(|_| ())
+}
+
+fn install_texture_upscale(
+    cancel: Arc<AtomicBool>,
+    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
+) -> Result<(), String> {
+    let release = rai_plugin_host::texture_upscale_release();
     rai_plugin_host::install_release(&host(), &release, &cancel, |update| {
         progress(
             &proxy,
@@ -345,6 +382,9 @@ pub fn install_async(app: &mut super::app::EditorApp, plugin_id: &str, uninstall
             } else {
                 match id.as_str() {
                     WORLDGEN_ID => install_worldgen(cancel, proxy.clone()).map(|_| json!({})),
+                    TEXTURE_UPSCALE_ID => {
+                        install_texture_upscale(cancel, proxy.clone()).map(|_| json!({}))
+                    }
                     ASSISTANT_ID => install_assistant().map(|_| json!({})),
                     _ => Err("Unknown plugin".to_string()),
                 }

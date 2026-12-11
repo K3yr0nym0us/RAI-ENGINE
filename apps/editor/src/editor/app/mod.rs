@@ -1,5 +1,6 @@
 //! Estado raíz de la aplicación egui.
 
+pub use self::build::{BuildEvent, BuildPlatform, PendingBuild};
 pub use self::events::{ControlSummary, DebugMetrics, PlayView, SelectedEntity};
 pub use self::logs::LogEntry;
 #[cfg(test)]
@@ -122,6 +123,9 @@ pub struct EditorApp {
     pub worldgen: crate::editor::worldgen::WorldGenState,
     /// Estado de la ventana nativa del catálogo de plugins.
     pub plugins_modal: crate::editor::plugins::PluginsModalState,
+    /// Estado de la ventana nativa del plugin Texture Upscale (lista de
+    /// modelos, cola de trabajos en segundo plano y revisión).
+    pub texture_upscale: crate::editor::texture_upscale::TextureUpscaleState,
     /// Chat flotante de RAI-AGENT (estado, backend y comandos pendientes).
     pub assistant: crate::editor::assistant::AssistantState,
     /// Estado de la ventana nativa del editor de HUD.
@@ -154,6 +158,17 @@ pub struct EditorApp {
     pub(crate) pending_exit_action: Option<ExitAction>,
     pub request_seq: u64,
     pub pending_save: Option<PendingSave>,
+    /// Build de juego confirmado, esperando el empaquetado intermedio.
+    pub pending_build: Option<PendingBuild>,
+    /// Job de cook+instalador corriendo en segundo plano.
+    pub build_running: bool,
+    /// Canal de salida del job de build (se drena cada frame).
+    pub build_events: Option<std::sync::mpsc::Receiver<BuildEvent>>,
+    /// Selector de plataforma del build abierto.
+    pub build_modal_open: bool,
+    pub build_platform: BuildPlatform,
+    /// Borrador de la carpeta de salida del instalador (campo de la modal).
+    pub build_out_draft: String,
     /// Proxy del event loop para el timeout de guardado.
     pub proxy: Option<EventLoopProxy<UserEvent>>,
     pub left_sidebar: SidebarLeftState,
@@ -178,6 +193,7 @@ pub struct EditorApp {
     pub monitor_max_fps: u32,
 }
 
+mod build;
 mod events;
 mod logs;
 mod save;
@@ -325,6 +341,7 @@ impl EditorApp {
             control_bindings: crate::editor::control_bindings::ControlBindingsState::default(),
             worldgen: crate::editor::worldgen::WorldGenState::default(),
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),
+            texture_upscale: crate::editor::texture_upscale::TextureUpscaleState::default(),
             assistant: crate::editor::assistant::AssistantState::default(),
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),
@@ -344,6 +361,12 @@ impl EditorApp {
             pending_exit_action: None,
             request_seq: 0,
             pending_save: None,
+            pending_build: None,
+            build_running: false,
+            build_events: None,
+            build_modal_open: false,
+            build_platform: BuildPlatform::host_default(),
+            build_out_draft: String::new(),
             proxy: None,
             left_sidebar: SidebarLeftState::default(),
             right_sidebar: SidebarRightState::default(),
@@ -384,6 +407,11 @@ impl EditorApp {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        // Texture-upscale jobs finish in the background even with their
+        // window closed: drain completions every frame so the independent
+        // review window can open on its own.
+        self.texture_upscale.poll();
+        self.poll_build_events();
         crate::editor::ui::show(ui, self);
     }
 

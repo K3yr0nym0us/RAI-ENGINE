@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the release binaries and packs the Linux AppImage with Velopack.
-# Usage: scripts/build-dist.sh [version] [--skip-pack]
+# Usage: scripts/build-dist.sh [version] [--skip-pack] [--channel stable|beta]
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,8 +10,23 @@ manifest="Cargo.toml"
 target="$root/target-release"
 dist="$root/dist"
 releases="$root/Releases"
-version="${1:-}"
-skip_pack="${2:-}"
+version=""
+skip_pack=""
+channel="stable"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --skip-pack) skip_pack="--skip-pack" ;;
+        --channel) shift; channel="${1:-}" ;;
+        --channel=*) channel="${1#--channel=}" ;;
+        *) [ -z "$version" ] && version="$1" ;;
+    esac
+    shift
+done
+case "$channel" in
+    stable) velo_channel="linux" ;;
+    beta) velo_channel="linux-beta" ;;
+    *) echo "Canal no valido: $channel (usa stable o beta)" >&2; exit 1 ;;
+esac
 
 if [ -z "$version" ]; then
     version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -n1)"
@@ -87,7 +102,7 @@ vpk pack \
     --packVersion "$version" \
     --packDir "$dist" \
     --mainExe rai_engine_launcher \
-    --channel linux \
+    --channel "$velo_channel" \
     --packTitle "RAI-ENGINE" \
     --packAuthors "Kevin Martinez" \
     --categories Development \

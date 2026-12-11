@@ -3,7 +3,12 @@
 use std::io::{Read, Write};
 
 pub const RTEX_MAGIC: &[u8; 4] = b"RTEX";
-pub const RTEX_VERSION: u16 = 1;
+/// Versión que escribe [`write_rtex`]. La cabecera no cambia de tamaño respecto
+/// a la v1: la v2 solo añade el `texture_format` 3 (BC1), que la v1 nunca
+/// escribió (los ids 3..5 estaban retirados del formato).
+pub const RTEX_VERSION: u16 = 2;
+/// Versión más antigua que [`read_rtex`] sigue aceptando.
+pub const RTEX_VERSION_MIN: u16 = 1;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +19,10 @@ pub enum TextureFormat {
     /// BC5 (bloques 4×4 de 16 B, dos canales). Solo para normal maps: la `z` se
     /// reconstruye al decodificar.
     Bc5Unorm = 2,
+    /// BC1/DXT1 (bloques 4×4 de 8 B, 4 bpp, sin canal alfa útil). Perfil de
+    /// cook/build para texturas opacas donde BC7 no compensa; el editor nunca
+    /// lo escribe en el `.raiasset` (hornea BC7/BC5/RGBA8).
+    Bc1Unorm = 3,
 }
 
 impl TextureFormat {
@@ -27,7 +36,18 @@ impl TextureFormat {
                 let blocks_y = (height.max(1) as usize).div_ceil(4);
                 blocks_x * blocks_y * 16
             }
+            // BC1: bloque 4×4 de 8 B (4 bpp).
+            TextureFormat::Bc1Unorm => {
+                let blocks_x = (width.max(1) as usize).div_ceil(4);
+                let blocks_y = (height.max(1) as usize).div_ceil(4);
+                blocks_x * blocks_y * 8
+            }
         }
+    }
+
+    /// `true` si los mips son bloques BC (BC1/BC5/BC7) y no RGBA8.
+    pub fn is_block_compressed(self) -> bool {
+        !matches!(self, TextureFormat::Rgba8UnormSrgb)
     }
 }
 
@@ -43,7 +63,8 @@ pub struct RtexData {
     pub height: u32,
     pub texture_format: TextureFormat,
     pub compression_type: CompressionType,
-    /// mip0 .. mipN consecutivos (RGBA8).
+    /// mip0 .. mipN consecutivos, en el formato de `texture_format` (RGBA8 o
+    /// bloques BC1/BC5/BC7), cada uno con `texture_format.mip_len(w, h)`.
     pub mips: Vec<Vec<u8>>,
 }
 
@@ -86,7 +107,7 @@ pub fn read_rtex(r: &mut impl Read) -> std::io::Result<RtexData> {
     let mut ver = [0u8; 2];
     r.read_exact(&mut ver)?;
     let version = u16::from_le_bytes(ver);
-    if version != RTEX_VERSION {
+    if !(RTEX_VERSION_MIN..=RTEX_VERSION).contains(&version) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             format!("versión RTEX no soportada: {version}"),
@@ -104,6 +125,7 @@ pub fn read_rtex(r: &mut impl Read) -> std::io::Result<RtexData> {
         0 => TextureFormat::Rgba8UnormSrgb,
         1 => TextureFormat::Bc7Unorm,
         2 => TextureFormat::Bc5Unorm,
+        3 => TextureFormat::Bc1Unorm,
         other => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -218,5 +240,47 @@ mod tests {
         assert_eq!(back.mips.len(), 2);
         assert_eq!(back.mips[0].len(), 64);
         assert_eq!(&back.mips[0][0..4], &[15, 15, 15, 255]);
+    }
+
+    #[test]
+    fn rtex_roundtrip_bc1_uses_block_sizes() {
+        let data = RtexData {
+            width: 8,
+            height: 8,
+            texture_format: TextureFormat::Bc1Unorm,
+            compression_type: CompressionType::None,
+            // 8×8 = 2×2 bloques de 8 B; 4×4, 2×2 y 1×1 = un bloque cada uno.
+            mips: vec![vec![7u8; 32], vec![8u8; 8], vec![9u8; 8], vec![10u8; 8]],
+        };
+        assert_eq!(TextureFormat::Bc1Unorm.mip_len(8, 8), 32);
+        assert_eq!(TextureFormat::Bc1Unorm.mip_len(2, 2), 8);
+        assert!(TextureFormat::Bc1Unorm.is_block_compressed());
+        assert!(!TextureFormat::Rgba8UnormSrgb.is_block_compressed());
+
+        let mut buf = Vec::new();
+        write_rtex(&mut buf, &data).unwrap();
+        assert_eq!(u16::from_le_bytes([buf[4], buf[5]]), RTEX_VERSION);
+
+        let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
+        assert_eq!(back.texture_format, TextureFormat::Bc1Unorm);
+        assert_eq!(back.mips, data.mips);
+    }
+
+    #[test]
+    fn rtex_reads_version_1_files() {
+        // Cabecera v1 escrita a mano (mismo layout): los `.raiasset` actuales
+        // llevan versión 1 y deben seguir leyendo igual tras el salto a v2.
+        let mut buf = Vec::new();
+        buf.extend_from_slice(RTEX_MAGIC);
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&4u32.to_le_bytes());
+        buf.extend_from_slice(&4u32.to_le_bytes());
+        buf.extend_from_slice(&[2, 1, 0, 0, 0]); // 2 mips BC7, compression 0
+        buf.extend_from_slice(&[7u8; 16]);
+        buf.extend_from_slice(&[8u8; 16]);
+
+        let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
+        assert_eq!(back.texture_format, TextureFormat::Bc7Unorm);
+        assert_eq!(back.mips, vec![vec![7u8; 16], vec![8u8; 16]]);
     }
 }

@@ -625,6 +625,54 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     apply_full_entity_restore(state, id, &pending, "[ExecutionArea]", false, false);
                 }
             }
+            _ if is_demo_invisible_wall_path(&entity.model) => {
+                // Solo llega desde snapshots en memoria (switch de escena): el
+                // `.save` nunca los contiene (marcador demo, fuera del manifest).
+                use crate::engine3d::config_3d::plane_tools::{
+                    DEMO_INVISIBLE_WALL_MARKER, PlaneToolKind,
+                };
+                if let Some(id) = state.spawn_demo_plane_wall(
+                    PlaneToolKind::Collider,
+                    DEMO_INVISIBLE_WALL_MARKER,
+                    &entity.name,
+                    entity.position,
+                    entity.scale,
+                    false,
+                    entity.rotation,
+                ) {
+                    apply_full_entity_restore(
+                        state,
+                        id,
+                        &pending,
+                        "[DemoInvisibleWall]",
+                        false,
+                        false,
+                    );
+                }
+            }
+            _ if is_demo_trigger_wall_path(&entity.model) => {
+                use crate::engine3d::config_3d::plane_tools::{
+                    DEMO_TRIGGER_WALL_MARKER, PlaneToolKind,
+                };
+                if let Some(id) = state.spawn_demo_plane_wall(
+                    PlaneToolKind::ExecutionArea,
+                    DEMO_TRIGGER_WALL_MARKER,
+                    &entity.name,
+                    entity.position,
+                    entity.scale,
+                    false,
+                    entity.rotation,
+                ) {
+                    apply_full_entity_restore(
+                        state,
+                        id,
+                        &pending,
+                        "[DemoTriggerWall]",
+                        false,
+                        false,
+                    );
+                }
+            }
             _ if is_parkour_cylinder_path(&entity.model) => {
                 state.spawn_parkour_cylinder(&entity.name, entity.position, entity.scale);
                 if let Some(id) = state.scenario_entities.last().copied() {
@@ -849,6 +897,21 @@ pub fn apply_loaded_proyect_3d_with_scene(
         && is_3d_placeholder_saved_scene(scene)
     {
         state.finalize_3d_placeholder_editor_scene();
+    }
+    // Escena plantilla FP (en el manifest solo suelo/sol + jugador, sin
+    // modelos): los muros demo de esquina nunca se persisten, así que se
+    // regeneran aquí igual que la siembra placeholder de escenas vacías. Una
+    // escena con más entidades (usuario/worldgen) no recibe demo nueva.
+    let fp_template_view = view.player.is_some()
+        && !view.entities.is_empty()
+        && view
+            .entities
+            .iter()
+            .all(|e| matches!(e.category.as_str(), "ground" | "sun"))
+        && view.entities.iter().any(|e| e.category == "ground")
+        && view.entities.iter().any(|e| e.category == "sun");
+    if fp_template_view {
+        state.ensure_demo_plane_walls();
     }
     restore_entity_sockets_after_scene_load(state, &view);
     restore_entity_bone_physics_after_scene_load(state, &view);

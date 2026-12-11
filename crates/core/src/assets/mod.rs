@@ -1,9 +1,16 @@
 //! Formatos de assets importados (.raiasset, .rtex) — sin dependencia GPU.
 
+mod bcn;
 mod mesh;
 mod raiasset;
 mod rtex;
+mod transcode;
 
+pub use bcn::{
+    Bc7AlphaMode, TextureCompressionProfile, compress_rtex_image, decode_bc_level,
+    decode_bc1_level, decode_bc5_level, decode_bc7_level, decode_rtex_mips_rgba, encode_bc1_level,
+    encode_bc5_level, encode_bc7_level, mip_dimensions, pack_orm,
+};
 pub use mesh::{SkinnedMeshVertex, StaticMeshVertex};
 pub use raiasset::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, AssetState, BakeInput, BakeLod, BakeMeshPart,
@@ -11,4 +18,8 @@ pub use raiasset::{
     RAI_IMPORTER_VERSION, RAIA_MAGIC, RaiassetFile, SourceExt, read_material_chunk, read_raiasset,
     write_raiasset, write_raiasset_atomic,
 };
-pub use rtex::{CompressionType, RtexData, TextureFormat, read_rtex, write_rtex};
+pub use rtex::{
+    CompressionType, RTEX_MAGIC, RTEX_VERSION, RTEX_VERSION_MIN, RtexData, TextureFormat,
+    read_rtex, write_rtex,
+};
+pub use transcode::{PlatformTextureProfile, TextureRole, transcode_raiasset_textures};

@@ -29,6 +29,14 @@ pub fn is_execution_area_path(p: &str) -> bool {
     entity_path_marker(p) == Some("[ExecutionArea]")
 }
 
+pub fn is_demo_invisible_wall_path(p: &str) -> bool {
+    entity_path_marker(p) == Some("[DemoInvisibleWall]")
+}
+
+pub fn is_demo_trigger_wall_path(p: &str) -> bool {
+    entity_path_marker(p) == Some("[DemoTriggerWall]")
+}
+
 pub fn is_model_3d_path(p: &str) -> bool {
     let lower = p.to_ascii_lowercase();
     lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx")

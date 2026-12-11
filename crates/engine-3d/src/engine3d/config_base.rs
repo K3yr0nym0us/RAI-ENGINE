@@ -443,13 +443,15 @@ impl State {
         self.clear_color = [0.72, 0.86, 0.98, 1.0f32];
     }
 
-    /// Suelo checker + sol + jugador + pelota de prueba de la plantilla FP (sin muros ni cubos).
+    /// Suelo checker + sol + jugador + pelota de prueba y muros demo de esquina
+    /// de la plantilla FP.
     pub fn apply_3d_placeholder_sun_and_player(&mut self) {
         self.ensure_ground_plane();
         self.ensure_default_sun();
         self.ensure_default_physics_ball();
         self.ensure_material_validation_demo();
         crate::engine3d::config_3d::interaction_demo::ensure_interaction_demo(self);
+        self.ensure_demo_plane_walls();
         if self.play_character_entity.is_none() {
             self.spawn_play_character();
         }

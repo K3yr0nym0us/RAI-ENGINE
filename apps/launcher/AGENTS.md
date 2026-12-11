@@ -21,7 +21,7 @@
 - Do not hardcode bilingual `match locale` arms for new strings; add the English source to every UI catalog.
 
 ## Updates
-- Source: `GITHUB_REPO` in `updater.rs` (public GitHub Releases). Stable channel, no token.
+- Source: `GITHUB_REPO` in `updater.rs` (public GitHub Releases). Stable channel by default (`win`/`linux` from the installed package), no token; `RAI_UPDATE_CHANNEL=beta` opts into the `<os>-beta` prerelease channel. Full flow (publish, integrity, rollback): `docs/RELEASE.md`.
 - Dev/portable builds: Velopack reports the app is not installed, so updates are disabled silently.
 - Applying an update must happen after the window, swapchain and Vulkan objects are dropped (`lib::run`).
 - Never block the winit/egui loop on network I/O; keep all checks in the updater thread.

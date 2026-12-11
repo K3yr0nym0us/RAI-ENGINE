@@ -179,11 +179,19 @@ impl ApplicationHandler<EngineCommand> for App {
         );
 
         match crate::engine2d::engine::State::new(Arc::clone(&window)) {
-            Ok(state) => {
+            Ok(mut state) => {
+                // Build de juego: si hay `build.json` junto al ejecutable, su
+                // payload manda y la partida arranca directamente en play.
+                let built_game = state.try_load_built_game();
                 crate::engine2d::ipc::send_event(&EngineEvent::Ready {
                     gravity: state.physics_2d.gravity_magnitude(),
                 });
                 self.state = Some(state);
+                if built_game {
+                    self.handle_command(EngineCommand::Common(
+                        EngineCommandCommon::SetPreviewPlaying { playing: true },
+                    ));
+                }
             }
             Err(e) => {
                 log::error!("Inicialización GPU fallida: {e}");
@@ -1029,6 +1037,22 @@ pub fn run() {
     // Logs van a stderr; IPC usa stdout. Capas ajustables en el editor o con
     // RAI_LOG_LAYERS en el motor autónomo.
     rai_engine_core::logging::init(rai_engine_core::logging::LogLayers::default());
+
+    // `--build-dir <ruta>` (o `--build-dir=<ruta>`): raíz de un build de juego
+    // (carpeta con `build.json`) cuando no vive junto al ejecutable.
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let value = if arg == "--build-dir" {
+            args.next()
+        } else {
+            arg.strip_prefix("--build-dir=").map(str::to_string)
+        };
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            // SAFETY: se fija antes de crear el event loop y el hilo IPC; ningún
+            // otro hilo lee el entorno todavía.
+            unsafe { std::env::set_var("RAI_BUILD_DIR", value) };
+        }
+    }
 
     // Canal IPC: hilo stdin → event loop vía EventLoopProxy (despierta el loop inmediatamente)
     let event_loop = EventLoop::<EngineCommand>::with_user_event()

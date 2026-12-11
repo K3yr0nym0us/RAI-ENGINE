@@ -8,15 +8,18 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use velopack::sources::GithubSource;
-use velopack::{UpdateCheck, UpdateManager, VelopackAsset};
+use velopack::{UpdateCheck, UpdateManager, UpdateOptions, VelopackAsset};
 use winit::event_loop::EventLoopProxy;
 
 use crate::UserEvent;
 
 /// Public repository that hosts the Velopack releases.
 pub const GITHUB_REPO: &str = "https://github.com/K3yr0nym0us/RAI-ENGINE";
-/// Stable channel. Velopack resolves `win`/`linux` from the installed package.
-const PRERELEASE: bool = false;
+/// Environment variable that opts this install into the beta channel
+/// (`RAI_UPDATE_CHANNEL=beta`). Unset, `stable` or any other value keeps the
+/// Velopack default: the channel embedded in the installed package when it
+/// was packed (`win` on Windows, `linux` on Linux; see `docs/RELEASE.md`).
+pub const UPDATE_CHANNEL_ENV: &str = "RAI_UPDATE_CHANNEL";
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// Shorter retry after a network or download failure.
 const RETRY_INTERVAL: Duration = Duration::from_secs(15 * 60);
@@ -49,15 +52,95 @@ impl Default for UpdateStatus {
     }
 }
 
+/// Update channel selected for this process (see [`UPDATE_CHANNEL_ENV`]).
+///
+/// The channel resolved here drives every `UpdateManager` built by this
+/// process — the background check/download thread and the later apply — so
+/// an update is never downloaded from one channel and applied from another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ChannelConfig {
+    /// `ExplicitChannel` override; `None` follows the installed package.
+    explicit_channel: Option<String>,
+    /// Whether GitHub prereleases are considered by `GithubSource`.
+    prerelease: bool,
+}
+
+/// Resolves the channel for a raw `RAI_UPDATE_CHANNEL` value. Only `beta`
+/// (any case, surrounding whitespace ignored) opts in; everything else is
+/// the stable default. Beta publishes under `<os>-beta` (`win-beta` on
+/// Windows, `linux-beta` on Linux) so its `releases.<channel>.json` feed
+/// never collides with the stable feed of the other OS in the same
+/// GitHub release.
+fn channel_config(value: Option<&str>) -> ChannelConfig {
+    let normalized = value.map(|value| value.trim().to_ascii_lowercase());
+    match normalized.as_deref() {
+        Some("beta") => ChannelConfig {
+            explicit_channel: Some(format!("{}-beta", os_channel())),
+            prerelease: true,
+        },
+        _ => ChannelConfig {
+            explicit_channel: None,
+            prerelease: false,
+        },
+    }
+}
+
+fn os_channel() -> &'static str {
+    if cfg!(windows) { "win" } else { "linux" }
+}
+
+fn resolve_channel_config() -> ChannelConfig {
+    let raw = std::env::var(UPDATE_CHANNEL_ENV).ok();
+    let config = channel_config(raw.as_deref());
+    match raw.as_deref().map(str::trim) {
+        Some(value)
+            if !value.is_empty()
+                && !value.eq_ignore_ascii_case("beta")
+                && !value.eq_ignore_ascii_case("stable") =>
+        {
+            eprintln!(
+                "[launcher] canal de actualizaciones desconocido '{value}'; se usa el estable"
+            );
+        }
+        Some(value) if value.eq_ignore_ascii_case("beta") => {
+            if let Some(channel) = &config.explicit_channel {
+                eprintln!("[launcher] canal de actualizaciones: beta ({channel})");
+            }
+        }
+        _ => {}
+    }
+    config
+}
+
+fn update_options(config: &ChannelConfig) -> UpdateOptions {
+    UpdateOptions {
+        // Opting into another channel can be a lateral move (same version,
+        // different channel) or a downgrade relative to the installed
+        // package; Velopack only offers those when downgrades are allowed
+        // for a non-default channel. Stable installs never downgrade.
+        AllowVersionDowngrade: config.explicit_channel.is_some(),
+        ExplicitChannel: config.explicit_channel.clone(),
+        // 0 lets Velopack apply its own default (10 deltas).
+        MaximumDeltasBeforeFallback: 0,
+    }
+}
+
+fn build_manager(config: &ChannelConfig) -> Result<UpdateManager, velopack::Error> {
+    let source = GithubSource::new(GITHUB_REPO, None, config.prerelease);
+    UpdateManager::new(source, Some(update_options(config)), None)
+}
+
 /// Handle shared between the launcher UI and the background update thread.
 #[derive(Clone)]
 pub struct Updater {
     status: Arc<Mutex<UpdateStatus>>,
     asset: Arc<Mutex<Option<VelopackAsset>>>,
+    channel: ChannelConfig,
 }
 
 impl Updater {
     pub fn start(proxy: EventLoopProxy<UserEvent>) -> Self {
+        let channel = resolve_channel_config();
         let status = Arc::new(Mutex::new(UpdateStatus::default()));
         let asset = Arc::new(Mutex::new(None));
         let notify: Arc<dyn Fn() + Send + Sync> = {
@@ -71,14 +154,19 @@ impl Updater {
 
         let thread_status = Arc::clone(&status);
         let thread_asset = Arc::clone(&asset);
+        let thread_channel = channel.clone();
         if let Err(error) = std::thread::Builder::new()
             .name("rai-updater".to_owned())
-            .spawn(move || run(thread_status, thread_asset, notify))
+            .spawn(move || run(thread_status, thread_asset, notify, thread_channel))
         {
             eprintln!("[launcher] no se pudo iniciar el actualizador: {error}");
         }
 
-        Self { status, asset }
+        Self {
+            status,
+            asset,
+            channel,
+        }
     }
 
     pub fn status(&self) -> UpdateStatus {
@@ -94,8 +182,7 @@ impl Updater {
             .ok()
             .and_then(|slot| slot.clone())
             .ok_or_else(|| "No hay ninguna actualización descargada".to_owned())?;
-        let source = GithubSource::new(GITHUB_REPO, None, PRERELEASE);
-        let manager = UpdateManager::new(source, None, None)
+        let manager = build_manager(&self.channel)
             .map_err(|error| format!("No se pudo abrir el actualizador: {error}"))?;
         manager
             .apply_updates_and_restart(&asset)
@@ -107,9 +194,9 @@ fn run(
     status: Arc<Mutex<UpdateStatus>>,
     asset: Arc<Mutex<Option<VelopackAsset>>>,
     notify: Arc<dyn Fn() + Send + Sync>,
+    channel: ChannelConfig,
 ) {
-    let source = GithubSource::new(GITHUB_REPO, None, PRERELEASE);
-    let manager = match UpdateManager::new(source, None, None) {
+    let manager = match build_manager(&channel) {
         Ok(manager) => manager,
         Err(error) => {
             eprintln!("[launcher] actualizaciones desactivadas: {error}");
@@ -227,5 +314,53 @@ fn set(
         status.phase = phase;
         status.version = version;
         status.error = error;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stable() -> ChannelConfig {
+        ChannelConfig {
+            explicit_channel: None,
+            prerelease: false,
+        }
+    }
+
+    #[test]
+    fn unset_or_stable_env_keeps_the_installed_channel() {
+        for value in [None, Some(""), Some("stable"), Some(" STABLE ")] {
+            assert_eq!(channel_config(value), stable(), "value: {value:?}");
+        }
+    }
+
+    #[test]
+    fn beta_env_selects_the_os_beta_channel_and_prereleases() {
+        let expected = format!("{}-beta", os_channel());
+        for value in [Some("beta"), Some("BETA"), Some(" beta ")] {
+            let config = channel_config(value);
+            assert_eq!(config.explicit_channel.as_deref(), Some(expected.as_str()));
+            assert!(config.prerelease, "value: {value:?}");
+        }
+    }
+
+    #[test]
+    fn unknown_channel_falls_back_to_stable() {
+        assert_eq!(channel_config(Some("nightly")), stable());
+    }
+
+    #[test]
+    fn downgrades_are_only_allowed_after_explicitly_switching_channel() {
+        let beta = update_options(&channel_config(Some("beta")));
+        assert!(beta.AllowVersionDowngrade);
+        assert_eq!(
+            beta.ExplicitChannel.as_deref(),
+            Some(format!("{}-beta", os_channel()).as_str())
+        );
+
+        let stable_options = update_options(&channel_config(None));
+        assert!(!stable_options.AllowVersionDowngrade);
+        assert_eq!(stable_options.ExplicitChannel, None);
     }
 }

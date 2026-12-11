@@ -52,8 +52,9 @@ bevy_mikktspace = { version = "1", features = ["corrected-edge-sorting"] }
 # Optimización GPU de mallas en el bake (orden de vértices/índices, overdraw).
 # Solo lo usa `crates/engine-3d` en el pipeline de bake; el core no lo necesita.
 meshopt = "0.7"
-# BC7: `intel_tex_2` comprime en el bake (kernels ISPC precompilados, sin SDK) y
-# `bcdec_rs` descomprime al cargar. Ambos solo en `crates/engine-3d`.
+# BC1/BC7: `intel_tex_2` comprime en el bake y en el cook de build
+# (kernels ISPC precompilados, sin SDK) y `bcdec_rs` descomprime al cargar.
+# Los consumen `crates/engine-3d` (bake) y `crates/core` (`assets::bcn`).
 intel_tex_2 = "0.5"
 bcdec_rs = "0.2"
 # Compresión por chunk del `.raiasset` (malla, esqueleto, clips).

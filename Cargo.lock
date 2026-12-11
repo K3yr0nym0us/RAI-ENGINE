@@ -3201,6 +3201,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
+name = "rai-ai-upscale"
+version = "1.1.0"
+dependencies = [
+ "image",
+ "rai-plugin-api",
+]
+
+[[package]]
 name = "rai-editor"
 version = "0.1.0"
 dependencies = [
@@ -3303,6 +3311,7 @@ dependencies = [
 name = "rai-engine-core"
 version = "0.1.0"
 dependencies = [
+ "bcdec_rs",
  "bitflags 2.13.2",
  "bytemuck",
  "cosmic-text",
@@ -3312,6 +3321,7 @@ dependencies = [
  "icu_locale",
  "icu_plurals",
  "image",
+ "intel_tex_2",
  "log",
  "lz4_flex 0.14.2",
  "rhai",

@@ -1838,7 +1838,14 @@ impl ApplicationHandler<EngineCommand> for App {
                 let from_save = std::env::var("RAI_3D_START_FROM_SAVE")
                     .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                     .unwrap_or(false);
-                if from_save {
+                // Build de juego: si hay `build.json` junto al ejecutable, su
+                // payload manda sobre la escena de arranque.
+                let built_game = state.try_load_built_game();
+                if built_game {
+                    crate::engine3d::ipc::send_event(&EngineEvent::Ready {
+                        gravity: state.physics.gravity_magnitude(),
+                    });
+                } else if from_save {
                     state.setup_empty_3d();
                     crate::engine3d::ipc::send_event(&EngineEvent::Ready {
                         gravity: state.physics.gravity_magnitude(),
@@ -1850,6 +1857,12 @@ impl ApplicationHandler<EngineCommand> for App {
                     "[editor] navegación del viewport: RMB mirar · WASD volar · Space/C subir/bajar · Shift sprint · MMB órbita · Shift+MMB paneo · Ctrl+MMB dolly · rueda zoom · Numpad. encuadrar selección"
                 );
                 self.state = Some(state);
+                if built_game {
+                    // La partida de un build arranca directamente en play.
+                    let _ = self.handle_command(EngineCommand::Common(
+                        EngineCommandCommon::SetPreviewPlaying { playing: true },
+                    ));
+                }
             }
             Err(e) => {
                 log::error!("Inicialización GPU fallida: {e}");
@@ -1944,6 +1957,22 @@ pub fn run() {
     // Logs van a stderr; IPC usa stdout. Las capas se pueden ajustar en caliente
     // desde la consola del editor o con RAI_LOG_LAYERS en el motor autónomo.
     rai_engine_core::logging::init(rai_engine_core::logging::LogLayers::default());
+
+    // `--build-dir <ruta>` (o `--build-dir=<ruta>`): raíz de un build de juego
+    // (carpeta con `build.json`) cuando no vive junto al ejecutable.
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let value = if arg == "--build-dir" {
+            args.next()
+        } else {
+            arg.strip_prefix("--build-dir=").map(str::to_string)
+        };
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            // SAFETY: se fija antes de crear el event loop y el hilo IPC; ningún
+            // otro hilo lee el entorno todavía.
+            unsafe { std::env::set_var("RAI_BUILD_DIR", value) };
+        }
+    }
 
     // Canal IPC: hilo stdin → event loop vía EventLoopProxy (despierta el loop inmediatamente)
     let event_loop = EventLoop::<EngineCommand>::with_user_event()

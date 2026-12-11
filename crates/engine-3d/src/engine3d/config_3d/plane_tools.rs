@@ -7,7 +7,7 @@ use crate::engine3d::config_3d::quick_build::{GHOST_OFFSCREEN, snap_axis_edges_t
 use crate::engine3d::config_compat::ActiveTool;
 use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, Transform};
 use crate::engine3d::engine::State;
-use crate::engine3d::entity_save_meta::EntitySaveMeta;
+use crate::engine3d::entity_save_meta::{EntitySaveMeta, entity_path_marker};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
 const GHOST_ALPHA: f32 = 0.38;
@@ -62,6 +62,48 @@ impl PlaneToolKind {
     }
 }
 
+/// Marcador demo del muro invisible de esquina (construcción `draw_collider`).
+pub const DEMO_INVISIBLE_WALL_MARKER: &str = "[DemoInvisibleWall]";
+/// Marcador demo del muro trigger de esquina (construcción `draw_execution_area`).
+pub const DEMO_TRIGGER_WALL_MARKER: &str = "[DemoTriggerWall]";
+
+/// Altura de los muros demo de esquina: el centro pedido es `y = 2.31`, así la
+/// base queda en el suelo (`y = 0`), como los `[ParkourWall]` de la plantilla
+/// (centro `y = 2.0` con altura 4.0).
+pub const DEMO_PLANE_WALL_HEIGHT: f32 = 2.0 * 2.31;
+
+/// Ficha de un muro demo de esquina: misma construcción que las herramientas
+/// de muro/trigger, con marcador demo propio (borrable con «Limpiar escena» y
+/// excluido del `.save`, a diferencia de los marcadores de usuario).
+pub struct DemoPlaneWallSpec {
+    pub kind: PlaneToolKind,
+    pub marker_path: &'static str,
+    pub display_name: &'static str,
+    pub position: [f32; 3],
+    pub scale: [f32; 3],
+}
+
+/// Muros demo de las esquinas sur de la plantilla FP. Sin muros perimetrales
+/// vecinos en esas esquinas (la pista parkour ocupa el norte), la longitud es
+/// el defecto de la herramienta (`DEFAULT_PLANE_WIDTH`) y la orientación es
+/// `yaw = 0` (longitud en X, paralela al borde sur y al muro norte parkour).
+pub const DEMO_PLANE_WALLS: &[DemoPlaneWallSpec] = &[
+    DemoPlaneWallSpec {
+        kind: PlaneToolKind::Collider,
+        marker_path: DEMO_INVISIBLE_WALL_MARKER,
+        display_name: "DemoInvisibleWall",
+        position: [-10.45, 2.31, -10.10],
+        scale: [DEFAULT_PLANE_WIDTH, DEMO_PLANE_WALL_HEIGHT, 1.0],
+    },
+    DemoPlaneWallSpec {
+        kind: PlaneToolKind::ExecutionArea,
+        marker_path: DEMO_TRIGGER_WALL_MARKER,
+        display_name: "DemoTriggerWall",
+        position: [11.31, 2.31, -11.04],
+        scale: [DEFAULT_PLANE_WIDTH, DEMO_PLANE_WALL_HEIGHT, 1.0],
+    },
+];
+
 pub fn plane_tool_scale_from_preview(preview_scale: Option<[f32; 3]>) -> [f32; 3] {
     let [w, h, _] = preview_scale.unwrap_or([
         DEFAULT_PLANE_WIDTH,
@@ -97,6 +139,8 @@ impl State {
         self.save_registry.meta.get(&id).is_some_and(|m| {
             m.path == PlaneToolKind::Collider.marker_path()
                 || m.path == PlaneToolKind::ExecutionArea.marker_path()
+                || m.path == DEMO_INVISIBLE_WALL_MARKER
+                || m.path == DEMO_TRIGGER_WALL_MARKER
         })
     }
 
@@ -460,6 +504,39 @@ impl State {
         yaw: Option<f32>,
         saved_rotation: Option<[f32; 4]>,
     ) -> Option<EntityId> {
+        self.spawn_plane_entity_with_marker(
+            kind,
+            kind.marker_path(),
+            position,
+            scale,
+            forced_id,
+            display_name,
+            track_undo,
+            yaw,
+            saved_rotation,
+            true,
+        )
+    }
+
+    /// Construcción y spawn exactos de las herramientas de muro/trigger, con
+    /// marcador de persistencia sustituible. Los muros demo pasan su marcador
+    /// propio y `emit_created_event = false` (la siembra/carga no debe anunciar
+    /// creación como si el usuario dibujara con la herramienta); el resto
+    /// (mesh, textura, listas de collider/trigger, Rapier, meta `kind`) es el
+    /// mismo que en `spawn_plane_entity_at`.
+    fn spawn_plane_entity_with_marker(
+        &mut self,
+        kind: PlaneToolKind,
+        marker_path: &str,
+        position: [f32; 3],
+        scale: [f32; 3],
+        forced_id: Option<EntityId>,
+        display_name: Option<&str>,
+        track_undo: bool,
+        yaw: Option<f32>,
+        saved_rotation: Option<[f32; 4]>,
+        emit_created_event: bool,
+    ) -> Option<EntityId> {
         let label = display_name
             .filter(|n| !n.trim().is_empty())
             .map(|n| n.to_owned())
@@ -516,7 +593,7 @@ impl State {
             id,
             EntitySaveMeta {
                 kind: kind.save_kind().to_string(),
-                path: kind.marker_path().to_string(),
+                path: marker_path.to_string(),
                 visual_model_path: None,
                 entity_category: None,
             },
@@ -526,22 +603,24 @@ impl State {
             self.push_remove_entity_undo(id);
         }
 
-        match kind {
-            PlaneToolKind::Collider => {
-                send_event(&EngineEvent::ColliderCreated {
-                    id,
-                    points: None,
-                    position: Some(position),
-                    scale: Some(visual_scale),
-                });
-            }
-            PlaneToolKind::ExecutionArea => {
-                send_event(&EngineEvent::ExecutionAreaCreated {
-                    id,
-                    points: None,
-                    position: Some(position),
-                    scale: Some(visual_scale),
-                });
+        if emit_created_event {
+            match kind {
+                PlaneToolKind::Collider => {
+                    send_event(&EngineEvent::ColliderCreated {
+                        id,
+                        points: None,
+                        position: Some(position),
+                        scale: Some(visual_scale),
+                    });
+                }
+                PlaneToolKind::ExecutionArea => {
+                    send_event(&EngineEvent::ExecutionAreaCreated {
+                        id,
+                        points: None,
+                        position: Some(position),
+                        scale: Some(visual_scale),
+                    });
+                }
             }
         }
 
@@ -590,5 +669,101 @@ impl State {
             None,
             rotation,
         )
+    }
+
+    /// Muro demo de esquina con la construcción exacta de la herramienta
+    /// (`kind` collider/execution area), pero marcador demo propio. Sin evento
+    /// de creación: nace de la siembra/restauración de la demo, no de un trazo
+    /// del usuario. En edición se ve como los muros de la herramienta
+    /// (`is_plane_wall_entity`); en play el render lo oculta igual que a
+    /// cualquier collider/trigger (lista `collider_entities` /
+    /// `execution_area_entities`) y el trigger dispara en preview vía la
+    /// misma lista de áreas de ejecución.
+    pub fn spawn_demo_plane_wall(
+        &mut self,
+        kind: PlaneToolKind,
+        marker_path: &str,
+        display_name: &str,
+        position: [f32; 3],
+        scale: [f32; 3],
+        track_undo: bool,
+        saved_rotation: Option<[f32; 4]>,
+    ) -> Option<EntityId> {
+        self.spawn_plane_entity_with_marker(
+            kind,
+            marker_path,
+            position,
+            scale,
+            None,
+            Some(display_name),
+            track_undo,
+            None,
+            saved_rotation,
+            false,
+        )
+    }
+
+    /// Siembra (o repara) los muros demo de esquina de la plantilla FP.
+    /// Idempotente como el resto de siembras demo: si ya existe una entidad
+    /// con el marcador, no duplica (p. ej. `setup_default_3d_scene` →
+    /// `apply_3d_placeholder_sun_and_player`).
+    pub fn ensure_demo_plane_walls(&mut self) {
+        for spec in DEMO_PLANE_WALLS {
+            let present = self
+                .save_registry
+                .meta
+                .values()
+                .any(|m| entity_path_marker(&m.path) == Some(spec.marker_path));
+            if present {
+                continue;
+            }
+            self.spawn_demo_plane_wall(
+                spec.kind,
+                spec.marker_path,
+                spec.display_name,
+                spec.position,
+                spec.scale,
+                true,
+                None,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod demo_plane_wall_tests {
+    use super::*;
+    use crate::engine3d::entity_save_meta::is_demo_entity_path;
+
+    #[test]
+    fn demo_plane_walls_have_exact_centers_and_tool_construction() {
+        assert_eq!(DEMO_PLANE_WALLS.len(), 2);
+        let invisible = &DEMO_PLANE_WALLS[0];
+        let trigger = &DEMO_PLANE_WALLS[1];
+
+        assert_eq!(invisible.kind, PlaneToolKind::Collider);
+        assert_eq!(invisible.marker_path, DEMO_INVISIBLE_WALL_MARKER);
+        assert_eq!(invisible.position, [-10.45, 2.31, -10.10]);
+
+        assert_eq!(trigger.kind, PlaneToolKind::ExecutionArea);
+        assert_eq!(trigger.marker_path, DEMO_TRIGGER_WALL_MARKER);
+        assert_eq!(trigger.position, [11.31, 2.31, -11.04]);
+
+        for spec in DEMO_PLANE_WALLS {
+            // Marcadores demo propios (borrables/excluidos del guardado)…
+            assert!(
+                is_demo_entity_path(spec.marker_path),
+                "{} debe ser demo",
+                spec.marker_path
+            );
+            // …con la longitud por defecto de la herramienta y base en el suelo.
+            assert_eq!(spec.scale[0], DEFAULT_PLANE_WIDTH);
+            let base_y = spec.position[1] - spec.scale[1] * 0.5;
+            assert!(base_y.abs() < f32::EPSILON, "base en el suelo: {base_y}");
+        }
+
+        // Los marcadores de usuario de las herramientas NO son demo.
+        assert!(!is_demo_entity_path("[Colisionador]"));
+        assert!(!is_demo_entity_path("[ExecutionArea]"));
     }
 }

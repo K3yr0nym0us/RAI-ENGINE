@@ -136,7 +136,7 @@ El workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) hac
 
 ### Auto-actualización
 
-`rai_engine_launcher` consulta `https://github.com/K3yr0nym0us/RAI-ENGINE` al arrancar y cada 6 horas. Cuando hay una versión nueva la descarga sola y muestra **«Reiniciar para actualizar»** en el footer. Al pulsarlo se liberan la ventana, el swapchain y los recursos Vulkan antes de que Velopack aplique el paquete y reinicie.
+`rai_engine_launcher` consulta `https://github.com/K3yr0nym0us/RAI-ENGINE` al arrancar y cada 6 horas. Cuando hay una versión nueva la descarga sola y muestra **«Reiniciar para actualizar»** en el footer. Al pulsarlo se liberan la ventana, el swapchain y los recursos Vulkan antes de que Velopack aplique el paquete y reinicie. Canal beta opt-in con `RAI_UPDATE_CHANNEL=beta`: el flujo completo (publicación, integridad, rollback) está en [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ---
 

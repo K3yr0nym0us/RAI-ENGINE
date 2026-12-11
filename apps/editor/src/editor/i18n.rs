@@ -22,6 +22,8 @@ pub struct Text {
     pub save_unavailable: &'static str,
     pub save_first: &'static str,
     pub empty_log: &'static str,
+    pub build_game: &'static str,
+    pub building_game: &'static str,
 }
 
 pub fn text(locale: Locale) -> Text {
@@ -47,5 +49,7 @@ pub fn text(locale: Locale) -> Text {
         save_unavailable: tr(locale, "The engine is not ready yet"),
         save_first: tr(locale, "Save first to enable autosave"),
         empty_log: tr(locale, "No events yet…"),
+        build_game: tr(locale, "Build game"),
+        building_game: tr(locale, "Building game…"),
     }
 }

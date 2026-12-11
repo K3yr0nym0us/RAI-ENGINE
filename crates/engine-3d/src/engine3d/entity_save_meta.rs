@@ -23,12 +23,18 @@ const ENTITY_MARKERS: &[&str] = &[
     "[InteractDemoLabel]",
     "[Colisionador]",
     "[ExecutionArea]",
+    "[DemoInvisibleWall]",
+    "[DemoTriggerWall]",
 ];
 
 /// Elementos DEMO/plantilla que elimina «Limpiar escena»: cajas de prueba
 /// (muros/cubos), esfera de física, sondas de reflexión, las pruebas de
 /// materiales (esferas `[MatVal]`, escena `[MatComparison]` y letreros de
-/// partículas) y la fila demo de interacción con sus letreros.
+/// partículas), la fila demo de interacción con sus letreros y los muros demo
+/// de esquina `[DemoInvisibleWall]` / `[DemoTriggerWall]` (construcción de las
+/// herramientas de muro/trigger, marcador propio para que «Limpiar escena» los
+/// borre y el guardado los excluya sin tocar los `[Colisionador]` /
+/// `[ExecutionArea]` del usuario).
 pub const DEMO_ENTITY_MARKERS: &[&str] = &[
     "[ParkourCylinder]",
     "[ParkourWall]",
@@ -41,6 +47,8 @@ pub const DEMO_ENTITY_MARKERS: &[&str] = &[
     "[ParticleDemoLabel]",
     "[InteractDemo]",
     "[InteractDemoLabel]",
+    "[DemoInvisibleWall]",
+    "[DemoTriggerWall]",
 ];
 
 /// `true` si la entidad es contenido DEMO de la escena (se puede limpiar).
@@ -326,15 +334,20 @@ mod demo_marker_tests {
             "[ParticleDemoLabel]",
             "[InteractDemo]",
             "[InteractDemoLabel]",
+            "[DemoInvisibleWall]",
+            "[DemoTriggerWall]",
         ] {
             assert!(is_demo_entity_path(marker), "falta {marker}");
         }
 
-        // Infraestructura y contenido del usuario no son DEMO.
+        // Infraestructura y contenido del usuario no son DEMO: un muro dibujado
+        // con las herramientas (`[Colisionador]` / `[ExecutionArea]`) nunca se
+        // borra con «Limpiar escena» ni se excluye del guardado.
         assert!(!is_demo_entity_path("[Ground]"));
         assert!(!is_demo_entity_path("[Player]"));
         assert!(!is_demo_entity_path("[Sun]"));
         assert!(!is_demo_entity_path("[Colisionador]"));
+        assert!(!is_demo_entity_path("[ExecutionArea]"));
         assert!(!is_demo_entity_path("model_hero"));
     }
 

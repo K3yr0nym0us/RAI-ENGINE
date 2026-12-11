@@ -14,7 +14,9 @@ pub use rai_plugin_api::{CATALOG, PluginCatalogEntry};
 #[derive(Debug, Clone, Default)]
 pub struct PluginsState {
     pub installed: BTreeMap<String, Value>,
-    pub enabled: Vec<String>,
+    // The catalog card no longer shows an Enabled switch (Run/Uninstall
+    // only), so the `enabled` list is no longer mirrored here; the
+    // `set_enabled` backend action still maintains it in state.json.
 }
 
 impl PluginsState {
@@ -28,25 +30,11 @@ impl PluginsState {
                     .collect()
             })
             .unwrap_or_default();
-        let enabled = value
-            .get("enabled")
-            .and_then(Value::as_array)
-            .map(|list| {
-                list.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-        Self { installed, enabled }
+        Self { installed }
     }
 
     pub fn is_installed(&self, id: &str) -> bool {
         self.installed.contains_key(id)
-    }
-
-    pub fn is_enabled(&self, id: &str) -> bool {
-        self.is_installed(id) && self.enabled.iter().any(|item| item == id)
     }
 }
 

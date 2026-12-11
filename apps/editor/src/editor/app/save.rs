@@ -8,6 +8,9 @@ pub struct PendingSave {
     pub silent: bool,
     /// El hilo de escritura ya arrancó (el timeout deja de aplicar).
     pub writing: bool,
+    /// Guardado intermedio para un build de juego: no se adopta como
+    /// `save_path` del proyecto ni se notifica al motor al terminar.
+    pub build_target: bool,
 }
 
 fn pick_save_path() -> Option<PathBuf> {
@@ -51,18 +54,38 @@ impl EditorApp {
             None => pick_save_path()?,
         });
 
+        self.begin_save_inner(save_path, silent, false)
+    }
+
+    /// Guardado silencioso a una ruta explícita sin diálogo (p. ej. el
+    /// `.raisave` temporal intermedio de un build de juego).
+    pub fn begin_save_to(&mut self, save_path: PathBuf, build_target: bool) -> Option<u64> {
+        if !self.can_save() {
+            return None;
+        }
+        self.begin_save_inner(save_path, true, build_target)
+    }
+
+    fn begin_save_inner(
+        &mut self,
+        save_path: PathBuf,
+        silent: bool,
+        build_target: bool,
+    ) -> Option<u64> {
         self.request_seq = self.request_seq.wrapping_add(1);
         let id = self.request_seq;
         self.saving = true;
         self.save_error = None;
-        self.push_log(
-            if silent {
-                "[Autoguardado] guardando…".to_string()
-            } else {
-                format!("[Guardar] guardando en {}", save_path.display())
-            },
-            false,
-        );
+        if !build_target {
+            self.push_log(
+                if silent {
+                    "[Autoguardado] guardando…".to_string()
+                } else {
+                    format!("[Guardar] guardando en {}", save_path.display())
+                },
+                false,
+            );
+        }
         // El editor posee el estado del proyecto (cargado del manifest o
         // actualizado por sus propias ventanas).
         let state = self.project_state.clone();
@@ -72,6 +95,7 @@ impl EditorApp {
             state: Some(state),
             silent,
             writing: false,
+            build_target,
         });
         self.send_engine(json!({ "cmd": "export_save_snapshot" }));
         self.spawn_save_timeout(id);
@@ -95,6 +119,17 @@ impl EditorApp {
         self.saving = false;
 
         match result {
+            Ok(success) if pending.build_target => {
+                // Empaquetado intermedio del build: no se adopta como ruta
+                // del proyecto; el job de cook toma el temporal desde aquí.
+                self.push_log(
+                    format!("[Build] proyecto empaquetado ({} KB)", success.bytes / 1024),
+                    false,
+                );
+                if let Some(build) = self.pending_build.take() {
+                    self.start_build_job(success.save_path.clone(), build);
+                }
+            }
             Ok(success) => {
                 self.save_path = Some(success.save_path.clone());
                 self.has_saved_once = true;
@@ -115,8 +150,13 @@ impl EditorApp {
                 self.notify_engine_project_saved();
             }
             Err(message) => {
-                self.save_error = Some(message.clone());
-                self.push_log(format!("[Guardar] error: {message}"), true);
+                if pending.build_target {
+                    self.pending_build = None;
+                    self.push_log(format!("[Build] error al empaquetar: {message}"), true);
+                } else {
+                    self.save_error = Some(message.clone());
+                    self.push_log(format!("[Guardar] error: {message}"), true);
+                }
             }
         }
     }
@@ -132,7 +172,11 @@ impl EditorApp {
         if pending.writing {
             return;
         }
+        let was_build = pending.build_target;
         self.pending_save = None;
+        if was_build {
+            self.pending_build = None;
+        }
         self.saving = false;
         let message = self.text().save_timeout.to_string();
         self.save_error = Some(message.clone());

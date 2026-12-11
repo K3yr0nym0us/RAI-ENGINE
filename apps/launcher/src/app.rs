@@ -89,6 +89,13 @@ impl LauncherApplication {
             }
             UiAction::OpenSave => self.spawn_save_dialog(),
             UiAction::ApplyUpdate => {
+                // Never apply while the editor child is alive: its unsaved
+                // changes would be lost and Velopack could not replace the
+                // locked editor binary. The update stays Ready in the
+                // selector and becomes actionable once the editor exits.
+                if self.editor.is_some() {
+                    return;
+                }
                 self.apply_on_exit = true;
                 event_loop.exit();
             }

@@ -211,9 +211,52 @@ fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
 }
 
 fn right_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
-    // El layout va de derecha a izquierda: primero Auto (extremo derecho), luego Save.
+    // El layout va de derecha a izquierda: primero Auto (extremo derecho),
+    // luego Save y por último Build (a la izquierda del grupo).
     auto_button(ui, app, compact, text);
     save_button(ui, app, compact, text);
+    build_button(ui, app, compact, text);
+}
+
+fn build_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
+    let label = if compact {
+        icons::PACKAGE.to_owned()
+    } else {
+        format!("{}  {}", icons::PACKAGE, text.build_game)
+    };
+
+    let button = egui::Button::new(
+        RichText::new(label)
+            .font(bold_font(14.0))
+            .color(crate::editor::theme::TEXT),
+    )
+    .min_size(egui::vec2(0.0, 28.0))
+    .fill(Color32::TRANSPARENT)
+    .stroke(egui::Stroke::new(
+        1.0,
+        crate::editor::theme::PRIMARY_OUTLINE,
+    ));
+
+    let enabled = app.can_build();
+    let response = ui.add_enabled(enabled, button);
+    let response = if enabled {
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(text.build_game)
+    } else {
+        let reason = if app.build_running {
+            text.building_game
+        } else if app.saving {
+            text.saving_project
+        } else {
+            text.save_unavailable
+        };
+        response.on_disabled_hover_text(format!("{} — {reason}", text.build_game))
+    };
+
+    if enabled && response.clicked() {
+        app.open_build_modal();
+    }
 }
 
 /// Botón con icono y texto y fondo sólido. El fondo se oscurece al activarse y

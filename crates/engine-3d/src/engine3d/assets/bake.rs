@@ -73,8 +73,10 @@ fn category_to_u8(category: Option<&str>) -> u8 {
     }
 }
 
-/// Canal del material al que pertenece una textura. Decide el formato del
-/// `.rtex` en el bake: los normal maps van a BC5 (dos canales), el resto a BC7.
+/// Canal del material al que pertenece una textura (ranura en el chunk
+/// `Material`). El bake ya no decide formato con esto: escribe RGBA8 para
+/// todas las ranuras y el formato BC por plataforma lo decide el cook de
+/// build según esta misma ranura (`transcode_raiasset_textures` de core).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum TextureSemantic {
     Albedo,
@@ -84,48 +86,27 @@ enum TextureSemantic {
     Normal,
 }
 
-/// Los bytes son RGBA8 sin conversión de color: el `.rtex` solo admite la etiqueta
-/// `Rgba8UnormSrgb`, pero en GPU se suben a un array `R8G8B8A8_UNORM` y la lectura
-/// lineal la hace el shader. Se conservan los mips CPU (generados con `imageops`)
-/// para el bake/precarga; en tiempo de ejecución la cadena se regenera con blits.
-/// Cuando la cadena se puede comprimir, se guarda en BC7 (~4:1) y el loader la
-/// expande a RGBA8 antes de subirla. El canal de normales va a BC5, que dedica los
-/// dos canales al `x`/`y` y deja que el loader reconstruya la `z`.
-fn texture_to_rtex(tex: &MaterialTextureCpu, semantic: TextureSemantic, max_side: u32) -> RtexData {
+/// Hornea una textura del editor como RTEX RGBA8 sin compresión GPU.
+///
+/// Los bytes son RGBA8 sin conversión de color: el `.rtex` lleva la etiqueta
+/// `Rgba8UnormSrgb` (tipo 0) y en GPU se suben a un array `R8G8B8A8_UNORM` o
+/// se comprimen en caliente; la lectura lineal la hace el shader. Se
+/// conservan los mips CPU (generados con `imageops`) para el bake/precarga.
+///
+/// La compresión BC (BC7/BC5) es solo del artefacto de build:
+/// `rai_engine_core::assets::transcode_raiasset_textures` convierte estos
+/// RGBA8 a BC por plataforma y rol. Este bake nunca escribe BC; el loader sí
+/// sigue leyendo los BC7/BC5/BC1 de proyectos antiguos.
+fn texture_to_rtex(
+    tex: &MaterialTextureCpu,
+    _semantic: TextureSemantic,
+    max_side: u32,
+) -> RtexData {
     // Solo se hornea lo que el tier puede muestrear: los niveles por encima de
-    // su lado no se comprimen ni se guardan (un asset por tier). Nunca se
-    // reescala hacia arriba: si la fuente es 2K y el tier 4K, el asset del tier
-    // guarda la cadena 2K tal cual y el runtime la sirve desde un array de 2K.
+    // su lado no se guardan (un asset por tier). Nunca se reescala hacia
+    // arriba: si la fuente es 2K y el tier 4K, el asset del tier guarda la
+    // cadena 2K tal cual y el runtime la sirve desde un array de 2K.
     let (mips, width, height) = tier_capped_mips(tex, max_side);
-    // BC5 solo si el canal trae de verdad un normal map; si no, sigue en BC7.
-    if semantic == TextureSemantic::Normal
-        && mips
-            .first()
-            .is_some_and(|mip| super::bcn::is_tangent_space_normal_map(mip, width, height))
-        && let Some(encoded) = super::bcn::encode_bc5_chain(&mips, width, height)
-    {
-        return RtexData {
-            width,
-            height,
-            texture_format: TextureFormat::Bc5Unorm,
-            compression_type: CompressionType::None,
-            mips: encoded,
-        };
-    }
-    // El alfa solo puede importar en el albedo; MR, AO y emisivo van opacos.
-    let alpha_mode = match semantic {
-        TextureSemantic::Albedo => super::bcn::Bc7AlphaMode::Alpha,
-        _ => super::bcn::Bc7AlphaMode::Opaque,
-    };
-    if let Some(encoded) = super::bcn::encode_bc7_chain(&mips, width, height, alpha_mode) {
-        return RtexData {
-            width,
-            height,
-            texture_format: TextureFormat::Bc7Unorm,
-            compression_type: CompressionType::None,
-            mips: encoded,
-        };
-    }
     RtexData {
         width,
         height,
@@ -1004,6 +985,7 @@ mod tests {
         );
         assert_eq!(input.textures[0].mips.len(), 7, "64, 32, 16, 8, 4, 2 y 1");
         for tex in &input.textures {
+            assert_eq!(tex.texture_format, TextureFormat::Rgba8UnormSrgb);
             assert!(
                 tex.width.max(tex.height) <= 64,
                 "textura por encima del tier: {}x{}",
@@ -1131,31 +1113,40 @@ mod tests {
     }
 
     #[test]
-    fn normal_maps_bake_to_bc5_and_the_rest_to_bc7() {
-        let normal = material_texture(64, 64, &flat_normal_rgba(64));
+    fn bake_writes_rgba8_for_every_semantic() {
+        // El bake del editor nunca comprime: toda ranura sale en RGBA8 (tipo
+        // 0) con los bytes intactos. El BC por plataforma es del cook de
+        // build (`transcode_raiasset_textures` de core).
+        let flat = flat_normal_rgba(64);
+        let normal = material_texture(64, 64, &flat);
 
-        let rtex = texture_to_rtex(&normal, TextureSemantic::Normal, 4096);
-        assert_eq!(rtex.texture_format, TextureFormat::Bc5Unorm);
-        assert_eq!(rtex.mips[0].len(), TextureFormat::Bc5Unorm.mip_len(64, 64));
-        // Ida y vuelta: el plano debe sobrevivir con el azul reconstruido.
-        let decoded = super::super::bcn::decode_rtex_mips(&rtex);
-        assert_eq!(decoded[0].len(), 64 * 64 * 4);
-        for (channel, expected) in [184i32, 184, 255, 255].into_iter().enumerate() {
-            let value = decoded[0][channel] as i32;
-            assert!(
-                (value - expected).abs() <= 4,
-                "canal {channel}: {value} vs {expected}"
+        for semantic in [
+            TextureSemantic::Normal,
+            TextureSemantic::Albedo,
+            TextureSemantic::MetallicRoughness,
+            TextureSemantic::Occlusion,
+            TextureSemantic::Emissive,
+        ] {
+            let rtex = texture_to_rtex(&normal, semantic, 4096);
+            assert_eq!(
+                rtex.texture_format,
+                TextureFormat::Rgba8UnormSrgb,
+                "ranura {semantic:?}"
+            );
+            assert_eq!(rtex.mips[0].len(), 64 * 64 * 4, "ranura {semantic:?}");
+            assert_eq!(
+                rtex.mips[0], flat,
+                "los bytes pasan intactos ({semantic:?})"
             );
         }
 
-        // La misma imagen en el canal de albedo sigue en BC7.
-        let rtex = texture_to_rtex(&normal, TextureSemantic::Albedo, 4096);
-        assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
-
-        // Y como no lleva normal map, el canal de normales tampoco va a BC5.
-        let albedo = material_texture(64, 64, &[200u8, 40, 40, 255].repeat(64 * 64));
+        // Una imagen que no es normal también sale en RGBA8 en la ranura de
+        // normales: el rol ya no cambia el formato del bake.
+        let red = [200u8, 40, 40, 255].repeat(64 * 64);
+        let albedo = material_texture(64, 64, &red);
         let rtex = texture_to_rtex(&albedo, TextureSemantic::Normal, 4096);
-        assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
+        assert_eq!(rtex.texture_format, TextureFormat::Rgba8UnormSrgb);
+        assert_eq!(rtex.mips[0], red);
     }
 
     /// Textura con cadena de mips completa de `side` (como las del importador GLB).
@@ -1182,7 +1173,7 @@ mod tests {
         assert_eq!((rtex.width, rtex.height), (2048, 2048));
         assert_eq!(
             rtex.mips[0].len(),
-            TextureFormat::Bc7Unorm.mip_len(2048, 2048)
+            TextureFormat::Rgba8UnormSrgb.mip_len(2048, 2048)
         );
         // Y en un tier mayor que la fuente imaginaria tampoco cambiaría.
         assert_eq!(rtex.width, 2048);
@@ -1191,12 +1182,12 @@ mod tests {
     #[test]
     fn lower_tiers_are_still_baked_from_a_larger_source() {
         let tex = chain_texture(2048);
-        // Tier 1024: se recorta la misma cadena al mip 1024 y se comprime.
+        // Tier 1024: se recorta la misma cadena al mip 1024 (RGBA8).
         let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 1024);
         assert_eq!((rtex.width, rtex.height), (1024, 1024));
         assert_eq!(
             rtex.mips[0].len(),
-            TextureFormat::Bc7Unorm.mip_len(1024, 1024)
+            TextureFormat::Rgba8UnormSrgb.mip_len(1024, 1024)
         );
         // Tier 2K: la fuente entera.
         let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 2048);

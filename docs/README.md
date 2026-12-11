@@ -26,6 +26,7 @@
 - `ai/`: asistente RAI-AGENT (OpenCode) y prompts de contexto.
 - `I18N_AND_TEXT.md`: contrato transversal de idiomas, catálogos, HUD y `cosmic-text`.
 - `ENGINE_LIMITS.md`: límites aceptados (horneado por tier, atlas de splats, UV en `f16`) y notas de mantenimiento (`.save` obsoletos, skinning del jugador, convención de logs, `.spv`).
+- `RELEASE.md`: flujo de release y auto-actualizaciones Velopack (versión, build/update por GitHub Releases, canales estable/beta, integridad, rollback).
 - Los documentos de calidad (`.md`) quedan en la raíz de `docs/`.
 
 ---

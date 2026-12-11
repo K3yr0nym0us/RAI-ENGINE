@@ -1,0 +1,274 @@
+# Build final del juego: formato del build, cook e instalador (Editor -> Save -> Build -> Instalador)
+#
+# Principio: guardar (`.raisave`) y construir el juego son pasos separados. El
+# `.raisave` es el paquete de proyecto editable del editor; el build es un paso
+# de cocina (cook) posterior que parte del `.raisave` y produce una carpeta
+# autocontenida: binario standalone del motor + el payload del proyecto
+# desempaquetado + un manifiesto de build fino (`build.json`) que envuelve ese
+# payload. El instalador del juego se genera DESDE esa carpeta de build con
+# Velopack (Setup + nupkg), nunca desde el launcher ni su updater (esos son la
+# distribución del editor, card #8). El standalone no aprende un segundo
+# formato de proyecto: carga el payload igual que un `.raisave` desempaquetado.
+#
+# Entrada en el editor: botón «Build» en la topbar (grupo derecho, junto a
+# Auto/Save) que abre el selector de plataforma; al confirmar, el estado actual
+# se empaqueta a un `.raisave` temporal por el mismo camino que Ctrl+S, y un
+# job en segundo plano cocina ese temporal y empaqueta el instalador dejando
+# la salida como líneas `[Build]` en la consola. Lo que hace el botón y lo que
+# hace el script es el mismo artefacto (el botón lanza el script).
+#
+# Relacionado con:
+#   - docs/yaml/persistence/Save_Proyect_Model.yaml (contenedor .raisave RAIS,
+#     manifiesto RAISAVE\0+MessagePack, pack_layout del payload)
+#   - crates/core/src/save_container.rs   (directorio del .raisave)
+#   - crates/core/src/save_format.rs      (documento manifiesto del proyecto)
+#   - crates/core/src/assets/transcode.rs (card #16-bis: transcode_raiasset_
+#     textures + PlatformTextureProfile) y crates/core/src/bin/texture_cook.rs
+#   - apps/editor/src/editor/save/pack.rs (classify_entry del mapeo de assets)
+#   - apps/editor/src/editor/app/build.rs + ui/build_game_modal.rs + ui/top_bar.rs
+#   - crates/engine-2d/.../load_proyect.rs y crates/engine-3d/.../load_proyect/
+#     manifest.rs (resolve_project_root / try_load_built_game)
+#   - scripts/build-game.ps1/.sh (el cook + instalador), scripts/build-dist.*
+#     (dist del editor/launcher: patrón Velopack reutilizado, artefacto distinto)
+
+principle:
+  owner_save: editor Rust (apps/editor/src/editor/save) — produce el `.raisave`
+  owner_build: botón Build de la topbar -> scripts/build-game.ps1/.sh (mismo pipeline)
+  owner_installer: Velopack (`vpk pack`) desde la carpeta de build, packId del juego
+  owner_runtime: binario standalone rai_engine_2d / rai_engine_3d (winit + Ash/Vulkan)
+  rule: |
+    1. El usuario pulsa «Build» (topbar) y elige plataforma + carpeta de salida
+       en la modal; por defecto manda la plataforma del host actual.
+    2. El editor empaqueta el estado EN MEMORIA a un `.raisave` temporal por
+       el camino de guardado existente (snapshot del motor + pack_and_write);
+       ese temporal nunca se adopta como `save_path` del proyecto.
+    3. Un job en segundo plano lanza `scripts/build-game.*` sobre el temporal:
+       desempaqueta, compila el standalone en release, transcodifica las
+       texturas `.raiasset` a la plataforma (#16-bis) y escribe `build.json`.
+    4. Con `-Installer`, el script empaqueta `<Out>` con `vpk pack` en la
+       carpeta elegida (Setup + .nupkg) y deja su ruta en la salida.
+    5. Sin editor, el mismo pipeline corre por terminal con los mismos
+       parámetros. Al arrancar, el standalone desenvuelve `build.json` y
+       carga el payload con el loader habitual, entrando en play.
+
+# ---------------------------------------------------------------------------
+# Layout de la carpeta de build (base del instalador)
+# ---------------------------------------------------------------------------
+
+build_layout:
+  tree: |
+    <Out>/
+      rai_engine_2d.exe        # o rai_engine_3d.exe (sin extensión en host Linux)
+      build.json               # manifiesto de build (esta especificación)
+      game/                    # payload: el .raisave desempaquetado, tal cual
+        manifest.json          # documento RAISAVE\0 + MessagePack del proyecto
+        assets/                # sprites/fondos/frames (pack_layout del save)
+        imported/models/       # .raiasset (ya transcodificados si aplica)
+        scene-{id}/assets/     # .raiasset por escena (3D)
+        sounds/ fonts/ hud-images/ i18n/ scripting/ source/models/
+      installer/               # solo con -Installer y sin -InstallerOut: Setup + .nupkg
+  notes:
+    - "El payload conserva el layout interno del `.raisave`: es lo que
+       `load_project_from_extract_dir` ya sabe cargar."
+    - "`build.json` no sustituye al manifiesto del proyecto: es una envoltura
+       fina sobre él (procedencia + motor + perfil + transcodificación)."
+    - "El instalador es del JUEGO (packId propio, mainExe = motor): no toca el
+       launcher, su VelopackApp ni el updater del editor (#8). Sin firma
+       todavía: el Setup sale sin firmar como la carpeta de build."
+
+# ---------------------------------------------------------------------------
+# Manifiesto de build (build.json)
+# ---------------------------------------------------------------------------
+
+build_manifest:
+  encoding: "JSON UTF-8 plano (a diferencia del manifest.json del proyecto,
+    que es RAISAVE\\0 + MessagePack)."
+  location: "<Out>/build.json"
+  fields:
+    formatVersion: "entero; `1` es la única versión que los standalone saben abrir"
+    engine: "`2D` | `3D` — debe coincidir con el binario"
+    platform: "perfil de plataforma cocinado (`windows-x64` con .ps1;
+      `linux-x64` con .sh en Linux). Informativo: el standalone no lo exige"
+    executable: "nombre del binario copiado en la raíz"
+    payload: "carpeta del payload relativa a la raíz (`game`); ruta relativa segura"
+    sourceSave: "basename del `.raisave` (o `.save` legacy) de origen"
+    sourceSaveSha256: "hash del archivo de save de entrada (procedencia)"
+    project: "{ type, gameStyle } leídos del manifiesto raíz (si se pudieron leer)"
+    textureCompression: |
+      { profile, integration, textures[], transcodedModels[] } — ver el seam:
+      `profile` es `none` (sin transcodificar) o `platform:windows|linux`;
+      `textures[]` anota las imágenes sueltas con compression_type 0 y
+      `transcodedModels[]` lista los .raiasset transcodificados.
+    assets: |
+      Mapeo del payload desde el directorio del contenedor: { path, kind
+      (Manifest|Asset|Catalog|Script|Model), codec (Store|Lz4), size, storedSize }.
+    engineVersion: "versión del workspace al cocinar (Cargo.toml raíz)"
+    builtAt: "instante del cook en UTC (ISO-8601 `...Z`)"
+
+# ---------------------------------------------------------------------------
+# Flujo desde el editor (botón Build -> modal -> job -> instalador)
+# ---------------------------------------------------------------------------
+
+editor_flow:
+  topbar_button:
+    file: apps/editor/src/editor/ui/top_bar.rs (build_button, grupo derecho)
+    label: "«Build game» (icono PACKAGE; solo icono en ancho compacto)"
+    enabled: "motor listo y sin guardado ni build en curso; el tooltip explica el motivo si no"
+  platform_modal:
+    file: apps/editor/src/editor/ui/build_game_modal.rs (overlay egui::Modal)
+    default_platform: "la del host actual (Windows en Windows, Linux en Linux)"
+    platforms:
+      Windows: "habilitada solo en host Windows; en otro host se explica «Windows builds require a Windows host» y el botón confirmar queda deshabilitado"
+      Linux: "habilitada solo en host Linux; en Windows se explica «Linux builds require a Linux host» (nunca se finge el cross-build)"
+      macOS: { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "sin toolchain en el repo (política Windows+Linux)" }
+      Android: { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "línea no abierta" }
+      Consoles: { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "sin toolchain ni SDK en el repo" }
+    output_folder: |
+      Campo de texto editable + «Browse…» (rfd). Por defecto: `<carpeta del
+      proyecto guardado>/build` si el proyecto tiene ruta; si nunca se guardó,
+      `%TEMP%/rai-game-build`. Ahí cae el instalador; la carpeta de build
+      intermedia es un staging temporal que se borra al terminar bien.
+  job:
+    file: apps/editor/src/editor/app/build.rs
+    steps:
+      1_pack_current_state: |
+        `begin_build_from_modal` fija un `PendingBuild` y arranca un guardado
+        silencioso al temporal (mismo snapshot del motor y mismo
+        `pack_and_write` que Ctrl+S, vía `begin_save_to(build_target=true)`).
+        Así el build siempre incluye los cambios en memoria, haya o no
+        guardado previo en disco. Al completar, ese temporal NO pasa a ser el
+        `save_path` del proyecto ni se notifica al motor (`complete_save`).
+      2_run_cook: |
+        Hilo `game-build` que lanza `scripts/build-game.ps1/.sh` (localizado
+        subiendo desde el ejecutable o el cwd; `RAI_BUILD_GAME_SCRIPT` lo
+        fuerza) con `-Platform <elegida> -Installer -InstallerOut <elegida>
+        -PackId <derivada del proyecto> -Version 1.0.0`, sin bloquear la UI.
+      3_report: |
+        Cada línea de stdout/stderr del script entra como línea `[Build]` en
+        la consola (drenado por frame en `EditorApp::ui`); el fin del job
+        deja «Instalador generado en <ruta>» o el error. Sin cancelación:
+        el patrón de jobs del editor no expone un Child compartido seguro
+        (declarado; el cook es acotado y la UI sigue usable).
+
+# ---------------------------------------------------------------------------
+# Instalador por plataforma (fase -Installer de los scripts)
+# ---------------------------------------------------------------------------
+
+installer:
+  tool: "Velopack `vpk pack` (mismo requisito que build-dist: SDK .NET 8 y `dotnet tool install -g vpk --version 1.2.161` en PATH; sin él, el script falla con ese mensaje tras dejar la carpeta de build lista)"
+  parameters:
+    -Platform: "windows|linux (defecto: el del host del script). La plataforma contraria al host aborta al instante con la explicación «requiere host Windows/Linux»: no hay cross-build"
+    -Installer: "activa la fase (sin ella solo hay carpeta de build, como antes)"
+    -InstallerOut: "carpeta del instalador (defecto `<Out>/installer`); el editor pasa la carpeta elegida en la modal"
+    -PackId: "id Velopack del juego; defecto: stem del save saneado ([^A-Za-z0-9 _-] -> '-'), o `rai-game`. El editor deriva el mismo id del proyecto abierto"
+    -PackTitle: "defecto = PackId"
+    -Version: "defecto `1.0.0` (el manifiesto del proyecto no versiona)"
+  command_shape: |
+    vpk pack --packId <id> --packVersion <v> --packDir <Out>
+             --mainExe <rai_engine_2d|3d[.exe]> --channel win|linux
+             --packTitle <titulo> --packAuthors RAI-ENGINE --outputDir <InstallerOut>
+  windows: "Setup.exe + .nupkg de Windows con --channel win, desde host Windows (build-game.ps1). Es el instalador del juego empaquetado, no el del launcher"
+  linux: "mismo comando con --channel linux desde host Linux (build-game.sh); desde Windows la opción se explica como «requiere host Linux» en la modal y el script la rechaza"
+  macos_android_consoles: "sin fase instalador: plataformas deshabilitadas en la modal y rechazadas por los scripts"
+
+# ---------------------------------------------------------------------------
+# Pipeline de cook (scripts/build-game.ps1/.sh)
+# ---------------------------------------------------------------------------
+
+cook_pipeline:
+  invocation: |
+    build-game.ps1 -Save <ruta.raisave> [-Out <carpeta>] [-Engine 2D|3D]
+                   [-NoBuild | -Binary <exe>] [-Platform windows]
+                   [-Installer [-InstallerOut <dir>] [-PackId <id>] [-Version <v>]]
+                   [-TextureCookBin <exe>]
+    build-game.sh  --save <ruta.raisave> [--out <carpeta>] [--engine 2D|3D]
+                   [--no-build | --binary <exe>] [--platform linux]
+                   [--installer [--installer-out <dir>] [--pack-id <id>] [--version <v>]]
+                   [--texture-cook-bin <exe>]
+  parameters:
+    -Save/--save: "`.raisave` de entrada (o `.save` ZIP legacy, importado una vez)"
+    -Out/--out: "carpeta de build; defecto `<raíz del repo>/game-build` (se recrea si existe)"
+    -Engine/--engine: "motor del standalone; defecto: detectado del `type` raíz del manifiesto"
+    -NoBuild/--no-build: "reutiliza el binario de `target-release/release/` (y no compila texture_cook: sin él, profile none con aviso)"
+    -Binary/--binary: "standalone precompilado; prioridad sobre la compilación"
+    -TextureCookBin/--texture-cook-bin: "CLI de transcodificación; defecto: `target-release/release/texture_cook[.exe]` o se compila en release si hay modelos y no hay -NoBuild"
+  steps:
+    1_parse_container: |
+      Cabecera + directorio del contenedor RAIS, nombres validados, LZ4
+      verificado contra el índice; todo el payload se desempaqueta (o se
+      extrae el ZIP legacy) y se comprueba el tamaño por entrada.
+    2_detect_engine: "claves raíz `type`/`gameStyle` del manifiesto (lector MessagePack mínimo)"
+    3_build_binary: |
+      `cargo build --release` del paquete del motor a `target-release`, con
+      el fallback opt-level=3 -> 2 de build-dist.
+    4_assemble: "binario a `<Out>/` y payload desempaquetado a `<Out>/game/`"
+    5_texture_transcode: |
+      Por cada `.raiasset` del payload: `texture_cook <in> <out> --platform
+      <windows|linux>` (API de #16-bis); el resultado reemplaza al original.
+    6_write_manifest: "`<Out>/build.json` con el perfil de compresión realmente aplicado"
+    7_installer: "si hay -Installer: `vpk pack` desde `<Out>` (ver installer:)"
+  sh_parity: |
+    Mismos pasos; desempaquetado (con LZ4) y lectura del manifiesto con un
+    bloque python3 embebido. En host Linux el binario y el `platform` son
+    `linux-x64`; sin cross-compile en ninguna dirección.
+
+# ---------------------------------------------------------------------------
+# Transcodificación por plataforma (card #16-bis, ya en el árbol)
+# ---------------------------------------------------------------------------
+
+texture_compression_seam:
+  api: |
+    `rai_engine_core::assets::transcode_raiasset_textures(input, platform)
+    -> Result<Vec<u8>, String>` con `PlatformTextureProfile::WindowsVulkan |
+    LinuxVulkan`, y CLI `texture_cook <in> <out> --platform windows|linux`
+    (crates/core/src/assets/transcode.rs + src/bin/texture_cook.rs).
+  mapping: |
+    Por rol en los chunks Material: albedo/metallic-roughness/occlusion/
+    emissive -> BC7 (con alfa si la textura lo tiene), normal -> BC5.
+    Desviación declarada de #16-bis: ORM único en BC4 no existe en el formato
+    (MR y AO van como texturas separadas); MR/AO salen en BC7 opaco hasta que
+    haya un camino Bc4 de loader/shader.
+  wiring: |
+    `Invoke-TextureCookStep` (ps1) / `invoke_texture_cook_step` (sh) localizan
+    el binario (parámetro, `target-release/release/`, o lo compilan en release
+    si hay modelos y no hay -NoBuild), transcodifican cada `.raiasset` del
+    payload in-place vía temporal y devuelven el perfil. Sin binario (p. ej.
+    -NoBuild sin compilarlo): aviso claro y `profile: none` — nunca una
+    transcodificación fingida. Las imágenes sueltas quedan tal cual
+    (compression_type 0): ya vienen codificadas del guardado.
+  state_at_delivery: |
+    Cableado y verificado sobre un `.raiasset` real del repo
+    (assets/Models/player_demo_model.raiasset): build.json registra
+    `profile: platform:windows|linux` y `transcodedModels[]` con la ruta.
+
+# ---------------------------------------------------------------------------
+# Carga en el standalone (sin cambios respecto a la tanda anterior)
+# ---------------------------------------------------------------------------
+
+standalone_loading:
+  resolution_order:
+    1_explicit_path: "ruta que llega a `load_proyect_from_save_path` (SetScene save_path o RAI_PROJECT_EXTRACT_DIR)"
+    2_build_unwrap: "si la raíz trae `build.json` válido, la raíz efectiva es `<raíz>/<payload>`"
+    3_auto_start: |
+      Solo en el binario standalone y sin `RAI_PROJECT_EXTRACT_DIR`: busca
+      build en `RAI_BUILD_DIR` (`--build-dir`) o junto al ejecutable; con
+      build válido carga el payload y entra en play. En el editor manda el host.
+  validation: "formatVersion 1 + engine coincidente + payload relativo seguro + manifest.json presente; si no, ruta tal cual con aviso `[build]`"
+  then_existing_loader: "misma carga que un extract_dir suelto; el resolver está duplicado en 2D/3D a propósito"
+
+# ---------------------------------------------------------------------------
+# Decisiones y límites honestos
+# ---------------------------------------------------------------------------
+
+non_goals:
+  - "El instalador es del JUEGO (packId propio). La distribución del editor/launcher con Velopack sigue siendo build-dist + updater (#8) y no se toca."
+  - "Sin firma del instalador todavía (Setup sin firmar) y sin publicación en GitHub: eso es la card de updates/dist (#8)."
+  - "macOS, Android y consolas: deshabilitadas en la UI y rechazadas por los scripts (sin toolchain en el repo; política Windows+Linux). Nunca una opción que genere algo falso."
+  - "Sin cross-build: un host Windows no produce instalador Linux ni al revés; la modal lo explica y el script aborta."
+  - "Sin cancelación del job de build (declarado en editor_flow.job)."
+  - "El payload va desempaquetado en claro (`game/`): el `.raisave` ya es un paquete editable."
+
+verification:
+  - "Tests unitarios del resolver de build en los motores 2D/3D (tanda anterior) y del flujo nuevo en el editor (pack_id, plataformas deshabilitadas)."
+  - "Cooks reales de ambos scripts sobre fixtures con un `.raiasset` real: transcodificación aplicada y registrada en build.json; payload byte-idéntico cuando no hay modelos."
+  - "Instalador: en esta máquina no hay `vpk` ni SDK .NET en PATH, así que la fase -Installer se verificó hasta el error limpio tras dejar la carpeta de build completa; el comando exacto queda arriba (installer.command_shape)."

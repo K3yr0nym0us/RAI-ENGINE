@@ -468,6 +468,7 @@ pub unsafe extern "C" fn rai_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i3
         name: PluginStr::from_bytes(b"World Generator"),
         version: PluginStr::from_bytes(b"2.0.0"),
         worldgen: &WORLDGEN_API,
+        texture_upscale: std::ptr::null(),
     };
     // # Safety: caller guarantees writable memory for one descriptor.
     unsafe { out.write(descriptor) };

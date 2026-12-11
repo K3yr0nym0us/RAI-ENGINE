@@ -382,6 +382,152 @@ function seedWorldgenDevInstall() {
   console.log(`==> World Generator (dev) instalado: ${libraryDest}`)
 }
 
+// Texture Upscale se siembra igual que world-gen: compila `rai-ai-upscale`,
+// copia la biblioteca a `{userData}/plugins/texture-upscale/` y deja
+// `state.json` con installed+enabled. Omitir con
+// RAI_SKIP_TEXTURE_UPSCALE_INSTALL=1.
+const TEXTURE_UPSCALE_ID = 'texture-upscale'
+// Debe coincidir con `version` en plugins/ai-upscale/Cargo.toml y
+// TEXTURE_UPSCALE_VERSION en crates/plugin-host/src/releases.rs.
+const TEXTURE_UPSCALE_VERSION = '1.0.0'
+const TEXTURE_UPSCALE_LIBRARY_NAME =
+  process.platform === 'win32' ? 'rai_ai_upscale.dll' : 'librai_ai_upscale.so'
+
+function seedTextureUpscaleDevInstall() {
+  if (process.env.RAI_SKIP_TEXTURE_UPSCALE_INSTALL === '1') {
+    console.log('[run] siembra de texture-upscale omitida (RAI_SKIP_TEXTURE_UPSCALE_INSTALL=1)')
+    return
+  }
+
+  const librarySrc = path.join(targetDir, profile, TEXTURE_UPSCALE_LIBRARY_NAME)
+  if (!existsSync(librarySrc)) {
+    if (!skipBuild) fail(`no se encontró la biblioteca de texture-upscale: ${librarySrc}`)
+    console.warn(
+      `[run] texture-upscale no sembrado: falta ${librarySrc}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
+    )
+    return
+  }
+
+  const destDir = path.join(userDataDir(), 'plugins', TEXTURE_UPSCALE_ID)
+  const libraryDest = path.join(destDir, TEXTURE_UPSCALE_LIBRARY_NAME)
+  mkdirSync(destDir, { recursive: true })
+  copyReplace(librarySrc, libraryDest)
+
+  const statePath = path.join(userDataDir(), 'plugins', 'state.json')
+  let state = { installed: {}, enabled: [] }
+  try {
+    const parsed = JSON.parse(readFileSync(statePath, 'utf8'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) state = parsed
+  } catch {
+    // Primera siembra: estado vacío.
+  }
+  if (
+    !state.installed ||
+    typeof state.installed !== 'object' ||
+    Array.isArray(state.installed)
+  )
+    state.installed = {}
+  if (!Array.isArray(state.enabled)) state.enabled = []
+
+  const previous = state.installed[TEXTURE_UPSCALE_ID]
+  state.installed[TEXTURE_UPSCALE_ID] = {
+    version: TEXTURE_UPSCALE_VERSION,
+    libraryPath: libraryDest,
+    installedAt:
+      previous?.installedAt ?? String(Math.floor(Date.now() / 1000)),
+    source: 'local-dev',
+  }
+  if (!state.enabled.includes(TEXTURE_UPSCALE_ID)) state.enabled.push(TEXTURE_UPSCALE_ID)
+
+  mkdirSync(path.dirname(statePath), { recursive: true })
+  writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`)
+  console.log(`==> Texture Upscale (dev) instalado: ${libraryDest}`)
+}
+
+// Bundle Real-ESRGAN para dev: el plugin invoca el binario oficial
+// `real-esrgan-ncnn-vulkan` por subprocess, así que la siembra debe copiar
+// también exe + modelos a `{userData}/plugins/texture-upscale/real-esrgan/`.
+// Sin descarga: la primera vez baja el portable upstream pinneado por
+// URL + SHA-256 a una caché local (mismo patrón que OpenCode); sin red y
+// sin caché se avisa y `yarn dev` continúa (los jobs fallarán con el
+// mensaje claro del plugin). Upstream no publica checksums: el SHA se
+// calculó sobre la descarga oficial de GitHub (xinntao/Real-ESRGAN
+// v0.2.5.0, portable 20220424).
+const REAL_ESRGAN_PORTABLE =
+  process.platform === 'win32'
+    ? {
+        url: 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip',
+        sha256: 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d',
+        size: 45474481,
+        exe: 'realesrgan-ncnn-vulkan.exe',
+      }
+    : {
+        url: 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip',
+        sha256: 'e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96',
+        size: 46931474,
+        exe: 'realesrgan-ncnn-vulkan',
+      }
+const REAL_ESRGAN_MODELS = [
+  'realesrgan-x4plus.param',
+  'realesrgan-x4plus.bin',
+  'realesrgan-x4plus-anime.param',
+  'realesrgan-x4plus-anime.bin',
+]
+
+async function seedRealEsrganBundle() {
+  if (process.env.RAI_SKIP_TEXTURE_UPSCALE_INSTALL === '1') {
+    console.log('[run] siembra del bundle Real-ESRGAN omitida (RAI_SKIP_TEXTURE_UPSCALE_INSTALL=1)')
+    return
+  }
+  const destDir = path.join(userDataDir(), 'plugins', TEXTURE_UPSCALE_ID, 'real-esrgan')
+  const exeDest = path.join(destDir, REAL_ESRGAN_PORTABLE.exe)
+  const modelDest = path.join(destDir, 'models', 'realesrgan-x4plus.bin')
+  if (existsSync(exeDest) && existsSync(modelDest)) {
+    console.log('==> Real-ESRGAN (bundle) ya sembrado, sin descarga')
+    return
+  }
+  try {
+    const cacheDir = path.join(targetDir, 'real-esrgan-cache')
+    const zipPath = path.join(cacheDir, `portable-${process.platform}.zip`)
+    mkdirSync(cacheDir, { recursive: true })
+    const cacheUsable =
+      existsSync(zipPath) &&
+      statSync(zipPath).size === REAL_ESRGAN_PORTABLE.size &&
+      (await sha256File(zipPath)) === REAL_ESRGAN_PORTABLE.sha256
+    if (!cacheUsable) {
+      if (existsSync(zipPath)) rmSync(zipPath, { force: true })
+      console.log(`==> descargando portable Real-ESRGAN (${REAL_ESRGAN_PORTABLE.url})`)
+      const response = await fetch(REAL_ESRGAN_PORTABLE.url)
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
+      await pipeline(Readable.fromWeb(response.body), createWriteStream(zipPath))
+      const sha = await sha256File(zipPath)
+      if (sha !== REAL_ESRGAN_PORTABLE.sha256) {
+        throw new Error(`SHA-256 del portable no coincide (${sha.slice(0, 12)}…)`)
+      }
+    }
+    const extractDir = path.join(cacheDir, 'extracted')
+    rmSync(extractDir, { recursive: true, force: true })
+    mkdirSync(extractDir, { recursive: true })
+    execFileSync('tar', ['-xf', zipPath, '-C', extractDir])
+    mkdirSync(path.join(destDir, 'models'), { recursive: true })
+    copyReplace(path.join(extractDir, REAL_ESRGAN_PORTABLE.exe), exeDest)
+    const vcomp = path.join(extractDir, 'vcomp140.dll')
+    if (existsSync(vcomp)) copyReplace(vcomp, path.join(destDir, 'vcomp140.dll'))
+    for (const model of REAL_ESRGAN_MODELS) {
+      copyReplace(
+        path.join(extractDir, 'models', model),
+        path.join(destDir, 'models', model),
+      )
+    }
+    console.log(`==> Real-ESRGAN (bundle dev) sembrado: ${exeDest}`)
+  } catch (error) {
+    console.warn(
+      `[run] bundle Real-ESRGAN no sembrado (${error instanceof Error ? error.message : String(error)}). ` +
+        'El plugin Texture Upscale fallará con mensaje claro al mejorar; el editor continúa.',
+    )
+  }
+}
+
 if (skipBuild) {
   // En modo seco no se exige el launcher/editor: basta la biblioteca ya
   // compilada de world-gen para sembrar.
@@ -409,9 +555,12 @@ if (skipBuild) {
   build(editorArgs)
   build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
   build(['-p', 'rai-worldgen'])
+  build(['-p', 'rai-ai-upscale'])
 }
 
 seedWorldgenDevInstall()
+seedTextureUpscaleDevInstall()
+await seedRealEsrganBundle()
 if (seedOnly) process.exit(0)
 
 await ensureOpenCodeNextToEditor()

@@ -24,6 +24,7 @@ mod save;
 mod save_open;
 mod scenes;
 mod socket_config;
+pub(crate) mod texture_upscale;
 mod theme;
 mod ui;
 mod ui_screens;

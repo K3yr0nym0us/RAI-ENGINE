@@ -10,9 +10,14 @@
 use std::ffi::c_void;
 
 pub mod catalog;
+pub mod texture_upscale;
 pub mod worldgen;
 
 pub use catalog::{CATALOG, PluginCatalogEntry};
+pub use texture_upscale::{
+    ABI_VERSION as TEXTURE_UPSCALE_ABI_VERSION, MAX_DIMENSION as TEXTURE_UPSCALE_MAX_DIMENSION,
+    Status as TextureUpscaleStatus, TextureUpscaleApiV1, UpscaleOutput, UpscaleParams,
+};
 pub use worldgen::{
     ABI_VERSION as WORLDGEN_ABI_VERSION, CHUNK_SIZE as WORLDGEN_CHUNK_SIZE,
     Status as WorldgenStatus, WgChunkTextures, WgMeshBuffers, WgPlacement, WgScatterPlacements,
@@ -27,6 +32,9 @@ pub const PLUGIN_ENTRY_SYMBOL: &[u8] = b"rai_plugin_entry_v1\0";
 
 /// Capability bit: the plugin exposes [`WorldgenApiV1`].
 pub const PLUGIN_CAPABILITY_WORLDGEN: u64 = 1 << 0;
+
+/// Capability bit: the plugin exposes [`TextureUpscaleApiV1`].
+pub const PLUGIN_CAPABILITY_TEXTURE_UPSCALE: u64 = 1 << 1;
 
 /// Return codes for [`PluginEntryFn`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +103,17 @@ pub struct PluginDescriptorV1 {
     pub version: PluginStr,
     /// Worldgen API when [`PLUGIN_CAPABILITY_WORLDGEN`] is set; otherwise null.
     pub worldgen: *const WorldgenApiV1,
+    /// Texture-upscale API when [`PLUGIN_CAPABILITY_TEXTURE_UPSCALE`] is set;
+    /// otherwise null.
+    ///
+    /// Appended additively (after `worldgen`): the host pre-initializes the
+    /// descriptor with [`PluginDescriptorV1::empty`] before calling the
+    /// entrypoint, so plugins built against the previous layout leave this
+    /// tail field null and keep loading. That is why `PLUGIN_API_VERSION`
+    /// stays at 1 and the new table carries its own
+    /// [`TEXTURE_UPSCALE_ABI_VERSION`] instead of breaking the published
+    /// worldgen 2.0.0 plugin.
+    pub texture_upscale: *const TextureUpscaleApiV1,
 }
 
 impl PluginDescriptorV1 {
@@ -117,6 +136,7 @@ impl PluginDescriptorV1 {
                 len: 0,
             },
             worldgen: std::ptr::null(),
+            texture_upscale: std::ptr::null(),
         }
     }
 }

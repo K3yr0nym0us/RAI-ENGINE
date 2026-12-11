@@ -1617,6 +1617,8 @@ mod tests {
             "[ParticleDemoLabel]",
             "[InteractDemo]",
             "[InteractDemoLabel]",
+            "[DemoInvisibleWall]",
+            "[DemoTriggerWall]",
         ];
         let mut entities = Vec::new();
         for (index, path) in demo_paths.iter().enumerate() {

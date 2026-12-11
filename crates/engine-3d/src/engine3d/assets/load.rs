@@ -78,7 +78,8 @@ fn rtex_to_material_texture(
     // El `.raiasset` guarda BC7 (mapas de color) y BC5 (normal maps): los arrays
     // de modelos y de normales ya tienen esos formatos, así que los bloques van
     // directos a la GPU (sin `bcdec_rs` a RGBA ni recomprimir). El resto de
-    // formatos sigue por RGBA para poder escalarlos o blitearlos.
+    // formatos sigue por RGBA para poder escalarlos o blitearlos: BC1 (solo
+    // del cook de build, sin array propio) se decodifica vía core.
     if matches!(
         rtex.texture_format,
         TextureFormat::Bc7Unorm | TextureFormat::Bc5Unorm

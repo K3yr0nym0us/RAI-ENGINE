@@ -1,6 +1,8 @@
 param(
     [string]$Version = "",
-    [switch]$SkipPack
+    [switch]$SkipPack,
+    # Velopack channel: stable (win) or beta (win-beta). See docs/RELEASE.md.
+    [string]$Channel = "stable"
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,6 +18,9 @@ if (-not $Version) {
     if (-not $match) { throw "No se pudo leer la version del workspace en $manifest" }
     $Version = $match.Matches[0].Groups[1].Value
 }
+
+if ($Channel -notin @("stable", "beta")) { throw "Canal no valido: $Channel (usa stable o beta)" }
+$veloChannel = if ($Channel -eq "beta") { "win-beta" } else { "win" }
 
 $env:CARGO_TARGET_DIR = $target
 
@@ -136,7 +141,7 @@ vpk pack `
     --packVersion $Version `
     --packDir $dist `
     --mainExe rai_engine_launcher.exe `
-    --channel win `
+    --channel $veloChannel `
     --packTitle "RAI-ENGINE" `
     --packAuthors "Kevin Martinez" `
     --outputDir $releases

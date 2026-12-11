@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use libloading::{Library, Symbol};
 use rai_plugin_api::{
-    PLUGIN_API_VERSION, PLUGIN_ENTRY_SYMBOL, PluginDescriptorV1, PluginEntryFn, PluginStatus,
-    PluginStr, WORLDGEN_ABI_VERSION, WorldgenApiV1,
+    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_TEXTURE_UPSCALE, PLUGIN_ENTRY_SYMBOL, PluginDescriptorV1,
+    PluginEntryFn, PluginStatus, PluginStr, TEXTURE_UPSCALE_ABI_VERSION, TextureUpscaleApiV1,
+    WORLDGEN_ABI_VERSION, WorldgenApiV1,
 };
 
 /// Errors produced while loading a plugin library.
@@ -25,6 +26,10 @@ pub enum PluginError {
     MissingWorldgenApi,
     /// The worldgen table uses a different ABI version.
     WorldgenApiMismatch { expected: u32, found: u32 },
+    /// The texture-upscale capability is declared but its table is missing.
+    MissingTextureUpscaleApi,
+    /// The texture-upscale table uses a different ABI version.
+    TextureUpscaleApiMismatch { expected: u32, found: u32 },
 }
 
 impl std::fmt::Display for PluginError {
@@ -55,6 +60,14 @@ impl std::fmt::Display for PluginError {
                 formatter,
                 "worldgen ABI mismatch: host expects v{expected}, plugin is v{found}"
             ),
+            Self::MissingTextureUpscaleApi => write!(
+                formatter,
+                "plugin declares texture-upscale but does not expose its API table"
+            ),
+            Self::TextureUpscaleApiMismatch { expected, found } => write!(
+                formatter,
+                "texture-upscale ABI mismatch: host expects v{expected}, plugin is v{found}"
+            ),
         }
     }
 }
@@ -70,6 +83,7 @@ pub struct LoadedPlugin {
     pub version: String,
     pub capabilities: u64,
     worldgen: Option<WorldgenApiV1>,
+    texture_upscale: Option<TextureUpscaleApiV1>,
 }
 
 impl LoadedPlugin {
@@ -122,6 +136,21 @@ impl LoadedPlugin {
             None
         };
 
+        let texture_upscale = if capabilities & PLUGIN_CAPABILITY_TEXTURE_UPSCALE != 0 {
+            texture_upscale_gate(descriptor.texture_upscale.is_null())?;
+            // # Safety: the plugin promises a static table valid while loaded.
+            let api = unsafe { *descriptor.texture_upscale };
+            if api.abi_version != TEXTURE_UPSCALE_ABI_VERSION {
+                return Err(PluginError::TextureUpscaleApiMismatch {
+                    expected: TEXTURE_UPSCALE_ABI_VERSION,
+                    found: api.abi_version,
+                });
+            }
+            Some(api)
+        } else {
+            None
+        };
+
         Ok(Self {
             _library: library,
             path: path.to_path_buf(),
@@ -130,6 +159,7 @@ impl LoadedPlugin {
             version,
             capabilities,
             worldgen,
+            texture_upscale,
         })
     }
 
@@ -139,6 +169,12 @@ impl LoadedPlugin {
         self.worldgen
     }
 
+    /// Returns the texture-upscale API when the plugin declares that capability.
+    #[must_use]
+    pub fn texture_upscale(&self) -> Option<TextureUpscaleApiV1> {
+        self.texture_upscale
+    }
+
     /// Human-readable capabilities for diagnostics.
     #[must_use]
     pub fn capability_names(&self) -> Vec<&'static str> {
@@ -146,7 +182,23 @@ impl LoadedPlugin {
         if self.capabilities & rai_plugin_api::PLUGIN_CAPABILITY_WORLDGEN != 0 {
             names.push("worldgen");
         }
+        if self.capabilities & PLUGIN_CAPABILITY_TEXTURE_UPSCALE != 0 {
+            names.push("texture-upscale");
+        }
         names
+    }
+}
+
+/// Rejects a declared texture-upscale capability whose table pointer is null.
+///
+/// Kept as a pure gate so descriptor validation can be unit-tested without
+/// loading a native library: an untrusted plugin that sets the capability
+/// bit but exposes no table fails here, before any function pointer is used.
+fn texture_upscale_gate(table_is_null: bool) -> Result<(), PluginError> {
+    if table_is_null {
+        Err(PluginError::MissingTextureUpscaleApi)
+    } else {
+        Ok(())
     }
 }
 
@@ -157,4 +209,18 @@ fn descriptor_string(value: PluginStr, field: &'static str) -> Result<String, Pl
         return Err(PluginError::InvalidDescriptor(field));
     }
     Ok(text.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texture_upscale_gate_rejects_a_missing_table() {
+        assert!(matches!(
+            texture_upscale_gate(true),
+            Err(PluginError::MissingTextureUpscaleApi)
+        ));
+        assert!(texture_upscale_gate(false).is_ok());
+    }
 }

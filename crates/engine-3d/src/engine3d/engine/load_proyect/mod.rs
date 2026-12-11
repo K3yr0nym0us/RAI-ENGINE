@@ -35,6 +35,8 @@ const ENTITY_MARKERS: &[&str] = &[
     "[Ball]",
     "[Colisionador]",
     "[ExecutionArea]",
+    "[DemoInvisibleWall]",
+    "[DemoTriggerWall]",
 ];
 
 // ── Manifest: nombres de campo = claves JSON en `src/shared-types/types.ts`. ─
@@ -62,6 +64,11 @@ impl State {
         } else {
             extract_path.to_string()
         };
+        // Build de juego: si la raíz trae `build.json`, el payload vive en la
+        // subcarpeta declarada (ver docs/yaml/build/Game_Build.yaml).
+        let path = manifest::resolve_project_root(&path, "3D")
+            .to_string_lossy()
+            .into_owned();
         match manifest::load_project_from_extract_dir(&path) {
             Ok(mut project) => {
                 if project.r#type != "3D" {
@@ -95,6 +102,23 @@ impl State {
             }
             Err(err) => log::error!("[load-pack] error al abrir '{path}': {err}"),
         }
+    }
+
+    /// Arranque de build de juego (binario standalone): carga el payload del
+    /// `build.json` junto al ejecutable (o en `RAI_BUILD_DIR`) tras preparar
+    /// la escena vacía, como hace el flujo `RAI_3D_START_FROM_SAVE` del
+    /// editor. Devuelve `false` sin tocar nada si no hay build; en el editor
+    /// in-process no actúa porque allí manda `RAI_PROJECT_EXTRACT_DIR`.
+    pub fn try_load_built_game(&mut self) -> bool {
+        if std::env::var("RAI_PROJECT_EXTRACT_DIR").is_ok_and(|value| !value.trim().is_empty()) {
+            return false;
+        }
+        let Some(root) = manifest::built_game_root("3D") else {
+            return false;
+        };
+        self.setup_empty_3d();
+        self.load_proyect_from_save_path(&root.to_string_lossy());
+        true
     }
 }
 

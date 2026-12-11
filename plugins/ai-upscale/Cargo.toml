@@ -1,0 +1,18 @@
+[package]
+name = "rai-ai-upscale"
+version = "1.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "AI texture upscale plugin for RAI-ENGINE: bundled Real-ESRGAN ncnn-Vulkan binary behind the texture-upscale C ABI."
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+rai-plugin-api = { path = "../../crates/plugin-api" }
+# PNG encode/decode of the subprocess input/output images only.
+image.workspace = true

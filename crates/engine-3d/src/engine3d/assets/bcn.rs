@@ -1,13 +1,12 @@
-//! BC7/BC5 para texturas horneadas: compresión en el bake y decodificación al cargar.
+//! BC7/BC5 en runtime: decodificación al cargar y codificación en caliente.
 //!
-//! `intel_tex_2` no incluye decodificador, así que el `.raiasset` guarda los
-//! bloques tal cual y el loader los expande a RGBA8 con `bcdec_rs`. La GPU sigue
-//! subiendo `R8G8B8A8_UNORM`: este módulo solo reduce el peso en disco y la
-//! memoria de carga.
-//!
-//! El albedo y los mapas de material van a BC7 (RGBA). Los normal maps van a
-//! BC5, que guarda solo `x`/`y` con más precisión por bit y deja que la `z` se
-//! reconstruya al decodificar.
+//! El bake del editor ya no comprime (escribe RGBA8); la compresión BC por
+//! plataforma es del cook de build en core (`assets::bcn`/`transcode`, con
+//! los mismos ajustes `intel_tex_2` *basic*). Este módulo conserva lo que el
+//! loader/editor necesitan: decodificar los BC7/BC5 (y BC1 vía core) de
+//! `.raiasset` de build o legados, y codificar algún nivel suelto en caliente
+//! (rellenos de arrays, tests). Los bloques BC7 van directos a la GPU cuando
+//! la cadena encaja en el array; el resto se expande a RGBA8 con `bcdec_rs`.
 
 use rai_engine_core::assets::{RtexData, TextureFormat};
 
@@ -133,6 +132,8 @@ pub fn decode_rtex_mips(rtex: &RtexData) -> Vec<Vec<u8>> {
     let decode: fn(&[u8], u32, u32) -> Vec<u8> = match rtex.texture_format {
         TextureFormat::Bc7Unorm => decode_bc7,
         TextureFormat::Bc5Unorm => decode_bc5,
+        // BC1 no tiene array GPU propio: siempre se decodifica a RGBA (core).
+        TextureFormat::Bc1Unorm => decode_bc1,
         TextureFormat::Rgba8UnormSrgb => return rtex.mips.clone(),
     };
     let (mut w, mut h) = (rtex.width, rtex.height);
@@ -201,6 +202,13 @@ pub(crate) fn decode_bc7(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
         }
     }
     out
+}
+
+/// Decodifica los bloques de un mip BC1 a RGBA8 exacto (`width`×`height`).
+/// BC1 solo lo produce el cook de build (perfil `Bc1` de core); aquí se
+/// decodifica con el lector compartido de core, sin array BC1 en GPU.
+pub(crate) fn decode_bc1(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
+    rai_engine_core::assets::decode_bc1_level(blocks, width, height)
 }
 
 /// Decodifica los bloques de un mip BC5 a RGBA8 exacto (`width`×`height`).
@@ -665,5 +673,49 @@ mod tests {
     fn bc5_rejects_incomplete_chains() {
         assert!(encode_bc5_chain(&[vec![0u8; 8]], 64, 64).is_none());
         assert!(encode_bc5_chain(&[], 64, 64).is_none());
+    }
+
+    #[test]
+    fn bc1_rtex_decodes_to_rgba_via_core() {
+        // BC1 lo produce el cook de build (`compress_rtex_image` de core); el
+        // loader lo decodifica a RGBA porque no hay array BC1 en GPU.
+        let solid = solid_rgba(8, 8, [255, 0, 0, 255]);
+        let rtex = rai_engine_core::assets::compress_rtex_image(
+            &solid,
+            8,
+            8,
+            rai_engine_core::assets::TextureCompressionProfile::Bc1,
+        )
+        .expect("cook bc1");
+        assert_eq!(rtex.texture_format, TextureFormat::Bc1Unorm);
+        let decoded = decode_rtex_mips(&rtex);
+        assert_eq!(decoded.len(), 4); // 8, 4, 2, 1
+        assert_eq!(decoded[0].len(), 8 * 8 * 4);
+        assert_eq!(decoded[3].len(), 4);
+        for px in decoded[0].as_chunks::<4>().0 {
+            assert!(px[0] > 240, "rojo: {px:?}");
+            assert!(px[1] < 16 && px[2] < 16, "sin verde/azul: {px:?}");
+            assert_eq!(px[3], 255, "alfa opaco");
+        }
+    }
+
+    #[test]
+    fn core_bc7_level_matches_engine_encoder_bytes() {
+        // El bake ya no comprime (escribe RGBA8): este encoder queda como
+        // referencia cruzada del cook de core. Mismos ajustes *basic* y mismo
+        // relleno de borde ⇒ mismos bytes BC7, y el decoder de este módulo
+        // (el del loader) lee los bloques del cook.
+        let side = 64u32;
+        let rgba = synthetic_normal_map(side);
+        let cooked = rai_engine_core::assets::encode_bc7_level(
+            &rgba,
+            side,
+            side,
+            rai_engine_core::assets::Bc7AlphaMode::Alpha,
+        );
+        let reference = encode_bc7_chain(&[rgba], side, side, Bc7AlphaMode::Alpha).expect("encode");
+        assert_eq!(cooked, reference[0]);
+        let decoded = decode_bc7(&cooked, side, side);
+        assert_eq!(decoded.len(), (side * side * 4) as usize);
     }
 }
