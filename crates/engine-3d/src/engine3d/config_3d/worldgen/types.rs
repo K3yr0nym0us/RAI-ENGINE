@@ -246,6 +246,11 @@ impl WorldgenStatus {
     }
 }
 
+/// Resultado del hilo `rai-terrain-prep`: token de la preparación y las 7
+/// capas de terreno ya reducidas al lado del array, cada una con su cadena
+/// de mips completa (mip 0 → 1×1), o el motivo del fallo.
+pub type TerrainPrepResult = (u64, Result<Vec<Vec<Vec<u8>>>, String>);
+
 /// Estado completo del generador dentro del `State` del engine.
 pub struct WorldgenState {
     /// Ruta de la DLL configurada por el editor (plugin instalado).
@@ -283,6 +288,13 @@ pub struct WorldgenState {
     /// Capa GPU de `Grass.jpg` del plugin. Las seis siguientes, en orden, son
     /// Dirt, Clay, Sand, Stone, Snow y Mud.
     pub material_base: Option<u32>,
+    /// Canal del hilo `rai-terrain-prep`: capas de terreno ya decodificadas
+    /// y reducidas al lado del array, listas para subir a GPU. `Some`
+    /// mientras la preparación sigue en curso.
+    pub terrain_prep_rx: Option<Receiver<TerrainPrepResult>>,
+    /// Token de la preparación vigente; al cambiar la ruta de la DLL se
+    /// incrementa y el resultado en vuelo se descarta.
+    pub terrain_prep_token: u64,
     /// Capa de textura de fallback (checker) mientras no haya texturas.
     pub fallback_tex_idx: Option<usize>,
     /// Colocaciones de blueprints registradas por el scatter (persistencia F8).
@@ -342,6 +354,8 @@ impl Default for WorldgenState {
             splat_atlas: SplatAtlas::default(),
             entity_splat_tile: HashMap::new(),
             material_base: None,
+            terrain_prep_rx: None,
+            terrain_prep_token: 0,
             fallback_tex_idx: None,
             placements: Vec::new(),
             scatter_jobs: VecDeque::new(),

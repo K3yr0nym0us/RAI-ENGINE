@@ -170,7 +170,22 @@ fn resolve_build_script() -> Option<PathBuf> {
     None
 }
 
+/// Decisión pura de selección de card: solo cambia si la plataforma es
+/// construible desde este host (las deshabilitadas nunca seleccionan).
+pub fn selectable_platform(current: BuildPlatform, clicked: BuildPlatform) -> BuildPlatform {
+    if clicked.available_on_host() {
+        clicked
+    } else {
+        current
+    }
+}
+
 impl EditorApp {
+    /// Selecciona la plataforma de una card pulsada (ignora las deshabilitadas).
+    pub fn select_build_platform(&mut self, platform: BuildPlatform) {
+        self.build_platform = selectable_platform(self.build_platform, platform);
+    }
+
     pub fn can_build(&self) -> bool {
         self.status == EditorStatus::Ready && !self.saving && !self.build_running
     }
@@ -434,7 +449,7 @@ impl EditorApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{BuildPlatform, sanitize_pack_id};
+    use super::{BuildPlatform, sanitize_pack_id, selectable_platform};
 
     #[test]
     fn pack_id_sanitizes_project_names() {
@@ -460,5 +475,26 @@ mod tests {
         }
         assert_eq!(BuildPlatform::Windows.script_arg(), "windows");
         assert_eq!(BuildPlatform::Linux.script_arg(), "linux");
+    }
+
+    #[test]
+    fn selection_ignores_unbuildable_cards() {
+        let current = BuildPlatform::host_default();
+        // La plataforma por defecto es la del host y es construible en hosts soportados.
+        if BuildPlatform::host_platform().is_some() {
+            assert!(current.available_on_host());
+            assert_eq!(current, BuildPlatform::host_platform().unwrap());
+        }
+        for platform in BuildPlatform::ALL {
+            let next = selectable_platform(current, platform);
+            if platform.available_on_host() {
+                assert_eq!(next, platform, "{platform:?} debería poder seleccionarse");
+            } else {
+                assert_eq!(
+                    next, current,
+                    "{platform:?} deshabilitada no debe cambiar la selección"
+                );
+            }
+        }
     }
 }

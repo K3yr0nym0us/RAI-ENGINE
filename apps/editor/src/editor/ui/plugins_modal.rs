@@ -372,30 +372,21 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
             // 8 px arriba + 12 abajo, así que el contenido necesita 180 px.
             ui.set_min_height(MIN_CARD_HEIGHT - 20.0);
             ui.vertical_centered(|ui| {
-                if id == "world-gen" {
-                    ui.label(
-                        RichText::new(icons::GLOBE)
-                            .size(ICON_SIZE)
-                            .color(theme::INFO),
-                    );
+                let glyph = if id == "world-gen" {
+                    icons::GLOBE
                 } else if id == "texture-upscale" {
-                    ui.label(
-                        RichText::new(icons::IMAGE)
-                            .size(ICON_SIZE)
-                            .color(theme::INFO),
-                    );
+                    icons::IMAGE
                 } else {
-                    ui.label(
-                        RichText::new(icons::ROBOT)
-                            .size(ICON_SIZE)
-                            .color(theme::INFO),
-                    );
-                }
+                    icons::ROBOT
+                };
+                icon_slot(ui, id, glyph);
                 if id == "texture-upscale" {
                     // Info glyph right of the title: hover-only capsule with
                     // what the plugin does, which AI it runs and its size.
-                    // Inert by design (no click action).
-                    ui.horizontal_centered(|ui| {
+                    // Inert by design (no click action). Plain horizontal:
+                    // `horizontal_centered` inflated this card to the row
+                    // height in harness measurements (304 vs 252 px).
+                    ui.horizontal(|ui| {
                         ui.label(
                             RichText::new(plugin_title(entry, locale))
                                 .size(13.6)
@@ -594,6 +585,37 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
 
 fn plugin_title(entry: &PluginCatalogEntry, _locale: Locale) -> String {
     entry.name.to_string()
+}
+
+/// Fixed icon slot height: the 88 pt Phosphor line box measured in the
+/// headless harness (layout height 106 px at ICON_SIZE for every glyph).
+const ICON_SLOT_HEIGHT: f32 = 106.0;
+
+/// Per-icon font size calibrating measured ink height to GLOBE's 72 px at
+/// 88 pt (harness: IMAGE ink 61 px × 72/61 ≈ 104 pt; ROBOT ink 75 px ×
+/// 72/75 ≈ 84.5 → 85 pt). Same slot height for every card.
+fn icon_font_size(id: &str) -> f32 {
+    match id {
+        "texture-upscale" => 104.0,
+        "world-gen" => ICON_SIZE,
+        _ => 85.0,
+    }
+}
+
+/// Icon painted centered in a fixed-height slot so the visible ink height
+/// (not the font em box) matches across catalog icons.
+fn icon_slot(ui: &mut egui::Ui, id: &str, glyph: &str) {
+    let (rect, _response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), ICON_SLOT_HEIGHT),
+        egui::Sense::hover(),
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        egui::FontId::proportional(icon_font_size(id)),
+        theme::INFO,
+    );
 }
 
 /// ZIP size of the published texture-upscale v1.1.0 artifact (bytes,
@@ -991,5 +1013,91 @@ mod tests {
         );
         assert_eq!((installing.columns, installing.rows), (3, 2));
         assert!(installing.width <= 848.0);
+    }
+
+    /// Regression (headless harness): catalog icons must paint the same
+    /// ink height and installed cards the same natural height, so no card
+    /// shows a larger icon→title gap or empty space under its buttons.
+    /// Measured before the fix: ink GLOBE 72 vs IMAGE 61 vs ROBOT 75 px
+    /// at 88 pt; natural heights world-gen 252 vs texture-upscale 304 px
+    /// (title row in `horizontal_centered` inflated the texture card).
+    #[test]
+    fn catalog_icons_ink_and_installed_card_heights_match() {
+        let ctx = egui::Context::default();
+        crate::editor::theme::apply(&ctx);
+        let mut ink_heights: Vec<(&str, f32)> = Vec::new();
+        for _frame in 0..3 {
+            ink_heights.clear();
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                ui.label("warmup");
+                for (name, glyph, id) in [
+                    ("GLOBE", icons::GLOBE, "world-gen"),
+                    ("IMAGE", icons::IMAGE, "texture-upscale"),
+                    ("ROBOT", icons::ROBOT, "other"),
+                ] {
+                    let layout = ui.painter().layout_no_wrap(
+                        glyph.to_string(),
+                        egui::FontId::proportional(icon_font_size(id)),
+                        egui::Color32::WHITE,
+                    );
+                    ink_heights.push((name, layout.rows[0].glyphs[0].uv_rect.size.y));
+                }
+            });
+            output.textures_delta.clear();
+        }
+        let min_ink = ink_heights.iter().map(|(_, h)| *h).fold(f32::MAX, f32::min);
+        let max_ink = ink_heights.iter().map(|(_, h)| *h).fold(f32::MIN, f32::max);
+        assert!(
+            max_ink - min_ink <= 3.0,
+            "calibrated ink heights must match within 3px: {ink_heights:?}"
+        );
+
+        // Natural card heights in fresh contexts (no order artifacts).
+        let mut heights = Vec::new();
+        for id in ["world-gen", "texture-upscale"] {
+            let fresh = egui::Context::default();
+            crate::editor::theme::apply(&fresh);
+            let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+            app.plugins_modal.plugins = crate::editor::plugins::PluginsState::from_value(
+                &json!({ "installed": { "world-gen": {}, "texture-upscale": {} }, "enabled": [] }),
+            );
+            let mut h = 0.0;
+            for _ in 0..3 {
+                let mut out = fresh.run_ui(Default::default(), |ui| {
+                    ui.vertical(|ui| {
+                        let entry = CATALOG.iter().find(|e| e.id == id).expect("entry");
+                        let top = ui.cursor().top();
+                        plugin_card(ui, &mut app, entry);
+                        h = ui.cursor().top() - top;
+                    });
+                });
+                out.textures_delta.clear();
+            }
+            heights.push((id, h));
+        }
+        // Coming-soon card in the same row: measured for the report (the
+        // row height is the max; installed cards must not sit far below it).
+        let fresh = egui::Context::default();
+        crate::editor::theme::apply(&fresh);
+        let mut coming_soon_h = 0.0;
+        for _ in 0..3 {
+            let mut out = fresh.run_ui(Default::default(), |ui| {
+                ui.vertical(|ui| {
+                    let top = ui.cursor().top();
+                    coming_soon_card(ui, Locale::default(), Some("2D frame generation AI"));
+                    coming_soon_h = ui.cursor().top() - top;
+                });
+            });
+            out.textures_delta.clear();
+        }
+        let diff = (heights[0].1 - heights[1].1).abs();
+        assert!(
+            diff <= 2.0,
+            "installed card heights must match within 2px: {heights:?} coming_soon={coming_soon_h}"
+        );
+        eprintln!("coming_soon_h={coming_soon_h:.1}");
+        eprintln!(
+            "measured ink={ink_heights:?} card_heights={heights:?} slot_h={ICON_SLOT_HEIGHT}"
+        );
     }
 }

@@ -584,7 +584,6 @@ fn apply_action(app: &mut EditorApp, action: WorldAction) {
             // confirma con `graphics_texture_tier_changed`.
             app.world.request_texture_tier(tier);
             app.send_engine(json!({ "cmd": "set_graphics_texture_tier", "tier": tier.as_str() }));
-            app.push_log(format!("[Texturas] Nivel: {}", tier.as_str()), false);
         }
         WorldAction::SetReflectionTier(tier) => {
             app.world.reflection_tier = tier;

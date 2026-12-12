@@ -149,6 +149,11 @@ impl State {
         if self.bone_physics_pick_entity == Some(entity_id) {
             return 0.0;
         }
+        // Preview de animación corriendo: sin aura de selección sobre esta
+        // entidad para ver la animación limpia (vuelve sola al parar/fin).
+        if self.entity_animation_play_state(entity_id).0 {
+            return 0.0;
+        }
         if is_selected {
             1.0
         } else if is_hovered {

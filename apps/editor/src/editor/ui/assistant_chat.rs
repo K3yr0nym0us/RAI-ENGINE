@@ -10,11 +10,16 @@
 //! state, the backend boundary and the command catalog live in
 //! `crate::editor::assistant`.
 
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use egui::{Align, Layout, RichText};
 use egui_phosphor::regular as icons;
 use serde_json::json;
 
-use crate::editor::app::EditorApp;
+use rai_engine_core::platform::OpenCodeUpdateStatus;
+
+use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::assistant::{AssistantState, ChatMessage, ChatStatus, Role};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
@@ -101,6 +106,12 @@ const SETTINGS_WIDTH: f32 = 360.0;
 /// 2 lines + login button 30 + frame margins 24 + ~5x6 item spacing),
 /// used to place it next to the pet like the chat bubble.
 const SETTINGS_HEIGHT_ESTIMATE: f32 = 210.0;
+/// Mascot fade-in duration once the visibility gate opens (engine
+/// `Ready` with no OpenCode update running).
+const PET_FADE_IN: Duration = Duration::from_millis(400);
+/// How often the launcher-written OpenCode update-status file may be
+/// re-stat/re-read at most (the file mtime gates the actual read).
+const OPENCODE_UPDATE_STATUS_REFRESH: Duration = Duration::from_secs(1);
 
 const IDLE_BYTES: &[u8] = include_bytes!("../../../../../assets/RAI-AGENT.png");
 const THINKING_BYTES: &[u8] = include_bytes!("../../../../../assets/RAI-AGENT-THINKING.png");
@@ -161,9 +172,81 @@ fn ensure_mood_icon(ctx: &egui::Context, state: &mut AssistantState, mood: PetMo
     }
 }
 
+/// Mascot visibility gate: the floating assistant (mascot, greeting,
+/// bubble and settings) is painted only once the editor is `Ready` and
+/// no OpenCode update is running per the launcher's status signal (a
+/// fresh in-progress heartbeat). Absent, terminal (`ready`/`failed`) or
+/// stale statuses all count as "no update running", so launching the
+/// editor without the launcher shows the mascot as soon as it is ready.
+fn assistant_pet_visible(
+    status: EditorStatus,
+    update: Option<OpenCodeUpdateStatus>,
+    now_unix_ms: u64,
+) -> bool {
+    status == EditorStatus::Ready
+        && !update.is_some_and(|status| status.is_fresh_in_progress(now_unix_ms))
+}
+
+/// Fade-in alpha for the mascot artwork: 0 at the gate opening, smoothstep
+/// up to 1 at [`PET_FADE_IN`], clamped at 1 afterwards.
+fn pet_fade_alpha(elapsed: Duration) -> f32 {
+    let t = (elapsed.as_secs_f32() / PET_FADE_IN.as_secs_f32()).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Fade state transition (pure seam): returns the new
+/// `pet_visible_since` and the current alpha. A closed gate clears the
+/// timestamp, so reopening the gate restarts the fade from 0.
+fn pet_fade_state(
+    visible_since: Option<Instant>,
+    gate_open: bool,
+    now: Instant,
+) -> (Option<Instant>, f32) {
+    if !gate_open {
+        return (None, 0.0);
+    }
+    match visible_since {
+        Some(since) => (
+            Some(since),
+            pet_fade_alpha(now.saturating_duration_since(since)),
+        ),
+        None => (Some(now), 0.0),
+    }
+}
+
+/// Refreshes the cached OpenCode update status at most once per
+/// [`OPENCODE_UPDATE_STATUS_REFRESH`], and only re-reads the file when
+/// its mtime changed since the last read (a deleted file re-reads as
+/// "no update"). Never touches the file on throttled frames.
+fn refresh_opencode_update_status_at(state: &mut AssistantState, now: Instant, path: &Path) {
+    if state
+        .opencode_update_status_checked_at
+        .is_some_and(|checked| {
+            now.saturating_duration_since(checked) < OPENCODE_UPDATE_STATUS_REFRESH
+        })
+    {
+        return;
+    }
+    let already_checked = state.opencode_update_status_checked_at.is_some();
+    state.opencode_update_status_checked_at = Some(now);
+    let mtime = std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok();
+    if already_checked && mtime == state.opencode_update_status_mtime {
+        return;
+    }
+    state.opencode_update_status_mtime = mtime;
+    state.opencode_update_status = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| OpenCodeUpdateStatus::from_json(&text));
+}
+
 /// Draws the mascot, the chat bubble and (when open) the settings popup.
 /// Called every frame: streaming continues even when the bubble is closed,
-/// so reopening it shows the reply.
+/// so reopening it shows the reply. Painting is gated on
+/// [`assistant_pet_visible`] (engine ready, no OpenCode update running);
+/// the auto-start, bootstrap and `poll()` above the gate always run, so
+/// a hidden mascot never interrupts an in-flight turn.
 /// Startup auto-start kick, fired once on the first frame (the binary is
 /// placed next to the editor at build time by run.mjs/build-dist).
 static SERVER_AUTO_STARTED: std::sync::atomic::AtomicBool =
@@ -201,7 +284,32 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         // Streaming is driven by backend polls: keep frames coming while busy.
         ctx.request_repaint();
     }
-    let pet = pet_area(ctx, app);
+    // Visibility gate (painting only): hidden until the engine is Ready
+    // and no OpenCode update is running. Everything above (auto-start,
+    // bootstrap, poll) already ran ungated this frame.
+    let now = Instant::now();
+    refresh_opencode_update_status_at(
+        &mut app.assistant,
+        now,
+        &rai_engine_core::platform::opencode_update_status_path(),
+    );
+    let gate_open = assistant_pet_visible(
+        app.status,
+        app.assistant.opencode_update_status,
+        rai_engine_core::platform::now_unix_ms(),
+    );
+    let (visible_since, fade_alpha) =
+        pet_fade_state(app.assistant.pet_visible_since, gate_open, now);
+    app.assistant.pet_visible_since = visible_since;
+    if gate_open && fade_alpha < 1.0 {
+        // Only during the ~400 ms fade-in; afterwards the completed
+        // mascot costs no extra repaint for the fade.
+        ctx.request_repaint();
+    }
+    if !gate_open {
+        return;
+    }
+    let pet = pet_area(ctx, app, fade_alpha);
     greeting_area(ctx, app, pet);
     bubble_area(ctx, app, pet);
     if app.assistant.settings_open {
@@ -261,8 +369,15 @@ fn gear_rect(pet: egui::Rect) -> egui::Rect {
 /// `fill` would require Cargo.toml and theme font changes outside this
 /// file's scope, so the glyph is composed from filled shapes instead of
 /// the outline `GEAR_SIX` character.
-fn paint_filled_gear(painter: &egui::Painter, center: egui::Pos2, button_fill: egui::Color32) {
-    let white = egui::Color32::WHITE;
+/// `alpha` fades the whole glyph (white teeth and the button-colored
+/// center hole) together with the gear button around it.
+fn paint_filled_gear(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    button_fill: egui::Color32,
+    alpha: f32,
+) {
+    let white = egui::Color32::WHITE.linear_multiply(alpha);
     painter.circle_filled(center, GEAR_BODY_RADIUS, white);
     let root_radius = GEAR_BODY_RADIUS - 0.8;
     let root_half_angle = 0.33f32;
@@ -286,11 +401,14 @@ fn paint_filled_gear(painter: &egui::Painter, center: egui::Pos2, button_fill: e
             egui::Stroke::NONE,
         ));
     }
-    painter.circle_filled(center, GEAR_HOLE_RADIUS, button_fill);
+    painter.circle_filled(center, GEAR_HOLE_RADIUS, button_fill.linear_multiply(alpha));
 }
 
 /// Floating mascot. Returns its on-screen rect so the bubble can attach to it.
-fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
+/// `fade_alpha` (0..=1) fades the artwork, hover halo and gear in the
+/// same paint pass; the bubble/greeting/settings drawn by the callers
+/// appear unfaded (a startup state, normally closed at gate opening).
+fn pet_area(ctx: &egui::Context, app: &mut EditorApp, fade_alpha: f32) -> egui::Rect {
     let mood = pet_mood(app);
     ensure_mood_icon(ctx, &mut app.assistant, mood);
     let texture = mood_texture(&app.assistant, mood).cloned();
@@ -321,7 +439,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                 ui.painter().circle_filled(
                     pet_rect.center(),
                     PET_SIZE * 0.46,
-                    theme::INFO.linear_multiply(0.10),
+                    theme::INFO.linear_multiply(0.10 * fade_alpha),
                 );
             }
             let bob = if mood == PetMood::Thinking {
@@ -337,7 +455,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                         texture.id(),
                         image_rect,
                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
+                        egui::Color32::WHITE.linear_multiply(fade_alpha),
                     );
                 }
                 None => {
@@ -346,7 +464,7 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                         egui::Align2::CENTER_CENTER,
                         icons::ROBOT,
                         egui::FontId::proportional(PET_SIZE * 0.6),
-                        theme::INFO,
+                        theme::INFO.linear_multiply(fade_alpha),
                     );
                 }
             }
@@ -375,13 +493,17 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp) -> egui::Rect {
                 theme::OUTLINE_SECONDARY
             };
             let painter = ui.painter();
-            painter.circle_filled(gear_rect.center(), GEAR_BUTTON_SIZE * 0.5, gear_fill);
+            painter.circle_filled(
+                gear_rect.center(),
+                GEAR_BUTTON_SIZE * 0.5,
+                gear_fill.linear_multiply(fade_alpha),
+            );
             painter.circle_stroke(
                 gear_rect.center(),
                 GEAR_BUTTON_SIZE * 0.5,
-                egui::Stroke::new(1.0, theme::BORDER),
+                egui::Stroke::new(1.0, theme::BORDER.linear_multiply(fade_alpha)),
             );
-            paint_filled_gear(painter, gear_rect.center(), gear_fill);
+            paint_filled_gear(painter, gear_rect.center(), gear_fill, fade_alpha);
             (pet_rect, gear_clicked, gear_hovered)
         });
 
@@ -1722,9 +1844,161 @@ fn ensure_icon(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rai_engine_core::platform::OpenCodeUpdatePhase;
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
+    }
+
+    fn update_status(phase: OpenCodeUpdatePhase, updated_unix_ms: u64) -> OpenCodeUpdateStatus {
+        OpenCodeUpdateStatus {
+            phase,
+            updated_unix_ms,
+            pid: Some(7),
+            progress_percent: None,
+        }
+    }
+
+    #[test]
+    fn pet_gate_requires_ready_and_no_fresh_opencode_update() {
+        let now = 2_000_000u64;
+        // Engine still loading (or errored): hidden even with no update.
+        assert!(!assistant_pet_visible(EditorStatus::Starting, None, now));
+        assert!(!assistant_pet_visible(EditorStatus::Error, None, now));
+        assert!(!assistant_pet_visible(
+            EditorStatus::Starting,
+            Some(update_status(OpenCodeUpdatePhase::Ready, now)),
+            now
+        ));
+        // Ready and no update signal at all (editor launched directly,
+        // without the launcher): shown as soon as it is ready.
+        assert!(assistant_pet_visible(EditorStatus::Ready, None, now));
+        // Ready but an update heartbeat is fresh: hidden until it ends.
+        for phase in [
+            OpenCodeUpdatePhase::Checking,
+            OpenCodeUpdatePhase::Downloading,
+            OpenCodeUpdatePhase::Applying,
+        ] {
+            assert!(
+                !assistant_pet_visible(EditorStatus::Ready, Some(update_status(phase, now)), now),
+                "{phase:?} must hide the pet"
+            );
+        }
+        // Terminal phases show the pet again.
+        assert!(assistant_pet_visible(
+            EditorStatus::Ready,
+            Some(update_status(OpenCodeUpdatePhase::Ready, now)),
+            now
+        ));
+        assert!(assistant_pet_visible(
+            EditorStatus::Ready,
+            Some(update_status(OpenCodeUpdatePhase::Failed, now)),
+            now
+        ));
+        // A stale heartbeat (dead launcher) must not hide it forever.
+        assert!(assistant_pet_visible(
+            EditorStatus::Ready,
+            Some(update_status(
+                OpenCodeUpdatePhase::Downloading,
+                now - 30_001
+            )),
+            now
+        ));
+        assert!(assistant_pet_visible(
+            EditorStatus::Ready,
+            Some(update_status(OpenCodeUpdatePhase::Downloading, 0)),
+            now
+        ));
+    }
+
+    #[test]
+    fn pet_fade_alpha_opens_at_zero_and_clamps_at_one() {
+        assert_eq!(pet_fade_alpha(Duration::ZERO), 0.0);
+        let halfway = pet_fade_alpha(PET_FADE_IN / 2);
+        assert!(
+            (halfway - 0.5).abs() < 1e-6,
+            "smoothstep halfway: {halfway}"
+        );
+        assert_eq!(pet_fade_alpha(PET_FADE_IN), 1.0);
+        assert_eq!(pet_fade_alpha(Duration::from_secs(10)), 1.0);
+    }
+
+    #[test]
+    fn pet_fade_restarts_when_the_gate_recloses() {
+        let t0 = Instant::now();
+        // Gate opens: fade starts at 0 from this instant.
+        let (since, alpha) = pet_fade_state(None, true, t0);
+        assert_eq!(since, Some(t0));
+        assert_eq!(alpha, 0.0);
+        // Mid-fade: same origin, partial alpha.
+        let (since, alpha) = pet_fade_state(since, true, t0 + PET_FADE_IN / 2);
+        assert_eq!(since, Some(t0));
+        assert!((alpha - 0.5).abs() < 1e-6, "mid-fade alpha: {alpha}");
+        // Gate closes (e.g. a new download): origin cleared.
+        let (since, alpha) = pet_fade_state(since, false, t0 + PET_FADE_IN);
+        assert_eq!(since, None);
+        assert_eq!(alpha, 0.0);
+        // Gate reopens later: the fade restarts from the new origin.
+        let t1 = t0 + Duration::from_secs(5);
+        let (since, alpha) = pet_fade_state(since, true, t1);
+        assert_eq!(since, Some(t1));
+        assert_eq!(alpha, 0.0);
+        let (_, alpha) = pet_fade_state(since, true, t1 + PET_FADE_IN);
+        assert_eq!(alpha, 1.0);
+    }
+
+    #[test]
+    fn update_status_refresh_throttles_and_tracks_the_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "rai-assistant-update-status-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("opencode-update-status.json");
+        let write = |phase: OpenCodeUpdatePhase| {
+            std::fs::write(
+                &path,
+                OpenCodeUpdateStatus {
+                    phase,
+                    updated_unix_ms: 1_700_000_000_000,
+                    pid: Some(7),
+                    progress_percent: None,
+                }
+                .to_json(),
+            )
+            .expect("write status file");
+        };
+
+        let t0 = Instant::now();
+        let mut state = AssistantState::default();
+        // Missing file: no update running.
+        refresh_opencode_update_status_at(&mut state, t0, &path);
+        assert_eq!(state.opencode_update_status, None);
+        // First read picks the fresh heartbeat up.
+        write(OpenCodeUpdatePhase::Downloading);
+        refresh_opencode_update_status_at(&mut state, t0 + Duration::from_secs(2), &path);
+        assert_eq!(
+            state.opencode_update_status.map(|status| status.phase),
+            Some(OpenCodeUpdatePhase::Downloading)
+        );
+        // Inside the 1 s throttle the cache wins even if the file moved on.
+        write(OpenCodeUpdatePhase::Ready);
+        refresh_opencode_update_status_at(
+            &mut state,
+            t0 + Duration::from_secs(2) + Duration::from_millis(500),
+            &path,
+        );
+        assert_eq!(
+            state.opencode_update_status.map(|status| status.phase),
+            Some(OpenCodeUpdatePhase::Downloading)
+        );
+        // Deleting the file clears the cached status on the next refresh.
+        std::fs::remove_file(&path).expect("remove status file");
+        refresh_opencode_update_status_at(&mut state, t0 + Duration::from_secs(4), &path);
+        assert_eq!(state.opencode_update_status, None);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

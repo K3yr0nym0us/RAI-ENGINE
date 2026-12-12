@@ -3,7 +3,8 @@
 mod accordion;
 pub(crate) mod assistant_chat;
 mod bottom_bar;
-mod build_game_modal;
+/// Cuerpo de la ventana nativa del selector de plataforma del build de juego.
+pub(crate) mod build_game_modal;
 mod clear_scene_modal;
 /// Catálogo de widgets del editor. Cualquier vista nueva importa de aquí.
 pub(crate) mod components;
@@ -81,7 +82,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     load_from_scene_modal::show(&ctx, app);
     globalize_model_modal::show(&ctx, app);
     switch_scene_modal::show(&ctx, app);
-    build_game_modal::show(&ctx, app);
     clear_scene_modal::show(&ctx, app);
     vulkan_restart_modal::show(&ctx, app);
     particles_config_modal::show(&ctx, app);

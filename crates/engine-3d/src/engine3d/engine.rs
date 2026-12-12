@@ -808,7 +808,6 @@ impl State {
                 .map(|&layer| untag_layer(layer))
                 .collect::<HashSet<u32>>()
         };
-        let mut changed = false;
         for (name, kind, slot, array) in [
             (
                 "modelos",
@@ -837,18 +836,9 @@ impl State {
         ] {
             let Some(array) = array else { continue };
             let live_layers = live_for(kind, slot);
-            match array.activate_staged(&gpu, &live_layers) {
-                Ok(activated) => changed |= activated,
-                Err(error) => {
-                    log::error!("[textura] no se pudo enlazar el array de {name}: {error}")
-                }
+            if let Err(error) = array.activate_staged(&gpu, &live_layers) {
+                log::error!("[textura] no se pudo enlazar el array de {name}: {error}")
             }
-        }
-        if changed {
-            log::info!(
-                "[textura] arrays de bloques del tier {:?} enlazados",
-                self.graphics_texture_tier
-            );
         }
     }
 
@@ -884,12 +874,6 @@ impl State {
         for key in &stale {
             self.texture_cache_effective_side.remove(key);
         }
-        if !stale.is_empty() {
-            log::info!(
-                "[textura] arrays de bloques recreados: {} capas se re-subirán del asset",
-                stale.len()
-            );
-        }
     }
 
     /// Crea bajo demanda el array de modelos con el lado del tier aplicado.
@@ -914,10 +898,6 @@ impl State {
         ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
-                log::info!(
-                    "[textura] array de modelos en BC7 {side}×{side} ({} mips, capa 0 blanca)",
-                    array.image().mips
-                );
                 self.model_texture_array = Some(array);
             }
             Err(error) => {
@@ -940,10 +920,6 @@ impl State {
         match TextureArray::new_with_format(&self.vulkan, side, 4, TextureArray::BC5_FORMAT) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
-                log::info!(
-                    "[textura] array de normales en BC5 {side}×{side} ({} mips, capa 0 blanca)",
-                    array.image().mips
-                );
                 self.normal_texture_array = Some(array);
             }
             Err(error) => {
@@ -970,10 +946,6 @@ impl State {
         ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
-                log::info!(
-                    "[textura] array intermedio en BC7 {side}×{side} ({} mips, capa 0 blanca)",
-                    array.image().mips
-                );
                 self.mid_model_texture_array = Some(array);
             }
             Err(error) => {
@@ -995,11 +967,6 @@ impl State {
         match TextureArray::new_with_format(&self.vulkan, side, 4, TextureArray::BC5_FORMAT) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
-                log::info!(
-                    "[textura] array intermedio de normales en BC5 {side}×{side} ({} mips, \
-                     capa 0 blanca)",
-                    array.image().mips
-                );
                 self.mid_normal_texture_array = Some(array);
             }
             Err(error) => {

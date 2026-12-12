@@ -219,50 +219,19 @@ pub struct TextureTierRepackModel {
     )>,
 }
 
-/// Tiempos por fase del cambio de tier. El resumen que se registra al cerrar el
-/// job sale de aquí: medir solo el frame del cambio escondería el refresh y el
-/// terreno, que ahora se aplican cuando el repack ya terminó.
+/// Tiempo del refresh por distancia aplicado al cerrar el job: solo lo lee el
+/// `log::debug!` de cierre (cuántas entidades refrescó y cuánto costó).
 #[derive(Debug, Clone, Copy)]
 pub struct TierApplyTiming {
-    /// Inicio del cambio de tier (para el total, incluido el repack en vuelo).
-    pub started: Instant,
-    /// `apply_texture_source_cap`: reescalado/blits de los arrays.
-    pub tope: Duration,
-    /// Re-apuntado de assets y readback del script.
-    pub retarget: Duration,
-    /// Lanzar el repack (no incluye el trabajo en segundo plano).
-    pub repack: Duration,
     /// Refresh por distancia de las entidades, diferido y repartido por frames.
     pub refresh: Duration,
-    /// Re-subida de las texturas de terreno del worldgen.
-    pub terrain: Duration,
 }
 
 impl TierApplyTiming {
     fn new() -> Self {
         Self {
-            started: Instant::now(),
-            tope: Duration::ZERO,
-            retarget: Duration::ZERO,
-            repack: Duration::ZERO,
             refresh: Duration::ZERO,
-            terrain: Duration::ZERO,
         }
-    }
-
-    /// Fases (sin el repack, que solo lanza el job) por encima del umbral con el
-    /// que se avisa de un trabajo que aún bloquea el hilo del motor.
-    fn slow_phases(&self, threshold: Duration) -> Vec<&'static str> {
-        [
-            ("tope", self.tope),
-            ("re-apuntado", self.retarget),
-            ("refresh", self.refresh),
-            ("terreno", self.terrain),
-        ]
-        .into_iter()
-        .filter(|(_, elapsed)| *elapsed > threshold)
-        .map(|(name, _)| name)
-        .collect()
     }
 }
 
@@ -308,10 +277,110 @@ impl DeferredEntityRefresh {
     }
 }
 
+/// Conteo de las capas de terreno que el hilo de preparación entrega al job:
+/// el job no cierra hasta recibirlas todas (o hasta que la fase se dé por
+/// terminada sin más capas en camino). Una capa que falla al prepararse cuenta
+/// como recibida — conserva su contenido anterior — y no bloquea el cierre,
+/// igual que el repack monolítico continuaba con la siguiente foto.
+#[derive(Debug, Default)]
+pub struct TerrainTierQueue {
+    /// Capas esperadas (las fotos de terreno junto al plugin).
+    total: usize,
+    /// Capas recibidas, subidas o fallidas.
+    received: usize,
+    armed: bool,
+    /// No va a llegar ninguna capa más: sin terreno, sin hilo o hilo muerto.
+    closed: bool,
+}
+
+impl TerrainTierQueue {
+    /// Programa la recepción de `total` capas. Idempotente.
+    fn arm(&mut self, total: usize) {
+        if self.armed {
+            return;
+        }
+        self.armed = true;
+        self.total = total;
+        self.closed = total == 0;
+    }
+
+    /// Sin terreno que re-subir (sin base empaquetada o sin fotos): la fase
+    /// queda terminada sin lanzar ningún hilo.
+    fn skip(&mut self) {
+        if self.armed {
+            return;
+        }
+        self.armed = true;
+        self.closed = true;
+    }
+
+    /// Una capa más entregada por el hilo, subida o fallida.
+    fn record_received(&mut self) {
+        self.received += 1;
+    }
+
+    /// El hilo de preparación terminó sin entregar el resto de capas.
+    fn finish_disconnected(&mut self) {
+        self.closed = true;
+    }
+
+    fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    fn is_done(&self) -> bool {
+        self.armed && (self.closed || self.received >= self.total)
+    }
+}
+
+/// Un paso del re-enlace final: un binding skinned o las piezas del jugador
+/// de un modelo. Se aplica de uno en uno con presupuesto, nunca todos en un
+/// solo frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RelinkStep {
+    Binding(EntityId),
+    PlayCharacter(String),
+}
+
+/// Cola del re-enlace (bindings + jugador) que el job aplica al cerrar,
+/// tras el refresh. `arm` es idempotente y la cola solo se da por terminada
+/// cuando se consume entera: hasta entonces el job no emite `Finished` ni
+/// drena los items `TierApply`/`Repack` que bloquean el selector.
+#[derive(Debug, Default)]
+pub struct DeferredRelink {
+    pending: VecDeque<RelinkStep>,
+    armed: bool,
+}
+
+impl DeferredRelink {
+    fn arm(&mut self, steps: impl IntoIterator<Item = RelinkStep>) {
+        if self.armed {
+            return;
+        }
+        self.armed = true;
+        self.pending.extend(steps);
+    }
+
+    fn take(&mut self) -> Option<RelinkStep> {
+        self.pending.pop_front()
+    }
+
+    fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    fn is_done(&self) -> bool {
+        self.armed && self.pending.is_empty()
+    }
+}
+
 /// Job de re-subida de texturas al cambiar de tier. La lectura del `.raiasset`
 /// ocurre en un hilo; el motor sube una **textura** por vuelta con presupuesto de
-/// 8 ms para no congelar la UI. Al cerrar el repack el mismo job aplica el
-/// refresh por distancia y el terreno, también por frames.
+/// 8 ms para no congelar la UI. Al cerrar el repack el mismo job aplica, en
+/// orden y también por frames, el refresh por distancia, el terreno (decodificado
+/// en fondo y subido capa a capa) y el re-enlace de bindings/jugador. El job no
+/// cierra —ni drena `TierApply`/`Repack`, ni emite `Finished`— hasta agotar las
+/// tres colas.
 pub struct TextureTierRepackJob {
     pub tier: TextureGraphicsTier,
     pub generation: u64,
@@ -344,9 +413,16 @@ pub struct TextureTierRepackJob {
     pub repack_done: bool,
     /// Entidades que faltan por refrescar (una por paso, con presupuesto).
     pub deferred_refresh: DeferredEntityRefresh,
-    /// El terreno ya se re-subió en la fase diferida.
-    pub terrain_done: bool,
-    /// Tiempos por fase para el resumen de `log::info!`.
+    /// Canal del hilo de preparación de terreno; entrega una capa preparada
+    /// por mensaje para subirla en el paso del poll que toca.
+    pub terrain_rx: Option<
+        std::sync::mpsc::Receiver<crate::engine3d::config_3d::worldgen::PreparedTerrainTierLayer>,
+    >,
+    /// Capas de terreno recibidas/subidas de la fase diferida.
+    pub terrain_queue: TerrainTierQueue,
+    /// Bindings y jugador que faltan por re-enlazar (uno por paso).
+    pub relink_queue: DeferredRelink,
+    /// Tiempo del refresh diferido, para el `log::debug!` de cierre.
     pub timing: TierApplyTiming,
 }
 
@@ -355,6 +431,19 @@ pub struct TextureTierRepackJob {
 /// a mitad quedaría aplicado a medias.
 fn repack_job_completed(rx_closed: bool, pending: usize, has_current_model: bool) -> bool {
     rx_closed && pending == 0 && !has_current_model
+}
+
+/// El job solo puede cerrar (emitir `Finished` y drenar el bloqueo del
+/// selector) cuando **todas** sus fases diferidas se agotaron: repack,
+/// refresh, terreno y re-enlace. Mientras quede una capa de terreno por
+/// subir o un binding por re-enlazar el selector sigue bloqueado.
+fn tier_job_can_finish(
+    repack_done: bool,
+    refresh_done: bool,
+    terrain_done: bool,
+    relink_done: bool,
+) -> bool {
+    repack_done && refresh_done && terrain_done && relink_done
 }
 
 #[derive(Debug, Clone)]
@@ -515,11 +604,10 @@ impl State {
         let busy = self.texture_work_busy();
         if let Some(tier) = self.tier_bake_tracker.request_tier(tier, busy) {
             self.apply_graphics_texture_tier(tier, true);
-        } else {
-            // Nunca se toca el tope de texturas ni se lanza el repack mientras
-            // haya trabajo de texturas en vuelo: se aplica al terminar el último.
-            log::info!("[texturas] cambio a {tier:?} encolado: hay trabajo de texturas en vuelo");
         }
+        // Si no se aplicó: nunca se toca el tope de texturas ni se lanza el
+        // repack mientras haya trabajo de texturas en vuelo; se aplica al
+        // terminar el último.
         self.sync_texture_work_flag();
     }
 
@@ -531,20 +619,15 @@ impl State {
     /// programan y los aplica el job cuando el repack cierra. Así el frame del
     /// cambio solo paga el reescalado de los arrays y el lanzamiento del repack.
     fn apply_graphics_texture_tier(&mut self, tier: TextureGraphicsTier, announce: bool) {
-        let mut timing = TierApplyTiming::new();
         self.graphics_texture_tier = tier;
 
-        let phase = Instant::now();
         self.apply_texture_source_cap();
-        timing.tope = phase.elapsed();
 
         // Un asset por tier: se re-apunta cada modelo al archivo del tier nuevo
         // (o al más cercano) antes de re-subir texturas.
-        let phase = Instant::now();
         self.retarget_imported_models_for_tier();
         self.script_engine
             .sync_graphics_texture_tier_readback(tier.wire());
-        timing.retarget = phase.elapsed();
 
         if announce {
             send_event(&EngineEvent::GraphicsTextureTierChanged {
@@ -554,7 +637,7 @@ impl State {
         // Las entidades quedan programadas (tope ya calculado) para que el job
         // las aplique al cerrar el repack, nunca en este frame.
         let refresh_pending = self.defer_entity_texture_refresh();
-        self.start_texture_tier_repack(&mut timing, refresh_pending);
+        self.start_texture_tier_repack(refresh_pending);
     }
 
     /// Calcula el tope por distancia de cada entidad con binding y lo deja en la
@@ -578,12 +661,7 @@ impl State {
     /// Lanza en segundo plano la re-subida de texturas de los modelos en uso.
     /// La lectura del `.raiasset` va a un hilo y el motor sube un modelo por
     /// frame; mientras tanto el editor bloquea el selector con un loader.
-    pub fn start_texture_tier_repack(
-        &mut self,
-        timing: &mut TierApplyTiming,
-        refresh_pending: VecDeque<(EntityId, u32)>,
-    ) {
-        let launch_started = Instant::now();
+    pub fn start_texture_tier_repack(&mut self, refresh_pending: VecDeque<(EntityId, u32)>) {
         let tier = self.graphics_texture_tier;
         let used_models = self.used_model_ids();
         let generation = self
@@ -707,13 +785,6 @@ impl State {
         }
         let mut deferred_refresh = DeferredEntityRefresh::default();
         deferred_refresh.arm(refresh_pending);
-        if total_models > 0 {
-            log::info!(
-                "[texturas] aplicando tier {:?} a {total_models} modelos en segundo plano",
-                tier
-            );
-        }
-        timing.repack = launch_started.elapsed();
         self.texture_tier_job = Some(TextureTierRepackJob {
             tier,
             generation,
@@ -728,8 +799,10 @@ impl State {
             upload_failed: false,
             repack_done: false,
             deferred_refresh,
-            terrain_done: false,
-            timing: *timing,
+            terrain_rx: None,
+            terrain_queue: TerrainTierQueue::default(),
+            relink_queue: DeferredRelink::default(),
+            timing: TierApplyTiming::new(),
         });
         // El job ya está en vuelo: si la cola no tenía items (sin modelos que
         // re-subir) el flag debe reflejarlo igualmente.
@@ -741,9 +814,13 @@ impl State {
     /// puede costar decenas de milisegundos y encadenar las cinco de un modelo en
     /// el mismo frame era el congelón que se notaba al cambiar de tier.
     ///
-    /// Al cerrar el repack el mismo job enlaza la imagen nueva, aplica el
-    /// refresh por distancia y el terreno (con presupuesto), re-apunta y avisa
-    /// al editor. El frame del cambio de tier no hace este trabajo.
+    /// Al cerrar el repack el mismo job enlaza la imagen nueva y aplica, en
+    /// orden y con el mismo presupuesto, el refresh por distancia, el terreno
+    /// (preparado en un hilo y subido capa a capa) y el re-enlace de bindings
+    /// y jugador (uno por paso). El re-enlace va el último, como siempre:
+    /// después de que el refresh cubrió lo suyo, para que ninguna pieza quede
+    /// apuntando a una capa vieja o en blanco. El frame del cambio de tier no
+    /// hace este trabajo.
     pub fn poll_texture_tier_job(&mut self) {
         // Las imágenes sustituidas se liberan unos frames después de enlazar la
         // nueva: alguna cola en vuelo puede seguir leyéndolas.
@@ -876,25 +953,83 @@ impl State {
             self.texture_tier_job = Some(job);
             return;
         }
-        // Terreno del worldgen: vive en capas fijas del array estándar (que ya
-        // se sustituyó en el acto), así que se re-sube un instante después sin
-        // verse mal. Se mide porque decodifica las fotos en el hilo del motor.
-        if !job.terrain_done {
-            if started.elapsed() >= Duration::from_millis(8) {
+        // Terreno del worldgen: las fotos viven en capas fijas del array
+        // estándar (que ya se sustituyó en el acto). Decodificarlas aquí
+        // costaba las 7 fotos 4K en un solo frame; ahora un hilo las prepara
+        // capa a capa y este bucle sube **una** capa por paso con el mismo
+        // presupuesto de 8 ms. Sin base o sin fotos la fase se salta.
+        if !job.terrain_queue.is_done() {
+            if !job.terrain_queue.is_armed() {
+                match self.launch_terrain_tier_prep() {
+                    Some(rx) => {
+                        job.terrain_rx = Some(rx);
+                        job.terrain_queue.arm(
+                            crate::engine3d::config_3d::worldgen::TERRAIN_MATERIAL_FILES.len(),
+                        );
+                    }
+                    None => job.terrain_queue.skip(),
+                }
+            }
+            while !job.terrain_queue.is_done() && started.elapsed() < Duration::from_millis(8) {
+                let received = match job.terrain_rx.as_ref() {
+                    Some(rx) => rx.try_recv(),
+                    None => Err(std::sync::mpsc::TryRecvError::Disconnected),
+                };
+                match received {
+                    Ok(prepared) => {
+                        self.upload_prepared_terrain_tier_layer(prepared);
+                        job.terrain_queue.record_received();
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        log::warn!(
+                            "[texturas] el hilo de preparación de terreno terminó sin entregar todas las capas"
+                        );
+                        job.terrain_queue.finish_disconnected();
+                    }
+                }
+            }
+            if !job.terrain_queue.is_done() {
                 self.texture_tier_job = Some(job);
                 return;
             }
-            let phase = Instant::now();
-            self.repack_terrain_materials();
-            job.timing.terrain = phase.elapsed();
-            job.terrain_done = true;
+            job.terrain_rx = None;
         }
-        // Tras subir las capas, se re-apuntan las piezas skinned y las del
-        // jugador desde el caché. No hace I/O: solo lee `texture_path_layers`
-        // y el recambio de capas que dejó este job. Es el último paso, igual que
+        // Re-enlace: tras subir las capas se re-apuntan las piezas skinned y
+        // las del jugador desde el caché, una por paso con el mismo
+        // presupuesto. No hace I/O: solo lee `texture_path_layers` y el
+        // recambio de capas que dejó este job. Es el último paso, igual que
         // antes, para que el estado final no cambie con el refresh diferido.
-        let layer_remap = std::mem::take(&mut job.layer_remap);
-        self.relink_model_binding_texture_layers(&layer_remap);
+        if !job.relink_queue.is_done() {
+            if !job.relink_queue.is_armed() {
+                let steps = self.relink_steps();
+                job.relink_queue.arm(steps);
+            }
+            while started.elapsed() < Duration::from_millis(8) {
+                let Some(step) = job.relink_queue.take() else {
+                    break;
+                };
+                match step {
+                    RelinkStep::Binding(id) => self.relink_one_model_binding(id),
+                    RelinkStep::PlayCharacter(model) => {
+                        self.relink_play_character_cached_parts(&model, &job.layer_remap)
+                    }
+                }
+            }
+            if !job.relink_queue.is_done() {
+                self.texture_tier_job = Some(job);
+                return;
+            }
+        }
+        if !tier_job_can_finish(
+            job.repack_done,
+            job.deferred_refresh.is_done(),
+            job.terrain_queue.is_done(),
+            job.relink_queue.is_done(),
+        ) {
+            self.texture_tier_job = Some(job);
+            return;
+        }
         send_event(&EngineEvent::TextureTierApplyFinished {
             tier: job.tier.wire().to_string(),
         });
@@ -910,31 +1045,6 @@ impl State {
             job.deferred_refresh.applied,
             job.deferred_refresh.uncovered,
             job.timing.refresh.as_secs_f64() * 1000.0
-        );
-        Self::log_tier_apply_summary(&job);
-    }
-
-    /// Resumen permanente del cambio de tier: dice en la máquina del usuario en
-    /// qué fase se fue el tiempo. El repack solo se lanza aquí (debe ser ~0); el
-    /// resto se marca si pasa del umbral de bloqueo.
-    fn log_tier_apply_summary(job: &TextureTierRepackJob) {
-        let slow = job.timing.slow_phases(Duration::from_millis(50));
-        let slow_hint = if slow.is_empty() {
-            String::new()
-        } else {
-            format!(" — por encima de 50 ms: {}", slow.join(", "))
-        };
-        log::info!(
-            "[texturas] tier {:?} aplicado en {:.0} ms: tope {:.0} ms · re-apuntado {:.0} ms · \
-             repack {:.0} ms · refresh {:.0} ms · terreno {:.0} ms{}",
-            job.tier,
-            job.timing.started.elapsed().as_secs_f64() * 1000.0,
-            job.timing.tope.as_secs_f64() * 1000.0,
-            job.timing.retarget.as_secs_f64() * 1000.0,
-            job.timing.repack.as_secs_f64() * 1000.0,
-            job.timing.refresh.as_secs_f64() * 1000.0,
-            job.timing.terrain.as_secs_f64() * 1000.0,
-            slow_hint
         );
     }
 
@@ -966,93 +1076,7 @@ impl State {
     ) {
         let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
         for id in ids {
-            let Some((asset_path, parts_len)) = self
-                .model_animation_bindings
-                .get(&id)
-                .map(|b| (b.asset_path.clone(), b.part_gpu_indices.len()))
-            else {
-                continue;
-            };
-            // El jugador enlaza su skinning bajo `...::play_character`, pero sus
-            // texturas viven en las claves del modelo real (`{model}::matN`).
-            let cache_key = self.texture_model_id_for_asset(&asset_path);
-            let Some(asset) = self.get_model_asset(&asset_path) else {
-                continue;
-            };
-            if asset.parts.len() != parts_len {
-                continue;
-            }
-            #[allow(clippy::type_complexity)]
-            let mut updates: Vec<(
-                usize,
-                crate::engine3d::texture::TextureLayer,
-                Option<crate::engine3d::texture::TextureLayer>,
-                Option<crate::engine3d::texture::TextureLayer>,
-                Option<crate::engine3d::texture::TextureLayer>,
-                Option<crate::engine3d::texture::TextureLayer>,
-            )> = Vec::new();
-            for (pi, part) in asset.parts.iter().enumerate() {
-                let key = format!("{cache_key}::mat{}", part.material_index);
-                if let Some(&layer) = self.texture_path_layers.get(&key) {
-                    updates.push((
-                        pi,
-                        layer,
-                        self.texture_path_layers.get(&format!("{key}::mr")).copied(),
-                        self.texture_path_layers.get(&format!("{key}::ao")).copied(),
-                        self.texture_path_layers
-                            .get(&format!("{key}::emissive"))
-                            .copied(),
-                        self.texture_path_layers
-                            .get(&format!("{key}::normal"))
-                            .copied(),
-                    ));
-                }
-            }
-            if updates.is_empty() {
-                continue;
-            }
-            let fallback = self.fallback_layer;
-            if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
-                if binding.part_mr_tex_layers.len() != binding.part_tex_layers.len() {
-                    binding.part_mr_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
-                    binding.part_ao_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
-                    binding.part_emissive_tex_layers =
-                        vec![u32::MAX; binding.part_tex_layers.len()];
-                }
-                let before = binding.part_tex_layers.clone();
-                for (pi, layer, mr, ao, em, normal) in updates {
-                    if let Some(slot) = binding.part_tex_layers.get_mut(pi) {
-                        *slot = layer;
-                    }
-                    if let Some(v) = mr
-                        && let Some(slot) = binding.part_mr_tex_layers.get_mut(pi)
-                    {
-                        *slot = v;
-                    }
-                    if let Some(v) = ao
-                        && let Some(slot) = binding.part_ao_tex_layers.get_mut(pi)
-                    {
-                        *slot = v;
-                    }
-                    if let Some(v) = em
-                        && let Some(slot) = binding.part_emissive_tex_layers.get_mut(pi)
-                    {
-                        *slot = v;
-                    }
-                    if let Some(v) = normal
-                        && let Some(slot) = binding.part_normal_tex_layers.get_mut(pi)
-                    {
-                        *slot = v;
-                    }
-                }
-                binding.tex_layer = binding.part_tex_layers.first().copied().unwrap_or(fallback);
-                if binding.part_tex_layers != before {
-                    log::debug!(
-                        "[texturas] binding {id}: capas {before:?} -> {:?}",
-                        binding.part_tex_layers
-                    );
-                }
-            }
+            self.relink_one_model_binding(id);
         }
         // Piezas del jugador: su malla vive en `static_model_cache[...::play_character]`
         // y guarda `tex_idx` por ranura, así que necesita el recambio explícito.
@@ -1063,6 +1087,113 @@ impl State {
             .collect();
         for model in play_models {
             self.relink_play_character_cached_parts(&model, layer_remap);
+        }
+    }
+
+    /// Pasos de re-enlace que el job aplica uno a uno con presupuesto: cada
+    /// binding skinned y cada modelo del jugador cacheado, en ese orden.
+    fn relink_steps(&self) -> Vec<RelinkStep> {
+        let mut steps: Vec<RelinkStep> = self
+            .model_animation_bindings
+            .keys()
+            .copied()
+            .map(RelinkStep::Binding)
+            .collect();
+        steps.extend(self.static_model_cache.keys().filter_map(|key| {
+            play_character_base_key(key).map(|m| RelinkStep::PlayCharacter(m.to_string()))
+        }));
+        steps
+    }
+
+    /// Re-apunta las `part_tex_layers` de **un** binding a las capas cacheadas
+    /// de su modelo. El cuerpo es el de cada vuelta del antiguo bucle
+    /// monolítico: el job lo llama un paso por vuelta con presupuesto.
+    fn relink_one_model_binding(&mut self, id: EntityId) {
+        let Some((asset_path, parts_len)) = self
+            .model_animation_bindings
+            .get(&id)
+            .map(|b| (b.asset_path.clone(), b.part_gpu_indices.len()))
+        else {
+            return;
+        };
+        // El jugador enlaza su skinning bajo `...::play_character`, pero sus
+        // texturas viven en las claves del modelo real (`{model}::matN`).
+        let cache_key = self.texture_model_id_for_asset(&asset_path);
+        let Some(asset) = self.get_model_asset(&asset_path) else {
+            return;
+        };
+        if asset.parts.len() != parts_len {
+            return;
+        }
+        #[allow(clippy::type_complexity)]
+        let mut updates: Vec<(
+            usize,
+            crate::engine3d::texture::TextureLayer,
+            Option<crate::engine3d::texture::TextureLayer>,
+            Option<crate::engine3d::texture::TextureLayer>,
+            Option<crate::engine3d::texture::TextureLayer>,
+            Option<crate::engine3d::texture::TextureLayer>,
+        )> = Vec::new();
+        for (pi, part) in asset.parts.iter().enumerate() {
+            let key = format!("{cache_key}::mat{}", part.material_index);
+            if let Some(&layer) = self.texture_path_layers.get(&key) {
+                updates.push((
+                    pi,
+                    layer,
+                    self.texture_path_layers.get(&format!("{key}::mr")).copied(),
+                    self.texture_path_layers.get(&format!("{key}::ao")).copied(),
+                    self.texture_path_layers
+                        .get(&format!("{key}::emissive"))
+                        .copied(),
+                    self.texture_path_layers
+                        .get(&format!("{key}::normal"))
+                        .copied(),
+                ));
+            }
+        }
+        if updates.is_empty() {
+            return;
+        }
+        let fallback = self.fallback_layer;
+        if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+            if binding.part_mr_tex_layers.len() != binding.part_tex_layers.len() {
+                binding.part_mr_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
+                binding.part_ao_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
+                binding.part_emissive_tex_layers = vec![u32::MAX; binding.part_tex_layers.len()];
+            }
+            let before = binding.part_tex_layers.clone();
+            for (pi, layer, mr, ao, em, normal) in updates {
+                if let Some(slot) = binding.part_tex_layers.get_mut(pi) {
+                    *slot = layer;
+                }
+                if let Some(v) = mr
+                    && let Some(slot) = binding.part_mr_tex_layers.get_mut(pi)
+                {
+                    *slot = v;
+                }
+                if let Some(v) = ao
+                    && let Some(slot) = binding.part_ao_tex_layers.get_mut(pi)
+                {
+                    *slot = v;
+                }
+                if let Some(v) = em
+                    && let Some(slot) = binding.part_emissive_tex_layers.get_mut(pi)
+                {
+                    *slot = v;
+                }
+                if let Some(v) = normal
+                    && let Some(slot) = binding.part_normal_tex_layers.get_mut(pi)
+                {
+                    *slot = v;
+                }
+            }
+            binding.tex_layer = binding.part_tex_layers.first().copied().unwrap_or(fallback);
+            if binding.part_tex_layers != before {
+                log::debug!(
+                    "[texturas] binding {id}: capas {before:?} -> {:?}",
+                    binding.part_tex_layers
+                );
+            }
         }
     }
 
@@ -1596,13 +1727,9 @@ pub fn apply_graphics_settings_from_world_wire(
 ) {
     if let Some(t) = tier.and_then(TextureGraphicsTier::from_wire) {
         let busy = state.texture_work_busy();
-        if state.tier_bake_tracker.request_tier(t, busy).is_none() {
-            // Restore del mundo con trabajo de texturas en marcha: se encola
-            // igual que un cambio manual y se aplica cuando el último termine.
-            log::info!(
-                "[texturas] tier {t:?} del mundo encolado: hay trabajo de texturas en vuelo"
-            );
-        } else {
+        // Restore del mundo con trabajo de texturas en marcha: se encola igual
+        // que un cambio manual y se aplica cuando el último termine.
+        if state.tier_bake_tracker.request_tier(t, busy).is_some() {
             state.apply_graphics_texture_tier(t, false);
         }
     }
@@ -1722,6 +1849,79 @@ mod tests {
         assert!(!repack_job_completed(false, 0, false));
         // Terminado: worker cerrado, sin texturas y sin modelo en curso.
         assert!(repack_job_completed(true, 0, false));
+    }
+
+    #[test]
+    fn tier_job_only_finishes_when_terrain_and_relink_queues_are_drained() {
+        // El drenaje de TierApply/Repack (el bloqueo del selector) solo ocurre
+        // al cerrar el job: mientras quede terreno por subir o un binding por
+        // re-enlazar, cerrar es imposible aunque repack y refresh terminasen.
+        assert!(!tier_job_can_finish(false, true, true, true));
+        assert!(!tier_job_can_finish(true, false, true, true));
+        assert!(!tier_job_can_finish(true, true, false, true));
+        assert!(!tier_job_can_finish(true, true, true, false));
+        assert!(tier_job_can_finish(true, true, true, true));
+    }
+
+    #[test]
+    fn terrain_queue_finishes_when_all_layers_arrive_including_failed_ones() {
+        let mut queue = TerrainTierQueue::default();
+        assert!(!queue.is_done(), "sin armar la fase no está terminada");
+        queue.arm(7);
+        // Un segundo armado no reabre ni duplica la espera.
+        queue.arm(7);
+        assert!(!queue.is_done());
+        // Seis capas recibidas (una falló al prepararse: cuenta igual, su
+        // capa conserva el contenido anterior y no bloquea el cierre).
+        for _ in 0..6 {
+            queue.record_received();
+        }
+        assert!(!queue.is_done());
+        queue.record_received();
+        assert!(queue.is_done());
+    }
+
+    #[test]
+    fn terrain_queue_skipped_or_disconnected_still_finishes() {
+        // Sin base empaquetada o sin fotos junto al plugin no se lanza hilo:
+        // la fase termina en el acto y el job puede cerrar.
+        let mut skipped = TerrainTierQueue::default();
+        skipped.skip();
+        assert!(skipped.is_done());
+
+        // El hilo murió a mitad de camino: lo que no llegó no bloquea nunca.
+        let mut cut = TerrainTierQueue::default();
+        cut.arm(7);
+        cut.record_received();
+        assert!(!cut.is_done());
+        cut.finish_disconnected();
+        assert!(cut.is_done());
+    }
+
+    #[test]
+    fn deferred_relink_applies_each_step_once_and_only_then_is_done() {
+        // El re-enlace ya no recorre todos los bindings en un frame: se
+        // consume paso a paso y solo al agotarlo el job puede cerrar.
+        let mut relink = DeferredRelink::default();
+        assert!(!relink.is_done());
+        relink.arm([
+            RelinkStep::Binding(1),
+            RelinkStep::Binding(2),
+            RelinkStep::PlayCharacter("model_p".to_string()),
+        ]);
+        // Un segundo armado (snapshot repetido) no duplica el trabajo.
+        relink.arm([RelinkStep::Binding(3)]);
+        assert!(!relink.is_done());
+        assert_eq!(relink.take(), Some(RelinkStep::Binding(1)));
+        assert!(!relink.is_done());
+        assert_eq!(relink.take(), Some(RelinkStep::Binding(2)));
+        assert!(!relink.is_done());
+        assert_eq!(
+            relink.take(),
+            Some(RelinkStep::PlayCharacter("model_p".to_string()))
+        );
+        assert!(relink.is_done());
+        assert_eq!(relink.take(), None);
     }
 
     fn cached_part_with_slots(slots: [usize; 5]) -> CachedStaticModelPart {

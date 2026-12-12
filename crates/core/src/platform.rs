@@ -32,6 +32,152 @@ pub fn user_data_dir() -> PathBuf {
     }
 }
 
+/// File name of the shared OpenCode update-status signal written by the
+/// launcher updater and read by the editor (see [`OpenCodeUpdateStatus`]).
+pub const OPENCODE_UPDATE_STATUS_FILE_NAME: &str = "opencode-update-status.json";
+
+/// Heartbeat window for in-progress update phases: a `checking` /
+/// `downloading` / `applying` status stops counting as "update running"
+/// once its last write is older than this, so a stale file left by a dead
+/// launcher can never hide the assistant mascot forever.
+pub const OPENCODE_UPDATE_STALE_AFTER_MS: u64 = 30_000;
+
+/// How far into the future an update-status timestamp may lie and still
+/// count as fresh (same-machine readers/writers; guards manual/simulated
+/// files and small clock skew). Beyond it the heartbeat is not trusted.
+const OPENCODE_UPDATE_CLOCK_SKEW_MS: u64 = 5_000;
+
+/// Path of the OpenCode update-status signal inside [`user_data_dir`],
+/// shared by the launcher (writer) and the editor (reader).
+pub fn opencode_update_status_path() -> PathBuf {
+    user_data_dir().join(OPENCODE_UPDATE_STATUS_FILE_NAME)
+}
+
+/// Current time as milliseconds since the Unix epoch (0 if unavailable).
+pub fn now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+/// Phase of the launcher's background OpenCode update check, as persisted
+/// in [`OpenCodeUpdateStatus`]. `Ready` and `Failed` are terminal for the
+/// current check; the other three are in progress.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenCodeUpdatePhase {
+    Checking,
+    Downloading,
+    Applying,
+    Ready,
+    Failed,
+}
+
+impl OpenCodeUpdatePhase {
+    /// Stable string persisted in the status file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Checking => "checking",
+            Self::Downloading => "downloading",
+            Self::Applying => "applying",
+            Self::Ready => "ready",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// Parses a persisted phase string; unknown values return `None`.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "checking" => Some(Self::Checking),
+            "downloading" => Some(Self::Downloading),
+            "applying" => Some(Self::Applying),
+            "ready" => Some(Self::Ready),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+
+    /// True while the check is still running (heartbeat expected).
+    pub const fn is_in_progress(self) -> bool {
+        matches!(self, Self::Checking | Self::Downloading | Self::Applying)
+    }
+}
+
+/// Shared OpenCode update state: the launcher updater writes it (atomically,
+/// best-effort) on every phase transition and the editor reads it to defer
+/// showing the assistant mascot while an update is running. Absent,
+/// unreadable or stale-heartbeat statuses all mean "no update running".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenCodeUpdateStatus {
+    pub phase: OpenCodeUpdatePhase,
+    /// Unix milliseconds of the last write/heartbeat.
+    pub updated_unix_ms: u64,
+    /// Pid of the writing process (the launcher), when known.
+    pub pid: Option<u32>,
+    /// Download progress 0..=100 while `Downloading`, when the total size
+    /// is known.
+    pub progress_percent: Option<u8>,
+}
+
+impl OpenCodeUpdateStatus {
+    /// Status stamped for an immediate write by this process.
+    pub fn new(phase: OpenCodeUpdatePhase, progress_percent: Option<u8>) -> Self {
+        Self {
+            phase,
+            updated_unix_ms: now_unix_ms(),
+            pid: Some(std::process::id()),
+            progress_percent: progress_percent.map(|percent| percent.min(100)),
+        }
+    }
+
+    /// True only for an in-progress phase whose heartbeat is fresh at
+    /// `now_unix_ms` (see [`OPENCODE_UPDATE_STALE_AFTER_MS`]).
+    pub fn is_fresh_in_progress(&self, now_unix_ms: u64) -> bool {
+        if !self.phase.is_in_progress() {
+            return false;
+        }
+        if self.updated_unix_ms > now_unix_ms {
+            return self.updated_unix_ms - now_unix_ms <= OPENCODE_UPDATE_CLOCK_SKEW_MS;
+        }
+        now_unix_ms - self.updated_unix_ms <= OPENCODE_UPDATE_STALE_AFTER_MS
+    }
+
+    /// Serializes to the simple JSON persisted in the status file.
+    pub fn to_json(&self) -> String {
+        serde_json::json!({
+            "phase": self.phase.as_str(),
+            "updated_unix_ms": self.updated_unix_ms,
+            "pid": self.pid,
+            "progress_percent": self.progress_percent.map(|percent| percent.min(100)),
+        })
+        .to_string()
+    }
+
+    /// Parses a status file body; malformed input returns `None` (callers
+    /// treat that as "no update running", never as an error).
+    pub fn from_json(text: &str) -> Option<Self> {
+        // Tolerate a UTF-8 BOM, like the sidecar parser in the launcher.
+        let value: serde_json::Value =
+            serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+        let phase = OpenCodeUpdatePhase::parse(value.get("phase")?.as_str()?)?;
+        let updated_unix_ms = value.get("updated_unix_ms")?.as_u64()?;
+        let pid = value
+            .get("pid")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|pid| u32::try_from(pid).ok());
+        let progress_percent = value
+            .get("progress_percent")
+            .and_then(serde_json::Value::as_u64)
+            .map(|percent| percent.min(100) as u8);
+        Some(Self {
+            phase,
+            updated_unix_ms,
+            pid,
+            progress_percent,
+        })
+    }
+}
+
 /// Icono de la aplicación (el mismo PNG que usa el launcher) incrustado en el binario.
 ///
 /// Incrustarlo evita depender de rutas relativas distintas en desarrollo y en
@@ -149,7 +295,111 @@ pub fn release_cursor_clip() {
 
 #[cfg(test)]
 mod tests {
-    use super::{ctrl_snap_active, shift_snap_active};
+    use super::{
+        OPENCODE_UPDATE_STALE_AFTER_MS, OpenCodeUpdatePhase, OpenCodeUpdateStatus,
+        ctrl_snap_active, opencode_update_status_path, shift_snap_active,
+    };
+
+    #[test]
+    fn opencode_update_status_roundtrips_every_phase() {
+        for phase in [
+            OpenCodeUpdatePhase::Checking,
+            OpenCodeUpdatePhase::Downloading,
+            OpenCodeUpdatePhase::Applying,
+            OpenCodeUpdatePhase::Ready,
+            OpenCodeUpdatePhase::Failed,
+        ] {
+            let status = OpenCodeUpdateStatus {
+                phase,
+                updated_unix_ms: 1_700_000_000_000,
+                pid: Some(4242),
+                progress_percent: Some(37),
+            };
+            assert_eq!(
+                OpenCodeUpdateStatus::from_json(&status.to_json()),
+                Some(status),
+                "phase {phase:?}"
+            );
+            assert_eq!(OpenCodeUpdatePhase::parse(phase.as_str()), Some(phase));
+        }
+        // Progress above 100 clamps instead of failing the parse.
+        let over = OpenCodeUpdateStatus {
+            phase: OpenCodeUpdatePhase::Downloading,
+            updated_unix_ms: 1,
+            pid: None,
+            progress_percent: Some(250),
+        };
+        assert_eq!(
+            OpenCodeUpdateStatus::from_json(&over.to_json()).map(|status| status.progress_percent),
+            Some(Some(100))
+        );
+        assert!(opencode_update_status_path().ends_with("opencode-update-status.json"));
+    }
+
+    #[test]
+    fn opencode_update_status_rejects_malformed_bodies() {
+        assert_eq!(OpenCodeUpdateStatus::from_json(""), None);
+        assert_eq!(OpenCodeUpdateStatus::from_json("not json"), None);
+        assert_eq!(
+            OpenCodeUpdateStatus::from_json(r#"{"phase":"downloading"}"#),
+            None,
+            "missing heartbeat timestamp"
+        );
+        assert_eq!(
+            OpenCodeUpdateStatus::from_json(r#"{"phase":"bogus","updated_unix_ms":1}"#),
+            None
+        );
+        // A leading BOM is tolerated (same as the updater sidecar).
+        let body = format!(
+            "\u{feff}{}",
+            OpenCodeUpdateStatus {
+                phase: OpenCodeUpdatePhase::Ready,
+                updated_unix_ms: 9,
+                pid: None,
+                progress_percent: None,
+            }
+            .to_json()
+        );
+        assert_eq!(
+            OpenCodeUpdateStatus::from_json(&body).map(|status| status.phase),
+            Some(OpenCodeUpdatePhase::Ready)
+        );
+    }
+
+    #[test]
+    fn opencode_update_freshness_uses_the_stale_window() {
+        let now = 100_000u64;
+        let status = |phase, updated_unix_ms| OpenCodeUpdateStatus {
+            phase,
+            updated_unix_ms,
+            pid: Some(1),
+            progress_percent: None,
+        };
+        for phase in [
+            OpenCodeUpdatePhase::Checking,
+            OpenCodeUpdatePhase::Downloading,
+            OpenCodeUpdatePhase::Applying,
+        ] {
+            assert!(
+                status(phase, now).is_fresh_in_progress(now),
+                "{phase:?} fresh"
+            );
+            assert!(
+                status(phase, now - OPENCODE_UPDATE_STALE_AFTER_MS).is_fresh_in_progress(now),
+                "{phase:?} at the stale boundary is still fresh"
+            );
+            assert!(
+                !status(phase, now - OPENCODE_UPDATE_STALE_AFTER_MS - 1).is_fresh_in_progress(now),
+                "{phase:?} past the stale window"
+            );
+        }
+        // Terminal phases are never "in progress", however fresh.
+        assert!(!status(OpenCodeUpdatePhase::Ready, now).is_fresh_in_progress(now));
+        assert!(!status(OpenCodeUpdatePhase::Failed, now).is_fresh_in_progress(now));
+        // Small future skew counts as fresh; a far-future heartbeat does not.
+        assert!(status(OpenCodeUpdatePhase::Downloading, now + 4_000).is_fresh_in_progress(now));
+        assert!(!status(OpenCodeUpdatePhase::Downloading, now + 60_000).is_fresh_in_progress(now));
+    }
 
     #[test]
     fn ctrl_snap_active_follows_physical_ctrl() {

@@ -4,14 +4,19 @@ use crate::engine3d::ecs::EntityId;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, send_event};
 
+/// ¿Hay una preview corriendo? (clip activo sin pausar ni terminar). Es la
+/// condición para suprimir el aura de selección de esa entidad en edición.
+pub(crate) fn preview_running(playing: bool, finished: bool) -> bool {
+    playing && !finished
+}
+
 impl State {
     pub fn entity_animation_play_state(
         &self,
         entity_id: EntityId,
     ) -> (bool, Option<String>, Option<bool>) {
         if let Some(active) = self.active_model_clips.get(&entity_id)
-            && active.playing
-            && !active.finished
+            && preview_running(active.playing, active.finished)
         {
             return (true, Some(active.clip_name.clone()), Some(active.loop_));
         }
@@ -38,5 +43,18 @@ impl State {
             name,
             loop_,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::preview_running;
+
+    #[test]
+    fn preview_running_only_while_playing_and_unfinished() {
+        assert!(preview_running(true, false));
+        assert!(!preview_running(false, false));
+        assert!(!preview_running(true, true));
+        assert!(!preview_running(false, true));
     }
 }

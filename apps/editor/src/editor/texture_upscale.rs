@@ -1,14 +1,17 @@
-//! Texture Upscale plugin window state: model texture listing, background
-//! job queue and before/after review.
+//! Texture Upscale plugin window state: per-model texture PACK summary,
+//! background pack queue and before/after pack review.
 //!
-//! Flow (card #46): pick an imported 3D model -> its textures grouped by
-//! resolution tier -> "Enhance texture" queues a background job -> closing
-//! the window never cancels queued/running jobs -> on finish an independent
-//! review window compares before/after -> Accept replaces the texture
-//! embedded in the model's `.glb` source (keeping a one-time
-//! `.pre-texture-upscale.bak` backup) and re-imports the model through the
-//! engine's normal `load_model_asset` pipeline, which re-bakes its tiers;
-//! Reject deletes the temporary PNG.
+//! Flow (card #46, pack model): pick an imported 3D model -> a general
+//! summary of its texture pack (count + highest tier, e.g. "Textures up
+//! to 2K") -> "Generate next tier" enqueues one sub-job per embedded
+//! texture (each doubled to its own next tier, parts already at 4096 are
+//! skipped and counted as done) -> closing the window never cancels
+//! queued/running packs -> when the whole pack finishes, an independent
+//! review window shows before/after images per part -> Accept pack
+//! replaces ALL enhanced images in the model's `.glb` source in one
+//! operation (keeping a one-time `.pre-texture-upscale.bak` backup) and
+//! re-imports the model so the engine re-bakes its tiers; Reject deletes
+//! every temporary PNG and leaves the GLB untouched.
 //!
 //! There is no separate per-model texture list in the current pipeline:
 //! textures live embedded in the source GLB and the baked `.raiasset` tiers
@@ -53,39 +56,209 @@ pub enum JobState {
     Cancelled,
 }
 
-/// User-facing record of a queued job.
+/// User-facing record of one queued part (sub-job) of a pack.
 #[derive(Debug, Clone)]
 pub struct JobRecord {
     pub id: u64,
-    pub model_name: String,
+    pub pack_id: Option<u64>,
     pub texture_label: String,
-    pub src_width: u32,
-    pub src_height: u32,
-    pub dst_width: u32,
-    pub dst_height: u32,
     pub state: JobState,
     cancel: Arc<AtomicBool>,
 }
 
-/// A finished job waiting for the Accept/Reject decision.
-pub struct ReviewItem {
-    pub job_id: u64,
-    pub model_name: String,
-    pub texture_label: String,
+/// Lifecycle of a whole texture-pack generation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PackState {
+    Queued,
+    Running,
+    AwaitingReview,
+    Accepted,
+    Rejected,
+    Failed(String),
+    Cancelled,
+}
+
+/// One finished part held inside a pack until the whole pack completes.
+pub struct FinishedPart {
+    pub label: String,
+    pub image_index: usize,
     pub src_width: u32,
     pub src_height: u32,
     pub dst_width: u32,
     pub dst_height: u32,
+    pub temp_png: PathBuf,
+    pub before: egui::ColorImage,
+    pub after: egui::ColorImage,
+}
+
+/// Aggregate record of one "generate next tier" pack job.
+pub struct PackRecord {
+    pub id: u64,
+    pub model_name: String,
+    pub entry_path: String,
+    /// Embedded textures in the pack (upgradable + already-at-4096).
+    pub total: usize,
+    /// Completed parts (already-at-4096 skipped parts count from the
+    /// start + finished sub-jobs).
+    pub done: usize,
+    pub sub_job_ids: Vec<u64>,
+    pub current_label: Option<String>,
+    /// Phase percent of the running part (10 preparing, 50 inference).
+    pub current_percent: u32,
+    pub state: PackState,
+    pub finished: Vec<FinishedPart>,
+}
+
+/// One texture of a finished pack in the review window.
+pub struct PackReviewItem {
+    pub label: String,
+    pub image_index: usize,
+    pub src_width: u32,
+    pub src_height: u32,
+    pub dst_width: u32,
+    pub dst_height: u32,
+    pub temp_png: PathBuf,
+    pub before: egui::ColorImage,
+    pub after: egui::ColorImage,
+}
+
+/// A finished pack waiting for the Accept/Reject decision (all or nothing).
+pub struct PackReview {
+    pub pack_id: u64,
+    pub model_name: String,
     /// Backend name reported by the plugin (shown verbatim).
     pub backend: String,
-    pub temp_png: PathBuf,
     pub glb_path: PathBuf,
-    pub image_index: usize,
     pub entry_path: String,
     pub entry_name: String,
     pub entry_category: Option<String>,
-    pub before: egui::ColorImage,
-    pub after: egui::ColorImage,
+    pub items: Vec<PackReviewItem>,
+}
+
+/// General summary of a model's embedded texture pack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PackSummary {
+    /// Embedded textures (the pack members).
+    pub embedded_count: usize,
+    /// Embedded textures below the 4096 ceiling (one sub-job each).
+    pub upgradable_count: usize,
+    /// Embedded textures already at 4096 (skipped, counted as done).
+    pub already_max_count: usize,
+    /// General pack tier: highest covering tier among embedded textures
+    /// (0 when the pack has no embedded textures).
+    pub general_tier: u32,
+    /// Next standard tier above the general tier (None at the 4096 ceiling).
+    pub next_tier: Option<u32>,
+}
+
+/// Computes the pack summary from the model's texture list: the general
+/// tier is the highest tier covering any embedded texture (the same
+/// `tier_covering(max(w,h))` the per-texture listing used).
+#[must_use]
+pub fn pack_summary(textures: &[ModelTextureInfo]) -> PackSummary {
+    let embedded: Vec<&ModelTextureInfo> = textures
+        .iter()
+        .filter(|info| info.embedded && info.width > 0 && info.height > 0)
+        .collect();
+    let general_tier = embedded
+        .iter()
+        .map(|info| info.tier_side)
+        .max()
+        .unwrap_or(0);
+    let upgradable_count = embedded
+        .iter()
+        .filter(|info| next_tier_for(info).is_some())
+        .count();
+    PackSummary {
+        embedded_count: embedded.len(),
+        upgradable_count,
+        already_max_count: embedded.len() - upgradable_count,
+        general_tier,
+        next_tier: rai_plugin_api::texture_upscale::next_tier_side(general_tier),
+    }
+}
+
+/// Short tier label for summaries: 512 → "512", 1024 → "1K", 2048 → "2K",
+/// 4096 → "4K"; any other side renders raw.
+#[must_use]
+pub fn tier_label(side: u32) -> String {
+    match side {
+        512 => "512".to_string(),
+        1024 => "1K".to_string(),
+        2048 => "2K".to_string(),
+        4096 => "4K".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Categories present among the given entries, in library tab order,
+/// normalized with the library's own `ModelCategory::of` (models without
+/// a valid category fall back to Object, like the model library).
+#[must_use]
+pub fn available_model_categories(
+    entries: &[crate::editor::assets::AssetEntry],
+) -> Vec<crate::editor::ui::model_library_modal::ModelCategory> {
+    use crate::editor::ui::model_library_modal::ModelCategory;
+    const ORDER: [ModelCategory; 7] = [
+        ModelCategory::Character,
+        ModelCategory::Environment,
+        ModelCategory::Object,
+        ModelCategory::Weapon,
+        ModelCategory::Projectile,
+        ModelCategory::Animal,
+        ModelCategory::Creature,
+    ];
+    ORDER
+        .into_iter()
+        .filter(|category| {
+            entries
+                .iter()
+                .any(|entry| ModelCategory::of(entry) == *category)
+        })
+        .collect()
+}
+
+/// Entries visible under a category filter (`None` = All).
+#[must_use]
+pub fn filtered_model_entries(
+    entries: &[crate::editor::assets::AssetEntry],
+    category: Option<crate::editor::ui::model_library_modal::ModelCategory>,
+) -> Vec<crate::editor::assets::AssetEntry> {
+    use crate::editor::ui::model_library_modal::ModelCategory;
+    entries
+        .iter()
+        .filter(|entry| category.is_none_or(|c| ModelCategory::of(entry) == c))
+        .cloned()
+        .collect()
+}
+
+/// Selection after a filter change: the previous selection when still in
+/// the filtered list, else the first entry (or `None` when empty).
+#[must_use]
+pub fn ensure_selection_in_filter(
+    selected: Option<&str>,
+    filtered: &[crate::editor::assets::AssetEntry],
+) -> Option<String> {
+    match selected {
+        Some(path) if filtered.iter().any(|entry| entry.path == path) => Some(path.to_string()),
+        _ => filtered.first().map(|entry| entry.path.clone()),
+    }
+}
+
+/// Whether the single "Generate next tier" button is enabled.
+#[must_use]
+pub const fn pack_button_enabled(
+    summary: &PackSummary,
+    plugin_ready: bool,
+    pack_busy: bool,
+) -> bool {
+    plugin_ready && !pack_busy && summary.upgradable_count > 0
+}
+
+/// Caption of one part in the review window: name + dimensions before→after.
+#[must_use]
+pub fn pack_part_caption(label: &str, src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> String {
+    format!("{label} ({src_w}×{src_h} → {dst_w}×{dst_h})")
 }
 
 /// Everything the background worker needs, captured at enqueue time.
@@ -107,8 +280,14 @@ struct JobSpec {
 }
 
 enum WorkerCmd {
-    Enqueue(JobSpec),
+    Enqueue(Box<JobSpec>),
     Cancel(u64),
+    /// Async texture listing for a selected model (file IO on the worker,
+    /// never on the UI thread).
+    ListTextures {
+        entry_path: String,
+        disk_path: PathBuf,
+    },
 }
 
 struct PreviewData {
@@ -137,10 +316,22 @@ struct ReviewData {
 }
 
 enum WorkerEvent {
-    Progress { id: u64, percent: u32 },
-    Finished(ReviewData),
-    Failed { id: u64, message: String },
-    Cancelled { id: u64 },
+    Progress {
+        id: u64,
+        percent: u32,
+    },
+    TexturesListed {
+        entry_path: String,
+        result: Result<Vec<ModelTextureInfo>, String>,
+    },
+    Finished(Box<ReviewData>),
+    Failed {
+        id: u64,
+        message: String,
+    },
+    Cancelled {
+        id: u64,
+    },
 }
 
 /// State of the Texture Upscale window and its background queue.
@@ -152,17 +343,34 @@ pub struct TextureUpscaleState {
     pub selected_model: Option<String>,
     pub textures: Vec<ModelTextureInfo>,
     pub textures_error: Option<String>,
-    /// Target tier draft: 0 = auto (next tier above the texture).
-    pub target_tier: u32,
+    /// True while the selected model's listing runs on the worker.
+    pub textures_loading: bool,
+    /// Per-model listing cache (entry path -> textures or error), filled
+    /// by the worker so re-selecting a model is instant and IO-free.
+    pub textures_cache: HashMap<String, (Vec<ModelTextureInfo>, Option<String>)>,
+    /// Category filter index for the model combo (0 = All).
+    pub category_index: usize,
+    /// Measured content height for the dynamic window height.
+    pub content_height: f32,
+    /// Whether the independent progress modal is shown.
+    pub progress_open: bool,
+    /// Pack shown by the progress modal (latest generated/active pack).
+    pub progress_pack_id: Option<u64>,
+    /// Pack for which the progress modal was auto-reopened with the main
+    /// window (prevents fighting the user's X close every frame).
+    pub progress_auto_pack: Option<u64>,
     pub jobs: Vec<JobRecord>,
-    pub reviews: Vec<ReviewItem>,
-    /// egui texture handles for the review window (die with its context;
-    /// cleared when the review window closes, like the model library).
-    pub review_textures: HashMap<u64, (egui::TextureHandle, egui::TextureHandle)>,
+    pub packs: Vec<PackRecord>,
+    pub reviews: Vec<PackReview>,
+    /// egui texture handles for the review window, keyed by
+    /// (pack_id, image_index); die with its context (cleared on close,
+    /// like the model library).
+    pub review_textures: HashMap<(u64, usize), (egui::TextureHandle, egui::TextureHandle)>,
     pub backend_name: Option<String>,
     cmd_tx: Option<Sender<WorkerCmd>>,
     event_rx: Option<Receiver<WorkerEvent>>,
     next_job_id: u64,
+    next_pack_id: u64,
 }
 
 impl Default for TextureUpscaleState {
@@ -174,14 +382,22 @@ impl Default for TextureUpscaleState {
             selected_model: None,
             textures: Vec::new(),
             textures_error: None,
-            target_tier: 0,
+            textures_loading: false,
+            textures_cache: HashMap::new(),
+            category_index: 0,
+            content_height: 0.0,
+            progress_open: false,
+            progress_pack_id: None,
+            progress_auto_pack: None,
             jobs: Vec::new(),
+            packs: Vec::new(),
             reviews: Vec::new(),
             review_textures: HashMap::new(),
             backend_name: None,
             cmd_tx: None,
             event_rx: None,
             next_job_id: 1,
+            next_pack_id: 1,
         }
     }
 }
@@ -193,28 +409,174 @@ impl TextureUpscaleState {
         rai_plugin_api::texture_upscale::tile_side_for_vram_mb(self.vram_mb)
     }
 
-    /// Loads the texture list for one model entry path.
+    /// Selects a model without any file IO on the UI thread: cached
+    /// listings apply instantly; uncached ones are requested from the
+    /// worker (`TexturesListed` fills the cache and, if still selected,
+    /// the visible list).
     pub fn select_model(&mut self, entry_path: &str, extract_dir: Option<&Path>) {
         self.selected_model = Some(entry_path.to_string());
-        self.target_tier = 0;
+        if let Some((textures, error)) = self.textures_cache.get(entry_path) {
+            self.textures = textures.clone();
+            self.textures_error = error.clone();
+            self.textures_loading = false;
+            return;
+        }
+        self.textures = Vec::new();
+        self.textures_error = None;
+        self.textures_loading = true;
+        self.ensure_worker();
         let disk = resolve_source_path(entry_path, extract_dir);
-        match list_model_textures(&disk) {
-            Ok(textures) => {
-                self.textures = textures;
-                self.textures_error = None;
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.send(WorkerCmd::ListTextures {
+                entry_path: entry_path.to_string(),
+                disk_path: disk,
+            });
+        }
+    }
+
+    /// Pack shown by the progress modal: the tracked pack in any state
+    /// (so failures stay visible there), else the most recent active one.
+    #[must_use]
+    pub fn progress_pack(&self) -> Option<&PackRecord> {
+        self.progress_pack_id
+            .and_then(|id| self.packs.iter().find(|pack| pack.id == id))
+            .or_else(|| self.active_pack())
+    }
+
+    /// The pack currently generating (queued/running), preferring the
+    /// progress modal's pack; falls back to the most recent active pack.
+    #[must_use]
+    pub fn active_pack(&self) -> Option<&PackRecord> {
+        self.progress_pack_id
+            .and_then(|id| self.packs.iter().find(|pack| pack.id == id))
+            .filter(|pack| matches!(pack.state, PackState::Queued | PackState::Running))
+            .or_else(|| {
+                self.packs
+                    .iter()
+                    .rev()
+                    .find(|pack| matches!(pack.state, PackState::Queued | PackState::Running))
+            })
+    }
+
+    /// Applies a category filter change: filters the entries, keeps the
+    /// selection when still visible, otherwise selects the first entry of
+    /// the new filter (or none). Selection goes through the async cache
+    /// path (no synchronous IO).
+    pub fn set_category_filter(
+        &mut self,
+        entries: &[crate::editor::assets::AssetEntry],
+        category: Option<crate::editor::ui::model_library_modal::ModelCategory>,
+        extract_dir: Option<&Path>,
+    ) {
+        let filtered = filtered_model_entries(entries, category);
+        match ensure_selection_in_filter(self.selected_model.as_deref(), &filtered) {
+            Some(path) if self.selected_model.as_deref() != Some(path.as_str()) => {
+                self.select_model(&path, extract_dir);
             }
-            Err(error) => {
+            Some(_) => {}
+            None => {
+                self.selected_model = None;
                 self.textures = Vec::new();
-                self.textures_error = Some(error);
+                self.textures_error = None;
+                self.textures_loading = false;
             }
         }
     }
 
-    /// Enqueues one enhancement on the background worker (starting it on
-    /// first use). Returns the job id.
+    /// Whether a pack for this model entry is queued or running.
+    #[must_use]
+    pub fn pack_busy_for(&self, entry_path: &str) -> bool {
+        self.packs.iter().any(|pack| {
+            pack.entry_path == entry_path
+                && matches!(pack.state, PackState::Queued | PackState::Running)
+        })
+    }
+
+    /// Enqueues a whole-pack generation: one sequential sub-job per
+    /// upgradable embedded texture (each doubled to its own next tier);
+    /// parts already at 4096 are skipped and counted as done from the
+    /// start. Returns the pack id, or `None` when nothing is upgradable
+    /// or a pack for this model is already in flight.
     #[allow(clippy::too_many_arguments)]
-    pub fn enqueue(
+    pub fn enqueue_pack(
         &mut self,
+        source_disk_path: PathBuf,
+        model_name: String,
+        entry_path: String,
+        entry_name: String,
+        entry_category: Option<String>,
+        plugin_path: PathBuf,
+    ) -> Option<u64> {
+        let summary = pack_summary(&self.textures);
+        if summary.upgradable_count == 0 || self.pack_busy_for(&entry_path) {
+            return None;
+        }
+        self.ensure_worker();
+        let pack_id = self.next_pack_id;
+        self.next_pack_id += 1;
+        // Collect the upgradable parts first (owned), then enqueue: the
+        // loop borrow of self.textures must end before &mut self calls.
+        let parts: Vec<(usize, String, u32, u32, u32, u32)> = self
+            .textures
+            .iter()
+            .filter(|info| info.embedded && info.width > 0)
+            .filter_map(|info| {
+                let tier = next_tier_for(info)?; // None at 4096: skipped.
+                let (dw, dh) = target_dimensions(info.width, info.height, tier);
+                Some((
+                    info.index,
+                    info.label.clone(),
+                    info.width,
+                    info.height,
+                    dw,
+                    dh,
+                ))
+            })
+            .collect();
+        let mut sub_job_ids = Vec::new();
+        for (index, label, _sw, _sh, dw, dh) in parts {
+            let sub_id = self.enqueue_one(
+                Some(pack_id),
+                source_disk_path.clone(),
+                index,
+                model_name.clone(),
+                label,
+                entry_path.clone(),
+                entry_name.clone(),
+                entry_category.clone(),
+                dw,
+                dh,
+                plugin_path.clone(),
+            );
+            sub_job_ids.push(sub_id);
+        }
+        let current_label = sub_job_ids.first().and_then(|first| {
+            self.jobs
+                .iter()
+                .find(|job| job.id == *first)
+                .map(|job| job.texture_label.clone())
+        });
+        self.progress_pack_id = Some(pack_id);
+        self.packs.push(PackRecord {
+            id: pack_id,
+            model_name,
+            entry_path,
+            total: summary.embedded_count,
+            done: summary.already_max_count,
+            sub_job_ids,
+            current_label,
+            current_percent: 0,
+            state: PackState::Queued,
+            finished: Vec::new(),
+        });
+        Some(pack_id)
+    }
+
+    /// Enqueues one part on the background worker. Returns the job id.
+    #[allow(clippy::too_many_arguments)]
+    fn enqueue_one(
+        &mut self,
+        pack_id: Option<u64>,
         source_disk_path: PathBuf,
         image_index: usize,
         model_name: String,
@@ -222,13 +584,10 @@ impl TextureUpscaleState {
         entry_path: String,
         entry_name: String,
         entry_category: Option<String>,
-        src_width: u32,
-        src_height: u32,
         dst_width: u32,
         dst_height: u32,
         plugin_path: PathBuf,
     ) -> u64 {
-        self.ensure_worker();
         let id = self.next_job_id;
         self.next_job_id += 1;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -250,25 +609,41 @@ impl TextureUpscaleState {
         };
         self.jobs.push(JobRecord {
             id,
-            model_name,
+            pack_id,
             texture_label,
-            src_width,
-            src_height,
-            dst_width,
-            dst_height,
             state: JobState::Queued,
             cancel,
         });
         if let Some(tx) = &self.cmd_tx {
-            let _ = tx.send(WorkerCmd::Enqueue(spec));
+            let _ = tx.send(WorkerCmd::Enqueue(Box::new(spec)));
         }
         id
     }
 
-    /// Cancels a queued or running job. Queued jobs are dropped by the
-    /// worker; running jobs stop at the next tile boundary. The UI flips
-    /// the record immediately; the worker event confirms it.
-    pub fn cancel_job(&mut self, id: u64) {
+    /// Cancels a whole pack: flags every sub-job (queued ones are dropped
+    /// by the worker, the running one is killed between phases) and
+    /// deletes the temporary PNGs of parts already finished.
+    pub fn cancel_pack(&mut self, pack_id: u64) {
+        let Some(pack) = self.packs.iter_mut().find(|pack| pack.id == pack_id) else {
+            return;
+        };
+        if !matches!(pack.state, PackState::Queued | PackState::Running) {
+            return;
+        }
+        pack.state = PackState::Cancelled;
+        pack.current_label = None;
+        pack.current_percent = 0;
+        for part in pack.finished.drain(..) {
+            let _ = std::fs::remove_file(&part.temp_png);
+        }
+        let sub_ids = pack.sub_job_ids.clone();
+        for sub_id in sub_ids {
+            self.cancel_sub_job(sub_id);
+        }
+    }
+
+    /// Flags one sub-job cancelled (worker drops/kills it) and records it.
+    fn cancel_sub_job(&mut self, id: u64) {
         for job in &mut self.jobs {
             if job.id == id && matches!(job.state, JobState::Queued | JobState::Running { .. }) {
                 job.cancel.store(true, Ordering::Relaxed);
@@ -280,53 +655,173 @@ impl TextureUpscaleState {
         }
     }
 
+    /// Fails a pack from a part failure: cancels siblings and deletes the
+    /// finished parts' temporaries (the GLB stays untouched).
+    fn fail_pack(&mut self, pack_id: u64, message: String) {
+        let Some(pack) = self.packs.iter_mut().find(|pack| pack.id == pack_id) else {
+            return;
+        };
+        if matches!(pack.state, PackState::Cancelled | PackState::Failed(_)) {
+            return;
+        }
+        pack.state = PackState::Failed(message);
+        pack.current_label = None;
+        pack.current_percent = 0;
+        for part in pack.finished.drain(..) {
+            let _ = std::fs::remove_file(&part.temp_png);
+        }
+        let sub_ids = pack.sub_job_ids.clone();
+        for sub_id in sub_ids {
+            self.cancel_sub_job(sub_id);
+        }
+    }
+
     /// Drains worker events (called every editor frame and by both
     /// Texture Upscale windows when they render).
     pub fn poll(&mut self) {
-        let Some(rx) = &self.event_rx else {
-            return;
+        // Drain first, mutate after: holding &self.event_rx across the loop
+        // would block &mut self helpers such as fail_pack.
+        let events: Vec<WorkerEvent> = match &self.event_rx {
+            Some(rx) => rx.try_iter().collect(),
+            None => return,
         };
-        while let Ok(event) = rx.try_recv() {
+        for event in events {
             match event {
+                WorkerEvent::TexturesListed { entry_path, result } => {
+                    let (textures, error) = match result {
+                        Ok(textures) => (textures, None),
+                        Err(message) => (Vec::new(), Some(message)),
+                    };
+                    self.textures_cache
+                        .insert(entry_path.clone(), (textures.clone(), error.clone()));
+                    if self.selected_model.as_deref() == Some(entry_path.as_str()) {
+                        self.textures = textures;
+                        self.textures_error = error;
+                        self.textures_loading = false;
+                    }
+                }
                 WorkerEvent::Progress { id, percent } => {
-                    if let Some(job) = self.jobs.iter_mut().find(|job| job.id == id)
-                        && matches!(job.state, JobState::Queued | JobState::Running { .. })
+                    let pack_id = self
+                        .jobs
+                        .iter_mut()
+                        .find(|job| job.id == id)
+                        .and_then(|job| {
+                            if matches!(job.state, JobState::Queued | JobState::Running { .. }) {
+                                job.state = JobState::Running { percent };
+                            }
+                            job.pack_id
+                        });
+                    let label = self
+                        .jobs
+                        .iter()
+                        .find(|job| job.id == id)
+                        .map(|job| job.texture_label.clone());
+                    if let (Some(pack_id), Some(label)) = (pack_id, label)
+                        && let Some(pack) = self.packs.iter_mut().find(|pack| pack.id == pack_id)
+                        && matches!(pack.state, PackState::Queued | PackState::Running)
                     {
-                        job.state = JobState::Running { percent };
+                        pack.state = PackState::Running;
+                        pack.current_label = Some(label);
+                        pack.current_percent = percent;
                     }
                 }
                 WorkerEvent::Finished(data) => {
                     self.backend_name = Some(data.backend.clone());
-                    if let Some(job) = self.jobs.iter_mut().find(|job| job.id == data.job_id) {
-                        job.state = JobState::AwaitingReview;
+                    let pack_id = self
+                        .jobs
+                        .iter_mut()
+                        .find(|job| job.id == data.job_id)
+                        .and_then(|job| {
+                            job.state = JobState::AwaitingReview;
+                            job.pack_id
+                        });
+                    let Some(pack_id) = pack_id else {
+                        // Part without a pack (legacy path): discard temp.
+                        let _ = std::fs::remove_file(&data.temp_png);
+                        continue;
+                    };
+                    let pack = self.packs.iter_mut().find(|pack| pack.id == pack_id);
+                    let Some(pack) = pack else {
+                        let _ = std::fs::remove_file(&data.temp_png);
+                        continue;
+                    };
+                    if matches!(pack.state, PackState::Cancelled | PackState::Failed(_)) {
+                        let _ = std::fs::remove_file(&data.temp_png);
+                        continue;
                     }
-                    self.reviews.push(ReviewItem {
-                        job_id: data.job_id,
-                        model_name: data.model_name,
-                        texture_label: data.texture_label,
+                    pack.done += 1;
+                    pack.current_percent = 0;
+                    pack.finished.push(FinishedPart {
+                        label: data.texture_label.clone(),
+                        image_index: data.image_index,
                         src_width: data.src_width,
                         src_height: data.src_height,
                         dst_width: data.dst_width,
                         dst_height: data.dst_height,
-                        backend: data.backend,
-                        temp_png: data.temp_png,
-                        glb_path: data.glb_path,
-                        image_index: data.image_index,
-                        entry_path: data.entry_path,
-                        entry_name: data.entry_name,
-                        entry_category: data.entry_category,
+                        temp_png: data.temp_png.clone(),
                         before: preview_to_color_image(&data.before),
                         after: preview_to_color_image(&data.after),
                     });
-                    // The review is an independent native window: it opens
-                    // even when the main plugin window was closed.
-                    self.review_open = true;
+                    if pack.done >= pack.total {
+                        // Whole pack done: build the pack review (all parts
+                        // or nothing). The review is an independent native
+                        // window: it opens even with the plugin window closed.
+                        let finished: Vec<FinishedPart> = std::mem::take(&mut pack.finished);
+                        self.reviews.push(PackReview {
+                            pack_id,
+                            model_name: data.model_name.clone(),
+                            backend: data.backend.clone(),
+                            glb_path: data.glb_path.clone(),
+                            entry_path: data.entry_path.clone(),
+                            entry_name: data.entry_name.clone(),
+                            entry_category: data.entry_category.clone(),
+                            items: finished
+                                .into_iter()
+                                .map(|part| PackReviewItem {
+                                    label: part.label,
+                                    image_index: part.image_index,
+                                    src_width: part.src_width,
+                                    src_height: part.src_height,
+                                    dst_width: part.dst_width,
+                                    dst_height: part.dst_height,
+                                    temp_png: part.temp_png,
+                                    before: part.before,
+                                    after: part.after,
+                                })
+                                .collect(),
+                        });
+                        pack.state = PackState::AwaitingReview;
+                        pack.current_label = None;
+                        // The review window takes over: the progress modal
+                        // closes and the main window does not reopen.
+                        self.progress_open = false;
+                        self.progress_auto_pack = None;
+                        self.review_open = true;
+                    } else {
+                        // Next part in sequence becomes the current one.
+                        pack.current_label = pack.sub_job_ids.iter().find_map(|sub_id| {
+                            self.jobs
+                                .iter()
+                                .find(|job| {
+                                    job.id == *sub_id && matches!(job.state, JobState::Queued)
+                                })
+                                .map(|job| job.texture_label.clone())
+                        });
+                    }
                 }
                 WorkerEvent::Failed { id, message } => {
-                    if let Some(job) = self.jobs.iter_mut().find(|job| job.id == id)
-                        && !matches!(job.state, JobState::Cancelled)
-                    {
-                        job.state = JobState::Failed(message);
+                    let pack_id = self
+                        .jobs
+                        .iter_mut()
+                        .find(|job| job.id == id)
+                        .and_then(|job| {
+                            if !matches!(job.state, JobState::Cancelled) {
+                                job.state = JobState::Failed(message.clone());
+                            }
+                            job.pack_id
+                        });
+                    if let Some(pack_id) = pack_id {
+                        self.fail_pack(pack_id, message);
                     }
                 }
                 WorkerEvent::Cancelled { id } => {
@@ -343,47 +838,79 @@ impl TextureUpscaleState {
         self.review_textures.clear();
     }
 
-    /// Accept: replace the embedded texture in the model source, drop the
-    /// temporary PNG and return the model entry for re-import through the
-    /// engine (which re-bakes its tiers). The caller owns `EditorApp`, so
-    /// it sends the `load_model_asset` command itself.
-    pub fn accept_review(
+    /// Accept pack: replace ALL enhanced images in the model source in one
+    /// operation (single backup), drop every temporary PNG and return the
+    /// model entry for re-import through the engine (which re-bakes its
+    /// tiers). The caller owns `EditorApp`, so it sends the
+    /// `load_model_asset` command itself. Parts already at 4096 were never
+    /// replaced and stay as they were.
+    pub fn accept_pack(
         &mut self,
-        job_id: u64,
+        pack_id: u64,
     ) -> Result<(String, String, Option<String>), String> {
-        let Some(index) = self.reviews.iter().position(|r| r.job_id == job_id) else {
-            return Err("review no longer pending".to_string());
+        let Some(index) = self.reviews.iter().position(|r| r.pack_id == pack_id) else {
+            return Err("pack review no longer pending".to_string());
         };
         let review = &self.reviews[index];
-        let png = std::fs::read(&review.temp_png)
-            .map_err(|error| format!("no se pudo leer la textura temporal: {error}"))?;
-        apply_review_to_glb(&review.glb_path, review.image_index, &png)?;
+        let mut replacements: Vec<(usize, Vec<u8>)> = Vec::new();
+        for item in &review.items {
+            let png = std::fs::read(&item.temp_png)
+                .map_err(|error| format!("no se pudo leer la textura temporal: {error}"))?;
+            replacements.push((item.image_index, png));
+        }
+        let refs: Vec<(usize, &[u8])> = replacements
+            .iter()
+            .map(|(index, bytes)| (*index, bytes.as_slice()))
+            .collect();
+        apply_pack_to_glb(&review.glb_path, &refs)?;
         let entry = (
             review.entry_path.clone(),
             review.entry_name.clone(),
             review.entry_category.clone(),
         );
-        let _ = std::fs::remove_file(&review.temp_png);
-        if let Some(job) = self.jobs.iter_mut().find(|job| job.id == job_id) {
-            job.state = JobState::Accepted;
+        for item in &review.items {
+            let _ = std::fs::remove_file(&item.temp_png);
         }
-        self.reviews.remove(index);
-        self.review_textures.remove(&job_id);
-        if self.reviews.is_empty() {
-            self.review_open = false;
-        }
+        self.finish_pack_review(pack_id, PackState::Accepted);
         Ok(entry)
     }
 
-    /// Reject: delete the temporary PNG and forget the review.
-    pub fn reject_review(&mut self, job_id: u64) {
-        if let Some(index) = self.reviews.iter().position(|r| r.job_id == job_id) {
-            let _ = std::fs::remove_file(&self.reviews[index].temp_png);
+    /// Reject pack: delete every temporary PNG; the GLB is not touched.
+    pub fn reject_pack(&mut self, pack_id: u64) {
+        if let Some(index) = self.reviews.iter().position(|r| r.pack_id == pack_id) {
+            for item in &self.reviews[index].items {
+                let _ = std::fs::remove_file(&item.temp_png);
+            }
+        }
+        self.finish_pack_review(pack_id, PackState::Rejected);
+    }
+
+    /// Closes a pack review: forgets it, drops its cached egui handles,
+    /// marks the pack and its sub-jobs, and closes the review window when
+    /// no pack remains pending.
+    fn finish_pack_review(&mut self, pack_id: u64, outcome: PackState) {
+        if let Some(index) = self.reviews.iter().position(|r| r.pack_id == pack_id) {
             self.reviews.remove(index);
         }
-        self.review_textures.remove(&job_id);
-        if let Some(job) = self.jobs.iter_mut().find(|job| job.id == job_id) {
-            job.state = JobState::Rejected;
+        self.review_textures.retain(|(id, _), _| *id != pack_id);
+        let sub_ids: Vec<u64> = self
+            .packs
+            .iter()
+            .find(|pack| pack.id == pack_id)
+            .map(|pack| pack.sub_job_ids.clone())
+            .unwrap_or_default();
+        if let Some(pack) = self.packs.iter_mut().find(|pack| pack.id == pack_id) {
+            pack.state = outcome.clone();
+            pack.current_label = None;
+        }
+        let job_state = match outcome {
+            PackState::Accepted => JobState::Accepted,
+            _ => JobState::Rejected,
+        };
+        for job in &mut self.jobs {
+            if sub_ids.contains(&job.id) {
+                job.state = job_state.clone();
+            }
         }
         if self.reviews.is_empty() {
             self.review_open = false;
@@ -410,10 +937,14 @@ fn run_worker(cmd_rx: Receiver<WorkerCmd>, event_tx: Sender<WorkerEvent>) {
     loop {
         if queue.is_empty() {
             match cmd_rx.recv() {
-                Ok(WorkerCmd::Enqueue(spec)) => queue.push_back(spec),
+                Ok(WorkerCmd::Enqueue(spec)) => queue.push_back(*spec),
                 Ok(WorkerCmd::Cancel(id)) => {
                     let _ = event_tx.send(WorkerEvent::Cancelled { id });
                 }
+                Ok(WorkerCmd::ListTextures {
+                    entry_path,
+                    disk_path,
+                }) => process_listing(entry_path, &disk_path, &event_tx),
                 Err(_) => return,
             }
             continue;
@@ -421,13 +952,17 @@ fn run_worker(cmd_rx: Receiver<WorkerCmd>, event_tx: Sender<WorkerEvent>) {
         // Drain pending commands so queued cancellations land promptly.
         while let Ok(cmd) = cmd_rx.try_recv() {
             match cmd {
-                WorkerCmd::Enqueue(spec) => queue.push_back(spec),
+                WorkerCmd::Enqueue(spec) => queue.push_back(*spec),
                 WorkerCmd::Cancel(id) => {
                     if let Some(pos) = queue.iter().position(|s| s.id == id) {
                         let _ = queue.remove(pos);
                         let _ = event_tx.send(WorkerEvent::Cancelled { id });
                     }
                 }
+                WorkerCmd::ListTextures {
+                    entry_path,
+                    disk_path,
+                } => process_listing(entry_path, &disk_path, &event_tx),
             }
         }
         let Some(spec) = queue.pop_front() else {
@@ -435,6 +970,12 @@ fn run_worker(cmd_rx: Receiver<WorkerCmd>, event_tx: Sender<WorkerEvent>) {
         };
         run_job(&spec, &event_tx);
     }
+}
+
+/// Runs one async texture listing on the worker and reports it back.
+fn process_listing(entry_path: String, disk_path: &Path, event_tx: &Sender<WorkerEvent>) {
+    let result = list_model_textures(disk_path);
+    let _ = event_tx.send(WorkerEvent::TexturesListed { entry_path, result });
 }
 
 fn run_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) {
@@ -513,7 +1054,7 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
         encode_png_rgba(&pixels, spec.dst_width, spec.dst_height).map_err(JobFailure::Failed)?;
     std::fs::write(&temp_png, &png_bytes).map_err(|error| JobFailure::Failed(error.to_string()))?;
 
-    let _ = event_tx.send(WorkerEvent::Finished(ReviewData {
+    let _ = event_tx.send(WorkerEvent::Finished(Box::new(ReviewData {
         job_id: spec.id,
         model_name: spec.model_name.clone(),
         texture_label: spec.texture_label.clone(),
@@ -530,7 +1071,7 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
         entry_category: spec.entry_category.clone(),
         before: make_preview(&src_rgba, src_w, src_h),
         after: make_preview(&pixels, spec.dst_width, spec.dst_height),
-    }));
+    })));
     Ok(())
 }
 
@@ -605,32 +1146,11 @@ pub fn target_dimensions(src_width: u32, src_height: u32, tier_side: u32) -> (u3
     (dw, dh)
 }
 
-/// Effective target tier for a texture: the user's choice when it is above
-/// the texture's current tier, else the next tier; `None` at the ceiling.
+/// Next tier for one texture: the standard tier above its covering tier,
+/// or `None` at the 4096 ceiling (the pack flow doubles every part).
 #[must_use]
-pub fn effective_target_tier(info: &ModelTextureInfo, chosen: u32) -> Option<u32> {
-    let covering = rai_plugin_api::texture_upscale::tier_covering(info.width.max(info.height));
-    if chosen > covering {
-        Some(chosen)
-    } else if chosen == 0 {
-        rai_plugin_api::texture_upscale::next_tier_side(covering)
-    } else {
-        None
-    }
-}
-
-/// Textures grouped by covering tier side, ascending.
-#[must_use]
-pub fn textures_by_tier(textures: &[ModelTextureInfo]) -> Vec<(u32, Vec<&ModelTextureInfo>)> {
-    let mut groups: Vec<(u32, Vec<&ModelTextureInfo>)> = Vec::new();
-    for info in textures {
-        match groups.iter_mut().find(|(side, _)| *side == info.tier_side) {
-            Some((_, items)) => items.push(info),
-            None => groups.push((info.tier_side, vec![info])),
-        }
-    }
-    groups.sort_by_key(|(side, _)| *side);
-    groups
+pub fn next_tier_for(info: &ModelTextureInfo) -> Option<u32> {
+    rai_plugin_api::texture_upscale::next_tier_side(info.tier_side)
 }
 
 // ---------------------------------------------------------------------------
@@ -1024,15 +1544,15 @@ pub fn replace_glb_embedded_image(
     Ok(build_glb(&glb.json, &glb.bin))
 }
 
-/// Accept path on disk: one-time backup + atomic replace via sibling tmp.
-pub fn apply_review_to_glb(
-    glb_path: &Path,
-    image_index: usize,
-    png_bytes: &[u8],
-) -> Result<(), String> {
+/// Pack accept path: replaces every listed embedded image in a single
+/// read/write operation behind the same one-time `.bak` backup.
+pub fn apply_pack_to_glb(glb_path: &Path, replacements: &[(usize, &[u8])]) -> Result<(), String> {
     let original = std::fs::read(glb_path)
         .map_err(|error| format!("no se pudo leer el GLB del modelo: {error}"))?;
-    let replaced = replace_glb_embedded_image(&original, image_index, png_bytes)?;
+    let mut replaced = original;
+    for (image_index, png_bytes) in replacements {
+        replaced = replace_glb_embedded_image(&replaced, *image_index, png_bytes)?;
+    }
     let backup = {
         let mut name = glb_path
             .file_name()
@@ -1168,12 +1688,14 @@ mod tests {
         let original = fixture_glb(&png_of(2, 2, [255, 0, 0, 255]));
         std::fs::write(&path, &original).expect("write");
 
-        apply_review_to_glb(&path, 0, &png_of(8, 8, [0, 255, 0, 255])).expect("apply");
+        let green8 = png_of(8, 8, [0, 255, 0, 255]);
+        apply_pack_to_glb(&path, &[(0, &green8)]).expect("apply");
         let backup = dir.join("model.glb.pre-texture-upscale.bak");
         assert_eq!(std::fs::read(&backup).expect("backup"), original);
 
         // A second accept keeps the FIRST backup untouched.
-        apply_review_to_glb(&path, 0, &png_of(16, 16, [0, 255, 0, 255])).expect("apply 2");
+        let green16 = png_of(16, 16, [0, 255, 0, 255]);
+        apply_pack_to_glb(&path, &[(0, &green16)]).expect("apply 2");
         assert_eq!(std::fs::read(&backup).expect("backup"), original);
         let infos = list_model_textures(&path).expect("list");
         assert_eq!((infos[0].width, infos[0].height), (16, 16));
@@ -1188,26 +1710,355 @@ mod tests {
         assert_eq!(target_dimensions(64, 64, 8192), (4096, 4096));
     }
 
+    fn tex(index: usize, width: u32, height: u32, embedded: bool) -> ModelTextureInfo {
+        ModelTextureInfo {
+            index,
+            label: format!("t{index}"),
+            width,
+            height,
+            tier_side: rai_plugin_api::texture_upscale::tier_covering(width.max(height)),
+            embedded,
+        }
+    }
+
     #[test]
-    fn effective_target_tier_obeys_choice_and_ceiling() {
-        let info = ModelTextureInfo {
-            index: 0,
-            label: "t".to_string(),
-            width: 600,
-            height: 300,
-            tier_side: 1024,
-            embedded: true,
+    fn pack_summary_reports_general_tier_and_upgradable_parts() {
+        // Pack whose best texture is 2048: general tier 2K, next 4096.
+        let textures = vec![
+            tex(0, 2048, 1024, true),
+            tex(1, 512, 512, true),
+            tex(2, 300, 300, false), // external: not a pack member
+        ];
+        let summary = pack_summary(&textures);
+        assert_eq!(summary.embedded_count, 2);
+        assert_eq!(summary.upgradable_count, 2);
+        assert_eq!(summary.already_max_count, 0);
+        assert_eq!(summary.general_tier, 2048);
+        assert_eq!(tier_label(summary.general_tier), "2K");
+        assert_eq!(summary.next_tier, Some(4096));
+        assert_eq!(next_tier_for(&textures[0]), Some(4096));
+        assert_eq!(next_tier_for(&textures[1]), Some(1024));
+    }
+
+    #[test]
+    fn pack_at_ceiling_or_without_embedded_cannot_generate() {
+        let at_max = vec![tex(0, 4096, 4096, true), tex(1, 2048, 2048, true)];
+        let summary = pack_summary(&at_max);
+        // The 2048 part is still upgradable; general tier already 4K.
+        assert_eq!(summary.general_tier, 4096);
+        assert_eq!(summary.next_tier, None);
+        assert_eq!(summary.upgradable_count, 1);
+        assert_eq!(summary.already_max_count, 1);
+
+        let full = vec![tex(0, 4096, 4096, true)];
+        let summary = pack_summary(&full);
+        assert!(!pack_button_enabled(&summary, true, false));
+
+        let external_only = vec![tex(0, 1024, 1024, false)];
+        let summary = pack_summary(&external_only);
+        assert_eq!(summary.embedded_count, 0);
+        assert!(!pack_button_enabled(&summary, true, false));
+
+        let upgradable = vec![tex(0, 1024, 512, true)];
+        let summary = pack_summary(&upgradable);
+        assert!(pack_button_enabled(&summary, true, false));
+        assert!(!pack_button_enabled(&summary, true, true)); // busy
+        assert!(!pack_button_enabled(&summary, false, false)); // plugin missing
+    }
+
+    #[test]
+    fn pack_caption_shows_name_and_before_after_dimensions() {
+        assert_eq!(
+            pack_part_caption("Hero (base color)", 512, 256, 1024, 512),
+            "Hero (base color) (512×256 → 1024×512)"
+        );
+    }
+
+    #[test]
+    fn enqueue_pack_composes_one_subjob_per_upgradable_texture() {
+        let mut state = TextureUpscaleState {
+            textures: vec![
+                tex(0, 512, 512, true),
+                tex(1, 4096, 4096, true), // skipped, counted done from the start
+                tex(2, 256, 128, true),
+                tex(3, 1024, 1024, false), // external: never enqueued
+            ],
+            ..Default::default()
         };
-        assert_eq!(effective_target_tier(&info, 0), Some(2048));
-        assert_eq!(effective_target_tier(&info, 4096), Some(4096));
-        assert_eq!(effective_target_tier(&info, 1024), None);
-        let top = ModelTextureInfo {
-            tier_side: 4096,
-            width: 4096,
-            height: 4096,
-            ..info.clone()
+        let pack_id = state
+            .enqueue_pack(
+                PathBuf::from("model.glb"),
+                "Hero".to_string(),
+                "model.glb".to_string(),
+                "Hero".to_string(),
+                None,
+                PathBuf::from("missing-plugin.dll"),
+            )
+            .expect("pack enqueued");
+        let pack = state.packs.iter().find(|p| p.id == pack_id).expect("pack");
+        assert_eq!(pack.total, 3); // embedded only
+        assert_eq!(pack.done, 1); // the 4096 part is already counted done
+        assert_eq!(pack.sub_job_ids.len(), 2);
+        assert!(pack.sub_job_ids[0] < pack.sub_job_ids[1]); // sequential order
+        assert_eq!(state.jobs.len(), 2);
+        // Texture order preserved, external texture never enqueued.
+        assert_eq!(state.jobs[0].texture_label, "t0");
+        assert_eq!(state.jobs[1].texture_label, "t2");
+        assert!(state.jobs.iter().all(|job| job.pack_id == Some(pack_id)));
+        // A second pack for the same model is refused while one is in flight.
+        assert!(
+            state
+                .enqueue_pack(
+                    PathBuf::from("model.glb"),
+                    "Hero".to_string(),
+                    "model.glb".to_string(),
+                    "Hero".to_string(),
+                    None,
+                    PathBuf::from("missing-plugin.dll"),
+                )
+                .is_none()
+        );
+    }
+
+    fn fixture_glb_two(first: &[u8], second: &[u8]) -> Vec<u8> {
+        let mut bin = first.to_vec();
+        while !bin.len().is_multiple_of(4) {
+            bin.push(0);
+        }
+        let second_offset = bin.len();
+        bin.extend_from_slice(second);
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": bin.len()}],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": first.len()},
+                {"buffer": 0, "byteOffset": second_offset, "byteLength": second.len()},
+            ],
+            "images": [
+                {"mimeType": "image/png", "name": "albedo", "bufferView": 0},
+                {"mimeType": "image/png", "name": "normal", "bufferView": 1},
+            ],
+            "materials": [{
+                "name": "Hero",
+                "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}},
+                "normalTexture": {"index": 1},
+            }],
+            "textures": [{"source": 0}, {"source": 1}],
+        });
+        build_glb(&json, &bin)
+    }
+
+    #[test]
+    fn accept_pack_replaces_every_image_behind_one_backup() {
+        let dir = std::env::temp_dir().join(format!("rai_tu_pack_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("model.glb");
+        let original = fixture_glb_two(
+            &png_of(2, 2, [255, 0, 0, 255]),
+            &png_of(2, 2, [0, 255, 0, 255]),
+        );
+        std::fs::write(&path, &original).expect("write");
+
+        let big_red = png_of(4, 4, [255, 30, 30, 255]);
+        let big_green = png_of(8, 4, [30, 255, 30, 255]);
+        apply_pack_to_glb(&path, &[(0, &big_red), (1, &big_green)]).expect("apply pack");
+
+        let infos = list_model_textures(&path).expect("list");
+        assert_eq!(infos.len(), 2);
+        assert_eq!((infos[0].width, infos[0].height), (4, 4));
+        assert_eq!((infos[1].width, infos[1].height), (8, 4));
+        let (rgba0, _, _) = extract_rgba(&path, 0).expect("extract 0");
+        let (rgba1, _, _) = extract_rgba(&path, 1).expect("extract 1");
+        assert_eq!(&rgba0[0..4], &[255, 30, 30, 255]);
+        assert_eq!(&rgba1[0..4], &[30, 255, 30, 255]);
+
+        let backup = dir.join("model.glb.pre-texture-upscale.bak");
+        assert_eq!(std::fs::read(&backup).expect("backup"), original);
+        // Second pack accept keeps the FIRST backup.
+        apply_pack_to_glb(&path, &[(0, &big_red)]).expect("apply again");
+        assert_eq!(std::fs::read(&backup).expect("backup"), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reject_pack_deletes_temporaries_and_leaves_the_glb_untouched() {
+        let dir = std::env::temp_dir().join(format!("rai_tu_reject_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let glb_path = dir.join("model.glb");
+        let original = fixture_glb(&png_of(2, 2, [255, 0, 0, 255]));
+        std::fs::write(&glb_path, &original).expect("write glb");
+        let temp_png = dir.join("job-1.png");
+        std::fs::write(&temp_png, png_of(4, 4, [0, 0, 255, 255])).expect("write temp");
+
+        let mut state = TextureUpscaleState::default();
+        state.packs.push(PackRecord {
+            id: 7,
+            model_name: "Hero".to_string(),
+            entry_path: "model.glb".to_string(),
+            total: 1,
+            done: 1,
+            sub_job_ids: vec![3],
+            current_label: None,
+            current_percent: 0,
+            state: PackState::AwaitingReview,
+            finished: Vec::new(),
+        });
+        state.reviews.push(PackReview {
+            pack_id: 7,
+            model_name: "Hero".to_string(),
+            backend: "fake".to_string(),
+            glb_path: glb_path.clone(),
+            entry_path: "model.glb".to_string(),
+            entry_name: "Hero".to_string(),
+            entry_category: None,
+            items: vec![PackReviewItem {
+                label: "albedo".to_string(),
+                image_index: 0,
+                src_width: 2,
+                src_height: 2,
+                dst_width: 4,
+                dst_height: 4,
+                temp_png: temp_png.clone(),
+                before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
+                after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
+            }],
+        });
+
+        state.reject_pack(7);
+        assert!(!temp_png.exists(), "temporary PNG must be deleted");
+        assert_eq!(std::fs::read(&glb_path).expect("glb"), original);
+        assert!(state.reviews.is_empty());
+        assert_eq!(
+            state.packs.iter().find(|p| p.id == 7).expect("pack").state,
+            PackState::Rejected
+        );
+        assert!(!dir.join("model.glb.pre-texture-upscale.bak").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn asset_entry(name: &str, category: Option<&str>) -> crate::editor::assets::AssetEntry {
+        crate::editor::assets::AssetEntry {
+            name: name.to_string(),
+            path: format!("{name}.glb"),
+            model_id: Some(format!("model_{name}")),
+            asset: None,
+            category: category.map(str::to_string),
+            state: Some("ready".to_string()),
+            scene_id: None,
+        }
+    }
+
+    #[test]
+    fn category_filter_uses_library_normalization_and_reassigns_selection() {
+        use crate::editor::ui::model_library_modal::ModelCategory;
+        let entries = vec![
+            asset_entry("hero", Some("character")),
+            asset_entry("tree", Some("environment")),
+            asset_entry("rock", None), // library fallback: Object
+            asset_entry("sword", Some("weapon")),
+        ];
+        assert_eq!(
+            available_model_categories(&entries),
+            vec![
+                ModelCategory::Character,
+                ModelCategory::Environment,
+                ModelCategory::Object,
+                ModelCategory::Weapon,
+            ]
+        );
+        // All shows everything; a category shows only its members.
+        assert_eq!(filtered_model_entries(&entries, None).len(), 4);
+        let objects = filtered_model_entries(&entries, Some(ModelCategory::Object));
+        assert_eq!(objects.len(), 1);
+        assert_eq!(objects[0].name, "rock");
+        // Selection outside the filter falls back to the first entry.
+        assert_eq!(
+            ensure_selection_in_filter(Some("hero.glb"), &objects).as_deref(),
+            Some("rock.glb")
+        );
+        assert_eq!(
+            ensure_selection_in_filter(Some("rock.glb"), &objects).as_deref(),
+            Some("rock.glb")
+        );
+        assert_eq!(ensure_selection_in_filter(None, &[]), None);
+
+        // State-level: changing category reassigns without sync IO (the
+        // reassignment only queues the async listing).
+        let mut state = TextureUpscaleState {
+            selected_model: Some("hero.glb".to_string()),
+            ..Default::default()
         };
-        assert_eq!(effective_target_tier(&top, 0), None);
+        state.set_category_filter(&entries, Some(ModelCategory::Object), None);
+        assert_eq!(state.selected_model.as_deref(), Some("rock.glb"));
+        assert!(state.textures.is_empty()); // listing happens on the worker
+    }
+
+    #[test]
+    fn select_model_queues_async_listing_and_caches_the_error() {
+        let mut state = TextureUpscaleState::default();
+        state.select_model("definitely-missing-model.glb", None);
+        // No synchronous file read on the UI thread: selection is set and
+        // the listing is in flight (or already failed fast on the worker).
+        assert_eq!(
+            state.selected_model.as_deref(),
+            Some("definitely-missing-model.glb")
+        );
+        assert!(state.textures.is_empty());
+        assert!(state.cmd_tx.is_some(), "listing request queued on worker");
+        // Eventual consistency: the worker reports the error and the
+        // cache holds it for instant re-selection.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while state.textures_loading && std::time::Instant::now() < deadline {
+            state.poll();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        state.poll();
+        assert!(!state.textures_loading);
+        assert!(state.textures_error.is_some());
+        assert!(
+            state
+                .textures_cache
+                .contains_key("definitely-missing-model.glb")
+        );
+        // Re-selecting hits the cache synchronously (no new listing).
+        state.select_model("other.glb", None);
+        state.select_model("definitely-missing-model.glb", None);
+        assert!(!state.textures_loading);
+        assert!(state.textures_error.is_some());
+    }
+
+    #[test]
+    fn progress_tracking_follows_the_pack_and_cancel_stops_it() {
+        let mut state = TextureUpscaleState {
+            textures: vec![tex(0, 512, 512, true), tex(1, 256, 256, true)],
+            ..Default::default()
+        };
+        let pack_id = state
+            .enqueue_pack(
+                PathBuf::from("model.glb"),
+                "Hero".to_string(),
+                "model.glb".to_string(),
+                "Hero".to_string(),
+                None,
+                PathBuf::from("missing-plugin.dll"),
+            )
+            .expect("pack enqueued");
+        assert_eq!(state.progress_pack_id, Some(pack_id));
+        let shown = state.progress_pack().expect("progress pack");
+        assert_eq!(shown.id, pack_id);
+        assert_eq!((shown.done, shown.total), (0, 2));
+        assert!(state.active_pack().is_some());
+
+        state.cancel_pack(pack_id);
+        let shown = state.progress_pack().expect("pack still shown");
+        assert_eq!(shown.state, PackState::Cancelled);
+        assert!(state.active_pack().is_none());
+        assert!(
+            state
+                .jobs
+                .iter()
+                .all(|job| job.state == JobState::Cancelled)
+        );
     }
 
     #[test]

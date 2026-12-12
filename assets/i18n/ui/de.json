@@ -7304,6 +7304,416 @@
       "template": {
         "text": "Der Spieler kann nicht gelöscht werden"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generate next tier"
+      },
+      "source": "Generate next tier",
+      "template": {
+        "text": "Nächste Stufe erzeugen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Textures up to"
+      },
+      "source": "Textures up to",
+      "template": {
+        "text": "Texturen bis"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture pack finished"
+      },
+      "source": "Texture pack finished",
+      "template": {
+        "text": "Texturpaket fertig"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accept pack"
+      },
+      "source": "Accept pack",
+      "template": {
+        "text": "Paket akzeptieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "embedded textures"
+      },
+      "source": "embedded textures",
+      "template": {
+        "text": "eingebettete Texturen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Already at the 4K maximum."
+      },
+      "source": "Already at the 4K maximum.",
+      "template": {
+        "text": "Bereits bei der 4K-Obergrenze."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A pack job for this model is already running."
+      },
+      "source": "A pack job for this model is already running.",
+      "template": {
+        "text": "Für dieses Modell läuft bereits ein Paketjob."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No embedded textures to enhance."
+      },
+      "source": "No embedded textures to enhance.",
+      "template": {
+        "text": "Keine eingebetteten Texturen zum Verbessern."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Review finished pack"
+      },
+      "source": "Review finished pack",
+      "template": {
+        "text": "Fertiges Paket prüfen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture pack"
+      },
+      "source": "Texture pack",
+      "template": {
+        "text": "Texturpaket"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Closing this window does not cancel queued packs; finished packs open their own review window."
+      },
+      "source": "Closing this window does not cancel queued packs; finished packs open their own review window.",
+      "template": {
+        "text": "Das Schließen dieses Fensters bricht keine wartenden Pakete ab; fertige Pakete öffnen ihr eigenes Prüffenster."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No finished texture pack is waiting for review."
+      },
+      "source": "No finished texture pack is waiting for review.",
+      "template": {
+        "text": "Kein fertiges Texturpaket wartet auf Prüfung."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "enhanced textures"
+      },
+      "source": "enhanced textures",
+      "template": {
+        "text": "verbesserte Texturen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing…"
+      },
+      "source": "Preparing…",
+      "template": {
+        "text": "Wird vorbereitet…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Running on GPU (Real-ESRGAN)…"
+      },
+      "source": "Running on GPU (Real-ESRGAN)…",
+      "template": {
+        "text": "Läuft auf GPU (Real-ESRGAN)…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy animation ID"
+      },
+      "source": "Copy animation ID",
+      "template": {
+        "text": "Animations-ID kopieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All"
+      },
+      "source": "All",
+      "template": {
+        "text": "Alle"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading textures…"
+      },
+      "source": "Loading textures…",
+      "template": {
+        "text": "Texturen werden geladen…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enhance texture pack"
+      },
+      "source": "Enhance texture pack",
+      "template": {
+        "text": "Texturpaket verbessern"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel pack"
+      },
+      "source": "Cancel pack",
+      "template": {
+        "text": "Paket abbrechen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Closing this window does not cancel the pack; it keeps running in the background."
+      },
+      "source": "Closing this window does not cancel the pack; it keeps running in the background.",
+      "template": {
+        "text": "Das Schließen dieses Fensters bricht das Paket nicht ab; es läuft im Hintergrund weiter."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Backend"
+      },
+      "source": "Backend",
+      "template": {
+        "text": "Backend"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VRAM"
+      },
+      "source": "VRAM",
+      "template": {
+        "text": "VRAM"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tile"
+      },
+      "source": "Tile",
+      "template": {
+        "text": "Kachel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Imported 3D model"
+      },
+      "source": "Imported 3D model",
+      "template": {
+        "text": "Importiertes 3D-Modell"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No imported .glb/.gltf models yet."
+      },
+      "source": "No imported .glb/.gltf models yet.",
+      "template": {
+        "text": "Noch keine importierten .glb/.gltf-Modelle vorhanden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install and enable the Texture Upscale plugin from the plugins catalog to enhance textures."
+      },
+      "source": "Install and enable the Texture Upscale plugin from the plugins catalog to enhance textures.",
+      "template": {
+        "text": "Installiere und aktiviere das AI Texture Upscale-Plugin aus dem Plugin-Katalog, um Texturen zu verbessern."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only .glb/.gltf models expose their textures here."
+      },
+      "source": "Only .glb/.gltf models expose their textures here.",
+      "template": {
+        "text": "Nur .glb/.gltf-Modelle zeigen hier ihre Texturen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This model has no textures."
+      },
+      "source": "This model has no textures.",
+      "template": {
+        "text": "Dieses Modell hat keine Texturen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Before"
+      },
+      "source": "Before",
+      "template": {
+        "text": "Vorher"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "After"
+      },
+      "source": "After",
+      "template": {
+        "text": "Nachher"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reject"
+      },
+      "source": "Reject",
+      "template": {
+        "text": "Ablehnen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "textures are waiting for review."
+      },
+      "source": "textures are waiting for review.",
+      "template": {
+        "text": "Texturen warten auf Prüfung."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accepting or rejecting moves to the next one."
+      },
+      "source": "Accepting or rejecting moves to the next one.",
+      "template": {
+        "text": "Akzeptieren oder Ablehnen wechselt zum nächsten."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Failed"
+      },
+      "source": "Failed",
+      "template": {
+        "text": "Fehlgeschlagen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancelled"
+      },
+      "source": "Cancelled",
+      "template": {
+        "text": "Abgebrochen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Queued"
+      },
+      "source": "Queued",
+      "template": {
+        "text": "Wartend"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waiting for review."
+      },
+      "source": "Waiting for review.",
+      "template": {
+        "text": "Wartet auf Prüfung."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accepted"
+      },
+      "source": "Accepted",
+      "template": {
+        "text": "Akzeptiert"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rejected"
+      },
+      "source": "Rejected",
+      "template": {
+        "text": "Abgelehnt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No pack is running."
+      },
+      "source": "No pack is running.",
+      "template": {
+        "text": "Kein Paket läuft."
+      }
     }
   ]
 }

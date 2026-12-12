@@ -29,7 +29,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 
@@ -981,6 +981,19 @@ pub struct AssistantState {
     /// single pinned-position source. Once set, the mascot stays here
     /// instead of following the window corner.
     pub pet_pinned_pos: Option<egui::Pos2>,
+    /// Instant the mascot visibility gate last opened (engine `Ready`
+    /// with no fresh OpenCode update running); the pet fades in from
+    /// here. `None` while the gate is closed, so a reopen restarts it.
+    pub pet_visible_since: Option<Instant>,
+    /// Last read of the launcher-written OpenCode update-status signal
+    /// (`opencode-update-status.json` in the user data dir), cached by
+    /// `assistant_chat`; `None` means absent/unreadable (no update).
+    pub opencode_update_status: Option<rai_engine_core::platform::OpenCodeUpdateStatus>,
+    /// Mtime of the update-status file at its last read, so an unchanged
+    /// file is not re-read inside the 1 s refresh throttle.
+    pub opencode_update_status_mtime: Option<SystemTime>,
+    /// Last update-status check instant (the 1 s refresh throttle).
+    pub opencode_update_status_checked_at: Option<Instant>,
     /// Spawn greeting dismissed (first mascot click, greeting click, or
     /// chat/settings opened): never shown again this session.
     pub greeting_dismissed: bool,
@@ -1043,6 +1056,10 @@ impl Default for AssistantState {
             collapsed: false,
             unread: false,
             pet_pinned_pos: None,
+            pet_visible_since: None,
+            opencode_update_status: None,
+            opencode_update_status_mtime: None,
+            opencode_update_status_checked_at: None,
             greeting_dismissed: false,
             input: String::new(),
             messages: Vec::new(),

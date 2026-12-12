@@ -102,4 +102,34 @@ fn texture_upscale_plugin_loads_and_reports_the_real_backend() {
         !out.pixels.iter().all(|b| *b == out.pixels[0]),
         "output must not be blank"
     );
+
+    // Pack simulation: a second texture (48x32 -> x2 tier 96x64) processed
+    // right after the first, like sequential pack sub-jobs in the editor.
+    let mut src2 = Vec::new();
+    for y in 0..32u32 {
+        for x in 0..48u32 {
+            src2.extend_from_slice(&[90, (x * 5) as u8, (y * 8) as u8, 255]);
+        }
+    }
+    let out2 = plugin
+        .upscale(
+            &UpscaleRequest {
+                rgba: &src2,
+                src_width: 48,
+                src_height: 32,
+                dst_width: 96,
+                dst_height: 64,
+                tile_side: 256,
+                sharpen_x100: 0,
+            },
+            &cancel,
+            &|_| {},
+        )
+        .expect("second pack texture must succeed");
+    assert_eq!((out2.width, out2.height), (96, 64));
+    assert_eq!(out2.pixels.len(), (96 * 64 * 4) as usize);
+    assert!(
+        !out2.pixels.iter().all(|b| *b == out2.pixels[0]),
+        "output must not be blank"
+    );
 }

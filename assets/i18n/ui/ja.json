@@ -7304,6 +7304,416 @@
       "template": {
         "text": "プレイヤーは削除できません"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generate next tier"
+      },
+      "source": "Generate next tier",
+      "template": {
+        "text": "次の階層を生成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Textures up to"
+      },
+      "source": "Textures up to",
+      "template": {
+        "text": "テクスチャは最大で"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture pack finished"
+      },
+      "source": "Texture pack finished",
+      "template": {
+        "text": "テクスチャパック完了"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accept pack"
+      },
+      "source": "Accept pack",
+      "template": {
+        "text": "パックを適用"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "embedded textures"
+      },
+      "source": "embedded textures",
+      "template": {
+        "text": "埋め込みテクスチャ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Already at the 4K maximum."
+      },
+      "source": "Already at the 4K maximum.",
+      "template": {
+        "text": "既に4Kが上限です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A pack job for this model is already running."
+      },
+      "source": "A pack job for this model is already running.",
+      "template": {
+        "text": "このモデルでは既にパック用ジョブが実行中です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No embedded textures to enhance."
+      },
+      "source": "No embedded textures to enhance.",
+      "template": {
+        "text": "改善できる埋め込みテクスチャがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Review finished pack"
+      },
+      "source": "Review finished pack",
+      "template": {
+        "text": "完了したパックを確認"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture pack"
+      },
+      "source": "Texture pack",
+      "template": {
+        "text": "テクスチャパック"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Closing this window does not cancel queued packs; finished packs open their own review window."
+      },
+      "source": "Closing this window does not cancel queued packs; finished packs open their own review window.",
+      "template": {
+        "text": "このウィンドウを閉じてもキュー中のパックはキャンセルされません。完了したパックは専用の確認ウィンドウで開きます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No finished texture pack is waiting for review."
+      },
+      "source": "No finished texture pack is waiting for review.",
+      "template": {
+        "text": "確認待ちのテクスチャパックはありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "enhanced textures"
+      },
+      "source": "enhanced textures",
+      "template": {
+        "text": "改善されたテクスチャ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing…"
+      },
+      "source": "Preparing…",
+      "template": {
+        "text": "準備中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Running on GPU (Real-ESRGAN)…"
+      },
+      "source": "Running on GPU (Real-ESRGAN)…",
+      "template": {
+        "text": "GPUで実行中（Real-ESRGAN）…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy animation ID"
+      },
+      "source": "Copy animation ID",
+      "template": {
+        "text": "アニメーションIDをコピー"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All"
+      },
+      "source": "All",
+      "template": {
+        "text": "すべて"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading textures…"
+      },
+      "source": "Loading textures…",
+      "template": {
+        "text": "テクスチャを読み込み中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enhance texture pack"
+      },
+      "source": "Enhance texture pack",
+      "template": {
+        "text": "テクスチャパックを改善"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel pack"
+      },
+      "source": "Cancel pack",
+      "template": {
+        "text": "パックをキャンセル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Closing this window does not cancel the pack; it keeps running in the background."
+      },
+      "source": "Closing this window does not cancel the pack; it keeps running in the background.",
+      "template": {
+        "text": "このウィンドウを閉じてもパックはキャンセルされず、バックグラウンドで続行します。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Backend"
+      },
+      "source": "Backend",
+      "template": {
+        "text": "バックエンド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VRAM"
+      },
+      "source": "VRAM",
+      "template": {
+        "text": "VRAM"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tile"
+      },
+      "source": "Tile",
+      "template": {
+        "text": "タイル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Imported 3D model"
+      },
+      "source": "Imported 3D model",
+      "template": {
+        "text": "インポートした3Dモデル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No imported .glb/.gltf models yet."
+      },
+      "source": "No imported .glb/.gltf models yet.",
+      "template": {
+        "text": "インポート済みの .glb/.gltf モデルはまだありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install and enable the Texture Upscale plugin from the plugins catalog to enhance textures."
+      },
+      "source": "Install and enable the Texture Upscale plugin from the plugins catalog to enhance textures.",
+      "template": {
+        "text": "テクスチャを改善するには、プラグインカタログから AI Texture Upscale プラグインをインストールして有効化してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only .glb/.gltf models expose their textures here."
+      },
+      "source": "Only .glb/.gltf models expose their textures here.",
+      "template": {
+        "text": "ここでテクスチャを表示できるのは .glb/.gltf モデルだけです。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This model has no textures."
+      },
+      "source": "This model has no textures.",
+      "template": {
+        "text": "このモデルにはテクスチャがありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Before"
+      },
+      "source": "Before",
+      "template": {
+        "text": "変更前"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "After"
+      },
+      "source": "After",
+      "template": {
+        "text": "変更後"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reject"
+      },
+      "source": "Reject",
+      "template": {
+        "text": "却下"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "textures are waiting for review."
+      },
+      "source": "textures are waiting for review.",
+      "template": {
+        "text": "テクスチャが確認待ちです。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accepting or rejecting moves to the next one."
+      },
+      "source": "Accepting or rejecting moves to the next one.",
+      "template": {
+        "text": "承認または却下で次へ進みます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Failed"
+      },
+      "source": "Failed",
+      "template": {
+        "text": "失敗"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancelled"
+      },
+      "source": "Cancelled",
+      "template": {
+        "text": "キャンセル済み"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Queued"
+      },
+      "source": "Queued",
+      "template": {
+        "text": "キュー中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waiting for review."
+      },
+      "source": "Waiting for review.",
+      "template": {
+        "text": "確認待ちです。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accepted"
+      },
+      "source": "Accepted",
+      "template": {
+        "text": "承認済み"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rejected"
+      },
+      "source": "Rejected",
+      "template": {
+        "text": "却下済み"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No pack is running."
+      },
+      "source": "No pack is running.",
+      "template": {
+        "text": "実行中のパックはありません。"
+      }
     }
   ]
 }

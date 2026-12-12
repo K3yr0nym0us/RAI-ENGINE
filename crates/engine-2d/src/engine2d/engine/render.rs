@@ -94,7 +94,10 @@ impl State {
             }
             let is_selected = self.selected_entity == Some(*entity_id)
                 || self.selected_entities.contains(entity_id);
-            let flag = if self.preview_playing {
+            // Preview de animación corriendo en esta entidad: sin aura de
+            // selección (dorado/cian) para ver el sprite limpio; vuelve al parar.
+            let previewing = self.entity_animation_play_state(*entity_id).0;
+            let flag = if self.preview_playing || previewing {
                 0.0_f32
             } else if is_selected {
                 1.0_f32 // dorado

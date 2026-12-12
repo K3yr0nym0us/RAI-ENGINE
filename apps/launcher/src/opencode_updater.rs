@@ -23,6 +23,18 @@
 //! updates it again on the next open, downloading once to recreate the
 //! sidecar validators. Accepted behavior.
 //!
+//! Every phase transition is also published to the shared status signal
+//! (`rai_engine_core::platform::opencode_update_status_path()`, JSON --
+//! see `OpenCodeUpdateStatus`): `checking`, `downloading` (heartbeat when
+//! the percent changes) and `applying` while running, then terminal
+//! `ready` (already current or installed) or `failed` (probe/download/
+//! install failure, or a replace deferred because a server is using the
+//! exe -- the check is over either way). Writes are atomic (tmp + rename)
+//! and best-effort: a failed write only logs, exactly like the sidecar,
+//! and never blocks or alters the check. The editor reads the file to
+//! keep the assistant mascot hidden while a fresh in-progress heartbeat
+//! says an update is still running.
+//!
 //! Linux: no artefact is bundled yet (see `scripts/build-dist.sh`), so the
 //! check is a no-op there.
 
@@ -43,6 +55,8 @@ mod imp {
     use std::time::Duration;
 
     use sha2::{Digest, Sha256};
+
+    use rai_engine_core::platform::{OpenCodeUpdatePhase, OpenCodeUpdateStatus};
 
     /// Versionless upstream ZIP. Integrity is never checked by size: upstream
     /// publishes new versions unannounced here (a 302 to the versioned file).
@@ -108,14 +122,92 @@ mod imp {
             .name("rai-opencode-check".to_owned())
             .spawn(run_check)
         {
+            // The check never ran: publish the terminal phase so a stale
+            // in-progress file from a previous launcher cannot linger.
+            write_update_status_best_effort(OpenCodeUpdatePhase::Failed, None);
             eprintln!(
                 "[launcher] OpenCode: no se pudo iniciar el chequeo en segundo plano: {error}"
             );
         }
     }
 
+    /// Publishes one phase of this check to the shared status signal the
+    /// editor reads. Best-effort by contract: logging only, never an
+    /// error path for the check itself.
+    fn write_update_status_best_effort(phase: OpenCodeUpdatePhase, progress_percent: Option<u8>) {
+        let status = OpenCodeUpdateStatus::new(phase, progress_percent);
+        let path = rai_engine_core::platform::opencode_update_status_path();
+        write_update_status_best_effort_to(&path, &status);
+    }
+
+    fn write_update_status_best_effort_to(path: &Path, status: &OpenCodeUpdateStatus) {
+        if let Err(error) = write_update_status_file(path, status) {
+            eprintln!(
+                "[launcher] OpenCode: no se pudo escribir el estado de actualización: {error}"
+            );
+        }
+    }
+
+    /// Atomic status write (tmp file + rename, same pattern as the
+    /// sidecar) so the editor never reads a half-written JSON body.
+    fn write_update_status_file(path: &Path, status: &OpenCodeUpdateStatus) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("no se pudo crear {}: {error}", parent.display()))?;
+        }
+        let tmp = path.with_file_name(format!(
+            "opencode-update-status.json.tmp-{}",
+            std::process::id()
+        ));
+        fs::write(&tmp, status.to_json())
+            .map_err(|error| format!("no se pudo escribir {}: {error}", tmp.display()))?;
+        if let Err(error) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!(
+                "no se pudo renombrar el estado de actualización: {error}"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Decides when a progressing download refreshes the `downloading`
+    /// heartbeat: whenever the whole percent changes (total size known),
+    /// or every 4 MiB when the total is unknown (percent stays `None`).
+    /// `observe` returns `Some(percent)` when the caller must publish.
+    struct DownloadHeartbeat {
+        last_percent: Option<u8>,
+        last_received: u64,
+    }
+
+    impl DownloadHeartbeat {
+        fn new() -> Self {
+            Self {
+                last_percent: None,
+                last_received: 0,
+            }
+        }
+
+        fn observe(&mut self, received: u64, total: Option<u64>) -> Option<Option<u8>> {
+            let percent = total
+                .filter(|total| *total > 0)
+                .map(|total| (received.saturating_mul(100) / total).min(100) as u8);
+            let progressed = match percent {
+                Some(percent) => self.last_percent != Some(percent),
+                None => received.saturating_sub(self.last_received) >= 4 * 1024 * 1024,
+            };
+            if !progressed {
+                return None;
+            }
+            self.last_percent = percent;
+            self.last_received = received;
+            Some(percent)
+        }
+    }
+
     fn run_check() {
+        write_update_status_best_effort(OpenCodeUpdatePhase::Checking, None);
         let Some(dir) = destination_dir() else {
+            write_update_status_best_effort(OpenCodeUpdatePhase::Failed, None);
             eprintln!(
                 "[launcher] OpenCode: no se pudo resolver el directorio del editor; se salta el chequeo"
             );
@@ -152,6 +244,7 @@ mod imp {
                 && dest_hash.is_some()
                 && same_upstream_zip(&sidecar, head)
             {
+                write_update_status_best_effort(OpenCodeUpdatePhase::Ready, None);
                 eprintln!("[launcher] OpenCode ya está actualizado");
                 return;
             }
@@ -163,6 +256,7 @@ mod imp {
                 && let Some(cache_zip) = dev_cache_zip(&dir)
                 && sha256_of_file(&cache_zip).ok().as_deref() == sidecar.zip_sha256.as_deref()
             {
+                write_update_status_best_effort(OpenCodeUpdatePhase::Applying, None);
                 match install_from_zip(&cache_zip, &dir, &dest_exe, dest_hash.as_deref(), head) {
                     Ok(outcome) => {
                         report_outcome(outcome, &sidecar_path, head);
@@ -179,7 +273,14 @@ mod imp {
             // Download the current upstream ZIP to a temp file in the
             // destination directory (same volume as the final rename).
             let zip_tmp = dir.join(format!(".opencode-update-{}.zip.tmp", std::process::id()));
-            let downloaded = download_zip(&zip_tmp).and_then(|downloaded| {
+            write_update_status_best_effort(OpenCodeUpdatePhase::Downloading, None);
+            let mut heartbeat = DownloadHeartbeat::new();
+            let downloaded = download_zip(&zip_tmp, &mut |received, total| {
+                if let Some(percent) = heartbeat.observe(received, total) {
+                    write_update_status_best_effort(OpenCodeUpdatePhase::Downloading, percent);
+                }
+            })
+            .and_then(|downloaded| {
                 // Validators missing from the GET response fall back to HEAD.
                 let merged = Validators {
                     etag: downloaded.etag.clone().or_else(|| head.etag.clone()),
@@ -189,6 +290,7 @@ mod imp {
                         .or_else(|| head.last_modified.clone()),
                     content_length: downloaded.content_length.or(head.content_length),
                 };
+                write_update_status_best_effort(OpenCodeUpdatePhase::Applying, None);
                 install_from_zip(&zip_tmp, &dir, &dest_exe, dest_hash.as_deref(), &merged)
                     .map(|outcome| (outcome, merged))
             });
@@ -201,6 +303,7 @@ mod imp {
                     }
                 }
                 Err(error) => {
+                    write_update_status_best_effort(OpenCodeUpdatePhase::Failed, None);
                     eprintln!(
                         "[launcher] OpenCode: no se pudo descargar/validar la actualización ({error}); se conserva el exe actual"
                     );
@@ -217,6 +320,7 @@ mod imp {
             && let Some(cache_zip) = dev_cache_zip(&dir)
         {
             let validators = Validators::default();
+            write_update_status_best_effort(OpenCodeUpdatePhase::Applying, None);
             match install_from_zip(
                 &cache_zip,
                 &dir,
@@ -224,11 +328,18 @@ mod imp {
                 dest_hash.as_deref(),
                 &validators,
             ) {
+                // `report_outcome` publishes the terminal phase.
                 Ok(outcome) => report_outcome(outcome, &sidecar_path, &validators),
                 Err(error) => {
+                    write_update_status_best_effort(OpenCodeUpdatePhase::Failed, None);
                     eprintln!("[launcher] OpenCode: ZIP cacheado no utilizable ({error})");
                 }
             }
+        } else {
+            // Offline with nothing installed from the cache (an exe is
+            // present, or no cache exists): the check failed terminally
+            // and whatever exe is installed stays untouched.
+            write_update_status_best_effort(OpenCodeUpdatePhase::Failed, None);
         }
     }
 
@@ -306,7 +417,10 @@ mod imp {
         Ok(Validators::from_response(&response))
     }
 
-    fn download_zip(zip_tmp: &Path) -> Result<Validators, String> {
+    fn download_zip(
+        zip_tmp: &Path,
+        on_progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<Validators, String> {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(15))
             // Stall timeout per read: a progressing download may take a while.
@@ -335,6 +449,10 @@ mod imp {
             file.write_all(&buffer[..read])
                 .map_err(|error| format!("no se pudo escribir el temporal: {error}"))?;
             received += read as u64;
+            on_progress(
+                received,
+                validators.content_length.filter(|total| *total > 0),
+            );
         }
         if received == 0 {
             return Err("respuesta vacía".to_owned());
@@ -438,6 +556,7 @@ mod imp {
                         last_modified: validators.last_modified.clone(),
                     },
                 );
+                write_update_status_best_effort(OpenCodeUpdatePhase::Ready, None);
                 eprintln!("[launcher] OpenCode ya está actualizado");
             }
             InstallOutcome::Installed {
@@ -455,9 +574,14 @@ mod imp {
                         last_modified: validators.last_modified.clone(),
                     },
                 );
+                write_update_status_best_effort(OpenCodeUpdatePhase::Ready, None);
                 eprintln!("[launcher] OpenCode actualizado a la última versión");
             }
             InstallOutcome::Deferred { error } => {
+                // Replace deferred to the next launcher start, but this
+                // check is finished: publish the terminal phase so the
+                // editor stops waiting on this run's heartbeat.
+                write_update_status_best_effort(OpenCodeUpdatePhase::Failed, None);
                 eprintln!(
                     "[launcher] OpenCode: no se pudo reemplazar opencode.exe ({error}); \
                      se reintentará en el próximo arranque del launcher"
@@ -703,6 +827,69 @@ mod imp {
             assert!(matches!(outcome, InstallOutcome::Deferred { .. }));
 
             let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn update_status_file_roundtrips_every_phase_and_replaces_atomically() {
+            let dir = test_dir("status");
+            let path = dir.join("opencode-update-status.json");
+            for phase in [
+                OpenCodeUpdatePhase::Checking,
+                OpenCodeUpdatePhase::Downloading,
+                OpenCodeUpdatePhase::Applying,
+                OpenCodeUpdatePhase::Ready,
+                OpenCodeUpdatePhase::Failed,
+            ] {
+                let status = OpenCodeUpdateStatus {
+                    phase,
+                    updated_unix_ms: 1_700_000_000_000,
+                    pid: Some(4242),
+                    progress_percent: Some(37),
+                };
+                write_update_status_file(&path, &status).expect("write status");
+                let text = fs::read_to_string(&path).expect("read status");
+                assert!(
+                    text.contains(&format!(r#""phase":"{}""#, phase.as_str())),
+                    "phase {phase:?} persisted: {text}"
+                );
+                assert_eq!(
+                    OpenCodeUpdateStatus::from_json(&text),
+                    Some(status),
+                    "phase {phase:?} roundtrip"
+                );
+            }
+            // Atomic replaces leave no tmp files behind.
+            let leftovers: Vec<String> = fs::read_dir(&dir)
+                .expect("status dir")
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.contains(".tmp-"))
+                .collect();
+            assert!(leftovers.is_empty(), "tmp leftovers: {leftovers:?}");
+
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn download_heartbeat_reports_percent_changes() {
+            let mut heartbeat = DownloadHeartbeat::new();
+            // Known total: publish at the first chunk, then only when the
+            // whole percent changes, and reach exactly 100 at the end.
+            assert_eq!(heartbeat.observe(100, Some(1000)), Some(Some(10)));
+            assert_eq!(heartbeat.observe(109, Some(1000)), None);
+            assert_eq!(heartbeat.observe(110, Some(1000)), Some(Some(11)));
+            assert_eq!(heartbeat.observe(1000, Some(1000)), Some(Some(100)));
+            assert_eq!(heartbeat.observe(1000, Some(1000)), None);
+        }
+
+        #[test]
+        fn download_heartbeat_reports_bytes_when_total_is_unknown() {
+            let mib = 1024 * 1024;
+            let mut heartbeat = DownloadHeartbeat::new();
+            assert_eq!(heartbeat.observe(mib, None), None);
+            assert_eq!(heartbeat.observe(4 * mib, None), Some(None));
+            assert_eq!(heartbeat.observe(5 * mib, None), None);
+            assert_eq!(heartbeat.observe(8 * mib, None), Some(None));
         }
     }
 }

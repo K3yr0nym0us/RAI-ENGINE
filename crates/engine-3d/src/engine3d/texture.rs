@@ -1105,7 +1105,7 @@ impl TextureArray {
 
 /// Cadena de mips para el bake/precarga. Cada nivel se reduce exactamente a la
 /// mitad con un promedio 2×2 (`downsample_2x`), no con el remuestreador general.
-fn generate_mip_chain_owned(base: Vec<u8>, base_w: u32, base_h: u32) -> Vec<Vec<u8>> {
+pub(crate) fn generate_mip_chain_owned(base: Vec<u8>, base_w: u32, base_h: u32) -> Vec<Vec<u8>> {
     let level_count = mip_level_count(base_w.max(base_h)) as usize;
     let mut chain = Vec::with_capacity(level_count);
     let mut cw = base_w;

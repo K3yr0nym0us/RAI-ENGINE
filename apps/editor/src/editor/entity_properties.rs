@@ -446,11 +446,11 @@ impl EntityPropertiesState {
                     .collect()
             })
             .unwrap_or_default();
-        self.playing_animation_name = meta
-            .get("playingAnimationName")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
+        // `playing_animation_name` NO se machaca aquí en cada refresh: solo
+        // se siembra al cambiar de entidad (bloque inferior) y la verdad la
+        // pone el evento `entity_animation_play_state` del motor. Antes se
+        // reasignaba desde el meta en cada cambio de firma y el STOP se
+        // perdía al mover la entidad o al reabrir la modal.
         self.can_have_bone_physics = meta
             .get("canHaveBonePhysics")
             .and_then(Value::as_bool)
@@ -475,6 +475,13 @@ impl EntityPropertiesState {
             };
             self.tooltip_create_pending = None;
             self.tooltip_delete_pending = None;
+            self.playing_animation_name = playing_name_from_meta(&meta);
+            if let Some(entity) = selected.as_ref() {
+                app.send_engine(serde_json::json!({
+                    "cmd": "query_entity_animation_play_state",
+                    "entity_id": entity.id,
+                }));
+            }
             self.hardness_draft = self.entity_hardness.to_string();
             let interaction = self.interactable.clone().unwrap_or_default();
             // El motor es la fuente de verdad: las entidades demo tienen el
@@ -566,6 +573,16 @@ fn animations_from(meta: &Value) -> Vec<PropAnimation> {
         .unwrap_or_default()
 }
 
+/// Animación en preview según el meta guardado (semilla al cambiar de
+/// entidad; la respuesta del motor vía `entity_animation_play_state` manda).
+/// Vacío o ausente = sin stop.
+fn playing_name_from_meta(meta: &Value) -> Option<String> {
+    meta.get("playingAnimationName")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 /// YXZ -> grados, en orden [pitch (X), yaw (Y), roll (Z)] como espera el panel.
 fn quat_to_euler_degrees(q: [f32; 4]) -> [f32; 3] {
     let (yaw, pitch, roll) = glam::Quat::from_array(q).to_euler(glam::EulerRot::YXZ);
@@ -627,6 +644,23 @@ mod tests {
         assert_eq!(
             quat_to_euler_degrees(q.to_array()),
             [pitch.to_degrees(), yaw.to_degrees(), roll.to_degrees()]
+        );
+    }
+
+    #[test]
+    fn playing_name_from_meta_empty_or_absent_means_no_stop() {
+        assert_eq!(playing_name_from_meta(&json!({})), None);
+        assert_eq!(
+            playing_name_from_meta(&json!({ "playingAnimationName": "" })),
+            None
+        );
+        assert_eq!(
+            playing_name_from_meta(&json!({ "playingAnimationName": "Walk" })),
+            Some("Walk".to_string())
+        );
+        assert_eq!(
+            playing_name_from_meta(&json!({ "playingAnimationName": 7 })),
+            None
         );
     }
 

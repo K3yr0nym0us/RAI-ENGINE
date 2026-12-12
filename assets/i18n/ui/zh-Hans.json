@@ -7304,6 +7304,416 @@
       "template": {
         "text": "不能删除玩家"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Generate next tier"
+      },
+      "source": "Generate next tier",
+      "template": {
+        "text": "生成下一层级"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Textures up to"
+      },
+      "source": "Textures up to",
+      "template": {
+        "text": "纹理最高达"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture pack finished"
+      },
+      "source": "Texture pack finished",
+      "template": {
+        "text": "纹理包完成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accept pack"
+      },
+      "source": "Accept pack",
+      "template": {
+        "text": "接受纹理包"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "embedded textures"
+      },
+      "source": "embedded textures",
+      "template": {
+        "text": "嵌入纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Already at the 4K maximum."
+      },
+      "source": "Already at the 4K maximum.",
+      "template": {
+        "text": "已达 4K 上限。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A pack job for this model is already running."
+      },
+      "source": "A pack job for this model is already running.",
+      "template": {
+        "text": "此模型已有一个纹理包任务正在运行。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No embedded textures to enhance."
+      },
+      "source": "No embedded textures to enhance.",
+      "template": {
+        "text": "没有可增强的嵌入纹理。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Review finished pack"
+      },
+      "source": "Review finished pack",
+      "template": {
+        "text": "查看已完成的纹理包"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture pack"
+      },
+      "source": "Texture pack",
+      "template": {
+        "text": "纹理包"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Closing this window does not cancel queued packs; finished packs open their own review window."
+      },
+      "source": "Closing this window does not cancel queued packs; finished packs open their own review window.",
+      "template": {
+        "text": "关闭此窗口不会取消排队的纹理包；已完成的纹理包会打开独立的审核窗口。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No finished texture pack is waiting for review."
+      },
+      "source": "No finished texture pack is waiting for review.",
+      "template": {
+        "text": "没有等待审核的已完成纹理包。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "enhanced textures"
+      },
+      "source": "enhanced textures",
+      "template": {
+        "text": "已增强纹理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preparing…"
+      },
+      "source": "Preparing…",
+      "template": {
+        "text": "正在准备…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Running on GPU (Real-ESRGAN)…"
+      },
+      "source": "Running on GPU (Real-ESRGAN)…",
+      "template": {
+        "text": "正在 GPU 上运行（Real-ESRGAN）…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy animation ID"
+      },
+      "source": "Copy animation ID",
+      "template": {
+        "text": "复制动画ID"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All"
+      },
+      "source": "All",
+      "template": {
+        "text": "全部"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Loading textures…"
+      },
+      "source": "Loading textures…",
+      "template": {
+        "text": "正在加载纹理…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Enhance texture pack"
+      },
+      "source": "Enhance texture pack",
+      "template": {
+        "text": "增强纹理包"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancel pack"
+      },
+      "source": "Cancel pack",
+      "template": {
+        "text": "取消纹理包"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Closing this window does not cancel the pack; it keeps running in the background."
+      },
+      "source": "Closing this window does not cancel the pack; it keeps running in the background.",
+      "template": {
+        "text": "关闭此窗口不会取消该纹理包；它将在后台继续运行。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Backend"
+      },
+      "source": "Backend",
+      "template": {
+        "text": "后端"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VRAM"
+      },
+      "source": "VRAM",
+      "template": {
+        "text": "显存"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tile"
+      },
+      "source": "Tile",
+      "template": {
+        "text": "分块"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Imported 3D model"
+      },
+      "source": "Imported 3D model",
+      "template": {
+        "text": "已导入的 3D 模型"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No imported .glb/.gltf models yet."
+      },
+      "source": "No imported .glb/.gltf models yet.",
+      "template": {
+        "text": "尚无已导入的 .glb/.gltf 模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Install and enable the Texture Upscale plugin from the plugins catalog to enhance textures."
+      },
+      "source": "Install and enable the Texture Upscale plugin from the plugins catalog to enhance textures.",
+      "template": {
+        "text": "从插件目录安装并启用 AI Texture Upscale 插件以增强纹理。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only .glb/.gltf models expose their textures here."
+      },
+      "source": "Only .glb/.gltf models expose their textures here.",
+      "template": {
+        "text": "只有 .glb/.gltf 模型在此处显示其纹理。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "This model has no textures."
+      },
+      "source": "This model has no textures.",
+      "template": {
+        "text": "此模型没有纹理。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Before"
+      },
+      "source": "Before",
+      "template": {
+        "text": "处理前"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "After"
+      },
+      "source": "After",
+      "template": {
+        "text": "处理后"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Reject"
+      },
+      "source": "Reject",
+      "template": {
+        "text": "拒绝"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "textures are waiting for review."
+      },
+      "source": "textures are waiting for review.",
+      "template": {
+        "text": "纹理正在等待审核。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accepting or rejecting moves to the next one."
+      },
+      "source": "Accepting or rejecting moves to the next one.",
+      "template": {
+        "text": "接受或拒绝后进入下一个。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Failed"
+      },
+      "source": "Failed",
+      "template": {
+        "text": "失败"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cancelled"
+      },
+      "source": "Cancelled",
+      "template": {
+        "text": "已取消"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Queued"
+      },
+      "source": "Queued",
+      "template": {
+        "text": "排队中"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waiting for review."
+      },
+      "source": "Waiting for review.",
+      "template": {
+        "text": "等待审核。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Accepted"
+      },
+      "source": "Accepted",
+      "template": {
+        "text": "已接受"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Rejected"
+      },
+      "source": "Rejected",
+      "template": {
+        "text": "已拒绝"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No pack is running."
+      },
+      "source": "No pack is running.",
+      "template": {
+        "text": "没有正在运行的纹理包。"
+      }
     }
   ]
 }

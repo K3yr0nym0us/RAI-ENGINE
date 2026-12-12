@@ -46,11 +46,16 @@ pub(crate) enum NativeModal {
     ControlBindings,
     WorldGen,
     Plugins,
+    /// Selector de plataforma del build final del juego (cards estilo launcher).
+    BuildGame,
     /// Texture Upscale plugin window (models, textures by tier, job queue).
     /// Closing it never cancels background jobs.
     TextureUpscale,
     /// Independent before/after review of a finished texture job.
     TextureUpscaleReview,
+    /// Small independent progress modal for a running texture pack
+    /// (auxiliary slot, coexists with the main plugin window).
+    TextureUpscaleProgress,
     HudEditor,
     QuickBuild,
     /// Biblioteca de modelos: pestañas por categoría, rejilla e importación.
@@ -148,6 +153,9 @@ const PROFILER_MIN_HEIGHT: f64 = 400.0;
 /// Texture Upscale: model combo + tiered texture list + job queue.
 const TEXTURE_UPSCALE_WIDTH: f64 = 760.0;
 const TEXTURE_UPSCALE_HEIGHT: f64 = 620.0;
+/// Pack progress: fixed compact size (static content plus progress text).
+const TEXTURE_UPSCALE_PROGRESS_WIDTH: f64 = 360.0;
+const TEXTURE_UPSCALE_PROGRESS_HEIGHT: f64 = 190.0;
 /// Review of one finished texture: before/after previews side by side.
 const TEXTURE_UPSCALE_REVIEW_WIDTH: f64 = 780.0;
 const TEXTURE_UPSCALE_REVIEW_HEIGHT: f64 = 560.0;
@@ -189,6 +197,7 @@ fn uses_dynamic_size(kind: NativeModal) -> bool {
             | NativeModal::HudEditor
             | NativeModal::ElementConfig
             | NativeModal::ModelSplit
+            | NativeModal::TextureUpscale
     )
 }
 
@@ -204,6 +213,7 @@ fn dynamic_content_size(
         NativeModal::HudEditor => app.hud_editor.content_height,
         NativeModal::ElementConfig => app.hud_editor.mini_content_height,
         NativeModal::ModelSplit => app.model_split.content_height,
+        NativeModal::TextureUpscale => app.texture_upscale.content_height,
         _ => app.socket_config.content_height,
     };
     let width = match kind {
@@ -351,6 +361,10 @@ impl ModalWindow {
             NativeModal::TextureUpscaleReview => {
                 (TEXTURE_UPSCALE_REVIEW_WIDTH, TEXTURE_UPSCALE_REVIEW_HEIGHT)
             }
+            NativeModal::TextureUpscaleProgress => (
+                TEXTURE_UPSCALE_PROGRESS_WIDTH,
+                TEXTURE_UPSCALE_PROGRESS_HEIGHT,
+            ),
             // Sin app al crear: tamaño inicial desde el catálogo (sin
             // instalación ni mensaje); el primer frame ya reajusta al estado real.
             NativeModal::Plugins => {
@@ -358,6 +372,11 @@ impl ModalWindow {
                     crate::editor::ui::plugins_modal::initial_layout(max_initial_width as f32);
                 (f64::from(layout.width), f64::from(layout.estimated_height))
             }
+            // Fila de 5 cards de plataforma: tamaño fijo derivado de su layout.
+            NativeModal::BuildGame => (
+                crate::editor::ui::build_game_modal::WINDOW_WIDTH,
+                crate::editor::ui::build_game_modal::WINDOW_HEIGHT,
+            ),
             NativeModal::HudEditor => (HUD_WIDTH, HUD_HEIGHT),
             NativeModal::ElementConfig => (ELEMENT_CONFIG_WIDTH, ELEMENT_CONFIG_HEIGHT),
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
@@ -665,11 +684,15 @@ impl ModalWindow {
                 crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
             }
             NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
+            NativeModal::BuildGame => crate::editor::ui::build_game_modal::show_in_window(ui, app),
             NativeModal::TextureUpscale => {
                 crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)
             }
             NativeModal::TextureUpscaleReview => {
                 crate::editor::ui::texture_upscale_modal::show_review_in_window(ui, app)
+            }
+            NativeModal::TextureUpscaleProgress => {
+                crate::editor::ui::texture_upscale_modal::show_progress_in_window(ui, app)
             }
             NativeModal::Plugins => {
                 let layout = plugins_layout
@@ -1015,6 +1038,18 @@ mod tests {
         let (resized_width, _) =
             dynamic_content_size(&app, NativeModal::HudEditor, HUD_WIDTH, 510.0);
         assert_eq!(resized_width, 510.0);
+    }
+
+    #[test]
+    fn texture_upscale_window_uses_dynamic_height_progress_fixed() {
+        let mut app = crate::editor::app::EditorApp::new(crate::editor::cli::Cli::default());
+        app.texture_upscale.content_height = 318.0;
+
+        assert!(uses_dynamic_size(NativeModal::TextureUpscale));
+        assert!(!uses_dynamic_size(NativeModal::TextureUpscaleProgress));
+        let (width, height) = dynamic_content_size(&app, NativeModal::TextureUpscale, 760.0, 760.0);
+        assert_eq!(width, 760.0);
+        assert_eq!(height, 318.0);
     }
 
     #[test]

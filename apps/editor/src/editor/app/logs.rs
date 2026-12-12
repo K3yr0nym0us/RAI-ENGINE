@@ -697,6 +697,11 @@ impl EditorApp {
                 };
                 lines.push((body, false));
             }
+            // Progreso del cambio de tier de texturas: alimenta el bloqueo y el
+            // loader del selector en la UI, pero como log es solo JSON interno.
+            "texture_tier_apply_started"
+            | "texture_tier_apply_progress"
+            | "texture_tier_apply_finished" => {}
             "rhai_snippet_result" => {
                 if let Some(error) = event
                     .get("error")

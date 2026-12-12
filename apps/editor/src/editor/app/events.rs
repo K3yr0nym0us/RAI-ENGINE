@@ -377,6 +377,7 @@ impl EditorApp {
                 {
                     self.pending_properties = None;
                     self.entity_properties.open = true;
+                    send_animation_play_state_query(self, entity.id);
                 }
                 crate::editor::blueprint_inheritance::on_entity_selected(self);
             }
@@ -398,6 +399,7 @@ impl EditorApp {
                     (Some(id), Some(entity)) if entity.id == id => {
                         self.pending_properties = None;
                         self.entity_properties.open = true;
+                        send_animation_play_state_query(self, id);
                     }
                     (Some(id), _) => self.pending_properties = Some(id),
                     _ => {}
@@ -602,7 +604,37 @@ impl EditorApp {
                 }
             }
             "animation_finished" => {
-                self.entity_properties.playing_animation_name = None;
+                // Solo limpia si la animación que terminó es la de esta
+                // entidad (sin id en el evento se conserva el limpiado legacy).
+                let props_id = self
+                    .entity_properties
+                    .entity()
+                    .map(|e| e.id)
+                    .or_else(|| self.selected_entity.as_ref().map(|e| e.id));
+                let event_id = event.get("entity_id").and_then(Value::as_u64);
+                if event_id.is_none() || event_id == props_id {
+                    self.entity_properties.playing_animation_name = None;
+                }
+            }
+            "entity_animation_play_state" => {
+                let Some(event_entity) = event.get("entity_id").and_then(Value::as_u64) else {
+                    return;
+                };
+                let playing = event
+                    .get("playing")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let name = event.get("name").and_then(Value::as_str);
+                let props_entity = self
+                    .entity_properties
+                    .entity()
+                    .map(|e| e.id)
+                    .or_else(|| self.selected_entity.as_ref().map(|e| e.id));
+                if let Some(assigned) =
+                    play_state_assignment(event_entity, props_entity, playing, name)
+                {
+                    self.entity_properties.playing_animation_name = assigned;
+                }
             }
             "play_character_view_changed" => {
                 self.play_view = PlayView::from_event(event);
@@ -826,10 +858,58 @@ impl EditorApp {
     }
 }
 
+/// Pide al motor el estado real de reproducción de una entidad (su respuesta
+/// llega como evento `entity_animation_play_state`).
+fn send_animation_play_state_query(app: &EditorApp, entity_id: u64) {
+    app.send_engine(json!({
+        "cmd": "query_entity_animation_play_state",
+        "entity_id": entity_id,
+    }));
+}
+
+/// Asignación de `playing_animation_name` desde un evento de estado del
+/// motor: `Some(valor)` solo si el evento es de la entidad del inspector
+/// (`None` = no tocar el estado, p. ej. otra entidad).
+fn play_state_assignment(
+    event_entity_id: u64,
+    props_entity_id: Option<u64>,
+    playing: bool,
+    name: Option<&str>,
+) -> Option<Option<String>> {
+    if props_entity_id != Some(event_entity_id) {
+        return None;
+    }
+    Some(if playing {
+        name.filter(|n| !n.is_empty()).map(str::to_string)
+    } else {
+        None
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::editor::ui::sidebar_right::particles::EmitterRow;
+
+    #[test]
+    fn play_state_assignment_only_applies_to_the_props_entity() {
+        // Misma entidad reproduciendo: STOP visible con ese nombre.
+        assert_eq!(
+            play_state_assignment(7, Some(7), true, Some("Walk")),
+            Some(Some("Walk".to_string()))
+        );
+        // Misma entidad parada: sin stop.
+        assert_eq!(play_state_assignment(7, Some(7), false, None), Some(None));
+        // Otra entidad: no tocar (su preview no hereda este inspector).
+        assert_eq!(play_state_assignment(9, Some(7), true, Some("Run")), None);
+        // Sin entidad en el inspector: no tocar.
+        assert_eq!(play_state_assignment(7, None, true, Some("Walk")), None);
+        // Nombre vacío en reproducción: sin stop fantasma.
+        assert_eq!(
+            play_state_assignment(7, Some(7), true, Some("")),
+            Some(None)
+        );
+    }
 
     #[test]
     fn locale_changed_updates_project_language_without_inventing_editor_translations() {

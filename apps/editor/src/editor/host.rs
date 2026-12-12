@@ -229,6 +229,10 @@ struct EditorWindow {
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
     /// para que pueda permanecer abierta junto al inspector (como en la UI nativa).
     model_picker_window: Option<ModalWindow>,
+    /// Progreso del pack de texturas: ventana auxiliar independiente que
+    /// coexiste con la ventana principal del plugin y con la de revisión
+    /// (su X solo la oculta; el pack sigue en segundo plano).
+    texture_progress_window: Option<ModalWindow>,
     /// Editor de tooltip de interacción: ventana aparte coexistente con el
     /// inspector (su cadena definición/script/grafo vive en este slot).
     tooltip_window: Option<ModalWindow>,
@@ -425,6 +429,7 @@ impl EditorWindow {
             paused: false,
             modal_window: None,
             model_picker_window: None,
+            texture_progress_window: None,
             tooltip_window: None,
             terraform_window: None,
             #[cfg(feature = "profiling")]
@@ -868,6 +873,7 @@ impl EditorWindow {
             paused: _,
             modal_window: _,
             model_picker_window: _,
+            texture_progress_window: _,
             tooltip_window: _,
             terraform_window: _,
             #[cfg(feature = "profiling")]
@@ -1043,6 +1049,40 @@ impl EditorWindow {
         }
     }
 
+    /// Mantiene abierta la modal pequeña de progreso del pack de texturas
+    /// (slot auxiliar: coexiste con la ventana principal del plugin y no
+    /// pisa la cadena principal donde vive la revisión al terminar).
+    fn sync_texture_progress_window(&mut self, event_loop: &ActiveEventLoop) {
+        let wants = self.app.texture_upscale.progress_open;
+        if wants == self.texture_progress_window.is_some() {
+            return;
+        }
+        if !wants {
+            self.texture_progress_window = None;
+            return;
+        }
+        let title = Self::modal_title(NativeModal::TextureUpscaleProgress, &self.app);
+        let parent = self
+            .modal_window
+            .as_ref()
+            .map(|modal| modal.window())
+            .unwrap_or(self.window.as_ref());
+        match ModalWindow::open(
+            event_loop,
+            self.gpu.shared_gpu(),
+            parent,
+            app_window_icon(),
+            NativeModal::TextureUpscaleProgress,
+            title,
+        ) {
+            Ok(window) => self.texture_progress_window = Some(window),
+            Err(error) => {
+                log::error!("[editor] ventana de progreso de texturas: {error}");
+                self.app.texture_upscale.progress_open = false;
+            }
+        }
+    }
+
     /// Mantiene abierta la ventana nativa del selector de forma de
     /// terraformación (auxiliar y coexistente, como el selector de modelos).
     fn sync_terraform_window(&mut self, event_loop: &ActiveEventLoop) {
@@ -1213,8 +1253,14 @@ impl EditorWindow {
             }
             NativeModal::WorldGen => tr(locale, "World Generator").to_string(),
             NativeModal::Plugins => tr(locale, "Plugins").to_string(),
+            NativeModal::BuildGame => tr(locale, "Build game").to_string(),
             NativeModal::TextureUpscale => tr(locale, "Texture Upscale").to_string(),
             NativeModal::TextureUpscaleReview => tr(locale, "Texture finished").to_string(),
+            NativeModal::TextureUpscaleProgress => app
+                .texture_upscale
+                .progress_pack()
+                .map(|pack| pack.model_name.clone())
+                .unwrap_or_else(|| tr(locale, "Enhance texture pack").to_string()),
             NativeModal::HudEditor => {
                 let name = app.hud_editor.name_draft.clone();
                 let title = if app.hud_editor.scope == "menu" {
@@ -1380,6 +1426,8 @@ impl EditorWindow {
             Some(NativeModal::WorldGen)
         } else if self.app.plugins_modal.open {
             Some(NativeModal::Plugins)
+        } else if self.app.build_modal_open {
+            Some(NativeModal::BuildGame)
         } else if self.app.texture_upscale.open {
             Some(NativeModal::TextureUpscale)
         } else if self.app.hud_editor.open {
@@ -1488,12 +1536,18 @@ impl EditorWindow {
                     NativeModal::Plugins => {
                         self.app.plugins_modal.open = false;
                     }
+                    NativeModal::BuildGame => {
+                        self.app.build_modal_open = false;
+                    }
                     NativeModal::TextureUpscale => {
                         self.app.texture_upscale.open = false;
                     }
                     NativeModal::TextureUpscaleReview => {
                         self.app.texture_upscale.review_open = false;
                         self.app.texture_upscale.clear_review_textures();
+                    }
+                    NativeModal::TextureUpscaleProgress => {
+                        self.app.texture_upscale.progress_open = false;
                     }
                     NativeModal::HudEditor => {
                         // La X de la grande solo la oculta: la edición HUD
@@ -1626,6 +1680,7 @@ impl EditorApplication {
             editor.sync_particle_window(event_loop);
             editor.sync_modal_window(event_loop);
             editor.sync_model_picker_window(event_loop);
+            editor.sync_texture_progress_window(event_loop);
             editor.sync_tooltip_window(event_loop);
             editor.sync_terraform_window(event_loop);
             editor.sync_element_config_window(event_loop);
@@ -1635,6 +1690,7 @@ impl EditorApplication {
             #[cfg(feature = "profiling")]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
+                || editor.texture_progress_window.is_some()
                 || editor.tooltip_window.is_some()
                 || editor.terraform_window.is_some()
                 || editor.element_config_window.is_some()
@@ -1642,6 +1698,7 @@ impl EditorApplication {
             #[cfg(not(feature = "profiling"))]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
+                || editor.texture_progress_window.is_some()
                 || editor.tooltip_window.is_some()
                 || editor.terraform_window.is_some()
                 || editor.element_config_window.is_some();
@@ -1655,6 +1712,9 @@ impl EditorApplication {
                     }
                     if let Some(picker) = editor.model_picker_window.as_ref() {
                         picker.request_redraw();
+                    }
+                    if let Some(progress) = editor.texture_progress_window.as_ref() {
+                        progress.request_redraw();
                     }
                     if let Some(tooltip) = editor.tooltip_window.as_ref() {
                         tooltip.request_redraw();
@@ -1946,6 +2006,9 @@ impl EditorApplication {
             Some(NativeModal::Plugins) => {
                 editor.app.plugins_modal.open = false;
             }
+            Some(NativeModal::BuildGame) => {
+                editor.app.build_modal_open = false;
+            }
             Some(NativeModal::TextureUpscale) => {
                 // Closing the plugin window never cancels background jobs.
                 editor.app.texture_upscale.open = false;
@@ -1955,6 +2018,9 @@ impl EditorApplication {
                 // texture stays pending in the main plugin window.
                 editor.app.texture_upscale.review_open = false;
                 editor.app.texture_upscale.clear_review_textures();
+            }
+            Some(NativeModal::TextureUpscaleProgress) => {
+                editor.app.texture_upscale.progress_open = false;
             }
             Some(NativeModal::HudEditor) => {
                 // Cancelar la grande solo la oculta (salida solo por ESC).
@@ -2097,6 +2163,67 @@ impl EditorApplication {
             WindowEvent::RedrawRequested => {
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana selector modelos: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Eventos de la modal de progreso de texturas: la X solo la oculta;
+    /// el pack sigue en segundo plano (cancelar es el botón de la modal).
+    fn handle_texture_progress_window_event(&mut self, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.app.texture_upscale.progress_open = false;
+                editor.texture_progress_window = None;
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some(window) = editor.texture_progress_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana progreso texturas: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana progreso texturas: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = window.render(&mut editor.app) {
+                    log::error!("[editor] ventana progreso texturas: {error}");
                 }
             }
             _ => {}
@@ -2672,6 +2799,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_model_picker_window_event(event);
             return;
         }
+        let is_texture_progress = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .texture_progress_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_texture_progress {
+            self.handle_texture_progress_window_event(event);
+            return;
+        }
         let is_tooltip = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .tooltip_window
@@ -2896,6 +3033,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
                 editor.sync_model_picker_window(event_loop);
+                editor.sync_texture_progress_window(event_loop);
                 editor.sync_tooltip_window(event_loop);
                 editor.sync_terraform_window(event_loop);
                 editor.sync_element_config_window(event_loop);
