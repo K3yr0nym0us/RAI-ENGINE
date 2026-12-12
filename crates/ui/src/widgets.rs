@@ -2137,6 +2137,22 @@ pub fn color_edit_button_rgba(ui: &mut egui::Ui, color: &mut [f32; 4]) -> bool {
 /// Icono de acción compacto (filas de escenas). Devuelve `true` si se pulsó.
 pub fn icon_action(ui: &mut egui::Ui, icon: &str, size: f32, color: Color32, hint: &str) -> bool {
     let enabled = ui.is_enabled();
+    let response = icon_action_response(ui, icon, size, color);
+    let clicked = enabled && response.clicked();
+    let _ = response.on_hover_text(hint);
+    clicked
+}
+
+/// Como [`icon_action`] pero devuelve la respuesta sin tooltip: la vista
+/// decide entre `on_hover_text` (habilitado) y `on_disabled_hover_text`
+/// (deshabilitado, p. ej. un borrado bloqueado por uso). Sin hint propio.
+pub fn icon_action_response(
+    ui: &mut egui::Ui,
+    icon: &str,
+    size: f32,
+    color: Color32,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
     let sense = if enabled {
         Sense::click()
     } else {
@@ -2158,9 +2174,7 @@ pub fn icon_action(ui: &mut egui::Ui, icon: &str, size: f32, color: Color32, hin
         color.linear_multiply(alpha),
     );
 
-    let clicked = enabled && response.clicked();
-    let _ = response.on_hover_text(hint);
-    clicked
+    response
 }
 
 /// Combo de texto. Devuelve `true` si cambió la selección.

@@ -4,6 +4,7 @@ pub(super) fn resources_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
     assets: &AssetLists,
+    entity_refs: &[crate::editor::assets::EntityAssetRef],
     context: ProjectContext,
     locale: Locale,
     active_scene_id: u64,
@@ -17,6 +18,7 @@ pub(super) fn resources_body(
             icons::CUBE,
             crate::editor::i18n::tr(locale, "Models"),
             assets,
+            entity_refs,
             locale,
             active_scene_id,
             actions,
@@ -29,6 +31,7 @@ pub(super) fn resources_body(
             icons::SPARKLE,
             crate::editor::i18n::tr(locale, "Sprites"),
             assets,
+            entity_refs,
             locale,
             active_scene_id,
             actions,
@@ -42,6 +45,7 @@ pub(super) fn resources_body(
         icons::SPEAKER_HIGH,
         crate::editor::i18n::tr(locale, "Sounds"),
         assets,
+        entity_refs,
         locale,
         active_scene_id,
         actions,
@@ -53,6 +57,7 @@ pub(super) fn resources_body(
         icons::TEXT_AA,
         crate::editor::i18n::tr(locale, "Fonts"),
         assets,
+        entity_refs,
         locale,
         active_scene_id,
         actions,
@@ -64,6 +69,7 @@ pub(super) fn resources_body(
         icons::IMAGE,
         crate::editor::i18n::tr(locale, "Images"),
         assets,
+        entity_refs,
         locale,
         active_scene_id,
         actions,
@@ -77,6 +83,7 @@ pub(super) fn resources_body(
             icons::IMAGE_SQUARE,
             crate::editor::i18n::tr(locale, "Backgrounds"),
             assets,
+            entity_refs,
             locale,
             active_scene_id,
             actions,
@@ -91,6 +98,7 @@ pub(super) fn asset_section(
     icon: &str,
     title: &str,
     assets: &AssetLists,
+    entity_refs: &[crate::editor::assets::EntityAssetRef],
     locale: Locale,
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
@@ -132,7 +140,15 @@ pub(super) fn asset_section(
             .iter()
             .filter(|asset| asset.is_visible_in_scene(active_scene_id))
             .collect();
-        asset_rows(ui, list, kind, locale, active_scene_id, actions);
+        asset_rows(
+            ui,
+            list,
+            kind,
+            entity_refs,
+            locale,
+            active_scene_id,
+            actions,
+        );
     });
 }
 
@@ -142,6 +158,7 @@ fn asset_rows(
     ui: &mut egui::Ui,
     list: Vec<&crate::editor::assets::AssetEntry>,
     kind: AssetKind,
+    entity_refs: &[crate::editor::assets::EntityAssetRef],
     locale: Locale,
     active_scene_id: u64,
     actions: &mut Vec<LeftAction>,
@@ -216,17 +233,37 @@ fn asset_rows(
                                 );
                             });
                         } else {
-                            if widgets::icon_action(
-                                ui,
-                                icons::TRASH,
-                                18.0,
-                                crate::editor::theme::DANGER,
-                                crate::editor::i18n::tr(locale, "Remove asset"),
-                            ) {
-                                actions.push(LeftAction::OpenRemoveAsset {
-                                    kind,
-                                    path: asset.path.clone(),
-                                    name: asset.name.clone(),
+                            // En uso por una entidad del mundo: papelera
+                            // deshabilitada con el tooltip que la nombra.
+                            let usage =
+                                crate::editor::assets::entities_using_asset(entity_refs, asset);
+                            if usage.is_empty() {
+                                if widgets::icon_action(
+                                    ui,
+                                    icons::TRASH,
+                                    18.0,
+                                    crate::editor::theme::DANGER,
+                                    crate::editor::i18n::tr(locale, "Remove asset"),
+                                ) {
+                                    actions.push(LeftAction::OpenRemoveAsset {
+                                        kind,
+                                        path: asset.path.clone(),
+                                        name: asset.name.clone(),
+                                    });
+                                }
+                            } else {
+                                ui.add_enabled_ui(false, |ui| {
+                                    let response = widgets::icon_action_response(
+                                        ui,
+                                        icons::TRASH,
+                                        18.0,
+                                        crate::editor::theme::DANGER,
+                                    );
+                                    response.on_disabled_hover_text(
+                                        crate::editor::ui::model_library_modal::in_use_tooltip(
+                                            locale, &usage,
+                                        ),
+                                    );
                                 });
                             }
                             if can_globalize

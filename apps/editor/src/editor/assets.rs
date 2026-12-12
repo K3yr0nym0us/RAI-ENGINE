@@ -240,6 +240,194 @@ impl AssetKind {
     }
 }
 
+/// Referencia de asset de una entidad del mundo, tal como la espeja el editor
+/// (escenas del proyecto, `entity_meta` y selección viva del motor). Una
+/// entidad puede citar el asset por su `model_id`, su ruta fuente o su
+/// `.raiasset`, así que guarda todas las formas vistas y el matching las
+/// normaliza igual que `attach_model_ids` del guardado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityAssetRef {
+    pub entity_id: u64,
+    pub name: String,
+    pub category: String,
+    pub references: Vec<String>,
+}
+
+/// Une las tres fuentes editor-side en una referencia por entidad (escenas y
+/// meta del `ProjectState`, más la entidad seleccionada si el motor la
+/// reportó): es el espejo que ya mantiene el editor, sin IPC nuevo.
+pub fn collect_entity_asset_refs(
+    state: &crate::editor::project_state::ProjectState,
+    selected: Option<&crate::editor::app::SelectedEntity>,
+) -> Vec<EntityAssetRef> {
+    use std::collections::BTreeMap;
+    let mut by_id: BTreeMap<u64, EntityAssetRef> = BTreeMap::new();
+
+    let mut upsert = |id: u64, name: Option<&str>, category: Option<&str>, references: &[&str]| {
+        let entry = by_id.entry(id).or_insert_with(|| EntityAssetRef {
+            entity_id: id,
+            name: String::new(),
+            category: String::new(),
+            references: Vec::new(),
+        });
+        if entry.name.is_empty()
+            && let Some(name) = name.map(str::trim).filter(|name| !name.is_empty())
+        {
+            entry.name = name.to_string();
+        }
+        if entry.category.is_empty()
+            && let Some(category) = category.map(str::trim).filter(|c| !c.is_empty())
+        {
+            entry.category = category.to_string();
+        }
+        for reference in references {
+            let reference = reference.trim();
+            if !reference.is_empty() && !entry.references.iter().any(|r| r == reference) {
+                entry.references.push(reference.to_string());
+            }
+        }
+    };
+
+    for scene in &state.scenes {
+        let mut entities: Vec<&Value> = scene
+            .get("entities")
+            .and_then(Value::as_array)
+            .map(|list| list.iter().collect())
+            .unwrap_or_default();
+        if let Some(player) = scene.get("player") {
+            match player {
+                Value::Array(list) => entities.extend(list.iter()),
+                Value::Object(_) => entities.push(player),
+                _ => {}
+            }
+        }
+        for entity in entities {
+            let Some(id) = entity.get("id").and_then(Value::as_u64) else {
+                continue;
+            };
+            upsert(
+                id,
+                entity.get("name").and_then(Value::as_str),
+                entity
+                    .get("category")
+                    .and_then(Value::as_str)
+                    .or_else(|| kind_to_category(entity.get("kind").and_then(Value::as_str))),
+                &[
+                    entity.get("model").and_then(Value::as_str).unwrap_or(""),
+                    entity.get("model_id").and_then(Value::as_str).unwrap_or(""),
+                    entity.get("path").and_then(Value::as_str).unwrap_or(""),
+                ],
+            );
+        }
+    }
+
+    for (key, meta) in &state.entity_meta {
+        let Ok(id) = key.parse::<u64>() else {
+            continue;
+        };
+        upsert(
+            id,
+            meta.get("name").and_then(Value::as_str),
+            meta.get("entity3dCategory")
+                .and_then(Value::as_str)
+                .or_else(|| meta.get("entityCategory").and_then(Value::as_str))
+                .or_else(|| kind_to_category(meta.get("kind").and_then(Value::as_str))),
+            &[
+                meta.get("visualModelPath")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
+                meta.get("path").and_then(Value::as_str).unwrap_or(""),
+                meta.get("model_id").and_then(Value::as_str).unwrap_or(""),
+                meta.get("modelId").and_then(Value::as_str).unwrap_or(""),
+            ],
+        );
+    }
+
+    if let Some(selected) = selected {
+        upsert(
+            selected.id,
+            Some(&selected.name),
+            selected
+                .entity_category
+                .as_deref()
+                .or_else(|| kind_to_category(selected.entity_kind.as_deref())),
+            &[selected.model_path.as_deref().unwrap_or("")],
+        );
+    }
+
+    by_id
+        .into_values()
+        .map(|mut entity| {
+            if entity.name.is_empty() {
+                entity.name = format!("Entity {}", entity.entity_id);
+            }
+            if entity.category.is_empty() {
+                entity.category = "object".to_string();
+            }
+            entity
+        })
+        .collect()
+}
+
+/// `true` si una referencia de entidad cita a este asset. Igualdad exacta tras
+/// normalizar separadores, o mismo basename (la entidad puede guardar la ruta
+/// relativa del manifiesto y la lista, la absoluta de origen), como el
+/// fallback de `attach_model_ids`.
+pub fn asset_reference_matches(reference: &str, asset: &AssetEntry) -> bool {
+    let reference = normalized_ref(reference);
+    let base = ref_basename(&reference);
+    if reference.is_empty() || base.is_empty() || base.starts_with('[') {
+        return false;
+    }
+    [
+        Some(asset.path.as_str()),
+        asset.model_id.as_deref(),
+        asset.asset.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|identity| {
+        let identity = normalized_ref(identity);
+        !identity.is_empty() && (identity == reference || ref_basename(&identity) == base)
+    })
+}
+
+/// Entidades (nombre, categoría) que usan este asset, en el orden de `refs`.
+pub fn entities_using_asset(refs: &[EntityAssetRef], asset: &AssetEntry) -> Vec<(String, String)> {
+    refs.iter()
+        .filter(|entity| {
+            entity
+                .references
+                .iter()
+                .any(|reference| asset_reference_matches(reference, asset))
+        })
+        .map(|entity| (entity.name.clone(), entity.category.clone()))
+        .collect()
+}
+
+fn normalized_ref(value: &str) -> String {
+    value.trim().replace('\\', "/")
+}
+
+fn ref_basename(value: &str) -> String {
+    normalized_ref(value)
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// Mismo mapeo `kind` → categoría que usa el guardado (`kind_to_category`).
+fn kind_to_category(kind: Option<&str>) -> Option<&'static str> {
+    match kind {
+        Some("character") => Some("character"),
+        Some("scenario") => Some("environment"),
+        Some("projectile") => Some("projectile"),
+        Some("collider" | "execution_area" | "model") => Some("object"),
+        _ => None,
+    }
+}
+
 fn parse_list(value: Option<&Value>) -> Vec<AssetEntry> {
     value
         .and_then(Value::as_array)
@@ -697,6 +885,126 @@ mod tests {
         assert_eq!(
             assets.models[0].asset.as_deref(),
             Some("imported/models/model_hero.raiasset")
+        );
+    }
+
+    fn entry(path: &str, model_id: Option<&str>, asset: Option<&str>) -> AssetEntry {
+        AssetEntry {
+            name: "Hero".to_string(),
+            path: path.to_string(),
+            model_id: model_id.map(str::to_string),
+            asset: asset.map(str::to_string),
+            category: Some("character".to_string()),
+            state: Some("ready".to_string()),
+            scene_id: None,
+        }
+    }
+
+    fn state_with_scene_entity() -> crate::editor::project_state::ProjectState {
+        crate::editor::project_state::ProjectState::from_value(&json!({
+            "scenes": [{
+                "id": 1,
+                "entities": [
+                    { "id": 7, "name": "Hero", "category": "character", "model": "model_hero" },
+                    { "id": 8, "name": "Tree", "category": "environment", "model": "C:\\models\\tree.glb" }
+                ],
+                "player": { "id": 9, "name": "Player", "category": "player", "model": "[Player]" }
+            }],
+            "entityMeta": {
+                "7": { "kind": "character", "path": "C:/models/hero.glb", "visualModelPath": "C:/models/hero.glb" },
+                "10": { "name": "MetaOnly", "entity3dCategory": "weapon", "path": "imported/models/model_sword.raiasset" }
+            }
+        }))
+    }
+
+    #[test]
+    fn entity_using_asset_matches_by_model_id_path_and_raiasset() {
+        let refs = collect_entity_asset_refs(&state_with_scene_entity(), None);
+        let hero = entry(
+            "C:/models/hero.glb",
+            Some("model_hero"),
+            Some("imported/models/model_hero.raiasset"),
+        );
+        // La misma entidad aparece en la escena y en el meta: una sola vez.
+        assert_eq!(
+            entities_using_asset(&refs, &hero),
+            vec![("Hero".to_string(), "character".to_string())]
+        );
+
+        let tree = entry("C:/models/tree.glb", Some("model_tree"), None);
+        assert_eq!(
+            entities_using_asset(&refs, &tree),
+            vec![("Tree".to_string(), "environment".to_string())]
+        );
+
+        let sword = entry(
+            "C:/models/sword.glb",
+            Some("model_sword"),
+            Some("imported/models/model_sword.raiasset"),
+        );
+        assert_eq!(
+            entities_using_asset(&refs, &sword),
+            vec![("MetaOnly".to_string(), "weapon".to_string())]
+        );
+    }
+
+    #[test]
+    fn entity_using_asset_ignores_other_assets_markers_and_empty_refs() {
+        let refs = collect_entity_asset_refs(&state_with_scene_entity(), None);
+        let unused = entry("C:/models/unused.glb", Some("model_unused"), None);
+        assert!(entities_using_asset(&refs, &unused).is_empty());
+        // El marcador `[Player]` del jugador nunca bloquea un asset.
+        assert!(!asset_reference_matches(
+            "[Player]",
+            &entry("[Player]", None, None)
+        ));
+        assert!(!asset_reference_matches("", &unused));
+        assert!(!asset_reference_matches("   ", &unused));
+    }
+
+    #[test]
+    fn entity_using_asset_lists_every_entity_sharing_the_asset() {
+        let mut state = state_with_scene_entity();
+        state.entity_meta.insert(
+            "11".to_string(),
+            json!({ "name": "Sidekick", "entity3dCategory": "character", "visualModelPath": "model_hero" }),
+        );
+        let refs = collect_entity_asset_refs(&state, None);
+        let hero = entry("C:/models/hero.glb", Some("model_hero"), None);
+        assert_eq!(
+            entities_using_asset(&refs, &hero),
+            vec![
+                ("Hero".to_string(), "character".to_string()),
+                ("Sidekick".to_string(), "character".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn selected_entity_counts_as_using_its_model() {
+        let selected = crate::editor::app::SelectedEntity {
+            id: 42,
+            name: "Placed".to_string(),
+            position: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+            physics_enabled: true,
+            physics_type: "static".to_string(),
+            entity_category: Some("creature".to_string()),
+            entity_kind: None,
+            model_path: Some("C:/models/hero.glb".to_string()),
+            blueprint_id: None,
+            tooltip_id: None,
+            interactable_enabled: false,
+        };
+        let refs = collect_entity_asset_refs(
+            &crate::editor::project_state::ProjectState::default(),
+            Some(&selected),
+        );
+        let hero = entry("C:/models/hero.glb", Some("model_hero"), None);
+        assert_eq!(
+            entities_using_asset(&refs, &hero),
+            vec![("Placed".to_string(), "creature".to_string())]
         );
     }
 

@@ -407,6 +407,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let play_view = app.play_view;
     let enabled = app.status == EditorStatus::Ready;
     let assets = app.assets.clone();
+    // Espejo de entidades para bloquear el borrado de assets en uso.
+    let entity_refs = crate::editor::assets::collect_entity_asset_refs(
+        &app.project_state,
+        app.selected_entity.as_ref(),
+    );
     let ui_screens = app.ui_screens.clone();
     let hud_elements = app.hud_elements.clone();
     let quick_build_active = app.quick_build_active.clone();
@@ -500,6 +505,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 ui,
                                 state,
                                 &assets,
+                                &entity_refs,
                                 context,
                                 locale,
                                 scenes.active_scene_id,
@@ -1143,6 +1149,9 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::ImportAsset(kind) => import_asset(app, kind),
         LeftAction::OpenModelLibrary => {
             app.left_sidebar.model_library_open = true;
+            // Refresca el espejo de entidades (snapshot existente del motor)
+            // para que el bloqueo por uso de la biblioteca sea actual.
+            app.request_world_sync();
         }
         LeftAction::GlobalizeModel { path, name } => {
             // La modal nativa pide confirmación antes de enviar el comando.

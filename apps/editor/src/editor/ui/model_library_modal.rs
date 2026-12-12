@@ -9,7 +9,9 @@ use egui_phosphor::regular as icons;
 use serde_json::json;
 
 use crate::editor::app::EditorApp;
-use crate::editor::assets::{AssetEntry, AssetKind};
+use crate::editor::assets::{
+    AssetEntry, AssetKind, collect_entity_asset_refs, entities_using_asset,
+};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::model_thumbnails::{ModelThumbnailCache, THUMBNAIL_SIZE, ThumbnailState};
@@ -158,6 +160,42 @@ fn card_can_delete(state: Option<&str>) -> bool {
     !card_is_loading(state)
 }
 
+/// Localized category label for a tooltip: known library categories use
+/// their tab title; anything else (e.g. `player`) keeps its engine key.
+fn category_label(locale: Locale, category: &str) -> String {
+    if category == "player" {
+        return tr(locale, "Characters").to_string();
+    }
+    match rai_engine_3d::ipc::normalize_model_library_category(Some(category))
+        .as_deref()
+        .and_then(ModelCategory::from_key)
+    {
+        Some(category) => tr(locale, category.title()).to_string(),
+        None => category.to_string(),
+    }
+}
+
+/// Tooltip that blocks deleting an in-use asset: names each using entity
+/// with its category (first five, then a `+N more` count) and says to delete
+/// that entity first.
+pub(crate) fn in_use_tooltip(locale: Locale, usage: &[(String, String)]) -> String {
+    const MAX_LISTED: usize = 5;
+    let mut listed: Vec<String> = usage
+        .iter()
+        .take(MAX_LISTED)
+        .map(|(name, category)| format!("{name} ({})", category_label(locale, category)))
+        .collect();
+    if usage.len() > MAX_LISTED {
+        let extra = tr(locale, "+{n} more").replace("{n}", &(usage.len() - MAX_LISTED).to_string());
+        listed.push(extra);
+    }
+    tr(
+        locale,
+        "In use by: {entities}. Delete the entity using it first to delete this asset.",
+    )
+    .replace("{entities}", &listed.join(", "))
+}
+
 /// Tooltip of a model card: the full name (the card label may truncate it) and
 /// the state hint. The path is left out on purpose: it can be very long.
 fn model_tooltip(model: &AssetEntry, locale: Locale) -> String {
@@ -177,6 +215,7 @@ fn model_card(
     model: &AssetEntry,
     locale: Locale,
     thumbnails: &mut ModelThumbnailCache,
+    usage: &[(String, String)],
 ) -> bool {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(CARD_SIZE, CARD_SIZE), egui::Sense::hover());
@@ -275,17 +314,28 @@ fn model_card(
                 model.model_id.as_deref().unwrap_or(model.path.as_str()),
             )),
     );
-    let can_delete = card_can_delete(model.state.as_deref());
-    let hint = if can_delete {
-        tr(locale, "Remove asset")
+    // In use by a world entity: deleting would orphan it, so the trash stays
+    // disabled and its tooltip names the entity (and category) to remove.
+    let busy = !card_can_delete(model.state.as_deref());
+    let can_delete = !busy && usage.is_empty();
+    let hint = if busy {
+        tr(locale, "Wait until the model finishes loading").to_string()
+    } else if !usage.is_empty() {
+        in_use_tooltip(locale, usage)
     } else {
-        tr(locale, "Wait until the model finishes loading")
+        tr(locale, "Remove asset").to_string()
     };
-    overlay
+    let response = overlay
         .add_enabled_ui(can_delete, |ui| {
-            widgets::icon_action(ui, icons::TRASH, delete_side, theme::DANGER, hint)
+            widgets::icon_action_response(ui, icons::TRASH, delete_side, theme::DANGER)
         })
-        .inner
+        .inner;
+    let response = if can_delete {
+        response.on_hover_text(hint)
+    } else {
+        response.on_disabled_hover_text(hint)
+    };
+    response.clicked()
 }
 
 fn import_model_into_category(app: &mut EditorApp, category: ModelCategory) {
@@ -312,6 +362,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut import_category = None;
     let mut open_load_from_scene: Option<ModelCategory> = None;
     let mut remove_model: Option<(String, String)> = None;
+    // Espejo editor-side de las entidades del mundo (ya mantenido en
+    // `project_state`): bloquea el borrado de modelos en uso.
+    let entity_refs = collect_entity_asset_refs(&app.project_state, app.selected_entity.as_ref());
 
     egui::CentralPanel::default()
         .frame(
@@ -390,7 +443,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             import_category = Some(category);
                         }
                         for model in &filtered {
-                            if model_card(ui, model, locale, &mut app.model_thumbnails) {
+                            let usage = entities_using_asset(&entity_refs, model);
+                            if model_card(ui, model, locale, &mut app.model_thumbnails, &usage) {
                                 remove_model = Some((model.path.clone(), model.name.clone()));
                             }
                         }
@@ -520,6 +574,37 @@ mod tests {
         for state in [None, Some("ready"), Some("failed")] {
             assert!(card_can_delete(state));
         }
+    }
+
+    #[test]
+    fn in_use_tooltip_names_entity_and_category_in_en_and_es() {
+        let usage = vec![("Hero".to_string(), "character".to_string())];
+        let en = in_use_tooltip(Locale::parse("en"), &usage);
+        assert!(en.contains("Hero (Characters)"), "{en}");
+        assert!(en.contains("Delete the entity using it first"), "{en}");
+
+        let es = in_use_tooltip(Locale::parse("es"), &usage);
+        assert!(es.contains("Hero (Personajes)"), "{es}");
+        assert!(
+            es.contains("Elimina primero la entidad que lo utiliza"),
+            "{es}"
+        );
+        assert!(es.contains("borrar este asset"), "{es}");
+    }
+
+    #[test]
+    fn in_use_tooltip_lists_five_entities_then_counts_the_rest() {
+        let usage: Vec<(String, String)> = (1..=7)
+            .map(|n| (format!("Entity{n}"), "object".to_string()))
+            .collect();
+        let tooltip = in_use_tooltip(Locale::parse("en"), &usage);
+        assert!(tooltip.contains("Entity1 (Objects)"), "{tooltip}");
+        assert!(tooltip.contains("Entity5 (Objects)"), "{tooltip}");
+        assert!(!tooltip.contains("Entity6"), "{tooltip}");
+        assert!(tooltip.contains("+2 more"), "{tooltip}");
+
+        let es = in_use_tooltip(Locale::parse("es"), &usage);
+        assert!(es.contains("+2 más"), "{es}");
     }
 
     #[test]

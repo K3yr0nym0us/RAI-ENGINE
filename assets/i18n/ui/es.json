@@ -3055,6 +3055,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "In use by: {entities}. Delete the entity using it first to delete this asset."
+      },
+      "source": "In use by: {entities}. Delete the entity using it first to delete this asset.",
+      "template": {
+        "text": "En uso por: {entities}. Elimina primero la entidad que lo utiliza para poder borrar este asset."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "+{n} more"
+      },
+      "source": "+{n} more",
+      "template": {
+        "text": "+{n} más"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Insert reflection probe"
       },
       "source": "Insert reflection probe",

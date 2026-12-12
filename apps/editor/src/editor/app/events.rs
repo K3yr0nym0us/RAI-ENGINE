@@ -392,6 +392,14 @@ impl EditorApp {
                         blueprint_id,
                     );
                 }
+                // Refresca el espejo de entidades del snapshot ya existente:
+                // la entidad nueva puede bloquear el borrado de su asset.
+                self.request_world_sync();
+            }
+            "entity_removed" => {
+                // Al borrar la entidad, su asset vuelve a ser borrable en
+                // cuanto el snapshot refresca el espejo.
+                self.request_world_sync();
             }
             "entity_properties_open" => {
                 let id = event.get("id").and_then(Value::as_u64);
@@ -842,6 +850,45 @@ impl EditorApp {
             .get("player")
             .filter(|player| player.is_object())
             .and_then(|player| control_summary(player, is_3d));
+        // Espeja las entidades del snapshot en la escena activa del estado
+        // del proyecto: es la fuente que bloquea borrar assets en uso.
+        let active_scene_id = if self.scenes.active_scene_id != 0 {
+            Some(self.scenes.active_scene_id)
+        } else {
+            self.project_state.active_scene_id
+        };
+        if let Some(active_id) = active_scene_id {
+            let entities = scene.get("entities").and_then(Value::as_array).cloned();
+            let player = scene
+                .get("player")
+                .filter(|player| !player.is_null())
+                .cloned();
+            if entities.is_some() || player.is_some() {
+                let known = self
+                    .project_state
+                    .scenes
+                    .iter()
+                    .any(|tab| tab.get("id").and_then(Value::as_u64) == Some(active_id));
+                if !known {
+                    self.project_state
+                        .scenes
+                        .push(json!({ "id": active_id, "name": format!("Scene-{active_id:02}") }));
+                }
+                if let Some(tab) = self
+                    .project_state
+                    .scenes
+                    .iter_mut()
+                    .find(|tab| tab.get("id").and_then(Value::as_u64) == Some(active_id))
+                {
+                    if let (Some(entities), Some(obj)) = (entities, tab.as_object_mut()) {
+                        obj.insert("entities".into(), Value::Array(entities));
+                    }
+                    if let (Some(player), Some(obj)) = (player, tab.as_object_mut()) {
+                        obj.insert("player".into(), player);
+                    }
+                }
+            }
+        }
         self.world_sync_pending = false;
         log::info!(
             "[editor] mundo sincronizado (gravedad {:.2}, radio {:.1}, rejilla {}, tier sombras {:?})",
