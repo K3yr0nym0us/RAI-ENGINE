@@ -625,6 +625,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Autosave can only be enabled after saving the project for the first time and runs every 15 minutes"
+      },
+      "source": "Autosave can only be enabled after saving the project for the first time and runs every 15 minutes",
+      "template": {
+        "text": "El auto guardado solo se puede activar al guardar por primera vez el proyecto y es cada 15 minutos"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Backgrounds"
       },
       "source": "Backgrounds",

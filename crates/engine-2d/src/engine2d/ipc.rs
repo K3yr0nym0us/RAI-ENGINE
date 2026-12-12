@@ -1058,7 +1058,7 @@ pub enum EngineEvent {
         trigger_id: u32,
         actor_id: u32,
     },
-    /// Emitido cada 5 minutos cuando el autosave está activo.
+    /// Emitido cada 15 minutos cuando el autosave está activo.
     AutosaveTick,
     /// Atlas de sprites 2D sin espacio para empacar la imagen solicitada (una vez por llenado).
     AtlasExhausted {

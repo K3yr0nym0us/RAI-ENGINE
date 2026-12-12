@@ -625,6 +625,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Autosave can only be enabled after saving the project for the first time and runs every 15 minutes"
+      },
+      "source": "Autosave can only be enabled after saving the project for the first time and runs every 15 minutes",
+      "template": {
+        "text": "自动保存只能在首次保存项目后启用，每 15 分钟运行一次"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Backgrounds"
       },
       "source": "Backgrounds",

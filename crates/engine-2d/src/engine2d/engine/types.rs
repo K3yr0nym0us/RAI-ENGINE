@@ -9,7 +9,7 @@ use crate::engine2d::ipc::{AnimScriptData, AnimationFrameData};
 
 use super::audio::DecodedAudio;
 
-pub const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
 /// Undo/gizmo snapshot: `(entity_id, position, rotation_quat, scale)`.
 pub type EntityTransformSnapshot = (u32, [f32; 3], [f32; 4], [f32; 3]);

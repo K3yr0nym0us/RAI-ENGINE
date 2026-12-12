@@ -284,7 +284,7 @@ fn mouse_bypasses_egui_gate_in_preview(preview: bool, kind: ForwardEventKind) ->
 /// Nombre de control de una tecla física: el mismo mapeo que aplican los
 /// hosts de los motores (`map_keyboard_control_key`) para resolver las
 /// `open_key` de las pantallas de menú ("TAB", "ESC", "I", "UP"…). Sin nombre
-/// (F2, F3, F5…) la tecla nunca es del sistema de menú y sigue el camino
+/// (F2, F3…) la tecla nunca es del sistema de menú y sigue el camino
 /// normal (los atajos del editor se leen del input de egui en `top_bar.rs`).
 fn keyboard_control_name(code: winit::keyboard::KeyCode) -> Option<String> {
     let debug = format!("{code:?}");

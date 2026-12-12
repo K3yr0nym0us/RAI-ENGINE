@@ -109,7 +109,7 @@ pub struct ActiveAnimation {
     pub finished: bool,
 }
 
-pub const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
 /// 1024: ~4× menos trabajo que 2048 en el shadow pass; PCF/texel usan esta constante.
 pub const SHADOW_MAP_SIZE: u32 = 1024;
