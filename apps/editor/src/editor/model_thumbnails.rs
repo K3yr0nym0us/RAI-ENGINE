@@ -161,9 +161,15 @@ struct ThumbnailEntry {
     /// it and invalidates the cached image.
     fingerprint: String,
     state: ThumbnailState,
-    /// Texture uploaded in the native window's egui context. Dropped by
-    /// [`ModelThumbnailCache::clear_textures`] when that window closes.
+    /// Texture uploaded in some egui context, together with that context:
+    /// handles are bound to the texture manager that created them, so a
+    /// handle from a dead window context must never be painted with another
+    /// one (the renderer fails with `Bad texture ID`).
     texture: Option<egui::TextureHandle>,
+    /// Context that uploaded [`Self::texture`] (`egui::Context` equality is
+    /// inner-`Arc` identity, and holding the clone keeps that identity
+    /// unambiguous). `None` whenever there is no texture.
+    texture_ctx: Option<egui::Context>,
 }
 
 /// Cache of model thumbnails keyed by `model_id`.
@@ -268,6 +274,7 @@ impl ModelThumbnailCache {
         }
         entry.state = ThumbnailState::Ready(image);
         entry.texture = None;
+        entry.texture_ctx = None;
     }
 
     /// Marks an in-flight request as failed. Same staleness rule as
@@ -281,6 +288,7 @@ impl ModelThumbnailCache {
         }
         entry.state = ThumbnailState::Failed;
         entry.texture = None;
+        entry.texture_ctx = None;
     }
 
     pub(crate) fn state(&self, model_id: &str) -> Option<&ThumbnailState> {
@@ -289,6 +297,13 @@ impl ModelThumbnailCache {
 
     /// Texture for a ready thumbnail, uploaded once per egui context. Returns
     /// `None` while the preview is pending, failed or unknown.
+    ///
+    /// A handle cached for a *different* context (a previous native window,
+    /// already destroyed) is never reused: the image is re-uploaded into
+    /// `ctx` instead. This matters because some close paths do not call
+    /// [`Self::clear_textures`] (closing the window with its X button drops
+    /// the window without going through the host transition that clears),
+    /// and painting a foreign `TextureId` aborts the whole modal frame.
     pub(crate) fn texture(
         &mut self,
         ctx: &egui::Context,
@@ -298,21 +313,28 @@ impl ModelThumbnailCache {
         let ThumbnailState::Ready(image) = &entry.state else {
             return None;
         };
+        if entry.texture_ctx.as_ref().is_some_and(|owner| owner != ctx) {
+            entry.texture = None;
+            entry.texture_ctx = None;
+        }
         if entry.texture.is_none() {
             entry.texture = Some(ctx.load_texture(
                 format!("model_thumbnail_{model_id}"),
                 image.clone(),
                 egui::TextureOptions::LINEAR,
             ));
+            entry.texture_ctx = Some(ctx.clone());
         }
         entry.texture.clone()
     }
 
-    /// Drops the egui textures: handles belong to the native modal window's
-    /// context and die with it.
+    /// Drops the egui textures. Optional prompt cleanup: [`Self::texture`]
+    /// already re-validates the owning context on every call, so a missed
+    /// clear no longer breaks reopening the window.
     pub(crate) fn clear_textures(&mut self) {
         for entry in self.entries.values_mut() {
             entry.texture = None;
+            entry.texture_ctx = None;
         }
     }
 
@@ -323,6 +345,7 @@ impl ModelThumbnailCache {
                 fingerprint,
                 state,
                 texture: None,
+                texture_ctx: None,
             },
         );
     }
@@ -542,6 +565,68 @@ mod tests {
         // Closing the native window drops the handles for its context.
         cache.clear_textures();
         assert!(cache.texture(&ctx, "model_a").is_some());
+    }
+
+    #[test]
+    fn texture_is_reuploaded_when_the_context_changes() {
+        // Regression: every native modal window owns a fresh egui context,
+        // and some close paths (its X button, QuickBuild) never call
+        // `clear_textures`. Reopening the library then reused a texture id
+        // from the dead context and the renderer aborted the frame with
+        // `Bad texture ID: Managed(2)`, leaving the modal blank.
+        let ctx_a = egui::Context::default();
+        let ctx_b = egui::Context::default();
+        let first = model("a", "a.raiasset", "ready");
+        let second = model("b", "b.raiasset", "ready");
+        let mut cache = ModelThumbnailCache::default();
+        let mut source = FakeSource {
+            calls: 0,
+            accepted: true,
+            results: Vec::new(),
+        };
+        cache.begin_frame();
+        cache.request_visible([&first], &mut source);
+        cache.begin_frame();
+        cache.request_visible([&second], &mut source);
+        cache.apply_results([result(&first, Ok(image())), result(&second, Ok(image()))]);
+
+        // First window: font atlas is Managed(0), so the two thumbnails get
+        // Managed(1) and Managed(2) in this context.
+        let a_first = cache.texture(&ctx_a, "model_a").expect("ready texture");
+        let a_second = cache.texture(&ctx_a, "model_b").expect("ready texture");
+        assert_ne!(a_first.id(), a_second.id());
+        // Same context (cloned handles included): cached, no re-upload.
+        assert_eq!(
+            cache.texture(&ctx_a.clone(), "model_b").unwrap().id(),
+            a_second.id()
+        );
+
+        // Reopened window: a fresh context whose manager knows only the
+        // font atlas. Painting the stale Managed(2) here is what aborted
+        // the modal frame; the thumbnail must be re-uploaded instead.
+        let b_second = cache.texture(&ctx_b, "model_b").expect("ready texture");
+        {
+            let mgr = ctx_b.tex_manager();
+            let mgr = mgr.read();
+            let meta = mgr
+                .meta(b_second.id())
+                .expect("thumbnail re-uploaded into the new context");
+            assert_eq!(meta.name, "model_thumbnail_model_b");
+        }
+        assert_eq!(
+            cache.texture(&ctx_b, "model_b").unwrap().id(),
+            b_second.id()
+        );
+
+        // Back in the first context the handle is likewise re-uploaded
+        // (a new id there), never the foreign one.
+        let a_second_again = cache.texture(&ctx_a, "model_b").expect("ready texture");
+        assert_ne!(a_second_again.id(), a_second.id());
+        {
+            let mgr = ctx_a.tex_manager();
+            let mgr = mgr.read();
+            assert!(mgr.meta(a_second_again.id()).is_some());
+        }
     }
 
     #[test]
