@@ -6405,6 +6405,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "PROJECT CONTENT"
+      },
+      "source": "PROJECT CONTENT",
+      "template": {
+        "text": "PROJEKTINHALT"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "World size (m)"
       },
       "source": "World size (m)",

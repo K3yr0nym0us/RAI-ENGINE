@@ -446,6 +446,17 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             egui::Frame::new()
                 .inner_margin(egui::Margin::symmetric(4, 8))
                 .show(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            RichText::new(crate::editor::i18n::tr(locale, "PROJECT CONTENT"))
+                                .size(14.0)
+                                .strong()
+                                .color(crate::editor::theme::TEXT_MUTED),
+                        );
+                    });
+                    ui.add_space(6.0);
+
                     let state = &mut app.left_sidebar;
 
                     section(
