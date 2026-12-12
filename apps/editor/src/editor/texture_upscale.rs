@@ -90,6 +90,9 @@ pub struct FinishedPart {
     pub temp_png: PathBuf,
     pub before: egui::ColorImage,
     pub after: egui::ColorImage,
+    /// Center square crop at native resolution (the "100%" review mode).
+    pub crop_before: egui::ColorImage,
+    pub crop_after: egui::ColorImage,
 }
 
 /// Aggregate record of one "generate next tier" pack job.
@@ -121,14 +124,15 @@ pub struct PackReviewItem {
     pub temp_png: PathBuf,
     pub before: egui::ColorImage,
     pub after: egui::ColorImage,
+    /// Center square crop at native resolution (the "100%" review mode).
+    pub crop_before: egui::ColorImage,
+    pub crop_after: egui::ColorImage,
 }
 
 /// A finished pack waiting for the Accept/Reject decision (all or nothing).
 pub struct PackReview {
     pub pack_id: u64,
     pub model_name: String,
-    /// Backend name reported by the plugin (shown verbatim).
-    pub backend: String,
     pub glb_path: PathBuf,
     /// Engine `model_id` of the model: anchors the enhanced copy Accept
     /// writes, so the re-import re-bakes this same model.
@@ -319,6 +323,8 @@ struct ReviewData {
     entry_category: Option<String>,
     before: PreviewData,
     after: PreviewData,
+    crop_before: PreviewData,
+    crop_after: PreviewData,
 }
 
 enum WorkerEvent {
@@ -422,6 +428,20 @@ pub struct TextureUpscaleState {
     /// (pack_id, image_index); die with its context (cleared on close,
     /// like the model library).
     pub review_textures: HashMap<(u64, usize), (egui::TextureHandle, egui::TextureHandle)>,
+    /// egui handles for the center-crop ("100%") review pair, keyed like
+    /// `review_textures`; cleared/retained together with the full handles.
+    pub review_crop_textures: HashMap<(u64, usize), (egui::TextureHandle, egui::TextureHandle)>,
+    /// Review viewer mode: `false` = full images, `true` = center 100% crop.
+    /// Session preference only; intentionally NOT reset per pack (unlike
+    /// `review_page`).
+    pub review_crop: bool,
+    /// Divider position (0..1) of each review split viewer, keyed like
+    /// `review_textures`; cleared/retained together with the handles.
+    pub review_split: HashMap<(u64, usize), f32>,
+    /// Page shown by the paginated review viewer (one texture per page);
+    /// reset when a pack enters review and clamped against its length in
+    /// the view.
+    pub review_page: usize,
     pub backend_name: Option<String>,
     /// Pack failure messages waiting to be logged to the editor console
     /// exactly once by `EditorApp::ui` (this state has no console access).
@@ -454,6 +474,10 @@ impl Default for TextureUpscaleState {
             packs: Vec::new(),
             reviews: Vec::new(),
             review_textures: HashMap::new(),
+            review_crop_textures: HashMap::new(),
+            review_crop: false,
+            review_split: HashMap::new(),
+            review_page: 0,
             backend_name: None,
             pending_console_errors: Vec::new(),
             cmd_tx: None,
@@ -847,6 +871,8 @@ impl TextureUpscaleState {
                         temp_png: data.temp_png.clone(),
                         before: preview_to_color_image(&data.before),
                         after: preview_to_color_image(&data.after),
+                        crop_before: preview_to_color_image(&data.crop_before),
+                        crop_after: preview_to_color_image(&data.crop_after),
                     });
                     if pack.done >= pack.total {
                         // Whole pack done: build the pack review (all parts
@@ -856,7 +882,6 @@ impl TextureUpscaleState {
                         self.reviews.push(PackReview {
                             pack_id,
                             model_name: data.model_name.clone(),
-                            backend: data.backend.clone(),
                             glb_path: data.glb_path.clone(),
                             model_id: data.model_id.clone(),
                             entry_path: data.entry_path.clone(),
@@ -874,11 +899,14 @@ impl TextureUpscaleState {
                                     temp_png: part.temp_png,
                                     before: part.before,
                                     after: part.after,
+                                    crop_before: part.crop_before,
+                                    crop_after: part.crop_after,
                                 })
                                 .collect(),
                         });
                         pack.state = PackState::AwaitingReview;
                         pack.current_label = None;
+                        self.review_page = 0;
                         // The review window takes over: the progress modal
                         // closes and the main window does not reopen.
                         self.progress_open = false;
@@ -923,6 +951,9 @@ impl TextureUpscaleState {
     /// Drops cached egui handles (the review window context died).
     pub fn clear_review_textures(&mut self) {
         self.review_textures.clear();
+        self.review_crop_textures.clear();
+        self.review_split.clear();
+        self.review_page = 0;
     }
 
     /// Accept pack: write ALL enhanced images into the model's anchored
@@ -1012,6 +1043,12 @@ impl TextureUpscaleState {
             self.reviews.remove(index);
         }
         self.review_textures.retain(|(id, _), _| *id != pack_id);
+        self.review_crop_textures
+            .retain(|(id, _), _| *id != pack_id);
+        self.review_split.retain(|(id, _), _| *id != pack_id);
+        // The next pending pack (if any) becomes the reviewed one: start
+        // its pagination at the first texture.
+        self.review_page = 0;
         let sub_ids: Vec<u64> = self
             .packs
             .iter()
@@ -1216,6 +1253,17 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
     let mut temp_guard = TempFileGuard::new(temp_png.clone());
     std::fs::write(&temp_png, &png_bytes).map_err(|error| JobFailure::Failed(error.to_string()))?;
 
+    // Center 100% crop pair for the review's crop mode, computed here while
+    // both the source and the fitted enhanced pixels are still alive.
+    let (crop_before, crop_after) = make_crop_pair(
+        &src_rgba,
+        src_w,
+        src_h,
+        &pixels,
+        spec.dst_width,
+        spec.dst_height,
+    );
+
     let sent = event_tx.send(WorkerEvent::Finished(Box::new(ReviewData {
         job_id: spec.id,
         model_name: spec.model_name.clone(),
@@ -1234,6 +1282,8 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
         entry_category: spec.entry_category.clone(),
         before: make_preview(&src_rgba, src_w, src_h),
         after: make_preview(&pixels, spec.dst_width, spec.dst_height),
+        crop_before,
+        crop_after,
     })));
     // Accepted by the UI thread: it now owns the temp PNG (deleted on
     // Accept/Reject/fail/cancel). On channel failure the armed guard
@@ -1843,21 +1893,111 @@ fn make_preview(rgba: &[u8], width: u32, height: u32) -> PreviewData {
     let scale = MAX_SIDE as f32 / longest as f32;
     let dw = ((width as f32 * scale) as u32).max(1);
     let dh = ((height as f32 * scale) as u32).max(1);
-    let mut out = vec![0u8; (dw * dh * 4) as usize];
-    for y in 0..dh {
-        let sy = (y * height.max(1) / dh.max(1)).min(height.saturating_sub(1));
-        for x in 0..dw {
-            let sx = (x * width.max(1) / dw.max(1)).min(width.saturating_sub(1));
-            let s = ((sy * width + sx) * 4) as usize;
-            let d = ((y * dw + x) * 4) as usize;
-            out[d..d + 4].copy_from_slice(&rgba[s..s + 4]);
-        }
-    }
+    // Triangle (bilinear) downscale, not nearest-neighbour: a 4096 -> 1024
+    // nearest preview keeps only 1/16 of the pixels, discarding the
+    // high-frequency detail the upscale adds and making before/after
+    // previews indistinguishable. Triangle averages each output pixel's
+    // neighbourhood, so local contrast/detail differences survive. This
+    // is preview-only; the enhanced PNGs written to disk are untouched.
+    let Some(buffer) = image::ImageBuffer::from_raw(width, height, rgba.to_vec()) else {
+        // Malformed buffer (length/dimension mismatch): keep the source
+        // pixels instead of panicking like a manual sampler would.
+        return PreviewData {
+            rgba: rgba.to_vec(),
+            width,
+            height,
+        };
+    };
+    let resized = image::DynamicImage::ImageRgba8(buffer).resize_exact(
+        dw,
+        dh,
+        image::imageops::FilterType::Triangle,
+    );
     PreviewData {
-        rgba: out,
+        rgba: resized.to_rgba8().into_raw(),
         width: dw,
         height: dh,
     }
+}
+
+/// One crop rect as `(x, y, width, height)`.
+type CropRect = (u32, u32, u32, u32);
+
+/// Center-crop rects for the review's 100% mode: a square of side
+/// `min(src_w, src_h, 512)` (at least 1) centered in the source, and the
+/// matching rect in the destination scaled per-axis by the src->dst ratio
+/// (rounded), clamped/shifted so it always stays inside the destination
+/// with a non-zero size. Returns `((sx, sy, sw, sh), (dx, dy, dw, dh))`.
+fn crop_rects(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> (CropRect, CropRect) {
+    const MAX_SIDE: u32 = 512;
+    let capped_side = src_w.min(src_h).min(MAX_SIDE);
+    let side = capped_side.max(1);
+    let sx = src_w.saturating_sub(side) / 2;
+    let sy = src_h.saturating_sub(side) / 2;
+    if src_w == 0 || src_h == 0 {
+        return ((sx, sy, side, side), (0, 0, dst_w.max(1), dst_h.max(1)));
+    }
+    // Per-axis dst size from the scaled source side (rounded to nearest),
+    // clamped into the destination; same scaling for the offset.
+    let scaled = |value: u32, src_side: u32, dst_side: u32| -> u32 {
+        let rounded = (u64::from(value) * u64::from(dst_side) + u64::from(src_side) / 2)
+            / u64::from(src_side);
+        u32::try_from(rounded).unwrap_or(u32::MAX)
+    };
+    let dw = scaled(side, src_w, dst_w).clamp(1, dst_w.max(1));
+    let dh = scaled(side, src_h, dst_h).clamp(1, dst_h.max(1));
+    let dx = scaled(sx, src_w, dst_w).min(dst_w.saturating_sub(dw));
+    let dy = scaled(sy, src_h, dst_h).min(dst_h.saturating_sub(dh));
+    ((sx, sy, side, side), (dx, dy, dw, dh))
+}
+
+/// Builds the center-crop before/after pair for the review's 100% mode:
+/// the source crop at native resolution (no resize) and the destination
+/// crop resized to the same square side, so both previews always share
+/// dimensions. Malformed buffers (dimension/length mismatch) fall back to
+/// the regular full-image preview pair.
+fn make_crop_pair(
+    src_rgba: &[u8],
+    src_w: u32,
+    src_h: u32,
+    dst_rgba: &[u8],
+    dst_w: u32,
+    dst_h: u32,
+) -> (PreviewData, PreviewData) {
+    let fallback = || {
+        (
+            make_preview(src_rgba, src_w, src_h),
+            make_preview(dst_rgba, dst_w, dst_h),
+        )
+    };
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
+        return fallback();
+    }
+    let (Some(src_buffer), Some(dst_buffer)) = (
+        image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(src_w, src_h, src_rgba.to_vec()),
+        image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(dst_w, dst_h, dst_rgba.to_vec()),
+    ) else {
+        return fallback();
+    };
+    let ((sx, sy, side, _), (dx, dy, dw, dh)) = crop_rects(src_w, src_h, dst_w, dst_h);
+    let src_crop = image::imageops::crop_imm(&src_buffer, sx, sy, side, side).to_image();
+    let before = PreviewData {
+        rgba: src_crop.into_raw(),
+        width: side,
+        height: side,
+    };
+    let dst_crop = image::imageops::crop_imm(&dst_buffer, dx, dy, dw, dh).to_image();
+    let resized = image::DynamicImage::ImageRgba8(dst_crop).resize_exact(
+        side,
+        side,
+        image::imageops::FilterType::Triangle,
+    );
+    let after = PreviewData {
+        rgba: resized.to_rgba8().into_raw(),
+        width: side,
+        height: side,
+    };
+    (before, after)
 }
 
 fn preview_to_color_image(preview: &PreviewData) -> egui::ColorImage {
@@ -2193,6 +2333,8 @@ mod tests {
             temp_png,
             before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
             after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
+            crop_before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
+            crop_after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
         }
     }
 
@@ -2413,7 +2555,6 @@ mod tests {
         state.reviews.push(PackReview {
             pack_id: 7,
             model_name: "Hero".to_string(),
-            backend: "fake".to_string(),
             glb_path: glb_path.clone(),
             model_id: Some("model_hero_abc123".to_string()),
             entry_path: "model.glb".to_string(),
@@ -2429,6 +2570,8 @@ mod tests {
                 temp_png: temp_png.clone(),
                 before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
                 after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
+                crop_before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
+                crop_after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
             }],
         });
 
@@ -2483,6 +2626,8 @@ mod tests {
                 temp_png: temp_png.clone(),
                 before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
                 after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
+                crop_before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
+                crop_after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
             };
             (part, temp_png)
         };
@@ -2753,11 +2898,196 @@ mod tests {
 
     #[test]
     fn preview_never_exceeds_the_side_cap() {
-        let big = vec![7u8; (800 * 400 * 4) as usize];
-        let preview = make_preview(&big, 800, 400);
-        assert_eq!((preview.width, preview.height), (384, 192));
+        let big = vec![7u8; (2048 * 1024 * 4) as usize];
+        let preview = make_preview(&big, 2048, 1024);
+        assert_eq!((preview.width, preview.height), (1024, 512));
         let small = vec![7u8; (10 * 10 * 4) as usize];
         let preview = make_preview(&small, 10, 10);
         assert_eq!((preview.width, preview.height), (10, 10));
+    }
+
+    #[test]
+    fn preview_downscale_preserves_detail_difference() {
+        // Before/after pair differing ONLY in 1px detail (the "after" adds
+        // +80 on odd columns). A 2048 -> 1024 nearest-neighbour preview
+        // samples only even columns, so both previews would be identical
+        // and the review divider would show no difference. The Triangle
+        // filter averages each pair, so the detail survives as a mean
+        // shift; assert the buffers differ and the after preview is
+        // brighter on average.
+        let (w, h) = (2048u32, 64u32);
+        let mut before = Vec::with_capacity((w * h * 4) as usize);
+        let mut after = Vec::with_capacity((w * h * 4) as usize);
+        for _y in 0..h {
+            for x in 0..w {
+                let base = if (x / 128) % 2 == 0 { 100u8 } else { 160u8 };
+                before.extend_from_slice(&[base, base, base, 255]);
+                let detail = base + u8::from(x % 2 == 1) * 80;
+                after.extend_from_slice(&[detail, detail, detail, 255]);
+            }
+        }
+        let before_preview = make_preview(&before, w, h);
+        let after_preview = make_preview(&after, w, h);
+        assert_eq!(
+            (before_preview.width, before_preview.height),
+            (1024, 32),
+            "downscale dimensions must stay capped as before"
+        );
+        assert_eq!((after_preview.width, after_preview.height), (1024, 32));
+        assert_ne!(
+            before_preview.rgba, after_preview.rgba,
+            "detail present only in the after source must survive the preview downscale"
+        );
+        let mean_offset = |rgba: &[u8]| -> f64 {
+            // Mean of the red channel over all preview pixels.
+            rgba.iter().step_by(4).map(|&v| f64::from(v)).sum::<f64>() / (rgba.len() / 4) as f64
+        };
+        let gain = mean_offset(&after_preview.rgba) - mean_offset(&before_preview.rgba);
+        assert!(
+            gain > 10.0,
+            "after preview should keep a visible share of the +80 detail (gain {gain})"
+        );
+    }
+
+    #[test]
+    fn crop_rects_centered_square_and_scaled() {
+        // 2048x1024 -> 4096x2048: 512 square centered in the source,
+        // doubled rect centered in the destination.
+        let (src, dst) = crop_rects(2048, 1024, 4096, 2048);
+        assert_eq!(src, (768, 256, 512, 512));
+        assert_eq!(dst, (1536, 512, 1024, 1024));
+    }
+
+    #[test]
+    fn crop_rects_clamps_odd_sizes() {
+        let ((sx, sy, sw, sh), (dx, dy, dw, dh)) = crop_rects(1025, 513, 2049, 1026);
+        assert_eq!((sw, sh), (512, 512), "side must cap at 512");
+        assert!(sx + sw <= 1025 && sy + sh <= 513, "src rect in bounds");
+        assert!(dw >= 1 && dh >= 1, "dst rect must be non-empty");
+        assert!(dx + dw <= 2049 && dy + dh <= 1026, "dst rect in bounds");
+
+        // Smaller than the cap: the side is the smaller source dimension.
+        let ((sx, sy, sw, sh), (dx, dy, dw, dh)) = crop_rects(256, 200, 512, 400);
+        assert_eq!((sw, sh), (200, 200), "side must be min(src_w, src_h)");
+        assert_eq!((sx, sy), (28, 0), "square centered in the source");
+        assert!(sx + sw <= 256 && sy + sh <= 200, "src rect in bounds");
+        assert!(dw >= 1 && dh >= 1, "dst rect must be non-empty");
+        assert!(dx + dw <= 512 && dy + dh <= 400, "dst rect in bounds");
+    }
+
+    #[test]
+    fn make_crop_pair_dims_equal_and_before_is_native() {
+        let (src_w, src_h) = (2048u32, 2048u32);
+        let (dst_w, dst_h) = (4096u32, 4096u32);
+        let mut src = Vec::with_capacity((src_w * src_h * 4) as usize);
+        for y in 0..src_h {
+            for x in 0..src_w {
+                src.extend_from_slice(&[
+                    u8::try_from(x % 256).expect("byte"),
+                    u8::try_from(y % 256).expect("byte"),
+                    u8::try_from((x + y) % 256).expect("byte"),
+                    255,
+                ]);
+            }
+        }
+        let dst = vec![128u8; (dst_w * dst_h * 4) as usize];
+
+        let (before, after) = make_crop_pair(&src, src_w, src_h, &dst, dst_w, dst_h);
+        assert_eq!((before.width, before.height), (512, 512));
+        assert_eq!((after.width, after.height), (512, 512), "dims must match");
+
+        // The before crop is the native source center square, byte for byte.
+        let mut expected = Vec::with_capacity(512 * 512 * 4);
+        for y in 768..768 + 512 {
+            for x in 768..768 + 512 {
+                let offset = ((y * src_w + x) * 4) as usize;
+                expected.extend_from_slice(&src[offset..offset + 4]);
+            }
+        }
+        assert_eq!(before.rgba, expected, "before crop must be native pixels");
+    }
+
+    /// Mean absolute per-channel difference (RGB only) between two previews
+    /// of equal size.
+    fn mean_abs_diff(a: &PreviewData, b: &PreviewData) -> f64 {
+        assert_eq!((a.width, a.height), (b.width, b.height));
+        let mut total = 0u64;
+        for (pa, pb) in a
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(b.rgba.as_chunks::<4>().0.iter())
+        {
+            for channel in 0..3 {
+                total += u64::from(pa[channel].abs_diff(pb[channel]));
+            }
+        }
+        let pixels = (a.width * a.height) as f64;
+        total as f64 / (pixels * 3.0)
+    }
+
+    #[test]
+    fn crop_pair_preserves_dst_detail_better_than_full_preview() {
+        // Root-cause regression for "the split shows almost no difference":
+        // the full-image previews downscale 2048->1024 (before) and
+        // 4096->1024 (after), so dst-only fine detail is averaged away,
+        // while the 100% crop pair keeps the before native and only halves
+        // the after crop. Synthetic pair: dst = Triangle x2 upscale of a
+        // smooth src + zero-mean +-40 detail (alternating every 2 dst px)
+        // inside the center crop region only.
+        let (src_w, src_h) = (2048u32, 512u32);
+        let (dst_w, dst_h) = (4096u32, 1024u32);
+        let base = |x: u32, y: u32| -> u8 { 90 + (((x / 32) + (y / 32)) % 50) as u8 };
+        let mut src = Vec::with_capacity((src_w * src_h * 4) as usize);
+        for y in 0..src_h {
+            for x in 0..src_w {
+                let v = base(x, y);
+                src.extend_from_slice(&[v, v, v, 255]);
+            }
+        }
+        let src_buffer =
+            image::ImageBuffer::from_raw(src_w, src_h, src.clone()).expect("src buffer");
+        let dst_buffer = image::DynamicImage::ImageRgba8(src_buffer)
+            .resize_exact(dst_w, dst_h, image::imageops::FilterType::Triangle)
+            .to_rgba8();
+        let mut dst = dst_buffer.into_raw();
+        let (_, (dx, dy, dw, dh)) = crop_rects(src_w, src_h, dst_w, dst_h);
+        for y in dy..dy + dh {
+            for x in dx..dx + dw {
+                let delta: i32 = if ((x - dx) / 2) % 2 == 0 { 40 } else { -40 };
+                let offset = ((y * dst_w + x) * 4) as usize;
+                for channel in 0..3 {
+                    let value = i32::from(dst[offset + channel]) + delta;
+                    dst[offset + channel] = value.clamp(0, 255) as u8;
+                }
+            }
+        }
+
+        let (crop_before, crop_after) = make_crop_pair(&src, src_w, src_h, &dst, dst_w, dst_h);
+        let full_before = make_preview(&src, src_w, src_h);
+        let full_after = make_preview(&dst, dst_w, dst_h);
+        let crop_mad = mean_abs_diff(&crop_before, &crop_after);
+        let full_mad = mean_abs_diff(&full_before, &full_after);
+        println!("crop MAD {crop_mad:.3} vs full-preview MAD {full_mad:.3}");
+        assert!(
+            crop_mad > 10.0,
+            "crop pair must keep the dst detail visible (MAD {crop_mad})"
+        );
+        assert!(
+            crop_mad > full_mad,
+            "crop MAD {crop_mad} must beat full-preview MAD {full_mad}"
+        );
+        assert!(
+            full_mad < crop_mad * 0.5,
+            "full previews should mostly average the detail away \
+             (full {full_mad} vs crop {crop_mad})"
+        );
+        // Root cause in numbers: the +-40 dst detail averages to almost
+        // exactly zero in the full-image previews (measured ~0.02).
+        assert!(
+            full_mad < 1.0,
+            "full-preview MAD should be near zero (got {full_mad})"
+        );
     }
 }

@@ -436,6 +436,11 @@ impl ModalWindow {
         };
         let mut attributes = Window::default_attributes()
             .with_title(title)
+            // The review window opens maximized (decorations kept, so the
+            // user can restore it to the initial size above) to give the
+            // before/after images the whole screen; same builder pattern
+            // as the main editor window in `host.rs`.
+            .with_maximized(kind == NativeModal::TextureUpscaleReview)
             .with_inner_size(LogicalSize::new(width, height))
             .with_min_inner_size(LogicalSize::new(min_width, min_height))
             .with_resizable(resizable)

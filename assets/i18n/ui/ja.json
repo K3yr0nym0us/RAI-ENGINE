@@ -1125,6 +1125,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Previous"
+      },
+      "source": "Previous",
+      "template": {
+        "text": "前へ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Camera"
       },
       "source": "Camera",
@@ -3880,6 +3890,16 @@
       "source": "New name",
       "template": {
         "text": "新しい名前"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Next"
+      },
+      "source": "Next",
+      "template": {
+        "text": "次へ"
       }
     },
     {
@@ -7783,6 +7803,26 @@
       "source": "No pack is running.",
       "template": {
         "text": "実行中のパックはありません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Full"
+      },
+      "source": "Full",
+      "template": {
+        "text": "全体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "100%"
+      },
+      "source": "100%",
+      "template": {
+        "text": "100%"
       }
     }
   ]

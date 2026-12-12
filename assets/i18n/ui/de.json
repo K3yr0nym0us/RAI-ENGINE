@@ -1125,6 +1125,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Previous"
+      },
+      "source": "Previous",
+      "template": {
+        "text": "Zurück"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Camera"
       },
       "source": "Camera",
@@ -3880,6 +3890,16 @@
       "source": "New name",
       "template": {
         "text": "Neuer Name"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Next"
+      },
+      "source": "Next",
+      "template": {
+        "text": "Weiter"
       }
     },
     {
@@ -7783,6 +7803,26 @@
       "source": "No pack is running.",
       "template": {
         "text": "Kein Paket läuft."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Full"
+      },
+      "source": "Full",
+      "template": {
+        "text": "Gesamt"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "100%"
+      },
+      "source": "100%",
+      "template": {
+        "text": "100%"
       }
     }
   ]
