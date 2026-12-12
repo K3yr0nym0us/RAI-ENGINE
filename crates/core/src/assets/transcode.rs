@@ -1,10 +1,15 @@
 //! Transcodificación de texturas de un `.raiasset` para el artefacto de build.
 //!
-//! El bake del editor escribe las texturas en RGBA8; este paso las convierte
-//! al formato BC de la plataforma destino según el rol de cada textura en los
-//! chunks `Material` del archivo. Los chunks que no son textura se copian
-//! byte a byte (misma forma almacenada, LZ4 incluido); solo cambian los
-//! payloads de textura, sus tamaños y los offsets del directorio.
+//! El bake del editor guarda las texturas en BC por rol (BC7, o BC5 para
+//! normales tangentes; RGBA8 solo bajo 64 px o si la codificación falla).
+//! Este paso es independiente y puro (bytes → bytes): convierte a BC de la
+//! plataforma destino las texturas que lleguen en RGBA8 (proyectos legados
+//! del bake sin compresión y assets <64 px del bake actual) y deja pasar
+//! intactas las que ya vienen en BC, sin re-codificar con pérdida. Los
+//! chunks que no son textura se copian byte a byte (misma forma almacenada,
+//! LZ4 incluido); solo cambian los payloads de textura, sus tamaños y los
+//! offsets del directorio. Quien llama escribe el resultado solo en copias
+//! de staging/dist: nunca en los `.raiasset` del proyecto.
 
 use std::collections::HashMap;
 
@@ -84,16 +89,16 @@ impl TextureRole {
     }
 }
 
-/// Transcodifica las texturas de un `.raiasset` RGBA8 (salida del bake del
-/// editor) a los formatos BC de `platform`, devolviendo el archivo de build.
+/// Transcodifica las texturas RGBA8 de un `.raiasset` a los formatos BC de
+/// `platform`, devolviendo el archivo de build. Función pura: no toca disco.
 ///
-/// Cada textura se asigna por el rol que le dan los chunks `Material`
+/// Cada textura RGBA8 se asigna por el rol que le dan los chunks `Material`
 /// (albedo→BC7 con alfa si lo tiene, normal→BC5, metallic-roughness/
 /// oclusión/emisivo→BC7 opaco). Una textura sin rol asignado se trata como
 /// albedo (chunk 0 es el albedo por defecto del loader). Si una textura trae
 /// un solo mip se genera la cadena completa; si ya trae cadena se conserva
-/// su número de niveles. Las entradas en BC previo (archivos legados) se
-/// decodifican a RGBA y se re-codifican igual.
+/// su número de niveles. Las texturas que ya vienen en BC (salida normal del
+/// bake del editor) pasan intactas, sin decodificar ni re-codificar.
 ///
 /// **Desviación ORM→BC7Opaque (antes que BC4):** la checklist de build pedía
 /// «ORM BC4», pero BC4 es de un solo canal y el pipeline actual no guarda una textura
@@ -217,6 +222,16 @@ fn transcode_texture(
             "textura de {}x{} sin mips",
             rtex.width, rtex.height
         ));
+    }
+    // Ya en BC (bake del editor): pasa intacta, sin una segunda pérdida al
+    // re-codificar. Solo se valida que los mips decodifiquen completos.
+    if rtex.texture_format.is_block_compressed() {
+        decode_rtex_mips_rgba(rtex)
+            .ok_or_else(|| "textura truncada: un mip no decodifica a RGBA".to_string())?;
+        let mut bytes = Vec::new();
+        write_rtex(&mut bytes, rtex)
+            .map_err(|e| format!("no se pudo serializar la textura: {e}"))?;
+        return Ok(bytes);
     }
     let role = role.unwrap_or(TextureRole::Albedo);
     let decoded = decode_rtex_mips_rgba(rtex)
@@ -533,7 +548,7 @@ mod tests {
 
     #[test]
     fn legacy_bc_input_transcodes() {
-        // .raiasset antiguo con BC7 ya horneado: se decodifica y se re-codifica.
+        // Mixto: albedo BC7 ya horneado pasa intacto; normal RGBA se cocina a BC5.
         let side = 32u32;
         let albedo_src = gradient(side, side, true);
         let albedo_bc7 = compress_rtex_image(
@@ -557,6 +572,40 @@ mod tests {
         let e = mae(&albedo_src, &back[0], &[0, 1, 2]);
         eprintln!("transcode legado BC7 MAE RGB: {e:.2}");
         assert!(e < 6.0, "legado albedo: {e:.2}");
+    }
+
+    #[test]
+    fn already_bc_input_passes_through_untouched() {
+        // Salida normal del bake del editor (BC7 albedo + BC5 normal): el cook
+        // no re-codifica nada; los bloques quedan byte-idénticos.
+        let side = 32u32;
+        let albedo_bc7 = compress_rtex_image(
+            &gradient(side, side, true),
+            side,
+            side,
+            super::super::bcn::TextureCompressionProfile::Bc7Alpha,
+        )
+        .expect("bc7 previo");
+        let normal_bc5 = compress_rtex_image(
+            &gradient(side, side, false),
+            side,
+            side,
+            super::super::bcn::TextureCompressionProfile::Bc5,
+        )
+        .expect("bc5 previo");
+        let input = build_input(
+            vec![albedo_bc7.clone(), normal_bc5.clone()],
+            vec![desc(0, u32::MAX, u32::MAX, u32::MAX, 1)],
+        );
+        let out = transcode_raiasset_textures(&input, PlatformTextureProfile::WindowsVulkan)
+            .expect("transcodificar bc");
+        let file = read_raiasset(out).expect("read out");
+        let albedo = texture_of(&file, 0);
+        let normal = texture_of(&file, 1);
+        assert_eq!(albedo.texture_format, TextureFormat::Bc7Unorm);
+        assert_eq!(albedo.mips, albedo_bc7.mips, "BC7 no se re-codifica");
+        assert_eq!(normal.texture_format, TextureFormat::Bc5Unorm);
+        assert_eq!(normal.mips, normal_bc5.mips, "BC5 no se re-codifica");
     }
 
     #[test]

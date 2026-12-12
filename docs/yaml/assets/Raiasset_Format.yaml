@@ -19,16 +19,16 @@ constants:
 
 editor_contract:
   principle: |
-    El editor hornea las texturas SIN compresión GPU: todas en RGBA8
-    (`texture_format = 0`) con su cadena de mips, para la plataforma
-    seleccionada en edición. La compresión BC por plataforma ocurre SOLO en
-    el cook del build (ver build_cook), nunca al importar ni al guardar: así
-    el `.raiasset` editable es uno solo y las variantes BC viven únicamente
-    en el artefacto de juego. Cada chunk no-textura va comprimido con LZ4
+    El editor hornea las texturas en BC por rol, igual que antes del cook-only:
+    BC7 para albedo/MR/AO/emisivo (alfa solo en albedo) y BC5 para normal maps
+    tangentes verificados; RGBA8 (`texture_format = 0`) solo baja de 64 px o si
+    la codificación de la cadena falla. El cook de build (ver build_cook) es un
+    paso independiente que trabaja sobre copias en staging/dist y nunca toca
+    los `.raiasset` del proyecto. Cada chunk no-textura va comprimido con LZ4
     por separado; las texturas van crudas en el contenedor.
   supported_read_write:
-    bake_writes: [0]  # solo Rgba8UnormSrgb
-    reader_accepts: [0, 1, 2, 3]  # 1 = Bc7Unorm, 2 = Bc5Unorm, 3 = Bc1Unorm: artefactos de build y proyectos BC antiguos
+    bake_writes: [0, 1, 2]  # RGBA8 solo <64 px/fallo; BC7 resto; BC5 normal tangente
+    reader_accepts: [0, 1, 2, 3]  # 1 = Bc7Unorm, 2 = Bc5Unorm, 3 = Bc1Unorm: artefactos de build y proyectos legados
     compression_type: 0  # chunks LZ4 a nivel de contenedor, no de mip
   sizes: |
     BC7 y BC5 comparten bloque: `ceil(w/4) · ceil(h/4) · 16` bytes por mip, es
@@ -40,16 +40,17 @@ editor_contract:
     poder castear bloques `Pod` sin copiar.
 
 build_cook:
-  # Compresión en el paso de build (card #16): el cook transcodifica las
-  # texturas RGBA8 del `.raiasset` del editor a BC por plataforma y rol, y
-  # reempaqueta el archivo. El editable nunca se toca; el resultado es el
-  # artefacto que viaja en el payload del juego.
+  # Compresión en el paso de build (card #16): el cook convierte a BC por
+  # plataforma y rol las texturas RGBA8 que queden en el `.raiasset` (proyectos
+  # legados del bake sin compresión y assets <64 px) y deja intactas las que
+  # ya vienen en BC del bake del editor. Opera solo sobre copias de
+  # staging/dist (`scripts/build-game.*`); el editable nunca se toca.
   api: |
     core (`crates/core/src/assets/transcode.rs` + `bcn.rs`, reexportado en `assets`):
       transcode_raiasset_textures(input: &[u8], platform) -> Result<Vec<u8>, String>
-        Parsea el `.raiasset`, asigna cada textura a su rol desde los chunks
-        `Material`, la decodifica a RGBA (soporta entradas BC legadas),
-        genera los mips que falten y reempaqueta con los payloads BC. Los
+        Parsea el `.raiasset`, asigna cada textura RGBA8 a su rol desde los
+        chunks `Material`, la convierte a BC, genera los mips que falten y
+        reempaqueta. Las texturas ya en BC pasan intactas, sin re-codificar. Los
         chunks no-textura se copian byte a byte (misma forma almacenada);
         solo cambian payloads de textura y offsets/tamaños del directorio.
         Entrada inválida -> Err con contexto, nunca pánico.
@@ -80,8 +81,8 @@ build_cook:
     Bc5: normal maps (dos canales; x/y exactos, z reconstruida).
     Bc1: texturas opacas de presupuesto estrecho (4 bpp), solo vía perfil
       suelto; el transcodificador por plataforma no lo asigna a ningún rol.
-      Error medio medido en tests (foto sintética 64x64): BC1 ≈ 3,7 y
-      BC7 ≈ 2,2 niveles/canal RGB; en el transcodificado: albedo ≈ 1,6,
+      Error medio medido en tests (foto sintética 64x64) — BC1 ≈ 3,7 y
+      BC7 ≈ 2,2 niveles/canal RGB; en el transcodificado — albedo ≈ 1,6,
       MR (G/B) ≈ 0,1, normal (x/y) ≈ 0.
     Uncompressed: respaldo RGBA8 dentro del mismo contenedor.
   orm:
@@ -102,9 +103,10 @@ build_cook:
       Opaque (16 B/bloque). BC3 tampoco se añade (BC7 cubre el alfa).
   runtime: |
     engine-3d sube BC7/BC5 directos a sus arrays GPU cuando la cadena es
-    válida; todo lo demás (RGBA8 del bake y BC1) se decodifica a RGBA en el
-    loader (`decode_rtex_mips`, con BC1 vía core). Los `.raiasset` BC de
-    proyectos antiguos siguen cargando igual. No hay array BC1: la subida
+    válida; todo lo demás (RGBA8 <64 px o de proyectos legados, y BC1) se
+    decodifica a RGBA en el loader (`decode_rtex_mips`, con BC1 vía core). Los
+    `.raiasset` RGBA8 de proyectos del bake sin compresión siguen cargando
+    igual (necesitan un reimport en el editor para volver a BC). No hay array BC1: la subida
     directa BC1 a GPU queda fuera de alcance. engine-2d no lee RTEX (no
     hornea `.raiasset` de modelos).
 
@@ -197,8 +199,18 @@ tier_bake:
        (no se estira a 4K); el runtime la sirve del array intermedio de 2048. Una fuente
        4K con tier 2K guarda 2K. Los tiers menores son mips de la misma cadena y ya no
        se recodifican al cambiar de tier: solo se sirve el mip correspondiente.
-       Nota: con el bake en RGBA8, cambiar de tier ya no evita decodificar como
-       hacía el bake BC histórico.
+       Con el bake en BC, las cadenas Encoded alimentan los arrays BC7/BC5 al
+       cambiar de tier sin decodificar a RGBA.
+  fingerprint_and_stale: |
+    La huella de una fuente es `(source_size, source_mtime_secs)`
+    (`registry::source_fingerprint`) y la reutilización exige además
+    `importer_version` del asset >= la actual: si difiere tamaño, mtime o
+    versión (fuente cambiada, copia mejorada de upscale aceptada o bump de
+    `RAI_IMPORTER_VERSION`), el tier activo se rehornea y, una vez horneado,
+    se retiran el resto de tiers del modelo anterior
+    (`registry::remove_tier_assets_except`) antes de calcular qué tiers
+    superiores faltan. Sin esa retirada, `missing_upper_tiers` daría por
+    buenos archivos viejos solo porque existen en disco.
   resolution: |
     `pick_tier_asset` resuelve exacto → el menor por encima (sus mips ya cubren el
     tier) → el mayor por debajo (el array escala) → el legado sin sufijo.
@@ -208,8 +220,8 @@ tier_bake:
     manifiesto, en las carpetas de escena del `.save`, en su `imported/models` y en
     la temporal de la sesión.
   measured: |
-    fsb_operator, debug, 13 materiales / 34 texturas (medido con el bake BC
-    anterior al paso a RGBA8; los tamaños actuales del bake son mayores):
+    fsb_operator, debug, 13 materiales / 34 texturas (medido con el bake BC,
+    que es el formato restaurado del bake del editor):
     cadena completa 17.719 ms y 264 MB; tier 2048 7.175 ms y 197 MB;
     tier 1024 2.106 ms y 63 MB; tier 512 538 ms y 28,5 MB.
 
@@ -234,16 +246,16 @@ rtex:
   texture_format:
     0:
       id: Rgba8UnormSrgb
-      status: editor_bake
-      body: mips RGBA8 consecutivos, 4 B/píxel por nivel. Lo escribe el bake del editor para todas las ranuras.
+      status: editor_bake_fallback
+      body: mips RGBA8 consecutivos, 4 B/píxel por nivel. Lo escribe el bake del editor solo bajo 64 px o si BC no codifica; también proyectos legados del bake sin compresión.
     1:
       id: Bc7Unorm
-      status: build_cook_only
-      note: color (albedo, MR, AO, emisivo) en el artefacto de build; el bake del editor ya no lo escribe. Alfa solo en albedo; el resto opaco. Lectura retrocompatible en editor y runtime.
+      status: editor_bake
+      note: color (albedo, MR, AO, emisivo) del bake del editor y del artefacto de build. Alfa solo en albedo; el resto opaco.
     2:
       id: Bc5Unorm
-      status: build_cook_only
-      note: normal maps en el artefacto de build; dos canales, `z` reconstruida al muestrear. Lectura retrocompatible.
+      status: editor_bake
+      note: normal maps tangentes del bake del editor y del artefacto de build; dos canales, `z` reconstruida al muestrear.
     3:
       id: Bc1Unorm
       status: build_cook_only
@@ -260,7 +272,7 @@ rtex:
       separado y BC4 no porta MR; ver la desviación en build_cook.orm.
       El códec se selecciona SOLO con `texture_format`, nunca con
       `compression_type` (ver abajo): así los `.raiasset` BC antiguos, con
-      `compression_type = 0`, se siguen leyendo igual que los RGBA8 nuevos.
+      `compression_type = 0`, se siguen leyendo igual que los RGBA8 legados.
 
   compression_type:
     0:
@@ -269,7 +281,7 @@ rtex:
     1:
       id: GPUBlockCompressed
       status: reserved
-      note: reservado y sin uso; la compresión real vive en `texture_format`. No se añaden valores nuevos aquí: reutilizar este campo para BC1/BC7 rompería la lectura de los archivos actuales (BC7/BC5 con `compression_type = 0`).
+      note: reservado y sin uso; la compresión real vive en `texture_format`. No se añaden valores nuevos aquí — reutilizar este campo para BC1/BC7 rompería la lectura de los archivos actuales (BC7/BC5 con `compression_type = 0`).
 
 manifest_reference:
   note: |
@@ -292,7 +304,7 @@ implementation:
   bcn_core: crates/core/src/assets/bcn.rs (codec BC1/BC5/BC7, perfiles de cook, pack_orm)
   transcode_core: crates/core/src/assets/transcode.rs (transcode_raiasset_textures + perfiles de plataforma)
   texture_cook_cli: crates/core/src/bin/texture_cook.rs
-  bcn: crates/engine-3d/src/engine3d/assets/bcn.rs (decode BC7/BC5/BC1 al cargar y codificación en caliente; el bake ya no comprime)
+  bcn: crates/engine-3d/src/engine3d/assets/bcn.rs (encode BC7/BC5 del bake, decode BC7/BC5/BC1 al cargar y codificación en caliente)
   tier_bake: crates/engine-3d/src/engine3d/assets/tier_bake.rs
   registry: crates/engine-3d/src/engine3d/assets/registry.rs
   tests: |
@@ -302,8 +314,9 @@ implementation:
     de core en crates/core/src/assets/bcn.rs (vectores BC1 a mano, roundtrip
     BC1/BC5/BC7 con error medio acotado, cadena completa, pack_orm); transcodificado
     por rol en crates/core/src/assets/transcode.rs (Windows/Linux, legado BC,
-    corrupto sin pánico); bake RGBA8 en el bake.rs de engine-3d
-    (bake_writes_rgba8_for_every_semantic y tiers); determinismo de bake en
+    passthrough BC sin re-codificar, corrupto sin pánico); bake BC en el
+    bake.rs de engine-3d (normal_maps_bake_to_bc5_and_the_rest_to_bc7 y
+    tiers); determinismo de bake en
     bake::bake_is_byte_deterministic_with_parallel_texture_encoding y
     bake::tier_bake_is_byte_deterministic_for_the_same_model_and_tier; los
     tier_asset_tests de registry.rs.

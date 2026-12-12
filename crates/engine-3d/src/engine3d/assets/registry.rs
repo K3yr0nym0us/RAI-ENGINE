@@ -337,6 +337,20 @@ pub fn missing_upper_tiers(dir: &Path, model_id: &str, from: u32) -> Vec<u32> {
         .collect()
 }
 
+/// Borra los assets por tier de `model_id` en `dir` salvo el lado `keep`
+/// (recién horneado). Se usa al reimportar con la fuente cambiada: sin esto,
+/// `missing_upper_tiers` ve los archivos viejos y salta tiers obsoletos.
+/// Devuelve cuántos archivos se quitaron; ignora errores de borrado.
+pub fn remove_tier_assets_except(dir: &Path, model_id: &str, keep: u32) -> usize {
+    let mut removed = 0;
+    for (side, path) in available_tier_assets(dir, model_id) {
+        if side != keep && std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 pub fn relative_source_manifest_path(basename: &str) -> String {
     format!("source/models/{basename}")
 }
@@ -528,6 +542,26 @@ mod tier_asset_tests {
         assert_eq!(missing_upper_tiers(&dir, model, 1024), vec![2048, 4096]);
         touch(&dir, model, 4096);
         assert!(missing_upper_tiers(&dir, model, 1024).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removing_stale_tiers_keeps_only_the_fresh_side() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        touch(&dir, model, 512);
+        let fresh = touch(&dir, model, 1024);
+        touch(&dir, model, 2048);
+        touch(&dir, model, 4096);
+
+        assert_eq!(remove_tier_assets_except(&dir, model, 1024), 3);
+        assert!(fresh.is_file());
+        assert_eq!(
+            available_tier_assets(&dir, model),
+            vec![(1024, fresh.clone())]
+        );
+        // Y el cálculo de tiers faltantes ya no salta los obsoletos quitados.
+        assert_eq!(missing_upper_tiers(&dir, model, 1024), vec![2048, 4096]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

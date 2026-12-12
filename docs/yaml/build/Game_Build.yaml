@@ -203,8 +203,11 @@ cook_pipeline:
       el fallback opt-level=3 -> 2 de build-dist.
     4_assemble: "binario a `<Out>/` y payload desempaquetado a `<Out>/game/`"
     5_texture_transcode: |
-      Por cada `.raiasset` del payload: `texture_cook <in> <out> --platform
-      <windows|linux>` (API de #16-bis); el resultado reemplaza al original.
+      Por cada `.raiasset` del payload ya copiado a `<Out>/game/`:
+      `texture_cook <in> <out> --platform <windows|linux>` (API de #16-bis);
+      el resultado reemplaza solo a esa copia de staging, nunca a un archivo
+      del proyecto. El BC del bake del editor pasa intacto; las RGBA8 legadas
+      o <64 px se convierten a BC por rol.
     6_write_manifest: "`<Out>/build.json` con el perfil de compresión realmente aplicado"
     7_installer: "si hay -Installer: `vpk pack` desde `<Out>` (ver installer:)"
   sh_parity: |
@@ -223,16 +226,25 @@ texture_compression_seam:
     LinuxVulkan`, y CLI `texture_cook <in> <out> --platform windows|linux`
     (crates/core/src/assets/transcode.rs + src/bin/texture_cook.rs).
   mapping: |
-    Por rol en los chunks Material: albedo/metallic-roughness/occlusion/
-    emissive -> BC7 (con alfa si la textura lo tiene), normal -> BC5.
+    Por rol en los chunks Material, solo para texturas RGBA8 (legadas o
+    <64 px del bake): albedo/metallic-roughness/occlusion/emissive -> BC7
+    (con alfa si la textura lo tiene), normal -> BC5. Las texturas ya en BC
+    (salida normal del bake del editor) pasan intactas, sin re-codificar.
     Desviación declarada de #16-bis: ORM único en BC4 no existe en el formato
     (MR y AO van como texturas separadas); MR/AO salen en BC7 opaco hasta que
     haya un camino Bc4 de loader/shader.
+  canonical_path: |
+    Este cook es red residual sobre copias de staging, no el formato del
+    editor: los `.raiasset` del proyecto ya vienen en BC del bake. Camino
+    canónico completo en `canonical_model_loading_path` de
+    docs/yaml/rendering/Texture_Array_3D.yaml (ver `build_separation`) y
+    `editor_contract` de docs/yaml/assets/Raiasset_Format.yaml.
   wiring: |
     `Invoke-TextureCookStep` (ps1) / `invoke_texture_cook_step` (sh) localizan
     el binario (parámetro, `target-release/release/`, o lo compilan en release
-    si hay modelos y no hay -NoBuild), transcodifican cada `.raiasset` del
-    payload in-place vía temporal y devuelven el perfil. Sin binario (p. ej.
+    si hay modelos y no hay -NoBuild), transcodifican cada `.raiasset` de la
+    copia del payload en `<Out>/game/` vía temporal (`<archivo>.cooking.tmp`)
+    y devuelven el perfil. El proyecto de origen nunca se escribe. Sin binario (p. ej.
     -NoBuild sin compilarlo): aviso claro y `profile: none` — nunca una
     transcodificación fingida. Las imágenes sueltas quedan tal cual
     (compression_type 0): ya vienen codificadas del guardado.

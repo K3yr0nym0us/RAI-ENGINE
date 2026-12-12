@@ -1,12 +1,15 @@
-//! BC7/BC5 en runtime: decodificación al cargar y codificación en caliente.
+//! BC7/BC5 para texturas horneadas: compresión en el bake y subida directa a GPU.
 //!
-//! El bake del editor ya no comprime (escribe RGBA8); la compresión BC por
-//! plataforma es del cook de build en core (`assets::bcn`/`transcode`, con
-//! los mismos ajustes `intel_tex_2` *basic*). Este módulo conserva lo que el
-//! loader/editor necesitan: decodificar los BC7/BC5 (y BC1 vía core) de
-//! `.raiasset` de build o legados, y codificar algún nivel suelto en caliente
-//! (rellenos de arrays, tests). Los bloques BC7 van directos a la GPU cuando
-//! la cadena encaja en el array; el resto se expande a RGBA8 con `bcdec_rs`.
+//! El `.raiasset` guarda los bloques tal cual: si la cadena es válida para un
+//! array de bloques, el loader la conserva codificada (`EncodedMipChain`) y los
+//! arrays BC7/BC5 suben los bloques sin decodificar; solo el nivel que pide el
+//! tier se decodifica a RGBA para el array estándar. El albedo y los mapas de
+//! material van a BC7 (RGBA); los normal maps tangentes verificados van a BC5,
+//! que guarda solo `x`/`y` con más precisión por bit y reconstruye la `z` al
+//! muestrear en el shader. BC1 solo lo lee el loader (vía core) para assets de
+//! build/legados: el bake nunca lo escribe.
+//! El cook de build de core (`assets::transcode`) es independiente y trabaja
+//! sobre copias en staging, nunca sobre los `.raiasset` del proyecto.
 
 use rai_engine_core::assets::{RtexData, TextureFormat};
 
@@ -701,10 +704,9 @@ mod tests {
 
     #[test]
     fn core_bc7_level_matches_engine_encoder_bytes() {
-        // El bake ya no comprime (escribe RGBA8): este encoder queda como
-        // referencia cruzada del cook de core. Mismos ajustes *basic* y mismo
-        // relleno de borde ⇒ mismos bytes BC7, y el decoder de este módulo
-        // (el del loader) lee los bloques del cook.
+        // El encoder del bake y el del cook de core deben coincidir: mismos
+        // ajustes *basic* y mismo relleno de borde ⇒ mismos bytes BC7, y el
+        // decoder de este módulo (el del loader) lee los bloques del cook.
         let side = 64u32;
         let rgba = synthetic_normal_map(side);
         let cooked = rai_engine_core::assets::encode_bc7_level(

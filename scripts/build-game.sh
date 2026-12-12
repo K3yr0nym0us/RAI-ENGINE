@@ -521,10 +521,12 @@ else
 fi
 
 # Texture transcode for the target platform (card #16-bis API): same seam as
-# Invoke-TextureCookStep in build-game.ps1. Model textures baked RGBA8 by the
-# editor become BC7 (albedo/MR/AO/emissive) and BC5 (normal) for Vulkan via
-# the `texture_cook` CLI (core `transcode_raiasset_textures`). Loose payload
-# images stay as saved (compression_type 0 in build.json).
+# Invoke-TextureCookStep in build-game.ps1. Editor-baked BC7/BC5 model textures
+# pass through untouched; RGBA8 leftovers (legacy projects, <64px) become BC7
+# (albedo/MR/AO/emissive) / BC5 (normal) via the `texture_cook` CLI (core
+# `transcode_raiasset_textures`). Runs only on the staged copy under the output
+# dir, never on project files. Loose payload images stay as saved
+# (compression_type 0 in build.json).
 transcoded_list="$stage/transcoded.txt"
 : > "$transcoded_list"
 texture_profile="none"

@@ -87,16 +87,24 @@ impl State {
             self.start_split_import(&key, name, category.as_deref(), groups, size, mtime);
             return;
         }
-        let existing_entry = self
+        let previous_entry = self
             .imported_model_registry
             .get_by_source_path(&key)
-            .cloned()
-            .filter(|existing| {
-                existing.state.is_usable()
-                    && existing.source_size == size
-                    && existing.source_mtime_secs == mtime
-                    && existing.importer_version >= current_importer_version()
-            });
+            .cloned();
+        // Fuente cambiada respecto al bake anterior: sus otros tiers quedan
+        // obsoletos aunque el archivo exista (el hilo los invalida tras
+        // hornear el tiro activo, antes de calcular los superiores).
+        let tiers_stale = previous_entry.as_ref().is_some_and(|previous| {
+            previous.source_size != size
+                || previous.source_mtime_secs != mtime
+                || previous.importer_version < current_importer_version()
+        });
+        let existing_entry = previous_entry.filter(|existing| {
+            existing.state.is_usable()
+                && existing.source_size == size
+                && existing.source_mtime_secs == mtime
+                && existing.importer_version >= current_importer_version()
+        });
         if let Some(existing) = existing_entry
             && let Some(raiasset_path) = self
                 .retarget_model_tier_asset(&existing.model_id)
@@ -162,6 +170,7 @@ impl State {
 
         let tx = self.model_preload_tx.clone();
         let tier_tx = self.tier_bake_tx.clone();
+        let tiers_stale_thread = tiers_stale;
         let model_id_thread = model_id.clone();
         let raiasset_path_thread = raiasset_path.clone();
         let key_thread = key.clone();
@@ -251,6 +260,21 @@ impl State {
                     }
                 };
 
+                // Fuente cambiada: fuera los tiers del bake anterior (salvo el
+                // activo recién horneado) para que el cálculo siguiente no los
+                // dé por buenos solo porque el archivo existe.
+                if tiers_stale_thread && prepared.is_some() {
+                    let removed = super::registry::remove_tier_assets_except(
+                        &imported_models_dir(),
+                        &model_id_thread,
+                        u32::from(tier_side),
+                    );
+                    if removed > 0 {
+                        log::debug!(
+                            "[bake] {model_id_thread}: {removed} tiers obsoletos retirados (fuente cambiada)"
+                        );
+                    }
+                }
                 // `Started` se envía antes de publicar el tier activo: el motor
                 // recoge los lotes antes de las precargas, así el modelo no
                 // puede quedar `ready` mientras el horneado sigue en marcha.
@@ -391,6 +415,8 @@ impl State {
             category: Option<String>,
             parts: Vec<u32>,
             raiasset_path: PathBuf,
+            // Misma invalidación de tiers obsoletos que la importación normal.
+            invalidate_tiers: bool,
         }
 
         let mut jobs: Vec<SplitJob> = Vec::new();
@@ -415,6 +441,14 @@ impl State {
                     .or_else(|| default_category.map(str::to_string))
                     .filter(|category| category != "character");
 
+            let invalidate_tiers = self
+                .imported_model_registry
+                .get_by_source_path(&variant_key)
+                .is_some_and(|previous| {
+                    previous.source_size != size
+                        || previous.source_mtime_secs != mtime
+                        || previous.importer_version < current_importer_version()
+                });
             let existing_entry = self
                 .imported_model_registry
                 .get_by_source_path(&variant_key)
@@ -483,6 +517,7 @@ impl State {
                 category,
                 parts,
                 raiasset_path,
+                invalidate_tiers,
             });
         }
         if jobs.is_empty() {
@@ -500,7 +535,8 @@ impl State {
         let path_buf = PathBuf::from(source_key);
         let tx = self.model_preload_tx.clone();
         let tier_tx = self.tier_bake_tx.clone();
-        let thread_jobs: Vec<(String, Option<String>, Vec<u32>, PathBuf)> = jobs
+        type ThreadJob = (String, Option<String>, Vec<u32>, PathBuf, bool);
+        let thread_jobs: Vec<ThreadJob> = jobs
             .iter()
             .map(|job| {
                 (
@@ -508,6 +544,7 @@ impl State {
                     job.category.clone(),
                     job.parts.clone(),
                     job.raiasset_path.clone(),
+                    job.invalidate_tiers,
                 )
             })
             .collect();
@@ -522,14 +559,14 @@ impl State {
                     let (full_parts, anim_asset, _play_parts) = match bundle {
                         Ok(bundle) => bundle,
                         Err(message) => {
-                            for (model_id, _, _, _) in &thread_jobs {
+                            for (model_id, _, _, _, _) in &thread_jobs {
                                 let _ = tx.send(Err((model_id.clone(), message.clone())));
                             }
                             return;
                         }
                     };
                     if anim_asset.is_some() {
-                        for (model_id, _, _, _) in &thread_jobs {
+                        for (model_id, _, _, _, _) in &thread_jobs {
                             let _ = tx.send(Err((
                                 model_id.clone(),
                                 "El modelo está animado; no se puede dividir en variantes"
@@ -541,7 +578,9 @@ impl State {
                     // Tiers superiores pendientes: se hornean después de publicar
                     // todas las variantes, reutilizando el bake ya preparado.
                     let mut upper: Vec<(String, PreparedBake, Vec<u16>)> = Vec::new();
-                    for (model_id, category, part_indices, raiasset_path) in thread_jobs {
+                    for (model_id, category, part_indices, raiasset_path, invalidate_tiers) in
+                        thread_jobs
+                    {
                         let parts: Vec<_> = part_indices
                             .iter()
                             .filter_map(|&index| full_parts.get(index as usize).cloned())
@@ -560,6 +599,15 @@ impl State {
                         {
                             let _ = tx.send(Err((model_id, error)));
                             continue;
+                        }
+                        // Fuente cambiada: fuera los tiers del bake anterior
+                        // (salvo el activo recién horneado) antes de calcular.
+                        if invalidate_tiers {
+                            super::registry::remove_tier_assets_except(
+                                &imported_models_dir(),
+                                &model_id,
+                                u32::from(tier_side),
+                            );
                         }
                         // `Started` antes de publicar la variante: el motor no la
                         // marca `ready` mientras sus tiers superiores se hornean.

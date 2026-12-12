@@ -1,11 +1,11 @@
 //! Codec BC1/BC5/BC7 y perfiles de compresión de textura para el cook/build.
 //!
-//! La compresión vive aquí (y no en el importador) para que el paso de build
-//! comprima las texturas por plataforma al cocinar el juego: el bake del
-//! editor escribe RGBA8 sin compresión en el `.raiasset` editable y el cook
-//! produce el artefacto BC. El codificador es `intel_tex_2` y el decodificador
-//! `bcdec_rs`, con los ajustes *basic* y el relleno de bordes por replicación
-//! que ya usaba el antiguo bake BC de engine-3d.
+//! El bake del editor guarda BC por rol en el `.raiasset` del proyecto (con
+//! su propio encoder en engine-3d, mismos ajustes); este codec de core lo usa
+//! el cook de build, independiente, para convertir a BC por plataforma las
+//! RGBA8 que queden (proyectos legados o assets <64 px) sobre copias en
+//! staging. El codificador es `intel_tex_2` y el decodificador `bcdec_rs`,
+//! con los ajustes *basic* y el relleno de bordes por replicación del bake.
 //!
 //! BC5 guarda solo `x`/`y`: al codificar se toman R/G de la imagen y al
 //! decodificar la `z` se reconstruye con la misma curva sRGB que usa el

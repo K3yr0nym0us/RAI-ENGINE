@@ -291,9 +291,11 @@ function Invoke-TextureCookStep {
     )
     # Texture transcode for the target platform (card #16-bis API):
     # `rai_engine_core::assets::transcode_raiasset_textures`, driven here via
-    # its CLI (`texture_cook <in> <out> --platform windows|linux`): model
-    # textures baked RGBA8 by the editor become BC7 (albedo/MR/AO/emissive)
-    # and BC5 (normal) for Vulkan. Loose payload images (png/jpg...) are
+    # its CLI (`texture_cook <in> <out> --platform windows|linux`): editor-baked
+    # BC7/BC5 model textures pass through untouched; RGBA8 leftovers (legacy
+    # projects, <64px) become BC7 (albedo/MR/AO/emissive) / BC5 (normal). This
+    # runs only on the staged payload copy under $Out, never on project files.
+    # Loose payload images (png/jpg...) are
     # already encoded by the editor and stay as saved (compression_type 0 in
     # build.json); only .raiasset payloads are transcoded.
     $models = @(

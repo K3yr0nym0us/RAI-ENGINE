@@ -1,8 +1,11 @@
 //! CLI de cook de texturas: `texture_cook <in.raiasset> <out.raiasset> --platform windows|linux`.
 //!
-//! Transcodifica las texturas RGBA8 del bake del editor a los formatos BC de
-//! la plataforma (`rai_engine_core::assets::transcode_raiasset_textures`) para
-//! que los scripts de build no dependan solo de la API in-process.
+//! Transcodifica las texturas de un `.raiasset` a los formatos BC de la
+//! plataforma (`rai_engine_core::assets::transcode_raiasset_textures`) para
+//! que los scripts de build no dependan solo de la API in-process: el bake
+//! del editor ya guarda BC por rol (pasa intacto) y las RGBA8 legadas o
+//! <64 px se convierten aquí. La salida es siempre el `<out>` indicado; los
+//! scripts de build apuntan a copias en staging/dist, nunca al proyecto.
 //!
 //! Códigos de salida: `0` ok, `1` error de E/S o de transcodificación,
 //! `2` uso incorrecto.
