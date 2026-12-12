@@ -362,7 +362,10 @@ pub(crate) fn show_progress_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         )
     });
     let mut cancel_pack = false;
-    let mut close_progress = false;
+    // Measured from the inner `min_rect` (+ `modal_panel` margins 16+16
+    // below), not the panel response rect: the latter is clipped by the
+    // current window height and would be a false fixed point.
+    let mut measured_height = 0.0;
 
     ui_kit::modal_panel(ui, |ui| {
         let Some((pack_id, model_name, done, total, current_label, percent, state)) =
@@ -371,30 +374,17 @@ pub(crate) fn show_progress_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui_kit::modal_title(ui, tr(locale, "Enhance texture pack"));
             ui.add_space(4.0);
             ui_kit::body_text(ui, tr(locale, "No pack is running."));
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui_kit::modal_button(
-                        ui,
-                        icons::X,
-                        tr(locale, "Close"),
-                        ModalButtonStyle::Secondary,
-                        110.0,
-                        true,
-                    ) {
-                        close_progress = true;
-                    }
-                });
-            });
+            measured_height = ui.min_rect().height();
             return;
         };
 
-        ui_kit::modal_title(ui, &model_name);
+        ui_kit::modal_title(
+            ui,
+            &format!("{}\n{model_name}", tr(locale, "Improving texture of:")),
+        );
         ui.add_space(4.0);
         let phase = match &state {
-            PackState::Failed(_) => tr(locale, "Failed"),
+            PackState::Failed(_) => tr(locale, "Error"),
             PackState::Cancelled => tr(locale, "Cancelled"),
             PackState::Running if percent >= 50 => tr(locale, "Running on GPU (Real-ESRGAN)…"),
             _ => tr(locale, "Preparing…"),
@@ -415,24 +405,24 @@ pub(crate) fn show_progress_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 .desired_width(ui.available_width())
                 .text(format!("{done}/{total}")),
         );
-        if let PackState::Failed(message) = &state {
-            ui.add_space(4.0);
-            ui_kit::note(ui, message);
+        if !matches!(state, PackState::Failed(_) | PackState::Cancelled) {
+            ui.add_space(6.0);
+            ui_kit::note(
+                ui,
+                tr(
+                    locale,
+                    "Closing this window does not cancel the pack; it keeps running in the background.",
+                ),
+            );
         }
-        ui.add_space(6.0);
-        ui_kit::note(
-            ui,
-            tr(
-                locale,
-                "Closing this window does not cancel the pack; it keeps running in the background.",
-            ),
-        );
-        ui.add_space(10.0);
-        ui.separator();
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if matches!(state, PackState::Queued | PackState::Running) {
+        // The native X hides this window, so only the running states need
+        // an action row: Cancel pack (the X does not cancel).
+        if matches!(state, PackState::Queued | PackState::Running) {
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui_kit::modal_button(
                         ui,
                         icons::X,
@@ -443,26 +433,16 @@ pub(crate) fn show_progress_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ) {
                         cancel_pack = true;
                     }
-                } else if ui_kit::modal_button(
-                    ui,
-                    icons::X,
-                    tr(locale, "Close"),
-                    ModalButtonStyle::Secondary,
-                    110.0,
-                    true,
-                ) {
-                    close_progress = true;
-                }
+                });
             });
-        });
+        }
         let _ = pack_id;
+        measured_height = ui.min_rect().height();
     });
+    app.texture_upscale.progress_content_height = measured_height + 32.0;
 
     if cancel_pack && let Some((pack_id, ..)) = &pack_snapshot {
         app.texture_upscale.cancel_pack(*pack_id);
-    }
-    if close_progress {
-        app.texture_upscale.progress_open = false;
     }
 }
 

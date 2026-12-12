@@ -7778,6 +7778,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Texture improvement progress"
+      },
+      "source": "Texture improvement progress",
+      "template": {
+        "text": "Texture improvement progress"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Improving texture of:"
+      },
+      "source": "Improving texture of:",
+      "template": {
+        "text": "Improving texture of:"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Cancel pack"
       },
       "source": "Cancel pack",
@@ -7943,6 +7963,16 @@
       "source": "Failed",
       "template": {
         "text": "Failed"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Error"
+      },
+      "source": "Error",
+      "template": {
+        "text": "Error"
       }
     },
     {

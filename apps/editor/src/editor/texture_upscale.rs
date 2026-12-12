@@ -400,6 +400,8 @@ pub struct TextureUpscaleState {
     pub category_index: usize,
     /// Measured content height for the dynamic window height.
     pub content_height: f32,
+    /// Measured content height for the dynamic progress window height.
+    pub progress_content_height: f32,
     /// Whether the independent progress modal is shown.
     pub progress_open: bool,
     /// Pack shown by the progress modal (latest generated/active pack).
@@ -415,6 +417,9 @@ pub struct TextureUpscaleState {
     /// like the model library).
     pub review_textures: HashMap<(u64, usize), (egui::TextureHandle, egui::TextureHandle)>,
     pub backend_name: Option<String>,
+    /// Pack failure messages waiting to be logged to the editor console
+    /// exactly once by `EditorApp::ui` (this state has no console access).
+    pending_console_errors: Vec<String>,
     cmd_tx: Option<Sender<WorkerCmd>>,
     event_rx: Option<Receiver<WorkerEvent>>,
     next_job_id: u64,
@@ -435,6 +440,7 @@ impl Default for TextureUpscaleState {
             textures_cache: HashMap::new(),
             category_index: 0,
             content_height: 0.0,
+            progress_content_height: 0.0,
             progress_open: false,
             progress_pack_id: None,
             progress_auto_pack: None,
@@ -443,6 +449,7 @@ impl Default for TextureUpscaleState {
             reviews: Vec::new(),
             review_textures: HashMap::new(),
             backend_name: None,
+            pending_console_errors: Vec::new(),
             cmd_tx: None,
             event_rx: None,
             next_job_id: 1,
@@ -486,7 +493,9 @@ impl TextureUpscaleState {
     }
 
     /// Pack shown by the progress modal: the tracked pack in any state
-    /// (so failures stay visible there), else the most recent active one.
+    /// (so its terminal phase stays visible there), else the most recent
+    /// active one. Failure details go to the editor console instead
+    /// (see `take_pending_console_errors`).
     #[must_use]
     pub fn progress_pack(&self) -> Option<&PackRecord> {
         self.progress_pack_id
@@ -691,6 +700,12 @@ impl TextureUpscaleState {
         for sub_id in sub_ids {
             self.cancel_sub_job(sub_id);
         }
+        // Cancelling closes the progress modal and returns to the model
+        // selection view (`progress_pack_id` is left alone: the cancelled
+        // pack no longer counts as active and the next enqueue overwrites it).
+        self.progress_open = false;
+        self.progress_auto_pack = None;
+        self.open = true;
     }
 
     /// Flags one sub-job cancelled (worker drops/kills it) and records it.
@@ -709,22 +724,32 @@ impl TextureUpscaleState {
     /// Fails a pack from a part failure: cancels siblings and deletes the
     /// finished parts' temporaries (the GLB stays untouched).
     fn fail_pack(&mut self, pack_id: u64, message: String) {
-        let Some(pack) = self.packs.iter_mut().find(|pack| pack.id == pack_id) else {
-            return;
+        let sub_ids = {
+            let Some(pack) = self.packs.iter_mut().find(|pack| pack.id == pack_id) else {
+                return;
+            };
+            if matches!(pack.state, PackState::Cancelled | PackState::Failed(_)) {
+                return;
+            }
+            pack.state = PackState::Failed(message.clone());
+            pack.current_label = None;
+            pack.current_percent = 0;
+            for part in pack.finished.drain(..) {
+                let _ = std::fs::remove_file(&part.temp_png);
+            }
+            pack.sub_job_ids.clone()
         };
-        if matches!(pack.state, PackState::Cancelled | PackState::Failed(_)) {
-            return;
-        }
-        pack.state = PackState::Failed(message);
-        pack.current_label = None;
-        pack.current_percent = 0;
-        for part in pack.finished.drain(..) {
-            let _ = std::fs::remove_file(&part.temp_png);
-        }
-        let sub_ids = pack.sub_job_ids.clone();
+        // Queued only past the idempotency guard above, so sibling part
+        // failures for the same pack never duplicate the console error.
+        self.pending_console_errors.push(message);
         for sub_id in sub_ids {
             self.cancel_sub_job(sub_id);
         }
+    }
+
+    /// Takes the queued pack failure messages for the editor console.
+    pub fn take_pending_console_errors(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.pending_console_errors)
     }
 
     /// Drains worker events (called every editor frame and by both
@@ -2100,6 +2125,12 @@ mod tests {
         assert_eq!((shown.done, shown.total), (0, 2));
         assert!(state.active_pack().is_some());
 
+        // The view handler (not enqueue) sets these flags; pre-set them so
+        // the cancel below proves it closes progress and reopens selection.
+        state.progress_open = true;
+        state.open = false;
+        state.progress_auto_pack = Some(pack_id);
+
         state.cancel_pack(pack_id);
         let shown = state.progress_pack().expect("pack still shown");
         assert_eq!(shown.state, PackState::Cancelled);
@@ -2110,6 +2141,39 @@ mod tests {
                 .iter()
                 .all(|job| job.state == JobState::Cancelled)
         );
+        assert!(!state.progress_open);
+        assert!(state.open);
+        assert_eq!(state.progress_auto_pack, None);
+    }
+
+    #[test]
+    fn pack_failure_queues_exactly_one_pending_console_error() {
+        let mut state = TextureUpscaleState {
+            textures: vec![tex(0, 512, 512, true), tex(1, 256, 256, true)],
+            ..Default::default()
+        };
+        let pack_id = state
+            .enqueue_pack(
+                PathBuf::from("model.glb"),
+                "Hero".to_string(),
+                "model.glb".to_string(),
+                "Hero".to_string(),
+                None,
+                PathBuf::from("missing-plugin.dll"),
+            )
+            .expect("pack enqueued");
+
+        state.fail_pack(pack_id, "plugin exploded".to_string());
+        let drained = state.take_pending_console_errors();
+        assert_eq!(drained, vec!["plugin exploded".to_string()]);
+        assert!(state.take_pending_console_errors().is_empty());
+
+        // A sibling part failure for the same pack must not queue a
+        // duplicate console error (nor overwrite the original message).
+        state.fail_pack(pack_id, "sibling failure".to_string());
+        assert!(state.take_pending_console_errors().is_empty());
+        let pack = state.packs.iter().find(|p| p.id == pack_id).expect("pack");
+        assert_eq!(pack.state, PackState::Failed("plugin exploded".to_string()));
     }
 
     #[test]

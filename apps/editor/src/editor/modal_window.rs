@@ -153,7 +153,8 @@ const PROFILER_MIN_HEIGHT: f64 = 400.0;
 /// Texture Upscale: model combo + tiered texture list + job queue.
 const TEXTURE_UPSCALE_WIDTH: f64 = 760.0;
 const TEXTURE_UPSCALE_HEIGHT: f64 = 620.0;
-/// Pack progress: fixed compact size (static content plus progress text).
+/// Pack progress: fixed width; initial/minimum height, real height measured
+/// from content every frame (dynamic size system, like `MODEL_SPLIT_HEIGHT`).
 const TEXTURE_UPSCALE_PROGRESS_WIDTH: f64 = 360.0;
 const TEXTURE_UPSCALE_PROGRESS_HEIGHT: f64 = 190.0;
 /// Review of one finished texture: before/after previews side by side.
@@ -198,6 +199,7 @@ fn uses_dynamic_size(kind: NativeModal) -> bool {
             | NativeModal::ElementConfig
             | NativeModal::ModelSplit
             | NativeModal::TextureUpscale
+            | NativeModal::TextureUpscaleProgress
     )
 }
 
@@ -214,6 +216,7 @@ fn dynamic_content_size(
         NativeModal::ElementConfig => app.hud_editor.mini_content_height,
         NativeModal::ModelSplit => app.model_split.content_height,
         NativeModal::TextureUpscale => app.texture_upscale.content_height,
+        NativeModal::TextureUpscaleProgress => app.texture_upscale.progress_content_height,
         _ => app.socket_config.content_height,
     };
     let width = match kind {
@@ -223,10 +226,11 @@ fn dynamic_content_size(
         NativeModal::HudEditor | NativeModal::ElementConfig => current_width.max(base_width),
         _ => base_width,
     };
-    (
-        width,
-        f64::from(content_height).ceil().max(MIN_INNER_HEIGHT),
-    )
+    let min_height = match kind {
+        NativeModal::TextureUpscaleProgress => TEXTURE_UPSCALE_PROGRESS_HEIGHT,
+        _ => MIN_INNER_HEIGHT,
+    };
+    (width, f64::from(content_height).ceil().max(min_height))
 }
 
 /// Alto objetivo de la ventana de propiedades: contenido medido (techo) con
@@ -407,6 +411,7 @@ impl ModalWindow {
                 | NativeModal::Profiler
                 | NativeModal::TextureUpscale
                 | NativeModal::TextureUpscaleReview
+                | NativeModal::TextureUpscaleProgress
         );
         let (min_width, min_height) = match kind {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_MIN_WIDTH, VISUAL_SCRIPT_MIN_HEIGHT),
@@ -416,6 +421,10 @@ impl ModalWindow {
             NativeModal::HudEditor => (HUD_WIDTH, 220.0),
             NativeModal::TextureUpscale => (560.0, 420.0),
             NativeModal::TextureUpscaleReview => (560.0, 380.0),
+            NativeModal::TextureUpscaleProgress => (
+                TEXTURE_UPSCALE_PROGRESS_WIDTH,
+                TEXTURE_UPSCALE_PROGRESS_HEIGHT,
+            ),
             NativeModal::ElementConfig => (ELEMENT_CONFIG_MIN_WIDTH, ELEMENT_CONFIG_MIN_HEIGHT),
             NativeModal::Profiler => (PROFILER_MIN_WIDTH, PROFILER_MIN_HEIGHT),
             // Flex: la ventana puede estrecharse hasta una sola card.
@@ -431,10 +440,14 @@ impl ModalWindow {
             .with_min_inner_size(LogicalSize::new(min_width, min_height))
             .with_resizable(resizable)
             // El selector solo tiene botón de cerrar: ni minimizar ni maximizar.
-            .with_enabled_buttons(if kind == NativeModal::ModelPicker {
-                WindowButtons::CLOSE
-            } else {
-                WindowButtons::all()
+            // El progreso se ajusta a su contenido cada frame: sin maximizar
+            // para no pelear con el ajuste.
+            .with_enabled_buttons(match kind {
+                NativeModal::ModelPicker => WindowButtons::CLOSE,
+                NativeModal::TextureUpscaleProgress => {
+                    WindowButtons::CLOSE | WindowButtons::MINIMIZE
+                }
+                _ => WindowButtons::all(),
             })
             // Estas ventanas acompañan al viewport: nunca deben quedar detrás
             // de la ventana nativa del motor (p. ej. para elegir huesos clickeando
@@ -1041,15 +1054,39 @@ mod tests {
     }
 
     #[test]
-    fn texture_upscale_window_uses_dynamic_height_progress_fixed() {
+    fn texture_upscale_windows_use_measured_dynamic_height() {
         let mut app = crate::editor::app::EditorApp::new(crate::editor::cli::Cli::default());
         app.texture_upscale.content_height = 318.0;
+        app.texture_upscale.progress_content_height = 243.0;
+        // Poison the wildcard fallback: progress must use its explicit arm.
+        app.socket_config.content_height = 999.0;
 
         assert!(uses_dynamic_size(NativeModal::TextureUpscale));
-        assert!(!uses_dynamic_size(NativeModal::TextureUpscaleProgress));
-        let (width, height) = dynamic_content_size(&app, NativeModal::TextureUpscale, 760.0, 760.0);
-        assert_eq!(width, 760.0);
-        assert_eq!(height, 318.0);
+        assert!(uses_dynamic_size(NativeModal::TextureUpscaleProgress));
+        assert_eq!(
+            dynamic_content_size(&app, NativeModal::TextureUpscale, 760.0, 360.0),
+            (760.0, 318.0)
+        );
+        assert_eq!(
+            dynamic_content_size(
+                &app,
+                NativeModal::TextureUpscaleProgress,
+                TEXTURE_UPSCALE_PROGRESS_WIDTH,
+                999.0
+            ),
+            (360.0, 243.0)
+        );
+
+        // Sin medición aún: suelo propio del progreso, nunca `MIN_INNER_HEIGHT`
+        // ni el alto de `socket_config`.
+        app.texture_upscale.progress_content_height = 0.0;
+        let (_, height) = dynamic_content_size(
+            &app,
+            NativeModal::TextureUpscaleProgress,
+            TEXTURE_UPSCALE_PROGRESS_WIDTH,
+            999.0,
+        );
+        assert_eq!(height, TEXTURE_UPSCALE_PROGRESS_HEIGHT);
     }
 
     #[test]

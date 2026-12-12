@@ -418,6 +418,16 @@ impl EditorApp {
         // window closed: drain completions every frame so the independent
         // review window can open on its own.
         self.texture_upscale.poll();
+        // Pack failures are reported here (not from the native windows,
+        // which also poll the shared state): this drain runs every frame,
+        // so a failure queued by a window poll is logged exactly once.
+        let console_errors = self.texture_upscale.take_pending_console_errors();
+        for message in console_errors {
+            self.push_log(
+                format!("[Texturas] Error en mejora de texturas: {message}"),
+                true,
+            );
+        }
         self.poll_build_events();
         crate::editor::ui::show(ui, self);
     }

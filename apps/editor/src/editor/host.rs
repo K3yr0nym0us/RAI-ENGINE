@@ -1055,12 +1055,20 @@ impl EditorWindow {
     fn sync_texture_progress_window(&mut self, event_loop: &ActiveEventLoop) {
         let wants = self.app.texture_upscale.progress_open;
         if wants == self.texture_progress_window.is_some() {
+            // El idioma puede cambiar con la ventana abierta: refresca el título.
+            if let Some(window) = self.texture_progress_window.as_mut()
+                && window.locale() != self.app.cli.locale
+            {
+                let title = Self::modal_title(NativeModal::TextureUpscaleProgress, &self.app);
+                window.set_locale(self.app.cli.locale, title);
+            }
             return;
         }
         if !wants {
             self.texture_progress_window = None;
             return;
         }
+        let locale = self.app.cli.locale;
         let title = Self::modal_title(NativeModal::TextureUpscaleProgress, &self.app);
         let parent = self
             .modal_window
@@ -1073,9 +1081,12 @@ impl EditorWindow {
             parent,
             app_window_icon(),
             NativeModal::TextureUpscaleProgress,
-            title,
+            title.clone(),
         ) {
-            Ok(window) => self.texture_progress_window = Some(window),
+            Ok(mut window) => {
+                window.set_locale(locale, title);
+                self.texture_progress_window = Some(window);
+            }
             Err(error) => {
                 log::error!("[editor] ventana de progreso de texturas: {error}");
                 self.app.texture_upscale.progress_open = false;
@@ -1256,11 +1267,9 @@ impl EditorWindow {
             NativeModal::BuildGame => tr(locale, "Build game").to_string(),
             NativeModal::TextureUpscale => tr(locale, "Texture Upscale").to_string(),
             NativeModal::TextureUpscaleReview => tr(locale, "Texture finished").to_string(),
-            NativeModal::TextureUpscaleProgress => app
-                .texture_upscale
-                .progress_pack()
-                .map(|pack| pack.model_name.clone())
-                .unwrap_or_else(|| tr(locale, "Enhance texture pack").to_string()),
+            NativeModal::TextureUpscaleProgress => {
+                tr(locale, "Texture improvement progress").to_string()
+            }
             NativeModal::HudEditor => {
                 let name = app.hud_editor.name_draft.clone();
                 let title = if app.hud_editor.scope == "menu" {
