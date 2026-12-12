@@ -207,6 +207,7 @@ pub fn load_fbx_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option<A
             inverse_bind: part_ibm,
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
+            normal_scale: 1.0,
         });
     }
     if asset_parts.is_empty() {
@@ -865,6 +866,7 @@ pub fn fbx_skinned_play_forward_xz(path: &Path, normalize_to_extent: f32) -> Opt
             inverse_bind: Vec::new(),
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
+            normal_scale: 1.0,
         });
     }
     if parts.is_empty() {

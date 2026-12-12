@@ -1939,6 +1939,7 @@ mod tests {
             ior: 0.0,
             base_color_factor: [1.0; 4],
             emissive_factor: [0.0; 3],
+            normal_scale: 1.0,
         }
     }
 

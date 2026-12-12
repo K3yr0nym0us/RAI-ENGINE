@@ -276,6 +276,7 @@ fn collect_pending_textures(
             name: format!("material_{mi}"),
             base_color_factor: part.base_color_factor,
             emissive_factor: part.emissive_factor,
+            normal_scale: part.normal_scale,
         });
     }
 
@@ -937,6 +938,7 @@ mod tests {
             ior: 1.5,
             base_color_factor: [1.0; 4],
             emissive_factor: [0.0; 3],
+            normal_scale: 1.0,
         }
     }
 

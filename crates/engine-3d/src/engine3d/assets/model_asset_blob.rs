@@ -340,6 +340,8 @@ pub fn deserialize_skeleton(
             inverse_bind,
             base_color_factor,
             emissive_factor,
+            // El blob skinned no guarda el factor: defecto 1.0 al releer.
+            normal_scale: 1.0,
         });
     }
 

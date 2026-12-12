@@ -64,6 +64,9 @@ pub struct SkinnedMeshPart {
     pub inverse_bind: Vec<[[f32; 4]; 4]>,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
+    /// glTF `normalTexture.scale` (1.0 por defecto/FBX); viaja en
+    /// `emissive_factor.w` del instance skinned.
+    pub normal_scale: f32,
 }
 
 #[derive(Clone, Debug)]

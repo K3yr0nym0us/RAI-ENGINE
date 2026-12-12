@@ -386,6 +386,7 @@ mod tests {
             name: "mat".to_string(),
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
+            normal_scale: 1.0,
         }
     }
 

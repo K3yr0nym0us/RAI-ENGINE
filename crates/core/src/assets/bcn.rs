@@ -8,9 +8,9 @@
 //! con los ajustes *basic* y el relleno de bordes por replicación del bake.
 //!
 //! BC5 guarda solo `x`/`y`: al codificar se toman R/G de la imagen y al
-//! decodificar la `z` se reconstruye con la misma curva sRGB que usa el
-//! shader de engine-3d (`assets::bcn::normal_z_byte`), para que ambos
-//! caminos coincidan.
+//! decodificar la `z` se reconstruye en lineal (los bytes de normal ya van
+//! cuantizados 0..1 sin curva; ver `assets::bcn::normal_z_byte` de engine-3d),
+//! para que el camino CPU coincida con el shader.
 //!
 //! Espacio de color: estos helpers trabajan sobre bytes tal cual. El albedo
 //! se cocina como dato sRGB (el formato del contenedor no distingue variante
@@ -208,27 +208,14 @@ pub fn decode_bc5_level(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
     out
 }
 
-/// `z` reconstruida de un normal `(x, y)` en bytes sRGB, con la misma curva
-/// que `normal_z_byte` de engine-3d (espejo del shader): deben coincidir.
+/// `z` reconstruida de un normal `(x, y)`: los bytes van cuantizados lineales
+/// 0..1 (firmado = byte/255*2-1, sin curva), igual que `normal_z_byte` de
+/// engine-3d y la rama BC5 del shader: deben coincidir.
 fn normal_z_byte(x: u8, y: u8) -> u8 {
-    let nx = srgb_to_linear(f32::from(x) / 255.0) * 2.0 - 1.0;
-    let ny = srgb_to_linear(f32::from(y) / 255.0) * 2.0 - 1.0;
+    let nx = f32::from(x) / 255.0 * 2.0 - 1.0;
+    let ny = f32::from(y) / 255.0 * 2.0 - 1.0;
     let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-    let v = nz * 0.5 + 0.5;
-    let srgb = if v <= 0.003_130_8 {
-        v * 12.92
-    } else {
-        1.055 * v.powf(1.0 / 2.4) - 0.055
-    };
-    (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
-}
-
-fn srgb_to_linear(x: f32) -> f32 {
-    if x <= 0.040_45 {
-        x / 12.92
-    } else {
-        ((x + 0.055) / 1.055).powf(2.4)
-    }
+    ((nz * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
 /// Decodifica un mip (los bytes de un nivel de [`RtexData::mips`]) a RGBA8.
@@ -656,15 +643,15 @@ mod tests {
 
     #[test]
     fn bc5_roundtrip_reconstructs_flat_normal_z() {
-        // Normal plano (188,188,255) en BC5: x/y vuelven casi exactos, la z
-        // reconstruida queda casi máxima y el alfa es opaco.
-        let src = [188u8, 188, 255, 255].repeat(4 * 4);
+        // Normal plano lineal (128,128,255) en BC5: x/y vuelven casi exactos,
+        // la z reconstruida queda casi máxima y el alfa es opaco.
+        let src = [128u8, 128, 255, 255].repeat(4 * 4);
         let blocks = encode_bc5_level(&src, 4, 4);
         assert_eq!(blocks.len(), 16);
         let back = decode_bc5_level(&blocks, 4, 4);
         for px in back.as_chunks::<4>().0 {
-            assert!((i32::from(px[0]) - 188).abs() <= 4, "x: {px:?}");
-            assert!((i32::from(px[1]) - 188).abs() <= 4, "y: {px:?}");
+            assert!((i32::from(px[0]) - 128).abs() <= 4, "x: {px:?}");
+            assert!((i32::from(px[1]) - 128).abs() <= 4, "y: {px:?}");
             assert!(px[2] >= 250, "z reconstruida: {px:?}");
             assert_eq!(px[3], 255, "alfa opaco");
         }

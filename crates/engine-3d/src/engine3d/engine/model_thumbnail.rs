@@ -156,7 +156,7 @@ impl State {
                 part.emissive_factor[0],
                 part.emissive_factor[1],
                 part.emissive_factor[2],
-                0.0,
+                part.normal_scale,
             ];
             instance.material_maps = [
                 material_layer(self, part.mr_tex_idx),

@@ -65,6 +65,9 @@ pub struct CpuModelMeshPart {
     pub ior: f32,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
+    /// glTF `normalTexture.scale` (1.0 en rutas sin ese dato). Viaja al shader
+    /// en `emissive_factor.w` del instance y se persiste en el chunk Material.
+    pub normal_scale: f32,
 }
 
 /// Mip-chain a la resolución de origen (hasta `MODEL_TEXTURE_SIZE`) por material.
@@ -512,33 +515,26 @@ fn white_pixel() -> (Vec<u8>, u32, u32) {
     (vec![255, 255, 255, 255], 1, 1)
 }
 
-fn linear_to_srgb_byte(x: f32) -> u8 {
-    let x = x.clamp(0.0, 1.0);
-    let srgb = if x <= 0.0031308 {
-        x * 12.92
-    } else {
-        1.055 * x.powf(1.0 / 2.4) - 0.055
-    };
-    (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
-}
-
-/// Encodes linear-data RGBA so that sampling from an SRGB texture returns the original linear values.
-fn encode_linear_data_rgba_as_srgb_bytes(mut rgba: Vec<u8>) -> Vec<u8> {
-    for px in rgba.as_chunks_mut::<4>().0 {
-        px[0] = linear_to_srgb_byte(px[0] as f32 / 255.0);
-        px[1] = linear_to_srgb_byte(px[1] as f32 / 255.0);
-        px[2] = linear_to_srgb_byte(px[2] as f32 / 255.0);
-        // alpha left as-is
-    }
-    rgba
-}
-
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct MaterialPbrMaps {
     metallic_roughness: Option<Arc<MaterialTextureCpu>>,
     occlusion: Option<Arc<MaterialTextureCpu>>,
     emissive: Option<Arc<MaterialTextureCpu>>,
     normal: Option<Arc<MaterialTextureCpu>>,
+    /// glTF `normalTexture.scale`; 1.0 cuando el material no trae normal map.
+    normal_scale: f32,
+}
+
+impl Default for MaterialPbrMaps {
+    fn default() -> Self {
+        Self {
+            metallic_roughness: None,
+            occlusion: None,
+            emissive: None,
+            normal: None,
+            normal_scale: 1.0,
+        }
+    }
 }
 
 /// Mapas PBR ya resueltos durante una importación.
@@ -549,7 +545,10 @@ struct MaterialPbrMaps {
 #[derive(Default)]
 struct MaterialPbrCache {
     maps: HashMap<u32, MaterialPbrMaps>,
-    images: HashMap<(usize, bool), Arc<MaterialTextureCpu>>,
+    // Sin clave por rol: los bytes ya no se reescriben según el canal (los
+    // mapas de datos van lineales tal cual la fuente y albedo/emisivo sRGB),
+    // así que la misma imagen produce la misma textura en cualquier ranura.
+    images: HashMap<usize, Arc<MaterialTextureCpu>>,
 }
 
 impl MaterialPbrCache {
@@ -567,11 +566,11 @@ impl MaterialPbrCache {
     /// decide qué textura usa cada canal, pero al encontrar la imagen en caché
     /// no repite decode ni cadena de mips (≈1 s por textura 2K en debug).
     fn preload(&mut self, file: &model_asset::GltfFile, material_indices: &[u32]) {
-        let mut keys: Vec<(usize, bool)> = Vec::new();
-        let mut seen: HashSet<(usize, bool)> = self.images.keys().copied().collect();
-        let mut push = |key: (usize, bool)| {
-            if seen.insert(key) {
-                keys.push(key);
+        let mut keys: Vec<usize> = Vec::new();
+        let mut seen: HashSet<usize> = self.images.keys().copied().collect();
+        let mut push = |image_index: usize| {
+            if seen.insert(image_index) {
+                keys.push(image_index);
             }
         };
         for mi in material_indices {
@@ -582,25 +581,24 @@ impl MaterialPbrCache {
                 .pbr_metallic_roughness()
                 .metallic_roughness_texture()
             {
-                push((info.texture().source().index(), true));
+                push(info.texture().source().index());
             }
             if let Some(occ) = material.occlusion_texture() {
-                push((occ.texture().source().index(), true));
+                push(occ.texture().source().index());
             }
             if let Some(info) = material.emissive_texture() {
-                push((info.texture().source().index(), false));
+                push(info.texture().source().index());
             }
             if let Some(info) = material.normal_texture() {
-                push((info.texture().source().index(), true));
+                push(info.texture().source().index());
             }
         }
         // Imágenes independientes entre sí: mismo orden de claves, resultados en
         // su posición (no depende de qué hilo termine antes).
-        let decoded: Vec<((usize, bool), Arc<MaterialTextureCpu>)> = keys
+        let decoded: Vec<(usize, Arc<MaterialTextureCpu>)> = keys
             .par_iter()
-            .filter_map(|&(image_index, linear)| {
-                gltf_image_to_material_texture(file, image_index, linear)
-                    .map(|tex| ((image_index, linear), tex))
+            .filter_map(|&image_index| {
+                gltf_image_to_material_texture(file, image_index).map(|tex| (image_index, tex))
             })
             .collect();
         self.images.extend(decoded);
@@ -621,6 +619,7 @@ struct GltfRawPrim {
     ior: f32,
     base_color_factor: [f32; 4],
     emissive_factor: [f32; 3],
+    normal_scale: f32,
 }
 
 /// Lee una primitiva glTF aplicando la matriz `world` del nodo al que pertenece
@@ -638,10 +637,14 @@ fn decode_gltf_material_albedo(
     }
 }
 
+/// Decodifica una imagen glTF a textura de material sin tocar los bytes: los
+/// mapas de datos (MR/AO/normales) van lineales tal cual la fuente y el
+/// albedo/emisivo conservan sus bytes sRGB; la decodificación sRGB→lineal de
+/// estos dos últimos la hace el shader (los arrays GPU son UNORM y mezclan
+/// roles en la misma imagen, así que un formato sRGB por imagen no vale).
 fn gltf_image_to_material_texture(
     file: &model_asset::GltfFile,
     image_index: usize,
-    encode_linear_data: bool,
 ) -> Option<Arc<MaterialTextureCpu>> {
     let base = Path::new(&file.path).parent();
     let data = crate::engine3d::config_3d::gltf_texture_load::decode_gltf_image_at_index(
@@ -651,10 +654,7 @@ fn gltf_image_to_material_texture(
         image_index,
     )
     .ok()?;
-    let (mut rgba, width, height) = model_asset::gltf_image_data_to_rgba(&data);
-    if encode_linear_data {
-        rgba = encode_linear_data_rgba_as_srgb_bytes(rgba);
-    }
+    let (rgba, width, height) = model_asset::gltf_image_data_to_rgba(&data);
     let chain = crate::engine3d::texture::build_layer_mip_chain_timed(rgba, width, height);
     Some(Arc::new(MaterialTextureCpu {
         rgba: empty_rgba_placeholder(),
@@ -668,7 +668,7 @@ fn gltf_image_to_material_texture(
 fn gltf_material_pbr_maps(
     file: &model_asset::GltfFile,
     material_index: u32,
-    image_cache: &mut HashMap<(usize, bool), Arc<MaterialTextureCpu>>,
+    image_cache: &mut HashMap<usize, Arc<MaterialTextureCpu>>,
 ) -> MaterialPbrMaps {
     let Some(material) = file.doc.materials().nth(material_index as usize) else {
         log::warn!("[GLTF] material_index {material_index} fuera de rango al cargar mapas PBR");
@@ -680,13 +680,13 @@ fn gltf_material_pbr_maps(
         .metallic_roughness_texture()
         .map(|info| info.texture().source().index())
         .and_then(|idx| {
-            if let Some(cached) = image_cache.get(&(idx, true)) {
+            if let Some(cached) = image_cache.get(&idx) {
                 return Some(Arc::clone(cached));
             }
             log::debug!("[GLTF] Decodificando MR map material {material_index} image {idx}");
-            let tex = gltf_image_to_material_texture(file, idx, true);
+            let tex = gltf_image_to_material_texture(file, idx);
             if let Some(t) = &tex {
-                image_cache.insert((idx, true), Arc::clone(t));
+                image_cache.insert(idx, Arc::clone(t));
             }
             tex
         });
@@ -697,13 +697,13 @@ fn gltf_material_pbr_maps(
         .occlusion_texture()
         .map(|occ| occ.texture().source().index())
         .and_then(|idx| {
-            if let Some(cached) = image_cache.get(&(idx, true)) {
+            if let Some(cached) = image_cache.get(&idx) {
                 return Some(Arc::clone(cached));
             }
             log::debug!("[GLTF] Decodificando AO map material {material_index} image {idx}");
-            let tex = gltf_image_to_material_texture(file, idx, true);
+            let tex = gltf_image_to_material_texture(file, idx);
             if let Some(t) = &tex {
-                image_cache.insert((idx, true), Arc::clone(t));
+                image_cache.insert(idx, Arc::clone(t));
             }
             tex
         });
@@ -714,13 +714,13 @@ fn gltf_material_pbr_maps(
         .emissive_texture()
         .map(|info| info.texture().source().index())
         .and_then(|idx| {
-            if let Some(cached) = image_cache.get(&(idx, false)) {
+            if let Some(cached) = image_cache.get(&idx) {
                 return Some(Arc::clone(cached));
             }
             log::debug!("[GLTF] Decodificando emissive map material {material_index} image {idx}");
-            let tex = gltf_image_to_material_texture(file, idx, false);
+            let tex = gltf_image_to_material_texture(file, idx);
             if let Some(t) = &tex {
-                image_cache.insert((idx, false), Arc::clone(t));
+                image_cache.insert(idx, Arc::clone(t));
             }
             tex
         });
@@ -731,13 +731,13 @@ fn gltf_material_pbr_maps(
         .normal_texture()
         .map(|info| info.texture().source().index())
         .and_then(|idx| {
-            if let Some(cached) = image_cache.get(&(idx, true)) { return Some(Arc::clone(cached)); }
+            if let Some(cached) = image_cache.get(&idx) { return Some(Arc::clone(cached)); }
             log::debug!("[GLTF] Decodificando normal map material {material_index} image {idx}");
-            let tex = gltf_image_to_material_texture(file, idx, true);
+            let tex = gltf_image_to_material_texture(file, idx);
             if tex.is_none() {
                 log::warn!("[GLTF] No se pudo decodificar normalTexture (material {material_index}, image {idx})");
             }
-            if let Some(t) = &tex { image_cache.insert((idx, true), Arc::clone(t)); }
+            if let Some(t) = &tex { image_cache.insert(idx, Arc::clone(t)); }
             tex
         });
     if normal.is_some() {
@@ -748,6 +748,8 @@ fn gltf_material_pbr_maps(
         occlusion,
         emissive,
         normal,
+        // glTF `normalTexture.scale` (1.0 por defecto en la especificación).
+        normal_scale: material.normal_texture().map_or(1.0, |info| info.scale()),
     }
 }
 
@@ -862,6 +864,7 @@ fn read_gltf_primitive(
         ior,
         base_color_factor,
         emissive_factor,
+        normal_scale: maps.normal_scale,
     })
 }
 
@@ -1270,6 +1273,7 @@ fn cpu_parts_from_skinned_asset(
             ior,
             base_color_factor,
             emissive_factor,
+            normal_scale: maps.normal_scale,
         });
         log::debug!(
             "[GLTF] Parte skinned {part_i} lista (material {material_index}, verts={})",
@@ -1410,6 +1414,7 @@ fn gltf_cpu_parts(
             ior: p.ior,
             base_color_factor: p.base_color_factor,
             emissive_factor: p.emissive_factor,
+            normal_scale: p.normal_scale,
         })
         .collect())
 }
@@ -1638,6 +1643,50 @@ pub mod uniform_normalize_tests {
         let mid = (1.7 + offset[1]) * scale;
         assert!((top - 1.7).abs() < 1e-6);
         assert!((mid - 0.85).abs() < 1e-6);
+    }
+
+    #[test]
+    fn pbr_data_maps_keep_source_bytes_and_normal_scale_is_read() {
+        // Los mapas de datos (MR/AO/normales) ya no se reescriben a sRGB al
+        // importar: los bytes de la fuente pasan intactos a la cadena de mips.
+        // Y `normalTexture.scale` del glTF llega a `MaterialPbrMaps`.
+        let source = [64u8, 128, 192, 255];
+        let img = image::RgbaImage::from_pixel(4, 4, image::Rgba(source));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("codificar PNG de prueba");
+        let json = format!(
+            r#"{{"asset":{{"version":"2.0"}},"buffers":[{{"byteLength":{len}}}] ,"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":{len}}}],"images":[{{"bufferView":0,"mimeType":"image/png"}}],"textures":[{{"source":0}},{{"source":0}},{{"source":0}}],"materials":[{{"pbrMetallicRoughness":{{"metallicRoughnessTexture":{{"index":0}}}},"occlusionTexture":{{"index":0}},"emissiveTexture":{{"index":1}},"emissiveFactor":[1,1,1],"normalTexture":{{"index":2,"scale":2.5}}}}]}}"#,
+            len = png.len()
+        );
+        let doc = gltf::Gltf::from_slice(json.as_bytes())
+            .expect("glTF mínimo")
+            .document;
+        let file = model_asset::GltfFile {
+            path: "prueba.gltf".to_string(),
+            doc,
+            buffers: vec![gltf::buffer::Data(png)],
+            material_smallest_albedos: HashMap::new(),
+            material_textures: HashMap::new(),
+        };
+        let mut cache: HashMap<usize, Arc<MaterialTextureCpu>> = HashMap::new();
+        let maps = gltf_material_pbr_maps(&file, 0, &mut cache);
+        assert_eq!(maps.normal_scale, 2.5, "normalTexture.scale del material");
+        for (label, tex) in [
+            ("MR", maps.metallic_roughness.as_ref()),
+            ("AO", maps.occlusion.as_ref()),
+            ("emisivo", maps.emissive.as_ref()),
+            ("normal", maps.normal.as_ref()),
+        ] {
+            let tex = tex.unwrap_or_else(|| panic!("falta el mapa {label}"));
+            let mip0 = tex.effective_rgba();
+            assert!(
+                mip0.as_chunks::<4>().0.iter().all(|px| px == &source),
+                "{label} debe conservar los bytes de la fuente: {mip0:?}"
+            );
+        }
+        // Sin normal map el factor vale 1.0 (MaterialPbrMaps::default).
+        assert_eq!(MaterialPbrMaps::default().normal_scale, 1.0);
     }
 
     #[test]

@@ -585,7 +585,13 @@ impl FrameRenderer {
         let mut shaders = Vec::new();
         let mut layouts = Vec::new();
         let mut pipelines = Vec::new();
-        let linear = sampler(device, false, vk::SamplerAddressMode::REPEAT)?;
+        // Sampler de materiales (albedo/modelo/mapas/set 4 y probes enlazados
+        // con él): anisotropía hasta el límite del adaptador, capada a 16.
+        let linear = material_sampler(
+            device,
+            vk::SamplerAddressMode::REPEAT,
+            gpu.max_sampler_anisotropy(),
+        )?;
         let shadow_sampler = compare_sampler(device)?;
         let clamp = sampler(device, false, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
         // Índice 3, exclusivo de la depth de SSR: no mezcla siluetas ni desplaza 0..=2.

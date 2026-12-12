@@ -735,7 +735,7 @@ impl State {
                         p.emissive_factor[0],
                         p.emissive_factor[1],
                         p.emissive_factor[2],
-                        0.0,
+                        p.normal_scale,
                     ];
                 }
                 if let Some(pbr) = self.world.get::<SurfacePbr>(id) {

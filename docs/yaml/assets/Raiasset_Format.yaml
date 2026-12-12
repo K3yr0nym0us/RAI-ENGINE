@@ -13,7 +13,7 @@ constants:
   RTEX_VERSION: 2   # la escribe `write_rtex`; el lector acepta 1..2 (cabecera igual)
   RTEX_VERSION_MIN: 1
   RAIA_MAGIC: RAIA
-  RAI_IMPORTER_VERSION: 12
+  RAI_IMPORTER_VERSION: 13   # v13: datos (MR/AO/normales) sin reescritura sRGB al importar; chunk Material con normal_scale tras el nombre
   ASSET_HEADER_SIZE: 128
   CHUNK_ENTRY_SIZE: 32
 
@@ -38,6 +38,34 @@ editor_contract:
   integrity: |
     Serialización alineada en core/src/assets/rtex.rs. Chunks alineados a 8 B para
     poder castear bloques `Pod` sin copiar.
+  color_space: |
+    Albedo y emisivo guardan los bytes sRGB de la fuente (la etiqueta
+    `Rgba8UnormSrgb` del contenedor es solo eso, una etiqueta: en GPU todo va a
+    arrays UNORM y el shader decodifica sRGB->lineal solo en esos dos roles).
+    MR, AO y normales guardan bytes LINEALES crudos, tal cual la fuente: nunca
+    se reescriben a bytes sRGB al importar (el truco
+    `encode_linear_data_rgba_as_srgb_bytes` fue eliminado; no reintroducirlo).
+    Ver `canonical_model_loading_path.color_pipeline` en
+    docs/yaml/rendering/Texture_Array_3D.yaml.
+  normal_scale_persistence: |
+    glTF `normalTexture.scale` -> `MaterialDesc.normal_scale`, persistido en el
+    chunk Material tras el nombre (`write_material_chunk` en
+    `crates/core/src/assets/raiasset.rs`). El lector acepta chunks sin el sufijo
+    (v12) y valores no finitos como 1.0. En el shader, el centinela 0 de
+    instancias legadas (w reservado) también vale 1.0
+    (`forward.frag::sample_normal_map`). Sin normal map o sin escala en el
+    material, el importador guarda 1.0.
+  importer_version_policy: |
+    OBLIGATORIO: cualquier cambio en la semántica de los bytes horneados
+    (codificación BC por rol, umbral de fallback RGBA8, manejo de espacio de
+    color, orden de canales, cuantización de normales, generación de mips)
+    debe subir `RAI_IMPORTER_VERSION` en el mismo cambio que lo introduce.
+    La huella de reutilización incluye la versión del asset: sin bump, un
+    `.raiasset` viejo se reutiliza tal cual y lleva la semántica antigua con
+    código nuevo (o al revés) sin ningún error visible. Hoy es 13: v13 quitó
+    la reescritura sRGB de los datos y añadió `normal_scale`; los assets v12
+    solo son correctos si se rehornean. Al subirla, actualizar también el test
+    que fija el valor (`raiasset_minimal_roundtrip` exige `== 13`).
 
 build_cook:
   # Compresión en el paso de build (card #16): el cook convierte a BC por

@@ -176,12 +176,17 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
                 inverse_bind: part_ibm.clone(),
                 base_color_factor: [1.0, 1.0, 1.0, 1.0],
                 emissive_factor: [0.0, 0.0, 0.0],
+                normal_scale: 1.0,
             };
             part.base_color_factor = primitive
                 .material()
                 .pbr_metallic_roughness()
                 .base_color_factor();
             part.emissive_factor = primitive.material().emissive_factor();
+            part.normal_scale = primitive
+                .material()
+                .normal_texture()
+                .map_or(1.0, |info| info.scale());
             bake_gltf_mesh_bind_world(&mut part);
             parts.push(part);
         }
@@ -414,6 +419,7 @@ pub fn finish_gltf_model(
                 inverse_bind: default_ibm.clone(),
                 base_color_factor: [1.0, 1.0, 1.0, 1.0],
                 emissive_factor: [0.0, 0.0, 0.0],
+                normal_scale: 1.0,
             };
             // Ancla rígida sin IBM (nodo fuera de los skins): el joint elegido no
             // aporta `inverseBindMatrix` y la pieza colapsaba al origen. Se usa su

@@ -1299,12 +1299,12 @@ fn solid_white_bc7_block() -> Vec<u8> {
 }
 
 /// Bloque 4×4 de relleno del formato de bloque indicado. En BC5 no hay blanco
-/// útil (255,255 da z=0): se usa el normal plano canónico (188,188,255) para que
-/// la capa de fallback del array de normales sea un normal válido.
+/// útil (255,255 da z=0): se usa el normal plano canónico lineal (128,128,255)
+/// para que la capa de fallback del array de normales sea un normal válido.
 fn solid_white_block(format: Option<TextureFormat>) -> Vec<u8> {
     match format {
         Some(TextureFormat::Bc5Unorm) => crate::engine3d::assets::bcn::encode_bc5_level(
-            &[188, 188, 255, 255].repeat(4 * 4),
+            &[128, 128, 255, 255].repeat(4 * 4),
             4,
             4,
         ),
@@ -1494,7 +1494,7 @@ fn encoded_sample_level(chain: &EncodedMipChain, cap: u32) -> Option<(usize, u32
 
 /// Decodifica un nivel comprimido a RGBA8 cuadrado. Solo lo usan los caminos de
 /// fallback: array RGBA o cadena de otro formato/tamaño que el del array. BC5
-/// reconstruye la `z` con la misma curva sRGB que el shader (`normal_z_byte`).
+/// reconstruye la `z` lineal igual que el shader (`normal_z_byte`).
 fn decode_block_level(format: TextureFormat, blocks: &[u8], side: u32) -> Vec<u8> {
     if format == TextureFormat::Bc5Unorm {
         return crate::engine3d::assets::bcn::decode_bc5(blocks, side, side);
@@ -2150,9 +2150,9 @@ mod tests {
 
     #[test]
     fn decode_block_level_reads_bc5_as_rgba_with_reconstructed_z() {
-        // Normal plano canónico tal como lo guarda el pipeline (sRGB de 128,128,255).
+        // Normal plano canónico lineal tal como lo guarda el pipeline.
         let flat = crate::engine3d::assets::bcn::encode_bc5_level(
-            &[188, 188, 255, 255].repeat(4 * 4),
+            &[128, 128, 255, 255].repeat(4 * 4),
             4,
             4,
         );

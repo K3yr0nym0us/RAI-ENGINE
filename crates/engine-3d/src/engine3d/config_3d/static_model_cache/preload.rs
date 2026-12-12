@@ -496,6 +496,7 @@ impl State {
                     ior: part.ior,
                     base_color_factor: part.base_color_factor,
                     emissive_factor: part.emissive_factor,
+                    normal_scale: part.normal_scale,
                 }
             })
             .collect();
@@ -780,6 +781,7 @@ impl State {
                     ior: part.ior,
                     base_color_factor: part.base_color_factor,
                     emissive_factor: part.emissive_factor,
+                    normal_scale: part.normal_scale,
                 });
                 budget -= 1;
 

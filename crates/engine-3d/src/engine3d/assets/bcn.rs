@@ -276,11 +276,13 @@ pub fn is_tangent_space_normal_map(rgba: &[u8], width: u32, height: u32) -> bool
         let px = &rgba[index * 4..index * 4 + 4];
         samples += 1;
         // Coordenadas reales del normal y `z` esperada a partir de ellas.
-        let nx = srgb_byte_to_normal(px[0]);
-        let ny = srgb_byte_to_normal(px[1]);
+        // Los bytes van cuantizados lineales 0..1 (ya no se reescriben a sRGB
+        // al importar), así que firmado = byte/255*2-1 sin curva.
+        let nx = byte_to_normal(px[0]);
+        let ny = byte_to_normal(px[1]);
         let squared = nx * nx + ny * ny;
         let z = (1.0 - squared).max(0.0).sqrt();
-        let blue_as_normal = srgb_to_linear(px[2] as f32 / 255.0) * 2.0 - 1.0;
+        let blue_as_normal = byte_to_normal(px[2]);
         // Tolerancia de 15/255: cubre ruido de compresión previa del PNG/JPEG.
         if squared <= 1.0 + 1e-3 && (blue_as_normal - z).abs() <= 15.0 / 255.0 {
             valid += 1;
@@ -290,54 +292,34 @@ pub fn is_tangent_space_normal_map(rgba: &[u8], width: u32, height: u32) -> bool
     valid * 100 >= samples * 90
 }
 
-fn srgb_to_linear(x: f32) -> f32 {
-    if x <= 0.040_45 {
-        x / 12.92
-    } else {
-        ((x + 0.055) / 1.055).powf(2.4)
-    }
+/// Byte de un canal normal → componente firmado en [-1, 1]. Los normales se
+/// guardan cuantizados lineales 0..1 tal como vienen de la fuente (sin curva):
+/// el import ya no reescribe los mapas de datos a bytes sRGB.
+fn byte_to_normal(byte: u8) -> f32 {
+    byte as f32 / 255.0 * 2.0 - 1.0
 }
 
-fn linear_to_srgb(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    if x <= 0.003_130_8 {
-        x * 12.92
-    } else {
-        1.055 * x.powf(1.0 / 2.4) - 0.055
-    }
-}
-
-fn linear_to_srgb_byte(x: f32) -> u8 {
-    (linear_to_srgb(x) * 255.0 + 0.5) as u8
-}
-
-/// Byte de un canal normal (sRGB de un dato lineal) → componente en [-1, 1].
-fn srgb_byte_to_normal(byte: u8) -> f32 {
-    srgb_to_linear(byte as f32 / 255.0) * 2.0 - 1.0
-}
-
-/// `z` (en [-1, 1]) → byte del canal azul con la codificación del pipeline.
-fn normal_to_srgb_byte(nz: f32) -> u8 {
-    linear_to_srgb_byte(nz * 0.5 + 0.5)
+/// Componente firmado en [-1, 1] → byte cuantizado lineal 0..255.
+#[cfg(test)]
+fn normal_byte(component: f32) -> u8 {
+    ((component * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
 /// Reconstruye la `z` de un normal map BC5 a partir de los bytes crudos `x`/`y`.
 ///
 /// Es la MISMA operación que `sample_normal_map` de `shaders/raster/forward.frag`:
-/// deshace la curva sRGB de `x`/`y`, reconstruye la `z` del vector unitario y la
-/// vuelve a codificar como byte, que es el espacio que consume el shader al
-/// muestrear los normal maps RGBA. Los normales no se guardan lineales:
-/// `encode_linear_data_rgba_as_srgb_bytes` deja el plano (128,128,255) en
-/// (188,188,255), y por eso la curva se deshace y se re-aplica.
+/// pasa `x`/`y` a firmado lineal, reconstruye la `z` del vector unitario y la
+/// devuelve como byte lineal, que es el espacio que consume el shader al
+/// muestrear los normal maps RGBA (firmado = byte/255*2-1 una sola vez).
 pub(crate) fn normal_z_byte(x: u8, y: u8) -> u8 {
-    let nx = srgb_byte_to_normal(x);
-    let ny = srgb_byte_to_normal(y);
+    let nx = byte_to_normal(x);
+    let ny = byte_to_normal(y);
     let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-    normal_to_srgb_byte(nz)
+    ((nz * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
-/// Normal map sintético con la misma codificación que el pipeline: el valor
-/// lineal de cada componente se reescribe a sRGB (`encode_linear_data_rgba_as_srgb_bytes`).
+/// Normal map sintético en la codificación del pipeline: cada componente
+/// firmado cuantizado lineal a byte (0..255), sin curva.
 #[cfg(test)]
 fn synthetic_normal_map(side: u32) -> Vec<u8> {
     let mut out = Vec::with_capacity((side * side * 4) as usize);
@@ -352,9 +334,9 @@ fn synthetic_normal_map(side: u32) -> Vec<u8> {
             let nx = (0.45 * u.sin() * v.cos() + jitter).clamp(-0.95, 0.95);
             let ny = (0.45 * u.cos() * v.sin() - jitter).clamp(-0.95, 0.95);
             let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-            out.push(linear_to_srgb_byte(nx * 0.5 + 0.5));
-            out.push(linear_to_srgb_byte(ny * 0.5 + 0.5));
-            out.push(linear_to_srgb_byte(nz * 0.5 + 0.5));
+            out.push(normal_byte(nx));
+            out.push(normal_byte(ny));
+            out.push(normal_byte(nz));
             out.push(255);
         }
     }
@@ -584,29 +566,18 @@ mod tests {
     #[test]
     fn bc5_z_reconstruction_matches_the_forward_shader_formula() {
         // Transcripción literal de `sample_normal_map` de
-        // `shaders/raster/forward.frag`: la curva sRGB va aquí escrita a mano para
-        // que el test falle si el decodificador de CPU y el shader se separan.
+        // `shaders/raster/forward.frag` (rama BC5): firmado lineal sin curva,
+        // escrita aquí a mano para que el test falle si el decodificador de CPU
+        // y el shader se separan.
         fn shader_z(x: u8, y: u8) -> u8 {
-            fn srgb_to_linear(c: f32) -> f32 {
-                if c <= 0.04045 {
-                    c / 12.92
-                } else {
-                    ((c + 0.055) / 1.055).powf(2.4)
-                }
-            }
-            fn linear_to_srgb(c: f32) -> f32 {
-                let c = c.clamp(0.0, 1.0);
-                if c <= 0.0031308 {
-                    c * 12.92
-                } else {
-                    1.055 * c.powf(1.0 / 2.4) - 0.055
-                }
-            }
-            let nx = srgb_to_linear(x as f32 / 255.0) * 2.0 - 1.0;
-            let ny = srgb_to_linear(y as f32 / 255.0) * 2.0 - 1.0;
+            let nx = x as f32 / 255.0 * 2.0 - 1.0;
+            let ny = y as f32 / 255.0 * 2.0 - 1.0;
             let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-            (linear_to_srgb(nz * 0.5 + 0.5) * 255.0 + 0.5) as u8
+            ((nz * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8
         }
+        // Plano canónico lineal: (128,128) es firmado ≈0, z ≈1 → byte 255.
+        assert_eq!(normal_z_byte(128, 128), 255);
+        assert_eq!(shader_z(128, 128), 255);
         for x in 0..=255u8 {
             for y in 0..=255u8 {
                 assert_eq!(
@@ -618,9 +589,9 @@ mod tests {
         }
 
         // Y el decodificador completo usa esa misma fórmula: un normal plano
-        // (188,188,255) debe recuperar una z casi máxima.
+        // lineal (128,128,255) debe recuperar una z casi máxima.
         let side = 64u32;
-        let flat = solid_rgba(side, side, [188, 188, 255, 255]);
+        let flat = solid_rgba(side, side, [128, 128, 255, 255]);
         let encoded = encode_bc5_chain(&[flat], side, side).expect("encode");
         let decoded = decode_bc5(&encoded[0], side, side);
         for px in decoded.as_chunks::<4>().0 {
@@ -637,17 +608,8 @@ mod tests {
 
     #[test]
     fn normal_map_detection_accepts_flat_and_rejects_albedo() {
-        // Plano tipo normal map: (128,128,255) lineales reescritos a sRGB.
-        let flat = solid_rgba(
-            64,
-            64,
-            [
-                linear_to_srgb_byte(128.0 / 255.0),
-                linear_to_srgb_byte(128.0 / 255.0),
-                255,
-                255,
-            ],
-        );
+        // Plano tipo normal map: (128,128,255) lineales tal cual la fuente.
+        let flat = solid_rgba(64, 64, [128, 128, 255, 255]);
         assert!(is_tangent_space_normal_map(&flat, 64, 64));
         assert!(is_tangent_space_normal_map(
             &synthetic_normal_map(128),

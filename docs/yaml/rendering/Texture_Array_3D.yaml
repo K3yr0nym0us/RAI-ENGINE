@@ -37,7 +37,7 @@
 #   - docs/yaml/engine/Engine_Runtime_Foundation.yaml
 
 version: 3
-updated: 2026-12-08
+updated: 2026-12-12
 status: implementado
 
 principle:
@@ -72,6 +72,105 @@ principle:
     7. `FrameRenderer::record` detecta un handle de imagen distinto en `input.albedo`/`model_albedo`
        y vuelve a enlazarlo en los FRAMES slots (`albedo_set_image`/`model_albedo_set_image`),
        incluido el array 4K creado en caliente. No hace falta tocar frame/*.rs.
+
+canonical_model_loading_path:
+  # Camino canónico de carga de modelos 3D importados: fuente prístina ->
+  # bake BC del editor -> tiers .raiasset -> arrays BC/RGBA en runtime ->
+  # decode sRGB en shader solo para color -> present sRGB. Cualquier otra
+  # ruta es regresión, no alternativa. La presentación/iluminación de la
+  # escena es ortogonal a la corrección de carga: nunca compensa un color
+  # lavado por un pipeline incorrecto.
+  rule: |
+    Detalle del bake y del contenedor en docs/yaml/assets/Raiasset_Format.yaml
+    (`editor_contract`); detalle del cook de build en
+    docs/yaml/build/Game_Build.yaml (`texture_compression_seam`). Esta sección
+    es el resumen normativo; si el código y este texto discrepan, manda el
+    código verificado y se corrige el texto en el mismo cambio.
+  source_pristine: |
+    La importación lee el GLB fuente sin escribirlo nunca. El bake deriva los
+    `.raiasset` por tier en la caché de importados
+    (`imported/models/<model_id>_t<lado>.raiasset`,
+    `registry::imported_models_dir`/`raiasset_path_for_tier`).
+    Texture Upscale: Accept escribe solo la copia anclada
+    `<model_id>.enhanced.glb` en esa caché y reimporta desde la copia (mismo
+    `model_id`, se rehornean sus tiers); Reject borra los PNG temporales y no
+    toca ningún GLB (`apps/editor/src/editor/texture_upscale.rs`,
+    `accept_pack`/`reject_pack`).
+  editor_bake_bc: |
+    El bake del editor comprime por rol al importar (`bake.rs::texture_to_rtex`):
+    BC5 solo para un normal map tangente verificado
+    (`bcn::is_tangent_space_normal_map`) que además codifica; BC7 para el resto,
+    con alfa solo en albedo y opaco en MR/AO/emissivo. RGBA8 es único fallback:
+    lado < 64 px o `encode_bc*_chain` devuelve `None` (`assets/bcn.rs`).
+  tiers_and_fingerprint: |
+    Un `.raiasset` por (modelo, tier) con lados 512/1024/2048/4096. Se hornea
+    primero el tier activo; los superiores que falten se hornean después en
+    segundo plano. La reutilización la gobierna la huella
+    (tamaño + mtime de la fuente + `importer_version` >= actual): si cambia
+    cualquiera, se rehornea el activo y, tras hornearlo, se retiran los demás
+    tiers viejos antes de calcular los superiores (`import.rs`,
+    `registry::remove_tier_assets_except`). El bake nunca escala hacia arriba
+    (una fuente 2K en tier Ultra guarda 2K).
+  runtime_routing: |
+    Lado efectivo <= 1024 -> array estándar RGBA. Por encima de 1024 -> arrays
+    de bloques: principal (lado del tier) o intermedio (2048 fijo); los mapas
+    (rol Map) van al intermedio cuando el tier supera 2048 (en Ultra se sirven
+    de su ventana 2K) y el albedo elige principal/intermedio por cadena
+    (`texture::block_array_slot_for_chain`/`block_array_slot_for_texture`).
+    Una cadena que no cubre el lado de ningún array de bloques cae al estándar
+    (<= 1024) con warning, sin escalar hacia arriba.
+  tier_switch_never_encodes: |
+    `ChainPackMode::TierSwitch` NUNCA codifica BC en el hilo del motor: solo
+    una carga en caliente con fuente RGBA puede codificar una vez, hacia abajo
+    (`engine.rs::pack_cached_chain`). En un cambio de tier se sube la ventana
+    de mips ya codificada (`texture::encoded_window_for_array`) leída del
+    `.raiasset` por el worker `texture-tier-repack`. No "simplificar" esto:
+    codificar BC7 son segundos por textura y era el congelón del hilo motor.
+  color_pipeline: |
+    Los arrays GPU son UNORM y una misma imagen BC7/RGBA mezcla color (albedo,
+    emisivo) con datos (MR, AO), así que no puede haber vistas sRGB por imagen.
+    Albedo y emisivo guardan bytes sRGB de la fuente y se decodifican EN EL
+    SHADER (`forward.frag::srgb_to_linear3`, curva exacta por tramos) antes de
+    multiplicar por el factor glTF (ya lineal). MR/AO son bytes LINEALES crudos:
+    el truco `encode_linear_data_rgba_as_srgb_bytes` fue eliminado y no debe
+    reintroducirse (reescribir datos a bytes sRGB al importar infla los valores;
+    era el bug v12). El present escribe al swapchain sRGB, que convierte
+    lineal->sRGB una sola vez (hardware, formato del swapchain).
+  normals: |
+    BC5 guarda x/y firmados cuantizados lineales 0..1 (byte/255*2-1 = -1..1, sin
+    curva); `z = sqrt(1-x²-y²)` se reconstruye en el shader con x/y sin escalar
+    (`sample_normal_map`). La ruta RGBA usa la misma convención: xyz*2-1 una
+    sola vez, con la z ya en la textura. Después `xy *= normalScale` (glTF
+    `normalTexture.scale`, persistido en `MaterialDesc.normal_scale`; 1.0 por
+    defecto, centinela 0 = 1.0 en instancias legadas) y un único `normalize`
+    en el caller. Normal plano canónico: bytes (128, 128, 255). Convención Y+
+    de glTF tal cual: no se invierte el canal verde.
+  sampling: |
+    Sampler de material (`vulkan/frame/layouts.rs::material_sampler`): LINEAR
+    en mag/min y MIPMAP_LINEAR, anisotropía `min(16, límite del dispositivo)`
+    solo si el límite > 1 (feature habilitada al crear el dispositivo), sin
+    `mip_lod_bias` explícito (defecto Vulkan 0.0). El tope por distancia lo fija
+    `texture_graphics::distance_adjusted_cap`: dentro de `near_m` el tope del
+    tier; cada 12 m extra divide entre 2 (máximo 4 divisiones, suelo 256 px).
+  build_separation: |
+    El build del juego (`scripts/build-game.*` -> `texture_cook`) transcodifica
+    SOLO la copia del payload ya staged en `<Out>/game/`: las texturas ya en BC
+    pasan intactas sin re-codificar; las RGBA8 residuales (legadas o <64 px) se
+    convierten por rol. El build nunca escribe los `.raiasset` del proyecto:
+    los del editor ya vienen en BC, así que el cook es seguridad residual de
+    build, no el formato del editor.
+  importer_version_policy: |
+    Cualquier cambio en la semántica de los bytes horneados (codificación,
+    espacio de color, orden de canales) exige subir `RAI_IMPORTER_VERSION`
+    (hoy 13) en el mismo cambio; ver `editor_contract.importer_version_policy`
+    en Raiasset_Format.yaml. Sin el bump, la huella reutiliza bytes viejos con
+    semántica nueva y el error vuelve en silencio (lección v12->v13).
+  anti_patterns:
+    - 'Bake del editor cook-only en RGBA8 (commit cfe4e7e0, revertido): una cadena RGBA nunca encaja en un array de bloques en TierSwitch (solo las codificadas encajan), así que todo caía al estándar <=1024 con warnings y se perdía la resolución >1024.'
+    - 'Re-codificar BC durante un cambio de tier o en el hilo del motor: segundos por textura de congelón; la ventana ya codificada se sube tal cual.'
+    - 'Reescribir MR/AO/normales como bytes sRGB al importar, o buscar vistas/formats sRGB por imagen en arrays mixtos color+datos: la decode va en el shader y solo para albedo/emisivo.'
+    - 'Escribir la fuente GLB (Accept/Reject de upscale) o los .raiasset del proyecto desde el build: la fuente es prístina y el build solo toca su staging.'
+    - 'Reutilizar un tier porque el archivo existe sin comprobar huella (tamaño+mtime+importer_version): los tiers obsoletos se retiran tras rehornear el activo.'
 
 splat_atlas:
   # Atlas de splats del terreno (`config_3d/worldgen/types.rs`, `shaders/raster/forward.frag`).
@@ -128,10 +227,10 @@ material_maps_set:
   normal_bc5: |
     Los normal maps hi-res van a su propio array en `BC5_UNORM_BLOCK` (capa 4×4 de 16 B, sin
     variante sRGB): el hardware devuelve los bytes crudos del asset y `forward.frag`
-    (`sample_normal_map`) deshace la curva sRGB de x/y, reconstruye z y la re-codifica con la
-    misma curva, replicando `bcn::decode_bc5`. Sin ese paso la z no estaría en el espacio de
-    bytes que consume el resto del shader. La trayectoria RGBA del tier bajo sigue usando los
-    bytes ya decodificados (z incluida).
+    (`sample_normal_map`) pasa x/y a firmado lineal (v*2-1, sin curva: los datos ya no se
+    reescriben a sRGB al importar, v13), reconstruye z en lineal y aplica normalScale a xy,
+    replicando `bcn::decode_bc5`/`normal_z_byte`. La trayectoria RGBA del tier bajo sigue
+    usando los bytes ya decodificados (z incluida) con el mismo *2-1 una sola vez.
   tier_low: |
     Con el tier Low (512) nada supera los 1024, los arrays de modelos y de normales no existen y
     todos los mapas quedan >= 0 (array estándar, el mismo `GpuImage` que enlaza el set 1): la

@@ -231,7 +231,7 @@ pub fn build_scene_instance_batches(
                 part0.emissive_factor[0],
                 part0.emissive_factor[1],
                 part0.emissive_factor[2],
-                0.0,
+                part0.normal_scale,
             ];
             apply_material_maps(state, &mut inst, part0);
         }
@@ -348,7 +348,7 @@ pub fn append_static_model_part_batches(
                 part.emissive_factor[0],
                 part.emissive_factor[1],
                 part.emissive_factor[2],
-                0.0,
+                part.normal_scale,
             ];
             apply_material_maps(state, &mut inst, part);
             inst.tex_layer_pad[2] = probe_layer as f32;

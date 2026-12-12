@@ -208,9 +208,9 @@ fn load_static_parts(
         });
         let texture = material_texture_for_index(file, material_index);
         let desc = material_descs.get(&material_index);
-        let (base_color_factor, emissive_factor) = desc
-            .map(|d| (d.base_color_factor, d.emissive_factor))
-            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
+        let (base_color_factor, emissive_factor, normal_scale) = desc
+            .map(|d| (d.base_color_factor, d.emissive_factor, d.normal_scale))
+            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 1.0));
         let metallic_roughness_texture = desc
             .and_then(|d| optional_texture_chunk(file, d.metallic_roughness_texture_chunk_index));
         let occlusion_texture =
@@ -246,6 +246,7 @@ fn load_static_parts(
             ior: 0.0,
             base_color_factor,
             emissive_factor,
+            normal_scale,
         });
     }
 
@@ -286,10 +287,10 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
         } else {
             (tex.effective_rgba().to_vec(), tex.width, tex.height)
         };
-        let (base_color_factor, emissive_factor) = material_desc_map(file)
+        let (base_color_factor, emissive_factor, normal_scale) = material_desc_map(file)
             .get(&material_index)
-            .map(|d| (d.base_color_factor, d.emissive_factor))
-            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
+            .map(|d| (d.base_color_factor, d.emissive_factor, d.normal_scale))
+            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 1.0));
         out.push(SkinnedMeshPart {
             name: String::new(),
             material_index,
@@ -304,6 +305,7 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
             inverse_bind: vec![],
             base_color_factor,
             emissive_factor,
+            normal_scale,
         });
     }
     Ok(out)
@@ -438,6 +440,7 @@ mod rtex_passthrough_tests {
             name: String::new(),
             base_color_factor: [1.0; 4],
             emissive_factor: [0.0; 3],
+            normal_scale: 1.0,
         }
     }
 
@@ -650,6 +653,7 @@ mod skinned_load_tests {
                 inverse_bind: vec![[[0.0; 4]; 4]],
                 base_color_factor: [1.0; 4],
                 emissive_factor: [0.0; 3],
+                normal_scale: 1.0,
             }],
             clips: Vec::new(),
             mesh_normalize: Mat4::IDENTITY,
@@ -700,6 +704,7 @@ mod skinned_load_tests {
                 name: "body".to_string(),
                 base_color_factor: [1.0; 4],
                 emissive_factor: [0.0; 3],
+                normal_scale: 1.0,
             }],
             editor_parts: Vec::new(),
             play_parts: None,

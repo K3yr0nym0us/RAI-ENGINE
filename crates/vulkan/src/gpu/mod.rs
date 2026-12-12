@@ -224,6 +224,13 @@ impl SharedGpu {
         self.inner.limits.max_image_dimension2_d.max(2048)
     }
 
+    /// Anisotropía máxima que admite el adaptador (`maxSamplerAnisotropy`).
+    /// El device ya habilita la feature `samplerAnisotropy` sin condición
+    /// (ver `gpu/context.rs`), así que el sampler solo debe capar aquí.
+    pub fn max_sampler_anisotropy(&self) -> f32 {
+        self.inner.limits.max_sampler_anisotropy
+    }
+
     /// Muestras de color admitidas como adjunto, como máximo `desired`.
     pub fn max_color_samples(&self, desired: u32) -> u32 {
         pick_sample_count(self.inner.limits.framebuffer_color_sample_counts, desired)

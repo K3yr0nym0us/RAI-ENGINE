@@ -31,34 +31,11 @@ fn load_image_path(path: &Path) -> (Vec<u8>, u32, u32) {
     }
 }
 
-fn linear_to_srgb_byte(x: f32) -> u8 {
-    let x = x.clamp(0.0, 1.0);
-    let srgb = if x <= 0.0031308 {
-        x * 12.92
-    } else {
-        1.055 * x.powf(1.0 / 2.4) - 0.055
-    };
-    (srgb.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
-}
-
-fn encode_linear_data_rgba_as_srgb_bytes(mut rgba: Vec<u8>) -> Vec<u8> {
-    for px in rgba.as_chunks_mut::<4>().0 {
-        px[0] = linear_to_srgb_byte(px[0] as f32 / 255.0);
-        px[1] = linear_to_srgb_byte(px[1] as f32 / 255.0);
-        px[2] = linear_to_srgb_byte(px[2] as f32 / 255.0);
-    }
-    rgba
-}
-
-fn texture_to_material(
-    texture: &ufbx::Texture,
-    fbx_dir: &Path,
-    encode_linear_data: bool,
-) -> Arc<MaterialTextureCpu> {
-    let (mut rgba, width, height) = texture_rgba(texture, fbx_dir);
-    if encode_linear_data {
-        rgba = encode_linear_data_rgba_as_srgb_bytes(rgba);
-    }
+/// Los bytes pasan tal cual la fuente en todos los canales: los mapas de
+/// datos (MR/AO/normales) van lineales y albedo/emisivo conservan sRGB; la
+/// decodificación sRGB→lineal de estos dos la hace el shader.
+fn texture_to_material(texture: &ufbx::Texture, fbx_dir: &Path) -> Arc<MaterialTextureCpu> {
+    let (rgba, width, height) = texture_rgba(texture, fbx_dir);
     Arc::new(MaterialTextureCpu {
         rgba: Arc::from(rgba.into_boxed_slice()),
         width,
@@ -233,12 +210,10 @@ fn compose_metallic_roughness_texture(
     for y in 0..h {
         for x in 0..w {
             let i = ((y * w + x) * 4) as usize;
-            // glTF packed MR: G=roughness, B=metallic. Store as linear-data-in-srgb-image.
-            let rough = sample(&r_rgba, rw, rh, x, y, 0) as f32 / 255.0;
-            let metal = sample(&m_rgba, mw, mh, x, y, 0) as f32 / 255.0;
+            // glTF packed MR: G=roughness, B=metallic, bytes lineales tal cual.
             out[i] = 255;
-            out[i + 1] = linear_to_srgb_byte(rough);
-            out[i + 2] = linear_to_srgb_byte(metal);
+            out[i + 1] = sample(&r_rgba, rw, rh, x, y, 0);
+            out[i + 2] = sample(&m_rgba, mw, mh, x, y, 0);
             out[i + 3] = 255;
         }
     }
@@ -320,7 +295,7 @@ pub fn load_fbx_cpu(
                     .ambient_occlusion
                     .texture
                     .as_ref()
-                    .map(|t| texture_to_material(t.as_ref(), fbx_dir, true));
+                    .map(|t| texture_to_material(t.as_ref(), fbx_dir));
             }
             if emissive_texture.is_none() {
                 emissive_texture = mat
@@ -329,7 +304,7 @@ pub fn load_fbx_cpu(
                     .texture
                     .as_ref()
                     .or(mat.fbx.emission_color.texture.as_ref())
-                    .map(|t| texture_to_material(t.as_ref(), fbx_dir, false));
+                    .map(|t| texture_to_material(t.as_ref(), fbx_dir));
             }
             if normal_texture.is_none() {
                 normal_texture = mat
@@ -339,7 +314,7 @@ pub fn load_fbx_cpu(
                     .as_ref()
                     .or(mat.fbx.normal_map.texture.as_ref())
                     .or(mat.fbx.bump.texture.as_ref())
-                    .map(|t| texture_to_material(t.as_ref(), fbx_dir, true));
+                    .map(|t| texture_to_material(t.as_ref(), fbx_dir));
             }
         }
 
@@ -379,6 +354,8 @@ pub fn load_fbx_cpu(
         ior,
         base_color_factor,
         emissive_factor,
+        // FBX/ufbx no expone un factor de escala de normal map equivalente.
+        normal_scale: 1.0,
     }])
 }
 

@@ -757,7 +757,8 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 ///   offset  64..80  → flag_pad  (x = selection flag, y = alpha, z = render_kind, w = roughness o -1)
 ///   offset  80..96  → tex_layer_pad  (x = capa albedo; y = metallic; z = probe index; w = ior/terrain base)
 ///   offset  96..112 → base_color_factor
-///   offset 112..128 → emissive_factor (xyz emissive, w reserved)
+///   offset 112..128 → emissive_factor (xyz emissive, w = normal_scale;
+///                     0 en instancias legadas se lee como 1.0 en el shader)
 ///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = normal layer)
 ///
 /// Los material maps codifican array + capa en el MISMO float (ver
@@ -772,7 +773,7 @@ pub struct InstanceData {
     pub flag_pad: [f32; 4], // x: selección/hover, y: alpha, z: render_kind, w: roughness (-1 = default)
     pub tex_layer_pad: [f32; 4], // x: capa albedo; y: metallic; z probe; w ior/terrain base
     pub base_color_factor: [f32; 4],
-    pub emissive_factor: [f32; 4], // xyz emissive, w reserved
+    pub emissive_factor: [f32; 4], // xyz emissive, w = glTF normalTexture.scale
     pub material_maps: [f32; 4], // x: MR, y: AO, z: emissive, w: normal (ver `material_map_layer_f32`)
 }
 
@@ -805,7 +806,8 @@ impl InstanceData {
             // índice Vulkan real, dentro de la imagen enlazada en el set correcto.
             tex_layer_pad: [untag_layer(tex_layer) as f32, 0.0, -1.0, 0.0],
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
-            emissive_factor: [0.0, 0.0, 0.0, 0.0],
+            // w = normal_scale por defecto (las piezas de modelo lo sobrescriben).
+            emissive_factor: [0.0, 0.0, 0.0, 1.0],
             material_maps: [NO_MATERIAL_MAP; 4],
         }
     }

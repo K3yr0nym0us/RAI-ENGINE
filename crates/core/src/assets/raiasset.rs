@@ -10,7 +10,12 @@ use bytemuck::{Pod, cast_slice};
 pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 /// Sube al cambiar el bake (chunks LZ4 con entrada de directorio de 32 B; sobre
 /// texturas BC7/BC5, LODs horneados, tangentes MikkTSpace y meshopt).
-pub const RAI_IMPORTER_VERSION: u16 = 12;
+/// v13: mapas de datos (MR/AO/normales) ya no se reescriben a sRGB al importar
+/// (el shader decodifica sRGB→lineal solo albedo/emisivo y reconstruye la
+/// normal BC5 en lineal), y el chunk `Material` guarda `normal_scale`.
+/// Los assets v12 quedan reusables solo si se rehornean: sin rebake conservarían
+/// los bytes de datos inflados por la curva.
+pub const RAI_IMPORTER_VERSION: u16 = 13;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
@@ -130,6 +135,10 @@ pub struct MaterialDesc {
     pub name: String,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
+    /// glTF `normalTexture.scale` (1.0 si el material no trae normal map o el
+    /// asset es anterior a v13). Se persiste tras el nombre para que un chunk
+    /// v12 siga leyéndose con el valor por defecto.
+    pub normal_scale: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -261,7 +270,10 @@ fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Resu
     for v in mat.emissive_factor {
         w.write_all(&v.to_le_bytes())?;
     }
-    write_string(w, &mat.name)
+    write_string(w, &mat.name)?;
+    // Tras el nombre: un lector viejo ignora el sufijo y uno nuevo puede leer
+    // chunks v12 sin él (defecto 1.0).
+    w.write_all(&mat.normal_scale.to_le_bytes())
 }
 
 pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
@@ -316,6 +328,14 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         })?)
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "nombre utf8 inválido"))?
         .to_string();
+    off += name_len;
+    // Sufijo v13 opcional: chunks anteriores no lo traen y valen 1.0.
+    let normal_scale = data
+        .get(off..off + 4)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(f32::from_le_bytes)
+        .filter(|scale| scale.is_finite())
+        .unwrap_or(1.0);
     Ok(MaterialDesc {
         material_index,
         texture_chunk_index,
@@ -326,6 +346,7 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         name,
         base_color_factor,
         emissive_factor,
+        normal_scale,
     })
 }
 pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {
@@ -916,6 +937,7 @@ mod tests {
                 name: "mat0".into(),
                 base_color_factor: [1.0, 0.8, 0.6, 1.0],
                 emissive_factor: [0.1, 0.2, 0.3],
+                normal_scale: 2.5,
             }],
             editor_parts: vec![BakeMeshPart {
                 part_index: 0,
@@ -939,6 +961,10 @@ mod tests {
         let mut buf = Vec::new();
         write_raiasset(&mut buf, &input).unwrap();
         let file = read_raiasset(buf).unwrap();
+        assert_eq!(
+            RAI_IMPORTER_VERSION, 13,
+            "v13: datos sin reescritura sRGB + normal_scale"
+        );
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.
         assert_eq!(file.header.bake_tier, 1024);
@@ -953,6 +979,10 @@ mod tests {
         assert_eq!(mats.len(), 1);
         let m = crate::assets::read_material_chunk(file.chunk_data(mats[0]).unwrap()).unwrap();
         assert_eq!(m.normal_texture_chunk_index, 5);
+        assert_eq!(
+            m.normal_scale, 2.5,
+            "glTF normalTexture.scale persiste en el chunk"
+        );
         assert_eq!(m.metallic_roughness_texture_chunk_index, 2);
         assert_eq!(m.occlusion_texture_chunk_index, 3);
         assert_eq!(m.emissive_texture_chunk_index, 4);

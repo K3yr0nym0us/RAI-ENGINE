@@ -151,8 +151,10 @@ float shadow_pcf(vec3 world, vec3 n) {
 const float TERRAIN_TEXTURE_SCALE = 0.08;
 
 // Las fotos (sobre todo Stone) ya vienen oscuras. `pow(sRGB, 2.2)` las deja
-// negras y la nieve, con el IBL del cielo, revienta en cian. Mismo camino que
-// los modelos: muestreo UNORM y un color plano para que el sol se lea.
+// negras y la nieve, con el IBL del cielo, revienta en cian. El terreno NO
+// decodifica sRGB (los modelos sí, en el bloque de materiales más abajo):
+// comparte el array UNORM con ellos pero estas fotos ya vienen calibradas en
+// crudo, y un color plano hace que el sol se lea.
 //
 // `textureGrad` con derivadas solo de UV: si el LOD ve el índice de capa, Grass
 // (primera foto, junto al checker) se mezcla con la capa 0 y se ve a cuadros.
@@ -180,31 +182,36 @@ vec4 sample_material_map(float encoded, vec2 uv) {
     return texture(map_std_tex, vec3(uv, encoded));
 }
 
-// Curvas sRGB de los normal maps: `encode_linear_data_rgba_as_srgb_bytes` guarda
-// (128,128,255) como (188,188,255), y `decode_bc5` de bcn.rs invierte la curva para
-// ir a [-1,1] y la vuelve a aplicar a la z reconstruida. Mismas constantes aquí.
+// Decodificación sRGB→lineal exacta (curva por tramos) para albedo/emisivo.
+// Los arrays GPU son UNORM y una misma imagen BC7/RGBA mezcla albedo o
+// emisivo (color) con MR/AO (datos), así que no puede haber formato sRGB por
+// imagen: la conversión va aquí y solo en esos dos canales. Las constantes
+// coinciden con `decode_bc5`/`normal_z_byte` de bcn.rs (ver su test espejo).
 float srgb_to_linear(float c) {
     return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
 }
 
-float linear_to_srgb(float c) {
-    c = clamp(c, 0.0, 1.0);
-    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+vec3 srgb_to_linear3(vec3 c) {
+    return vec3(srgb_to_linear(c.r), srgb_to_linear(c.g), srgb_to_linear(c.b));
 }
 
-// Normal map en el espacio de bytes del pipeline, igual que `decode_bc5`:
-//   - b2 (BC5) no tiene sRGB, así que llegan los bytes crudos del asset: se
-//     deshace la curva de x/y, se reconstruye z y se re-codifica como byte.
-//   - Cualquier otro binding ya trae los bytes RGBA listos (z incluida).
-vec3 sample_normal_map(float encoded, vec2 uv) {
+// Normal map en firmado tangente, listo para el TBN (el caller ya no aplica
+// ningún *2-1; ambos caminos devuelven la misma convención):
+//   - b2 (BC5): x/y llegan cuantizados lineales 0..1 (firmado = v*2-1, sin
+//     curva); z = sqrt(max(0, 1-x²-y²)) con x/y SIN escalar.
+//   - RGBA (estándar/modelo): xyz*2-1 una sola vez, z incluida en la textura.
+// Después, xy *= normalScale (glTF `normalTexture.scale`, en
+// `v_emissive_factor.w`); z queda como reconstruida/textura y el caller
+// normaliza. Escala 0 = instancia legada (w reservado) → 1.0.
+vec3 sample_normal_map(float encoded, vec2 uv, float normal_scale) {
+    float s = normal_scale > 0.0 ? normal_scale : 1.0;
     if (encoded <= -1.5) {
-        vec2 xy = texture(map_normal_tex, vec3(uv, -encoded - 2.0)).rg;
-        float nx = srgb_to_linear(xy.r) * 2.0 - 1.0;
-        float ny = srgb_to_linear(xy.g) * 2.0 - 1.0;
-        float nz = sqrt(max(1.0 - nx * nx - ny * ny, 0.0));
-        return vec3(xy, linear_to_srgb(nz * 0.5 + 0.5));
+        vec2 xy = texture(map_normal_tex, vec3(uv, -encoded - 2.0)).rg * 2.0 - 1.0;
+        float nz = sqrt(max(1.0 - dot(xy, xy), 0.0));
+        return vec3(xy * s, nz);
     }
-    return sample_material_map(encoded, uv).xyz;
+    vec3 signed_nm = sample_material_map(encoded, uv).xyz * 2.0 - 1.0;
+    return vec3(signed_nm.xy * s, signed_nm.z);
 }
 
 float hash12(vec2 p) {
@@ -323,10 +330,14 @@ void main() {
     } else {
         float layer = max(v_tex.x, 0.0);
         albedo_s = texture(albedo_tex, vec3(v_uv, layer));
-        albedo_s *= v_base_color_factor;
+        // Albedo: bytes sRGB de la fuente muestreados UNORM → lineal aquí (los
+        // factores glTF ya son lineales). El alfa no se toca.
+        albedo_s.rgb = srgb_to_linear3(albedo_s.rgb) * v_base_color_factor.rgb;
+        albedo_s.a *= v_base_color_factor.a;
         albedo = albedo_s.rgb;
         if (has_material_map(v_material_maps.z)) {
-            emissive = sample_material_map(v_material_maps.z, v_uv).rgb * v_emissive_factor.rgb;
+            // Emisivo: misma decodificación; sin mapa el factor ya es lineal.
+            emissive = srgb_to_linear3(sample_material_map(v_material_maps.z, v_uv).rgb) * v_emissive_factor.rgb;
         } else {
             emissive = v_emissive_factor.rgb;
         }
@@ -337,7 +348,7 @@ void main() {
             vec3 t = normalize(v_tangent.xyz);
             t = normalize(t - n * dot(n, t));
             vec3 b = cross(n, t) * (v_tangent.w < 0.0 ? -1.0 : 1.0);
-            vec3 nm = sample_normal_map(v_material_maps.w, v_uv) * 2.0 - 1.0;
+            vec3 nm = sample_normal_map(v_material_maps.w, v_uv, v_emissive_factor.w);
             n = normalize(mat3(t, b, n) * nm);
         }
     }

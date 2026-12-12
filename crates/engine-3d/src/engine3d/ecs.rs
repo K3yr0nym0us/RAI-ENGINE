@@ -86,6 +86,9 @@ pub struct StaticModelPart {
     pub ior: f32,
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
+    /// glTF `normalTexture.scale` (1.0 por defecto); viaja al shader en
+    /// `emissive_factor.w` de `InstanceData`.
+    pub normal_scale: f32,
 }
 
 /// Piezas adicionales de un modelo estÃ¡tico. La pieza 0 se dibuja con

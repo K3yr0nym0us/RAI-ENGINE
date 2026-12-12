@@ -585,6 +585,40 @@ pub fn sampler(
     .map_err(|error| vk_error("crear un sampler", error))
 }
 
+/// Sampler de texturas de material: lineal/mipmap lineal con anisotropía
+/// capada a `min(16, límite del adaptador)`. La feature `samplerAnisotropy`
+/// ya está habilitada en el device (incondicional, `gpu/context.rs`), así que
+/// basta no pasarse del límite anunciado. Solo para materiales: los samplers
+/// de post/volumen/egui siguen en `sampler()` sin anisotropía.
+pub fn material_sampler(
+    device: &ash::Device,
+    address: vk::SamplerAddressMode,
+    max_anisotropy_limit: f32,
+) -> Result<vk::Sampler, VulkanError> {
+    let max_anisotropy = max_anisotropy_limit.min(16.0);
+    let anisotropy_enable = max_anisotropy > 1.0;
+    unsafe {
+        device.create_sampler(
+            &vk::SamplerCreateInfo::default()
+                .mag_filter(vk::Filter::LINEAR)
+                .min_filter(vk::Filter::LINEAR)
+                .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+                .address_mode_u(address)
+                .address_mode_v(address)
+                .address_mode_w(address)
+                .anisotropy_enable(anisotropy_enable)
+                .max_anisotropy(if anisotropy_enable {
+                    max_anisotropy
+                } else {
+                    1.0
+                })
+                .max_lod(16.0),
+            None,
+        )
+    }
+    .map_err(|error| vk_error("crear el sampler de material", error))
+}
+
 pub fn nearest_sampler(device: &ash::Device) -> Result<vk::Sampler, VulkanError> {
     unsafe {
         device.create_sampler(
