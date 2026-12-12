@@ -334,12 +334,60 @@ enum WorkerEvent {
     },
 }
 
+/// Fixed VRAM budget steps (MiB) offered by the budget select.
+const VRAM_BUDGET_STEPS_MB: [u32; 13] = [
+    512, 1024, 2048, 3072, 4096, 6144, 8192, 10240, 12288, 16384, 20480, 24576, 32768,
+];
+
+/// Largest selectable VRAM budget (MiB) for a detected total: floor(80% of
+/// the total detected VRAM). 0 when the total is unknown.
+#[must_use]
+pub fn vram_budget_cap_mb(total_mb: u64) -> u32 {
+    let capped = total_mb.saturating_mul(4) / 5;
+    u32::try_from(capped).unwrap_or(u32::MAX)
+}
+
+/// Budget options (MiB) for a detected VRAM total: `0` (Auto) first, then the
+/// fixed steps that fit under the 80% cap.
+#[must_use]
+pub fn vram_budget_options_mb(total_mb: u64) -> Vec<u32> {
+    let cap = vram_budget_cap_mb(total_mb);
+    let mut options = vec![0];
+    options.extend(VRAM_BUDGET_STEPS_MB.iter().copied().filter(|&mb| mb <= cap));
+    options
+}
+
+/// Language-neutral label for an explicit budget: whole GiB as `N GB`,
+/// anything else as `N MB` (e.g. `512 MB`).
+#[must_use]
+pub fn vram_budget_label(mb: u32) -> String {
+    if mb >= 1024 && mb.is_multiple_of(1024) {
+        format!("{} GB", mb / 1024)
+    } else {
+        format!("{mb} MB")
+    }
+}
+
+/// VRAM (MiB) that actually sizes tiles: the detected total in Auto, or the
+/// explicit budget clamped to the 80% cap (defense in depth against a stale
+/// stored budget).
+fn effective_vram_mb(total_mb: u64, budget_mb: u32) -> u64 {
+    if budget_mb == 0 {
+        total_mb
+    } else {
+        u64::from(budget_mb).min(u64::from(vram_budget_cap_mb(total_mb)))
+    }
+}
+
 /// State of the Texture Upscale window and its background queue.
 pub struct TextureUpscaleState {
     pub open: bool,
     pub review_open: bool,
     /// Detected VRAM in MiB (0 = unknown -> conservative tiles).
     pub vram_mb: u64,
+    /// Explicit VRAM budget in MiB for tile sizing (0 = Auto: use the
+    /// detected total). Session-only, never persisted.
+    pub vram_budget_mb: u32,
     pub selected_model: Option<String>,
     pub textures: Vec<ModelTextureInfo>,
     pub textures_error: Option<String>,
@@ -379,6 +427,7 @@ impl Default for TextureUpscaleState {
             open: false,
             review_open: false,
             vram_mb: 0,
+            vram_budget_mb: 0,
             selected_model: None,
             textures: Vec::new(),
             textures_error: None,
@@ -403,10 +452,12 @@ impl Default for TextureUpscaleState {
 }
 
 impl TextureUpscaleState {
-    /// Tile side budget for the current VRAM detection.
+    /// Tile side budget for the current VRAM detection and explicit budget
+    /// (Auto reproduces the detected-total bands exactly).
     #[must_use]
     pub fn tile_side(&self) -> u32 {
-        rai_plugin_api::texture_upscale::tile_side_for_vram_mb(self.vram_mb)
+        let effective_mb = effective_vram_mb(self.vram_mb, self.vram_budget_mb);
+        rai_plugin_api::texture_upscale::tile_side_for_vram_mb(effective_mb)
     }
 
     /// Selects a model without any file IO on the UI thread: cached
@@ -2059,6 +2110,79 @@ mod tests {
                 .iter()
                 .all(|job| job.state == JobState::Cancelled)
         );
+    }
+
+    #[test]
+    fn vram_budget_cap_is_floor_80_percent_of_total() {
+        assert_eq!(vram_budget_cap_mb(8192), 6553);
+        assert_eq!(vram_budget_cap_mb(0), 0);
+        // 8192 detected: the largest step under the cap is 6144.
+        assert_eq!(
+            vram_budget_options_mb(8192),
+            vec![0, 512, 1024, 2048, 3072, 4096, 6144]
+        );
+    }
+
+    #[test]
+    fn vram_budget_options_unknown_or_tiny_total_is_auto_only() {
+        assert_eq!(vram_budget_options_mb(0), vec![0]);
+        // floor(512 * 0.8) = 409 < 512, so even the smallest step is out.
+        assert_eq!(vram_budget_options_mb(512), vec![0]);
+        // Boundary: floor(640 * 0.8) = 512 admits the smallest step.
+        assert_eq!(vram_budget_options_mb(640), vec![0, 512]);
+    }
+
+    #[test]
+    fn vram_budget_labels_use_gb_only_for_whole_gib() {
+        assert_eq!(vram_budget_label(512), "512 MB");
+        assert_eq!(vram_budget_label(1024), "1 GB");
+        assert_eq!(vram_budget_label(3072), "3 GB");
+        assert_eq!(vram_budget_label(10240), "10 GB");
+        assert_eq!(vram_budget_label(1536), "1536 MB");
+    }
+
+    #[test]
+    fn auto_budget_preserves_detected_tile_bands() {
+        let tile_for = |vram_mb: u64| {
+            TextureUpscaleState {
+                vram_mb,
+                ..Default::default()
+            }
+            .tile_side()
+        };
+        assert_eq!(tile_for(4096), 256);
+        assert_eq!(tile_for(8192), 512);
+        assert_eq!(tile_for(16384), 1024);
+        assert_eq!(tile_for(0), 256); // unknown VRAM: conservative tiles
+    }
+
+    #[test]
+    fn explicit_budget_caps_the_tile_side() {
+        let state = TextureUpscaleState {
+            vram_mb: 24576,
+            vram_budget_mb: 1024,
+            ..Default::default()
+        };
+        assert_eq!(state.tile_side(), 256);
+    }
+
+    #[test]
+    fn stale_budget_above_the_cap_is_clamped_in_the_tile_calc() {
+        // 16384 budget on an 8192 total clamps to floor(80%) = 6553 MiB,
+        // which lands in the 512 band (Auto on 8192 also gives 512).
+        let state = TextureUpscaleState {
+            vram_mb: 8192,
+            vram_budget_mb: 16384,
+            ..Default::default()
+        };
+        assert_eq!(state.tile_side(), 512);
+        // Any explicit budget on an unknown total clamps to 0 (Auto tiles).
+        let unknown = TextureUpscaleState {
+            vram_mb: 0,
+            vram_budget_mb: 32768,
+            ..Default::default()
+        };
+        assert_eq!(unknown.tile_side(), 256);
     }
 
     #[test]

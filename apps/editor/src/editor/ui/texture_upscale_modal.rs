@@ -17,7 +17,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
 use crate::editor::texture_upscale::{
     PackState, available_model_categories, filtered_model_entries, pack_button_enabled,
-    pack_part_caption, pack_summary, tier_label,
+    pack_part_caption, pack_summary, tier_label, vram_budget_label, vram_budget_options_mb,
 };
 
 use super::components::{self as ui_kit, ModalButtonStyle};
@@ -25,8 +25,11 @@ use super::components::{self as ui_kit, ModalButtonStyle};
 const REVIEW_IMAGE_MAX_HEIGHT: f32 = 120.0;
 const REVIEW_IMAGE_MAX_WIDTH: f32 = 300.0;
 const REVIEW_LIST_MAX_HEIGHT: f32 = 360.0;
-/// Width of the category filter select (model select takes the rest).
+/// Width of the category filter select (model select takes the remainder).
 const CATEGORY_SELECT_WIDTH: f32 = 150.0;
+/// Width of the VRAM budget select: fits the longest budget labels
+/// ("Automatisch" / "Automático", "32 GB") at the catalog button font.
+const VRAM_SELECT_WIDTH: f32 = 140.0;
 
 /// Main plugin window: status line -> category/model selects -> pack
 /// summary -> "Generate next tier". No per-texture picking and no jobs
@@ -52,7 +55,25 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         .clone()
         .unwrap_or_else(|| "Real-ESRGAN ncnn-Vulkan (bundle)".to_string());
     let vram_mb = app.texture_upscale.vram_mb;
+    // Reset a stored budget that no longer fits the detected total (cap =
+    // 80% of total VRAM) before anything reads it; tile sizing also clamps.
+    let vram_budget_options = vram_budget_options_mb(vram_mb);
+    if app.texture_upscale.vram_budget_mb != 0
+        && !vram_budget_options.contains(&app.texture_upscale.vram_budget_mb)
+    {
+        app.texture_upscale.vram_budget_mb = 0;
+    }
+    let vram_budget_mb = app.texture_upscale.vram_budget_mb;
     let tile_side = app.texture_upscale.tile_side();
+    let vram_budget_suffix = if vram_budget_mb != 0 {
+        format!(
+            " · {} {}",
+            tr(locale, "VRAM budget"),
+            vram_budget_label(vram_budget_mb)
+        )
+    } else {
+        String::new()
+    };
 
     // Supported models (cloned once per frame, like the entity picker).
     let supported: Vec<crate::editor::assets::AssetEntry> = app
@@ -90,13 +111,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui_kit::body_text(
                     ui,
                     &format!(
-                        "{}: {} · {} {} MB · {} {} px",
+                        "{}: {} · {} {} MB · {} {} px{}",
                         tr(locale, "Backend"),
                         backend,
                         tr(locale, "VRAM"),
                         vram_mb,
                         tr(locale, "Tile"),
                         tile_side,
+                        vram_budget_suffix,
                     ),
                 );
                 if !plugin_ready {
@@ -131,22 +153,55 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             .iter()
                             .map(|category| tr(locale, category.title()).to_string()),
                     );
-                    ui.horizontal(|ui| {
-                        let category_changed = ui_kit::select_index(
+                    // Widths reserved up front: fixed category + fixed VRAM
+                    // budget, model takes the remainder (`width` was captured
+                    // before the row, plus the two item gaps between selects).
+                    let gap = ui.spacing().item_spacing.x;
+                    let model_width = (width
+                        - CATEGORY_SELECT_WIDTH
+                        - VRAM_SELECT_WIDTH
+                        - 2.0 * gap)
+                        .max(60.0);
+                    let mut vram_budget_index = vram_budget_options
+                        .iter()
+                        .position(|&mb| mb == app.texture_upscale.vram_budget_mb)
+                        .unwrap_or(0);
+                    let vram_budget_labels: Vec<String> = vram_budget_options
+                        .iter()
+                        .map(|&mb| {
+                            if mb == 0 {
+                                tr(locale, "Auto").to_string()
+                            } else {
+                                vram_budget_label(mb)
+                            }
+                        })
+                        .collect();
+                    ui_kit::top_row(ui, |ui| {
+                        let category_changed = ui_kit::select_index_truncated(
                             ui,
                             "texture_upscale_category",
                             CATEGORY_SELECT_WIDTH,
                             &category_labels,
                             &mut app.texture_upscale.category_index,
                         );
-                        let model_width = ui.available_width();
-                        let model_changed = ui_kit::combo_string(
+                        let model_changed = ui_kit::combo_string_truncated(
                             ui,
                             "texture_upscale_model",
                             model_width,
                             &options,
                             &mut app.texture_upscale.selected_model,
                         );
+                        let vram_budget_changed = ui_kit::select_index_truncated(
+                            ui,
+                            "texture_upscale_vram_budget",
+                            VRAM_SELECT_WIDTH,
+                            &vram_budget_labels,
+                            &mut vram_budget_index,
+                        );
+                        if vram_budget_changed {
+                            app.texture_upscale.vram_budget_mb =
+                                vram_budget_options[vram_budget_index];
+                        }
                         if model_changed
                             && let Some(selected) =
                                 app.texture_upscale.selected_model.clone()

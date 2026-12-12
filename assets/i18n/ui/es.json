@@ -585,6 +585,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Auto"
+      },
+      "source": "Auto",
+      "template": {
+        "text": "Auto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Auto (off)"
       },
       "source": "Auto (off)",
@@ -7803,6 +7813,16 @@
       "source": "VRAM",
       "template": {
         "text": "VRAM"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "VRAM budget"
+      },
+      "source": "VRAM budget",
+      "template": {
+        "text": "Presupuesto de VRAM"
       }
     },
     {

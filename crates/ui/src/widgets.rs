@@ -1969,6 +1969,30 @@ pub fn combo_string(
     options: &[(String, String)],
     selected: &mut Option<String>,
 ) -> bool {
+    combo_string_impl(ui, id, width, options, selected, false)
+}
+
+/// Como [`combo_string`], pero el texto seleccionado se muestra en una sola
+/// línea truncada al ancho del combo (`ComboBox::truncate`): nunca envuelve
+/// ni crece el alto de la fila. Para selects en filas densas de ancho fijo.
+pub fn combo_string_truncated(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[(String, String)],
+    selected: &mut Option<String>,
+) -> bool {
+    combo_string_impl(ui, id, width, options, selected, true)
+}
+
+fn combo_string_impl(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[(String, String)],
+    selected: &mut Option<String>,
+    truncate: bool,
+) -> bool {
     let selected_label = selected
         .as_ref()
         .and_then(|value| {
@@ -1979,19 +2003,20 @@ pub fn combo_string(
         })
         .unwrap_or_else(|| "—".to_string());
 
+    let mut combo = egui::ComboBox::from_id_salt(id).width(width);
+    if truncate {
+        combo = combo.truncate();
+    }
     let mut changed = false;
-    egui::ComboBox::from_id_salt(id)
-        .width(width)
-        .selected_text(selected_label)
-        .show_ui(ui, |ui| {
-            for (value, label) in options {
-                let is_selected = selected.as_deref() == Some(value.as_str());
-                if ui.selectable_label(is_selected, label).clicked() {
-                    *selected = Some(value.clone());
-                    changed = true;
-                }
+    combo.selected_text(selected_label).show_ui(ui, |ui| {
+        for (value, label) in options {
+            let is_selected = selected.as_deref() == Some(value.as_str());
+            if ui.selectable_label(is_selected, label).clicked() {
+                *selected = Some(value.clone());
+                changed = true;
             }
-        });
+        }
+    });
     changed
 }
 
@@ -2005,15 +2030,42 @@ pub fn select_index(
     options: &[String],
     selected: &mut usize,
 ) -> bool {
+    select_index_impl(ui, id, width, options, selected, false)
+}
+
+/// Como [`select_index`], pero el texto seleccionado se muestra en una sola
+/// línea truncada al ancho del select (`ComboBox::truncate`): nunca envuelve
+/// ni crece el alto de la fila. Para selects en filas densas de ancho fijo.
+pub fn select_index_truncated(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[String],
+    selected: &mut usize,
+) -> bool {
+    select_index_impl(ui, id, width, options, selected, true)
+}
+
+fn select_index_impl(
+    ui: &mut egui::Ui,
+    id: &str,
+    width: f32,
+    options: &[String],
+    selected: &mut usize,
+    truncate: bool,
+) -> bool {
     if options.is_empty() {
         return false;
     }
     if *selected >= options.len() {
         *selected = 0;
     }
+    let mut combo = egui::ComboBox::from_id_salt(id).width(width);
+    if truncate {
+        combo = combo.truncate();
+    }
     let mut changed = false;
-    egui::ComboBox::from_id_salt(id)
-        .width(width)
+    combo
         .selected_text(options[*selected].clone())
         .show_ui(ui, |ui| {
             for (index, label) in options.iter().enumerate() {
