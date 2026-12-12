@@ -208,6 +208,9 @@ pub fn load_fbx_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option<A
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
             normal_scale: 1.0,
+            // FBX/ufbx no expone alphaMode: OPAQUE (comportamiento histórico).
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         });
     }
     if asset_parts.is_empty() {
@@ -867,6 +870,8 @@ pub fn fbx_skinned_play_forward_xz(path: &Path, normalize_to_extent: f32) -> Opt
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
             normal_scale: 1.0,
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         });
     }
     if parts.is_empty() {

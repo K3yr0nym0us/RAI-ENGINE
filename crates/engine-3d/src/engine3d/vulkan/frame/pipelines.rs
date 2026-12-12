@@ -44,7 +44,7 @@ pub fn static_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 144,
+                stride: 160,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -62,6 +62,7 @@ pub fn static_vertex() -> VertexSpec {
             attr(10, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
             attr(11, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
             attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
+            attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 144),
         ],
         samples: 1,
     }
@@ -79,8 +80,9 @@ pub fn shadow_static_vertex() -> VertexSpec {
 /// `hud_inst.vert` no consume el normal (location 1) ni el tangent (location 3).
 pub fn hud_instance_vertex() -> VertexSpec {
     let mut spec = static_vertex();
-    spec.attributes
-        .retain(|attribute| attribute.location != 1 && attribute.location != 3);
+    spec.attributes.retain(|attribute| {
+        attribute.location != 1 && attribute.location != 3 && attribute.location != 13
+    });
     spec
 }
 
@@ -104,7 +106,7 @@ pub fn skinned_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 144,
+                stride: 160,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -127,6 +129,7 @@ pub fn skinned_vertex() -> VertexSpec {
             attr(12, 1, vk::Format::R32G32B32A32_SFLOAT, 96),
             attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
             attr(14, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
+            attr(15, 1, vk::Format::R32G32B32A32_SFLOAT, 144),
         ],
         samples: 1,
     }
@@ -852,8 +855,8 @@ mod tests {
             size_of::<SkinnedInstanceData>()
         );
         assert_eq!(size_of::<InstanceData>(), size_of::<SkinnedInstanceData>());
-        // La última location de instancia (material_maps, 128..144) acaba justo al final.
-        assert_eq!(128 + 16, size_of::<InstanceData>());
+        // La última location de instancia (alpha_params, 144..160) acaba justo al final.
+        assert_eq!(144 + 16, size_of::<InstanceData>());
     }
 
     #[test]

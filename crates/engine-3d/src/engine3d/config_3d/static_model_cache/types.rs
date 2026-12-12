@@ -18,6 +18,9 @@ pub struct CachedStaticModelPart {
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 3],
     pub normal_scale: f32,
+    /// glTF `alphaMode`/`alphaCutoff` de la pieza (ver `CpuModelMeshPart`).
+    pub alpha_mode: u8,
+    pub alpha_cutoff: f32,
 }
 
 pub struct ModelPreloadCpuResult {

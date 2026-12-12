@@ -356,6 +356,8 @@ pub fn load_fbx_cpu(
         emissive_factor,
         // FBX/ufbx no expone un factor de escala de normal map equivalente.
         normal_scale: 1.0,
+        alpha_mode: 0,
+        alpha_cutoff: 0.5,
     }])
 }
 

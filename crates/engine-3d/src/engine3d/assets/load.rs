@@ -208,9 +208,17 @@ fn load_static_parts(
         });
         let texture = material_texture_for_index(file, material_index);
         let desc = material_descs.get(&material_index);
-        let (base_color_factor, emissive_factor, normal_scale) = desc
-            .map(|d| (d.base_color_factor, d.emissive_factor, d.normal_scale))
-            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 1.0));
+        let (base_color_factor, emissive_factor, normal_scale, alpha_mode, alpha_cutoff) = desc
+            .map(|d| {
+                (
+                    d.base_color_factor,
+                    d.emissive_factor,
+                    d.normal_scale,
+                    d.alpha_mode,
+                    d.alpha_cutoff,
+                )
+            })
+            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 1.0, 0, 0.5));
         let metallic_roughness_texture = desc
             .and_then(|d| optional_texture_chunk(file, d.metallic_roughness_texture_chunk_index));
         let occlusion_texture =
@@ -247,6 +255,8 @@ fn load_static_parts(
             base_color_factor,
             emissive_factor,
             normal_scale,
+            alpha_mode,
+            alpha_cutoff,
         });
     }
 
@@ -287,10 +297,19 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
         } else {
             (tex.effective_rgba().to_vec(), tex.width, tex.height)
         };
-        let (base_color_factor, emissive_factor, normal_scale) = material_desc_map(file)
-            .get(&material_index)
-            .map(|d| (d.base_color_factor, d.emissive_factor, d.normal_scale))
-            .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 1.0));
+        let (base_color_factor, emissive_factor, normal_scale, alpha_mode, alpha_cutoff) =
+            material_desc_map(file)
+                .get(&material_index)
+                .map(|d| {
+                    (
+                        d.base_color_factor,
+                        d.emissive_factor,
+                        d.normal_scale,
+                        d.alpha_mode,
+                        d.alpha_cutoff,
+                    )
+                })
+                .unwrap_or(([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 1.0, 0, 0.5));
         out.push(SkinnedMeshPart {
             name: String::new(),
             material_index,
@@ -306,6 +325,8 @@ fn load_skinned_mesh_stubs(file: &RaiassetFile) -> Result<Vec<SkinnedMeshPart>, 
             base_color_factor,
             emissive_factor,
             normal_scale,
+            alpha_mode,
+            alpha_cutoff,
         });
     }
     Ok(out)
@@ -441,6 +462,8 @@ mod rtex_passthrough_tests {
             base_color_factor: [1.0; 4],
             emissive_factor: [0.0; 3],
             normal_scale: 1.0,
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         }
     }
 
@@ -654,6 +677,8 @@ mod skinned_load_tests {
                 base_color_factor: [1.0; 4],
                 emissive_factor: [0.0; 3],
                 normal_scale: 1.0,
+                alpha_mode: 1,
+                alpha_cutoff: 0.25,
             }],
             clips: Vec::new(),
             mesh_normalize: Mat4::IDENTITY,
@@ -705,6 +730,8 @@ mod skinned_load_tests {
                 base_color_factor: [1.0; 4],
                 emissive_factor: [0.0; 3],
                 normal_scale: 1.0,
+                alpha_mode: 1,
+                alpha_cutoff: 0.25,
             }],
             editor_parts: Vec::new(),
             play_parts: None,
@@ -746,6 +773,10 @@ mod skinned_load_tests {
         // El bake trae el esqueleto y la pieza: la carga no debe caer al importador.
         let anim = loaded.anim_asset.as_ref().expect("ModelAsset skinned");
         assert_eq!(anim.parts.len(), 1);
+        // El alphaMode/alphaCutoff glTF sobrevive al bake (blob v3) y a la carga:
+        // sin esto la pieza MASK se dibujaba como OPAQUE y su pelo desaparecía.
+        assert_eq!(anim.parts[0].alpha_mode, 1);
+        assert_eq!(anim.parts[0].alpha_cutoff, 0.25);
         assert!(
             lines.iter().any(|line| line.contains("[raiasset]")),
             "sin línea [raiasset] no hay nada que demostrar: {lines:?}"

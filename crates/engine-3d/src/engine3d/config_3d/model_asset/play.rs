@@ -466,6 +466,8 @@ mod bind_pose_normalize_tests {
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
             normal_scale: 1.0,
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         }
     }
 
@@ -498,6 +500,59 @@ mod bind_pose_normalize_tests {
         let parts = vec![unit_part(Vec3::new(0.4, 1.75, 0.3))];
         let norm = editor_bind_pose_normalize(&parts, &[Mat4::IDENTITY]);
         assert_eq!(norm, Mat4::IDENTITY);
+    }
+
+    #[test]
+    fn skinned_vertex_identity_palette_preserves_bind_and_rotation_moves_rigidly() {
+        // Vértice rígido de pelo (100 % joint de cabeza) + vértice suave
+        // (cabeza/cuello): con paleta identidad ambos quedan en su bind pose
+        // (paridad ghost↔colocado en bind); rotando solo la cabeza, el rígido
+        // se mueve como bloque con ella (sin colapsar hacia el cráneo) y el
+        // suave interpola entre ambos joints.
+        let rigid_hair = SkinnedVertex {
+            position: [0.0, 2.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            joints: [0, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        };
+        let soft = SkinnedVertex {
+            position: [0.0, 2.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            joints: [0, 1, 0, 0],
+            weights: [0.5, 0.5, 0.0, 0.0],
+        };
+        let identity = [Mat4::IDENTITY, Mat4::IDENTITY];
+        assert_eq!(
+            skinned_vertex_position(&identity, &rigid_hair),
+            Vec3::new(0.0, 2.0, 0.0)
+        );
+        assert_eq!(
+            skinned_vertex_position(&identity, &soft),
+            Vec3::new(0.0, 2.0, 0.0)
+        );
+
+        // Rotación de 90° de la cabeza (joint 0) alrededor del origen.
+        let head_rot = Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
+        let palette = [head_rot, Mat4::IDENTITY];
+        let moved = skinned_vertex_position(&palette, &rigid_hair);
+        assert!(
+            (moved - Vec3::new(0.0, 0.0, 2.0)).length() < 1e-5,
+            "rigid moved = {moved}"
+        );
+        assert!(
+            (moved.length() - 2.0).abs() < 1e-5,
+            "sin colapso: |p| = {}",
+            moved.length()
+        );
+        let blended = skinned_vertex_position(&palette, &soft);
+        assert!(
+            (blended - Vec3::new(0.0, 1.0, 1.0)).length() < 1e-5,
+            "soft = {blended}"
+        );
     }
 
     #[test]

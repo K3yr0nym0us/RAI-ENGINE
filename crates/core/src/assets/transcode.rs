@@ -387,6 +387,8 @@ mod tests {
             base_color_factor: [1.0, 1.0, 1.0, 1.0],
             emissive_factor: [0.0, 0.0, 0.0],
             normal_scale: 1.0,
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         }
     }
 

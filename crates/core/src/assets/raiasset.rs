@@ -15,7 +15,7 @@ pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 /// normal BC5 en lineal), y el chunk `Material` guarda `normal_scale`.
 /// Los assets v12 quedan reusables solo si se rehornean: sin rebake conservarían
 /// los bytes de datos inflados por la curva.
-pub const RAI_IMPORTER_VERSION: u16 = 13;
+pub const RAI_IMPORTER_VERSION: u16 = 14;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
@@ -139,6 +139,13 @@ pub struct MaterialDesc {
     /// asset es anterior a v13). Se persiste tras el nombre para que un chunk
     /// v12 siga leyéndose con el valor por defecto.
     pub normal_scale: f32,
+    /// glTF `alphaMode`: 0 = OPAQUE, 1 = MASK, 2 = BLEND (0 si el chunk es
+    /// anterior a v14). Sin esto el runtime descartaba en el pase opaco todo
+    /// texel con alfa < 0.98 y las tarjetas de pelo (MASK/BLEND) desaparecían
+    /// en la entidad colocada aunque el ghost las mostrara completas.
+    pub alpha_mode: u8,
+    /// glTF `alphaCutoff` para MASK (0.5 por defecto). Ignorado en OPAQUE/BLEND.
+    pub alpha_cutoff: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -273,7 +280,10 @@ fn write_material_chunk(w: &mut impl Write, mat: &MaterialDesc) -> std::io::Resu
     write_string(w, &mat.name)?;
     // Tras el nombre: un lector viejo ignora el sufijo y uno nuevo puede leer
     // chunks v12 sin él (defecto 1.0).
-    w.write_all(&mat.normal_scale.to_le_bytes())
+    w.write_all(&mat.normal_scale.to_le_bytes())?;
+    // Sufijo v14: alphaMode + alphaCutoff (los chunks v13 acaban en normal_scale).
+    w.write_all(&[mat.alpha_mode])?;
+    w.write_all(&mat.alpha_cutoff.to_le_bytes())
 }
 
 pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
@@ -336,6 +346,19 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         .map(f32::from_le_bytes)
         .filter(|scale| scale.is_finite())
         .unwrap_or(1.0);
+    // Sufijo v14 opcional (mode: u8 + cutoff: f32 tras normal_scale): los
+    // chunks v13 no lo traen y valen OPAQUE/0.5 (comportamiento histórico).
+    let alpha_mode = data
+        .get(off + 4)
+        .copied()
+        .filter(|mode| *mode <= 2)
+        .unwrap_or(0);
+    let alpha_cutoff = data
+        .get(off + 5..off + 9)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(f32::from_le_bytes)
+        .filter(|cutoff| cutoff.is_finite())
+        .unwrap_or(0.5);
     Ok(MaterialDesc {
         material_index,
         texture_chunk_index,
@@ -347,6 +370,8 @@ pub fn read_material_chunk(data: &[u8]) -> std::io::Result<MaterialDesc> {
         base_color_factor,
         emissive_factor,
         normal_scale,
+        alpha_mode,
+        alpha_cutoff,
     })
 }
 pub fn write_raiasset(w: &mut impl Write, input: &BakeInput) -> std::io::Result<()> {
@@ -938,6 +963,8 @@ mod tests {
                 base_color_factor: [1.0, 0.8, 0.6, 1.0],
                 emissive_factor: [0.1, 0.2, 0.3],
                 normal_scale: 2.5,
+                alpha_mode: 1,
+                alpha_cutoff: 0.25,
             }],
             editor_parts: vec![BakeMeshPart {
                 part_index: 0,
@@ -962,8 +989,8 @@ mod tests {
         write_raiasset(&mut buf, &input).unwrap();
         let file = read_raiasset(buf).unwrap();
         assert_eq!(
-            RAI_IMPORTER_VERSION, 13,
-            "v13: datos sin reescritura sRGB + normal_scale"
+            RAI_IMPORTER_VERSION, 14,
+            "v14: alphaMode/alphaCutoff en el chunk Material"
         );
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.
@@ -983,6 +1010,11 @@ mod tests {
             m.normal_scale, 2.5,
             "glTF normalTexture.scale persiste en el chunk"
         );
+        assert_eq!(m.alpha_mode, 1, "glTF alphaMode persiste en el chunk");
+        assert_eq!(
+            m.alpha_cutoff, 0.25,
+            "glTF alphaCutoff persiste en el chunk"
+        );
         assert_eq!(m.metallic_roughness_texture_chunk_index, 2);
         assert_eq!(m.occlusion_texture_chunk_index, 3);
         assert_eq!(m.emissive_texture_chunk_index, 4);
@@ -990,5 +1022,32 @@ mod tests {
             .read_editor_vertices(file.chunks_of_type(ChunkType::MeshEditorVert)[0])
             .unwrap();
         assert_eq!(verts[0].tangent, [1.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn material_chunk_without_v14_suffix_reads_as_opaque() {
+        // Un chunk v13 acaba tras normal_scale: sin sufijo alfa debe valer
+        // OPAQUE/0.5 (comportamiento histórico) y conservar normal_scale.
+        let desc = MaterialDesc {
+            material_index: 7,
+            texture_chunk_index: 0,
+            metallic_roughness_texture_chunk_index: u32::MAX,
+            occlusion_texture_chunk_index: u32::MAX,
+            emissive_texture_chunk_index: u32::MAX,
+            normal_texture_chunk_index: u32::MAX,
+            name: "mat".into(),
+            base_color_factor: [1.0; 4],
+            emissive_factor: [0.0; 3],
+            normal_scale: 1.75,
+            alpha_mode: 2,
+            alpha_cutoff: 0.1,
+        };
+        let mut buf = Vec::new();
+        write_material_chunk(&mut buf, &desc).unwrap();
+        let legacy = &buf[..buf.len() - 5];
+        let m = read_material_chunk(legacy).unwrap();
+        assert_eq!(m.normal_scale, 1.75);
+        assert_eq!(m.alpha_mode, 0, "sin sufijo v14: OPAQUE");
+        assert_eq!(m.alpha_cutoff, 0.5);
     }
 }

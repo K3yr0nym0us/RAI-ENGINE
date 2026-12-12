@@ -20,6 +20,8 @@ struct ParsedRigidPrim {
     material_index: u32,
     name: String,
     data: SkinnedMeshData,
+    alpha_mode: u8,
+    alpha_cutoff: f32,
 }
 
 /// Nodo de malla rígida con sus primitivas y su colocación estática de escena.
@@ -168,6 +170,7 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
             } else {
                 part_name.clone()
             };
+            let (alpha_mode, alpha_cutoff) = gltf_material_alpha(primitive.material());
             let mut part = SkinnedMeshPart {
                 name,
                 material_index,
@@ -177,6 +180,8 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
                 base_color_factor: [1.0, 1.0, 1.0, 1.0],
                 emissive_factor: [0.0, 0.0, 0.0],
                 normal_scale: 1.0,
+                alpha_mode,
+                alpha_cutoff,
             };
             part.base_color_factor = primitive
                 .material()
@@ -271,10 +276,13 @@ pub fn parse_gltf_model(file: &GltfFile) -> Option<ParsedGltfModel> {
             } else {
                 format!("{node_name}_rigid")
             };
+            let (alpha_mode, alpha_cutoff) = gltf_material_alpha(primitive.material());
             prims.push(ParsedRigidPrim {
                 material_index,
                 name,
                 data,
+                alpha_mode,
+                alpha_cutoff,
             });
         }
         if prims.is_empty() {
@@ -420,6 +428,8 @@ pub fn finish_gltf_model(
                 base_color_factor: [1.0, 1.0, 1.0, 1.0],
                 emissive_factor: [0.0, 0.0, 0.0],
                 normal_scale: 1.0,
+                alpha_mode: prim.alpha_mode,
+                alpha_cutoff: prim.alpha_cutoff,
             };
             // Ancla rígida sin IBM (nodo fuera de los skins): el joint elegido no
             // aporta `inverseBindMatrix` y la pieza colapsaba al origen. Se usa su

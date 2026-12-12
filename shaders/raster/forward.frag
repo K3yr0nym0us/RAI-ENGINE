@@ -14,6 +14,7 @@ layout(location = 7) flat in vec4 v_base_color_factor;
 layout(location = 8) flat in vec4 v_emissive_factor;
 layout(location = 9) flat in vec4 v_material_maps;
 layout(location = 10) in vec4 v_tangent;
+layout(location = 11) flat in vec4 v_alpha_params;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -453,21 +454,42 @@ void main() {
     // la textura, que los dejaría casi invisibles por un lado).
     float alpha = (ghost || plane_wall) ? v_flag.y : albedo_s.a * v_flag.y;
     float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    // alphaMode glTF de la pieza (0 OPAQUE, 1 MASK, 2 BLEND). Sin este dato el
+    // corte fijo 0.98 borraba en el pase opaco todo texel de pelo MASK/BLEND
+    // con alfa parcial (las tarjetas desaparecían al colocar la entidad; el
+    // ghost no descarta y se veía completo):
+    //   MASK:  solo pase opaco, descarte bajo su alphaCutoff.
+    //   BLEND: solo pase blend (el lote ya lo manda allí), sin corte 0.98.
+    //   OPAQUE/legado: reparto histórico 0.98 entre pases.
+    float alpha_mode = v_alpha_params.y;
     if (!ghost) {
         if (alpha < 0.02) {
             discard;
         }
-        if (pc.pass_kind < 0.5 && alpha < 0.98) {
-            discard;
-        }
-        if (pc.pass_kind >= 0.5 && alpha >= 0.98) {
-            discard;
+        if (alpha_mode > 1.5) {
+            if (pc.pass_kind < 0.5) {
+                discard;
+            }
+        } else if (alpha_mode > 0.5) {
+            if (pc.pass_kind >= 0.5) {
+                discard;
+            }
+            if (alpha < v_alpha_params.x) {
+                discard;
+            }
+        } else {
+            if (pc.pass_kind < 0.5 && alpha < 0.98) {
+                discard;
+            }
+            if (pc.pass_kind >= 0.5 && alpha >= 0.98) {
+                discard;
+            }
         }
     }
     // Fresnel en el pase transparente: el centro se ve a través y los bordes se vuelven
     // opacos, que es lo que da el aspecto de cristal. Va tras el discard para no alterar
     // la selección de pase (opaco vs. blend). El fantasma no es cristal: alpha plano.
-    if (pc.pass_kind >= 0.5 && !ghost && !plane_wall) {
+    if (pc.pass_kind >= 0.5 && !ghost && !plane_wall && alpha_mode < 0.5) {
         alpha = mix(alpha, min(1.0, alpha + 0.80), fresnel);
     }
     out_color = vec4(lit, alpha);

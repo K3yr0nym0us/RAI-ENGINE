@@ -68,6 +68,10 @@ pub struct CpuModelMeshPart {
     /// glTF `normalTexture.scale` (1.0 en rutas sin ese dato). Viaja al shader
     /// en `emissive_factor.w` del instance y se persiste en el chunk Material.
     pub normal_scale: f32,
+    /// glTF `alphaMode`/`alphaCutoff` (0/0.5 en FBX y rutas sin dato); viajan en
+    /// `alpha_params` del instance y se persisten en el chunk Material.
+    pub alpha_mode: u8,
+    pub alpha_cutoff: f32,
 }
 
 /// Mip-chain a la resolución de origen (hasta `MODEL_TEXTURE_SIZE`) por material.
@@ -620,6 +624,8 @@ struct GltfRawPrim {
     base_color_factor: [f32; 4],
     emissive_factor: [f32; 3],
     normal_scale: f32,
+    alpha_mode: u8,
+    alpha_cutoff: f32,
 }
 
 /// Lee una primitiva glTF aplicando la matriz `world` del nodo al que pertenece
@@ -830,6 +836,7 @@ fn read_gltf_primitive(
     let ior = if metallic > 0.5 { 0.0 } else { 1.5 };
     let base_color_factor = pbr.base_color_factor();
     let emissive_factor = material.emissive_factor();
+    let (alpha_mode, alpha_cutoff) = model_asset::gltf_material_alpha(material);
 
     let texture =
         resolve_gltf_primitive_texture(mat_idx, material_textures, material_albedos, albedo_cache);
@@ -865,6 +872,8 @@ fn read_gltf_primitive(
         base_color_factor,
         emissive_factor,
         normal_scale: maps.normal_scale,
+        alpha_mode,
+        alpha_cutoff,
     })
 }
 
@@ -1274,6 +1283,8 @@ fn cpu_parts_from_skinned_asset(
             base_color_factor,
             emissive_factor,
             normal_scale: maps.normal_scale,
+            alpha_mode: part.alpha_mode,
+            alpha_cutoff: part.alpha_cutoff,
         });
         log::debug!(
             "[GLTF] Parte skinned {part_i} lista (material {material_index}, verts={})",
@@ -1415,6 +1426,8 @@ fn gltf_cpu_parts(
             base_color_factor: p.base_color_factor,
             emissive_factor: p.emissive_factor,
             normal_scale: p.normal_scale,
+            alpha_mode: p.alpha_mode,
+            alpha_cutoff: p.alpha_cutoff,
         })
         .collect())
 }

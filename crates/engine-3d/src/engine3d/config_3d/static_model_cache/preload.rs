@@ -497,6 +497,8 @@ impl State {
                     base_color_factor: part.base_color_factor,
                     emissive_factor: part.emissive_factor,
                     normal_scale: part.normal_scale,
+                    alpha_mode: part.alpha_mode,
+                    alpha_cutoff: part.alpha_cutoff,
                 }
             })
             .collect();
@@ -782,6 +784,8 @@ impl State {
                     base_color_factor: part.base_color_factor,
                     emissive_factor: part.emissive_factor,
                     normal_scale: part.normal_scale,
+                    alpha_mode: part.alpha_mode,
+                    alpha_cutoff: part.alpha_cutoff,
                 });
                 budget -= 1;
 

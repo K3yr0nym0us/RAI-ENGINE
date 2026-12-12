@@ -737,12 +737,19 @@ impl State {
                         p.emissive_factor[2],
                         p.normal_scale,
                     ];
+                    crate::engine3d::mesh::apply_alpha_params(
+                        &mut inst,
+                        p.alpha_mode,
+                        p.alpha_cutoff,
+                    );
                 }
                 if let Some(pbr) = self.world.get::<SurfacePbr>(id) {
                     apply_surface_pbr_to_instance(&mut inst, pbr);
                 }
                 let skinned = crate::engine3d::mesh::SkinnedInstanceData::from_instance(&inst);
-                let transparent = inst.flag_pad[1] < 0.98;
+                // BLEND (glTF) siempre al lote transparente: en opaco el shader
+                // descartaría sus texels con alfa < 0.98 (pelo de tarjetas).
+                let transparent = inst.flag_pad[1] < 0.98 || inst.alpha_params[1] > 1.5;
                 let bytes = bytemuck::bytes_of(&skinned);
                 let needs_forward = strict;
                 let needs_shadow = casts_shadow && !transparent;

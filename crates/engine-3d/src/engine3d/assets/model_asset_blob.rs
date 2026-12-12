@@ -10,7 +10,7 @@ use crate::engine3d::config_3d::model_asset::{
 };
 
 const SKEL_MAGIC: &[u8; 4] = b"SKEL";
-const SKEL_VERSION: u16 = 2;
+const SKEL_VERSION: u16 = 3;
 const SKEL_VERSION_MIN: u16 = 1;
 const ANIM_MAGIC: &[u8; 4] = b"ANIM";
 const ANIM_VERSION: u16 = 1;
@@ -206,6 +206,10 @@ pub fn serialize_skeleton(asset: &ModelAsset) -> Vec<u8> {
         for v in part.emissive_factor {
             buf.write_all(&v.to_le_bytes()).unwrap();
         }
+        // v3: alphaMode/alphaCutoff glTF por pieza (sin esto el pelo MASK/BLEND
+        // se horneaba como OPAQUE y desaparecía en el pase opaco al colocar).
+        buf.write_all(&[part.alpha_mode]).unwrap();
+        buf.write_all(&part.alpha_cutoff.to_le_bytes()).unwrap();
     }
     buf
 }
@@ -312,6 +316,19 @@ pub fn deserialize_skeleton(
             f32::from_le_bytes(fe[4..8].try_into().unwrap()),
             f32::from_le_bytes(fe[8..12].try_into().unwrap()),
         ];
+        // v3: alphaMode/alphaCutoff; blobs v1/v2 valen OPAQUE/0.5.
+        let (alpha_mode, alpha_cutoff) = if skel_version >= 3 {
+            let mut mode_buf = [0u8; 1];
+            r.read_exact(&mut mode_buf).map_err(|e| e.to_string())?;
+            let mut cut_buf = [0u8; 4];
+            r.read_exact(&mut cut_buf).map_err(|e| e.to_string())?;
+            (
+                mode_buf[0].min(2),
+                f32::from_le_bytes(cut_buf).clamp(0.0, 1.0),
+            )
+        } else {
+            (0, 0.5)
+        };
         let mesh = if i < skinned_parts.len() {
             std::mem::replace(
                 &mut skinned_parts[i].mesh,
@@ -342,6 +359,8 @@ pub fn deserialize_skeleton(
             emissive_factor,
             // El blob skinned no guarda el factor: defecto 1.0 al releer.
             normal_scale: 1.0,
+            alpha_mode,
+            alpha_cutoff,
         });
     }
 

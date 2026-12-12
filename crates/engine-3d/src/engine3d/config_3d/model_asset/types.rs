@@ -4,6 +4,29 @@ use super::*;
 
 pub const MAX_JOINTS: usize = 512;
 
+/// glTF `alphaMode` de un material: 0 = OPAQUE, 1 = MASK, 2 = BLEND.
+/// Espejo de `mesh::ALPHA_MODE_*`; viaja a `InstanceData::alpha_params`.
+pub const ALPHA_MODE_OPAQUE: u8 = 0;
+pub const ALPHA_MODE_MASK: u8 = 1;
+pub const ALPHA_MODE_BLEND: u8 = 2;
+/// `alphaCutoff` glTF por defecto para MASK.
+pub const ALPHA_CUTOFF_DEFAULT: f32 = 0.5;
+
+/// Extrae `(alpha_mode, alpha_cutoff)` glTF de un material.
+/// Sin esto el runtime ignoraba el modo: todo material iba al pase opaco y el
+/// shader descartaba los texels con alfa < 0.98, borrando el pelo de tarjetas
+/// MASK/BLEND en la entidad colocada (el ghost no descarta y se veía completo).
+pub fn gltf_material_alpha(material: gltf::Material<'_>) -> (u8, f32) {
+    match material.alpha_mode() {
+        gltf::material::AlphaMode::Mask => (
+            ALPHA_MODE_MASK,
+            material.alpha_cutoff().unwrap_or(ALPHA_CUTOFF_DEFAULT),
+        ),
+        gltf::material::AlphaMode::Blend => (ALPHA_MODE_BLEND, ALPHA_CUTOFF_DEFAULT),
+        gltf::material::AlphaMode::Opaque => (ALPHA_MODE_OPAQUE, ALPHA_CUTOFF_DEFAULT),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ModelClipInfo {
     pub name: String,
@@ -67,6 +90,10 @@ pub struct SkinnedMeshPart {
     /// glTF `normalTexture.scale` (1.0 por defecto/FBX); viaja en
     /// `emissive_factor.w` del instance skinned.
     pub normal_scale: f32,
+    /// glTF `alphaMode`/`alphaCutoff` del material (ver `gltf_material_alpha`);
+    /// viajan en `alpha_params` del instance skinned.
+    pub alpha_mode: u8,
+    pub alpha_cutoff: f32,
 }
 
 #[derive(Clone, Debug)]

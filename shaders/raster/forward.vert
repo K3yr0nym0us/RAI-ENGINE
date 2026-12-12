@@ -16,6 +16,7 @@ layout(location = 9) in vec4 tex_layer_pad;
 layout(location = 10) in vec4 base_color_factor;
 layout(location = 11) in vec4 emissive_factor;
 layout(location = 12) in vec4 material_maps;
+layout(location = 13) in vec4 alpha_params;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -50,6 +51,7 @@ layout(location = 7) flat out vec4 v_base_color_factor;
 layout(location = 8) flat out vec4 v_emissive_factor;
 layout(location = 9) flat out vec4 v_material_maps;
 layout(location = 10) out vec4 v_tangent;
+layout(location = 11) flat out vec4 v_alpha_params;
 
 // Octaédrico `snorm16` → dirección unitaria. Espejo exacto de `mesh::oct_decode`.
 vec3 oct_to_direction(ivec2 raw) {
@@ -86,6 +88,7 @@ void main() {
     v_base_color_factor = base_color_factor;
     v_emissive_factor = emissive_factor;
     v_material_maps = material_maps;
+    v_alpha_params = alpha_params;
     mat4 vp = u.view_proj;
     if (PROBE_MULTIVIEW) {
         vp = probe_faces.face_vp[gl_ViewIndex];

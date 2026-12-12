@@ -752,7 +752,7 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 // ---------------------------------------------------------------------------
 /// Data uploaded per draw instance to the GPU.
 ///
-/// Layout (144 bytes):
+/// Layout (160 bytes):
 ///   offset   0..64  → model matrix, column-major (4 × vec4<f32>)
 ///   offset  64..80  → flag_pad  (x = selection flag, y = alpha, z = render_kind, w = roughness o -1)
 ///   offset  80..96  → tex_layer_pad  (x = capa albedo; y = metallic; z = probe index; w = ior/terrain base)
@@ -760,6 +760,7 @@ pub const NO_MATERIAL_MAP: f32 = -1.0;
 ///   offset 112..128 → emissive_factor (xyz emissive, w = normal_scale;
 ///                     0 en instancias legadas se lee como 1.0 en el shader)
 ///   offset 128..144 → material_maps (x = MR layer, y = AO layer, z = emissive layer, w = normal layer)
+///   offset 144..160 → alpha_params (x = alphaCutoff glTF, y = alphaMode 0/1/2, z,w = 0)
 ///
 /// Los material maps codifican array + capa en el MISMO float (ver
 /// [`material_map_layer_f32`]): `-1` = sin mapa, `>= 0` = capa del array
@@ -775,6 +776,11 @@ pub struct InstanceData {
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 4], // xyz emissive, w = glTF normalTexture.scale
     pub material_maps: [f32; 4], // x: MR, y: AO, z: emissive, w: normal (ver `material_map_layer_f32`)
+    /// x = glTF `alphaCutoff` (MASK), y = `alphaMode` (0 OPAQUE, 1 MASK, 2 BLEND).
+    /// Sin este dato el shader descartaba todo texel con alfa < 0.98 en el pase
+    /// opaco y las tarjetas de pelo MASK/BLEND desaparecían al colocar la
+    /// entidad (el ghost, con descarte desactivado, las mostraba completas).
+    pub alpha_params: [f32; 4],
 }
 
 /// Codifica una capa de material map para `InstanceData::material_maps`.
@@ -809,8 +815,21 @@ impl InstanceData {
             // w = normal_scale por defecto (las piezas de modelo lo sobrescriben).
             emissive_factor: [0.0, 0.0, 0.0, 1.0],
             material_maps: [NO_MATERIAL_MAP; 4],
+            // OPAQUE con cutoff por defecto: el shader conserva el descarte
+            // histórico (<0.98 opaco / >=0.98 blend) hasta que la pieza fija modo.
+            alpha_params: [0.5, 0.0, 0.0, 0.0],
         }
     }
+}
+
+/// Modos `alphaMode` glTF que viajan en `InstanceData::alpha_params[1]`.
+pub const ALPHA_MODE_OPAQUE: u8 = 0;
+pub const ALPHA_MODE_MASK: u8 = 1;
+pub const ALPHA_MODE_BLEND: u8 = 2;
+
+/// Pone el alphaMode/alphaCutoff glTF de una pieza en la instancia.
+pub fn apply_alpha_params(inst: &mut InstanceData, alpha_mode: u8, alpha_cutoff: f32) {
+    inst.alpha_params = [alpha_cutoff, alpha_mode as f32, 0.0, 0.0];
 }
 
 /// Misma disposición que `InstanceData`; locations 5..13 para el pipeline skinned.
@@ -823,6 +842,7 @@ pub struct SkinnedInstanceData {
     pub base_color_factor: [f32; 4],
     pub emissive_factor: [f32; 4],
     pub material_maps: [f32; 4],
+    pub alpha_params: [f32; 4],
 }
 
 impl SkinnedInstanceData {
@@ -834,6 +854,7 @@ impl SkinnedInstanceData {
             base_color_factor: inst.base_color_factor,
             emissive_factor: inst.emissive_factor,
             material_maps: inst.material_maps,
+            alpha_params: inst.alpha_params,
         }
     }
 }

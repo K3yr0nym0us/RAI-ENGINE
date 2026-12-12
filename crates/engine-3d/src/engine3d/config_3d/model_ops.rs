@@ -550,6 +550,8 @@ impl State {
                 base_color_factor: [1.0, 1.0, 1.0, 1.0],
                 emissive_factor: [0.0, 0.0, 0.0],
                 normal_scale: 1.0,
+                alpha_mode: 0,
+                alpha_cutoff: 0.5,
             });
         }
         let Some(first_part) = uploaded_parts.first().copied() else {
@@ -656,6 +658,8 @@ impl State {
                         base_color_factor: [1.0, 1.0, 1.0, 1.0],
                         emissive_factor: [0.0, 0.0, 0.0],
                         normal_scale: first_part.normal_scale,
+                        alpha_mode: first_part.alpha_mode,
+                        alpha_cutoff: first_part.alpha_cutoff,
                     },
                 ]);
             }
@@ -751,6 +755,8 @@ impl State {
                         base_color_factor: [1.0, 1.0, 1.0, 1.0],
                         emissive_factor: [0.0, 0.0, 0.0],
                         normal_scale: first_part.normal_scale,
+                        alpha_mode: first_part.alpha_mode,
+                        alpha_cutoff: first_part.alpha_cutoff,
                     },
                 ]);
             }

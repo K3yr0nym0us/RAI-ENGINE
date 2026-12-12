@@ -14,7 +14,10 @@ pub struct TransparentReflUniforms {
 }
 
 pub fn instance_is_transparent(inst: &crate::engine3d::mesh::InstanceData) -> bool {
-    inst.flag_pad[1] < 0.99
+    // BLEND (glTF) va siempre al pase blend aunque su alpha visual sea 1: en el
+    // pase opaco el shader lo descartaría entero (alpha < 0.98 en casi todo
+    // texel de pelo/ojos con alfa parcial).
+    inst.flag_pad[1] < 0.99 || inst.alpha_params[1] > 1.5
 }
 
 pub fn apply_surface_pbr_to_instance(
@@ -234,6 +237,11 @@ pub fn build_scene_instance_batches(
                 part0.normal_scale,
             ];
             apply_material_maps(state, &mut inst, part0);
+            crate::engine3d::mesh::apply_alpha_params(
+                &mut inst,
+                part0.alpha_mode,
+                part0.alpha_cutoff,
+            );
         }
         if let Some(pbr) = state
             .world
@@ -351,6 +359,11 @@ pub fn append_static_model_part_batches(
                 part.normal_scale,
             ];
             apply_material_maps(state, &mut inst, part);
+            crate::engine3d::mesh::apply_alpha_params(
+                &mut inst,
+                part.alpha_mode,
+                part.alpha_cutoff,
+            );
             inst.tex_layer_pad[2] = probe_layer as f32;
             let key = (part.mesh_idx, layer, probe_layer, albedo);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {
@@ -448,6 +461,33 @@ mod tests {
         assert!(part.opaque.is_empty());
         assert!(part.opaque_no_shadow.is_empty());
         assert!(part.transparent.is_empty());
+    }
+
+    #[test]
+    fn blend_mode_instance_is_transparent_even_with_full_visual_alpha() {
+        // alphaMode BLEND con flag.y = 1 (opaco visual): debe ir al pase blend.
+        // En el opaco el shader descartaría todo texel con alfa < 0.98 y el pelo
+        // de tarjetas se perdería (bug ghost vs colocado).
+        let mut inst = crate::engine3d::mesh::InstanceData::new(Mat4::IDENTITY, 0.0, 0);
+        crate::engine3d::mesh::apply_alpha_params(&mut inst, 2, 0.5);
+        assert!(inst.flag_pad[1] >= 0.99);
+        assert!(instance_is_transparent(&inst));
+        let part = partition_scene_batches(
+            vec![SceneInstanceBatch {
+                mesh_idx: 0,
+                texture_layer: 0,
+                probe_layer: -1,
+                albedo: crate::engine3d::texture::AlbedoArray::Standard,
+                instances: vec![inst],
+                entity_ids: vec![9],
+                forward_count: 0,
+            }],
+            &HashSet::from([9]),
+            |_| false,
+        );
+        assert!(part.opaque.is_empty() && part.opaque_no_shadow.is_empty());
+        assert_eq!(part.transparent.len(), 1);
+        assert_eq!(part.transparent[0].entity_ids, vec![9]);
     }
 
     #[test]

@@ -80,6 +80,9 @@ pub struct StaticModelPart {
     pub emissive_tex_idx: usize,
     /// Índice en `State.tex_layers` para normal map.
     pub normal_tex_idx: usize,
+    /// glTF `alphaMode`/`alphaCutoff` de la pieza; viajan en `alpha_params`.
+    pub alpha_mode: u8,
+    pub alpha_cutoff: f32,
     /// Roughness del material (`< 0` = usar el valor por defecto del shader).
     pub roughness: f32,
     pub metallic: f32,

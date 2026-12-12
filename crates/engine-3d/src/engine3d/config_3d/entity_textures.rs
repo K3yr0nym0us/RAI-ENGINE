@@ -1940,6 +1940,8 @@ mod tests {
             base_color_factor: [1.0; 4],
             emissive_factor: [0.0; 3],
             normal_scale: 1.0,
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         }
     }
 

@@ -277,6 +277,8 @@ fn collect_pending_textures(
             base_color_factor: part.base_color_factor,
             emissive_factor: part.emissive_factor,
             normal_scale: part.normal_scale,
+            alpha_mode: part.alpha_mode,
+            alpha_cutoff: part.alpha_cutoff,
         });
     }
 
@@ -939,6 +941,8 @@ mod tests {
             base_color_factor: [1.0; 4],
             emissive_factor: [0.0; 3],
             normal_scale: 1.0,
+            alpha_mode: 0,
+            alpha_cutoff: 0.5,
         }
     }
 

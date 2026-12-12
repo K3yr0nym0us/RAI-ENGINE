@@ -13,7 +13,7 @@ constants:
   RTEX_VERSION: 2   # la escribe `write_rtex`; el lector acepta 1..2 (cabecera igual)
   RTEX_VERSION_MIN: 1
   RAIA_MAGIC: RAIA
-  RAI_IMPORTER_VERSION: 13   # v13: datos (MR/AO/normales) sin reescritura sRGB al importar; chunk Material con normal_scale tras el nombre
+  RAI_IMPORTER_VERSION: 14   # v14: alphaMode/alphaCutoff glTF en el chunk Material (tras normal_scale) + blob SKEL v3; v13: datos sin reescritura sRGB + normal_scale
   ASSET_HEADER_SIZE: 128
   CHUNK_ENTRY_SIZE: 32
 
@@ -62,10 +62,14 @@ editor_contract:
     debe subir `RAI_IMPORTER_VERSION` en el mismo cambio que lo introduce.
     La huella de reutilización incluye la versión del asset: sin bump, un
     `.raiasset` viejo se reutiliza tal cual y lleva la semántica antigua con
-    código nuevo (o al revés) sin ningún error visible. Hoy es 13: v13 quitó
-    la reescritura sRGB de los datos y añadió `normal_scale`; los assets v12
-    solo son correctos si se rehornean. Al subirla, actualizar también el test
-    que fija el valor (`raiasset_minimal_roundtrip` exige `== 13`).
+    código nuevo (o al revés) sin ningún error visible. Hoy es 14: v14 añadió
+    `alphaMode`/`alphaCutoff` al chunk Material y `alpha_mode`/`alpha_cutoff`
+    a cada pieza del blob SKEL v3 (sin ellos el pelo MASK/BLEND desaparecía en
+    el pase opaco al colocar la entidad); v13 quitó la reescritura sRGB de los
+    datos y añadió `normal_scale`; los assets v13 solo son correctos si se
+    rehornean. Al subirla, actualizar también el test que fija el valor
+    (`raiasset_minimal_roundtrip` exige `== 14`) y rehornear los precocidos
+    empaquetados (`bake_demo_raptor_raiasset`, `bake_default_player_raiasset`).
   source_pristine: |
     Importar nunca escribe la fuente: se lee el GLB tal cual y solo se escriben
     los derivados `.raiasset` por tier en la caché de importados. La copia
