@@ -10,7 +10,9 @@ use rai_engine_core::bundled_models::{
 
 use crate::engine3d::engine::State;
 
-use super::registry::{ImportedModelEntry, normalize_source_key, source_fingerprint};
+use super::registry::{
+    ImportedModelEntry, imported_models_dir, normalize_source_key, source_fingerprint,
+};
 
 /// Carpeta `Models` junto al binario del motor (dev: `Engine/Models`, empaquetado: `resources/engine/Models`).
 pub fn resolve_engine_models_dir() -> Option<PathBuf> {
@@ -37,8 +39,169 @@ fn bundled_fbx_path() -> Option<PathBuf> {
     resolve_engine_models_dir().map(|d| d.join(DEFAULT_PLAY_CHARACTER_FBX))
 }
 
-fn bundled_raiasset_path() -> Option<PathBuf> {
-    resolve_engine_models_dir().map(|d| d.join(DEFAULT_PLAY_CHARACTER_RAIASSET))
+/// Estado de un `.raiasset` precocido empaquetado frente a su fuente.
+///
+/// `Reuse` exige cabecera legible, versión actual del importador, huella de
+/// la fuente (tamaño + `mtime` guardados en la cabecera) coincidente cuando
+/// la fuente existe, y tabla de chunks íntegra dentro del archivo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BundledBakeState {
+    /// El precocido sirve tal cual: no se vuelve a importar la fuente.
+    Reuse,
+    /// No hay archivo en la ruta precocida.
+    Missing,
+    /// Cabecera ilegible, estructura truncada o lectura fallida.
+    Corrupt,
+    /// Horneado con otra versión del importador.
+    StaleVersion,
+    /// La fuente cambió desde el horneado (tamaño o `mtime` distintos).
+    StaleFingerprint,
+}
+
+fn bundled_bake_state_inner(precocido: &Path, source: &Path, structural: bool) -> BundledBakeState {
+    if !precocido.is_file() {
+        return BundledBakeState::Missing;
+    }
+    let Some(header) = super::load::read_raiasset_header(precocido) else {
+        return BundledBakeState::Corrupt;
+    };
+    if header.importer_version != RAI_IMPORTER_VERSION {
+        return BundledBakeState::StaleVersion;
+    }
+    if source.is_file() {
+        let (size, mtime) = source_fingerprint(source);
+        if header.source_size != size || header.source_mtime_secs != mtime {
+            return BundledBakeState::StaleFingerprint;
+        }
+    }
+    if structural {
+        // Parse completo de la tabla de chunks: un archivo truncado tras una
+        // cabecera válida no debe contar como reutilizable. Los cuerpos LZ4
+        // se descomprimen al cargar, no aquí.
+        let valid = std::fs::read(precocido)
+            .map(|bytes| rai_engine_core::assets::read_raiasset(bytes).is_ok())
+            .unwrap_or(false);
+        if !valid {
+            return BundledBakeState::Corrupt;
+        }
+    }
+    BundledBakeState::Reuse
+}
+
+/// Decisión completa (cabecera + huella + estructura) para el arranque en frío.
+pub(crate) fn bundled_bake_state(precocido: &Path, source: &Path) -> BundledBakeState {
+    bundled_bake_state_inner(precocido, source, true)
+}
+
+/// Decisión barata (solo cabecera + huella) para entradas ya registradas:
+/// la estructura ya se validó al registrarlas en esta sesión.
+pub(crate) fn bundled_bake_header_state(precocido: &Path, source: &Path) -> BundledBakeState {
+    bundled_bake_state_inner(precocido, source, false)
+}
+
+/// Hornea un modelo fuente (FBX/GLB) a un `.raiasset` en `out` con el pipeline
+/// de importación actual. La escritura es atómica (tmp + rename), así un
+/// precocido corrupto previo se reemplaza entero, nunca parcialmente.
+pub(crate) fn bake_model_source_to_raiasset(
+    source: &Path,
+    out: &Path,
+    category: &str,
+) -> Result<(), String> {
+    use super::bake::{bake_to_raiasset, build_bake_input};
+    use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
+
+    if !source.is_file() {
+        return Err(format!("fuente no encontrada: {}", source.display()));
+    }
+    let options = ModelPreloadOptions::library(Some(category));
+    let (parts, anim_asset, play_parts) = preload_model_cpu_bundle(source, options)?;
+    let input = build_bake_input(
+        source,
+        Some(category),
+        &parts,
+        play_parts.as_deref(),
+        anim_asset.as_deref(),
+    );
+    bake_to_raiasset(out, &input)
+}
+
+fn dir_is_writable(dir: &Path) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(format!(".rai_write_probe_{}", std::process::id()));
+    let ok = std::fs::write(&probe, b"").is_ok();
+    if ok {
+        let _ = std::fs::remove_file(&probe);
+    }
+    ok
+}
+
+/// Verifica el precocido empaquetado y lo (re)genera si falta o no sirve.
+///
+/// Candidatos en orden: el precocido junto a la fuente (`models_dir`, la
+/// carpeta `assets/Models` en dev o `Models` empaquetada) y, si esa carpeta
+/// no es escribible (instalación de solo lectura), la caché de importados.
+/// Un precocido válido se reutiliza sin tocar la fuente; si ninguno sirve y
+/// la fuente existe, se hornea una sola vez y se persiste (atómico) en el
+/// primer destino escribible. Devuelve la ruta reutilizable, si la hay.
+pub(crate) fn ensure_bundled_bake(
+    models_dir: &Path,
+    source_name: &str,
+    precocido_name: &str,
+    category: &str,
+    fallback_dir: &Path,
+) -> Option<PathBuf> {
+    let source = models_dir.join(source_name);
+    let bundled = models_dir.join(precocido_name);
+    let fallback = fallback_dir.join(precocido_name);
+
+    for candidate in [&bundled, &fallback] {
+        if bundled_bake_state(candidate, &source) == BundledBakeState::Reuse {
+            return Some(candidate.clone());
+        }
+    }
+
+    if !source.is_file() {
+        return None;
+    }
+
+    let primary = if dir_is_writable(models_dir) {
+        bundled.clone()
+    } else {
+        fallback.clone()
+    };
+    let secondary = if primary == bundled {
+        fallback.clone()
+    } else {
+        bundled.clone()
+    };
+
+    for target in [primary, secondary] {
+        match bake_model_source_to_raiasset(&source, &target, category) {
+            Ok(()) if bundled_bake_state(&target, &source) == BundledBakeState::Reuse => {
+                log::info!(
+                    "[Assets] Precocido generado: {} (desde {})",
+                    target.display(),
+                    source.display()
+                );
+                return Some(target);
+            }
+            Ok(()) => {
+                log::warn!(
+                    "[Assets] El precocido generado no es reutilizable: {}",
+                    target.display()
+                );
+            }
+            Err(error) => {
+                log::warn!(
+                    "[Assets] No se pudo generar el precocido en {}: {error}",
+                    target.display()
+                );
+            }
+        }
+    }
+    None
 }
 
 /// Versión real con la que se horneó el `.raiasset` empaquetado.
@@ -85,33 +248,14 @@ fn register_bundled_entry(state: &mut State, source_path: &str, raiasset_path: P
 pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> {
     let model_id = DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string();
     if let Some(entry) = state.imported_model_registry.get(&model_id).cloned() {
-        if entry.state == AssetState::Ready && entry.raiasset_path.is_file() {
-            // Los `.raiasset` empaquetados no se re-hornean solos: sin esta
-            // comprobación, un bake viejo sobrevive a cualquier cambio del
-            // pipeline. Si la fuente sigue disponible, se regenera.
-            if entry.importer_version < RAI_IMPORTER_VERSION
-                && let Some(fbx_path) = bundled_fbx_path().filter(|p| p.is_file())
-            {
-                let source_key = normalize_source_key(fbx_path.to_string_lossy().as_ref());
-                log::info!(
-                    "Modelo base del jugador: bake v{} obsoleto (actual v{RAI_IMPORTER_VERSION}), \
-                     re-horneando desde {}",
-                    entry.importer_version,
-                    fbx_path.display()
-                );
-                // Se quita la entrada obsoleta para que la nueva importación sea
-                // dueña del id y esta rama no se repita en cada llamada.
-                state.imported_model_registry.remove(&model_id);
-                state.start_imported_model_pipeline(
-                    &source_key,
-                    DEFAULT_PLAY_CHARACTER_NAME,
-                    Some("character"),
-                );
-                return state
-                    .imported_model_registry
-                    .model_id_for_path(&source_key)
-                    .or(Some(model_id));
-            }
+        let fbx_path = bundled_fbx_path();
+        let reusable = entry.state == AssetState::Ready
+            && entry.raiasset_path.is_file()
+            && entry.importer_version == RAI_IMPORTER_VERSION
+            && fbx_path.as_deref().is_none_or(|fbx| {
+                bundled_bake_header_state(&entry.raiasset_path, fbx) == BundledBakeState::Reuse
+            });
+        if reusable {
             use crate::engine3d::config_3d::static_model_cache::play_character_cache_key;
             let play_key = play_character_cache_key(&model_id);
             let needs_gpu = !state.static_model_cache.contains_key(&model_id)
@@ -125,13 +269,27 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
                     true,
                 );
             }
+            return Some(model_id);
         }
-        return Some(model_id);
+        // Entrada obsoleta, corrupta o con el archivo borrado: fuera, y el
+        // precocido se regenera abajo (verify-or-generate en frío).
+        log::info!("Modelo base del jugador: precocido registrado no reutilizable, regenerando");
+        state.imported_model_registry.remove(&model_id);
     }
 
-    // El `.raiasset` ya contiene la malla, los materiales y, si existen, el
-    // esqueleto y los clips: es la fuente de runtime.
-    if let Some(raiasset_path) = bundled_raiasset_path().filter(|p| p.is_file()) {
+    // Arranque en frío: reutilizar el precocido si sirve; si falta o está
+    // corrupto/obsoleto, hornearlo desde el FBX y persistirlo junto a él
+    // (o en la caché de importados si la carpeta empaquetada es de solo
+    // lectura). El `.raiasset` ya contiene malla, materiales y, si existen,
+    // esqueleto y clips: es la fuente de runtime.
+    let models_dir = engine_models_dir_for_bake();
+    if let Some(raiasset_path) = ensure_bundled_bake(
+        &models_dir,
+        DEFAULT_PLAY_CHARACTER_FBX,
+        DEFAULT_PLAY_CHARACTER_RAIASSET,
+        "character",
+        &imported_models_dir(),
+    ) {
         let source_key = normalize_source_key(raiasset_path.to_string_lossy().as_ref());
         let id = register_bundled_entry(state, &source_key, raiasset_path.clone());
         state.enqueue_gpu_from_raiasset(&id, &raiasset_path, DEFAULT_PLAY_CHARACTER_NAME, true);
@@ -160,26 +318,10 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
 /// Precocina el `.raiasset` del jugador junto al FBX empaquetado (herramienta de mantenimiento).
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn bake_default_player_raiasset_to_disk() -> Result<(), String> {
-    use super::bake::{bake_to_raiasset, build_bake_input};
-    use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
-
     let models_dir = engine_models_dir_for_bake();
     let fbx = models_dir.join(DEFAULT_PLAY_CHARACTER_FBX);
     let out = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
-    if !fbx.is_file() {
-        return Err(format!("FBX no encontrado: {}", fbx.display()));
-    }
-
-    let options = ModelPreloadOptions::library(Some("character"));
-    let (parts, anim_asset, play_parts) = preload_model_cpu_bundle(&fbx, options)?;
-    let input = build_bake_input(
-        &fbx,
-        Some("character"),
-        &parts,
-        play_parts.as_deref(),
-        anim_asset.as_deref(),
-    );
-    bake_to_raiasset(&out, &input)?;
+    bake_model_source_to_raiasset(&fbx, &out, "character")?;
     log::debug!(
         "Bake jugador base: {} ({} bytes)",
         out.display(),
@@ -216,13 +358,193 @@ mod bake_load_tests {
     fn shipped_player_bake_is_current() {
         // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el asset empaquetado
         // (`bake_default_player_raiasset`): un bake viejo no se regenera solo.
-        let path = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let models_dir = engine_models_dir_for_bake();
+        let path = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
         let header = read_raiasset_header(&path).expect("cabecera del bake empaquetado");
         assert_eq!(
             header.importer_version,
             rai_engine_core::assets::RAI_IMPORTER_VERSION,
             "rehornea el jugador con bake_default_player_raiasset"
         );
+        let fbx = models_dir.join(DEFAULT_PLAY_CHARACTER_FBX);
+        let (size, mtime) = source_fingerprint(&fbx);
+        assert_eq!(
+            (header.source_size, header.source_mtime_secs),
+            (size, mtime),
+            "la huella del precocido debe coincidir con el FBX horneado"
+        );
+    }
+
+    /// Escribe un `.raiasset` mínimo con la huella indicada en `dir`.
+    fn write_minimal_precocido(dir: &Path, name: &str, size: u64, mtime: u64) -> PathBuf {
+        use rai_engine_core::assets::{
+            BakeInput, BakeMeshPart, SourceExt, StaticMeshVertex, write_raiasset_atomic,
+        };
+
+        let vertex = StaticMeshVertex {
+            position: [0.0, 1.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.25, 0.75],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+        };
+        let input = BakeInput {
+            category: 2,
+            source_ext: SourceExt::Fbx,
+            source_size: size,
+            source_mtime_secs: mtime,
+            source_sha256: None,
+            bake_tier: 0,
+            textures: Vec::new(),
+            materials: Vec::new(),
+            editor_parts: vec![BakeMeshPart {
+                part_index: 0,
+                material_index: 0,
+                forward_xz: [0.0, 1.0],
+                local_bounds: ([-1.0, 0.0, -1.0], [1.0, 2.0, 1.0]),
+                vertices: vec![vertex],
+                indices: vec![0],
+                lods: [None, None],
+            }],
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: Vec::new(),
+        };
+        let out = dir.join(name);
+        write_raiasset_atomic(&out, &input).expect("escribir precocido mínimo");
+        out
+    }
+
+    #[test]
+    fn bundled_bake_state_covers_reuse_missing_and_stale() {
+        let dir = std::env::temp_dir().join(format!("rai_bake_state_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("crear dir temporal");
+        let source = dir.join("fuente.fbx");
+        std::fs::write(&source, b"fuente de prueba").expect("escribir fuente");
+        let (size, mtime) = source_fingerprint(&source);
+        let precocido = dir.join("model.raiasset");
+
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::Missing
+        );
+
+        write_minimal_precocido(&dir, "model.raiasset", size, mtime);
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::Reuse
+        );
+
+        // Versión anterior del importador: no reutilizable.
+        let mut bytes = std::fs::read(&precocido).expect("leer precocido");
+        let valid = bytes.clone();
+        bytes[6..8].copy_from_slice(&12u16.to_le_bytes());
+        std::fs::write(&precocido, &bytes).expect("parchear versión");
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::StaleVersion
+        );
+
+        // Huella de otra fuente: no reutilizable.
+        let mut bytes = valid.clone();
+        bytes[24..32].copy_from_slice(&(size + 1).to_le_bytes());
+        std::fs::write(&precocido, &bytes).expect("parchear huella");
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::StaleFingerprint
+        );
+
+        // Truncado a la mitad (cabecera válida): corrupto, no reutilizable.
+        let half = valid.len() / 2;
+        std::fs::write(&precocido, &valid[..half]).expect("truncar precocido");
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::Corrupt
+        );
+
+        std::fs::write(&precocido, b"basura").expect("corromper precocido");
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::Corrupt
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ensure_bundled_bake_generates_missing_and_replaces_corrupt() {
+        let shipped_fbx = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_FBX);
+        assert!(
+            shipped_fbx.is_file(),
+            "falta el FBX del jugador: {}",
+            shipped_fbx.display()
+        );
+
+        let root = std::env::temp_dir().join(format!("rai_ensure_bake_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let models_dir = root.join("Models");
+        let fallback_dir = root.join("imported");
+        std::fs::create_dir_all(&models_dir).expect("crear Models temporal");
+        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_FBX);
+        std::fs::copy(&shipped_fbx, &source).expect("copiar FBX a temporal");
+        let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+
+        // Sin precocido: se genera y persiste junto a la fuente.
+        let generated = ensure_bundled_bake(
+            &models_dir,
+            DEFAULT_PLAY_CHARACTER_FBX,
+            DEFAULT_PLAY_CHARACTER_RAIASSET,
+            "character",
+            &fallback_dir,
+        )
+        .expect("generar precocido ausente");
+        assert_eq!(generated, precocido);
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::Reuse
+        );
+
+        // Válido: la segunda pasada reutiliza sin reescribir el archivo.
+        let mtime_before = std::fs::metadata(&precocido)
+            .expect("metadatos del precocido")
+            .modified()
+            .expect("mtime del precocido");
+        let reused = ensure_bundled_bake(
+            &models_dir,
+            DEFAULT_PLAY_CHARACTER_FBX,
+            DEFAULT_PLAY_CHARACTER_RAIASSET,
+            "character",
+            &fallback_dir,
+        )
+        .expect("reutilizar precocido válido");
+        assert_eq!(reused, precocido);
+        assert_eq!(
+            std::fs::metadata(&precocido)
+                .expect("metadatos del precocido")
+                .modified()
+                .expect("mtime del precocido"),
+            mtime_before,
+            "un precocido válido no se rehornea"
+        );
+
+        // Corrupto en disco: se reemplaza entero, no se reutiliza la basura.
+        std::fs::write(&precocido, b"basura corrupta").expect("corromper precocido");
+        let regenerated = ensure_bundled_bake(
+            &models_dir,
+            DEFAULT_PLAY_CHARACTER_FBX,
+            DEFAULT_PLAY_CHARACTER_RAIASSET,
+            "character",
+            &fallback_dir,
+        )
+        .expect("regenerar precocido corrupto");
+        assert_eq!(regenerated, precocido);
+        assert_eq!(
+            bundled_bake_state(&precocido, &source),
+            BundledBakeState::Reuse
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rai_engine_core::assets::{AssetState, RAI_IMPORTER_VERSION};
+use rai_engine_core::assets::AssetState;
 
 use crate::engine3d::engine::State;
 
@@ -73,29 +73,38 @@ fn register_raptor_entry(state: &mut State, source: &Path, raiasset: &Path) -> S
 
 /// Registra el raptor apuntando a su `.raiasset` empaquetado.
 ///
-/// Devuelve `true` si el runtime debe servir el bake. Sin bake (o con uno de una
-/// versión anterior de `RAI_IMPORTER_VERSION`) devuelve `false` y la carga cae
-/// al import normal del GLB, que rehace el asset en el proyecto.
+/// Devuelve `true` si el runtime debe servir el bake. Al arrancar se verifica
+/// el precocido (cabecera, versión y huella frente al GLB): si falta o no
+/// sirve, se regenera una vez y se persiste (verify-or-generate compartido
+/// con el jugador); solo si no hay fuente o el horneado falla devuelve
+/// `false` y la carga cae al import normal del GLB.
 pub fn ensure_demo_raptor_model(state: &mut State) -> bool {
-    if state
-        .imported_model_registry
-        .get(DEMO_RAPTOR_MODEL_ID)
-        .is_some()
-    {
-        return true;
-    }
-
     let models_dir = engine_models_dir_for_bake();
     let source = models_dir.join(DEMO_RAPTOR_GLB);
-    let raiasset = models_dir.join(DEMO_RAPTOR_RAIASSET);
-    if !raiasset.is_file() {
-        return false;
+
+    if let Some(entry) = state
+        .imported_model_registry
+        .get(DEMO_RAPTOR_MODEL_ID)
+        .cloned()
+    {
+        if entry.state == AssetState::Ready
+            && super::bundled::bundled_bake_header_state(&entry.raiasset_path, &source)
+                == super::bundled::BundledBakeState::Reuse
+        {
+            return true;
+        }
+        state.imported_model_registry.remove(DEMO_RAPTOR_MODEL_ID);
     }
 
-    let version = bake_importer_version(&raiasset);
-    if version < RAI_IMPORTER_VERSION {
+    let Some(raiasset) = super::bundled::ensure_bundled_bake(
+        &models_dir,
+        DEMO_RAPTOR_GLB,
+        DEMO_RAPTOR_RAIASSET,
+        DEMO_RAPTOR_CATEGORY,
+        &super::registry::imported_models_dir(),
+    ) else {
         return false;
-    }
+    };
 
     register_raptor_entry(state, &source, &raiasset);
     true
@@ -107,28 +116,10 @@ pub fn ensure_demo_raptor_model(state: &mut State) -> bool {
 /// runtime no puede volver a parsear el GLB.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn bake_demo_raptor_raiasset_to_disk() -> Result<(), String> {
-    use super::bake::{bake_to_raiasset, build_bake_input};
-    use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
-
     let models_dir = engine_models_dir_for_bake();
     let glb = models_dir.join(DEMO_RAPTOR_GLB);
     let out = models_dir.join(DEMO_RAPTOR_RAIASSET);
-    if !glb.is_file() {
-        return Err(format!("GLB no encontrado: {}", glb.display()));
-    }
-
-    let options = ModelPreloadOptions::library(Some(DEMO_RAPTOR_CATEGORY));
-    let (parts, anim_asset, play_parts) = preload_model_cpu_bundle(&glb, options)?;
-    let input = build_bake_input(
-        &glb,
-        Some(DEMO_RAPTOR_CATEGORY),
-        &parts,
-        play_parts.as_deref(),
-        anim_asset.as_deref(),
-    );
-    bake_to_raiasset(&out, &input)?;
-
-    Ok(())
+    super::bundled::bake_model_source_to_raiasset(&glb, &out, DEMO_RAPTOR_CATEGORY)
 }
 
 #[cfg(test)]
@@ -136,7 +127,7 @@ mod tests {
     use super::*;
     use crate::engine3d::assets::load::{load_raiasset_cpu, read_raiasset_header};
     use crate::engine3d::assets::test_log::{captured_lines, start_capture};
-    use rai_engine_core::assets::AssetFlags;
+    use rai_engine_core::assets::{AssetFlags, RAI_IMPORTER_VERSION};
 
     /// Genera/actualiza el `.raiasset` del raptor demo.
     /// `cargo test -p rai-engine-3d bake_demo_raptor_raiasset -- --ignored --nocapture`
@@ -234,7 +225,8 @@ mod tests {
     fn shipped_raptor_bake_is_current() {
         // Si sube `RAI_IMPORTER_VERSION` hay que rehornear el bake empaquetado
         // (`bake_demo_raptor_raiasset`): un asset viejo no se regenera solo.
-        let path = engine_models_dir_for_bake().join(DEMO_RAPTOR_RAIASSET);
+        let models_dir = engine_models_dir_for_bake();
+        let path = models_dir.join(DEMO_RAPTOR_RAIASSET);
         let header = read_raiasset_header(&path).expect("cabecera del bake del raptor");
         assert_eq!(
             header.importer_version, RAI_IMPORTER_VERSION,
@@ -243,6 +235,13 @@ mod tests {
         assert!(
             header.flags.contains(AssetFlags::HAS_SKINNED),
             "el bake del raptor debe traer las piezas skinned"
+        );
+        let glb = models_dir.join(DEMO_RAPTOR_GLB);
+        let (size, mtime) = super::source_fingerprint(&glb);
+        assert_eq!(
+            (header.source_size, header.source_mtime_secs),
+            (size, mtime),
+            "la huella del precocido debe coincidir con el GLB horneado"
         );
     }
 
