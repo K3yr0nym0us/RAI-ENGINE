@@ -20,7 +20,7 @@
 //! | Botón ancho sólido (relleno) | [`wide_button_solid_sized`] | `egui::Button` relleno a mano |
 //! | Botón de icono 30×30 | [`small_icon_button_click`] | `egui::Button` |
 //! | Botón de icono sólido | [`solid_icon_button_click`] | `egui::Button` relleno a mano |
-//! | Icono de fila (escenas, assets) | [`icon_action`] / [`icon_action_response`] si el tooltip deshabilitado manda | `egui::Button` |
+//! | Icono de fila (escenas, assets) | [`icon_action`] / [`icon_action_response`] si el tooltip deshabilitado manda; [`icon_action_with_glyph_size`] si el glifo debe ir a la par del texto sin encoger la caja | `egui::Button` |
 //! | Pastilla / tier (Low/Med/High) | [`pill_button_click`] / [`tier_row_choice`] | `RadioButton`, `SelectableLabel` |
 //! | Interruptor on/off | [`switch_value`] | `egui::Checkbox` |
 //! | Toggle cuadrado con icono | [`icon_toggle_value`] | `egui::Button` |

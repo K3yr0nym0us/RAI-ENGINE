@@ -1426,10 +1426,22 @@ fn animation_copy_text(name: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
-/// Alto de los botones de acción de la fila de animación (solo icono).
-const ANIMATION_ROW_BUTTON: f32 = 30.0;
+/// Alto de los botones de acción de la fila de animación (solo icono):
+/// 30 → 26 px (recorte moderado de padding vertical; sigue siendo el alto
+/// mínimo de objetivo táctil/clic).
+const ANIMATION_ROW_BUTTON: f32 = 26.0;
+/// Glifo de los iconos de la fila: va a la par del nombre (~12 px), no a la
+/// caja de 26 px (a `size * 0.78` salía a ~23 px y se veía sobredimensionado).
+const ANIMATION_ROW_ICON_GLYPH: f32 = 15.0;
 /// Hueco entre elementos de la fila de animación.
 const ANIMATION_ROW_GAP: f32 = 6.0;
+/// Relleno del frame de la fila: horizontal intacto (6 px por lado);
+/// vertical reducido de 6 → 4 px por lado (la fila tenía demasiado aire
+/// vertical arriba/abajo del nombre y los iconos).
+const ANIMATION_ROW_PAD_X: i8 = 6;
+const ANIMATION_ROW_PAD_Y: i8 = 4;
+/// Espacio entre filas de la lista: 4 → 3 px (mismo recorte moderado).
+const ANIMATION_ROW_SPACING: f32 = 3.0;
 /// Ancho del check solo-cajita de root-motion (caja 16 + hueco 6, sin texto).
 const ANIMATION_ROW_CHECK_WIDTH: f32 = 22.0;
 /// Alto máximo visible de la lista de animaciones: la modal no sigue
@@ -1437,9 +1449,11 @@ const ANIMATION_ROW_CHECK_WIDTH: f32 = 22.0;
 const ANIMATION_LIST_MAX_HEIGHT: f32 = 300.0;
 
 /// Ancho del nombre en una fila: el disponible menos la reserva COMPLETA del
-/// grupo de acciones de la derecha (copiar, play/stop, editar/papelera 2D y
-/// check si aplica, más sus huecos). El nombre es lo único que se encoge;
-/// ningún elemento puede salirse del recto interior del frame.
+/// grupo de acciones alineado a la derecha (de izquierda a derecha visual:
+/// check si aplica, copiar, play/stop y, en 2D, editar/papelera, más sus
+/// huecos: un hueco por transición nombre→grupo y entre acciones). El nombre
+/// es lo único que se encoge; ningún elemento puede salirse del recto
+/// interior del frame.
 fn animation_row_name_width(available: f32, has_check: bool, is_3d: bool) -> f32 {
     let mut actions = 2.0 * ANIMATION_ROW_BUTTON;
     let mut gaps = 2.0;
@@ -1505,12 +1519,21 @@ fn animations_tab(
                     .fill(theme::ACCORDION_BG)
                     .stroke(Stroke::new(1.0, theme::BORDER))
                     .corner_radius(egui::CornerRadius::same(5))
-                    .inner_margin(egui::Margin::same(6));
+                    .inner_margin(egui::Margin::symmetric(
+                        ANIMATION_ROW_PAD_X,
+                        ANIMATION_ROW_PAD_Y,
+                    ));
                 frame.show(ui, |ui| {
-                    // Fila: [nombre a la izquierda] [copiar] [play/stop] [editar 2D]
-                    // [papelera 2D] [check root-motion]. El nombre recibe el ancho
-                    // restante tras reservar TODAS las acciones (check incluido);
-                    // todo icono plano del catálogo, sin relleno ni borde.
+                    // egui encoge el Frame a su contenido: forzar el ancho del
+                    // ui interior para que la fila ocupe todo el ancho
+                    // disponible con cualquier nombre (mismo idioma que
+                    // `worldgen_modal::fieldset`).
+                    ui.set_width(ui.available_width());
+                    // Fila: [nombre a la izquierda] [grupo de acciones a la derecha,
+                    // visual: check] [copiar] [play/stop] [editar 2D] [papelera 2D].
+                    // El nombre recibe el ancho restante tras reservar TODAS las
+                    // acciones (check incluido); todo icono plano del catálogo,
+                    // sin relleno ni borde.
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = ANIMATION_ROW_GAP;
                         let has_check = is_3d && anim.embedded_in_model;
@@ -1538,113 +1561,133 @@ fn animations_tab(
                         )
                         .response
                         .on_hover_text(&anim.name);
-                        if ui
-                            .add_enabled_ui(copy_text.is_some(), |ui| {
-                                widgets::icon_action(
+                        // Grupo de acciones alineado a la derecha (mismo
+                        // mecanismo RTL que las filas de tooltips): en
+                        // right_to_left lo primero añadido cae más a la
+                        // derecha, así que se añade papelera, editar,
+                        // play/stop, copiar y check para que el orden
+                        // visual izquierda->derecha sea check, copiar,
+                        // play/stop y (2D) editar, papelera, con el último
+                        // pegado al borde interior derecho del frame.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = ANIMATION_ROW_GAP;
+                            if !is_3d
+                                && widgets::icon_action_with_glyph_size(
                                     ui,
-                                    icons::COPY,
+                                    icons::TRASH,
                                     ANIMATION_ROW_BUTTON,
-                                    theme::TEXT_MUTED,
-                                    &t(locale, "Copy animation ID"),
+                                    ANIMATION_ROW_ICON_GLYPH,
+                                    theme::DANGER,
+                                    &t(locale, "Delete animation"),
                                 )
-                            })
-                            .inner
-                            && let Some(text) = copy_text
-                        {
-                            ui.ctx().copy_text(text);
-                        }
-                        let play_hint = if playing { "Stop" } else { "Play" };
-                        if ui
-                            .add_enabled_ui(can_play, |ui| {
-                                widgets::icon_action(
-                                    ui,
-                                    if playing { icons::STOP } else { icons::PLAY },
-                                    ANIMATION_ROW_BUTTON,
-                                    if playing {
-                                        theme::DANGER
-                                    } else {
-                                        theme::SUCCESS
-                                    },
-                                    play_hint,
-                                )
-                            })
-                            .inner
-                        {
-                            if playing {
-                                commands.push(json!({ "cmd": "stop_animation", "id": id }));
-                                state.playing_animation_name = None;
-                            } else {
-                                if state.playing_animation_name.is_some() {
-                                    commands.push(json!({ "cmd": "stop_animation", "id": id }));
-                                }
-                                commands.push(json!({
-                            "cmd": "play_animation", "id": id, "name": anim.name, "loop": anim.loop_
-                        }));
-                                state.playing_animation_name = Some(anim.name.clone());
+                            {
+                                state.confirm =
+                                    Some(crate::editor::entity_properties::ConfirmDialog {
+                                        title: t(locale, "Confirm action"),
+                                        message: format!(
+                                            "{} {}?",
+                                            t(
+                                                locale,
+                                                "Are you sure you want to delete the animation"
+                                            ),
+                                            anim.name
+                                        ),
+                                        confirm_label: t(locale, "Yes, delete"),
+                                        action: ConfirmAction::DeleteAnimation(index),
+                                    });
                             }
-                        }
-                        if !is_3d
-                            && ui
+                            if !is_3d
+                                && ui
+                                    .add_enabled_ui(can_play, |ui| {
+                                        widgets::icon_action_with_glyph_size(
+                                            ui,
+                                            icons::PENCIL,
+                                            ANIMATION_ROW_BUTTON,
+                                            ANIMATION_ROW_ICON_GLYPH,
+                                            theme::TEXT_MUTED,
+                                            &t(locale, "Edit animation"),
+                                        )
+                                    })
+                                    .inner
+                            {
+                                open_nested("editAnimation", state, commands);
+                            }
+                            let play_hint = if playing { "Stop" } else { "Play" };
+                            if ui
                                 .add_enabled_ui(can_play, |ui| {
-                                    widgets::icon_action(
+                                    widgets::icon_action_with_glyph_size(
                                         ui,
-                                        icons::PENCIL,
+                                        if playing { icons::STOP } else { icons::PLAY },
                                         ANIMATION_ROW_BUTTON,
-                                        theme::TEXT_MUTED,
-                                        &t(locale, "Edit animation"),
+                                        ANIMATION_ROW_ICON_GLYPH,
+                                        if playing {
+                                            theme::DANGER
+                                        } else {
+                                            theme::SUCCESS
+                                        },
+                                        play_hint,
                                     )
                                 })
                                 .inner
-                        {
-                            open_nested("editAnimation", state, commands);
-                        }
-                        if !is_3d
-                            && widgets::icon_action(
-                                ui,
-                                icons::TRASH,
-                                ANIMATION_ROW_BUTTON,
-                                theme::DANGER,
-                                &t(locale, "Delete animation"),
-                            )
-                        {
-                            state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                                title: t(locale, "Confirm action"),
-                                message: format!(
-                                    "{} {}?",
-                                    t(locale, "Are you sure you want to delete the animation"),
-                                    anim.name
-                                ),
-                                confirm_label: t(locale, "Yes, delete"),
-                                action: ConfirmAction::DeleteAnimation(index),
-                            });
-                        }
-                        // Check de root-motion el último, a la derecha de todo.
-                        if has_check {
-                            let mut root_motion = anim.root_motion;
-                            if widgets::check_value(
-                                ui,
-                                &mut root_motion,
-                                "",
-                                &t(locale, "This animation controls movement"),
-                            )
-                            .changed()
                             {
-                                if let Some(entity) = state.entity.as_mut()
-                                    && let Some(a) = entity.animations.get_mut(index)
-                                {
-                                    a.root_motion = root_motion;
+                                if playing {
+                                    commands.push(json!({ "cmd": "stop_animation", "id": id }));
+                                    state.playing_animation_name = None;
+                                } else {
+                                    if state.playing_animation_name.is_some() {
+                                        commands.push(json!({ "cmd": "stop_animation", "id": id }));
+                                    }
+                                    commands.push(json!({
+                            "cmd": "play_animation", "id": id, "name": anim.name, "loop": anim.loop_
+                        }));
+                                    state.playing_animation_name = Some(anim.name.clone());
                                 }
-                                commands.push(json!({
-                                    "cmd": "set_animation_root_motion",
-                                    "id": id,
-                                    "name": anim.name.clone(),
-                                    "enabled": root_motion,
-                                }));
                             }
-                        }
+                            if ui
+                                .add_enabled_ui(copy_text.is_some(), |ui| {
+                                    widgets::icon_action_with_glyph_size(
+                                        ui,
+                                        icons::COPY,
+                                        ANIMATION_ROW_BUTTON,
+                                        ANIMATION_ROW_ICON_GLYPH,
+                                        theme::TEXT_MUTED,
+                                        &t(locale, "Copy animation ID"),
+                                    )
+                                })
+                                .inner
+                                && let Some(text) = copy_text
+                            {
+                                ui.ctx().copy_text(text);
+                            }
+                            // Check de root-motion: último añadido en RTL, primero
+                            // del grupo a la izquierda (check, copiar, play).
+                            if has_check {
+                                let mut root_motion = anim.root_motion;
+                                if widgets::check_value(
+                                    ui,
+                                    &mut root_motion,
+                                    "",
+                                    &t(locale, "This animation controls movement"),
+                                )
+                                .changed()
+                                {
+                                    if let Some(entity) = state.entity.as_mut()
+                                        && let Some(a) = entity.animations.get_mut(index)
+                                    {
+                                        a.root_motion = root_motion;
+                                    }
+                                    commands.push(json!({
+                                        "cmd": "set_animation_root_motion",
+                                        "id": id,
+                                        "name": anim.name.clone(),
+                                        "enabled": root_motion,
+                                    }));
+                                }
+                            }
+                        });
                     });
                 });
-                ui.add_space(4.0);
+                ui.add_space(ANIMATION_ROW_SPACING);
             }
         });
 }
@@ -2977,14 +3020,22 @@ mod tests {
 
     #[test]
     fn animation_row_name_width_reserves_every_action() {
-        // 3D con check: copiar 30 + play 30 + check 22 + 3 huecos de 6 = 100.
-        assert_eq!(animation_row_name_width(300.0, true, true), 200.0);
-        // 3D sin check (no embebida): 60 + 2 huecos = 72.
-        assert_eq!(animation_row_name_width(300.0, false, true), 228.0);
-        // 2D: copiar+play+editar+papelera = 120 + 4 huecos = 144.
-        assert_eq!(animation_row_name_width(300.0, false, false), 156.0);
+        // 3D con check: copiar 26 + play 26 + check 22 + 3 huecos de 6 = 92.
+        assert_eq!(animation_row_name_width(300.0, true, true), 208.0);
+        // 3D sin check (no embebida): 52 + 2 huecos = 64.
+        assert_eq!(animation_row_name_width(300.0, false, true), 236.0);
+        // 2D: copiar+play+editar+papelera = 104 + 4 huecos = 128.
+        assert_eq!(animation_row_name_width(300.0, false, false), 172.0);
         // Estrecho: el nombre es lo único que se encoge (a 0, sin negativo).
         assert_eq!(animation_row_name_width(50.0, true, true), 0.0);
+    }
+
+    #[test]
+    fn animation_row_icon_glyph_matches_row_text_size() {
+        // La caja clicable es de 26 px; el glifo va a la par del nombre
+        // (~12 px), lejos de los ~23 px de `size * 0.78` a caja de 30.
+        assert!((14.0..=16.0).contains(&ANIMATION_ROW_ICON_GLYPH));
+        assert_eq!(ANIMATION_ROW_BUTTON, 26.0);
     }
 
     /// Arnés headless de la lista con 20 clips: el nombre nace pegado al
@@ -3112,6 +3163,295 @@ mod tests {
             max_text_right <= 440.0,
             "hay texto fuera de la ventana: max_x={max_text_right}"
         );
+    }
+
+    /// Regresión: con nombres cortos la fila de animación ocupaba solo el
+    /// ancho del texto (egui encoge el `Frame` a su contenido); debe ocupar
+    /// todo el ancho disponible, como el header de la sección. Además el
+    /// grupo de acciones va a la derecha (check, copiar, play) con el alto
+    /// de fila reducido (caja 26 + relleno vertical 4 por lado).
+    #[test]
+    fn animation_rows_span_full_width_with_short_names() {
+        use crate::editor::entity_properties::{PropAnimation, PropEntity};
+
+        let ctx = egui::Context::default();
+        rai_engine_ui::theme::apply(&ctx);
+        let mut state = EntityPropertiesState::default();
+        state.is_3d = true;
+        state.entity = Some(PropEntity {
+            id: 7,
+            name: "Prueba".to_string(),
+            position: [0.0; 3],
+            rotation: [0.0; 4],
+            scale: [1.0; 3],
+            physics_enabled: false,
+            physics_type: "static".to_string(),
+            animations: ["Idle", "Walk"]
+                .iter()
+                .map(|name| PropAnimation {
+                    name: (*name).to_string(),
+                    loop_: true,
+                    embedded_in_model: true,
+                    root_motion: true,
+                    ..Default::default()
+                })
+                .collect(),
+        });
+        let locale = crate::editor::cli::Locale::parse("es");
+        let mut commands: Vec<Value> = Vec::new();
+
+        let mut row_rects = Vec::new();
+        let mut texts: Vec<(egui::Rect, String)> = Vec::new();
+        let mut check_rects: Vec<egui::Rect> = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::pos2(0.0, 0.0),
+                    egui::vec2(440.0, 800.0),
+                )),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| {
+                        animations_tab(ui, &mut state, locale, &mut commands, true);
+                    });
+            });
+            fn collect_row_rects(shapes: &[egui::epaint::ClippedShape], out: &mut Vec<egui::Rect>) {
+                fn collect(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+                    match shape {
+                        egui::Shape::Rect(rect_shape) if rect_shape.fill == theme::ACCORDION_BG => {
+                            out.push(rect_shape.rect);
+                        }
+                        egui::Shape::Vec(inner) => {
+                            for inner_shape in inner {
+                                collect(inner_shape, out);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                for clipped in shapes {
+                    collect(&clipped.shape, out);
+                }
+            }
+            row_rects.clear();
+            collect_row_rects(&output.shapes, &mut row_rects);
+            // Glifos de copiar/play (texto centrado en su caja de botón) y
+            // caja del check (azul: root_motion=true en estas filas).
+            fn collect_actions(
+                shapes: &[egui::epaint::ClippedShape],
+                out_texts: &mut Vec<(egui::Rect, String)>,
+                out_checks: &mut Vec<egui::Rect>,
+            ) {
+                fn collect(
+                    shape: &egui::Shape,
+                    out_texts: &mut Vec<(egui::Rect, String)>,
+                    out_checks: &mut Vec<egui::Rect>,
+                ) {
+                    match shape {
+                        egui::Shape::Text(text_shape) => {
+                            let text: String =
+                                text_shape.galley.rows.iter().map(|r| r.text()).collect();
+                            let rect = egui::Rect::from_min_size(
+                                text_shape.pos,
+                                text_shape.galley.rect.size(),
+                            );
+                            out_texts.push((rect, text));
+                        }
+                        egui::Shape::Rect(rect_shape) if rect_shape.fill == theme::CONTROL_BLUE => {
+                            out_checks.push(rect_shape.rect);
+                        }
+                        egui::Shape::Vec(inner) => {
+                            for inner_shape in inner {
+                                collect(inner_shape, out_texts, out_checks);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                for clipped in shapes {
+                    collect(&clipped.shape, out_texts, out_checks);
+                }
+            }
+            texts.clear();
+            check_rects.clear();
+            collect_actions(&output.shapes, &mut texts, &mut check_rects);
+            output.drop_without_applying_deltas();
+        }
+        row_rects.sort_by(|a, b| a.min.y.partial_cmp(&b.min.y).unwrap());
+        assert_eq!(row_rects.len(), 2, "filas pintadas: {row_rects:?}");
+        // Alto reducido: caja de 26 + relleno vertical del frame + borde
+        // (1 px por lado; antes 30 + 12 + 2 = 44, ahora 36).
+        let expected_height = ANIMATION_ROW_BUTTON + 2.0 * ANIMATION_ROW_PAD_Y as f32 + 2.0;
+        for rect in &row_rects {
+            assert!(
+                rect.max.x >= 435.0,
+                "la fila no ocupa el ancho completo (440): {rect:?}"
+            );
+            assert!(rect.min.x < 2.0, "la fila no empieza en el borde: {rect:?}");
+            assert!(
+                (rect.height() - expected_height).abs() <= 1.0,
+                "alto de fila no reducido como se espera ({expected_height}): {rect:?}"
+            );
+        }
+        // Grupo de acciones a la derecha: orden visual check < copiar < play
+        // y el play pegado al borde interior derecho de la fila.
+        for rect in &row_rects {
+            let in_row = |r: &egui::Rect| r.center().y >= rect.min.y && r.center().y <= rect.max.y;
+            let copy_rect = texts
+                .iter()
+                .find(|(r, text)| text == icons::COPY && in_row(r))
+                .map(|(r, _)| *r)
+                .expect("glifo de copiar pintado");
+            let play_rect = texts
+                .iter()
+                .find(|(r, text)| text == icons::PLAY && in_row(r))
+                .map(|(r, _)| *r)
+                .expect("glifo de play pintado");
+            let check_rect = *check_rects
+                .iter()
+                .find(|r| in_row(r))
+                .expect("caja del check pintada");
+            println!("fila {rect:?} check={check_rect:?} copy={copy_rect:?} play={play_rect:?}");
+            assert!(
+                check_rect.center().x < copy_rect.center().x,
+                "el check no va primero del grupo: check={check_rect:?} copy={copy_rect:?}"
+            );
+            assert!(
+                copy_rect.center().x < play_rect.center().x,
+                "copiar no va antes que play: copy={copy_rect:?} play={play_rect:?}"
+            );
+            let play_right = play_rect.center().x + ANIMATION_ROW_BUTTON * 0.5;
+            let inner_right = rect.max.x - ANIMATION_ROW_PAD_X as f32 - 1.0;
+            assert!(
+                (play_right - inner_right).abs() <= 2.5,
+                "play no está pegado al borde interior derecho ({inner_right}): {rect:?}"
+            );
+        }
+    }
+
+    /// Filas 2D: sin check, el grupo visual es copiar, play, editar, papelera
+    /// y la papelera queda pegada al borde interior derecho (en RTL se añade
+    /// la primera).
+    #[test]
+    fn animation_rows_2d_keep_edit_and_trash_after_play() {
+        use crate::editor::entity_properties::{PropAnimation, PropEntity};
+
+        let ctx = egui::Context::default();
+        rai_engine_ui::theme::apply(&ctx);
+        let mut state = EntityPropertiesState::default();
+        state.is_3d = false;
+        state.entity = Some(PropEntity {
+            id: 7,
+            name: "Prueba".to_string(),
+            position: [0.0; 3],
+            rotation: [0.0; 4],
+            scale: [1.0; 3],
+            physics_enabled: false,
+            physics_type: "static".to_string(),
+            animations: ["Idle", "Walk"]
+                .iter()
+                .map(|name| PropAnimation {
+                    name: (*name).to_string(),
+                    loop_: true,
+                    frame_count: 12,
+                    ..Default::default()
+                })
+                .collect(),
+        });
+        let locale = crate::editor::cli::Locale::parse("es");
+        let mut commands: Vec<Value> = Vec::new();
+
+        let mut row_rects = Vec::new();
+        let mut texts: Vec<(egui::Rect, String)> = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::pos2(0.0, 0.0),
+                    egui::vec2(440.0, 800.0),
+                )),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| {
+                        animations_tab(ui, &mut state, locale, &mut commands, false);
+                    });
+            });
+            fn collect(
+                shapes: &[egui::epaint::ClippedShape],
+                rows: &mut Vec<egui::Rect>,
+                out_texts: &mut Vec<(egui::Rect, String)>,
+            ) {
+                fn walk(
+                    shape: &egui::Shape,
+                    rows: &mut Vec<egui::Rect>,
+                    out_texts: &mut Vec<(egui::Rect, String)>,
+                ) {
+                    match shape {
+                        egui::Shape::Rect(rect_shape) if rect_shape.fill == theme::ACCORDION_BG => {
+                            rows.push(rect_shape.rect);
+                        }
+                        egui::Shape::Text(text_shape) => {
+                            let text: String =
+                                text_shape.galley.rows.iter().map(|r| r.text()).collect();
+                            let rect = egui::Rect::from_min_size(
+                                text_shape.pos,
+                                text_shape.galley.rect.size(),
+                            );
+                            out_texts.push((rect, text));
+                        }
+                        egui::Shape::Vec(inner) => {
+                            for inner_shape in inner {
+                                walk(inner_shape, rows, out_texts);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                for clipped in shapes {
+                    walk(&clipped.shape, rows, out_texts);
+                }
+            }
+            row_rects.clear();
+            texts.clear();
+            collect(&output.shapes, &mut row_rects, &mut texts);
+            output.drop_without_applying_deltas();
+        }
+        row_rects.sort_by(|a, b| a.min.y.partial_cmp(&b.min.y).unwrap());
+        assert_eq!(row_rects.len(), 2, "filas pintadas: {row_rects:?}");
+        for rect in &row_rects {
+            let in_row = |r: &egui::Rect| r.center().y >= rect.min.y && r.center().y <= rect.max.y;
+            let glyph = |icon: &str| {
+                texts
+                    .iter()
+                    .find(|(r, text)| text == icon && in_row(r))
+                    .map(|(r, _)| *r)
+                    .expect("glifo pintado")
+            };
+            let copy_rect = glyph(icons::COPY);
+            let play_rect = glyph(icons::PLAY);
+            let edit_rect = glyph(icons::PENCIL);
+            let trash_rect = glyph(icons::TRASH);
+            println!(
+                "fila2d {rect:?} copy={copy_rect:?} play={play_rect:?} edit={edit_rect:?} trash={trash_rect:?}"
+            );
+            assert!(copy_rect.center().x < play_rect.center().x, "copiar < play");
+            assert!(play_rect.center().x < edit_rect.center().x, "play < editar");
+            assert!(
+                edit_rect.center().x < trash_rect.center().x,
+                "editar < papelera"
+            );
+            let trash_right = trash_rect.center().x + ANIMATION_ROW_BUTTON * 0.5;
+            let inner_right = rect.max.x - ANIMATION_ROW_PAD_X as f32 - 1.0;
+            assert!(
+                (trash_right - inner_right).abs() <= 2.5,
+                "la papelera no está pegada al borde interior derecho ({inner_right}): {rect:?}"
+            );
+        }
     }
 
     #[test]
