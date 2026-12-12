@@ -1013,6 +1013,9 @@ impl TextureUpscaleState {
         // happens before a single byte is written: source and copy stay
         // as they were and the review remains pending.
         apply_pack_to_glb(&glb_path, &copy_path, &refs)?;
+        // La copia anclada es artefacto de esta sesión: al cerrar limpio se
+        // borra con el resto de la caché de importados que quemó la sesión.
+        rai_engine_3d::assets::registry::track_session_artifact(&copy_path);
         for (_, temp_png) in &items {
             let _ = std::fs::remove_file(temp_png);
         }

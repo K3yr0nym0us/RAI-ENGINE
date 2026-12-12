@@ -172,6 +172,74 @@ fn open_legacy_zip(save_path: &Path) -> Result<OpenedSave, String> {
     finish_open(dir, &manifest)
 }
 
+/// Prefijos de directorios temporales que el propio editor crea con su pid:
+/// extracts de apertura (`rai-save-open-<pid>-<nanos>-<seq>`) y staging de
+/// guardado (`rai-save-write-<pid>-<nanos>`).
+const EXTRACT_DIR_PREFIXES: [&str; 2] = ["rai-save-open-", "rai-save-write-"];
+
+/// Pid del editor que creó un extract temporal, según su nombre.
+///
+/// Estricto a propósito: tras el prefijo debe venir el pid numérico y al menos
+/// un segmento numérico más (nanos/seq). Nombres de prueba como
+/// `rai-save-open-test-<pid>` no parsean y jamás se tocan. Pid `0` no es un
+/// proceso válido: tampoco parsea.
+fn extract_dir_pid(name: &str) -> Option<u32> {
+    let rest = EXTRACT_DIR_PREFIXES
+        .iter()
+        .find_map(|prefix| name.strip_prefix(prefix))?;
+    let mut segments = rest.split('-');
+    let pid: u32 = segments.next()?.parse().ok()?;
+    if pid == 0 {
+        return None;
+    }
+    let mut any_rest = false;
+    for segment in segments {
+        if segment.is_empty() || segment.parse::<u64>().is_err() {
+            return None;
+        }
+        any_rest = true;
+    }
+    any_rest.then_some(pid)
+}
+
+/// `true` si el nombre es el extract de otro proceso ya muerto. El propio pid
+/// nunca es huérfano, aunque el predicado diga otra cosa.
+fn is_orphan_extract_dir(name: &str, own_pid: u32, is_alive: &dyn Fn(u32) -> bool) -> bool {
+    match extract_dir_pid(name) {
+        Some(pid) => pid != own_pid && !is_alive(pid),
+        None => false,
+    }
+}
+
+/// Barrido de arranque: borra los extracts temporales de sesiones anteriores
+/// que murieron sin cerrar (crash o salida abrupta). Solo directorios cuyo
+/// pid ya no vive; best-effort, cualquier error se ignora.
+pub fn sweep_orphan_extract_dirs(temp_dir: &Path) {
+    let own_pid = std::process::id();
+    let Ok(entries) = std::fs::read_dir(temp_dir) else {
+        return;
+    };
+    let mut removed = 0usize;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let orphan = is_orphan_extract_dir(
+            &name,
+            own_pid,
+            &crate::editor::plugin_runtime::process_alive,
+        ) && std::fs::remove_dir_all(&path).is_ok();
+        if orphan {
+            removed += 1;
+        }
+    }
+    if removed > 0 {
+        log::debug!("[editor] barrido de arranque: {removed} extracts huérfanos borrados");
+    }
+}
+
 fn validate_i18n_manifest(manifest: &Value) -> Result<(), String> {
     if manifest.get("version").is_some() || manifest.get("language").is_some() {
         return Err(
@@ -426,5 +494,61 @@ mod tests {
         let error = open_save(&path).expect_err("sin manifest debe fallar");
         assert!(error.contains("manifest.json"));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn extract_dir_names_carry_the_owning_pid() {
+        // Formatos reales de `extract_dir()` y del staging de guardado.
+        assert_eq!(extract_dir_pid("rai-save-open-1234-999999-0"), Some(1234));
+        assert_eq!(extract_dir_pid("rai-save-write-4321-999999"), Some(4321));
+        // Nombres ajenos o de prueba (p. ej. los de estos mismos tests) no
+        // parsean: el barrido jamás los toca.
+        for name in [
+            "rai-save-open-test-1234",
+            "rai-save-open-i18n-1234-999",
+            "rai-save-open-legacy-1234-999",
+            "rai-save-open-1234",
+            "rai-save-open-abc-999",
+            "rai-save-open-1234-abc",
+            "rai-save-open--999",
+            "rai-save-open-0-999-0",
+            "otro-directorio-1234-999",
+            "rai-save-open-",
+            "",
+        ] {
+            assert_eq!(extract_dir_pid(name), None, "{name} no debe parsear");
+        }
+    }
+
+    #[test]
+    fn only_extracts_from_dead_other_processes_are_orphans() {
+        let own = 4242;
+        // Proceso vivo: nunca huérfano.
+        assert!(!is_orphan_extract_dir(
+            "rai-save-open-1111-1-0",
+            own,
+            &|_| true
+        ));
+        // Proceso muerto ajeno: huérfano.
+        assert!(is_orphan_extract_dir(
+            "rai-save-open-1111-1-0",
+            own,
+            &|_| false
+        ));
+        assert!(is_orphan_extract_dir("rai-save-write-1111-1", own, &|_| {
+            false
+        }));
+        // El propio pid nunca, aunque el predicado diga muerto.
+        assert!(!is_orphan_extract_dir(
+            "rai-save-open-4242-1-0",
+            own,
+            &|_| false
+        ));
+        // Nombre que no parsea: nunca.
+        assert!(!is_orphan_extract_dir(
+            "rai-save-open-test-1111",
+            own,
+            &|_| false
+        ));
     }
 }

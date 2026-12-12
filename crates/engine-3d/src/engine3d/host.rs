@@ -2017,4 +2017,7 @@ pub fn run() {
     event_loop
         .run_app(&mut app)
         .expect("Error en el event loop");
+    // Cierre limpio autónomo: fuera los artefactos que esta sesión quemó en
+    // la caché de importados (nunca los de otras sesiones).
+    crate::engine3d::assets::registry::cleanup_session_artifacts();
 }

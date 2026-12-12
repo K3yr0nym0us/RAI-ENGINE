@@ -105,11 +105,26 @@ impl State {
         // Fuente cambiada respecto al bake anterior: sus otros tiers quedan
         // obsoletos aunque el archivo exista (el hilo los invalida tras
         // hornear el tiro activo, antes de calcular los superiores).
-        let tiers_stale = previous_entry.as_ref().is_some_and(|previous| {
+        let registry_stale = previous_entry.as_ref().is_some_and(|previous| {
             previous.source_size != size
                 || previous.source_mtime_secs != mtime
                 || previous.importer_version < current_importer_version()
         });
+        // Procedencia en disco: el registro en memoria muere con el proceso,
+        // pero cada `.raiasset` guarda la huella de la fuente con la que se
+        // horneó. Sin esto, una sesión nueva reutiliza tiers de la copia
+        // mejorada (Accept sin guardar) solo porque el archivo existe.
+        let provenance_id = anchored_id
+            .clone()
+            .unwrap_or_else(|| generate_model_id(name, &key));
+        let tiers_stale = registry_stale
+            || super::registry::tier_headers_stale(
+                &imported_models_dir(),
+                &provenance_id,
+                size,
+                mtime,
+                current_importer_version(),
+            );
         let existing_entry = previous_entry.filter(|existing| {
             existing.state.is_usable()
                 && existing.source_size == size
@@ -204,6 +219,15 @@ impl State {
         // las texturas anteriores y el rebake hornearía lo viejo.
         crate::engine3d::config_3d::model_asset::invalidate_gltf_import_cache(&path_buf);
 
+        // Copia mejorada huérfana: viniendo de la fuente original, sus tiers
+        // acaban de invalidarse por procedencia; la copia ya no ancla nada
+        // útil. Borrado best-effort (bloqueada en Windows = se salta). Si la
+        // fuente actual ES la copia anclada, nunca se toca.
+        if tiers_stale && anchored_id.is_none() {
+            let orphan = super::registry::enhanced_glb_path_for_id(&model_id);
+            let _ = std::fs::remove_file(&orphan);
+        }
+
         let tx = self.model_preload_tx.clone();
         let tier_tx = self.tier_bake_tx.clone();
         let tiers_stale_thread = tiers_stale;
@@ -260,6 +284,7 @@ impl State {
 
                     let stage = std::time::Instant::now();
                     bake_to_raiasset(&raiasset_path_thread, &prepared.input_for_tier(tier_side))?;
+                    super::registry::track_session_artifact(&raiasset_path_thread);
                     let _ = super::registry::mirror_source_file(&path_buf);
                     log::info!(
                         "[Import] {label}: .raiasset escrito en {} ms (total {} ms)",
@@ -477,6 +502,10 @@ impl State {
                     .or_else(|| default_category.map(str::to_string))
                     .filter(|category| category != "character");
 
+            // Procedencia en disco (igual que la importación normal): sin
+            // entrada en el registro, los tiers de otra sesión solo se dan
+            // por buenos si su cabecera trae la huella de esta fuente.
+            let variant_model_id = generate_model_id(&name, &variant_key);
             let invalidate_tiers = self
                 .imported_model_registry
                 .get_by_source_path(&variant_key)
@@ -484,7 +513,14 @@ impl State {
                     previous.source_size != size
                         || previous.source_mtime_secs != mtime
                         || previous.importer_version < current_importer_version()
-                });
+                })
+                || super::registry::tier_headers_stale(
+                    &imported_models_dir(),
+                    &variant_model_id,
+                    size,
+                    mtime,
+                    current_importer_version(),
+                );
             let existing_entry = self
                 .imported_model_registry
                 .get_by_source_path(&variant_key)
@@ -518,7 +554,7 @@ impl State {
                 continue;
             }
 
-            let model_id = generate_model_id(&name, &variant_key);
+            let model_id = variant_model_id;
             let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
             self.model_scene_ids
                 .insert(model_id.clone(), self.editor_scenes.active_scene_id);
@@ -636,6 +672,7 @@ impl State {
                             let _ = tx.send(Err((model_id, error)));
                             continue;
                         }
+                        super::registry::track_session_artifact(&raiasset_path);
                         // Fuente cambiada: fuera los tiers del bake anterior
                         // (salvo el activo recién horneado) antes de calcular.
                         if invalidate_tiers {
@@ -773,6 +810,11 @@ fn bake_missing_upper_tiers(
             })
             .collect()
     });
+    for ((_, path), (_, outcome)) in outputs.iter().zip(&results) {
+        if outcome.is_ok() {
+            super::registry::track_session_artifact(path);
+        }
+    }
     let failures: Vec<(u16, String)> = results
         .into_iter()
         .filter_map(|(tier, outcome)| outcome.err().map(|error| (tier, error)))

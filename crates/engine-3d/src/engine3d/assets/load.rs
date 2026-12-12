@@ -363,9 +363,14 @@ pub struct RaiassetHeaderInfo {
     pub flags: rai_engine_core::assets::AssetFlags,
     /// Lado del tier horneado (`0` = cadena completa).
     pub bake_tier: u16,
+    /// Tamaño del archivo fuente al hornear (bytes 24..32 de la cabecera).
+    pub source_size: u64,
+    /// `mtime` del archivo fuente al hornear, en segundos Unix (bytes 32..40).
+    pub source_mtime_secs: u64,
 }
 
-/// Lee solo la cabecera del `.raiasset`: versión de importador y flags.
+/// Lee solo la cabecera del `.raiasset`: versión de importador, flags y la
+/// huella de la fuente (tamaño + `mtime`) con la que se horneó.
 ///
 /// Sirve para decisiones que no necesitan los chunks (¿hay skinning?, ¿el bake
 /// está obsoleto?) sin volver a leer el asset completo.
@@ -383,6 +388,8 @@ pub fn read_raiasset_header(path: &Path) -> Option<RaiassetHeaderInfo> {
         importer_version: u16::from_le_bytes([header[6], header[7]]),
         flags: AssetFlags::from_bits_truncate(flags),
         bake_tier: u16::from_le_bytes([header[14], header[15]]),
+        source_size: u64::from_le_bytes(header[24..32].try_into().unwrap()),
+        source_mtime_secs: u64::from_le_bytes(header[32..40].try_into().unwrap()),
     })
 }
 
@@ -813,5 +820,21 @@ mod skinned_load_tests {
         );
         let _ = std::fs::remove_file(path);
         assert!(read_raiasset_header(std::path::Path::new("no_existe.raiasset")).is_none());
+    }
+
+    #[test]
+    fn header_exposes_the_source_fingerprint_it_was_baked_from() {
+        // La huella (tamaño + mtime de la fuente) viaja en la cabecera para que
+        // una sesión nueva pueda reconocer tiers horneados desde otra fuente
+        // (p. ej. la copia mejorada) sin depender del registro en memoria.
+        let path = bake_skinned_to_disk("huella");
+        let mut bytes = std::fs::read(&path).expect("leer bake");
+        bytes[24..32].copy_from_slice(&123_456_789u64.to_le_bytes());
+        bytes[32..40].copy_from_slice(&1_700_000_000u64.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("parchear huella");
+        let header = read_raiasset_header(&path).expect("cabecera");
+        assert_eq!(header.source_size, 123_456_789);
+        assert_eq!(header.source_mtime_secs, 1_700_000_000);
+        let _ = std::fs::remove_file(path);
     }
 }

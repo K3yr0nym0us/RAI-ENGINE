@@ -196,9 +196,16 @@ fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
 ///
 /// El `Drop` del `State`/Vulkan tarda ~3 s (debug) en destruir cientos de recursos;
 /// tras confirmar la salida o escribir el `.save` no hay nada pendiente que perder.
-fn exit_editor_now() -> ! {
+fn exit_editor_now(temp_extract_dir: Option<&std::path::Path>) -> ! {
     // process::exit runs no Drop: stop this session's OpenCode server first.
     crate::editor::plugin_runtime::shutdown_for_exit();
+    // Limpieza al cerrar: fuera el extract temporal propio (uno externo de
+    // `--extract-dir` nunca se toca) y los artefactos que esta sesión quemó
+    // en la caché de importados. Lo de otras sesiones queda intacto.
+    if let Some(dir) = temp_extract_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    rai_engine_3d::assets::registry::cleanup_session_artifacts();
     rai_engine_core::platform::release_cursor_clip();
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
@@ -2702,7 +2709,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             UserEvent::StdinMessage(value) => {
                 let should_exit = self.handle_message(value);
                 if should_exit {
-                    exit_editor_now();
+                    exit_editor_now(self.cli.temp_extract_dir.as_deref());
                 }
                 if let Some(editor) = self.editor.as_mut() {
                     editor.window.request_redraw();
@@ -2716,7 +2723,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
                 if self.exit_after_save {
                     if success {
-                        exit_editor_now();
+                        exit_editor_now(self.cli.temp_extract_dir.as_deref());
                     } else {
                         self.exit_after_save = false;
                     }
@@ -2892,7 +2899,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
 
         if matches!(event, WindowEvent::CloseRequested) {
             if !self.cli.confirm_exit {
-                exit_editor_now();
+                exit_editor_now(self.cli.temp_extract_dir.as_deref());
             }
             if self.exit_request_pending {
                 return;
@@ -3067,7 +3074,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.app.pending_exit_action = None;
             }
             if self.apply_exit_action(action) {
-                exit_editor_now();
+                exit_editor_now(self.cli.temp_extract_dir.as_deref());
             }
         }
         if self.editor.as_ref().is_some_and(|editor| editor.paused) {
@@ -3171,6 +3178,9 @@ pub fn run() {
         .map(|value| Locale::parse(&value))
         .unwrap_or(Locale::parse("en"));
     let mut cli = Cli::parse_from_with_default(std::env::args(), default_locale);
+    // Barrido de arranque antes de crear el extract propio: fuera los de
+    // sesiones que murieron sin cerrar (pid ya inexistente).
+    crate::editor::save_open::sweep_orphan_extract_dirs(&std::env::temp_dir());
     if let Err(error) = cli.resolve_save() {
         eprintln!("[editor] {error}");
         std::process::exit(1);

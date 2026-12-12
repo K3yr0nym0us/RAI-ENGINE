@@ -377,6 +377,81 @@ pub fn remove_tier_assets_except(dir: &Path, model_id: &str, keep: u32) -> usize
     removed
 }
 
+/// `true` si algún tier existente de `model_id` en `dir` no se horneó desde la
+/// fuente indicada (tamaño + `mtime`) o con la versión actual del importador.
+///
+/// La huella viaja en la cabecera de cada `.raiasset`, así que una sesión nueva
+/// reconoce tiers de otra fuente —p. ej. horneados desde la copia mejorada y
+/// abandonados sin guardar— aunque el registro en memoria nazca vacío y los
+/// archivos existan. Cabecera ausente o ilegible también cuenta como obsoleto.
+/// Sin archivos no hay nada que invalidar (`false`): los tiers que falten ya
+/// los calcula `missing_upper_tiers`.
+pub fn tier_headers_stale(
+    dir: &Path,
+    model_id: &str,
+    source_size: u64,
+    source_mtime_secs: u64,
+    current_importer_version: u16,
+) -> bool {
+    let mut candidates: Vec<PathBuf> = available_tier_assets(dir, model_id)
+        .into_iter()
+        .map(|(_, path)| path)
+        .collect();
+    let legacy = dir.join(format!("{model_id}.raiasset"));
+    if legacy.is_file() {
+        candidates.push(legacy);
+    }
+    candidates
+        .iter()
+        .any(|path| match super::load::read_raiasset_header(path) {
+            Some(header) => {
+                header.source_size != source_size
+                    || header.source_mtime_secs != source_mtime_secs
+                    || header.importer_version < current_importer_version
+            }
+            None => true,
+        })
+}
+
+/// Artefactos escritos por esta sesión en la caché compartida (tiers horneados
+/// y copias mejoradas). Al cerrar limpio se borran solo estos: nunca los de
+/// otras sesiones ni los bundles empaquetados, que no se registran aquí.
+static SESSION_ARTIFACTS: std::sync::LazyLock<std::sync::Mutex<HashSet<PathBuf>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(HashSet::new()));
+
+/// Registra un archivo recién escrito para borrarlo al cerrar la sesión.
+pub fn track_session_artifact(path: &Path) {
+    if let Ok(mut artifacts) = SESSION_ARTIFACTS.lock() {
+        artifacts.insert(path.to_path_buf());
+    }
+}
+
+/// Vacía el registro de la sesión y devuelve sus rutas.
+pub fn drain_session_artifacts() -> Vec<PathBuf> {
+    SESSION_ARTIFACTS
+        .lock()
+        .map(|mut artifacts| std::mem::take(&mut *artifacts).into_iter().collect())
+        .unwrap_or_default()
+}
+
+/// Borra los artefactos registrados en esta sesión (best-effort: un archivo
+/// bloqueado en Windows o ya ausente se salta en silencio).
+pub fn cleanup_session_artifacts() {
+    let artifacts = drain_session_artifacts();
+    let mut removed = 0;
+    for path in &artifacts {
+        if std::fs::remove_file(path).is_ok() {
+            removed += 1;
+        }
+    }
+    if !artifacts.is_empty() {
+        log::debug!(
+            "[cache] limpieza al cerrar: {removed}/{} artefactos de la sesión borrados",
+            artifacts.len()
+        );
+    }
+}
+
 pub fn relative_source_manifest_path(basename: &str) -> String {
     format!("source/models/{basename}")
 }
@@ -693,6 +768,264 @@ mod tier_asset_tests {
             relative_manifest_path_for(Path::new("C:/tmp/models/player.raiasset"), "model_player"),
             "imported/models/player.raiasset"
         );
+    }
+}
+
+#[cfg(test)]
+mod provenance_and_tracking_tests {
+    use super::*;
+    use rai_engine_core::assets::{
+        BakeInput, BakeMeshPart, CompressionType, MaterialDesc, RAI_IMPORTER_VERSION, RtexData,
+        SourceExt, StaticMeshVertex, TextureFormat, write_raiasset,
+    };
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
+
+    fn temp_dir() -> PathBuf {
+        let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("rai_provenance_assets_{}_{id}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    /// Escribe un `.raiasset` mínimo con la huella indicada; la versión del
+    /// importador se parchea en la cabecera cuando difiere de la actual
+    /// (mismo recurso que los tests de `load.rs`).
+    fn write_baked(
+        dir: &Path,
+        file_name: &str,
+        source_size: u64,
+        source_mtime_secs: u64,
+        importer_version: u16,
+    ) -> PathBuf {
+        let input = BakeInput {
+            category: 0,
+            source_ext: SourceExt::Glb,
+            source_size,
+            source_mtime_secs,
+            source_sha256: None,
+            bake_tier: 1024,
+            textures: vec![RtexData {
+                width: 1,
+                height: 1,
+                texture_format: TextureFormat::Rgba8UnormSrgb,
+                compression_type: CompressionType::None,
+                mips: vec![vec![255u8; 4]],
+            }],
+            materials: vec![MaterialDesc {
+                material_index: 0,
+                texture_chunk_index: 0,
+                metallic_roughness_texture_chunk_index: u32::MAX,
+                occlusion_texture_chunk_index: u32::MAX,
+                emissive_texture_chunk_index: u32::MAX,
+                normal_texture_chunk_index: u32::MAX,
+                name: "mat".to_string(),
+                base_color_factor: [1.0; 4],
+                emissive_factor: [0.0; 3],
+                normal_scale: 1.0,
+                alpha_mode: 0,
+                alpha_cutoff: 0.5,
+            }],
+            editor_parts: vec![BakeMeshPart {
+                part_index: 0,
+                material_index: 0,
+                forward_xz: [0.0, 1.0],
+                local_bounds: ([0.0; 3], [1.0; 3]),
+                vertices: vec![StaticMeshVertex {
+                    position: [0.0, 0.0, 0.0],
+                    normal: [0.0, 1.0, 0.0],
+                    uv: [0.0, 0.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
+                }],
+                indices: vec![0],
+                lods: [None, None],
+            }],
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: vec![],
+        };
+        let mut bytes = Vec::new();
+        write_raiasset(&mut bytes, &input).expect("bake fixture");
+        if importer_version != RAI_IMPORTER_VERSION {
+            bytes[6..8].copy_from_slice(&importer_version.to_le_bytes());
+        }
+        let path = dir.join(file_name);
+        std::fs::write(&path, &bytes).expect("write baked fixture");
+        path
+    }
+
+    const SIZE: u64 = 100;
+    const MTIME: u64 = 2_000;
+
+    #[test]
+    fn matching_header_fingerprints_are_not_stale() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        write_baked(
+            &dir,
+            &tier_raiasset_file_name(model, 512),
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION,
+        );
+        write_baked(
+            &dir,
+            &tier_raiasset_file_name(model, 1024),
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION,
+        );
+        assert!(!tier_headers_stale(
+            &dir,
+            model,
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        // Sin archivos no hay nada que invalidar.
+        assert!(!tier_headers_stale(
+            &dir,
+            "model_inexistente",
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_source_fingerprint_mismatch_makes_tiers_stale() {
+        // F1 horneado, F2 cargado: los tiers muestran la huella de F1.
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        write_baked(
+            &dir,
+            &tier_raiasset_file_name(model, 1024),
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION,
+        );
+        assert!(tier_headers_stale(
+            &dir,
+            model,
+            999,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        assert!(tier_headers_stale(
+            &dir,
+            model,
+            SIZE,
+            MTIME + 1,
+            RAI_IMPORTER_VERSION
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_header_is_stale() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        std::fs::write(dir.join(tier_raiasset_file_name(model, 1024)), b"x").expect("write junk");
+        assert!(tier_headers_stale(
+            &dir,
+            model,
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_old_importer_version_is_stale_even_with_a_matching_fingerprint() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        write_baked(
+            &dir,
+            &tier_raiasset_file_name(model, 1024),
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION - 1,
+        );
+        assert!(tier_headers_stale(
+            &dir,
+            model,
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_legacy_full_chain_file_follows_the_same_provenance_rules() {
+        let dir = temp_dir();
+        let model = "model_tier_abcdef";
+        write_baked(
+            &dir,
+            &format!("{model}.raiasset"),
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION,
+        );
+        assert!(!tier_headers_stale(
+            &dir,
+            model,
+            SIZE,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        assert!(tier_headers_stale(
+            &dir,
+            model,
+            SIZE + 1,
+            MTIME,
+            RAI_IMPORTER_VERSION
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn session_tracking_adds_drains_and_cleans_only_tracked_files() {
+        let dir = temp_dir();
+        let first = dir.join("primero.raiaset");
+        let second = dir.join("segundo.raiaset");
+        let untracked = dir.join("no_registrado.raiaset");
+        for path in [&first, &second, &untracked] {
+            std::fs::write(path, b"x").expect("write tracked fixture");
+        }
+
+        track_session_artifact(&first);
+        track_session_artifact(&second);
+        let drained = drain_session_artifacts();
+        assert!(
+            drained.contains(&first),
+            "drain devuelve lo registrado: {drained:?}"
+        );
+        assert!(
+            drained.contains(&second),
+            "drain devuelve lo registrado: {drained:?}"
+        );
+        assert!(!drained.contains(&untracked));
+        assert!(first.is_file(), "drain no borra, solo vacía el registro");
+
+        track_session_artifact(&first);
+        // Una ruta ya ausente no rompe la limpieza (best-effort).
+        track_session_artifact(&dir.join("ausente.raiaset"));
+        cleanup_session_artifacts();
+        assert!(
+            !first.exists(),
+            "la limpieza borra lo registrado en la sesión"
+        );
+        assert!(second.is_file(), "lo drenado antes ya no es de la sesión");
+        assert!(untracked.is_file(), "lo no registrado nunca se toca");
+        assert!(drain_session_artifacts().is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

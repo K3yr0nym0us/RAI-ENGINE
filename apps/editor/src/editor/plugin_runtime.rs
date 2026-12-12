@@ -701,7 +701,7 @@ fn live_exe_path(pid: u32) -> Option<PathBuf> {
         .and_then(|process| process.exe().map(Path::to_path_buf))
 }
 
-fn process_alive(pid: u32) -> bool {
+pub(crate) fn process_alive(pid: u32) -> bool {
     use sysinfo::{Pid, ProcessesToUpdate, System};
     let mut system = System::new();
     let spid = Pid::from_u32(pid);
