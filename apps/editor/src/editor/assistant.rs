@@ -981,10 +981,15 @@ pub struct AssistantState {
     /// single pinned-position source. Once set, the mascot stays here
     /// instead of following the window corner.
     pub pet_pinned_pos: Option<egui::Pos2>,
-    /// Instant the mascot visibility gate last opened (engine `Ready`
-    /// with no fresh OpenCode update running); the pet fades in from
-    /// here. `None` while the gate is closed, so a reopen restarts it.
-    pub pet_visible_since: Option<Instant>,
+    /// Presented-frame time accumulated since the mascot visibility gate
+    /// opened (engine `Ready` with no fresh OpenCode update running).
+    /// The pet stays hidden for the 2 s spawn delay over this
+    /// accumulation, then fades in over 1.2 s. Accumulated from capped
+    /// per-frame deltas, never a wall-clock origin, so a stall between
+    /// presented frames cannot skip the delay or the fade (clamped to
+    /// delay + fade). `None` while the gate is closed, so a reopen
+    /// restarts the full delay.
+    pub pet_fade_elapsed: Option<Duration>,
     /// Last read of the launcher-written OpenCode update-status signal
     /// (`opencode-update-status.json` in the user data dir), cached by
     /// `assistant_chat`; `None` means absent/unreadable (no update).
@@ -1056,7 +1061,7 @@ impl Default for AssistantState {
             collapsed: false,
             unread: false,
             pet_pinned_pos: None,
-            pet_visible_since: None,
+            pet_fade_elapsed: None,
             opencode_update_status: None,
             opencode_update_status_mtime: None,
             opencode_update_status_checked_at: None,

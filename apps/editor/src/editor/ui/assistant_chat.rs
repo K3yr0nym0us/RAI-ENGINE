@@ -106,9 +106,21 @@ const SETTINGS_WIDTH: f32 = 360.0;
 /// 2 lines + login button 30 + frame margins 24 + ~5x6 item spacing),
 /// used to place it next to the pet like the chat bubble.
 const SETTINGS_HEIGHT_ESTIMATE: f32 = 210.0;
-/// Mascot fade-in duration once the visibility gate opens (engine
-/// `Ready` with no OpenCode update running).
-const PET_FADE_IN: Duration = Duration::from_millis(400);
+/// Delay after the visibility gate opens (engine `Ready` with no
+/// OpenCode update running) before the mascot spawns at all: it is not
+/// drawn (nor hit-tested) while the accumulated presented-frame time
+/// stays below this.
+const PET_SPAWN_DELAY: Duration = Duration::from_millis(2_000);
+/// Mascot fade-in duration once the spawn delay has elapsed.
+const PET_FADE_IN: Duration = Duration::from_millis(1_200);
+/// Per-step cap for the accumulated spawn+fade: one presented frame may
+/// advance it by at most this much, so a single long stall stretches the
+/// spawn over several presented frames instead of skipping it (a huge
+/// delta cannot jump past the spawn delay either). 50 ms is ~3 frames
+/// at 60 fps, below egui's own 0.1 s animation clamp recommendation for
+/// `stable_dt`, and leaves the 1.2 s fade at least twenty-four visible
+/// steps even after an arbitrarily long freeze.
+const PET_FADE_STEP_CAP: Duration = Duration::from_millis(50);
 /// How often the launcher-written OpenCode update-status file may be
 /// re-stat/re-read at most (the file mtime gates the actual read).
 const OPENCODE_UPDATE_STATUS_REFRESH: Duration = Duration::from_secs(1);
@@ -187,30 +199,51 @@ fn assistant_pet_visible(
         && !update.is_some_and(|status| status.is_fresh_in_progress(now_unix_ms))
 }
 
-/// Fade-in alpha for the mascot artwork: 0 at the gate opening, smoothstep
-/// up to 1 at [`PET_FADE_IN`], clamped at 1 afterwards.
+/// Whether the mascot should be drawn at all for this accumulated
+/// presented-frame time: only once the spawn delay has elapsed. Below
+/// [`PET_SPAWN_DELAY`] the spawn sequence is still waiting, so the pet
+/// area (artwork, gear hit-test, greeting and bubble) is skipped
+/// entirely rather than drawn at alpha 0.
+fn pet_spawn_visible(elapsed: Duration) -> bool {
+    elapsed >= PET_SPAWN_DELAY
+}
+
+/// Fade-in alpha for the mascot artwork: 0 throughout the spawn delay
+/// and at the exact delay boundary, smoothstep up to 1 at
+/// `PET_SPAWN_DELAY + PET_FADE_IN` of accumulated presented-frame time,
+/// clamped at 1 afterwards.
 fn pet_fade_alpha(elapsed: Duration) -> f32 {
-    let t = (elapsed.as_secs_f32() / PET_FADE_IN.as_secs_f32()).clamp(0.0, 1.0);
+    let fade_elapsed = elapsed.saturating_sub(PET_SPAWN_DELAY);
+    let t = (fade_elapsed.as_secs_f32() / PET_FADE_IN.as_secs_f32()).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Fade state transition (pure seam): returns the new
-/// `pet_visible_since` and the current alpha. A closed gate clears the
-/// timestamp, so reopening the gate restarts the fade from 0.
+/// Spawn/fade state transition (pure seam): returns the new accumulated
+/// presented-frame elapsed time since the gate opened and the current
+/// alpha ([`pet_fade_alpha`] of it; [`pet_spawn_visible`] decides whether
+/// anything is drawn yet). Time accumulates from per-frame deltas capped
+/// at [`PET_FADE_STEP_CAP`] per call and clamped to
+/// `PET_SPAWN_DELAY + PET_FADE_IN`, never from a wall-clock origin, so a
+/// stall between presented frames cannot skip the delay or the fade.
+/// The first gate-open call only arms the accumulation at zero (alpha 0,
+/// invisible): its delta belongs to frames presented before the gate
+/// opened. A closed gate clears the accumulation, so reopening the gate
+/// restarts the full spawn delay from 0.
 fn pet_fade_state(
-    visible_since: Option<Instant>,
+    fade_elapsed: Option<Duration>,
     gate_open: bool,
-    now: Instant,
-) -> (Option<Instant>, f32) {
+    frame_delta: Duration,
+) -> (Option<Duration>, f32) {
     if !gate_open {
         return (None, 0.0);
     }
-    match visible_since {
-        Some(since) => (
-            Some(since),
-            pet_fade_alpha(now.saturating_duration_since(since)),
-        ),
-        None => (Some(now), 0.0),
+    match fade_elapsed {
+        Some(elapsed) => {
+            let advanced =
+                (elapsed + frame_delta.min(PET_FADE_STEP_CAP)).min(PET_SPAWN_DELAY + PET_FADE_IN);
+            (Some(advanced), pet_fade_alpha(advanced))
+        }
+        None => (Some(Duration::ZERO), 0.0),
     }
 }
 
@@ -298,19 +331,55 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
         app.assistant.opencode_update_status,
         rai_engine_core::platform::now_unix_ms(),
     );
-    let (visible_since, fade_alpha) =
-        pet_fade_state(app.assistant.pet_visible_since, gate_open, now);
-    app.assistant.pet_visible_since = visible_since;
+    if gate_open {
+        // Decode the current pose before the spawn sequence advances
+        // below, so the PNG decode/resize cost is absorbed by the spawn
+        // delay (the mascot is not drawn yet anyway) instead of eating
+        // into the first presented fade frame. Runs on every gate-open
+        // frame including during the delay; a no-op once loaded. Only
+        // the current pose is preloaded (`pet_area` still ensures
+        // whichever pose becomes current later, e.g.
+        // thinking/pointing); preloading all three would decode two
+        // unseen images on the gate-open frame.
+        let mood = pet_mood(app);
+        ensure_mood_icon(ctx, &mut app.assistant, mood);
+    }
+    // Presented-frame delta for the spawn+fade: egui's smoothed frame
+    // time (`stable_dt` handles the first frame after a reactive-mode
+    // sleep by falling back to `predicted_dt`), capped inside
+    // `pet_fade_state`, so one long stall (scene load, first-frame
+    // pipeline/texture work) advances the spawn by at most one capped
+    // step instead of jumping straight past the delay to opaque.
+    let stable_dt = ctx.input(|input| input.stable_dt);
+    let frame_delta = if stable_dt.is_finite() && stable_dt > 0.0 {
+        Duration::from_secs_f32(stable_dt)
+    } else {
+        Duration::ZERO
+    };
+    let (fade_elapsed, fade_alpha) =
+        pet_fade_state(app.assistant.pet_fade_elapsed, gate_open, frame_delta);
+    app.assistant.pet_fade_elapsed = fade_elapsed;
     if gate_open && fade_alpha < 1.0 {
-        // Only during the ~400 ms fade-in; afterwards the completed
-        // mascot costs no extra repaint for the fade.
+        // While the spawn sequence is incomplete — throughout the spawn
+        // delay (alpha stays 0) and the fade-in — keep frames coming so
+        // the accumulation ticks even when the editor would otherwise
+        // idle. Afterwards the completed mascot costs no extra repaint.
         ctx.request_repaint();
     }
     if !gate_open {
         return;
     }
+    // Spawn delay not yet elapsed: draw nothing at all (no pet area, no
+    // greeting or chat bubble, no settings popup, no hit-testing). The
+    // preload above already ran, so its cost is absorbed by the wait.
+    // Chat/settings stay reachable later exactly as before once the
+    // mascot spawns; nothing here redesigns them.
+    let spawn_visible = fade_elapsed.is_some_and(pet_spawn_visible);
+    if !spawn_visible {
+        return;
+    }
     let pet = pet_area(ctx, app, fade_alpha);
-    greeting_area(ctx, app, pet);
+    greeting_area(ctx, app, pet, fade_alpha);
     bubble_area(ctx, app, pet);
     if app.assistant.settings_open {
         settings_area(ctx, app, pet);
@@ -406,8 +475,9 @@ fn paint_filled_gear(
 
 /// Floating mascot. Returns its on-screen rect so the bubble can attach to it.
 /// `fade_alpha` (0..=1) fades the artwork, hover halo and gear in the
-/// same paint pass; the bubble/greeting/settings drawn by the callers
-/// appear unfaded (a startup state, normally closed at gate opening).
+/// same paint pass; the greeting drawn by the caller fades with it, while
+/// the bubble/settings drawn by the callers appear unfaded (a startup
+/// state, normally closed at gate opening).
 fn pet_area(ctx: &egui::Context, app: &mut EditorApp, fade_alpha: f32) -> egui::Rect {
     let mood = pet_mood(app);
     ensure_mood_icon(ctx, &mut app.assistant, mood);
@@ -970,8 +1040,9 @@ fn on_gear_clicked(state: &mut AssistantState) {
 /// Small white comic greeting bubble left of the mascot (same side/flip
 /// as the chat bubble, vertically centered on it). Anchored to the mascot
 /// rect, so it follows drags and the unpinned spawn anchor. Clicking it
-/// dismisses.
-fn greeting_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
+/// dismisses. `fade_alpha` (0..=1) fades the bubble fill, border, tail
+/// and text together with the mascot artwork.
+fn greeting_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect, fade_alpha: f32) {
     if !greeting_visible(&app.assistant) {
         return;
     }
@@ -986,8 +1057,11 @@ fn greeting_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
         .sense(egui::Sense::click())
         .show(ctx, |ui| {
             let frame = egui::Frame::new()
-                .fill(egui::Color32::WHITE)
-                .stroke(egui::Stroke::new(1.5, theme::BORDER))
+                .fill(egui::Color32::WHITE.linear_multiply(fade_alpha))
+                .stroke(egui::Stroke::new(
+                    1.5,
+                    theme::BORDER.linear_multiply(fade_alpha),
+                ))
                 .corner_radius(14)
                 .inner_margin(egui::Margin::symmetric(
                     GREETING_MARGIN_X as i8,
@@ -1014,10 +1088,17 @@ fn greeting_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
                 egui::Align2::CENTER_CENTER,
                 tr(locale, "Hi!"),
                 egui::FontId::new(16.0, egui::FontFamily::Name("rai-bold".into())),
-                egui::Color32::BLACK,
+                egui::Color32::BLACK.linear_multiply(fade_alpha),
             );
             let tip_y = pet.center().y.clamp(rect.top() + 9.0, rect.bottom() - 9.0);
-            speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE);
+            speech_tail(
+                ui.painter(),
+                rect,
+                tip_y,
+                tail,
+                egui::Color32::WHITE.linear_multiply(fade_alpha),
+                fade_alpha,
+            );
         });
     if response.response.clicked() {
         app.assistant.greeting_dismissed = true;
@@ -1074,7 +1155,7 @@ fn bubble_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
                 .center()
                 .y
                 .clamp(rect.top() + 22.0, rect.bottom() - 22.0);
-            speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE);
+            speech_tail(ui.painter(), rect, tip_y, tail, egui::Color32::WHITE, 1.0);
             // Edge resize handles: invisible strips over the frame border,
             // click+drag sense without the focusable bit (never steals
             // composer focus), corners last so they win their zones.
@@ -1259,6 +1340,7 @@ fn speech_tail(
     tip_y: f32,
     side: TailSide,
     fill: egui::Color32,
+    alpha: f32,
 ) {
     let (base_x, direction) = match side {
         TailSide::Right => (rect.right(), 1.0),
@@ -1272,7 +1354,7 @@ fn speech_tail(
         fill,
         egui::Stroke::NONE,
     ));
-    let stroke = egui::Stroke::new(1.5, theme::BORDER);
+    let stroke = egui::Stroke::new(1.5, theme::BORDER.linear_multiply(alpha));
     painter.line_segment([top, tip], stroke);
     painter.line_segment([bottom, tip], stroke);
 }
@@ -1859,6 +1941,21 @@ mod tests {
         }
     }
 
+    /// Number of [`PET_FADE_STEP_CAP`] steps that make up `duration`.
+    fn capped_steps(duration: Duration) -> u32 {
+        (duration.as_millis() / PET_FADE_STEP_CAP.as_millis()) as u32
+    }
+
+    /// Advances the spawn/fade accumulation by `steps` capped
+    /// presented-frame steps of [`PET_FADE_STEP_CAP`] each.
+    fn advance_spawn_steps(mut elapsed: Option<Duration>, steps: u32) -> (Option<Duration>, f32) {
+        let mut alpha = 0.0;
+        for _ in 0..steps {
+            (elapsed, alpha) = pet_fade_state(elapsed, true, PET_FADE_STEP_CAP);
+        }
+        (elapsed, alpha)
+    }
+
     #[test]
     fn pet_gate_requires_ready_and_no_fresh_opencode_update() {
         let now = 2_000_000u64;
@@ -1912,39 +2009,124 @@ mod tests {
     }
 
     #[test]
-    fn pet_fade_alpha_opens_at_zero_and_clamps_at_one() {
+    fn pet_fade_alpha_stays_zero_through_the_spawn_delay() {
+        // Alpha is 0 at arming, throughout the spawn delay, and at the
+        // exact delay boundary; the mascot only becomes drawable at the
+        // boundary itself.
         assert_eq!(pet_fade_alpha(Duration::ZERO), 0.0);
-        let halfway = pet_fade_alpha(PET_FADE_IN / 2);
+        assert!(!pet_spawn_visible(Duration::ZERO));
+        let just_before_delay = PET_SPAWN_DELAY - Duration::from_millis(1);
+        assert_eq!(pet_fade_alpha(just_before_delay), 0.0);
+        assert!(!pet_spawn_visible(just_before_delay));
+        assert_eq!(pet_fade_alpha(PET_SPAWN_DELAY), 0.0);
+        assert!(pet_spawn_visible(PET_SPAWN_DELAY));
+        // Smoothstep halfway through the fade (delay + 600 ms), then 1
+        // at delay + fade and clamped beyond.
+        let halfway = pet_fade_alpha(PET_SPAWN_DELAY + PET_FADE_IN / 2);
         assert!(
             (halfway - 0.5).abs() < 1e-6,
             "smoothstep halfway: {halfway}"
         );
-        assert_eq!(pet_fade_alpha(PET_FADE_IN), 1.0);
+        assert_eq!(pet_fade_alpha(PET_SPAWN_DELAY + PET_FADE_IN), 1.0);
         assert_eq!(pet_fade_alpha(Duration::from_secs(10)), 1.0);
+        assert!(pet_spawn_visible(Duration::from_secs(10)));
     }
 
     #[test]
     fn pet_fade_restarts_when_the_gate_recloses() {
-        let t0 = Instant::now();
-        // Gate opens: fade starts at 0 from this instant.
-        let (since, alpha) = pet_fade_state(None, true, t0);
-        assert_eq!(since, Some(t0));
+        // Gate opens: accumulation arms at zero and alpha is 0; the
+        // opening frame's delta belongs to frames presented before the
+        // gate opened, so it is not counted.
+        let (elapsed, alpha) = pet_fade_state(None, true, Duration::from_secs(5));
+        assert_eq!(elapsed, Some(Duration::ZERO));
         assert_eq!(alpha, 0.0);
-        // Mid-fade: same origin, partial alpha.
-        let (since, alpha) = pet_fade_state(since, true, t0 + PET_FADE_IN / 2);
-        assert_eq!(since, Some(t0));
+        assert!(!pet_spawn_visible(Duration::ZERO));
+        // Mid-delay: capped presented-frame steps accumulate but stay
+        // invisible at alpha 0.
+        let (elapsed, alpha) = advance_spawn_steps(elapsed, 10);
+        assert_eq!(elapsed, Some(PET_FADE_STEP_CAP * 10));
+        assert_eq!(alpha, 0.0);
+        assert!(!pet_spawn_visible(elapsed.unwrap()));
+        // Gate closes during the delay (e.g. a new download):
+        // accumulation cleared.
+        let (elapsed, alpha) = pet_fade_state(elapsed, false, PET_FADE_IN);
+        assert_eq!(elapsed, None);
+        assert_eq!(alpha, 0.0);
+        // Gate reopens later: the full spawn delay restarts from zero,
+        // and the fade runs its whole course from there.
+        let (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(5));
+        assert_eq!(elapsed, Some(Duration::ZERO));
+        assert_eq!(alpha, 0.0);
+        let fade_steps = capped_steps(PET_FADE_IN);
+        let (elapsed, alpha) =
+            advance_spawn_steps(elapsed, capped_steps(PET_SPAWN_DELAY) + fade_steps / 2);
+        assert_eq!(
+            elapsed,
+            Some(PET_SPAWN_DELAY + PET_FADE_IN / 2),
+            "mid-fade accumulation after a reopen"
+        );
         assert!((alpha - 0.5).abs() < 1e-6, "mid-fade alpha: {alpha}");
-        // Gate closes (e.g. a new download): origin cleared.
-        let (since, alpha) = pet_fade_state(since, false, t0 + PET_FADE_IN);
-        assert_eq!(since, None);
+        assert!(pet_spawn_visible(elapsed.unwrap()));
+        // Gate closes again, this time mid-fade: cleared once more, and
+        // a reopen restarts the delay a second time.
+        let (elapsed, alpha) = pet_fade_state(elapsed, false, PET_FADE_IN);
+        assert_eq!(elapsed, None);
         assert_eq!(alpha, 0.0);
-        // Gate reopens later: the fade restarts from the new origin.
-        let t1 = t0 + Duration::from_secs(5);
-        let (since, alpha) = pet_fade_state(since, true, t1);
-        assert_eq!(since, Some(t1));
+        let (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(5));
+        assert_eq!(elapsed, Some(Duration::ZERO));
         assert_eq!(alpha, 0.0);
-        let (_, alpha) = pet_fade_state(since, true, t1 + PET_FADE_IN);
+        let (elapsed, alpha) = advance_spawn_steps(
+            elapsed,
+            capped_steps(PET_SPAWN_DELAY) + capped_steps(PET_FADE_IN),
+        );
+        assert_eq!(elapsed, Some(PET_SPAWN_DELAY + PET_FADE_IN));
         assert_eq!(alpha, 1.0);
+    }
+
+    #[test]
+    fn pet_fade_stall_cannot_skip_the_delay_or_the_fade() {
+        // Gate opens and arms at zero.
+        let (elapsed, alpha) = pet_fade_state(None, true, Duration::ZERO);
+        assert_eq!(elapsed, Some(Duration::ZERO));
+        assert_eq!(alpha, 0.0);
+        // One huge stall between presented frames (e.g. a multi-second
+        // main-thread freeze during scene load): the spawn advances by
+        // at most the per-step cap, staying deep inside the delay —
+        // not straight past it to opaque.
+        let (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(60));
+        assert_eq!(elapsed, Some(PET_FADE_STEP_CAP));
+        assert_eq!(alpha, 0.0);
+        assert!(!pet_spawn_visible(elapsed.unwrap()));
+        // Repeated capped steps (each again fed a huge delta) stay
+        // invisible right up to the delay boundary...
+        let mut elapsed = elapsed;
+        let mut alpha = alpha;
+        for _ in 0..(capped_steps(PET_SPAWN_DELAY) - 2) {
+            (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(60));
+        }
+        assert_eq!(elapsed, Some(PET_SPAWN_DELAY - PET_FADE_STEP_CAP));
+        assert_eq!(alpha, 0.0);
+        assert!(!pet_spawn_visible(elapsed.unwrap()));
+        // ...become visible exactly at the boundary (still alpha 0)...
+        (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(60));
+        assert_eq!(elapsed, Some(PET_SPAWN_DELAY));
+        assert_eq!(alpha, 0.0);
+        assert!(pet_spawn_visible(elapsed.unwrap()));
+        // ...and reach full opacity only after the fade's capped steps.
+        let mut steps = 0;
+        while alpha < 1.0 && steps < 128 {
+            (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(60));
+            steps += 1;
+        }
+        assert_eq!(steps, capped_steps(PET_FADE_IN));
+        assert_eq!(elapsed, Some(PET_SPAWN_DELAY + PET_FADE_IN));
+        assert_eq!(alpha, 1.0);
+        // Further huge deltas stay clamped at fully opaque (no
+        // unbounded accumulation growth).
+        let (elapsed, alpha) = pet_fade_state(elapsed, true, Duration::from_secs(60));
+        assert_eq!(elapsed, Some(PET_SPAWN_DELAY + PET_FADE_IN));
+        assert_eq!(alpha, 1.0);
+        assert!(pet_spawn_visible(elapsed.unwrap()));
     }
 
     #[test]
