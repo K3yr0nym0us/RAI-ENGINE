@@ -66,6 +66,12 @@ editor_contract:
     la reescritura sRGB de los datos y añadió `normal_scale`; los assets v12
     solo son correctos si se rehornean. Al subirla, actualizar también el test
     que fija el valor (`raiasset_minimal_roundtrip` exige `== 13`).
+  source_pristine: |
+    Importar nunca escribe la fuente: se lee el GLB tal cual y solo se escriben
+    los derivados `.raiasset` por tier en la caché de importados. La copia
+    mejorada de Texture Upscale (`<model_id>.enhanced.glb`) vive en esa misma
+    caché, anclada por `model_id`; reimportarla rehornea los tiers del mismo
+    modelo. Reject no toca ningún archivo del modelo (solo PNG temporales).
 
 build_cook:
   # Compresión en el paso de build (card #16): el cook convierte a BC por

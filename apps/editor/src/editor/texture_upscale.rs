@@ -8,10 +8,11 @@
 //! skipped and counted as done) -> closing the window never cancels
 //! queued/running packs -> when the whole pack finishes, an independent
 //! review window shows before/after images per part -> Accept pack
-//! replaces ALL enhanced images in the model's `.glb` source in one
-//! operation (keeping a one-time `.pre-texture-upscale.bak` backup) and
-//! re-imports the model so the engine re-bakes its tiers; Reject deletes
-//! every temporary PNG and leaves the GLB untouched.
+//! writes ALL enhanced images into an anchored copy
+//! (`<model_id>.enhanced.glb` in the engine's imported-models cache) and
+//! re-imports FROM THAT COPY so the engine re-bakes the same model's
+//! tiers; the user's source `.glb` is never written. Reject deletes
+//! every temporary PNG and leaves every GLB untouched.
 //!
 //! There is no separate per-model texture list in the current pipeline:
 //! textures live embedded in the source GLB and the baked `.raiasset` tiers
@@ -129,6 +130,9 @@ pub struct PackReview {
     /// Backend name reported by the plugin (shown verbatim).
     pub backend: String,
     pub glb_path: PathBuf,
+    /// Engine `model_id` of the model: anchors the enhanced copy Accept
+    /// writes, so the re-import re-bakes this same model.
+    pub model_id: Option<String>,
     pub entry_path: String,
     pub entry_name: String,
     pub entry_category: Option<String>,
@@ -267,6 +271,7 @@ struct JobSpec {
     disk_path: PathBuf,
     image_index: usize,
     model_name: String,
+    model_id: Option<String>,
     texture_label: String,
     entry_path: String,
     entry_name: String,
@@ -299,6 +304,7 @@ struct PreviewData {
 struct ReviewData {
     job_id: u64,
     model_name: String,
+    model_id: Option<String>,
     texture_label: String,
     src_width: u32,
     src_height: u32,
@@ -566,6 +572,7 @@ impl TextureUpscaleState {
         entry_name: String,
         entry_category: Option<String>,
         plugin_path: PathBuf,
+        model_id: Option<String>,
     ) -> Option<u64> {
         let summary = pack_summary(&self.textures);
         if summary.upgradable_count == 0 || self.pack_busy_for(&entry_path) {
@@ -600,6 +607,7 @@ impl TextureUpscaleState {
                 source_disk_path.clone(),
                 index,
                 model_name.clone(),
+                model_id.clone(),
                 label,
                 entry_path.clone(),
                 entry_name.clone(),
@@ -640,6 +648,7 @@ impl TextureUpscaleState {
         source_disk_path: PathBuf,
         image_index: usize,
         model_name: String,
+        model_id: Option<String>,
         texture_label: String,
         entry_path: String,
         entry_name: String,
@@ -656,6 +665,7 @@ impl TextureUpscaleState {
             disk_path: source_disk_path,
             image_index,
             model_name: model_name.clone(),
+            model_id,
             texture_label: texture_label.clone(),
             entry_path,
             entry_name,
@@ -848,6 +858,7 @@ impl TextureUpscaleState {
                             model_name: data.model_name.clone(),
                             backend: data.backend.clone(),
                             glb_path: data.glb_path.clone(),
+                            model_id: data.model_id.clone(),
                             entry_path: data.entry_path.clone(),
                             entry_name: data.entry_name.clone(),
                             entry_category: data.entry_category.clone(),
@@ -914,12 +925,13 @@ impl TextureUpscaleState {
         self.review_textures.clear();
     }
 
-    /// Accept pack: replace ALL enhanced images in the model source in one
-    /// operation (single backup), drop every temporary PNG and return the
-    /// model entry for re-import through the engine (which re-bakes its
-    /// tiers). The caller owns `EditorApp`, so it sends the
-    /// `load_model_asset` command itself. Parts already at 4096 were never
-    /// replaced and stay as they were.
+    /// Accept pack: write ALL enhanced images into the model's anchored
+    /// enhanced copy (`<model_id>.enhanced.glb` in the imported-models
+    /// cache), drop every temporary PNG and return the COPY path for
+    /// re-import through the engine, which re-bakes the same model's tiers
+    /// from it. The source `.glb` is only read, never written. The caller
+    /// owns `EditorApp`, so it sends the `load_model_asset` command itself.
+    /// Parts already at 4096 were never replaced and stay as they were.
     pub fn accept_pack(
         &mut self,
         pack_id: u64,
@@ -927,26 +939,57 @@ impl TextureUpscaleState {
         let Some(index) = self.reviews.iter().position(|r| r.pack_id == pack_id) else {
             return Err("pack review no longer pending".to_string());
         };
-        let review = &self.reviews[index];
+        // Owned snapshot first: the mutations below borrow `self` mutably.
+        let (glb_path, model_id, entry_path, entry_name, entry_category, items) = {
+            let review = &self.reviews[index];
+            let Some(model_id) = review.model_id.clone().filter(|id| !id.is_empty()) else {
+                return Err(
+                    "el modelo no tiene model_id registrado; no se puede aceptar sin anclar la copia"
+                        .to_string(),
+                );
+            };
+            (
+                review.glb_path.clone(),
+                model_id,
+                review.entry_path.clone(),
+                review.entry_name.clone(),
+                review.entry_category.clone(),
+                review
+                    .items
+                    .iter()
+                    .map(|item| (item.image_index, item.temp_png.clone()))
+                    .collect::<Vec<(usize, PathBuf)>>(),
+            )
+        };
+        let copy_path = rai_engine_3d::assets::registry::enhanced_glb_path_for_id(&model_id);
+        let entry = (
+            copy_path.to_string_lossy().into_owned(),
+            entry_name,
+            entry_category,
+        );
+
         let mut replacements: Vec<(usize, Vec<u8>)> = Vec::new();
-        for item in &review.items {
-            let png = std::fs::read(&item.temp_png)
+        for (image_index, temp_png) in &items {
+            let png = std::fs::read(temp_png)
                 .map_err(|error| format!("no se pudo leer la textura temporal: {error}"))?;
-            replacements.push((item.image_index, png));
+            replacements.push((*image_index, png));
         }
         let refs: Vec<(usize, &[u8])> = replacements
             .iter()
             .map(|(index, bytes)| (*index, bytes.as_slice()))
             .collect();
-        apply_pack_to_glb(&review.glb_path, &refs)?;
-        let entry = (
-            review.entry_path.clone(),
-            review.entry_name.clone(),
-            review.entry_category.clone(),
-        );
-        for item in &review.items {
-            let _ = std::fs::remove_file(&item.temp_png);
+        // Any failure here (zero-content PNG, unsupported GLB shape, IO)
+        // happens before a single byte is written: source and copy stay
+        // as they were and the review remains pending.
+        apply_pack_to_glb(&glb_path, &copy_path, &refs)?;
+        for (_, temp_png) in &items {
+            let _ = std::fs::remove_file(temp_png);
         }
+        // The cached listing still describes the pre-enhancement source;
+        // dropping it makes the next selection re-list the enhanced copy
+        // (and a later enhance run extracts from that copy, compounding).
+        self.textures_cache.remove(&entry_path);
+        self.textures_cache.remove(&entry.0);
         self.finish_pack_review(pack_id, PackState::Accepted);
         Ok(entry)
     }
@@ -1076,6 +1119,34 @@ enum JobFailure {
     Failed(String),
 }
 
+/// Deletes its file on drop unless disarmed. Guards the worker's enhanced
+/// temp PNG between creation and handoff: a failed write, a dead event
+/// channel or a panic before the `Finished` event is sent must not leave
+/// the file behind. Once the event is accepted the receiver owns cleanup
+/// (Accept/Reject/fail/cancel paths), so the guard is disarmed.
+struct TempFileGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), JobFailure> {
     let plugin = rai_plugin_host::LoadedTextureUpscale::load(&spec.plugin_path)
         .map_err(JobFailure::Failed)?;
@@ -1122,17 +1193,33 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
         spec.dst_height,
     )
     .map_err(JobFailure::Failed)?;
+    // Last seam before the temp PNG exists: an all-zero enhanced image must
+    // fail the job here, never reach a review (or, worse, an Accept). The
+    // plugin guards its own output too; this covers an older plugin binary
+    // still installed. `fit_to_tier` preserves zeros (exact-size passthrough
+    // and Triangle weights are non-negative), so checking the fitted pixels
+    // also catches a zero backend output.
+    if pixels_are_all_transparent_black(&pixels) {
+        return Err(JobFailure::Failed(format!(
+            "la salida mejorada de «{}» es transparente negra en todos los píxeles; el backend no produjo contenido",
+            spec.texture_label
+        )));
+    }
     // Temporary PNG: deleted on Reject, consumed on Accept.
     let temp_dir = std::env::temp_dir().join("rai-texture-upscale");
     std::fs::create_dir_all(&temp_dir).map_err(|error| JobFailure::Failed(error.to_string()))?;
     let temp_png = temp_dir.join(format!("job-{}.png", spec.id));
     let png_bytes =
         encode_png_rgba(&pixels, spec.dst_width, spec.dst_height).map_err(JobFailure::Failed)?;
+    // Armed before the write: a failed/partial write (or any early return
+    // or panic below) deletes the temp file instead of orphaning it.
+    let mut temp_guard = TempFileGuard::new(temp_png.clone());
     std::fs::write(&temp_png, &png_bytes).map_err(|error| JobFailure::Failed(error.to_string()))?;
 
-    let _ = event_tx.send(WorkerEvent::Finished(Box::new(ReviewData {
+    let sent = event_tx.send(WorkerEvent::Finished(Box::new(ReviewData {
         job_id: spec.id,
         model_name: spec.model_name.clone(),
+        model_id: spec.model_id.clone(),
         texture_label: spec.texture_label.clone(),
         src_width: src_w,
         src_height: src_h,
@@ -1148,7 +1235,21 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
         before: make_preview(&src_rgba, src_w, src_h),
         after: make_preview(&pixels, spec.dst_width, spec.dst_height),
     })));
+    // Accepted by the UI thread: it now owns the temp PNG (deleted on
+    // Accept/Reject/fail/cancel). On channel failure the armed guard
+    // deletes the file when this function returns.
+    if sent.is_ok() {
+        temp_guard.disarm();
+    }
     Ok(())
+}
+
+/// `true` when every byte is zero, i.e. every pixel is transparent black
+/// `(0,0,0,0)`. Such an enhanced texture renders black/invisible, so it is
+/// rejected as failed backend output instead of being offered for Accept.
+#[must_use]
+pub fn pixels_are_all_transparent_black(rgba: &[u8]) -> bool {
+    rgba.iter().all(|&byte| byte == 0)
 }
 
 /// Fits enhanced pixels to the exact requested tier size when the backend
@@ -1553,17 +1654,66 @@ fn extract_from_json(
     }
 }
 
+/// The append-only rewrite below assumes exactly one BIN-backed buffer and
+/// rebuilds the file with a single JSON+BIN pair of chunks, dropping any
+/// other chunk. Validate that shape BEFORE any write; multi-buffer or
+/// compressed-buffer GLBs are rejected instead of being silently mangled.
+///
+/// # Errors
+/// Zero or multiple buffers, an external (URI) buffer, or a known
+/// compressed-buffer extension (`KHR_draco_mesh_compression`,
+/// `EXT_meshopt_compression`) in `extensionsUsed`/`extensionsRequired`.
+fn validate_single_buffer_glb(json: &Value) -> Result<(), String> {
+    let buffers = json
+        .get("buffers")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "el GLB no declara buffers; no se puede reescribir".to_string())?;
+    if buffers.len() != 1 {
+        return Err(format!(
+            "el GLB tiene {} buffers; solo se soporta la reescritura con un único buffer",
+            buffers.len()
+        ));
+    }
+    if buffers[0].get("uri").is_some() {
+        return Err(
+            "el buffer del GLB es externo (uri); solo se soporta el buffer BIN embebido"
+                .to_string(),
+        );
+    }
+    for key in ["extensionsUsed", "extensionsRequired"] {
+        let names = json
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        for name in names {
+            if matches!(
+                name,
+                "KHR_draco_mesh_compression" | "EXT_meshopt_compression"
+            ) {
+                return Err(format!(
+                    "el GLB usa {name}; no se puede reescribir sin descomprimir el buffer"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Replaces one embedded GLB image with new PNG bytes (append-only BIN:
 /// the old bytes stay as dead space, the image view is repointed).
 ///
 /// # Errors
-/// Non-GLB input, missing views or a non-embedded image are rejected.
+/// Non-GLB input, missing views, a non-embedded image or an unsupported
+/// buffer shape are rejected.
 pub fn replace_glb_embedded_image(
     glb_bytes: &[u8],
     image_index: usize,
     new_image_bytes: &[u8],
 ) -> Result<Vec<u8>, String> {
     let mut glb = parse_glb(glb_bytes)?;
+    validate_single_buffer_glb(&glb.json)?;
     let declared_len = glb
         .json
         .get("buffers")
@@ -1620,44 +1770,68 @@ pub fn replace_glb_embedded_image(
     Ok(build_glb(&glb.json, &glb.bin))
 }
 
-/// Pack accept path: replaces every listed embedded image in a single
-/// read/write operation behind the same one-time `.bak` backup.
-pub fn apply_pack_to_glb(glb_path: &Path, replacements: &[(usize, &[u8])]) -> Result<(), String> {
-    let original = std::fs::read(glb_path)
+/// Pack accept path: builds the enhanced GLB in memory from
+/// `source_glb_path` (read-only — its bytes and mtime never change) and
+/// writes it to `enhanced_copy_path` via a sibling temp file + rename.
+/// Every replacement is validated (decodable, non-zero content) and the
+/// GLB shape is validated (single BIN buffer) BEFORE anything is written,
+/// so a failure leaves both files untouched. No backup is written next to
+/// the source. When source and copy are the same file (a later enhance run
+/// compounding on the copy), the source bytes are fully read first, so the
+/// rename-over-copy is still safe.
+pub fn apply_pack_to_glb(
+    source_glb_path: &Path,
+    enhanced_copy_path: &Path,
+    replacements: &[(usize, &[u8])],
+) -> Result<(), String> {
+    let original = std::fs::read(source_glb_path)
         .map_err(|error| format!("no se pudo leer el GLB del modelo: {error}"))?;
+    // Shape first, before any per-image work or write.
+    validate_single_buffer_glb(&parse_glb(&original)?.json)?;
     let mut replaced = original;
     for (image_index, png_bytes) in replacements {
+        // Last-line zero guard at embed time: the worker already rejects
+        // all-zero output, but a temp PNG could still come from an older
+        // plugin binary or be stale on disk. Decoding here is cheap
+        // relative to the bake it protects.
+        let (rgba, _, _) = decode_rgba(png_bytes, Some("image/png"))?;
+        if pixels_are_all_transparent_black(&rgba) {
+            return Err(format!(
+                "la textura mejorada de la imagen {image_index} es transparente negra en todos los píxeles; no se escribió nada"
+            ));
+        }
         replaced = replace_glb_embedded_image(&replaced, *image_index, png_bytes)?;
     }
-    let backup = {
-        let mut name = glb_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "model.glb".to_string());
-        name.push_str(".pre-texture-upscale.bak");
-        glb_path.with_file_name(name)
-    };
-    if !backup.exists() {
-        std::fs::copy(glb_path, &backup)
-            .map_err(|error| format!("no se pudo guardar la copia del GLB original: {error}"))?;
+    if let Some(parent) = enhanced_copy_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            format!("no se pudo crear la carpeta de la copia mejorada: {error}")
+        })?;
     }
-    let tmp = glb_path.with_file_name(format!(
+    let tmp = enhanced_copy_path.with_file_name(format!(
         "{}.tmp-upscale",
-        glb_path
+        enhanced_copy_path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "model.glb".to_string())
+            .unwrap_or_else(|| "model.enhanced.glb".to_string())
     ));
-    std::fs::write(&tmp, &replaced)
-        .map_err(|error| format!("no se pudo escribir el GLB actualizado: {error}"))?;
-    std::fs::rename(&tmp, glb_path).map_err(|error| {
+    // The sibling temp lives in the copy's own directory (imported cache,
+    // never beside the source) so the rename below stays atomic on the
+    // same filesystem; a failed write must not leave the partial file.
+    if let Err(error) = std::fs::write(&tmp, &replaced) {
         let _ = std::fs::remove_file(&tmp);
-        format!("no se pudo sustituir el GLB del modelo: {error}")
+        return Err(format!("no se pudo escribir la copia mejorada: {error}"));
+    }
+    std::fs::rename(&tmp, enhanced_copy_path).map_err(|error| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("no se pudo sustituir la copia mejorada: {error}")
     })
 }
 
 fn make_preview(rgba: &[u8], width: u32, height: u32) -> PreviewData {
-    const MAX_SIDE: u32 = 384;
+    const MAX_SIDE: u32 = 1024;
     let longest = width.max(height).max(1);
     if longest <= MAX_SIDE {
         return PreviewData {
@@ -1757,24 +1931,106 @@ mod tests {
     }
 
     #[test]
-    fn apply_keeps_a_one_time_backup_of_the_original_glb() {
+    fn apply_writes_enhanced_copy_and_leaves_source_pristine() {
         let dir = std::env::temp_dir().join(format!("rai_tu_apply_{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let path = dir.join("model.glb");
+        let copy = dir.join("model_hero_abc123.enhanced.glb");
+        let original = fixture_glb(&png_of(2, 2, [255, 0, 0, 255]));
+        std::fs::write(&path, &original).expect("write");
+        let source_mtime = std::fs::metadata(&path)
+            .expect("metadata")
+            .modified()
+            .expect("mtime");
+
+        let green8 = png_of(8, 8, [0, 255, 0, 255]);
+        apply_pack_to_glb(&path, &copy, &[(0, &green8)]).expect("apply");
+        // Source bytes and mtime untouched; no backup next to the source.
+        assert_eq!(std::fs::read(&path).expect("source"), original);
+        assert_eq!(
+            std::fs::metadata(&path)
+                .expect("metadata")
+                .modified()
+                .expect("mtime"),
+            source_mtime,
+            "source mtime must not change on Accept"
+        );
+        assert!(!dir.join("model.glb.pre-texture-upscale.bak").exists());
+        assert_no_pack_artifacts(&dir);
+
+        let infos = list_model_textures(&copy).expect("list copy");
+        assert_eq!((infos[0].width, infos[0].height), (8, 8));
+
+        // A second enhance run compounds on the COPY (source arg = copy,
+        // dest = same copy): the original stays pristine throughout.
+        let green16 = png_of(16, 16, [0, 255, 0, 255]);
+        apply_pack_to_glb(&copy, &copy, &[(0, &green16)]).expect("apply 2");
+        assert_no_pack_artifacts(&dir);
+        assert_eq!(std::fs::read(&path).expect("source"), original);
+        let infos = list_model_textures(&copy).expect("list copy 2");
+        assert_eq!((infos[0].width, infos[0].height), (16, 16));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn all_transparent_black_guard_detects_only_zero_images() {
+        assert!(pixels_are_all_transparent_black(&vec![0u8; 256]));
+        assert!(pixels_are_all_transparent_black(&[]));
+        let mut alpha_only = vec![0u8; 16];
+        alpha_only[3] = 255;
+        assert!(!pixels_are_all_transparent_black(&alpha_only));
+        let mut rgb_only = vec![0u8; 16];
+        rgb_only[1] = 7;
+        assert!(!pixels_are_all_transparent_black(&rgb_only));
+        let _ = png_of(2, 2, [0, 0, 0, 0]); // zero fixture encodes fine
+    }
+
+    #[test]
+    fn apply_rejects_zero_png_and_multi_buffer_glb_without_writing() {
+        let dir = std::env::temp_dir().join(format!("rai_tu_guard_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("model.glb");
+        let copy = dir.join("out.enhanced.glb");
         let original = fixture_glb(&png_of(2, 2, [255, 0, 0, 255]));
         std::fs::write(&path, &original).expect("write");
 
-        let green8 = png_of(8, 8, [0, 255, 0, 255]);
-        apply_pack_to_glb(&path, &[(0, &green8)]).expect("apply");
-        let backup = dir.join("model.glb.pre-texture-upscale.bak");
-        assert_eq!(std::fs::read(&backup).expect("backup"), original);
+        // Zero-content enhanced PNG: nothing written anywhere.
+        let zero = png_of(4, 4, [0, 0, 0, 0]);
+        let error = apply_pack_to_glb(&path, &copy, &[(0, &zero)]).expect_err("zero must fail");
+        assert!(error.contains("transparente negra"), "{error}");
+        assert!(!copy.exists(), "no copy may be written for a zero pack");
+        assert_eq!(std::fs::read(&path).expect("source"), original);
+        assert_no_pack_artifacts(&dir);
 
-        // A second accept keeps the FIRST backup untouched.
-        let green16 = png_of(16, 16, [0, 255, 0, 255]);
-        apply_pack_to_glb(&path, &[(0, &green16)]).expect("apply 2");
-        assert_eq!(std::fs::read(&backup).expect("backup"), original);
-        let infos = list_model_textures(&path).expect("list");
-        assert_eq!((infos[0].width, infos[0].height), (16, 16));
+        // A pre-existing copy also survives a zero attempt untouched.
+        let good = png_of(4, 4, [0, 0, 255, 255]);
+        apply_pack_to_glb(&path, &copy, &[(0, &good)]).expect("good apply");
+        let good_copy = std::fs::read(&copy).expect("copy");
+        let _ = apply_pack_to_glb(&path, &copy, &[(0, &zero)]).expect_err("zero must fail");
+        assert_eq!(std::fs::read(&copy).expect("copy"), good_copy);
+
+        // Multi-buffer GLB: rejected before writing.
+        let png = png_of(2, 2, [9, 9, 9, 255]);
+        let multi = build_glb(
+            &json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": png.len()}, {"byteLength": png.len()}],
+                "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": png.len()}],
+                "images": [{"mimeType": "image/png", "bufferView": 0}],
+                "materials": [{"name": "Hero", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+                "textures": [{"source": 0}],
+            }),
+            &png,
+        );
+        let multi_path = dir.join("multi.glb");
+        std::fs::write(&multi_path, &multi).expect("write multi");
+        let multi_copy = dir.join("multi.enhanced.glb");
+        let error = apply_pack_to_glb(&multi_path, &multi_copy, &[(0, &good)])
+            .expect_err("multi-buffer must fail");
+        assert!(error.contains("buffers"), "{error}");
+        assert!(!multi_copy.exists());
+        assert_eq!(std::fs::read(&multi_path).expect("multi"), multi);
+        assert_no_pack_artifacts(&dir);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1869,6 +2125,7 @@ mod tests {
                 "Hero".to_string(),
                 None,
                 PathBuf::from("missing-plugin.dll"),
+                Some("model_hero_abc123".to_string()),
             )
             .expect("pack enqueued");
         let pack = state.packs.iter().find(|p| p.id == pack_id).expect("pack");
@@ -1891,6 +2148,7 @@ mod tests {
                     "Hero".to_string(),
                     None,
                     PathBuf::from("missing-plugin.dll"),
+                    Some("model_hero_abc123".to_string()),
                 )
                 .is_none()
         );
@@ -1924,9 +2182,44 @@ mod tests {
         build_glb(&json, &bin)
     }
 
+    fn review_item(image_index: usize, temp_png: PathBuf) -> PackReviewItem {
+        PackReviewItem {
+            label: format!("t{image_index}"),
+            image_index,
+            src_width: 2,
+            src_height: 2,
+            dst_width: 4,
+            dst_height: 4,
+            temp_png,
+            before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
+            after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
+        }
+    }
+
+    /// No pack artifact may ever remain in `dir`: no `.bak` beside the
+    /// source GLB and no `.tmp-upscale` sibling beside the enhanced copy
+    /// (a missing dir trivially has none).
+    fn assert_no_pack_artifacts(dir: &Path) {
+        if !dir.exists() {
+            return;
+        }
+        for entry in std::fs::read_dir(dir).expect("read dir") {
+            let name = entry
+                .expect("dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned();
+            assert!(
+                !name.ends_with(".pre-texture-upscale.bak") && !name.contains(".tmp-upscale"),
+                "pack artifact left behind in {dir:?}: {name}"
+            );
+        }
+    }
+
     #[test]
-    fn accept_pack_replaces_every_image_behind_one_backup() {
+    fn accept_pack_writes_anchored_enhanced_copy_and_never_touches_source() {
         let dir = std::env::temp_dir().join(format!("rai_tu_pack_{}", std::process::id()));
+        let extract = dir.join("extract");
         std::fs::create_dir_all(&dir).expect("dir");
         let path = dir.join("model.glb");
         let original = fixture_glb_two(
@@ -1934,25 +2227,163 @@ mod tests {
             &png_of(2, 2, [0, 255, 0, 255]),
         );
         std::fs::write(&path, &original).expect("write");
+        let source_mtime = std::fs::metadata(&path)
+            .expect("metadata")
+            .modified()
+            .expect("mtime");
 
-        let big_red = png_of(4, 4, [255, 30, 30, 255]);
-        let big_green = png_of(8, 4, [30, 255, 30, 255]);
-        apply_pack_to_glb(&path, &[(0, &big_red), (1, &big_green)]).expect("apply pack");
+        let temp0 = dir.join("job-10.png");
+        let temp1 = dir.join("job-11.png");
+        std::fs::write(&temp0, png_of(4, 4, [255, 30, 30, 255])).expect("temp0");
+        std::fs::write(&temp1, png_of(8, 4, [30, 255, 30, 255])).expect("temp1");
 
-        let infos = list_model_textures(&path).expect("list");
+        let mut state = TextureUpscaleState::default();
+        // Stale listing cache entry: Accept must invalidate it.
+        state.textures_cache.insert(
+            path.to_string_lossy().into_owned(),
+            (vec![tex(0, 2, 2, true)], None),
+        );
+        state.packs.push(PackRecord {
+            id: 9,
+            model_name: "Hero".to_string(),
+            entry_path: path.to_string_lossy().into_owned(),
+            total: 2,
+            done: 2,
+            sub_job_ids: vec![10, 11],
+            current_label: None,
+            current_percent: 0,
+            state: PackState::AwaitingReview,
+            finished: Vec::new(),
+        });
+        state.reviews.push(PackReview {
+            pack_id: 9,
+            model_name: "Hero".to_string(),
+            glb_path: path.clone(),
+            model_id: Some("model_hero_abc123".to_string()),
+            entry_path: path.to_string_lossy().into_owned(),
+            entry_name: "Hero".to_string(),
+            entry_category: None,
+            items: vec![review_item(0, temp0.clone()), review_item(1, temp1.clone())],
+        });
+
+        // The anchored copy resolves through the engine imported-models dir.
+        let previous_extract = std::env::var("RAI_PROJECT_EXTRACT_DIR").ok();
+        // SAFETY: this test owns the variable for its duration; restored below.
+        unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", &extract) };
+        let accepted = state.accept_pack(9);
+        match &previous_extract {
+            Some(value) => unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", value) },
+            None => unsafe { std::env::remove_var("RAI_PROJECT_EXTRACT_DIR") },
+        }
+        let (entry_path, entry_name, _) = accepted.expect("accept pack");
+        assert_eq!(entry_name, "Hero");
+
+        // Source untouched (bytes + mtime), no `.bak` next to it.
+        assert_eq!(std::fs::read(&path).expect("source"), original);
+        assert_eq!(
+            std::fs::metadata(&path)
+                .expect("metadata")
+                .modified()
+                .expect("mtime"),
+            source_mtime
+        );
+        assert!(!dir.join("model.glb.pre-texture-upscale.bak").exists());
+
+        // The returned entry is the anchored copy; it lists/extracts the
+        // enhanced images that the re-import will bake into the tiers.
+        let copy = PathBuf::from(&entry_path);
+        assert_eq!(
+            copy,
+            extract.join("imported/models/model_hero_abc123.enhanced.glb"),
+            "reimport must feed from the anchored enhanced copy"
+        );
+        assert!(copy.is_file());
+        // No tmp sibling beside the copy, no `.bak`/tmp beside the source.
+        assert_no_pack_artifacts(&dir);
+        assert_no_pack_artifacts(copy.parent().expect("copy parent"));
+        let infos = list_model_textures(&copy).expect("list copy");
         assert_eq!(infos.len(), 2);
         assert_eq!((infos[0].width, infos[0].height), (4, 4));
         assert_eq!((infos[1].width, infos[1].height), (8, 4));
-        let (rgba0, _, _) = extract_rgba(&path, 0).expect("extract 0");
-        let (rgba1, _, _) = extract_rgba(&path, 1).expect("extract 1");
+        let (rgba0, _, _) = extract_rgba(&copy, 0).expect("extract 0");
+        let (rgba1, _, _) = extract_rgba(&copy, 1).expect("extract 1");
         assert_eq!(&rgba0[0..4], &[255, 30, 30, 255]);
         assert_eq!(&rgba1[0..4], &[30, 255, 30, 255]);
 
-        let backup = dir.join("model.glb.pre-texture-upscale.bak");
-        assert_eq!(std::fs::read(&backup).expect("backup"), original);
-        // Second pack accept keeps the FIRST backup.
-        apply_pack_to_glb(&path, &[(0, &big_red)]).expect("apply again");
-        assert_eq!(std::fs::read(&backup).expect("backup"), original);
+        // Temps consumed, listing cache invalidated, pack closed.
+        assert!(!temp0.exists() && !temp1.exists());
+        assert!(
+            !state
+                .textures_cache
+                .contains_key(&path.to_string_lossy().into_owned())
+        );
+        assert!(state.reviews.is_empty());
+        assert_eq!(
+            state.packs.iter().find(|p| p.id == 9).expect("pack").state,
+            PackState::Accepted
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn accept_pack_with_zero_png_fails_and_writes_nothing() {
+        let dir = std::env::temp_dir().join(format!("rai_tu_zero_{}", std::process::id()));
+        let extract = dir.join("extract");
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("model.glb");
+        let original = fixture_glb(&png_of(2, 2, [255, 0, 0, 255]));
+        std::fs::write(&path, &original).expect("write");
+        let temp_png = dir.join("job-20.png");
+        std::fs::write(&temp_png, png_of(4, 4, [0, 0, 0, 0])).expect("temp");
+
+        let mut state = TextureUpscaleState::default();
+        state.packs.push(PackRecord {
+            id: 20,
+            model_name: "Hero".to_string(),
+            entry_path: path.to_string_lossy().into_owned(),
+            total: 1,
+            done: 1,
+            sub_job_ids: vec![20],
+            current_label: None,
+            current_percent: 0,
+            state: PackState::AwaitingReview,
+            finished: Vec::new(),
+        });
+        state.reviews.push(PackReview {
+            pack_id: 20,
+            model_name: "Hero".to_string(),
+            glb_path: path.clone(),
+            model_id: Some("model_hero_zero99".to_string()),
+            entry_path: path.to_string_lossy().into_owned(),
+            entry_name: "Hero".to_string(),
+            entry_category: None,
+            items: vec![review_item(0, temp_png.clone())],
+        });
+
+        let previous_extract = std::env::var("RAI_PROJECT_EXTRACT_DIR").ok();
+        // SAFETY: this test owns the variable for its duration; restored below.
+        unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", &extract) };
+        let accepted = state.accept_pack(20);
+        match &previous_extract {
+            Some(value) => unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", value) },
+            None => unsafe { std::env::remove_var("RAI_PROJECT_EXTRACT_DIR") },
+        }
+        let error = accepted.expect_err("zero pack must not be accepted");
+        assert!(error.contains("transparente negra"), "{error}");
+        assert_eq!(std::fs::read(&path).expect("source"), original);
+        assert!(
+            !extract
+                .join("imported/models/model_hero_zero99.enhanced.glb")
+                .exists(),
+            "no enhanced copy may be written for a zero pack"
+        );
+        assert_no_pack_artifacts(&dir);
+        assert_no_pack_artifacts(&extract.join("imported/models"));
+        assert!(
+            temp_png.exists(),
+            "temp stays for Reject after a failed Accept"
+        );
+        assert_eq!(state.reviews.len(), 1, "review remains pending");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1984,6 +2415,7 @@ mod tests {
             model_name: "Hero".to_string(),
             backend: "fake".to_string(),
             glb_path: glb_path.clone(),
+            model_id: Some("model_hero_abc123".to_string()),
             entry_path: "model.glb".to_string(),
             entry_name: "Hero".to_string(),
             entry_category: None,
@@ -2009,6 +2441,74 @@ mod tests {
             PackState::Rejected
         );
         assert!(!dir.join("model.glb.pre-texture-upscale.bak").exists());
+        assert_no_pack_artifacts(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn temp_file_guard_deletes_on_drop_and_keeps_when_disarmed() {
+        let dir = std::env::temp_dir().join(format!("rai_tu_guardfile_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let guarded = dir.join("job-guarded.png");
+        std::fs::write(&guarded, b"png").expect("write guarded");
+        {
+            let _guard = TempFileGuard::new(guarded.clone());
+        }
+        assert!(!guarded.exists(), "armed guard must delete on drop");
+
+        let disarmed = dir.join("job-disarmed.png");
+        std::fs::write(&disarmed, b"png").expect("write disarmed");
+        {
+            let mut guard = TempFileGuard::new(disarmed.clone());
+            guard.disarm();
+        }
+        assert!(disarmed.exists(), "disarmed guard must keep the file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancel_and_fail_delete_finished_temporary_pngs() {
+        let dir = std::env::temp_dir().join(format!("rai_tu_cancelfail_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let finished_part = |id: u64| {
+            let temp_png = dir.join(format!("job-{id}.png"));
+            std::fs::write(&temp_png, png_of(4, 4, [0, 255, 0, 255])).expect("temp png");
+            let part = FinishedPart {
+                label: format!("t{id}"),
+                image_index: 0,
+                src_width: 2,
+                src_height: 2,
+                dst_width: 4,
+                dst_height: 4,
+                temp_png: temp_png.clone(),
+                before: egui::ColorImage::filled([1, 1], egui::Color32::RED),
+                after: egui::ColorImage::filled([1, 1], egui::Color32::BLUE),
+            };
+            (part, temp_png)
+        };
+        let running_pack = |id: u64, part: FinishedPart| PackRecord {
+            id,
+            model_name: "Hero".to_string(),
+            entry_path: "model.glb".to_string(),
+            total: 2,
+            done: 1,
+            sub_job_ids: Vec::new(),
+            current_label: None,
+            current_percent: 0,
+            state: PackState::Running,
+            finished: vec![part],
+        };
+
+        let mut state = TextureUpscaleState::default();
+        let (cancel_part, cancel_temp) = finished_part(31);
+        state.packs.push(running_pack(31, cancel_part));
+        state.cancel_pack(31);
+        assert!(!cancel_temp.exists(), "cancel must delete finished temps");
+
+        let (fail_part, fail_temp) = finished_part(32);
+        state.packs.push(running_pack(32, fail_part));
+        state.fail_pack(32, "boom".to_string());
+        assert!(!fail_temp.exists(), "fail must delete finished temps");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2117,6 +2617,7 @@ mod tests {
                 "Hero".to_string(),
                 None,
                 PathBuf::from("missing-plugin.dll"),
+                Some("model_hero_abc123".to_string()),
             )
             .expect("pack enqueued");
         assert_eq!(state.progress_pack_id, Some(pack_id));
@@ -2160,6 +2661,7 @@ mod tests {
                 "Hero".to_string(),
                 None,
                 PathBuf::from("missing-plugin.dll"),
+                Some("model_hero_abc123".to_string()),
             )
             .expect("pack enqueued");
 

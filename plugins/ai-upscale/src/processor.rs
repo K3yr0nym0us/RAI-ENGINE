@@ -14,12 +14,16 @@
 //! layout), then the DLL directory itself, and finally the
 //! `RAI_REAL_ESRGAN_DIR` override (dev/manual testing).
 //!
-//! Scale mapping: editor tiers grow ×2 per level while `realesrgan-x4plus`
-//! is natively ×4. The CLI `-s` accepts 2/3/4, so for a requested ×2 tier
-//! `-s 2` is passed (the model still runs its ×4 network and the CLI crops
-//! the output to the requested scale). The returned image may therefore be
-//! larger than the requested tier size when the ratio is not integral; the
-//! editor fits it to the exact tier afterwards (documented there).
+//! Scale mapping: the CLI always runs at the model's native ×4
+//! (`-s 4`); the processor then resizes the native output to the exact
+//! requested size with a Triangle filter. Passing `-s 2`/`-s 3`/`-s 1`
+//! instead is broken in the bundled binary: empirically (synthetic
+//! gradient+corner markers, square and non-square inputs, tiles
+//! 0/256/512) its sub-native scales *crop* the top-left
+//! `w*scale`-sized region of the ×4 output instead of downsampling it,
+//! discarding the rest of every tile, while `-s 4` is exact at every
+//! aspect ratio. The editor's fit-to-tier step then sees exact-size
+//! pixels and passes them through.
 //!
 //! Progress is phase-based, not per-tile: 10 = input prepared, 50 = neural
 //! inference running on the GPU (unknown duration), 100 = output read.
@@ -63,14 +67,71 @@ impl From<ProcError> for Status {
     }
 }
 
-/// CLI scale (2/3/4, or 1 = passthrough) closest to the requested ratio.
+/// Caps a large tile when the source holds a full square tile of that size.
+///
+/// Empirical matrix (RTX 3060 12 GB, bundled `realesrgan-ncnn-vulkan`,
+/// scale 2, synthetic gradient+noise+shapes PNGs): square inputs
+/// 1024² and 2048² with tile 1024 made ncnn exit 0 with an all-zero RGBA
+/// output and `vkAllocateMemory failed -2` on stderr, while the same
+/// inputs at tiles 512/256/0 succeeded, as did non-square workloads at
+/// tile 1024 — including a 2048×512 input whose 4096×1024 output has the
+/// same area as the failing 2048² output. The failing shape is therefore
+/// a full square 1024×1024 tile, not output area alone; cap it to 512 up
+/// front. The zero-output retry in `run_cli` stays as the safety net for
+/// other GPUs/drivers and untested shapes.
 #[must_use]
-pub fn choose_scale(src_width: u32, src_height: u32, dst_width: u32, dst_height: u32) -> u32 {
-    let ratio_x = dst_width as f32 / src_width.max(1) as f32;
-    let ratio_y = dst_height as f32 / src_height.max(1) as f32;
-    let ratio = ratio_x.max(ratio_y);
-    let rounded = ratio.round() as i64;
-    rounded.clamp(1, 4) as u32
+pub fn effective_tile_size(tile_side: u32, src_width: u32, src_height: u32) -> u32 {
+    if tile_side >= 1024 && src_width >= 1024 && src_height >= 1024 {
+        512
+    } else {
+        tile_side
+    }
+}
+
+/// Tile sizes to attempt, in order, when an attempt yields all-zero
+/// output: halve from the requested tile down to the 256 floor
+/// (1024 → 512 → 256). A tile already at/below the floor is tried once.
+#[must_use]
+pub fn retry_tile_sequence(tile_side: u32) -> Vec<u32> {
+    let mut sequence = Vec::new();
+    let mut current = tile_side;
+    loop {
+        sequence.push(current);
+        if current <= 256 {
+            break;
+        }
+        current = (current / 2).max(256);
+    }
+    sequence
+}
+
+/// Native output scale of the bundled model: the only CLI scale that is
+/// correct (see the module docs — `-s < 4` crops instead of downsampling).
+pub const MODEL_NATIVE_SCALE: u32 = 4;
+
+/// Fits native-scale CLI output to the exact requested size (no-op when
+/// the native output already matches, i.e. a ×4 request). The requested
+/// size preserves the source aspect (editor tiers), so this is a uniform
+/// resample, never a stretch.
+fn fit_to_dst(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    dst_width: u32,
+    dst_height: u32,
+) -> Result<Vec<u8>, ProcError> {
+    if width == dst_width && height == dst_height {
+        return Ok(pixels.to_vec());
+    }
+    let buffer = image::ImageBuffer::from_raw(width, height, pixels.to_vec()).ok_or_else(|| {
+        ProcError::Failed("la salida del modelo no coincide con sus dimensiones".into())
+    })?;
+    let resized = image::DynamicImage::ImageRgba8(buffer).resize_exact(
+        dst_width,
+        dst_height,
+        image::imageops::FilterType::Triangle,
+    );
+    Ok(resized.to_rgba8().into_raw())
 }
 
 /// Resolved bundled runtime (exe + models directory).
@@ -94,22 +155,49 @@ fn module_dir() -> Option<PathBuf> {
     {
         use std::ffi::c_void;
         unsafe extern "system" {
+            fn GetModuleHandleExW(
+                flags: u32,
+                module_name: *const c_void,
+                module: *mut *mut c_void,
+            ) -> i32;
             fn GetModuleFileNameW(module: *mut c_void, filename: *mut u16, size: u32) -> u32;
         }
-        // Any address inside this module identifies it.
-        let module = upscale_rgba as *const () as *mut c_void;
-        let mut buffer = vec![0u16; 1024];
-        // # Safety: `buffer` is writable; the module handle comes from our
-        // own function address inside the loaded plugin library.
-        let written =
-            unsafe { GetModuleFileNameW(module, buffer.as_mut_ptr(), buffer.len() as u32) }
-                as usize;
-        if written == 0 || written >= buffer.len() {
+        // FROM_ADDRESS: an address inside the module identifies it.
+        // UNCHANGED_REFCOUNT: we never release the handle; the module stays
+        // loaded because we are executing code inside it.
+        const GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: u32 = 0x0000_0002;
+        const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: u32 = 0x0000_0004;
+        let mut module: *mut c_void = std::ptr::null_mut();
+        // # Safety: `upscale_rgba` lives in this loaded library and
+        // `module` is writable contract memory for the out-handle.
+        let found = unsafe {
+            GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                    | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                upscale_rgba as *const () as *const c_void,
+                &mut module,
+            )
+        };
+        if found == 0 || module.is_null() {
             return None;
         }
-        buffer.truncate(written);
-        let path = PathBuf::from(String::from_utf16_lossy(&buffer));
-        path.parent().map(Path::to_path_buf)
+        // `written >= size` means the path was truncated: retry growing
+        // the buffer instead of giving up (long install paths).
+        for size in [1024u32, 4096, 16_384, 32_768] {
+            let mut buffer = vec![0u16; size as usize];
+            // # Safety: `buffer` is writable and `module` is the real
+            // HMODULE resolved above from our own function address.
+            let written = unsafe { GetModuleFileNameW(module, buffer.as_mut_ptr(), size) } as usize;
+            if written == 0 {
+                return None;
+            }
+            if written < buffer.len() {
+                buffer.truncate(written);
+                let path = PathBuf::from(String::from_utf16_lossy(&buffer));
+                return path.parent().map(Path::to_path_buf);
+            }
+        }
+        None
     }
     #[cfg(target_os = "linux")]
     {
@@ -157,9 +245,25 @@ fn bundle_from_dir(dir: &Path) -> Option<Bundle> {
 /// Resolves the bundled runtime. Order: `RAI_REAL_ESRGAN_DIR` override,
 /// `<plugin dir>/real-esrgan`, `<plugin dir>`.
 pub fn resolve_bundle() -> Result<Bundle, String> {
+    let override_dir = std::env::var("RAI_REAL_ESRGAN_DIR").ok();
+    let override_path = override_dir
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(Path::new);
+    resolve_bundle_with(override_path, module_dir().as_deref())
+}
+
+/// Pure core of [`resolve_bundle`] over already-resolved inputs, so tests
+/// can exercise the search order and the searched-dirs message without
+/// mutating process-wide environment variables. A blank override is
+/// ignored (never pushed into the searched list).
+fn resolve_bundle_with(
+    override_dir: Option<&Path>,
+    module_dir: Option<&Path>,
+) -> Result<Bundle, String> {
     let mut searched = Vec::new();
-    if let Ok(override_dir) = std::env::var("RAI_REAL_ESRGAN_DIR") {
-        let dir = PathBuf::from(&override_dir);
+    if let Some(dir) = override_dir.filter(|dir| !dir.to_string_lossy().trim().is_empty()) {
+        let dir = dir.to_path_buf();
         searched.push(dir.clone());
         if dir.is_file() {
             // The override points straight at the executable.
@@ -174,13 +278,13 @@ pub fn resolve_bundle() -> Result<Bundle, String> {
             return finish(bundle);
         }
     }
-    if let Some(dir) = module_dir() {
+    if let Some(dir) = module_dir {
         searched.push(dir.join("real-esrgan"));
         if let Some(bundle) = bundle_from_dir(&dir.join("real-esrgan")) {
             return finish(bundle);
         }
-        searched.push(dir.clone());
-        if let Some(bundle) = bundle_from_dir(&dir) {
+        searched.push(dir.to_path_buf());
+        if let Some(bundle) = bundle_from_dir(dir) {
             return finish(bundle);
         }
     }
@@ -286,8 +390,8 @@ fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), ProcError> {
 
 /// Runs the bundled Real-ESRGAN binary over one texture.
 ///
-/// Returns the enhanced pixels with their **actual** dimensions (the CLI
-/// scale may overshoot the requested tier; the editor fits it afterwards).
+/// Returns the enhanced pixels fitted to the exact requested dimensions
+/// (the CLI runs at native ×4 and the result is resampled here).
 ///
 /// # Errors
 /// `Failed` carries a user-facing message (missing runtime, CLI exit code
@@ -305,12 +409,7 @@ pub fn upscale_rgba(
     }
     let bundle = resolve_bundle().map_err(ProcError::Failed)?;
     let model = choose_model(&bundle.models_dir).map_err(ProcError::Failed)?;
-    let scale = choose_scale(
-        params.src_width,
-        params.src_height,
-        params.dst_width,
-        params.dst_height,
-    );
+    let scale = MODEL_NATIVE_SCALE;
 
     let counter = WORK_COUNTER.fetch_add(1, Ordering::Relaxed);
     let work_dir = std::env::temp_dir().join(format!(
@@ -354,83 +453,119 @@ fn run_cli(
         .map_err(|error| ProcError::Failed(format!("no se pudo escribir la entrada: {error}")))?;
     on_progress(10); // Phase: input prepared.
 
-    let args = build_args(
-        input,
-        output,
-        scale,
+    // ncnn-Vulkan can exit 0 with an all-zero image when a Vulkan
+    // allocation fails inside the CLI (observed with a full 1024x1024
+    // tile; see `effective_tile_size`). Retry those zero outputs with
+    // smaller tiles before failing; cancellation, timeout, spawn and
+    // non-zero exits are not retried.
+    let tiles = retry_tile_sequence(effective_tile_size(
         params.tile_side,
-        &bundle.models_dir,
-        model,
-    );
-    let mut child = Command::new(&bundle.exe)
-        .args(&args)
-        .current_dir(input.parent().unwrap_or_else(|| Path::new(".")))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| {
-            ProcError::Failed(format!(
-                "no se pudo ejecutar {}: {error}",
-                bundle.exe.display()
-            ))
-        })?;
-    on_progress(50); // Phase: neural inference on the GPU (duration unknown).
+        params.src_width,
+        params.src_height,
+    ));
+    let mut zero_output: Option<(u32, u32)> = None;
+    for tile in &tiles {
+        let _ = std::fs::remove_file(output);
+        let args = build_args(input, output, scale, *tile, &bundle.models_dir, model);
+        let mut child = Command::new(&bundle.exe)
+            .args(&args)
+            .current_dir(input.parent().unwrap_or_else(|| Path::new(".")))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                ProcError::Failed(format!(
+                    "no se pudo ejecutar {}: {error}",
+                    bundle.exe.display()
+                ))
+            })?;
+        // Same phase value on retries: progress never moves backwards.
+        on_progress(50); // Phase: neural inference on the GPU (duration unknown).
 
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if is_cancelled() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(ProcError::Cancelled);
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {
+                    if is_cancelled() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(ProcError::Cancelled);
+                    }
+                    if started.elapsed() > INFERENCE_TIMEOUT {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(ProcError::Failed(format!(
+                            "Real-ESRGAN superó el tiempo límite de {} minutos",
+                            INFERENCE_TIMEOUT.as_secs() / 60
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
                 }
-                if started.elapsed() > INFERENCE_TIMEOUT {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                Err(error) => {
                     return Err(ProcError::Failed(format!(
-                        "Real-ESRGAN superó el tiempo límite de {} minutos",
-                        INFERENCE_TIMEOUT.as_secs() / 60
+                        "error esperando a Real-ESRGAN: {error}"
                     )));
                 }
-                std::thread::sleep(Duration::from_millis(100));
             }
-            Err(error) => {
-                return Err(ProcError::Failed(format!(
-                    "error esperando a Real-ESRGAN: {error}"
-                )));
-            }
+        };
+        let output_read = child.wait_with_output().ok();
+        if !status.success() {
+            let stderr = output_read
+                .as_ref()
+                .map(|o| String::from_utf8_lossy(&o.stderr).trim().to_string())
+                .unwrap_or_default();
+            let tail: String = stderr
+                .chars()
+                .rev()
+                .take(500)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
+            return Err(ProcError::Failed(format!(
+                "Real-ESRGAN terminó con código {:?}: {}",
+                status.code(),
+                if tail.is_empty() {
+                    "sin salida de error".to_string()
+                } else {
+                    tail
+                }
+            )));
         }
-    };
-    let output_read = child.wait_with_output().ok();
-    if !status.success() {
-        let stderr = output_read
-            .as_ref()
-            .map(|o| String::from_utf8_lossy(&o.stderr).trim().to_string())
-            .unwrap_or_default();
-        let tail: String = stderr
-            .chars()
-            .rev()
-            .take(500)
-            .collect::<String>()
-            .chars()
-            .rev()
-            .collect();
-        return Err(ProcError::Failed(format!(
-            "Real-ESRGAN terminó con código {:?}: {}",
-            status.code(),
-            if tail.is_empty() {
-                "sin salida de error".to_string()
-            } else {
-                tail
-            }
-        )));
+        let bytes = std::fs::read(output).map_err(|error| {
+            ProcError::Failed(format!("Real-ESRGAN no produjo salida: {error}"))
+        })?;
+        let (pixels, width, height) = decode_png(&bytes)?;
+        if pixels_are_all_transparent_black(&pixels) {
+            zero_output = Some((width, height));
+            continue;
+        }
+        // Native ×4 output → exact requested size (uniform resample: the
+        // requested size preserves the source aspect).
+        let fitted = fit_to_dst(&pixels, width, height, params.dst_width, params.dst_height)?;
+        return Ok((fitted, params.dst_width, params.dst_height));
     }
-    let bytes = std::fs::read(output)
-        .map_err(|error| ProcError::Failed(format!("Real-ESRGAN no produjo salida: {error}")))?;
-    decode_png(&bytes)
+    let (width, height) = zero_output.unwrap_or_default();
+    Err(ProcError::Failed(format!(
+        "Real-ESRGAN produjo una imagen transparente negra ({width}x{height}, todo 0,0,0,0): \
+         el backend no generó contenido para esta textura \
+         (tiles probados: {})",
+        tiles
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    )))
+}
+
+/// `true` si cada píxel es `(0,0,0,0)`. Una salida así (observada en destino
+/// cuadrado 2048/4096) deja el modelo negro/invisible al embeberla, así que
+/// se trata como fallo del backend, no como resultado válido.
+#[must_use]
+pub fn pixels_are_all_transparent_black(rgba: &[u8]) -> bool {
+    rgba.iter().all(|&byte| byte == 0)
 }
 
 #[cfg(test)]
@@ -438,15 +573,132 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scale_mapping_matches_the_tier_ratios() {
-        // 512 -> 1024 tier (x2), 512 -> 2048 (x4), non-integral ratios.
-        assert_eq!(choose_scale(512, 512, 1024, 1024), 2);
-        assert_eq!(choose_scale(512, 512, 4096, 4096), 4);
-        assert_eq!(choose_scale(600, 300, 1024, 512), 2);
-        assert_eq!(choose_scale(2000, 1000, 4096, 2048), 2);
-        assert_eq!(choose_scale(100, 100, 409, 409), 4);
-        assert_eq!(choose_scale(4096, 4096, 4096, 4096), 1);
-        assert_eq!(choose_scale(1024, 512, 512, 256), 1);
+    fn all_transparent_black_detection_matches_the_zero_output_shape() {
+        assert!(pixels_are_all_transparent_black(&vec![0u8; 4096]));
+        assert!(pixels_are_all_transparent_black(&[]));
+        // Un píxel con contenido (incluido alfa opaco negro) no es salida cero.
+        let mut one = vec![0u8; 16];
+        one[3] = 255;
+        assert!(!pixels_are_all_transparent_black(&one));
+        let mut rgb = vec![0u8; 16];
+        rgb[0] = 1;
+        assert!(!pixels_are_all_transparent_black(&rgb));
+    }
+
+    #[test]
+    fn retry_tiles_halve_down_to_the_256_floor() {
+        assert_eq!(retry_tile_sequence(1024), vec![1024, 512, 256]);
+        assert_eq!(retry_tile_sequence(512), vec![512, 256]);
+        assert_eq!(retry_tile_sequence(256), vec![256]);
+        assert_eq!(retry_tile_sequence(128), vec![128]);
+    }
+
+    #[test]
+    fn effective_tile_caps_only_full_square_large_tiles() {
+        // Observed failures: tile 1024 over square sources >= 1024x1024.
+        assert_eq!(effective_tile_size(1024, 1024, 1024), 512);
+        assert_eq!(effective_tile_size(1024, 2048, 2048), 512);
+        assert_eq!(effective_tile_size(2048, 4096, 4096), 512);
+        // Observed successes at tile 1024: non-square sources.
+        assert_eq!(effective_tile_size(1024, 1024, 512), 1024);
+        assert_eq!(effective_tile_size(1024, 2048, 512), 1024);
+        assert_eq!(effective_tile_size(1024, 512, 1024), 1024);
+        // Smaller requested tiles pass through untouched.
+        assert_eq!(effective_tile_size(512, 2048, 2048), 512);
+        assert_eq!(effective_tile_size(256, 2048, 2048), 256);
+    }
+
+    #[test]
+    fn cli_runs_at_native_model_scale() {
+        // The bundled binary crops (instead of downsampling) its x4 output
+        // for -s < 4, so every request runs at the native scale and the
+        // exact tier size is fitted in Rust afterwards (`fit_to_dst`).
+        assert_eq!(MODEL_NATIVE_SCALE, 4);
+    }
+
+    #[test]
+    fn encode_decode_round_trip_preserves_non_square_pixels() {
+        // 3x2 (w != h): a width/height swap in encode or decode would
+        // scramble the distinct per-pixel values asserted here.
+        let src: Vec<u8> = (0u8..24).collect();
+        let png = encode_png(&src, 3, 2).expect("encode");
+        let (pixels, w, h) = decode_png(&png).expect("decode");
+        assert_eq!((w, h), (3, 2));
+        assert_eq!(pixels, src);
+    }
+
+    #[test]
+    fn fit_to_dst_preserves_quadrant_corners() {
+        // 4x4 source, one solid color per 2x2 quadrant, fitted to 2x2:
+        // every output pixel must keep its quadrant color (no transpose,
+        // flip or bleed across the quadrant seams).
+        let quadrants: [[u8; 4]; 4] = [
+            [255, 0, 0, 255],
+            [0, 255, 0, 255],
+            [0, 0, 255, 255],
+            [255, 255, 0, 255],
+        ];
+        let mut src = Vec::with_capacity(4 * 4 * 4);
+        for y in 0..4u32 {
+            for x in 0..4u32 {
+                let q = usize::try_from((y >= 2) as u32 * 2 + (x >= 2) as u32).expect("q");
+                src.extend_from_slice(&quadrants[q]);
+            }
+        }
+        let fitted = fit_to_dst(&src, 4, 4, 2, 2).expect("fit");
+        assert_eq!(fitted.len(), 2 * 2 * 4);
+        // Triangle resampling bleeds a little across the seams, so assert
+        // each output pixel's dominant channel pattern instead of exact
+        // bytes (order: TL red, TR green, BL blue, BR yellow).
+        let px = |i: usize| &fitted[i * 4..i * 4 + 4];
+        assert!(
+            px(0)[0] > 150 && px(0)[0] > px(0)[1] && px(0)[0] > px(0)[2],
+            "{:?}",
+            px(0)
+        );
+        assert!(
+            px(1)[1] > 150 && px(1)[1] > px(1)[0] && px(1)[1] > px(1)[2],
+            "{:?}",
+            px(1)
+        );
+        assert!(
+            px(2)[2] > 150 && px(2)[2] > px(2)[0] && px(2)[2] > px(2)[1],
+            "{:?}",
+            px(2)
+        );
+        assert!(
+            px(3)[0] > 150 && px(3)[1] > 150 && px(3)[2] < 80,
+            "{:?}",
+            px(3)
+        );
+    }
+
+    #[test]
+    fn fit_to_dst_keeps_wide_gradient_orientation() {
+        // Wide 8x2 source (R increases with x, G with y) fitted to 4x1
+        // (same 4:1 aspect): R must still increase with x and the single
+        // row must average both source rows (G between the two row Gs),
+        // never transpose into a tall gradient.
+        let mut src = Vec::with_capacity(8 * 2 * 4);
+        for y in 0..2u8 {
+            for x in 0..8u8 {
+                src.extend_from_slice(&[x * 36, y * 200, 128, 255]);
+            }
+        }
+        let fitted = fit_to_dst(&src, 8, 2, 4, 1).expect("fit");
+        assert_eq!(fitted.len(), 4 * 4);
+        for x in 0..4usize {
+            let px = &fitted[x * 4..x * 4 + 4];
+            if x > 0 {
+                assert!(
+                    px[0] > fitted[(x - 1) * 4],
+                    "R must increase with x at {x}: {fitted:?}"
+                );
+            }
+            assert!((40..=220).contains(&px[1]), "G is a row average: {px:?}");
+        }
+        // Exact-size passthrough is a byte-exact copy.
+        assert_eq!(fit_to_dst(&src, 8, 2, 8, 2).expect("fit"), src);
     }
 
     #[test]
@@ -454,13 +706,13 @@ mod tests {
         let args = build_args(
             Path::new("in.png"),
             Path::new("out.png"),
-            2,
+            MODEL_NATIVE_SCALE,
             256,
             Path::new("models"),
             MODEL_PHOTO,
         );
         let joined = args.join(" ");
-        assert!(joined.contains("-s 2"), "{joined}");
+        assert!(joined.contains("-s 4"), "{joined}");
         assert!(joined.contains("-t 256"), "{joined}");
         assert!(joined.contains(&format!("-n {MODEL_PHOTO}")), "{joined}");
         assert!(joined.contains("-f png"), "{joined}");
@@ -468,6 +720,70 @@ mod tests {
             !args.iter().any(|a| a == "-g"),
             "GPU selection stays automatic"
         );
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn module_dir_resolves_the_current_binary_directory() {
+        // Regression: on Windows the module handle must come from
+        // GetModuleHandleExW(FROM_ADDRESS), never from casting a function
+        // address to HMODULE; on Linux dladdr already did this correctly.
+        assert!(
+            module_dir().is_some(),
+            "the plugin must self-derive the directory containing its library"
+        );
+    }
+
+    #[test]
+    fn bundle_resolution_lists_the_searched_module_dir_when_missing() {
+        let base = std::env::temp_dir().join(format!("rai_tu_search_{}", std::process::id()));
+        let plugin_dir = base.join("plugin");
+        std::fs::create_dir_all(&plugin_dir).expect("dir");
+
+        // No override: candidates under the module dir must be listed.
+        let error = resolve_bundle_with(None, Some(&plugin_dir)).expect_err("must fail");
+        assert!(error.contains("falta el runtime Real-ESRGAN"), "{error}");
+        assert!(
+            error.contains(&plugin_dir.join("real-esrgan").display().to_string()),
+            "{error}"
+        );
+        assert!(error.contains(&plugin_dir.display().to_string()), "{error}");
+        assert!(!error.contains("(buscado en: )"), "{error}");
+
+        // Blank overrides are ignored, never listed as an empty dir.
+        for blank in [Path::new(""), Path::new("   ")] {
+            let error = resolve_bundle_with(Some(blank), Some(&plugin_dir)).expect_err("must fail");
+            assert!(!error.contains("(buscado en: )"), "{error}");
+            assert!(error.contains(&plugin_dir.display().to_string()), "{error}");
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn bundle_resolution_finds_override_and_module_layouts() {
+        let base = std::env::temp_dir().join(format!("rai_tu_layout_{}", std::process::id()));
+
+        // Override dir wrapping the runtime: `<override>/real-esrgan/<exe>`.
+        let override_dir = base.join("override");
+        let override_runtime = override_dir.join("real-esrgan");
+        std::fs::create_dir_all(override_runtime.join("models")).expect("models");
+        std::fs::write(override_runtime.join(exe_file_name()), b"").expect("exe");
+        let bundle =
+            resolve_bundle_with(Some(&override_dir), None).expect("override layout resolves");
+        assert_eq!(bundle.exe, override_runtime.join(exe_file_name()));
+        assert_eq!(bundle.models_dir, override_runtime.join("models"));
+
+        // Module dir layout: `<plugin>/real-esrgan/<exe>` (installed/dev seed).
+        let plugin_dir = base.join("plugin");
+        let module_runtime = plugin_dir.join("real-esrgan");
+        std::fs::create_dir_all(module_runtime.join("models")).expect("models");
+        std::fs::write(module_runtime.join(exe_file_name()), b"").expect("exe");
+        let bundle = resolve_bundle_with(None, Some(&plugin_dir)).expect("module layout resolves");
+        assert_eq!(bundle.exe, module_runtime.join(exe_file_name()));
+        assert_eq!(bundle.models_dir, module_runtime.join("models"));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -504,8 +820,11 @@ mod tests {
             unsafe { std::env::set_var("RAI_REAL_ESRGAN_DIR", &bundle_dir) };
             let (pixels, w, h) =
                 upscale_rgba(&src, &params, &|_| {}, &|| false).expect("fake upscale");
-            assert_eq!((w, h), (4, 4));
-            assert_eq!(pixels, src);
+            // The fake CLI echoes the 4x4 input (native-scale output), so
+            // the processor fits it to the requested 8x8; the uniform
+            // color survives the Triangle resample unchanged.
+            assert_eq!((w, h), (8, 8));
+            assert_eq!(pixels, [200u8, 40, 90, 255].repeat(64));
         }
         unsafe { std::env::remove_var("RAI_REAL_ESRGAN_DIR") };
         let _ = std::fs::remove_dir_all(&base);

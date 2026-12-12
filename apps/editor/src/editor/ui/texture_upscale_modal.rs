@@ -332,6 +332,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 entry.name.clone(),
                 entry.category.clone(),
                 plugin_path,
+                entry.model_id.clone(),
             ) {
                 app.texture_upscale.progress_pack_id = Some(pack_id);
                 app.texture_upscale.progress_open = true;

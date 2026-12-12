@@ -87,10 +87,21 @@ impl State {
             self.start_split_import(&key, name, category.as_deref(), groups, size, mtime);
             return;
         }
-        let previous_entry = self
-            .imported_model_registry
-            .get_by_source_path(&key)
+        // Copia mejorada de Texture Upscale (`<model_id>.enhanced.glb` en la
+        // caché de importados): el nombre ancla el `model_id` original. La
+        // huella se lee de la copia (tamaño/mtime cambian en cada Accept), así
+        // que el rebake barre los tiers del bake anterior como cualquier
+        // fuente cambiada, pero el modelo conserva su identidad.
+        let anchored_id = super::registry::model_id_from_enhanced_glb_path(&path_buf);
+        let anchored_existing = anchored_id
+            .as_deref()
+            .and_then(|id| self.imported_model_registry.get(id))
             .cloned();
+        let previous_entry = anchored_existing.clone().or_else(|| {
+            self.imported_model_registry
+                .get_by_source_path(&key)
+                .cloned()
+        });
         // Fuente cambiada respecto al bake anterior: sus otros tiers quedan
         // obsoletos aunque el archivo exista (el hilo los invalida tras
         // hornear el tiro activo, antes de calcular los superiores).
@@ -110,6 +121,14 @@ impl State {
                 .retarget_model_tier_asset(&existing.model_id)
                 .filter(|path| path.is_file())
         {
+            // Una copia anclada sustituye a la clave anterior del mismo
+            // `model_id` en la biblioteca (sin filas duplicadas).
+            if anchored_id.is_some() {
+                let kept_id = existing.model_id.clone();
+                self.model_store.retain(|store_key, entry| {
+                    store_key == &key || entry.model_id.as_deref() != Some(kept_id.as_str())
+                });
+            }
             self.model_store.insert(
                 key.clone(),
                 crate::engine3d::ipc::ModelStoreEntry {
@@ -123,13 +142,18 @@ impl State {
             return;
         }
 
-        let model_id = generate_model_id(name, &key);
+        let model_id = anchored_id
+            .clone()
+            .unwrap_or_else(|| generate_model_id(name, &key));
         let raiasset_path = raiasset_path_for_tier(&model_id, u32::from(tier_side));
 
         // Recursos por escena: un modelo importado en la sesión pertenece a la
-        // escena activa (docs/yaml/persistence/Save_Proyect_Model.yaml).
-        self.model_scene_ids
-            .insert(model_id.clone(), self.editor_scenes.active_scene_id);
+        // escena activa (docs/yaml/persistence/Save_Proyect_Model.yaml). Una
+        // copia anclada conserva el alcance que ya tenía el modelo.
+        if anchored_existing.is_none() {
+            self.model_scene_ids
+                .insert(model_id.clone(), self.editor_scenes.active_scene_id);
+        }
 
         self.imported_model_registry.insert(ImportedModelEntry {
             model_id: model_id.clone(),
@@ -143,6 +167,14 @@ impl State {
             importer_version: 0,
         });
 
+        // La biblioteca lista una sola fila por `model_id`: la copia anclada
+        // releva a la clave del modelo original.
+        if anchored_id.is_some() {
+            let kept_id = model_id.clone();
+            self.model_store.retain(|store_key, entry| {
+                store_key == &key || entry.model_id.as_deref() != Some(kept_id.as_str())
+            });
+        }
         self.model_store.insert(
             key.clone(),
             crate::engine3d::ipc::ModelStoreEntry {
@@ -167,6 +199,10 @@ impl State {
         // El bake del tier activo es trabajo de texturas desde ya: el selector
         // no puede cambiar de tier mientras se escribe este `.raiasset`.
         self.begin_texture_work(super::texture_work::WorkKey::active_bake(&model_id));
+        // La ruta puede reutilizarse con bytes nuevos (la copia mejorada se
+        // sobrescribe en cada Accept): sin esto el parseo cacheado serviría
+        // las texturas anteriores y el rebake hornearía lo viejo.
+        crate::engine3d::config_3d::model_asset::invalidate_gltf_import_cache(&path_buf);
 
         let tx = self.model_preload_tx.clone();
         let tier_tx = self.tier_bake_tx.clone();

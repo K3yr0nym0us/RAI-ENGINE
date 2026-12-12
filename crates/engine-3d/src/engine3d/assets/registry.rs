@@ -221,6 +221,32 @@ pub fn generate_model_id(display_name: &str, source_path: &str) -> String {
     format!("model_{slug}_{hash6}")
 }
 
+/// Sufijo del `.glb` mejorado por Texture Upscale que vive en la caché de
+/// importados: `<model_id>.enhanced.glb`. El nombre ancla la copia al mismo
+/// `model_id` que el modelo original, para que reimportarla rehornee los
+/// tiers de ese modelo en vez de registrar un duplicado.
+pub const ENHANCED_GLB_SUFFIX: &str = ".enhanced.glb";
+
+/// Nombre de archivo de la copia mejorada de un modelo.
+pub fn enhanced_glb_file_name(model_id: &str) -> String {
+    format!("{model_id}{ENHANCED_GLB_SUFFIX}")
+}
+
+/// Ruta de la copia mejorada de un modelo en la carpeta de importados.
+pub fn enhanced_glb_path_for_id(model_id: &str) -> PathBuf {
+    imported_models_dir().join(enhanced_glb_file_name(model_id))
+}
+
+/// `model_id` anclado en el nombre `<model_id>.enhanced.glb`, o `None` si la
+/// ruta no es una copia mejorada de Texture Upscale.
+pub fn model_id_from_enhanced_glb_path(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let stem = name
+        .strip_suffix(ENHANCED_GLB_SUFFIX)
+        .or_else(|| name.strip_suffix(".enhanced.GLB"))?;
+    stem.starts_with("model_").then(|| stem.to_string())
+}
+
 /// Clave de origen sintética de una variante (`<archivo>#v<hash>`). Permite
 /// registrar varias variantes del mismo archivo como modelos independientes.
 pub fn variant_source_key(source_path: &str, parts: &[u32]) -> String {
@@ -458,6 +484,45 @@ mod variant_key_tests {
     fn plain_model_paths_are_not_variants() {
         assert!(!is_model_variant_key("C:/models/pack.glb"));
         assert!(!is_model_variant_key("model_pack_123"));
+    }
+
+    #[test]
+    fn enhanced_glb_names_round_trip_the_model_id() {
+        let model_id = "model_fsb_operator_0abc12";
+        assert_eq!(
+            enhanced_glb_file_name(model_id),
+            "model_fsb_operator_0abc12.enhanced.glb"
+        );
+        let copy = Path::new("imported/models").join(enhanced_glb_file_name(model_id));
+        assert_eq!(
+            model_id_from_enhanced_glb_path(&copy).as_deref(),
+            Some(model_id),
+            "la copia mejorada debe anclar al mismo model_id"
+        );
+        // Una reimportación desde la copia reutiliza el id aunque el registro
+        // nazca vacío: el ancla viaja en el nombre, no en la sesión.
+        let fresh = ImportedModelRegistry::default();
+        assert!(fresh.get(model_id).is_none());
+        assert_eq!(
+            model_id_from_enhanced_glb_path(&copy).as_deref(),
+            Some(model_id)
+        );
+    }
+
+    #[test]
+    fn plain_glb_names_do_not_anchor_a_model_id() {
+        assert_eq!(
+            model_id_from_enhanced_glb_path(Path::new("C:/models/fsb_operator.glb")),
+            None
+        );
+        assert_eq!(
+            model_id_from_enhanced_glb_path(Path::new("imported/models/model_x_1.glb")),
+            None
+        );
+        assert_eq!(
+            model_id_from_enhanced_glb_path(Path::new("imported/models/otro.enhanced.glb")),
+            None
+        );
     }
 }
 
