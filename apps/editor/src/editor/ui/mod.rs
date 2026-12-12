@@ -16,7 +16,6 @@ pub(crate) mod convert_blueprint_modal;
 pub(crate) mod create_scene_modal;
 /// Cuerpo de la ventana nativa de creación de pantalla UI.
 pub(crate) mod create_ui_screen_modal;
-pub(crate) mod delete_interaction_tooltip_modal;
 /// Cuerpo de la ventana nativa de confirmación de borrado de escena.
 pub(crate) mod delete_scene_modal;
 /// Cuerpo de la ventana nativa de confirmación de borrado de pantalla UI.

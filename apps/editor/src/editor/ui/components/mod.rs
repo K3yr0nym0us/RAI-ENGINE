@@ -28,6 +28,9 @@
 //! | Combo de texto / FPS / rutas | [`combo_text`] / [`combo_u32_labeled`] / [`combo_string`] | `egui::ComboBox` suelto |
 //! | Campo de texto | [`text_field`] / [`text_field_sized`] | `TextEdit` crudo |
 //! | Campo numérico (draft) | [`number_input`] + [`NumberDraft`] | `DragValue`, `Slider` |
+//! | Campo numérico con stepper (draft) | [`number_input_stepper`] / [`number_input_stepper_text`] (texto plano) | `DragValue`, `TextEdit` pelado |
+//! | Grupo de eje (input-group) | [`axis_number_input`] | etiqueta + stepper pintados a mano |
+//! | Select (valor + lista + cambio) | [`select_index`] | `egui::ComboBox` ad hoc en la vista |
 //! | Título / cuerpo de modal | [`modal_title`] / [`body_text`] | `ui.heading`, `ui.colored_label` |
 //! | Caption / nota / hint | [`caption`] / [`note`] / [`hint`] / [`tiny`] / [`label_value`] | `RichText` ad-hoc |
 //! | Marco de modal nativa | [`modal_panel`] | `Frame` con colores inventados |

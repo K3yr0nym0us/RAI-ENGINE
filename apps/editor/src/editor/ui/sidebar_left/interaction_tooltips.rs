@@ -1,16 +1,8 @@
-//! Accordion «Tooltips de interacción» del SidebarLeft.
-//!
-//! Aquí se crean, listan y editan las definiciones de tooltip que luego se
-//! asignan a las entidades desde la modal de propiedades.
+//! Definiciones de tooltip de interacción del proyecto: borrador de la
+//! modal de definición, sincronización al motor y fila demo. La gestión se
+//! hace desde la vista Tooltips de las propiedades de cada entidad.
 
 use serde_json::{Value, json};
-
-use egui_phosphor::regular as icons;
-
-use super::{LeftAction, SidebarLeftState, widgets};
-use crate::editor::cli::Locale;
-use crate::editor::i18n::tr;
-use crate::editor::theme;
 
 #[derive(Debug, Clone)]
 pub(crate) struct TooltipDraft {
@@ -33,6 +25,10 @@ pub(crate) struct TooltipDraft {
     pub once: bool,
     pub highlight: bool,
     pub highlight_color: [u8; 3],
+    /// Entidad propietaria de la definición (la que abrió el editor); `None`
+    /// en definiciones legadas/globales. Viaja como metadato JSON que el
+    /// registro del motor ignora.
+    pub owner_entity_id: Option<u64>,
 }
 
 impl Default for TooltipDraft {
@@ -52,6 +48,7 @@ impl Default for TooltipDraft {
             once: false,
             highlight: false,
             highlight_color: [31, 153, 224],
+            owner_entity_id: None,
         }
     }
 }
@@ -117,11 +114,12 @@ impl TooltipDraft {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             highlight_color: rai_engine_3d::config_3d::interaction::tooltip_color(value),
+            owner_entity_id: value.get("owner_entity_id").and_then(Value::as_u64),
         }
     }
 
     pub(crate) fn to_value(&self) -> Value {
-        json!({
+        let mut value = json!({
             "id": self.id,
             "name": self.name,
             "key": self.key,
@@ -136,15 +134,12 @@ impl TooltipDraft {
             "once": self.once,
             "highlight": self.highlight,
             "highlight_color": self.highlight_color,
-        })
+        });
+        if let Some(owner) = self.owner_entity_id {
+            value["owner_entity_id"] = json!(owner);
+        }
+        value
     }
-}
-
-/// Confirmación pendiente de borrado de un tooltip.
-#[derive(Debug, Clone)]
-pub(crate) struct DeleteInteractionTooltipDraft {
-    pub id: String,
-    pub name: String,
 }
 
 /// Comando que sincroniza el registro de tooltips del motor con el proyecto.
@@ -280,86 +275,6 @@ fn on_interact(target, actor) {
             })
         },
     ]
-}
-
-pub(crate) fn body(
-    ui: &mut egui::Ui,
-    _state: &mut SidebarLeftState,
-    tooltips: &[Value],
-    locale: Locale,
-    actions: &mut Vec<LeftAction>,
-) {
-    let width = ui.available_width();
-    if widgets::wide_button_click_sized(
-        ui,
-        width,
-        icons::PLUS,
-        tr(locale, "Create tooltip"),
-        tr(locale, "Open the tooltip form"),
-        theme::ACCENT,
-    ) {
-        actions.push(LeftAction::OpenTooltipModal(Box::new(None)));
-    }
-    ui.add_space(6.0);
-
-    if tooltips.is_empty() {
-        widgets::tiny(ui, tr(locale, "No tooltips yet"));
-        return;
-    }
-
-    for tooltip in tooltips {
-        let id = tooltip
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let name = tooltip
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("Tooltip")
-            .to_string();
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(8, 6))
-            .corner_radius(4)
-            .stroke(egui::Stroke::new(1.0, theme::BORDER))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let name_width = (ui.available_width() - 46.0).max(0.0);
-                    ui.add_sized(
-                        [name_width, 18.0],
-                        egui::Label::new(egui::RichText::new(&name).size(12.0).color(theme::TEXT))
-                            .truncate(),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        if widgets::icon_action(
-                            ui,
-                            icons::TRASH,
-                            18.0,
-                            theme::DANGER,
-                            tr(locale, "Delete tooltip"),
-                        ) {
-                            actions.push(LeftAction::DeleteInteractionTooltip {
-                                id: id.clone(),
-                                name: name.clone(),
-                            });
-                        }
-                        if widgets::icon_action(
-                            ui,
-                            icons::PENCIL,
-                            18.0,
-                            theme::INFO,
-                            tr(locale, "Edit tooltip"),
-                        ) {
-                            actions.push(LeftAction::OpenTooltipModal(Box::new(Some(
-                                TooltipDraft::from_value(tooltip),
-                            ))));
-                        }
-                    });
-                });
-            });
-        ui.add_space(4.0);
-    }
 }
 
 #[cfg(test)]

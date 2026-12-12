@@ -7294,6 +7294,16 @@
       "template": {
         "text": "Aktiver Lebensbalken"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player cannot be deleted"
+      },
+      "source": "The player cannot be deleted",
+      "template": {
+        "text": "Der Spieler kann nicht gelöscht werden"
+      }
     }
   ]
 }

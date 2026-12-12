@@ -7294,6 +7294,16 @@
       "template": {
         "text": "アクティブなライフバー"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player cannot be deleted"
+      },
+      "source": "The player cannot be deleted",
+      "template": {
+        "text": "プレイヤーは削除できません"
+      }
     }
   ]
 }

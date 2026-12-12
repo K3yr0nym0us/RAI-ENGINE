@@ -102,7 +102,7 @@ pub const DEMO_PLANE_WALLS: &[DemoPlaneWallSpec] = &[
         position: [-10.45, 2.31, -10.10],
         scale: [DEFAULT_PLANE_WIDTH, DEMO_PLANE_WALL_HEIGHT, 1.0],
         // atan2(10.45, 10.10) ≈ 45.98°
-        yaw: 0.802_428_15,
+        yaw: 0.802_428_1,
     },
     DemoPlaneWallSpec {
         kind: PlaneToolKind::ExecutionArea,
@@ -635,10 +635,6 @@ impl State {
             }
         }
 
-        log::info!(
-            "[plane_tool] {:?} creado id={id} pos={position:?} scale={scale:?}",
-            kind
-        );
         Some(id)
     }
 

@@ -19,7 +19,7 @@ pub(crate) enum PropTab {
     Scripting,
     Bones,
     Projectile,
-    Interaction,
+    Tooltips,
 }
 
 /// Acción pendiente de una confirmación mostrada dentro de la ventana.
@@ -298,6 +298,12 @@ pub(crate) struct EntityPropertiesState {
 
     pub interaction_enabled_draft: bool,
     pub interaction_tooltip_id_draft: Option<String>,
+    /// Id del tooltip creado desde la vista Tooltips pendiente de asignar a
+    /// esta entidad en cuanto su ventana nativa se cierre con la definición
+    /// ya en el proyecto.
+    pub tooltip_create_pending: Option<String>,
+    /// Definición cuya confirmación de borrado (overlay) está abierta.
+    pub tooltip_delete_pending: Option<String>,
     /// Altura real del contenido para que la modal se ajuste (se rellena en la UI).
     pub content_height: f32,
     /// Ancho real del contenido (pestañas sobre todo) para ajustar la ventana.
@@ -467,6 +473,8 @@ impl EntityPropertiesState {
             } else {
                 PropTab::Transform
             };
+            self.tooltip_create_pending = None;
+            self.tooltip_delete_pending = None;
             self.hardness_draft = self.entity_hardness.to_string();
             let interaction = self.interactable.clone().unwrap_or_default();
             // El motor es la fuente de verdad: las entidades demo tienen el

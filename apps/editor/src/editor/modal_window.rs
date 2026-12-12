@@ -62,10 +62,9 @@ pub(crate) enum NativeModal {
     SceneVisualScript,
     /// Script Rhai de una pantalla UI Menu.
     UiScreenScript,
-    /// Formulario de creación/edición de un tooltip de interacción.
+    /// Formulario de creación/edición de un tooltip de interacción (slot
+    /// coexistente con el inspector de entidad, ver `tooltip_slot_kind`).
     InteractionTooltip,
-    /// Confirmación de borrado de un tooltip.
-    DeleteInteractionTooltip,
     /// Editor nativo del script asignado a un tooltip.
     TooltipScriptEditor,
     /// Confirmación de quitar el script/nodo de un tooltip.
@@ -155,6 +154,11 @@ const TEXTURE_UPSCALE_REVIEW_HEIGHT: f64 = 560.0;
 /// Terraforming shape picker: intro line + three stacked full-width buttons.
 const TERRAFORM_PICKER_WIDTH: f64 = 340.0;
 const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
+/// Editor de definición de tooltip: ancho para sus filas proporcionales
+/// (tecla 15 % / acción 37,5 % / script 47,5 %) y columnas de distancias; el
+/// alto lo manda el contenido medido (sistema dinámico, no esta constante).
+const TOOLTIP_WIDTH: f64 = 440.0;
+const TOOLTIP_HEIGHT: f64 = 320.0;
 
 /// Decisión de ancho manual de Plugins (flex): hay «ancho del usuario» si la
 /// firma de contenido cambió recientemente se sale del modo (vuelve el
@@ -181,6 +185,7 @@ fn uses_dynamic_size(kind: NativeModal) -> bool {
         kind,
         NativeModal::SocketConfig
             | NativeModal::EntityProperties
+            | NativeModal::InteractionTooltip
             | NativeModal::HudEditor
             | NativeModal::ElementConfig
             | NativeModal::ModelSplit
@@ -195,6 +200,7 @@ fn dynamic_content_size(
 ) -> (f64, f64) {
     let content_height = match kind {
         NativeModal::EntityProperties => app.entity_properties.content_height,
+        NativeModal::InteractionTooltip => app.tooltip_content_height,
         NativeModal::HudEditor => app.hud_editor.content_height,
         NativeModal::ElementConfig => app.hud_editor.mini_content_height,
         NativeModal::ModelSplit => app.model_split.content_height,
@@ -211,6 +217,61 @@ fn dynamic_content_size(
         width,
         f64::from(content_height).ceil().max(MIN_INNER_HEIGHT),
     )
+}
+
+/// Alto objetivo de la ventana de propiedades: contenido medido (techo) con
+/// suelo `MIN_INNER_HEIGHT` y tope del 90 % del alto del editor (si el tope
+/// no supera el suelo, manda el contenido, como en el clamp genérico). El
+/// ancho queda fuera: lo fija `content_width` (máximo entre vistas) y es
+/// estable al cambiar de vista; este alto se reajusta cada frame y manda
+/// también tras un redimensionado manual del usuario.
+/// Clamp genérico de alto al 90 % del alto del padre (editor): si el tope no
+/// supera el suelo, manda el alto pedido. El padre debe ser la ventana del
+/// editor — con una ventana modal baja de padre (p. ej. el inspector en una
+/// vista corta) el contenido quedaría topado muy por debajo de su alto real.
+fn fit_height_clamp(height: f64, parent_height: f64) -> f64 {
+    let max_height = parent_height * 0.9;
+    if max_height > MIN_INNER_HEIGHT {
+        height.min(max_height)
+    } else {
+        height
+    }
+}
+
+fn entity_props_target_height(content_height: f64, editor_height: f64) -> f64 {
+    let height = content_height.ceil().max(MIN_INNER_HEIGHT);
+    let max_height = editor_height * 0.9;
+    if max_height > MIN_INNER_HEIGHT {
+        height.min(max_height)
+    } else {
+        height
+    }
+}
+
+/// Qué ventana ocupa el slot coexistente del tooltip (nunca la principal):
+/// la cadena del editor de definición con sus sub-editores. Orden espejo de
+/// la antigua cadena principal (quitar script > editor de script), con el
+/// grafo de nodos — abierto desde el formulario — por encima de la definición
+/// y por debajo de ambos. Decisión pura para el sync del host.
+pub(crate) fn tooltip_slot_kind(
+    definition_open: bool,
+    script_editor_open: bool,
+    remove_script_pending: bool,
+    tooltip_visual_open: bool,
+) -> Option<NativeModal> {
+    if remove_script_pending {
+        Some(NativeModal::RemoveTooltipScript)
+    } else if script_editor_open {
+        Some(NativeModal::TooltipScriptEditor)
+    } else if tooltip_visual_open && definition_open {
+        // El grafo solo ocupa este slot si viene del formulario de definición;
+        // el grafo de una entidad sigue por la cadena principal como siempre.
+        Some(NativeModal::SceneVisualScript)
+    } else if definition_open {
+        Some(NativeModal::InteractionTooltip)
+    } else {
+        None
+    }
 }
 
 pub(crate) struct ModalWindow {
@@ -302,6 +363,7 @@ impl ModalWindow {
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
+            NativeModal::InteractionTooltip => (TOOLTIP_WIDTH, TOOLTIP_HEIGHT),
             _ => (INNER_WIDTH, 320.0),
         };
         // Plugins (flex) puede auto-ajustarse a menos de 320 px (1 card +
@@ -317,6 +379,7 @@ impl ModalWindow {
         let resizable = matches!(
             kind,
             NativeModal::SceneVisualScript
+                | NativeModal::InteractionTooltip
                 | NativeModal::EntityProperties
                 | NativeModal::HudEditor
                 | NativeModal::ElementConfig
@@ -444,8 +507,6 @@ impl ModalWindow {
                     | NativeModal::DeleteUiScreen
                     | NativeModal::CreateUiScreen
                     | NativeModal::RenameUiScreen
-                    | NativeModal::InteractionTooltip
-                    | NativeModal::DeleteInteractionTooltip
                     | NativeModal::ConvertToBlueprint
                     | NativeModal::TooltipScriptEditor
                     | NativeModal::RemoveTooltipScript
@@ -648,9 +709,6 @@ impl ModalWindow {
             NativeModal::InteractionTooltip => {
                 crate::editor::ui::interaction_tooltip_modal::show_in_window(ui, app)
             }
-            NativeModal::DeleteInteractionTooltip => {
-                crate::editor::ui::delete_interaction_tooltip_modal::show_in_window(ui, app)
-            }
             NativeModal::TooltipScriptEditor => {
                 crate::editor::ui::tooltip_script_editor_modal::show_in_window(ui, app)
             }
@@ -794,7 +852,9 @@ impl ModalWindow {
 
     /// Ajusta la ventana al contenido y la centra sobre el editor solo en el
     /// primer ajuste. Las ventanas dinámicas (sockets) se reajustan cada frame
-    /// sin recentrarse; las demás solo una vez. Plugins es la excepción a
+    /// sin recentrarse; las demás solo una vez. EntityProperties se reajusta
+    /// en alto cada frame al contenido medido de la vista activa (ancho
+    /// estable por `content_width`, el máximo entre vistas). Plugins es la excepción a
     /// «solo una vez» y además es flex: en auto su ancho sale de las tarjetas
     /// pintadas, pero si el usuario lo redimensiona a mano ese ancho se
     /// respeta (columnas desde el ancho vigente) hasta que cambie el
@@ -845,11 +905,14 @@ impl ModalWindow {
             };
             (width, f64::from(used.height()).ceil().max(MIN_INNER_HEIGHT))
         };
-        let max_height = (f64::from(self.parent_outer.height) / scale) * 0.9;
-        let height = if max_height > MIN_INNER_HEIGHT {
-            height.min(max_height)
+        let editor_height = f64::from(self.parent_outer.height) / scale;
+        let height = if self.kind == NativeModal::EntityProperties {
+            entity_props_target_height(
+                f64::from(app.entity_properties.content_height),
+                editor_height,
+            )
         } else {
-            height
+            fit_height_clamp(height, editor_height)
         };
         // Red de seguridad de pantalla para todas las kinds: el ancho nunca
         // supera el 90 % del editor. Sin condicionar a `base_width` (el ancho
@@ -952,6 +1015,79 @@ mod tests {
         let (resized_width, _) =
             dynamic_content_size(&app, NativeModal::HudEditor, HUD_WIDTH, 510.0);
         assert_eq!(resized_width, 510.0);
+    }
+
+    #[test]
+    fn entity_props_height_follows_content_with_floor_and_cap() {
+        // Vista corta: el alto medido manda (sin hueco vacío debajo).
+        assert_eq!(entity_props_target_height(240.2, 1000.0), 241.0);
+        // Suelo de alto mínimo de ventana.
+        assert_eq!(entity_props_target_height(40.0, 1000.0), MIN_INNER_HEIGHT);
+        // Vista larga: tope del 90 % del alto del editor (scroll interno).
+        assert_eq!(entity_props_target_height(5000.0, 1000.0), 900.0);
+        // Editor diminuto (tope ≤ suelo): manda el contenido, como antes.
+        assert_eq!(entity_props_target_height(300.0, 100.0), 300.0);
+        // EntityProperties sigue en el conjunto dinámico (reajuste por frame).
+        assert!(uses_dynamic_size(NativeModal::EntityProperties));
+    }
+
+    #[test]
+    fn interaction_tooltip_window_uses_the_measured_content_height() {
+        let mut app = crate::editor::app::EditorApp::new(crate::editor::cli::Cli::default());
+        app.tooltip_content_height = 512.6;
+
+        // Dinámica por frame (no fit único): ancho = base fijada al abrir.
+        assert!(uses_dynamic_size(NativeModal::InteractionTooltip));
+        let (width, height) =
+            dynamic_content_size(&app, NativeModal::InteractionTooltip, TOOLTIP_WIDTH, 999.0);
+        assert_eq!(width, TOOLTIP_WIDTH);
+        assert_eq!(height, 513.0);
+
+        // Sin medición aún: suelo `MIN_INNER_HEIGHT`, nunca 0.
+        let mut app = crate::editor::app::EditorApp::new(crate::editor::cli::Cli::default());
+        app.tooltip_content_height = 0.0;
+        let (_, height) =
+            dynamic_content_size(&app, NativeModal::InteractionTooltip, TOOLTIP_WIDTH, 999.0);
+        assert_eq!(height, MIN_INNER_HEIGHT);
+    }
+
+    #[test]
+    fn fit_height_clamp_uses_editor_parent_not_a_short_modal() {
+        // Formulario completo (~520) con padre = editor: pasa entero.
+        assert_eq!(fit_height_clamp(520.0, 1000.0), 520.0);
+        // Regresión: con padre = ventana de entidad baja (380), el mismo
+        // formulario quedaba topado a 342 y cortado (foto del usuario).
+        assert_eq!(fit_height_clamp(520.0, 380.0), 342.0);
+        // Padre diminuto (tope ≤ suelo): manda el alto pedido, como siempre.
+        assert_eq!(fit_height_clamp(520.0, 100.0), 520.0);
+    }
+
+    #[test]
+    fn tooltip_slot_picks_editor_before_definition_and_never_entity() {
+        use NativeModal::*;
+        // Nada abierto: el slot está vacío aunque la entidad viva en el principal.
+        assert_eq!(tooltip_slot_kind(false, false, false, false), None);
+        // Solo la definición.
+        assert_eq!(
+            tooltip_slot_kind(true, false, false, false),
+            Some(InteractionTooltip)
+        );
+        // El sub-editor sustituye solo a la de tooltip (nunca a la de entidad,
+        // que ni siquiera es un candidato de este slot).
+        assert_eq!(
+            tooltip_slot_kind(true, true, false, false),
+            Some(TooltipScriptEditor)
+        );
+        assert_eq!(
+            tooltip_slot_kind(true, true, true, false),
+            Some(RemoveTooltipScript)
+        );
+        assert_eq!(
+            tooltip_slot_kind(true, false, false, true),
+            Some(SceneVisualScript)
+        );
+        // Sin definición abierta no hay slot (el grafo de entidad sigue su canal).
+        assert_eq!(tooltip_slot_kind(false, false, false, true), None);
     }
 
     #[test]

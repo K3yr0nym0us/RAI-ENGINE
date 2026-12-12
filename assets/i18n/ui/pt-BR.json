@@ -7294,6 +7294,16 @@
       "template": {
         "text": "Barra de vida ativa"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player cannot be deleted"
+      },
+      "source": "The player cannot be deleted",
+      "template": {
+        "text": "O jogador não pode ser excluído"
+      }
     }
   ]
 }

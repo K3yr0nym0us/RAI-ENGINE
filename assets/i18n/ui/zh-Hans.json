@@ -7294,6 +7294,16 @@
       "template": {
         "text": "活动生命条"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The player cannot be deleted"
+      },
+      "source": "The player cannot be deleted",
+      "template": {
+        "text": "不能删除玩家"
+      }
     }
   ]
 }

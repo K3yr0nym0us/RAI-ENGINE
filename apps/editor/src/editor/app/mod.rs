@@ -132,6 +132,9 @@ pub struct EditorApp {
     pub hud_editor: crate::editor::hud_editor::HudEditorState,
     /// Elementos del HUD que envía el motor.
     pub hud_elements: crate::editor::hud_editor::HudElements,
+    /// Alto real del contenido de la ventana de definición de tooltip
+    /// (recto del Frame en su `show_in_window`; sistema dinámico).
+    pub tooltip_content_height: f32,
     pub assets: AssetLists,
     pub ui_screens: UiScreenLists,
     /// Último estado de proyecto del editor (blueprints, entidades, etc.).
@@ -348,6 +351,7 @@ impl EditorApp {
             assistant: crate::editor::assistant::AssistantState::default(),
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),
+            tooltip_content_height: 0.0,
             assets: AssetLists::default(),
             ui_screens,
             project_state,

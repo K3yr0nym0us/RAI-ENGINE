@@ -18,7 +18,7 @@ use winit::{
 use crate::editor::app::{EditorApp, EditorStatus, ExitAction};
 use crate::editor::cli::{Cli, Locale};
 use crate::editor::i18n::tr;
-use crate::editor::modal_window::{ModalWindow, NativeModal};
+use crate::editor::modal_window::{ModalWindow, NativeModal, tooltip_slot_kind};
 use crate::editor::user_event::{LogEvent, UserEvent};
 use rai_engine_vulkan::VulkanOptions;
 
@@ -229,6 +229,9 @@ struct EditorWindow {
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
     /// para que pueda permanecer abierta junto al inspector (como en la UI nativa).
     model_picker_window: Option<ModalWindow>,
+    /// Editor de tooltip de interacción: ventana aparte coexistente con el
+    /// inspector (su cadena definición/script/grafo vive en este slot).
+    tooltip_window: Option<ModalWindow>,
     /// Selector de forma de terraformación: ventana nativa auxiliar.
     terraform_window: Option<ModalWindow>,
     /// Panel de profiling de puffin: ventana nativa auxiliar independiente del
@@ -422,6 +425,7 @@ impl EditorWindow {
             paused: false,
             modal_window: None,
             model_picker_window: None,
+            tooltip_window: None,
             terraform_window: None,
             #[cfg(feature = "profiling")]
             profiler_window: None,
@@ -864,6 +868,7 @@ impl EditorWindow {
             paused: _,
             modal_window: _,
             model_picker_window: _,
+            tooltip_window: _,
             terraform_window: _,
             #[cfg(feature = "profiling")]
                 profiler_window: _,
@@ -1244,15 +1249,6 @@ impl EditorWindow {
             }
             NativeModal::ConvertToBlueprint => tr(locale, "Convert to Blueprint").to_string(),
             NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
-            NativeModal::DeleteInteractionTooltip => {
-                let name = app
-                    .left_sidebar
-                    .pending_delete_interaction_tooltip
-                    .as_ref()
-                    .map(|draft| draft.name.as_str())
-                    .unwrap_or("");
-                format!("{}: {name}", tr(locale, "Delete tooltip"))
-            }
             NativeModal::TooltipScriptEditor => tr(locale, "Edit tooltip script").to_string(),
             NativeModal::RemoveTooltipScript => tr(locale, "Remove script").to_string(),
             NativeModal::SocketConfig => tr(locale, "Socket configuration").to_string(),
@@ -1289,6 +1285,70 @@ impl EditorWindow {
                         tr(locale, "Scene logic"),
                         app.visual_script.scene_name
                     )
+                }
+            }
+        }
+    }
+
+    /// Mantiene abierta la ventana del editor de tooltip, coexistente con el
+    /// inspector de entidad (slot propio, como el selector de modelos): la
+    /// cadena definición → script → grafo vive aquí y nunca sustituye a la
+    /// ventana principal, así que la de entidad no se cierra ni se recrea.
+    fn sync_tooltip_window(&mut self, event_loop: &ActiveEventLoop) {
+        let wanted = tooltip_slot_kind(
+            self.app.left_sidebar.tooltip_modal_open,
+            self.app.left_sidebar.tooltip_script_editor.is_some(),
+            self.app.left_sidebar.pending_remove_tooltip_script,
+            self.app.visual_script.open,
+        );
+        if wanted == self.tooltip_window.as_ref().map(ModalWindow::kind) {
+            if let (Some(kind), Some(modal)) = (wanted, self.tooltip_window.as_mut())
+                && modal.locale() != self.app.cli.locale
+            {
+                let title = Self::modal_title(kind, &self.app);
+                modal.set_locale(self.app.cli.locale, title);
+            }
+            return;
+        }
+        self.tooltip_window = None;
+        let Some(kind) = wanted else {
+            return;
+        };
+        let title = Self::modal_title(kind, &self.app);
+        // Padre = ventana del editor, NO el inspector: `parent_outer` alimenta
+        // los topes del 90 % de `fit_to_content`, y la ventana de entidad en
+        // vistas cortas (Tooltips) es baja — con ella de padre, el editor de
+        // tooltip quedaba topado a ~340 px y el formulario, cortado.
+        let parent = self.window.as_ref();
+        match ModalWindow::open(
+            event_loop,
+            self.gpu.shared_gpu(),
+            parent,
+            app_window_icon(),
+            kind,
+            title.clone(),
+        ) {
+            Ok(mut window) => {
+                window.set_locale(self.app.cli.locale, title);
+                self.tooltip_window = Some(window);
+            }
+            Err(error) => {
+                log::error!("[editor] ventana de tooltip: {error}");
+                match kind {
+                    NativeModal::InteractionTooltip => {
+                        self.app.left_sidebar.tooltip_modal_open = false;
+                        self.app.left_sidebar.tooltip_draft = Default::default();
+                    }
+                    NativeModal::TooltipScriptEditor => {
+                        self.app.left_sidebar.tooltip_script_editor = None;
+                    }
+                    NativeModal::RemoveTooltipScript => {
+                        self.app.left_sidebar.pending_remove_tooltip_script = false;
+                    }
+                    NativeModal::SceneVisualScript => {
+                        self.app.visual_script.open = false;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -1332,19 +1392,6 @@ impl EditorWindow {
             // Lower priority than the split modal: importing a multi-variant
             // file opens it over the library, which comes back when it closes.
             Some(NativeModal::ModelLibrary)
-        } else if self.app.left_sidebar.pending_remove_tooltip_script {
-            Some(NativeModal::RemoveTooltipScript)
-        } else if self.app.left_sidebar.tooltip_script_editor.is_some() {
-            Some(NativeModal::TooltipScriptEditor)
-        } else if self
-            .app
-            .left_sidebar
-            .pending_delete_interaction_tooltip
-            .is_some()
-        {
-            Some(NativeModal::DeleteInteractionTooltip)
-        } else if self.app.left_sidebar.tooltip_modal_open {
-            Some(NativeModal::InteractionTooltip)
         } else if self.app.entity_properties.convert_blueprint.is_some() {
             Some(NativeModal::ConvertToBlueprint)
         } else if self.app.entity_properties.open {
@@ -1355,7 +1402,9 @@ impl EditorWindow {
             Some(NativeModal::UiScreenScript)
         } else if self.app.left_sidebar.scene_script_open.is_some() {
             Some(NativeModal::SceneScript)
-        } else if self.app.visual_script.open {
+        } else if self.app.visual_script.open && !self.app.left_sidebar.tooltip_modal_open {
+            // Con el editor de tooltip abierto, su grafo vive en el slot
+            // coexistente; aquí solo el grafo de entidad/programación.
             Some(NativeModal::SceneVisualScript)
         } else {
             None
@@ -1476,17 +1525,16 @@ impl EditorWindow {
                         self.app.entity_properties.convert_blueprint = None;
                         self.app.entity_properties.open = true;
                     }
-                    NativeModal::InteractionTooltip => {
-                        self.app.left_sidebar.tooltip_modal_open = false;
-                    }
-                    NativeModal::DeleteInteractionTooltip => {
-                        self.app.left_sidebar.pending_delete_interaction_tooltip = None;
-                    }
                     NativeModal::TooltipScriptEditor => {
                         self.app.left_sidebar.tooltip_script_editor = None;
                     }
                     NativeModal::RemoveTooltipScript => {
                         self.app.left_sidebar.pending_remove_tooltip_script = false;
+                    }
+                    NativeModal::InteractionTooltip => {
+                        // Vive en el slot coexistente; este brazo es defensivo.
+                        self.app.left_sidebar.tooltip_modal_open = false;
+                        self.app.left_sidebar.tooltip_draft = Default::default();
                     }
                     NativeModal::SocketConfig => {
                         self.app.socket_config.open = false;
@@ -1578,6 +1626,7 @@ impl EditorApplication {
             editor.sync_particle_window(event_loop);
             editor.sync_modal_window(event_loop);
             editor.sync_model_picker_window(event_loop);
+            editor.sync_tooltip_window(event_loop);
             editor.sync_terraform_window(event_loop);
             editor.sync_element_config_window(event_loop);
             #[cfg(feature = "profiling")]
@@ -1586,12 +1635,14 @@ impl EditorApplication {
             #[cfg(feature = "profiling")]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
+                || editor.tooltip_window.is_some()
                 || editor.terraform_window.is_some()
                 || editor.element_config_window.is_some()
                 || editor.profiler_window.is_some();
             #[cfg(not(feature = "profiling"))]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
+                || editor.tooltip_window.is_some()
                 || editor.terraform_window.is_some()
                 || editor.element_config_window.is_some();
             if has_aux {
@@ -1604,6 +1655,9 @@ impl EditorApplication {
                     }
                     if let Some(picker) = editor.model_picker_window.as_ref() {
                         picker.request_redraw();
+                    }
+                    if let Some(tooltip) = editor.tooltip_window.as_ref() {
+                        tooltip.request_redraw();
                     }
                     if let Some(terraform) = editor.terraform_window.as_ref() {
                         terraform.request_redraw();
@@ -1934,15 +1988,13 @@ impl EditorApplication {
                 editor.app.entity_properties.convert_blueprint = None;
                 editor.app.entity_properties.open = true;
             }
-            Some(NativeModal::InteractionTooltip) => {
-                editor.app.left_sidebar.tooltip_modal_open = false;
-                editor.app.left_sidebar.tooltip_draft = Default::default();
-            }
-            Some(NativeModal::DeleteInteractionTooltip) => {
-                editor.app.left_sidebar.pending_delete_interaction_tooltip = None;
-            }
             Some(NativeModal::TooltipScriptEditor) => {
                 editor.app.left_sidebar.tooltip_script_editor = None;
+            }
+            Some(NativeModal::InteractionTooltip) => {
+                // Vive en el slot coexistente; este brazo es defensivo.
+                editor.app.left_sidebar.tooltip_modal_open = false;
+                editor.app.left_sidebar.tooltip_draft = Default::default();
             }
             Some(NativeModal::RemoveTooltipScript) => {
                 editor.app.left_sidebar.pending_remove_tooltip_script = false;
@@ -2045,6 +2097,86 @@ impl EditorApplication {
             WindowEvent::RedrawRequested => {
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana selector modelos: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Eventos de la ventana del editor de tooltip (slot coexistente): la X
+    /// cancela solo el paso actual de la cadena (definición/script/grafo) y
+    /// el siguiente sync restaura el anterior con el borrador intacto; la
+    /// ventana de entidad nunca se toca.
+    fn handle_tooltip_window_event(&mut self, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(editor) = self.editor.as_mut() {
+                let kind = editor.tooltip_window.as_ref().map(ModalWindow::kind);
+                editor.tooltip_window = None;
+                match kind {
+                    Some(NativeModal::InteractionTooltip) => {
+                        editor.app.left_sidebar.tooltip_modal_open = false;
+                        editor.app.left_sidebar.tooltip_draft = Default::default();
+                    }
+                    Some(NativeModal::TooltipScriptEditor) => {
+                        editor.app.left_sidebar.tooltip_script_editor = None;
+                    }
+                    Some(NativeModal::RemoveTooltipScript) => {
+                        editor.app.left_sidebar.pending_remove_tooltip_script = false;
+                    }
+                    Some(NativeModal::SceneVisualScript) => {
+                        editor.app.visual_script.open = false;
+                        editor.app.visual_script.loaded = false;
+                    }
+                    _ => {}
+                }
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some(window) = editor.tooltip_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana tooltip: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana tooltip: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = window.render(&mut editor.app) {
+                    log::error!("[editor] ventana tooltip: {error}");
                 }
             }
             _ => {}
@@ -2540,6 +2672,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_model_picker_window_event(event);
             return;
         }
+        let is_tooltip = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .tooltip_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_tooltip {
+            self.handle_tooltip_window_event(event);
+            return;
+        }
         let is_terraform = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .terraform_window
@@ -2754,6 +2896,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
                 editor.sync_model_picker_window(event_loop);
+                editor.sync_tooltip_window(event_loop);
                 editor.sync_terraform_window(event_loop);
                 editor.sync_element_config_window(event_loop);
                 #[cfg(feature = "profiling")]

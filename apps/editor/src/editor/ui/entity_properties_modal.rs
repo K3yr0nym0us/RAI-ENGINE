@@ -1,8 +1,8 @@
 //! Ventana nativa de propiedades de entidad.
 //!
-//! Toolbar, sección de física, pestañas (transform / animaciones / scripting /
-//! huesos / proyectil) y diálogo de confirmación. Los comandos enviados al motor
-//! se construyen aquí.
+//! Toolbar, sección de física, selector de vista (transform / animaciones /
+//! scripting / huesos / proyectil) y diálogo de confirmación. Los comandos
+//! enviados al motor se construyen aquí.
 
 use egui::{Align2, Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2};
 use egui_code_editor::CodeEditor;
@@ -138,78 +138,25 @@ fn icon_button(
     enabled && response.clicked()
 }
 
-/// Pestaña con el mismo aspecto que las `.nav-tabs` del renderer.
-fn prop_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
-    let font = FontId::proportional(13.0);
-    let width = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font.clone(), theme::TEXT)
-        .size()
-        .x
-        + 16.0;
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
-    ui.painter().text(
-        rect.center() - Vec2::new(0.0, 3.0),
-        Align2::CENTER_CENTER,
-        label,
-        font,
-        if active {
-            theme::TEXT
-        } else {
-            theme::TEXT_MUTED
-        },
-    );
-    ui.painter().line_segment(
-        [
-            egui::pos2(rect.min.x, rect.max.y - 1.0),
-            egui::pos2(rect.max.x, rect.max.y - 1.0),
-        ],
-        Stroke::new(
-            if active { 2.0 } else { 1.0 },
-            if active { theme::INFO } else { theme::BORDER },
-        ),
-    );
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
-}
-
-/// Campo numérico de texto. Devuelve `true` cuando el usuario termina de
-/// editar (pierde el foco o pulsa Enter), como el `onBlur` de React.
-fn number_field(ui: &mut egui::Ui, draft: &mut String, width: f32) -> egui::Response {
-    ui.add_sized([width, 26.0], egui::TextEdit::singleline(draft))
-}
-
-/// Campo numérico de transformación con botones `−`/`+` a la derecha, uno al
-/// lado del otro y de la misma altura que el input. El paso es 0.1 para valores
-/// decimales y 1 para enteros.
-fn transform_number_field(ui: &mut egui::Ui, draft: &mut String, width: f32) -> egui::Response {
-    const BUTTON_W: f32 = 15.0;
-    const HEIGHT: f32 = 26.0;
-    let text_width = (width - 2.0 * BUTTON_W).max(24.0);
-    let mut response = ui.add_sized([text_width, HEIGHT], egui::TextEdit::singleline(draft));
-    let value = draft.trim().parse::<f32>().ok().unwrap_or(0.0);
-    let step = if value.fract().abs() > 1e-4 { 0.1 } else { 1.0 };
-    let mut delta = 0.0;
-    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-    if ui
-        .add_sized([BUTTON_W, HEIGHT], egui::Button::new("−"))
-        .clicked()
-    {
-        delta = -step;
-    }
-    if ui
-        .add_sized([BUTTON_W, HEIGHT], egui::Button::new("+"))
-        .clicked()
-    {
-        delta = step;
-    }
-    if delta != 0.0 {
-        *draft = format_number(value + delta);
-        response.mark_changed();
-    }
-    response
-}
+/// Rangos/pasos del stepper de Transform (catálogo, `axis_number_input`).
+/// `set_transform` no clampea posición/escala/rotación en el motor
+/// (`resolve_axis_update`/`resolve_set_transform_rotation` aceptan cualquier
+/// finito, incluidos negativos y cero en escala), así que el rango es
+/// generoso y finito; en grados las vueltas no se recortan (el despacho ya
+/// envuelve con `shortest_delta` donde aplica) y el cuaternión 2D va por
+/// componente en −1..1.
+const POSITION_MIN: f32 = -1_000_000.0;
+const POSITION_MAX: f32 = 1_000_000.0;
+const POSITION_STEP: f32 = 0.1;
+const ROTATION_DEGREES_MIN: f32 = -36_000.0;
+const ROTATION_DEGREES_MAX: f32 = 36_000.0;
+const ROTATION_DEGREES_STEP: f32 = 1.0;
+const QUAT_MIN: f32 = -1.0;
+const QUAT_MAX: f32 = 1.0;
+const QUAT_STEP: f32 = 0.1;
+const SCALE_MIN: f32 = -10_000.0;
+const SCALE_MAX: f32 = 10_000.0;
+const SCALE_STEP: f32 = 0.1;
 
 /// Reparte el ancho disponible en `count` celdas iguales para los campos de
 /// transformación. Se calcula una sola vez: `ui.available_width()` se reduce en
@@ -220,19 +167,51 @@ fn axis_width(ui: &egui::Ui, count: usize) -> f32 {
     (ui.available_width() - gap * (count - 1) as f32) / count as f32
 }
 
-/// Etiqueta de eje coloreada (X rojo, Y verde, Z azul, W gris).
-fn axis_label(ui: &mut egui::Ui, axis: usize) {
-    let (text, color) = match axis {
+/// Etiqueta y color de eje (X rojo, Y verde, Z azul, W gris) para la celda
+/// del input-group de `axis_number_input` (el pintado vive en el catálogo).
+fn axis_text(axis: usize) -> (&'static str, Color32) {
+    match axis {
         0 => ("X", theme::DANGER),
         1 => ("Y", theme::SUCCESS),
         2 => ("Z", theme::INFO),
         _ => ("W", theme::TEXT_MUTED),
-    };
-    ui.label(RichText::new(text).size(11.0).strong().color(color));
+    }
 }
 
 fn parse_f32(draft: &str) -> Option<f32> {
     draft.trim().parse::<f32>().ok()
+}
+
+/// Ancho del stepper entero del editor de animación anidado (modal de 440 px).
+const ANIMATION_STEPPER_WIDTH: f32 = 110.0;
+
+/// Stepper entero sobre un `u32` sin draft propio (los campos fps/columnas/
+/// filas del enum anidado): el texto se reconstruye desde el valor y se
+/// espeja en cada frame desde lo tecleado; el stepper clampea al confirmar
+/// (paso ▲/▼ o blur/Enter).
+fn u32_number_stepper(
+    ui: &mut egui::Ui,
+    width: f32,
+    value: &mut u32,
+    min: f32,
+    max: f32,
+    id_salt: &str,
+) {
+    let mut text = value.to_string();
+    if let Some(committed) = widgets::number_input_stepper_text(
+        ui,
+        width,
+        &mut text,
+        *value as f32,
+        min,
+        max,
+        1.0,
+        id_salt,
+    ) {
+        *value = committed.round().clamp(min, max) as u32;
+    } else if let Some(parsed) = parse_f32(&text) {
+        *value = parsed.clamp(0.0, u32::MAX as f32) as u32;
+    }
 }
 
 /// Dibuja la ventana completa.
@@ -252,12 +231,14 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // Se clona antes de tomar `&mut app.entity_properties` más abajo.
     let models = app.assets.models.clone();
     let active_scene_id = app.scenes.active_scene_id;
+    let tooltip_modal_open = app.left_sidebar.tooltip_modal_open;
 
     let frame = egui::Frame::new()
         .fill(theme::PANEL_BG)
         .inner_margin(egui::Margin::same(12));
+    let mut measured_content_height = 0.0;
     egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-        egui::ScrollArea::vertical()
+        let scroll = egui::ScrollArea::vertical()
             .id_salt("entity_properties_scroll")
             .show(ui, |ui| {
                 let state = &mut app.entity_properties;
@@ -274,6 +255,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         locale,
                         &mut commands,
                         &app.project_state.interaction_tooltips,
+                        &mut app.left_sidebar,
+                        tooltip_modal_open,
                     );
                 } else {
                     ui.label(
@@ -284,15 +267,20 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     );
                 }
             });
+        measured_content_height = scroll.content_size.y;
     });
 
-    // La modal externa usa esta altura para ajustarse al contenido real.
-    app.entity_properties.content_height = ui.min_rect().height();
+    // Alto real del contenido (scroll) + márgenes del frame (12 px × 2): la
+    // ventana nativa se reajusta a él en cada frame. No usar
+    // `ui.min_rect()`: el ScrollArea ocupa el alto de la ventana y eso fijaba
+    // el alto inicial aunque la vista activa fuera corta.
+    app.entity_properties.content_height = measured_content_height + 24.0;
 
     // Diálogos anidados: se pintan encima de todo el contenido. El selector de
     // modelos NO está aquí: es una ventana nativa aparte (`NativeModal::ModelPicker`).
     confirm_dialog(&ctx, app, locale, &mut commands);
     nested_dialog(&ctx, app, locale, &mut commands);
+    tooltip_delete_overlay(&ctx, app, &mut commands);
 
     // El checkbox de root motion vive en `entityMeta[id].animations[]`; el motor
     // recibe el comando, y el editor actualiza la fuente de verdad del `.save`.
@@ -399,6 +387,16 @@ fn multi_selection(
     }
 }
 
+/// Botón de borrado de la toolbar: siempre visible; en el Player va
+/// deshabilitado con su tooltip (la selección múltiple no usa esta decisión).
+fn player_delete_button(is_player: bool) -> (bool, &'static str) {
+    if is_player {
+        (false, "The player cannot be deleted")
+    } else {
+        (true, "Delete")
+    }
+}
+
 fn toolbar(
     ui: &mut egui::Ui,
     state: &mut EntityPropertiesState,
@@ -487,9 +485,14 @@ fn toolbar(
                 .request_repaint_after(std::time::Duration::from_millis(250));
         }
 
-        if !state.is_player
-            && icon_button(ui, icons::TRASH, theme::DANGER, &t(locale, "Delete"), true)
-        {
+        let (delete_enabled, delete_tip) = player_delete_button(state.is_player);
+        if icon_button(
+            ui,
+            icons::TRASH,
+            theme::DANGER,
+            &t(locale, delete_tip),
+            delete_enabled,
+        ) {
             state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
                 title: t(locale, "Confirm action"),
                 message: format!(
@@ -910,7 +913,21 @@ fn physics(
     ui.add_space(6.0);
     section_label(ui, &t(locale, "Hardness"));
     let mut hardness = state.hardness_draft.clone();
-    if number_field(ui, &mut hardness, ui.available_width()).lost_focus() {
+    // Sin clamp en el despacho actual (`unwrap_or(0)` al parsear): rango
+    // generoso = todo el `u32` que acepta `set_entity_hardness`.
+    let hardness_value = state.entity_hardness as f32;
+    if widgets::number_input_stepper_text(
+        ui,
+        ui.available_width(),
+        &mut hardness,
+        hardness_value,
+        0.0,
+        u32::MAX as f32,
+        1.0,
+        "entity_props_hardness",
+    )
+    .is_some()
+    {
         state.hardness_draft = hardness;
         let value = state.hardness_draft.trim().parse::<u32>().unwrap_or(0);
         commands.push(json!({ "cmd": "set_entity_hardness", "id": id, "hardness": value }));
@@ -923,12 +940,61 @@ fn physics(
     ));
 }
 
+/// Vistas disponibles según el tipo de entidad (misma lista condicional que
+/// alimentaba las pestañas; el Select la muestra tal cual). Decisión pura.
+fn visible_views(
+    is_particle: bool,
+    is_collider: bool,
+    is_execution_area: bool,
+    is_multi: bool,
+    is_3d: bool,
+    has_embedded: bool,
+    can_have_bone_physics: bool,
+    is_projectile: bool,
+) -> Vec<PropTab> {
+    if is_particle {
+        // Un emisor solo ofrece transform, sus props y programación.
+        return vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting];
+    }
+    let mut list = vec![PropTab::Transform];
+    if !is_collider && !is_execution_area {
+        list.push(PropTab::Physics);
+    }
+    if !is_collider && !is_execution_area && (!is_3d || has_embedded) {
+        list.push(PropTab::Animations);
+    }
+    if !is_collider {
+        list.push(PropTab::Scripting);
+    }
+    if is_3d && can_have_bone_physics {
+        list.push(PropTab::Bones);
+    }
+    if is_projectile && !is_multi {
+        list.push(PropTab::Projectile);
+    }
+    if is_3d && !is_collider && !is_multi {
+        list.push(PropTab::Tooltips);
+    }
+    list
+}
+
+/// Vista activa válida: la actual si sigue en la lista, si no la primera.
+fn resolve_active_tab(list: &[PropTab], active: PropTab) -> PropTab {
+    if list.contains(&active) {
+        active
+    } else {
+        list.first().copied().unwrap_or(PropTab::Transform)
+    }
+}
+
 fn tabs(
     ui: &mut egui::Ui,
     state: &mut EntityPropertiesState,
     locale: Locale,
     commands: &mut Vec<Value>,
     tooltips: &[Value],
+    sidebar: &mut crate::editor::ui::sidebar_left::SidebarLeftState,
+    tooltip_modal_open: bool,
 ) {
     let is_3d = state.is_3d;
     let has_embedded = state
@@ -937,34 +1003,17 @@ fn tabs(
         .is_some_and(|e| e.animations.iter().any(|a| a.embedded_in_model));
     let is_multi = state.multi_ids.len() > 1;
 
-    let tabs = if state.particle_draft.is_some() {
-        // Un emisor solo ofrece transform, sus props y programación.
-        vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting]
-    } else {
-        let mut list = vec![PropTab::Transform];
-        if !state.is_collider && !state.is_execution_area {
-            list.push(PropTab::Physics);
-        }
-        if !state.is_collider && !state.is_execution_area && (!is_3d || has_embedded) {
-            list.push(PropTab::Animations);
-        }
-        if !state.is_collider {
-            list.push(PropTab::Scripting);
-        }
-        if is_3d && state.can_have_bone_physics {
-            list.push(PropTab::Bones);
-        }
-        if state.is_projectile && !is_multi {
-            list.push(PropTab::Projectile);
-        }
-        if is_3d && !state.is_collider && !is_multi {
-            list.push(PropTab::Interaction);
-        }
-        list
-    };
-    if !tabs.contains(&state.active_tab) {
-        state.active_tab = tabs.first().copied().unwrap_or(PropTab::Transform);
-    }
+    let tabs = visible_views(
+        state.particle_draft.is_some(),
+        state.is_collider,
+        state.is_execution_area,
+        is_multi,
+        is_3d,
+        has_embedded,
+        state.can_have_bone_physics,
+        state.is_projectile,
+    );
+    state.active_tab = resolve_active_tab(&tabs, state.active_tab);
 
     let labels: Vec<String> = tabs
         .iter()
@@ -976,34 +1025,51 @@ fn tabs(
             PropTab::Scripting => t(locale, "Program entity"),
             PropTab::Bones => t(locale, "Bones"),
             PropTab::Projectile => t(locale, "Projectile"),
-            PropTab::Interaction => t(locale, "Interaction"),
+            PropTab::Tooltips => t(locale, "Interaction tooltips"),
         })
         .collect();
-    // Ancho que necesitan las pestañas en una sola fila; la ventana lo usa para
-    // adaptarse al contenido en vez de quedarse en 348 px y recortarlas.
-    let font = FontId::proportional(13.0);
-    let tabs_width: f32 = labels
+    // El Select no necesita el ancho de la fila de pestañas: la ventana se
+    // dimensiona para el contenido más ancho de las vistas, Transform (los
+    // grupos de eje en fila: 4 celdas con el cuaternión 2D, 3 en el resto),
+    // sin que ninguna vista quede bajo el mínimo usable. Mismo +80 de antes
+    // (márgenes del frame y barra de scroll); `modal_window` además aplica
+    // su base de 360 px como suelo.
+    let axis_count = if !is_3d && state.particle_draft.is_none() {
+        4
+    } else {
+        3
+    };
+    let axis_cell_min =
+        widgets::AXIS_NUMBER_LABEL_WIDTH + widgets::NUMBER_INPUT_STEPPER_WIDTH + 52.0;
+    let transform_width = axis_count as f32 * axis_cell_min + (axis_count - 1) as f32 * 4.0;
+    let font = FontId::proportional(13.5);
+    let select_width = labels
         .iter()
         .map(|label| {
             ui.painter()
                 .layout_no_wrap(label.clone(), font.clone(), theme::TEXT)
                 .size()
                 .x
-                + 16.0
+                + 48.0
         })
-        .sum::<f32>()
-        + 2.0 * labels.len().saturating_sub(1) as f32;
-    // Ancho intrínseco de las pestañas, independiente del ancho de la ventana.
-    state.content_width = tabs_width + 80.0; // márgenes del frame y barra de scroll
+        .fold(0.0f32, f32::max);
+    state.content_width = transform_width.max(select_width) + 80.0;
 
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
-        for (tab, label) in tabs.iter().zip(labels) {
-            if prop_tab(ui, &label, state.active_tab == *tab) {
-                state.active_tab = *tab;
-            }
-        }
-    });
+    // El Select es la vista editable de `state.active_tab` (misma lista
+    // condicional de arriba, con su fallback ya aplicado).
+    let mut selected_index = tabs
+        .iter()
+        .position(|tab| *tab == state.active_tab)
+        .unwrap_or(0);
+    if widgets::select_index(
+        ui,
+        "entity_props_view_select",
+        ui.available_width(),
+        &labels,
+        &mut selected_index,
+    ) {
+        state.active_tab = tabs[selected_index];
+    }
     ui.add_space(10.0);
 
     match state.active_tab {
@@ -1014,7 +1080,15 @@ fn tabs(
         PropTab::Scripting => scripting_tab(ui, state, locale, commands),
         PropTab::Bones => bones_tab(ui, state, locale, commands),
         PropTab::Projectile => projectile_tab(ui, state, locale, commands, is_3d),
-        PropTab::Interaction => interaction_tab(ui, state, locale, commands, tooltips),
+        PropTab::Tooltips => tooltips_tab(
+            ui,
+            state,
+            locale,
+            commands,
+            tooltips,
+            sidebar,
+            tooltip_modal_open,
+        ),
     }
 }
 
@@ -1087,19 +1161,27 @@ fn transform_tab(
             let mut row = state.particle_draft.clone().expect("is_particle");
             let mut changed = false;
             for (axis, draft) in row.position.iter_mut().enumerate() {
+                let (label, color) = axis_text(axis);
+                let value = draft.synced_value();
+                let salt = format!("entity_props_particle_pos_{axis}");
                 ui.allocate_ui_with_layout(
                     Vec2::new(w, 26.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        axis_label(ui, axis);
-                        let mut text = draft.text.clone();
-                        if transform_number_field(ui, &mut text, w - 22.0).changed()
-                            && let Some(value) = parse_f32(&text)
-                        {
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft.text,
+                            value,
+                            POSITION_MIN,
+                            POSITION_MAX,
+                            POSITION_STEP,
+                            &salt,
+                        ) {
                             draft.force(value);
                             changed = true;
-                        } else {
-                            draft.text = text;
                         }
                     },
                 );
@@ -1111,15 +1193,30 @@ fn transform_tab(
             state.particle_draft = Some(row);
         } else {
             for (axis, draft_value) in state.pos_draft.iter_mut().enumerate() {
+                let (label, color) = axis_text(axis);
+                let value = state
+                    .entity
+                    .as_ref()
+                    .map(|e| e.position[axis])
+                    .unwrap_or_else(|| parse_f32(draft_value).unwrap_or(0.0));
+                let salt = format!("entity_props_pos_{axis}");
                 ui.allocate_ui_with_layout(
                     Vec2::new(w, 26.0),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        axis_label(ui, axis);
                         let mut draft = draft_value.clone();
-                        if transform_number_field(ui, &mut draft, w - 22.0).changed()
-                            && let Some(value) = parse_f32(&draft)
-                        {
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft,
+                            value,
+                            POSITION_MIN,
+                            POSITION_MAX,
+                            POSITION_STEP,
+                            &salt,
+                        ) {
                             commands.push(json!({
                                 "cmd": "set_transform", "id": id,
                                 "position_axis": { "axis": axis, "value": value }
@@ -1141,12 +1238,20 @@ fn transform_tab(
                 ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                 let w = axis_width(ui, 4);
                 for axis in 0..4 {
+                    let (label, color) = axis_text(axis);
+                    let value = state
+                        .entity
+                        .as_ref()
+                        .map(|e| e.rotation[axis])
+                        .unwrap_or_else(|| parse_f32(&state.rot_draft[axis]).unwrap_or(0.0));
+                    let salt = format!("entity_props_rot_quat_{axis}");
                     ui.allocate_ui_with_layout(Vec2::new(w, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        axis_label(ui, axis);
                         let mut draft = state.rot_draft[axis].clone();
-                        if transform_number_field(ui, &mut draft, w - 22.0).changed() {
+                        if let Some(value) = widgets::axis_number_input(
+                            ui, w, label, color, &mut draft, value, QUAT_MIN, QUAT_MAX, QUAT_STEP, &salt,
+                        ) {
                             let mut drafts = state.rot_draft.clone();
-                            drafts[axis] = draft.clone();
+                            drafts[axis] = format_number(value);
                             let values: Option<Vec<f32>> = drafts.iter().map(|v| parse_f32(v)).collect();
                             if let Some(values) = values
                                 && !is_particle
@@ -1164,12 +1269,23 @@ fn transform_tab(
                 ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                 let w = axis_width(ui, 3);
                 for axis in 0..3 {
+                    let (label, color) = axis_text(axis);
+                    let value = state.rot_focus_deg[axis];
+                    let salt = format!("entity_props_rot_deg_{axis}");
                     ui.allocate_ui_with_layout(Vec2::new(w, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        axis_label(ui, axis);
                         let mut draft = state.rot_draft[axis].clone();
-                        if transform_number_field(ui, &mut draft, w - 22.0).changed()
-                            && let Some(value) = parse_f32(&draft)
-                        {
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft,
+                            value,
+                            ROTATION_DEGREES_MIN,
+                            ROTATION_DEGREES_MAX,
+                            ROTATION_DEGREES_STEP,
+                            &salt,
+                        ) {
                             let rounded = value.round();
                             let base = state.rot_focus_deg[axis];
                             let delta = shortest_delta(base, rounded);
@@ -1224,12 +1340,27 @@ fn transform_tab(
             ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
             let w = axis_width(ui, 3);
             for axis in 0..3 {
+                let (label, color) = axis_text(axis);
+                let value = state
+                    .entity
+                    .as_ref()
+                    .map(|e| e.scale[axis])
+                    .unwrap_or_else(|| parse_f32(&state.scl_draft[axis]).unwrap_or(0.0));
+                let salt = format!("entity_props_scl_{axis}");
                 ui.allocate_ui_with_layout(Vec2::new(w, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    axis_label(ui, axis);
                     let mut draft = state.scl_draft[axis].clone();
-                    if transform_number_field(ui, &mut draft, w - 22.0).changed()
-                        && let Some(value) = parse_f32(&draft)
-                    {
+                    if let Some(value) = widgets::axis_number_input(
+                        ui,
+                        w,
+                        label,
+                        color,
+                        &mut draft,
+                        value,
+                        SCALE_MIN,
+                        SCALE_MAX,
+                        SCALE_STEP,
+                        &salt,
+                    ) {
                         if is_particle {
                             // El emisor no tiene transform: su «escala» es el tamaño
                             // de sus partículas. Uniforme en los tres ejes.
@@ -1539,105 +1670,285 @@ fn bones_tab(
     ));
 }
 
-fn interaction_tab(
+fn tooltip_def_id(definition: &Value) -> Option<&str> {
+    definition.get("id").and_then(Value::as_str)
+}
+
+/// Propietario grabado en la definición (`owner_entity_id`); `None` = legado
+/// (sin propietario: definiciones demo o anteriores a este modelo).
+fn tooltip_owner_id(definition: &Value) -> Option<u64> {
+    definition.get("owner_entity_id").and_then(Value::as_u64)
+}
+
+/// Definiciones que ESTA entidad lista como suyas: las de su propiedad más
+/// la asignada legada sin propietario (adoptarla la pasa a su propiedad). El
+/// runtime del motor solo admite un tooltip activo por entidad (el de su
+/// `tooltip_id`), así que la «lista» vive en el editor y el check marca cuál.
+fn own_tooltip_ids(tooltips: &[Value], entity_id: u64, assigned: Option<&str>) -> Vec<String> {
+    tooltips
+        .iter()
+        .filter_map(|definition| {
+            let id = tooltip_def_id(definition)?;
+            let owner = tooltip_owner_id(definition);
+            (owner == Some(entity_id) || (owner.is_none() && assigned == Some(id)))
+                .then(|| id.to_string())
+        })
+        .collect()
+}
+
+/// La gestión (botón crear + lista) solo existe con la entidad interactuable.
+fn tooltip_management_visible(enabled: bool) -> bool {
+    enabled
+}
+
+/// Asignación tras alternar el check de una fila: marcada = esa es la activa;
+/// desmarcada = la entidad queda interactuable sin tooltip asignado.
+fn assignment_after_check(checked: bool, id: &str) -> Option<String> {
+    checked.then(|| id.to_string())
+}
+
+/// La asignación vigente apunta fuera de la lista propia (borrada o de otro
+/// propietario): hay que limpiarla con su commit, sin ids colgantes.
+fn assignment_is_stale(assigned: Option<&str>, own_ids: &[String]) -> bool {
+    assigned.is_some_and(|id| !own_ids.iter().any(|own| own == id))
+}
+
+fn tooltip_exists(tooltips: &[Value], id: &str) -> bool {
+    tooltips.iter().any(|def| tooltip_def_id(def) == Some(id))
+}
+
+fn tooltips_tab(
     ui: &mut egui::Ui,
     state: &mut EntityPropertiesState,
     locale: Locale,
     commands: &mut Vec<Value>,
     tooltips: &[Value],
+    sidebar: &mut crate::editor::ui::sidebar_left::SidebarLeftState,
+    tooltip_modal_open: bool,
 ) {
     let id = state.entity.as_ref().map(|e| e.id).unwrap_or(0);
+
+    // Alta recién guardada en la ventana nativa coexistente: al aparecer la
+    // definición queda asignada a esta entidad (y activada) con su commit.
+    // Si la ventana se cerró sin guardar, el pendiente se descarta.
+    if let Some(pending) = state.tooltip_create_pending.clone() {
+        if tooltip_exists(tooltips, &pending) {
+            state.tooltip_create_pending = None;
+            state.interaction_enabled_draft = true;
+            state.interaction_tooltip_id_draft = Some(pending);
+            commit_interaction(state, id, commands);
+        } else if !tooltip_modal_open {
+            state.tooltip_create_pending = None;
+        }
+    }
+
+    // Asignación fuera de la lista propia (definición borrada o adoptada por
+    // otra entidad): se limpia con su commit, sin dejar ids colgantes.
+    let own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
+    if assignment_is_stale(state.interaction_tooltip_id_draft.as_deref(), &own_ids) {
+        state.interaction_tooltip_id_draft = None;
+        commit_interaction(state, id, commands);
+    }
+
     let mut enabled = state.interaction_enabled_draft;
-    // Tanto el checkbox como su etiqueta alternan el estado. `ui.checkbox` ya
-    // invierte `enabled` al pulsarlo; la etiqueta lo invierte explícitamente.
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut enabled, "").clicked() {
-            changed = true;
-        }
-        let label = ui
-            .label(body(&t(locale, "Interactable"), 12.0))
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        if label.clicked() {
-            enabled = !enabled;
-            changed = true;
-        }
-    });
-    if changed {
+    if widgets::check_value(ui, &mut enabled, t(locale, "Interactable"), "").changed() {
         state.interaction_enabled_draft = enabled;
         commit_interaction(state, id, commands);
     }
+    // Sin interactuable no hay gestión: ni botón ni lista.
+    if !tooltip_management_visible(enabled) {
+        return;
+    }
     ui.add_space(8.0);
 
-    // Tooltip con nombre creado en el SidebarLeft. Solo se puede elegir cuando
-    // la entidad es interactuable; si no, el select queda deshabilitado en «—».
-    section_label(ui, &t(locale, "Tooltip"));
-    let tooltip_name = |selected: &str| {
-        tooltips
+    // Alta de un tooltip propio: abre la ventana nativa coexistente del
+    // editor (slot propio del host); esta ventana no se cierra ni se recrea.
+    if outline_button(
+        ui,
+        icons::PLUS,
+        &t(locale, "Create tooltip"),
+        theme::SUCCESS,
+        true,
+        Some(ui.available_width()),
+    ) {
+        use crate::editor::ui::sidebar_left::TooltipDraft;
+        // Mismo esquema de id que el guardado de la definición sin id: se
+        // fija aquí para activar la nueva al volver del overlay.
+        let new_id = format!(
+            "tt_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or_default()
+        );
+        sidebar.tooltip_draft = TooltipDraft {
+            id: new_id.clone(),
+            owner_entity_id: Some(id),
+            ..Default::default()
+        };
+        sidebar.tooltip_modal_open = true;
+        state.tooltip_create_pending = Some(new_id);
+    }
+    // Sus tooltips (propios + asignada legada): fila del antiguo accordion
+    // con check de activar (la única marcada es la activa), lápiz y papelera.
+    // Recalcular tras el check: su asignación puede haber cambiado la lista.
+    let own_ids = own_tooltip_ids(tooltips, id, state.interaction_tooltip_id_draft.as_deref());
+    for tid in own_ids {
+        let Some(definition) = tooltips
             .iter()
-            .find(|tooltip| tooltip.get("id").and_then(Value::as_str) == Some(selected))
-            .and_then(|tooltip| tooltip.get("name").and_then(Value::as_str))
-            .unwrap_or("—")
-    };
-    let selected_name = if enabled {
-        state
-            .interaction_tooltip_id_draft
-            .as_deref()
-            .map(tooltip_name)
-            .unwrap_or("—")
-    } else {
-        "—"
-    };
-    ui.add_enabled_ui(enabled, |ui| {
-        egui::ComboBox::from_id_salt("interaction_tooltip_select")
-            .selected_text(selected_name)
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_value(&mut state.interaction_tooltip_id_draft, None, "—")
-                    .changed()
-                {
-                    commit_interaction(state, id, commands);
-                }
-                for tooltip in tooltips {
-                    let tooltip_id = tooltip
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    let name = tooltip
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("Tooltip")
-                        .to_string();
-                    let selected =
-                        state.interaction_tooltip_id_draft.as_deref() == Some(&tooltip_id);
-                    if ui.selectable_label(selected, &name).clicked() {
-                        state.interaction_tooltip_id_draft = Some(tooltip_id);
-                        commit_interaction(state, id, commands);
-                    }
-                }
+            .find(|tooltip| tooltip_def_id(tooltip) == Some(tid.as_str()))
+        else {
+            continue;
+        };
+        let name = definition
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("Tooltip")
+            .to_string();
+        ui.add_space(6.0);
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .corner_radius(4)
+            .stroke(Stroke::new(1.0, theme::BORDER))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let name_width = (ui.available_width() - 72.0).max(0.0);
+                    ui.add_sized(
+                        [name_width, 18.0],
+                        egui::Label::new(body(&name, 12.0)).truncate(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        if widgets::icon_action(
+                            ui,
+                            icons::TRASH,
+                            18.0,
+                            theme::DANGER,
+                            &t(locale, "Delete tooltip"),
+                        ) {
+                            state.tooltip_delete_pending = Some(tid.clone());
+                        }
+                        if widgets::icon_action(
+                            ui,
+                            icons::PENCIL,
+                            18.0,
+                            theme::INFO,
+                            &t(locale, "Edit tooltip"),
+                        ) {
+                            use crate::editor::ui::sidebar_left::TooltipDraft;
+                            let mut draft = TooltipDraft::from_value(definition);
+                            // Editar desde aquí adopta la definición (si era
+                            // legada sin propietario, pasa a ser de esta entidad).
+                            draft.owner_entity_id = Some(id);
+                            sidebar.tooltip_draft = draft;
+                            sidebar.tooltip_modal_open = true;
+                        }
+                        let mut active =
+                            state.interaction_tooltip_id_draft.as_deref() == Some(tid.as_str());
+                        if widgets::check_value(ui, &mut active, "", "").changed() {
+                            state.interaction_tooltip_id_draft =
+                                assignment_after_check(active, &tid);
+                            commit_interaction(state, id, commands);
+                        }
+                    });
+                });
             });
-    });
-    // Los tooltips se gestionan en el accordion del SidebarLeft, no aquí.
-    ui.add_space(6.0);
-    egui::Frame::new()
-        .fill(theme::ACCORDION_BG)
-        .stroke(Stroke::new(1.0, theme::BORDER))
-        .corner_radius(egui::CornerRadius::same(5))
-        .inner_margin(egui::Margin::same(8))
-        .show(ui, |ui| {
+    }
+}
+
+/// Ancho del overlay de confirmación de borrado de tooltip.
+const TOOLTIP_DELETE_WIDTH: f32 = 360.0;
+
+/// Confirmación de borrado de un tooltip propio, en overlay (patrón local de
+/// confirmación de la ventana). Al confirmar sale del registro + sync, y si
+/// era el activo de esta entidad su asignación se limpia con su commit.
+fn tooltip_delete_overlay(ctx: &egui::Context, app: &mut EditorApp, commands: &mut Vec<Value>) {
+    let Some(definition_id) = app.entity_properties.tooltip_delete_pending.clone() else {
+        return;
+    };
+    let locale = app.cli.locale;
+    let entity_id = app
+        .entity_properties
+        .entity
+        .as_ref()
+        .map(|entity| entity.id)
+        .unwrap_or(0);
+    let name = app
+        .project_state
+        .interaction_tooltips
+        .iter()
+        .find(|tooltip| tooltip_def_id(tooltip) == Some(definition_id.as_str()))
+        .and_then(|tooltip| tooltip.get("name").and_then(Value::as_str))
+        .unwrap_or("Tooltip")
+        .to_string();
+    let mut confirm = false;
+    let mut cancel = false;
+    let modal = egui::Modal::new(egui::Id::new("entity_props_tooltip_delete"))
+        .frame(
+            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
+                .fill(theme::PANEL_BG)
+                .stroke(Stroke::new(1.0, theme::BORDER))
+                .inner_margin(egui::Margin::same(16)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(TOOLTIP_DELETE_WIDTH);
             ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(icons::INFO)
-                        .size(14.0)
-                        .color(theme::INFO),
-                );
-                ui.label(muted(
-                    &t(locale, "Create and edit tooltips in the «Interaction tooltips» accordion of the left sidebar."),
-                    11.0,
+                ui.label(body(
+                    &t(locale, "Are you sure you want to delete the tooltip"),
+                    13.0,
                 ));
+                ui.label(RichText::new(&name).size(13.0).strong().color(theme::TEXT));
+            });
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::modal_button(
+                        ui,
+                        icons::TRASH,
+                        &t(locale, "Delete"),
+                        widgets::ModalButtonStyle::Danger,
+                        110.0,
+                        true,
+                    ) {
+                        confirm = true;
+                    }
+                    if widgets::modal_button(
+                        ui,
+                        icons::X,
+                        &t(locale, "Cancel"),
+                        widgets::ModalButtonStyle::Secondary,
+                        100.0,
+                        true,
+                    ) {
+                        cancel = true;
+                    }
+                });
             });
         });
+
+    if modal.should_close() || cancel {
+        app.entity_properties.tooltip_delete_pending = None;
+        return;
+    }
+    if confirm {
+        app.project_state
+            .interaction_tooltips
+            .retain(|item| tooltip_def_id(item) != Some(definition_id.as_str()));
+        app.send_engine(crate::editor::ui::sidebar_left::sync_command(app));
+        app.entity_properties.tooltip_delete_pending = None;
+        app.push_log("[Tooltip] Eliminado", false);
+        if app
+            .entity_properties
+            .interaction_tooltip_id_draft
+            .as_deref()
+            == Some(definition_id.as_str())
+        {
+            app.entity_properties.interaction_tooltip_id_draft = None;
+            commit_interaction(&app.entity_properties, entity_id, commands);
+        }
+    }
 }
 
 fn commit_interaction(state: &EntityPropertiesState, id: u64, commands: &mut Vec<Value>) {
@@ -1647,6 +1958,35 @@ fn commit_interaction(state: &EntityPropertiesState, id: u64, commands: &mut Vec
         "enabled": state.interaction_enabled_draft,
         "tooltip_id": state.interaction_tooltip_id_draft,
     }));
+}
+
+/// Campo numérico de proyectil: etiqueta + stepper del catálogo a ancho
+/// completo. Devuelve el valor confirmado (`Some`) como antes devolvía el
+/// `lost_focus()` sobre el texto; el despacho sigue siendo
+/// `commit_projectile` sobre los drafts `String` del estado.
+fn projectile_number_field(
+    ui: &mut egui::Ui,
+    label: String,
+    draft: &mut String,
+    value: f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    id_salt: &str,
+) -> Option<f32> {
+    section_label(ui, &label);
+    let committed = widgets::number_input_stepper_text(
+        ui,
+        ui.available_width(),
+        draft,
+        value,
+        min,
+        max,
+        step,
+        id_salt,
+    );
+    ui.add_space(4.0);
+    committed
 }
 
 fn projectile_tab(
@@ -1659,30 +1999,36 @@ fn projectile_tab(
     let id = state.entity.as_ref().map(|e| e.id).unwrap_or(0);
     let mut cfg = state.projectile_config.clone().unwrap_or_default();
 
-    let field = |ui: &mut egui::Ui, label: String, draft: &mut String, width: f32| {
-        section_label(ui, &label);
-        let response = number_field(ui, draft, width);
-        ui.add_space(4.0);
-        response
-    };
-
-    if field(
+    // Rangos derivados de `ProjectileConfig::clamped()` en el motor
+    // (speed ≥ 0, lifetime ≥ 0.05, gravity ≥ 0, bounces ≤ 64, loss 0..1);
+    // sin techo en el motor, techo generoso finito aquí.
+    let speed_value = cfg.speed;
+    if projectile_number_field(
         ui,
         t(locale, "Speed (m/s)"),
         &mut state.speed_draft,
-        ui.available_width(),
+        speed_value,
+        0.0,
+        1_000_000.0,
+        1.0,
+        "entity_props_projectile_speed",
     )
-    .lost_focus()
+    .is_some()
     {
         commit_projectile(state, &mut cfg, id, commands, None);
     }
-    if field(
+    let lifetime_value = cfg.lifetime_s;
+    if projectile_number_field(
         ui,
         t(locale, "Lifetime (s)"),
         &mut state.lifetime_draft,
-        ui.available_width(),
+        lifetime_value,
+        0.05,
+        100_000.0,
+        0.1,
+        "entity_props_projectile_lifetime",
     )
-    .lost_focus()
+    .is_some()
     {
         commit_projectile(state, &mut cfg, id, commands, None);
     }
@@ -1700,20 +2046,30 @@ fn projectile_tab(
     });
     state.affected_by_gravity_draft = affected;
 
-    if affected
-        && field(
+    if affected {
+        let gravity_value = cfg.gravity_scale;
+        if projectile_number_field(
             ui,
             t(locale, "Gravity scale"),
             &mut state.gravity_draft,
-            ui.available_width(),
+            gravity_value,
+            0.0,
+            100_000.0,
+            0.1,
+            "entity_props_projectile_gravity",
         )
-        .lost_focus()
-    {
-        commit_projectile(state, &mut cfg, id, commands, None);
+        .is_some()
+        {
+            commit_projectile(state, &mut cfg, id, commands, None);
+        }
     }
     if is_3d {
+        // El socket de morro es un nombre, no un número: campo de texto del
+        // catálogo (mismo commit al perder foco que antes).
         section_label(ui, &t(locale, "Muzzle socket"));
-        if number_field(ui, &mut state.muzzle_draft, ui.available_width()).lost_focus() {
+        if widgets::text_field_sized(ui, ui.available_width(), &mut state.muzzle_draft, "")
+            .lost_focus()
+        {
             commit_projectile(state, &mut cfg, id, commands, None);
         }
         ui.add_space(4.0);
@@ -1729,33 +2085,48 @@ fn projectile_tab(
     });
     state.align_draft = align;
 
-    if field(
+    let hardness_value = cfg.hardness as f32;
+    if projectile_number_field(
         ui,
         t(locale, "Hardness"),
         &mut state.projectile_hardness_draft,
-        ui.available_width(),
+        hardness_value,
+        0.0,
+        u32::MAX as f32,
+        1.0,
+        "entity_props_projectile_hardness",
     )
-    .lost_focus()
+    .is_some()
     {
         commit_projectile(state, &mut cfg, id, commands, None);
     }
-    if field(
+    let bounces_value = cfg.max_bounces as f32;
+    if projectile_number_field(
         ui,
         t(locale, "Max bounces"),
         &mut state.max_bounces_draft,
-        ui.available_width(),
+        bounces_value,
+        0.0,
+        64.0,
+        1.0,
+        "entity_props_projectile_max_bounces",
     )
-    .lost_focus()
+    .is_some()
     {
         commit_projectile(state, &mut cfg, id, commands, None);
     }
-    if field(
+    let bounce_loss_value = cfg.bounce_speed_loss;
+    if projectile_number_field(
         ui,
         t(locale, "Hit speed loss (0–1)"),
         &mut state.bounce_loss_draft,
-        ui.available_width(),
+        bounce_loss_value,
+        0.0,
+        1.0,
+        0.1,
+        "entity_props_projectile_bounce_loss",
     )
-    .lost_focus()
+    .is_some()
     {
         commit_projectile(state, &mut cfg, id, commands, None);
     }
@@ -2021,14 +2392,35 @@ fn nested_dialog(
                     });
                     ui.horizontal(|ui| {
                         ui.label(muted(&t(locale, "FPS"), 12.0));
-                        ui.add(egui::DragValue::new(fps).range(1..=60));
+                        u32_number_stepper(
+                            ui,
+                            ANIMATION_STEPPER_WIDTH,
+                            fps,
+                            1.0,
+                            60.0,
+                            "entity_props_anim_fps",
+                        );
                         ui.toggle_value(loop_, t(locale, "Loop"));
                     });
                     ui.horizontal(|ui| {
                         ui.label(muted(&t(locale, "Columns"), 12.0));
-                        ui.add(egui::DragValue::new(columns).range(1..=32));
+                        u32_number_stepper(
+                            ui,
+                            ANIMATION_STEPPER_WIDTH,
+                            columns,
+                            1.0,
+                            32.0,
+                            "entity_props_anim_columns",
+                        );
                         ui.label(muted(&t(locale, "Rows"), 12.0));
-                        ui.add(egui::DragValue::new(rows).range(1..=32));
+                        u32_number_stepper(
+                            ui,
+                            ANIMATION_STEPPER_WIDTH,
+                            rows,
+                            1.0,
+                            32.0,
+                            "entity_props_anim_rows",
+                        );
                     });
                     save = !name.trim().is_empty() && !sprite.is_empty();
                 }
@@ -2383,6 +2775,112 @@ mod tests {
         let mut next = model_picker_for(&models, 1, "character", "model_hero");
         carry_selection(&mut next, picker.selected.as_deref());
         assert_eq!(next.selected.as_deref(), Some("model_rock"));
+    }
+
+    #[test]
+    fn tooltips_view_only_for_3d_non_collider_single_selection() {
+        // (is_particle, is_collider, is_execution_area, is_multi, is_3d,
+        // has_embedded, can_have_bone_physics, is_projectile)
+        let base = visible_views(false, false, false, false, true, false, false, false);
+        assert!(base.contains(&PropTab::Tooltips), "3D normal: {base:?}");
+
+        let collider = visible_views(false, true, false, false, true, false, false, false);
+        assert!(
+            !collider.contains(&PropTab::Tooltips),
+            "collider: {collider:?}"
+        );
+
+        let multi = visible_views(false, false, false, true, true, false, false, false);
+        assert!(!multi.contains(&PropTab::Tooltips), "multi: {multi:?}");
+
+        let flat_2d = visible_views(false, false, false, false, false, false, false, false);
+        assert!(!flat_2d.contains(&PropTab::Tooltips), "2D: {flat_2d:?}");
+
+        let particle = visible_views(true, false, false, false, true, false, false, false);
+        assert_eq!(
+            particle,
+            vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting]
+        );
+    }
+
+    #[test]
+    fn active_tab_falls_back_when_it_leaves_the_visible_list() {
+        // La entidad cambia (p. ej. de 3D normal a collider): la vista
+        // Tooltips desaparece y la activa cae a la primera de la lista.
+        let collider_views = visible_views(false, true, false, false, true, false, false, false);
+        assert_eq!(
+            resolve_active_tab(&collider_views, PropTab::Tooltips),
+            PropTab::Transform
+        );
+        // Si sigue visible, se conserva tal cual.
+        let normal_views = visible_views(false, false, false, false, true, false, false, false);
+        assert_eq!(
+            resolve_active_tab(&normal_views, PropTab::Tooltips),
+            PropTab::Tooltips
+        );
+        assert_eq!(
+            resolve_active_tab(&[], PropTab::Tooltips),
+            PropTab::Transform
+        );
+    }
+
+    fn tooltip_def(id: &str, owner: Option<u64>) -> Value {
+        let mut def = json!({ "id": id, "name": id });
+        if let Some(owner) = owner {
+            def["owner_entity_id"] = json!(owner);
+        }
+        def
+    }
+
+    #[test]
+    fn own_tooltips_are_own_plus_assigned_legacy() {
+        let defs = vec![
+            tooltip_def("mine", Some(7)),
+            tooltip_def("theirs", Some(9)),
+            tooltip_def("demo_move", None),
+            tooltip_def("orphan_legacy", None),
+        ];
+        // Entidad 7 con la demo legada asignada: ve la suya y la legada
+        // asignada, ni la ajena ni la legada sin asignar.
+        assert_eq!(
+            own_tooltip_ids(&defs, 7, Some("demo_move")),
+            vec!["mine".to_string(), "demo_move".to_string()]
+        );
+        // La misma legada asignada no aparece en otra entidad.
+        assert_eq!(own_tooltip_ids(&defs, 9, None), vec!["theirs".to_string()]);
+        // Una definición recién creada con owner aparece en su entidad.
+        assert!(own_tooltip_ids(&defs, 7, None).contains(&"mine".to_string()));
+    }
+
+    #[test]
+    fn tooltip_check_is_radio_and_stale_assignment_is_cleared() {
+        // Marcar B la activa; desmarcarla deja la entidad sin asignado.
+        assert_eq!(assignment_after_check(true, "b"), Some("b".to_string()));
+        assert_eq!(assignment_after_check(false, "b"), None);
+        // Borrar la activa: fuera de la lista propia → limpieza pendiente.
+        let own = vec!["a".to_string()];
+        assert!(assignment_is_stale(Some("b"), &own));
+        // Borrar otra no toca la asignación vigente.
+        assert!(!assignment_is_stale(Some("a"), &own));
+        assert!(!assignment_is_stale(None, &own));
+    }
+
+    #[test]
+    fn tooltip_management_only_when_interactable() {
+        assert!(!tooltip_management_visible(false));
+        assert!(tooltip_management_visible(true));
+        // Recién marcada y sin tooltips: la lista propia queda vacía (solo
+        // se pinta el botón de crear, nada más).
+        assert!(own_tooltip_ids(&[], 7, None).is_empty());
+    }
+
+    #[test]
+    fn player_delete_button_is_visible_but_disabled_with_its_tip() {
+        assert_eq!(
+            player_delete_button(true),
+            (false, "The player cannot be deleted")
+        );
+        assert_eq!(player_delete_button(false), (true, "Delete"));
     }
 
     #[test]
