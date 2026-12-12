@@ -437,6 +437,28 @@ pub fn upscale_rgba(
     Ok((pixels, width, height))
 }
 
+/// Windows `CREATE_NO_WINDOW` flag value (0 on other platforms).
+fn no_window_creation_flags() -> u32 {
+    if cfg!(windows) { 0x0800_0000 } else { 0 }
+}
+
+/// Suppresses console allocation for the bundled CLI child on Windows.
+///
+/// The CLI is a console-subsystem executable. When the plugin runs inside
+/// the release editor/launcher (GUI subsystem, no console of their own),
+/// Windows allocates a new console window for such a child unless this
+/// flag is set; piped stdio is unaffected (output capture still works).
+/// No-op on non-Windows platforms.
+fn apply_no_window(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        cmd.creation_flags(no_window_creation_flags());
+    }
+    #[cfg(not(windows))]
+    let _ = (cmd, no_window_creation_flags());
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_cli(
     bundle: &Bundle,
@@ -467,19 +489,20 @@ fn run_cli(
     for tile in &tiles {
         let _ = std::fs::remove_file(output);
         let args = build_args(input, output, scale, *tile, &bundle.models_dir, model);
-        let mut child = Command::new(&bundle.exe)
+        let mut command = Command::new(&bundle.exe);
+        command
             .args(&args)
             .current_dir(input.parent().unwrap_or_else(|| Path::new(".")))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| {
-                ProcError::Failed(format!(
-                    "no se pudo ejecutar {}: {error}",
-                    bundle.exe.display()
-                ))
-            })?;
+            .stderr(Stdio::piped());
+        apply_no_window(&mut command);
+        let mut child = command.spawn().map_err(|error| {
+            ProcError::Failed(format!(
+                "no se pudo ejecutar {}: {error}",
+                bundle.exe.display()
+            ))
+        })?;
         // Same phase value on retries: progress never moves backwards.
         on_progress(50); // Phase: neural inference on the GPU (duration unknown).
 
@@ -699,6 +722,16 @@ mod tests {
         }
         // Exact-size passthrough is a byte-exact copy.
         assert_eq!(fit_to_dst(&src, 8, 2, 8, 2).expect("fit"), src);
+    }
+
+    #[test]
+    fn no_window_creation_flags_match_the_platform() {
+        // CREATE_NO_WINDOW on Windows; no equivalent flag elsewhere.
+        let expected = if cfg!(windows) { 0x0800_0000 } else { 0 };
+        assert_eq!(no_window_creation_flags(), expected);
+        // Applying must be safe without spawning anything.
+        let mut cmd = Command::new("rai-no-such-exe");
+        apply_no_window(&mut cmd);
     }
 
     #[test]
