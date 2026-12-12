@@ -428,6 +428,28 @@ impl EditorApp {
                 true,
             );
         }
+        // Background accepts finished on the worker: send each queued
+        // reimport of its anchored enhanced copy (and its log line, plus
+        // any accept failure) exactly once. The review window may be
+        // closed by now; `poll` above already queued the outcomes.
+        for (path, name, category) in self.texture_upscale.take_pending_reimports() {
+            self.send_engine(json!({
+                "cmd": "load_model_asset",
+                "path": path,
+                "name": name,
+                "category": category,
+            }));
+            self.push_log(
+                "[Texturas] Pack aceptado: modelo reimportado para rehornear sus tiers".to_string(),
+                false,
+            );
+        }
+        for error in self.texture_upscale.take_pending_accept_errors() {
+            self.push_log(
+                format!("[Texturas] No se pudo aceptar el pack: {error}"),
+                true,
+            );
+        }
         self.poll_build_events();
         crate::editor::ui::show(ui, self);
     }

@@ -604,6 +604,10 @@ pub(crate) fn show_review_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         let review = &app.texture_upscale.reviews[0];
         (review.model_name.clone(), app.texture_upscale.reviews.len())
     };
+    // While the background accept runs, both decisions are disabled:
+    // Accept must not double-start and Reject must not race the
+    // worker's temp cleanup (the state also guards both).
+    let accepting = app.texture_upscale.accepting_pack == Some(pack_id);
 
     // Paginated review (one texture per page): clamp the stored page
     // against this pack so a stale/short pack can never index past the
@@ -812,13 +816,20 @@ pub(crate) fn show_review_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Primary first in right_to_left -> lands rightmost.
+                    // While accepting, the primary reads "Accepting…"
+                    // (same 150px slot, so the footer reserve below the
+                    // viewer never changes) and both buttons disable.
                     if ui_kit::modal_button(
                         ui,
                         icons::CHECK,
-                        tr(locale, "Accept pack"),
+                        if accepting {
+                            tr(locale, "Accepting…")
+                        } else {
+                            tr(locale, "Accept pack")
+                        },
                         ModalButtonStyle::Primary,
                         150.0,
-                        true,
+                        !accepting,
                     ) {
                         accept = true;
                     }
@@ -828,7 +839,7 @@ pub(crate) fn show_review_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         tr(locale, "Reject"),
                         ModalButtonStyle::Secondary,
                         110.0,
-                        true,
+                        !accepting,
                     ) {
                         reject = true;
                     }
@@ -844,26 +855,16 @@ pub(crate) fn show_review_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 
     if accept {
-        match app.texture_upscale.accept_pack(pack_id) {
-            Ok((entry_path, entry_name, entry_category)) => {
-                app.send_engine(serde_json::json!({
-                    "cmd": "load_model_asset",
-                    "path": entry_path,
-                    "name": entry_name,
-                    "category": entry_category,
-                }));
-                app.push_log(
-                    "[Texturas] Pack aceptado: modelo reimportado para rehornear sus tiers"
-                        .to_string(),
-                    false,
-                );
-            }
-            Err(error) => {
-                app.push_log(
-                    format!("[Texturas] No se pudo aceptar el pack: {error}"),
-                    true,
-                );
-            }
+        // Background only: the click just hands the job to the worker
+        // and returns. Success (reimport send + log) and failure (log,
+        // review/temps preserved) are drained by `EditorApp::ui` from
+        // the state's pending queues once `poll` lands the outcome;
+        // only synchronous validation errors surface here.
+        if let Err(error) = app.texture_upscale.start_accept_pack(pack_id) {
+            app.push_log(
+                format!("[Texturas] No se pudo aceptar el pack: {error}"),
+                true,
+            );
         }
     } else if reject {
         app.texture_upscale.reject_pack(pack_id);

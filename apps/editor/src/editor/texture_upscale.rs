@@ -8,7 +8,8 @@
 //! skipped and counted as done) -> closing the window never cancels
 //! queued/running packs -> when the whole pack finishes, an independent
 //! review window shows before/after images per part -> Accept pack
-//! writes ALL enhanced images into an anchored copy
+//! (background worker; the UI thread never blocks on it) writes ALL
+//! enhanced images into an anchored copy
 //! (`<model_id>.enhanced.glb` in the engine's imported-models cache) and
 //! re-imports FROM THAT COPY so the engine re-bakes the same model's
 //! tiers; the user's source `.glb` is never written. Reject deletes
@@ -297,6 +298,18 @@ enum WorkerCmd {
         entry_path: String,
         disk_path: PathBuf,
     },
+    /// Async pack accept: temp PNG reads + GLB rebuild/write to the
+    /// anchored copy on the worker, never on the UI thread. Handled
+    /// inline by the worker loop (like listings); it never enters the
+    /// upscale job queue, so a queued `Cancel` can never target it.
+    AcceptPack {
+        pack_id: u64,
+        source_glb: PathBuf,
+        copy_path: PathBuf,
+        items: Vec<(usize, PathBuf)>,
+        reimport_entry: (String, String, Option<String>),
+        source_entry_path: String,
+    },
 }
 
 struct PreviewData {
@@ -343,6 +356,21 @@ enum WorkerEvent {
     },
     Cancelled {
         id: u64,
+    },
+    /// The worker finished storing the enhanced copy (temps already
+    /// deleted there); `poll` finishes the review and queues the
+    /// reimport entry for `EditorApp` to send.
+    PackAccepted {
+        pack_id: u64,
+        copy_path: PathBuf,
+        reimport_entry: (String, String, Option<String>),
+        source_entry_path: String,
+    },
+    /// The worker could not store the pack; nothing was written and
+    /// the temps survive, so the review stays pending for Reject.
+    PackAcceptFailed {
+        pack_id: u64,
+        message: String,
     },
 }
 
@@ -446,6 +474,16 @@ pub struct TextureUpscaleState {
     /// Pack failure messages waiting to be logged to the editor console
     /// exactly once by `EditorApp::ui` (this state has no console access).
     pending_console_errors: Vec<String>,
+    /// Pack whose accept IO runs on the worker (review stays open with
+    /// Accept/Reject disabled) until `poll` drains the outcome.
+    pub accepting_pack: Option<u64>,
+    /// Completed accepts waiting for `EditorApp::ui` to send the
+    /// `load_model_asset` reimport exactly once (copy path, name,
+    /// category), mirroring `pending_console_errors`.
+    pending_reimports: Vec<(String, String, Option<String>)>,
+    /// Accept failure messages waiting to be logged to the editor
+    /// console exactly once by `EditorApp::ui`.
+    pending_accept_errors: Vec<String>,
     cmd_tx: Option<Sender<WorkerCmd>>,
     event_rx: Option<Receiver<WorkerEvent>>,
     next_job_id: u64,
@@ -480,6 +518,9 @@ impl Default for TextureUpscaleState {
             review_page: 0,
             backend_name: None,
             pending_console_errors: Vec::new(),
+            accepting_pack: None,
+            pending_reimports: Vec::new(),
+            pending_accept_errors: Vec::new(),
             cmd_tx: None,
             event_rx: None,
             next_job_id: 1,
@@ -786,6 +827,17 @@ impl TextureUpscaleState {
         std::mem::take(&mut self.pending_console_errors)
     }
 
+    /// Takes the completed accepts waiting for their `load_model_asset`
+    /// reimport (copy path, name, category) to be sent by `EditorApp`.
+    pub fn take_pending_reimports(&mut self) -> Vec<(String, String, Option<String>)> {
+        std::mem::take(&mut self.pending_reimports)
+    }
+
+    /// Takes the queued accept failure messages for the editor console.
+    pub fn take_pending_accept_errors(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.pending_accept_errors)
+    }
+
     /// Drains worker events (called every editor frame and by both
     /// Texture Upscale windows when they render).
     pub fn poll(&mut self) {
@@ -944,6 +996,44 @@ impl TextureUpscaleState {
                         job.state = JobState::Cancelled;
                     }
                 }
+                WorkerEvent::PackAccepted {
+                    pack_id,
+                    copy_path,
+                    reimport_entry,
+                    source_entry_path,
+                } => {
+                    // Only the accept this state started may finish; a
+                    // stale outcome (no interlock path produces one)
+                    // is dropped instead of finishing a foreign review.
+                    // `finish_pack_review` is idempotent when the
+                    // review was already closed/superseded, so a
+                    // mid-accept X close still completes safely and
+                    // the reimport below is still queued.
+                    if self.accepting_pack == Some(pack_id) {
+                        self.accepting_pack = None;
+                        // La copia anclada es artefacto de esta sesión: al
+                        // cerrar limpio se borra con el resto de la caché
+                        // de importados que quemó la sesión.
+                        rai_engine_3d::assets::registry::track_session_artifact(&copy_path);
+                        // The cached listing still describes the
+                        // pre-enhancement source; dropping it makes the
+                        // next selection re-list the enhanced copy (and
+                        // a later enhance run extracts from that copy,
+                        // compounding).
+                        self.textures_cache.remove(&source_entry_path);
+                        self.textures_cache.remove(&reimport_entry.0);
+                        self.finish_pack_review(pack_id, PackState::Accepted);
+                        self.pending_reimports.push(reimport_entry);
+                    }
+                }
+                WorkerEvent::PackAcceptFailed { pack_id, message } => {
+                    if self.accepting_pack == Some(pack_id) {
+                        self.accepting_pack = None;
+                        // Review and temps stay untouched (the worker
+                        // wrote nothing), so the user can still Reject.
+                        self.pending_accept_errors.push(message);
+                    }
+                }
             }
         }
     }
@@ -956,21 +1046,32 @@ impl TextureUpscaleState {
         self.review_page = 0;
     }
 
-    /// Accept pack: write ALL enhanced images into the model's anchored
-    /// enhanced copy (`<model_id>.enhanced.glb` in the imported-models
-    /// cache), drop every temporary PNG and return the COPY path for
-    /// re-import through the engine, which re-bakes the same model's tiers
-    /// from it. The source `.glb` is only read, never written. The caller
-    /// owns `EditorApp`, so it sends the `load_model_asset` command itself.
-    /// Parts already at 4096 were never replaced and stay as they were.
-    pub fn accept_pack(
-        &mut self,
-        pack_id: u64,
-    ) -> Result<(String, String, Option<String>), String> {
+    /// Starts accepting a pack in the background: snapshots the owned
+    /// job params and hands every heavy IO (temp PNG reads, GLB parse /
+    /// decode / rebuild, sibling-temp write + rename into the model's
+    /// anchored enhanced copy, `<model_id>.enhanced.glb` in the
+    /// imported-models cache) to the worker, returning immediately so
+    /// the UI thread never freezes on a large model. The source `.glb`
+    /// is only read, never written. Parts already at 4096 were never
+    /// replaced and stay as they were.
+    ///
+    /// `poll` drains the outcome: on success it finishes the review
+    /// and queues the COPY entry in `pending_reimports` for
+    /// `EditorApp` to send as `load_model_asset` (this state owns no
+    /// engine command channel); on failure nothing was written, the
+    /// temps survive for a later Reject, and the error is queued in
+    /// `pending_accept_errors`. Only cheap validation fails here: no
+    /// pending review, no registered `model_id`, or an accept already
+    /// in flight.
+    pub fn start_accept_pack(&mut self, pack_id: u64) -> Result<(), String> {
+        if self.accepting_pack.is_some() {
+            return Err("ya se está aceptando un pack".to_string());
+        }
         let Some(index) = self.reviews.iter().position(|r| r.pack_id == pack_id) else {
             return Err("pack review no longer pending".to_string());
         };
-        // Owned snapshot first: the mutations below borrow `self` mutably.
+        // Owned snapshot first: only paths and strings cross to the
+        // worker thread, never file bytes.
         let (glb_path, model_id, entry_path, entry_name, entry_category, items) = {
             let review = &self.reviews[index];
             let Some(model_id) = review.model_id.clone().filter(|id| !id.is_empty()) else {
@@ -993,43 +1094,43 @@ impl TextureUpscaleState {
             )
         };
         let copy_path = rai_engine_3d::assets::registry::enhanced_glb_path_for_id(&model_id);
-        let entry = (
+        let reimport_entry = (
             copy_path.to_string_lossy().into_owned(),
             entry_name,
             entry_category,
         );
 
-        let mut replacements: Vec<(usize, Vec<u8>)> = Vec::new();
-        for (image_index, temp_png) in &items {
-            let png = std::fs::read(temp_png)
-                .map_err(|error| format!("no se pudo leer la textura temporal: {error}"))?;
-            replacements.push((*image_index, png));
+        self.ensure_worker();
+        self.accepting_pack = Some(pack_id);
+        let sent =
+            self.cmd_tx
+                .as_ref()
+                .expect("worker ensured above")
+                .send(WorkerCmd::AcceptPack {
+                    pack_id,
+                    source_glb: glb_path,
+                    copy_path,
+                    items,
+                    reimport_entry,
+                    source_entry_path: entry_path,
+                });
+        match sent {
+            Ok(()) => Ok(()),
+            Err(_) => {
+                self.accepting_pack = None;
+                Err("el hilo de mejora de texturas no está disponible".to_string())
+            }
         }
-        let refs: Vec<(usize, &[u8])> = replacements
-            .iter()
-            .map(|(index, bytes)| (*index, bytes.as_slice()))
-            .collect();
-        // Any failure here (zero-content PNG, unsupported GLB shape, IO)
-        // happens before a single byte is written: source and copy stay
-        // as they were and the review remains pending.
-        apply_pack_to_glb(&glb_path, &copy_path, &refs)?;
-        // La copia anclada es artefacto de esta sesión: al cerrar limpio se
-        // borra con el resto de la caché de importados que quemó la sesión.
-        rai_engine_3d::assets::registry::track_session_artifact(&copy_path);
-        for (_, temp_png) in &items {
-            let _ = std::fs::remove_file(temp_png);
-        }
-        // The cached listing still describes the pre-enhancement source;
-        // dropping it makes the next selection re-list the enhanced copy
-        // (and a later enhance run extracts from that copy, compounding).
-        self.textures_cache.remove(&entry_path);
-        self.textures_cache.remove(&entry.0);
-        self.finish_pack_review(pack_id, PackState::Accepted);
-        Ok(entry)
     }
 
     /// Reject pack: delete every temporary PNG; the GLB is not touched.
+    /// A no-op while that pack's background accept is in flight: the
+    /// worker owns the temps until its outcome lands in `poll`, and
+    /// rejecting now would race its cleanup and overwrite the outcome.
     pub fn reject_pack(&mut self, pack_id: u64) {
+        if self.accepting_pack == Some(pack_id) {
+            return;
+        }
         if let Some(index) = self.reviews.iter().position(|r| r.pack_id == pack_id) {
             for item in &self.reviews[index].items {
                 let _ = std::fs::remove_file(&item.temp_png);
@@ -1104,6 +1205,22 @@ fn run_worker(cmd_rx: Receiver<WorkerCmd>, event_tx: Sender<WorkerEvent>) {
                     entry_path,
                     disk_path,
                 }) => process_listing(entry_path, &disk_path, &event_tx),
+                Ok(WorkerCmd::AcceptPack {
+                    pack_id,
+                    source_glb,
+                    copy_path,
+                    items,
+                    reimport_entry,
+                    source_entry_path,
+                }) => process_accept(
+                    pack_id,
+                    &source_glb,
+                    &copy_path,
+                    &items,
+                    reimport_entry,
+                    source_entry_path,
+                    &event_tx,
+                ),
                 Err(_) => return,
             }
             continue;
@@ -1122,6 +1239,22 @@ fn run_worker(cmd_rx: Receiver<WorkerCmd>, event_tx: Sender<WorkerEvent>) {
                     entry_path,
                     disk_path,
                 } => process_listing(entry_path, &disk_path, &event_tx),
+                WorkerCmd::AcceptPack {
+                    pack_id,
+                    source_glb,
+                    copy_path,
+                    items,
+                    reimport_entry,
+                    source_entry_path,
+                } => process_accept(
+                    pack_id,
+                    &source_glb,
+                    &copy_path,
+                    &items,
+                    reimport_entry,
+                    source_entry_path,
+                    &event_tx,
+                ),
             }
         }
         let Some(spec) = queue.pop_front() else {
@@ -1135,6 +1268,55 @@ fn run_worker(cmd_rx: Receiver<WorkerCmd>, event_tx: Sender<WorkerEvent>) {
 fn process_listing(entry_path: String, disk_path: &Path, event_tx: &Sender<WorkerEvent>) {
     let result = list_model_textures(disk_path);
     let _ = event_tx.send(WorkerEvent::TexturesListed { entry_path, result });
+}
+
+/// Runs one accept job on the worker: reads every temp PNG, rebuilds
+/// the GLB into the anchored copy via [`apply_pack_to_glb`] (source
+/// read-only; the whole replaced GLB is built in memory — a streaming
+/// rewrite is out of scope) and, only on success, deletes the temps
+/// exactly once before reporting. Any failure (unreadable temp,
+/// zero-content PNG, unsupported GLB shape, IO) happens before a
+/// single byte is written to the copy: source, copy and temps stay
+/// untouched so the review can still Reject.
+fn process_accept(
+    pack_id: u64,
+    source_glb: &Path,
+    copy_path: &Path,
+    items: &[(usize, PathBuf)],
+    reimport_entry: (String, String, Option<String>),
+    source_entry_path: String,
+    event_tx: &Sender<WorkerEvent>,
+) {
+    let outcome = (|| -> Result<(), String> {
+        let mut replacements: Vec<(usize, Vec<u8>)> = Vec::new();
+        for (image_index, temp_png) in items {
+            let png = std::fs::read(temp_png)
+                .map_err(|error| format!("no se pudo leer la textura temporal: {error}"))?;
+            replacements.push((*image_index, png));
+        }
+        let refs: Vec<(usize, &[u8])> = replacements
+            .iter()
+            .map(|(index, bytes)| (*index, bytes.as_slice()))
+            .collect();
+        apply_pack_to_glb(source_glb, copy_path, &refs)?;
+        for (_, temp_png) in items {
+            let _ = std::fs::remove_file(temp_png);
+        }
+        Ok(())
+    })();
+    match outcome {
+        Ok(()) => {
+            let _ = event_tx.send(WorkerEvent::PackAccepted {
+                pack_id,
+                copy_path: copy_path.to_path_buf(),
+                reimport_entry,
+                source_entry_path,
+            });
+        }
+        Err(message) => {
+            let _ = event_tx.send(WorkerEvent::PackAcceptFailed { pack_id, message });
+        }
+    }
 }
 
 fn run_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) {
@@ -2361,6 +2543,22 @@ mod tests {
         }
     }
 
+    /// Drives a background accept to completion the way the editor
+    /// frame loop does: poll until the worker outcome lands and
+    /// clears `accepting_pack`.
+    fn wait_for_accept(state: &mut TextureUpscaleState, pack_id: u64) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while state.accepting_pack == Some(pack_id) && std::time::Instant::now() < deadline {
+            state.poll();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        state.poll();
+        assert_eq!(
+            state.accepting_pack, None,
+            "accept must finish before the deadline"
+        );
+    }
+
     #[test]
     fn accept_pack_writes_anchored_enhanced_copy_and_never_touches_source() {
         let dir = std::env::temp_dir().join(format!("rai_tu_pack_{}", std::process::id()));
@@ -2415,13 +2613,44 @@ mod tests {
         let previous_extract = std::env::var("RAI_PROJECT_EXTRACT_DIR").ok();
         // SAFETY: this test owns the variable for its duration; restored below.
         unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", &extract) };
-        let accepted = state.accept_pack(9);
+        state
+            .start_accept_pack(9)
+            .expect("accept starts in the background");
         match &previous_extract {
             Some(value) => unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", value) },
             None => unsafe { std::env::remove_var("RAI_PROJECT_EXTRACT_DIR") },
         }
-        let (entry_path, entry_name, _) = accepted.expect("accept pack");
+        // Starting returns immediately: the accept is in flight (only
+        // `poll` drains outcomes, and it has not run), the source is
+        // untouched at this instant, and neither a double-start nor a
+        // Reject may interfere while it runs.
+        assert_eq!(state.accepting_pack, Some(9));
+        assert_eq!(std::fs::read(&path).expect("source"), original);
+        assert!(
+            state.start_accept_pack(9).is_err(),
+            "no double-start while accepting"
+        );
+        state.reject_pack(9);
+        assert_eq!(state.reviews.len(), 1, "reject is a no-op while accepting");
+        assert_eq!(
+            state.packs.iter().find(|p| p.id == 9).expect("pack").state,
+            PackState::AwaitingReview
+        );
+        // Closing the review mid-accept (native X: handles dropped,
+        // decision still pending) must not break completion.
+        state.review_open = true;
+        state.review_open = false;
+        state.clear_review_textures();
+        wait_for_accept(&mut state, 9);
+        // Exactly one reimport queued for `EditorApp` to send, no error.
+        let reimports = state.take_pending_reimports();
+        assert_eq!(reimports.len(), 1);
+        assert!(state.take_pending_reimports().is_empty());
+        assert!(state.take_pending_accept_errors().is_empty());
+        let (entry_path, entry_name, entry_category) =
+            reimports.into_iter().next().expect("queued reimport");
         assert_eq!(entry_name, "Hero");
+        assert_eq!(entry_category, None);
 
         // Source untouched (bytes + mtime), no `.bak` next to it.
         assert_eq!(std::fs::read(&path).expect("source"), original);
@@ -2508,12 +2737,22 @@ mod tests {
         let previous_extract = std::env::var("RAI_PROJECT_EXTRACT_DIR").ok();
         // SAFETY: this test owns the variable for its duration; restored below.
         unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", &extract) };
-        let accepted = state.accept_pack(20);
+        state
+            .start_accept_pack(20)
+            .expect("accept starts in the background");
         match &previous_extract {
             Some(value) => unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", value) },
             None => unsafe { std::env::remove_var("RAI_PROJECT_EXTRACT_DIR") },
         }
-        let error = accepted.expect_err("zero pack must not be accepted");
+        // In flight until the worker outcome lands in `poll`.
+        assert_eq!(state.accepting_pack, Some(20));
+        wait_for_accept(&mut state, 20);
+        // Exactly one queued accept error, no reimport.
+        let errors = state.take_pending_accept_errors();
+        assert_eq!(errors.len(), 1, "exactly one accept error queued");
+        assert!(state.take_pending_accept_errors().is_empty());
+        assert!(state.take_pending_reimports().is_empty());
+        let error = &errors[0];
         assert!(error.contains("transparente negra"), "{error}");
         assert_eq!(std::fs::read(&path).expect("source"), original);
         assert!(
@@ -2529,6 +2768,20 @@ mod tests {
             "temp stays for Reject after a failed Accept"
         );
         assert_eq!(state.reviews.len(), 1, "review remains pending");
+        assert_eq!(
+            state.packs.iter().find(|p| p.id == 20).expect("pack").state,
+            PackState::AwaitingReview
+        );
+        // The preserved review still rejects normally: temp deleted,
+        // pack closed as Rejected, GLB untouched.
+        state.reject_pack(20);
+        assert!(!temp_png.exists(), "reject deletes the preserved temp");
+        assert!(state.reviews.is_empty());
+        assert_eq!(
+            state.packs.iter().find(|p| p.id == 20).expect("pack").state,
+            PackState::Rejected
+        );
+        assert_eq!(std::fs::read(&path).expect("source"), original);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

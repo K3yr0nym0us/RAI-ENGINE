@@ -7418,6 +7418,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Accepting…"
+      },
+      "source": "Accepting…",
+      "template": {
+        "text": "接受中…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "embedded textures"
       },
       "source": "embedded textures",

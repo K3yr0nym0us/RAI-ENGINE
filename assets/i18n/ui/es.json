@@ -7678,6 +7678,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Accepting…"
+      },
+      "source": "Accepting…",
+      "template": {
+        "text": "Aceptando…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "embedded textures"
       },
       "source": "embedded textures",
