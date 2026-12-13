@@ -182,6 +182,11 @@ runtime_3d:
   module: crates/engine-3d/src/engine3d/config_3d/model_animation.rs
   tick: update_skinned_animations (dt, loop, joint matrices)
   gpu: skinned_gpu_meshes + joint_buffer por pieza del asset
+  palette_upload: |
+    Joint palettes are packed in block copies into the per-slot upload buffers and sliced
+    to the authored joint count (max referenced joint + 1, capped at 512; the backing
+    store remains 512). See `prepare_uploads` in docs/yaml/rendering/Shadows_3D.yaml
+    (`caster_batches`) for the packing note.
   stop: AnimationFinished event
   root_motion: |
     Con el flag activo, root_motion_delta_for_player muestrea el hueso raíz entre

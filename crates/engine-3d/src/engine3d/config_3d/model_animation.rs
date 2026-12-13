@@ -15,7 +15,7 @@ use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::ModelClipInfoEvent;
 use crate::engine3d::ipc::{EngineEvent, send_event};
-use crate::engine3d::mesh::{SkinnedMesh, upload_skinned};
+use crate::engine3d::mesh::{SkinnedMesh, SkinnedVertex, upload_skinned};
 
 #[derive(Clone)]
 pub struct ModelAnimationBinding {
@@ -73,7 +73,42 @@ pub struct ActiveModelClip {
 pub struct GpuSkinnedMeshEntry {
     pub mesh: SkinnedMesh,
     /// Palette de matrices de joint (actualizada por `FrameRenderer` desde `FrameInput`).
+    /// El respaldo guarda `MAX_JOINTS` entradas (la cola queda identidad),
+    /// pero los batches solo suben/muestrean el prefijo usado: ver
+    /// [`Self::palette_slice`].
     pub joint_palette: Vec<[[f32; 4]; 4]>,
+    /// Entradas iniciales de `joint_palette` que un batch debe subir:
+    /// máximo entre el mayor joint referenciado por los vértices de la
+    /// pieza (+1) y el `n` que escribe `fill_joint_palette`, capado a
+    /// `MAX_JOINTS`. Nunca decrece tras la creación de la entrada.
+    pub joint_count: usize,
+}
+
+impl GpuSkinnedMeshEntry {
+    /// Prefijo de la paleta que leen los shaders skinned
+    /// (`palette[joint_base + joint]` con `joint` del atributo de vértice).
+    /// Todo joint referenciado por un vértice está por debajo de
+    /// `joint_count`, y `fill_joint_palette` no escribe más allá del
+    /// prefijo; el resto de la cola es identidad y nadie la muestrea.
+    pub fn palette_slice(&self) -> &[[[f32; 4]; 4]] {
+        clamp_palette_slice(&self.joint_palette, self.joint_count)
+    }
+}
+
+fn clamp_palette_slice(palette: &[[[f32; 4]; 4]], joint_count: usize) -> &[[[f32; 4]; 4]] {
+    &palette[..joint_count.min(palette.len())]
+}
+
+/// Mayor índice de joint referenciado por los vértices, +1 (0 si no hay
+/// vértices), capado a `MAX_JOINTS`. Se calcula una sola vez al subir la
+/// pieza: es la cota que hace segura la paleta recortada sin depender de
+/// cómo cada ruta de importación remapeó los índices.
+fn authored_joint_count(vertices: &[SkinnedVertex]) -> usize {
+    vertices
+        .iter()
+        .flat_map(|vertex| vertex.joints)
+        .max()
+        .map_or(0, |max_joint| (max_joint as usize + 1).min(MAX_JOINTS))
 }
 
 /// Writes `norm * global[j] * inverse_bind[j] (* inv_mesh) * inv_norm` into
@@ -89,7 +124,7 @@ fn fill_joint_palette(
     inv_norm: Mat4,
     inv_mesh: Mat4,
     gltf_skin: bool,
-) {
+) -> usize {
     let n = global.len().min(inverse_bind.len()).min(palette.len());
     let skip_inv_mesh = gltf_skin && inv_mesh == Mat4::IDENTITY;
     for ji in 0..n {
@@ -100,6 +135,7 @@ fn fill_joint_palette(
             (norm * global[ji] * g2b * inv_mesh * inv_norm).to_cols_array_2d()
         };
     }
+    n
 }
 
 impl State {
@@ -289,6 +325,7 @@ impl State {
             self.skinned_gpu_meshes.push(GpuSkinnedMeshEntry {
                 mesh: gpu_mesh,
                 joint_palette: vec![Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
+                joint_count: authored_joint_count(&part.mesh.vertices),
             });
             upload.part_gpu_indices.push(gpu_idx);
             upload.uploaded += 1;
@@ -694,7 +731,7 @@ impl State {
                         .joint_palette
                         .resize(MAX_JOINTS, Mat4::IDENTITY.to_cols_array_2d());
                 }
-                fill_joint_palette(
+                let filled = fill_joint_palette(
                     &mut entry.joint_palette,
                     global,
                     &part.inverse_bind,
@@ -703,6 +740,9 @@ impl State {
                     inv_mesh,
                     gltf_skin,
                 );
+                // El prefijo subido nunca decrece: cubre el joint autoral
+                // mayor y todo lo que el fill escribió esta vez.
+                entry.joint_count = entry.joint_count.max(filled);
             }
         }
     }
@@ -2248,6 +2288,19 @@ mod humanoid_retarget_tests {
         }
         assert_eq!(palette[2], identity);
         assert_eq!(palette[3], identity);
+        // El retorno es el `n` escrito: cota del prefijo que sube el batch.
+        assert_eq!(
+            fill_joint_palette(
+                &mut palette,
+                &global,
+                &inverse_bind,
+                norm,
+                inv_norm,
+                Mat4::IDENTITY,
+                true,
+            ),
+            2
+        );
 
         // Non-glTF branch inserts inv_mesh before inv_norm.
         let inv_mesh = Mat4::from_translation(Vec3::new(-1.0, 0.0, 0.0));
@@ -2266,6 +2319,38 @@ mod humanoid_retarget_tests {
                     .to_cols_array_2d();
             assert_eq!(palette[ji], expected);
         }
+    }
+
+    #[test]
+    fn authored_joint_count_covers_every_referenced_joint() {
+        let vertex = |joint: u32| SkinnedVertex {
+            position: [0.0; 3],
+            normal: [0.0; 3],
+            uv: [0.0; 2],
+            tangent: [0.0; 4],
+            joints: [joint, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        };
+        assert_eq!(authored_joint_count(&[]), 0);
+        assert_eq!(authored_joint_count(&[vertex(0)]), 1);
+        assert_eq!(authored_joint_count(&[vertex(3), vertex(41)]), 42);
+        assert_eq!(
+            authored_joint_count(&[vertex(u32::MAX)]),
+            MAX_JOINTS,
+            "cap at the palette capacity"
+        );
+    }
+
+    #[test]
+    fn clamp_palette_slice_never_exceeds_the_backing() {
+        let palette = [[[0.0f32; 4]; 4]; 4];
+        assert_eq!(clamp_palette_slice(&palette, 0).len(), 0);
+        assert_eq!(clamp_palette_slice(&palette, 2).len(), 2);
+        assert_eq!(clamp_palette_slice(&palette, usize::MAX).len(), 4);
+        assert!(std::ptr::eq(
+            clamp_palette_slice(&palette, 2).as_ptr(),
+            palette.as_ptr()
+        ));
     }
 
     #[test]

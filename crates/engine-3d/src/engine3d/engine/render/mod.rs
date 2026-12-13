@@ -785,7 +785,7 @@ impl State {
                 index_count: entry.mesh.index_count,
                 instances: &skinned_arena[*offset..*offset + *len],
                 instance_count: 1,
-                palette: &entry.joint_palette,
+                palette: entry.palette_slice(),
                 albedo: *albedo,
             };
             if *transparent {
@@ -805,7 +805,7 @@ impl State {
                 index_count: entry.mesh.index_count,
                 instances: &skinned_arena[*offset..*offset + *len],
                 instance_count: 1,
-                palette: &entry.joint_palette,
+                palette: entry.palette_slice(),
                 albedo: *albedo,
             });
         }

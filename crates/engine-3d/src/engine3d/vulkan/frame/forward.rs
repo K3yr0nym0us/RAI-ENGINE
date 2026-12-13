@@ -554,7 +554,13 @@ fn pack_unique_slices<'a>(
             }
         }
     }
-    let mut bytes = Vec::new();
+    let mut total = 0usize;
+    for key in &order {
+        if let Some(slice) = longest.get(key) {
+            total = align_up(total as u32, 256) as usize + slice.len();
+        }
+    }
+    let mut bytes = Vec::with_capacity(total);
     let mut offsets = std::collections::HashMap::new();
     for key in order {
         let Some(slice) = longest.get(&key).copied() else {
@@ -583,8 +589,12 @@ fn slice_offset(offsets: &std::collections::HashMap<usize, u64>, slice: &[u8]) -
 fn pack_unique_palettes<'a>(
     palettes: impl IntoIterator<Item = &'a [[[f32; 4]; 4]]>,
 ) -> (Vec<u8>, std::collections::HashMap<usize, u32>) {
-    let mut joints = Vec::new();
+    // Una copia en bloque por paleta: el bucle por columna (2048 extends de
+    // 16 B por paleta de 512 joints) dominaba `prepare_uploads` en builds
+    // debug. Los bytes resultantes son idénticos, columna a columna.
+    let mut unique: Vec<&'a [[[f32; 4]; 4]]> = Vec::new();
     let mut bases = std::collections::HashMap::new();
+    let mut total = 0usize;
     for palette in palettes {
         if palette.is_empty() {
             continue;
@@ -593,13 +603,14 @@ fn pack_unique_palettes<'a>(
         if bases.contains_key(&key) {
             continue;
         }
-        let base = (joints.len() / 64) as u32;
+        let base = (total / 64) as u32;
         bases.insert(key, base);
-        for matrix in palette {
-            for column in matrix {
-                joints.extend_from_slice(bytemuck::cast_slice(column));
-            }
-        }
+        total += palette.len() * 64;
+        unique.push(palette);
+    }
+    let mut joints = Vec::with_capacity(total);
+    for palette in unique {
+        joints.extend_from_slice(bytemuck::cast_slice(palette));
     }
     (joints, bases)
 }
@@ -625,5 +636,22 @@ mod tests {
         let (joints, bases) = pack_unique_palettes([&palette[..], &palette[..]]);
         assert_eq!(bases.len(), 1);
         assert_eq!(joints.len(), 2 * 64);
+    }
+
+    #[test]
+    fn pack_unique_palettes_copies_sliced_palettes_in_order() {
+        // Los batches suben solo el prefijo usado (`palette_slice`); el
+        // empaquetado debe dejar las bases en unidades de matriz (64 B)
+        // contando ese prefijo, no la capacidad de 512 del respaldo.
+        let full = [[[7.0f32; 4]; 4]; 4];
+        let other = [[[9.0f32; 4]; 4]; 1];
+        let (joints, bases) = pack_unique_palettes([&full[..2], &other[..], &full[..2]]);
+        assert_eq!(bases.len(), 2);
+        assert_eq!(bases[&(full.as_ptr() as usize)], 0);
+        assert_eq!(bases[&(other.as_ptr() as usize)], 2);
+        assert_eq!(joints.len(), 3 * 64);
+        let mut expected: Vec<u8> = bytemuck::cast_slice(&full[..2]).to_vec();
+        expected.extend_from_slice(bytemuck::cast_slice(&other[..]));
+        assert_eq!(joints, expected);
     }
 }

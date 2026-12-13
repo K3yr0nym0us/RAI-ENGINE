@@ -53,6 +53,10 @@ principle:
     con el conjunto ampliado; el forward filtra por id con `filter_batches_by_entity_set`
     y el shadow map consume el conjunto completo. Lo mismo aplica a los casters skinned,
     con `shadow_skinned_batches` / `shadow_skinned_offsets` / `shadow_joint_bases` propios.
+    Joint palettes are packed in block copies into the per-slot upload buffers and sliced
+    to the authored joint count (max referenced joint + 1, capped at 512; the backing
+    store remains 512), because per-joint 16-byte extends dominated frame CPU
+    (~36 ms self time in `prepare_uploads` at ~30 skinned characters).
   rt_shadows: |
     No hay sombras por ray tracing en el renderizador Ash: los shaders de trazado
     (`shaders/rt/primary.rchit`, `shaders/bvh/trace.comp`) iluminan con N·L y un ambiente,
