@@ -39,7 +39,43 @@ fn is_demo_manifest_entity(entity: &Value) -> bool {
         .and_then(Value::as_str)
         .or_else(|| entity.get("path").and_then(Value::as_str))
         .unwrap_or_default();
-    rai_engine_3d::is_demo_entity_path(path)
+    rai_engine_3d::is_demo_entity_path(path) || is_interaction_demo_raptor_entity(entity, path)
+}
+
+/// El raptor de la fila demo de interacción tiene el marcador `[InteractDemo]`
+/// en el motor, pero su snapshot serializa `model` como la ruta visual del
+/// GLB (el modelo bundled), así que el criterio por marcador no lo reconoce y
+/// colaría en el `.save` para reaparecer al reabrir. La identidad demo se
+/// conserva en el nombre sembrado («InteractDemo · …») y en el tooltip
+/// `demo_anim`; un raptor del usuario con el mismo mesh bundled no lleva
+/// ninguna de las dos y se persiste con normalidad.
+fn is_interaction_demo_raptor_entity(entity: &Value, model_path: &str) -> bool {
+    let model_id = entity
+        .get("model_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let uses_demo_raptor_mesh = model_id
+        == rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID
+        || model_basename(model_path)
+            .eq_ignore_ascii_case(rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_GLB);
+    if !uses_demo_raptor_mesh {
+        return false;
+    }
+    let name = entity
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let demo_name = name.starts_with("InteractDemo");
+    let demo_tooltip = entity
+        .get("interactable")
+        .and_then(|interactable| {
+            interactable
+                .get("tooltip_id")
+                .or_else(|| interactable.get("tooltipId"))
+        })
+        .and_then(Value::as_str)
+        .is_some_and(|tooltip| tooltip == "demo_anim");
+    demo_name || demo_tooltip
 }
 
 /// `true` si un emisor serializado pertenece a la fila demo de partículas.
@@ -1654,6 +1690,79 @@ mod tests {
             "solo la entidad del usuario debe persistirse"
         );
         assert_eq!(saved[0]["model"], json!("model_rock"));
+    }
+
+    #[test]
+    fn demo_raptor_with_visual_model_path_never_reaches_the_manifest() {
+        // El snapshot real del raptor demo serializa `model` como la ruta del
+        // GLB bundled (no el marcador `[InteractDemo]`): el strip por marcador
+        // no lo veía y el raptor reaparecía al reabrir el proyecto. Un raptor
+        // del usuario con el mismo mesh bundled sí debe persistirse.
+        let mut scene = engine_scene();
+        scene["entities"] = json!([
+            {
+                "id": 301,
+                "name": "InteractDemo · Velociraptor",
+                "category": "animal",
+                "model": "C:/engine/Models/pbr_velociraptor_animated.glb",
+                "model_id": rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID,
+                "position": [8.0, 0.0, -4.0],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "scale": [1.0, 1.0, 1.0],
+                "interactable": { "tooltip_id": "demo_anim" }
+            },
+            {
+                "id": 302,
+                "name": "Mi Raptor",
+                "category": "animal",
+                "model": "C:/engine/Models/pbr_velociraptor_animated.glb",
+                "model_id": rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID,
+                "position": [2.0, 0.0, 3.0],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "scale": [1.0, 1.0, 1.0]
+            }
+        ]);
+
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &scene,
+            state: &state(),
+            project_type: "3D",
+            game_style: "first-person",
+        });
+        let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
+        assert_eq!(saved.len(), 1, "solo el raptor del usuario sobrevive");
+        assert_eq!(saved[0]["name"], json!("Mi Raptor"));
+    }
+
+    #[test]
+    fn player_entity_is_preserved_verbatim_in_the_manifest() {
+        // El jugador nunca es contenido demo: viaja en `player` (no en
+        // `entities`) y su transform guardado (pies en mundo) se persiste
+        // intacto, aunque su mesh sea el bundled por defecto.
+        let bundled_id = rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID;
+        let mut scene = engine_scene();
+        scene["player"] = json!({
+            "id": 9,
+            "name": "Player",
+            "category": "player",
+            "model": "C:/engine/Models/player_demo_model.fbx",
+            "model_id": bundled_id,
+            "position": [-3.25, 0.0, 7.5],
+            "rotation": [0.0, 0.7071, 0.0, 0.7071],
+            "scale": [1.0, 1.0, 1.0],
+            "colision": true
+        });
+
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &scene,
+            state: &state(),
+            project_type: "3D",
+            game_style: "first-person",
+        });
+        let player = &manifest["scenes"][0]["player"];
+        assert_eq!(player["position"], json!([-3.25, 0.0, 7.5]));
+        assert_eq!(player["rotation"], json!([0.0, 0.7071, 0.0, 0.7071]));
+        assert_eq!(player["model_id"], json!(bundled_id));
     }
 
     #[test]

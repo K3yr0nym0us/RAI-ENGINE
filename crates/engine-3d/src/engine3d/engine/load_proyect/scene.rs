@@ -269,6 +269,18 @@ pub fn player_manifest_position_as_feet(_state: &State, player: &SavedEntity3D) 
     player.position
 }
 
+/// La plantilla placeholder (suelo, sol, jugador y fila demo de interacción)
+/// solo puede sembrarse en escenas creadas en memoria (switch de escena del
+/// editor sin guardar), nunca al cargar un `.save`: un proyecto guardado sin
+/// jugador se reabre tal cual, sin andamiaje demo nuevo.
+fn load_may_seed_placeholder_template(
+    forced_in_memory_scene: bool,
+    player_present: bool,
+    entities_empty: bool,
+) -> bool {
+    forced_in_memory_scene && !player_present && entities_empty
+}
+
 pub fn apply_loaded_proyect_3d_with_scene(
     state: &mut State,
     project: &ProjectSaveData,
@@ -833,8 +845,19 @@ pub fn apply_loaded_proyect_3d_with_scene(
             log::error!("[load_proyect] proyecto 3D requiere config_camera en manifest");
         }
         (None, _) => {
-            if view.entities.is_empty() {
+            if load_may_seed_placeholder_template(
+                forced_scene.is_some(),
+                false,
+                view.entities.is_empty(),
+            ) {
                 state.apply_3d_placeholder_sun_and_player();
+            } else if view.entities.is_empty() {
+                // `.save` sin jugador ni entidades: se respeta tal cual; la
+                // plantilla demo (raptor incluido) es solo de proyectos
+                // nuevos en memoria, nunca de una carga desde disco.
+                log::warn!(
+                    "[load_proyect] .save sin player ni entidades; no se siembra la plantilla demo"
+                );
             } else {
                 log::error!("[load_proyect] proyecto 3D requiere player en manifest");
             }
@@ -924,4 +947,28 @@ pub fn apply_loaded_proyect_3d_with_scene(
     state.restore_worldgen_3d(project);
     state.restoring_save_manifest = false;
     Ok(view)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_may_seed_placeholder_template;
+
+    #[test]
+    fn saved_project_load_never_seeds_the_demo_template() {
+        // Carga desde `.save` (sin escena en memoria forzada): aunque la
+        // escena guardada esté vacía y sin jugador, no se siembra la fila
+        // demo (raptor incluido).
+        assert!(!load_may_seed_placeholder_template(false, false, true));
+        assert!(!load_may_seed_placeholder_template(false, false, false));
+        assert!(!load_may_seed_placeholder_template(false, true, true));
+    }
+
+    #[test]
+    fn in_memory_placeholder_scene_still_seeds_the_demo_template() {
+        // Switch a una escena placeholder del editor (en memoria): sin
+        // jugador y sin entidades sí se siembra la plantilla, como antes.
+        assert!(load_may_seed_placeholder_template(true, false, true));
+        assert!(!load_may_seed_placeholder_template(true, true, true));
+        assert!(!load_may_seed_placeholder_template(true, false, false));
+    }
 }

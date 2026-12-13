@@ -246,6 +246,16 @@ impl State {
 
         // El restore del `.save` aplica las animaciones 2D antes de que llegue la
         // malla: instalar aquí no puede volver a resetearlas.
+        // Los pies del manifiesto hay que capturarlos ANTES de instalar: la
+        // instalación sustituye `play_character_mesh_extents`, y
+        // `play_character_feet_position` depende de los extents vigentes. En el
+        // restore en frío la entidad se colocó con los extents placeholder
+        // (sin mesh aún); capturar los pies tras el cambio de extents sumaría
+        // el offset nuevo sobre la posición ya colocada con el viejo y el
+        // personaje aterrizaría flotando (~media altura del cuerpo).
+        let saved_feet = matches!(placement, PlayCharacterSwapPlacement::SavedFeet)
+            .then(|| self.play_character_feet_position());
+
         let installed = match placement {
             PlayCharacterSwapPlacement::BodyHeight => {
                 self.install_play_character_visual(id, &path, animation)
@@ -279,8 +289,13 @@ impl State {
                 // se apoya la malla en los pies actuales (los del manifiesto, o los
                 // que fijó el terreno al generar) sin reescalar ni girar. La cápsula
                 // y la cámara salen del AABB nuevo: no quedan desincronizadas.
-                let feet = self.play_character_feet_position();
-                if let Some(bounds) = local_bounds {
+                let feet = saved_feet.unwrap_or_else(|| self.play_character_feet_position());
+                // Mismos bounds que la instalación deja en los extents
+                // (visual skinned si existe), no solo la primera pieza.
+                let bounds = self
+                    .play_character_visual_local_bounds(&path)
+                    .or(local_bounds);
+                if let Some(bounds) = bounds {
                     self.place_play_character_at_world_feet_with_bounds(id, bounds, feet, false);
                 } else {
                     self.place_play_character_at_world_feet(id, &path, feet, false);
