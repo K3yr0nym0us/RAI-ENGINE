@@ -20,7 +20,6 @@ enum Section {
     Scenes,
     Camera,
     Resources,
-    Entities,
     UserInterface,
     Tools,
     Controls,
@@ -32,7 +31,6 @@ impl Section {
             Self::Scenes => "scenes",
             Self::Camera => "camera",
             Self::Resources => "resources",
-            Self::Entities => "entities",
             Self::UserInterface => "ui",
             Self::Tools => "tools",
             Self::Controls => "controls",
@@ -45,7 +43,6 @@ impl Section {
             "scenes" => Some(Self::Scenes),
             "camera" => Some(Self::Camera),
             "resources" => Some(Self::Resources),
-            "entities" => Some(Self::Entities),
             "ui" => Some(Self::UserInterface),
             "herramientas" | "tools" => Some(Self::Tools),
             "controles" | "controls" => Some(Self::Controls),
@@ -72,8 +69,6 @@ pub struct SidebarLeftState {
     cam_filter_vhs_intensity: NumberDraft,
     cam_filter_blur_radius: NumberDraft,
     cam_filter_border_thickness: NumberDraft,
-    selected_sprite: Option<String>,
-    selected_model: Option<String>,
     pub(crate) active_tool: Option<&'static str>,
     pub(crate) active_ui_screen: Option<String>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.
@@ -124,6 +119,11 @@ pub struct SidebarLeftState {
     pub(crate) model_library_open: bool,
     /// Pestaña activa de la biblioteca de modelos (persiste entre frames).
     pub(crate) model_library_tab: usize,
+    /// Ventana nativa «Crear entidad» abierta (rejilla de tarjetas; al elegir
+    /// un recurso crea la entidad y se cierra).
+    pub(crate) create_entity_open: bool,
+    /// Pestaña activa de «Crear entidad» (índice del catálogo, persiste).
+    pub(crate) create_entity_tab: usize,
     /// Borrado de blueprint pendiente de confirmar en la ventana nativa.
     pub(crate) quick_build_delete: Option<QuickBuildDeleteDraft>,
     /// Script de escena abierto en su ventana nativa (id de escena).
@@ -215,7 +215,7 @@ pub(crate) struct GlobalizeModelDraft {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EntityKind {
+pub(crate) enum EntityKind {
     Character,
     Environment,
     Object,
@@ -223,20 +223,6 @@ enum EntityKind {
     Projectile,
     Animal,
     Creature,
-}
-
-impl EntityKind {
-    fn id(self) -> &'static str {
-        match self {
-            Self::Character => "ent_characters",
-            Self::Environment => "ent_environment",
-            Self::Object => "ent_objects",
-            Self::Weapon => "ent_weapons",
-            Self::Projectile => "ent_projectiles",
-            Self::Animal => "ent_animals",
-            Self::Creature => "ent_creatures",
-        }
-    }
 }
 
 /// Acción pendiente de aplicar al motor tras dibujar la UI.
@@ -324,6 +310,8 @@ enum LeftAction {
     ImportAsset(AssetKind),
     /// Resources → modelos: abre la biblioteca de modelos en su ventana nativa.
     OpenModelLibrary,
+    /// Sidebar → «Crear entidad»: abre su ventana nativa de tarjetas.
+    OpenCreateEntity,
     /// Resources → modelos: convierte el modelo de la escena activa en global.
     GlobalizeModel {
         path: String,
@@ -338,10 +326,6 @@ enum LeftAction {
     },
     /// Abre el detalle de una fuente sin iniciar otro flujo de importación.
     OpenFontDetails(crate::editor::assets::AssetEntry),
-    CreateEntity {
-        kind: EntityKind,
-        asset: String,
-    },
     SetActiveTool(&'static str),
     /// Abre o desactiva la construcción rápida por blueprint.
     QuickBuild {
@@ -353,6 +337,12 @@ impl SidebarLeftState {
     /// Opens the accordion requested by the assistant command catalog.
     /// Returns `false` when the key is not part of the documented catalog.
     pub(crate) fn open_section_key(&mut self, key: &str) -> bool {
+        // «Crear entidad» ya no es un acordeón: su clave abre la ventana
+        // nativa de tarjetas, como el botón del sidebar.
+        if key == "entities" {
+            self.create_entity_open = true;
+            return true;
+        }
         let Some(section) = Section::from_key(key) else {
             return false;
         };
@@ -382,7 +372,7 @@ impl SidebarLeftState {
 
 mod camera;
 mod controls;
-mod entities;
+pub(crate) mod entities;
 mod interaction_tooltips;
 mod interface;
 mod resources;
@@ -390,7 +380,6 @@ mod scenes;
 mod tools;
 use self::camera::*;
 use self::controls::*;
-use self::entities::*;
 use self::interface::*;
 use self::resources::*;
 use self::scenes::*;
@@ -516,25 +505,6 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     section(
                         ui,
                         state,
-                        Section::Entities,
-                        icons::USERS,
-                        crate::editor::i18n::tr(locale, "Create entity"),
-                        enabled,
-                        |ui, state| {
-                            entities_body(
-                                ui,
-                                state,
-                                &assets,
-                                context,
-                                locale,
-                                scenes.active_scene_id,
-                                &mut actions,
-                            )
-                        },
-                    );
-                    section(
-                        ui,
-                        state,
                         Section::UserInterface,
                         icons::BROWSER,
                         crate::editor::i18n::tr(locale, "User interface"),
@@ -555,6 +525,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 ui,
                                 state,
                                 context.is_3d(),
+                                enabled,
                                 locale,
                                 quick_build_active.as_deref(),
                                 &mut actions,
@@ -1147,6 +1118,9 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             }));
         }
         LeftAction::ImportAsset(kind) => import_asset(app, kind),
+        LeftAction::OpenCreateEntity => {
+            app.left_sidebar.create_entity_open = true;
+        }
         LeftAction::OpenModelLibrary => {
             app.left_sidebar.model_library_open = true;
             // Refresca el espejo de entidades (snapshot existente del motor)
@@ -1170,7 +1144,6 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // baja la familia anterior si se cambia de fuente sin cerrar la modal.
             app.left_sidebar.font_details = Some(asset);
         }
-        LeftAction::CreateEntity { kind, asset } => create_entity(app, kind, asset),
         LeftAction::SetActiveTool(tool) => {
             app.left_sidebar.active_tool = if tool.is_empty() { None } else { Some(tool) };
             // Cambiar de herramienta despawna el ghost en silencio en el motor
@@ -1252,7 +1225,7 @@ fn begin_entity_placement_command(kind: EntityKind, asset: String) -> serde_json
     })
 }
 
-fn create_entity(app: &mut EditorApp, kind: EntityKind, asset: String) {
+pub(crate) fn create_entity(app: &mut EditorApp, kind: EntityKind, asset: String) {
     if app.cli.context.is_3d() {
         app.send_engine(begin_entity_placement_command(kind, asset));
         // El motor emitirá `quick_build_ghost_ready`, pero mostramos el hint
@@ -1363,6 +1336,15 @@ mod tests {
 
         assert!(!state.open_section_key("shell"));
         assert_eq!(state.open_section, Some(Section::Tools));
+    }
+
+    #[test]
+    fn assistant_entities_key_opens_the_create_entity_modal() {
+        let mut state = SidebarLeftState::default();
+
+        assert!(state.open_section_key("entities"));
+        assert!(state.create_entity_open);
+        assert_eq!(state.open_section, None);
     }
 
     #[test]

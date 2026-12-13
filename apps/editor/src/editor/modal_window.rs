@@ -60,6 +60,9 @@ pub(crate) enum NativeModal {
     QuickBuild,
     /// Biblioteca de modelos: pestañas por categoría, rejilla e importación.
     ModelLibrary,
+    /// «Crear entidad»: misma ventana que la biblioteca, con la rejilla de
+    /// recursos elegibles; al elegir uno se crea la entidad y se cierra.
+    CreateEntity,
     /// Varios modelos dentro de un mismo archivo: elegir agrupación/categoría.
     ModelSplit,
     SocketConfig,
@@ -104,7 +107,9 @@ const MODEL_PICKER_MIN_WIDTH: f64 = 260.0;
 const QUICKBUILD_WIDTH: f64 = 720.0;
 const QUICKBUILD_HEIGHT: f64 = 520.0;
 /// La biblioteca de modelos reutiliza el tamaño ancho del selector de
-/// blueprints para las siete pestañas y la rejilla de tarjetas.
+/// blueprints para las siete pestañas y la rejilla de tarjetas. «Crear
+/// entidad» comparte exactamente este tamaño (mismo registro que
+/// `ModelLibrary`: fijo, sin redimensionar ni ajustar al contenido).
 const MODEL_LIBRARY_WIDTH: f64 = QUICKBUILD_WIDTH;
 const MODEL_LIBRARY_HEIGHT: f64 = QUICKBUILD_HEIGHT;
 /// Variantes de un modelo: tabla de piezas + categorías por variante.
@@ -354,6 +359,7 @@ impl ModalWindow {
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
             NativeModal::QuickBuild => (QUICKBUILD_WIDTH, QUICKBUILD_HEIGHT),
             NativeModal::ModelLibrary => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
+            NativeModal::CreateEntity => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
             NativeModal::ModelSplit => (MODEL_SPLIT_WIDTH, MODEL_SPLIT_HEIGHT),
             NativeModal::SocketConfig => (SOCKETS_WIDTH, SOCKETS_INITIAL_HEIGHT),
             NativeModal::SceneScript => (SCRIPT_WIDTH, SCRIPT_HEIGHT),
@@ -729,6 +735,9 @@ impl ModalWindow {
             NativeModal::ModelLibrary => {
                 crate::editor::ui::model_library_modal::show_in_window(ui, app)
             }
+            NativeModal::CreateEntity => {
+                crate::editor::ui::create_entity_modal::show_in_window(ui, app)
+            }
             NativeModal::ModelSplit => {
                 crate::editor::ui::model_split_modal::show_in_window(ui, app)
             }
@@ -1041,6 +1050,16 @@ impl Drop for ModalWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn create_entity_window_mirrors_the_fixed_model_library_size() {
+        // Mismo registro que ModelLibrary: tamaño fijo inicial, sin ajuste
+        // dinámico por contenido (la rejilla scrollea dentro de la ventana).
+        assert!(!uses_dynamic_size(NativeModal::ModelLibrary));
+        assert!(!uses_dynamic_size(NativeModal::CreateEntity));
+        assert_eq!(MODEL_LIBRARY_WIDTH, QUICKBUILD_WIDTH);
+        assert_eq!(MODEL_LIBRARY_HEIGHT, QUICKBUILD_HEIGHT);
+    }
 
     #[test]
     fn hud_editor_window_uses_the_measured_content_height() {

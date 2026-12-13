@@ -1334,6 +1334,7 @@ impl EditorWindow {
             }
             NativeModal::QuickBuild => tr(locale, "Construction").to_string(),
             NativeModal::ModelLibrary => tr(locale, "Models").to_string(),
+            NativeModal::CreateEntity => tr(locale, "Create entity").to_string(),
             NativeModal::ModelSplit => tr(locale, "Import model variants").to_string(),
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
@@ -1502,6 +1503,8 @@ impl EditorWindow {
             // Lower priority than the split modal: importing a multi-variant
             // file opens it over the library, which comes back when it closes.
             Some(NativeModal::ModelLibrary)
+        } else if self.app.left_sidebar.create_entity_open {
+            Some(NativeModal::CreateEntity)
         } else if self.app.entity_properties.convert_blueprint.is_some() {
             Some(NativeModal::ConvertToBlueprint)
         } else if self.app.entity_properties.open {
@@ -1530,12 +1533,13 @@ impl EditorWindow {
             }
             return;
         }
-        // La biblioteca de modelos sube sus miniaturas al contexto egui de esta
-        // ventana: al cerrarla (o sustituirla por otra modal) los handles dejan
-        // de ser válidos y se sueltan antes de destruir el contexto.
+        // La biblioteca de modelos (y «Crear entidad», que comparte su caché)
+        // sube sus miniaturas al contexto egui de esta ventana: al cerrarla
+        // (o sustituirla por otra modal) los handles dejan de ser válidos y se
+        // sueltan antes de destruir el contexto.
         if matches!(
             self.modal_window.as_ref().map(ModalWindow::kind),
-            Some(NativeModal::ModelLibrary)
+            Some(NativeModal::ModelLibrary) | Some(NativeModal::CreateEntity)
         ) {
             self.app.model_thumbnails.clear_textures();
         }
@@ -1621,6 +1625,10 @@ impl EditorWindow {
                     }
                     NativeModal::ModelLibrary => {
                         self.app.left_sidebar.model_library_open = false;
+                    }
+                    NativeModal::CreateEntity => {
+                        self.app.left_sidebar.create_entity_open = false;
+                        self.app.model_thumbnails.clear_textures();
                     }
                     NativeModal::ModelSplit => {
                         self.app.cancel_model_split();
@@ -2095,6 +2103,9 @@ impl EditorApplication {
             }
             Some(NativeModal::ModelLibrary) => {
                 editor.app.left_sidebar.model_library_open = false;
+            }
+            Some(NativeModal::CreateEntity) => {
+                editor.app.left_sidebar.create_entity_open = false;
             }
             Some(NativeModal::ModelSplit) => {
                 editor.app.cancel_model_split();
