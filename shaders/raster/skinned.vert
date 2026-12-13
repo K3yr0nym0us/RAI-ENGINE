@@ -19,6 +19,12 @@ layout(location = 12) in vec4 base_color_factor;
 layout(location = 13) in vec4 emissive_factor;
 layout(location = 14) in vec4 material_maps;
 layout(location = 15) in vec4 alpha_params;
+// Base de paleta POR INSTANCIA (parcheada por `prepare_uploads` en los bytes
+// empaquetados): cada instancia del draw lee su propia paleta del SSBO, así
+// la misma pieza puede instanciarse en varios personajes. Sustituye al
+// `joint_base` por draw del push constant (que queda declarado por layout
+// compartido con el fragment pero ya no se lee aquí).
+layout(location = 16) in uvec4 joint_base_in;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -81,10 +87,11 @@ void main() {
     if (weight_sum > 1e-6) {
         w /= weight_sum;
     }
-    mat4 skin = palette[pc.joint_base + joints.x] * w.x
-        + palette[pc.joint_base + joints.y] * w.y
-        + palette[pc.joint_base + joints.z] * w.z
-        + palette[pc.joint_base + joints.w] * w.w;
+    uint joint_base = joint_base_in.x;
+    mat4 skin = palette[joint_base + joints.x] * w.x
+        + palette[joint_base + joints.y] * w.y
+        + palette[joint_base + joints.z] * w.z
+        + palette[joint_base + joints.w] * w.w;
     mat4 model = mat4(model0, model1, model2, model3);
     vec4 local = skin * vec4(position, 1.0);
     vec4 world = model * local;

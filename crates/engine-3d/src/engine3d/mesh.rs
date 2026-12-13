@@ -832,7 +832,11 @@ pub fn apply_alpha_params(inst: &mut InstanceData, alpha_mode: u8, alpha_cutoff:
     inst.alpha_params = [alpha_cutoff, alpha_mode as f32, 0.0, 0.0];
 }
 
-/// Misma disposición que `InstanceData`; locations 5..13 para el pipeline skinned.
+/// Misma disposición que `InstanceData` más la base de paleta por instancia
+/// (offset 160, location 16): permite instanciar la misma pieza en varios
+/// personajes con un solo draw, porque cada instancia lee SU paleta del SSBO
+/// (`palette[joint_base[x] + joint]`). `prepare_uploads` parchea este campo
+/// en los bytes ya empaquetados; en CPU queda a cero siempre.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SkinnedInstanceData {
@@ -843,6 +847,9 @@ pub struct SkinnedInstanceData {
     pub emissive_factor: [f32; 4],
     pub material_maps: [f32; 4],
     pub alpha_params: [f32; 4],
+    /// Base (en matrices de 64 B) de la paleta de esta instancia en el SSBO
+    /// de joints del frame. Solo `x` se usa; el resto viaja a cero.
+    pub joint_base: [u32; 4],
 }
 
 impl SkinnedInstanceData {
@@ -855,6 +862,7 @@ impl SkinnedInstanceData {
             emissive_factor: inst.emissive_factor,
             material_maps: inst.material_maps,
             alpha_params: inst.alpha_params,
+            joint_base: [0; 4],
         }
     }
 }

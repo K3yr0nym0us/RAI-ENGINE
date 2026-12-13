@@ -188,9 +188,15 @@ pub struct SkinnedBatch<'a> {
     pub vertex: &'a GpuBuffer,
     pub index: &'a GpuBuffer,
     pub index_count: u32,
+    /// Bytes de `SkinnedInstanceData` contiguos: una instancia por personaje
+    /// cuando el lote va instanciado, o una sola en los lotes unitarios.
     pub instances: &'a [u8],
     pub instance_count: u32,
-    pub palette: &'a [[[f32; 4]; 4]],
+    /// Una paleta por instancia, en el mismo orden que `instances`.
+    /// `prepare_uploads` deduplica por puntero, calcula la base de cada una
+    /// en el SSBO de joints y la parchea en el campo `joint_base` de su
+    /// instancia empaquetada (ya no viaja en push constants por draw).
+    pub palettes: &'a [&'a [[[f32; 4]; 4]]],
     /// Ver `MeshBatch::albedo`.
     pub albedo: crate::engine3d::texture::AlbedoArray,
 }
@@ -403,12 +409,10 @@ pub struct FrameRenderer {
     shadow_offsets: Vec<u64>,
     static_transparent_offsets: Vec<u64>,
     skinned_offsets: Vec<u64>,
-    /// Offsets y bases de paleta de los casters skinned del shadow map.
+    /// Offsets de los casters skinned del shadow map. Las bases de paleta
+    /// viajan por instancia (`SkinnedInstanceData::joint_base`), no por draw.
     shadow_skinned_offsets: Vec<u64>,
-    shadow_joint_bases: Vec<u32>,
     skinned_transparent_offsets: Vec<u64>,
-    joint_bases: Vec<u32>,
-    joint_bases_transparent: Vec<u32>,
     hud_offset: u64,
     /// Layout REAL de las imágenes de profundidad. Fuente única de verdad para las barreras:
     /// si un descriptor declara un layout distinto al que tiene la imagen, el resultado es
@@ -1282,10 +1286,7 @@ impl FrameRenderer {
             static_transparent_offsets: Vec::new(),
             skinned_offsets: Vec::new(),
             shadow_skinned_offsets: Vec::new(),
-            shadow_joint_bases: Vec::new(),
             skinned_transparent_offsets: Vec::new(),
-            joint_bases: Vec::new(),
-            joint_bases_transparent: Vec::new(),
             hud_offset: 0,
             // `create_image` deja las imágenes de aspecto DEPTH en ATTACHMENT.
             shadow_layout: DEPTH_ATTACHMENT,

@@ -279,8 +279,9 @@ impl FrameRenderer {
             );
         }
         for (index, batch) in input.shadow_skinned_batches.iter().enumerate() {
-            let joint_base = self.shadow_joint_bases.get(index).copied().unwrap_or(0);
-            let push = cascade_push(input.scene, cascade, joint_base);
+            // La base de paleta viaja por instancia (location 16); el campo
+            // homónimo del push de cascada queda a cero por layout.
+            let push = cascade_push(input.scene, cascade, 0);
             unsafe {
                 device.cmd_push_constants(
                     cmd,

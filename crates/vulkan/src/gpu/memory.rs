@@ -133,42 +133,63 @@ impl GpuBuffer {
         self.allocation.as_ref()?.mapped_slice()
     }
 
-    pub fn write(&mut self, offset: usize, data: &[u8]) -> Result<(), VulkanError> {
+    /// Slice maestro del buffer para escribir DIRECTO en la memoria mapeada
+    /// (sin `Vec` intermedio ni segunda copia). El llamador debe soltar el
+    /// préstamo y llamar a [`Self::flush_mapped`] antes de que la GPU lea el
+    /// buffer. Crecer el buffer (sustituirlo) invalida el slice: crecer antes.
+    pub fn mapped_slice_mut(&mut self) -> Result<&mut [u8], VulkanError> {
         let Some(allocation) = self.allocation.as_mut() else {
             return Err(VulkanError::new(
                 "El buffer no tiene memoria mapeable.".to_string(),
             ));
         };
-        let Some(mapped) = allocation.mapped_slice_mut() else {
+        allocation.mapped_slice_mut().ok_or_else(|| {
+            VulkanError::new("El buffer no está en memoria visible para la CPU.".to_string())
+        })
+    }
+
+    /// Publica lo escrito vía [`Self::mapped_slice_mut`] en memoria no
+    /// coherente (en coherente es un no-op). Vacía la asignación entera,
+    /// igual que hacía [`Self::write`].
+    pub fn flush_mapped(&self) -> Result<(), VulkanError> {
+        let Some(allocation) = self.allocation.as_ref() else {
             return Err(VulkanError::new(
-                "El buffer no está en memoria visible para la CPU.".to_string(),
+                "El buffer no tiene memoria mapeable.".to_string(),
             ));
         };
-        let end = offset + data.len();
-        if end > mapped.len() {
-            return Err(VulkanError::new(format!(
-                "Escritura fuera del buffer ({end} > {}).",
-                mapped.len()
-            )));
-        }
-        mapped[offset..end].copy_from_slice(data);
-        if !allocation
+        if allocation
             .memory_properties()
             .contains(vk::MemoryPropertyFlags::HOST_COHERENT)
         {
-            let range = vk::MappedMemoryRange::default()
-                .memory(unsafe { allocation.memory() })
-                .offset(allocation.offset())
-                .size(allocation.size());
-            unsafe {
-                self.gpu
-                    .inner
-                    .device
-                    .flush_mapped_memory_ranges(&[range])
-                    .map_err(|error| vk_error("vaciar la memoria mapeada", error))?;
-            }
+            return Ok(());
+        }
+        let range = vk::MappedMemoryRange::default()
+            .memory(unsafe { allocation.memory() })
+            .offset(allocation.offset())
+            .size(allocation.size());
+        unsafe {
+            self.gpu
+                .inner
+                .device
+                .flush_mapped_memory_ranges(&[range])
+                .map_err(|error| vk_error("vaciar la memoria mapeada", error))?;
         }
         Ok(())
+    }
+
+    pub fn write(&mut self, offset: usize, data: &[u8]) -> Result<(), VulkanError> {
+        let end = offset + data.len();
+        {
+            let mapped = self.mapped_slice_mut()?;
+            if end > mapped.len() {
+                return Err(VulkanError::new(format!(
+                    "Escritura fuera del buffer ({end} > {}).",
+                    mapped.len()
+                )));
+            }
+            mapped[offset..end].copy_from_slice(data);
+        }
+        self.flush_mapped()
     }
 }
 

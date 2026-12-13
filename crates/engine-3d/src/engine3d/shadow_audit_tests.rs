@@ -247,15 +247,23 @@ fn skinned_forward_and_skinned_shadow_use_separate_push_layouts() {
         shadow.contains("pc.view_proj"),
         "el skinned de sombras debe proyectar con la cascada"
     );
+    // La base de paleta ya no viaja en el push (64..80 queda por layout): viene
+    // por instancia en el atributo `joint_base_in` (location 16), parcheado por
+    // `prepare_uploads`. Así el pase de sombras instancia igual que el forward.
     assert!(
-        shadow.contains("uint base = floatbitstouint(pc.joint_base.x)"),
-        "la base de paleta (64..80) se escribe como u32: el shader debe reinterpretar los bits"
+        shadow.contains("uint base = joint_base_in.x"),
+        "la base de paleta del caster debe venir por instancia (location 16)"
     );
     assert!(
-        !shadow.contains("uint base = uint("),
-        "REGRESIÓN: `uint(vec4.x)` convierte el float numéricamente, así que cualquier base \
-         distinta de 0 se lee como 0 y los casters skinned del segundo lote usan la paleta \
-         del primero (sombra estirada o deformada)"
+        forward.contains("uint joint_base = joint_base_in.x"),
+        "el forward skinned debe leer la base por instancia, igual que sombras"
+    );
+    assert!(
+        !shadow.contains("floatbitstouint(pc.joint_base.x)")
+            && !shadow.contains("uint base = uint("),
+        "REGRESIÓN: la base debe ser el entero del atributo de instancia, no una \
+         conversión del campo vec4 del push (cualquier base != 0 se leía como 0 y \
+         los casters usaban la paleta del primer lote: sombra deformada)"
     );
 
     let mod_rs = require("src/engine3d/vulkan/frame/mod.rs");

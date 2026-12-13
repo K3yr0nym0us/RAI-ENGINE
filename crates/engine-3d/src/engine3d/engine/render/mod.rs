@@ -90,6 +90,43 @@ fn rt_blas_vertex_stride() -> u64 {
     std::mem::size_of::<crate::engine3d::mesh::GpuVertex>() as u64
 }
 
+/// Una pieza skinned visible recolectada en `render_into`, antes de agrupar.
+/// La clave de agrupación (activo + pieza + geometría) identifica la MISMA
+/// malla subida por personajes distintos: sus VBO/IBO tienen bytes idénticos
+/// (misma fuente `model_assets[asset].parts[part]`), así que el draw puede
+/// reutilizar los buffers del representante y variar solo la instancia
+/// (matriz, material, paleta) por personaje.
+struct SkinnedPiece {
+    gpu_idx: usize,
+    inst: crate::engine3d::mesh::SkinnedInstanceData,
+    albedo: crate::engine3d::texture::AlbedoArray,
+    transparent: bool,
+    needs_forward: bool,
+    needs_shadow: bool,
+    asset: String,
+    part: usize,
+    verts: u64,
+    indices: u32,
+}
+
+/// Índices de entrada agrupados por clave, en orden de primera aparición y
+/// conservando el orden de entrada dentro de cada grupo. Devuelve posiciones
+/// dentro de `keys`; el llamador las mapea a sus piezas.
+fn group_by_key<K: Eq + Clone + std::hash::Hash>(keys: &[K]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut slots: std::collections::HashMap<K, usize> = std::collections::HashMap::new();
+    for (index, key) in keys.iter().enumerate() {
+        match slots.get(key) {
+            Some(&slot) => groups[slot].push(index),
+            None => {
+                slots.insert(key.clone(), groups.len());
+                groups.push(vec![index]);
+            }
+        }
+    }
+    groups
+}
+
 impl State {
     /// Reconfigura el swapchain de Ash al nuevo tamaño del viewport.
     pub fn resize(&mut self, new_size: PhysicalSize<u32>) {
@@ -653,23 +690,12 @@ impl State {
         }
 
         // ── Instancias skinned (modelos animados por joints) ──
-        // Una sola arena: forward y shadow apuntan al mismo bloque si la
-        // entidad es visible y caster.
-        let mut skinned_arena: Vec<u8> = Vec::new();
-        // (gpu_idx, offset, len, transparent, albedo)
-        let mut skinned_specs: Vec<(
-            usize,
-            usize,
-            usize,
-            bool,
-            crate::engine3d::texture::AlbedoArray,
-        )> = Vec::new();
-        let mut shadow_skinned_specs: Vec<(
-            usize,
-            usize,
-            usize,
-            crate::engine3d::texture::AlbedoArray,
-        )> = Vec::new();
+        // Se recolectan las piezas visibles y se agrupan DESPUÉS: las del
+        // mismo activo/pieza/geometría comparten draw (una instancia por
+        // personaje, cada una con su paleta parcheada por `prepare_uploads`).
+        // El pase transparente NO se agrupa: el orden entre draws afecta al
+        // blend y se conserva el orden de recolección pieza a pieza.
+        let mut pieces: Vec<SkinnedPiece> = Vec::new();
         for (&id, binding) in &self.model_animation_bindings {
             let Some(transform) = self.world.get::<crate::engine3d::ecs::Transform>(id) else {
                 continue;
@@ -758,55 +784,180 @@ impl State {
                 // BLEND (glTF) siempre al lote transparente: en opaco el shader
                 // descartaría sus texels con alfa < 0.98 (pelo de tarjetas).
                 let transparent = inst.flag_pad[1] < 0.98 || inst.alpha_params[1] > 1.5;
-                let bytes = bytemuck::bytes_of(&skinned);
                 let needs_forward = strict;
                 let needs_shadow = casts_shadow && !transparent;
                 if needs_forward || needs_shadow {
-                    let offset = skinned_arena.len();
-                    skinned_arena.extend_from_slice(bytes);
-                    if needs_forward {
-                        skinned_specs.push((gpu_idx, offset, bytes.len(), transparent, albedo));
-                    }
-                    if needs_shadow {
-                        shadow_skinned_specs.push((gpu_idx, offset, bytes.len(), albedo));
-                    }
+                    // Sin entrada GPU no hay geometría que agrupar ni dibujar
+                    // (antes la pieza se saltaba al construir el lote).
+                    let Some(entry) = self.skinned_gpu_meshes.get(gpu_idx) else {
+                        continue;
+                    };
+                    pieces.push(SkinnedPiece {
+                        gpu_idx,
+                        inst: skinned,
+                        albedo,
+                        transparent,
+                        needs_forward,
+                        needs_shadow,
+                        asset: binding.asset_path.clone(),
+                        part,
+                        verts: entry.mesh.vertex_buffer.size
+                            / std::mem::size_of::<crate::engine3d::mesh::GpuSkinnedVertex>() as u64,
+                        indices: entry.mesh.index_count,
+                    });
                 }
             }
         }
+        // Agrupar y volcar a arenas en dos fases: primero arenas + metadatos
+        // (los `palettes` de cada lote apuntan a `palettes_store`, que ya no
+        // muta al construir los lotes), después los `SkinnedBatch`. El
+        // representante de cada grupo aporta VBO/IBO: bytes idénticos para
+        // todo el grupo por construcción de la clave (activo+pieza+geometría).
+        struct BatchMeta {
+            rep: usize,
+            offset: usize,
+            len: usize,
+            count: u32,
+            albedo: crate::engine3d::texture::AlbedoArray,
+            pal_slot: usize,
+        }
+        let mut skinned_arena: Vec<u8> = Vec::new();
+        let mut shadow_arena: Vec<u8> = Vec::new();
+        let mut palettes_store: Vec<Vec<&[[[f32; 4]; 4]]>> = Vec::new();
+        let mut fwd_metas: Vec<BatchMeta> = Vec::new();
+        let mut trans_metas: Vec<BatchMeta> = Vec::new();
+        let mut shadow_metas: Vec<BatchMeta> = Vec::new();
+
+        // Forward opaco instanciado: la clave incluye `albedo` porque el set
+        // de albedo se enlaza por lote en `draw_forward`.
+        let fwd_idxs: Vec<usize> = pieces
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.needs_forward && !p.transparent)
+            .map(|(i, _)| i)
+            .collect();
+        let fwd_keys: Vec<(&str, usize, crate::engine3d::texture::AlbedoArray, u64, u32)> =
+            fwd_idxs
+                .iter()
+                .map(|&i| {
+                    let p = &pieces[i];
+                    (p.asset.as_str(), p.part, p.albedo, p.verts, p.indices)
+                })
+                .collect();
+        for group in group_by_key(&fwd_keys) {
+            let offset = skinned_arena.len();
+            let mut pals = Vec::with_capacity(group.len());
+            for &g in &group {
+                let piece = &pieces[fwd_idxs[g]];
+                skinned_arena.extend_from_slice(bytemuck::bytes_of(&piece.inst));
+                pals.push(self.skinned_gpu_meshes[piece.gpu_idx].palette_slice());
+            }
+            let first = &pieces[fwd_idxs[group[0]]];
+            palettes_store.push(pals);
+            fwd_metas.push(BatchMeta {
+                rep: first.gpu_idx,
+                offset,
+                len: skinned_arena.len() - offset,
+                count: group.len() as u32,
+                albedo: first.albedo,
+                pal_slot: palettes_store.len() - 1,
+            });
+        }
+        // Transparente: un lote unitario por pieza, en orden de recolección
+        // (el blend entre personajes no debe reordenarse al agrupar).
+        for piece in pieces.iter().filter(|p| p.needs_forward && p.transparent) {
+            let offset = skinned_arena.len();
+            skinned_arena.extend_from_slice(bytemuck::bytes_of(&piece.inst));
+            palettes_store.push(vec![self.skinned_gpu_meshes[piece.gpu_idx].palette_slice()]);
+            trans_metas.push(BatchMeta {
+                rep: piece.gpu_idx,
+                offset,
+                len: skinned_arena.len() - offset,
+                count: 1,
+                albedo: piece.albedo,
+                pal_slot: palettes_store.len() - 1,
+            });
+        }
+        // Shadow instanciado: misma identidad de pieza que el forward pero
+        // sin `albedo` en la clave (el pase de sombras enlaza el set vacío).
+        // Arena propia: los grupos de shadow pueden diferir de los forward
+        // (casters fuera de cámara sin draw forward).
+        let sh_idxs: Vec<usize> = pieces
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.needs_shadow)
+            .map(|(i, _)| i)
+            .collect();
+        let sh_keys: Vec<(&str, usize, u64, u32)> = sh_idxs
+            .iter()
+            .map(|&i| {
+                let p = &pieces[i];
+                (p.asset.as_str(), p.part, p.verts, p.indices)
+            })
+            .collect();
+        for group in group_by_key(&sh_keys) {
+            let offset = shadow_arena.len();
+            let mut pals = Vec::with_capacity(group.len());
+            for &g in &group {
+                let piece = &pieces[sh_idxs[g]];
+                shadow_arena.extend_from_slice(bytemuck::bytes_of(&piece.inst));
+                pals.push(self.skinned_gpu_meshes[piece.gpu_idx].palette_slice());
+            }
+            let first = &pieces[sh_idxs[group[0]]];
+            palettes_store.push(pals);
+            shadow_metas.push(BatchMeta {
+                rep: first.gpu_idx,
+                offset,
+                len: shadow_arena.len() - offset,
+                count: group.len() as u32,
+                albedo: first.albedo,
+                pal_slot: palettes_store.len() - 1,
+            });
+        }
+
         let mut skinned_batches: Vec<SkinnedBatch> = Vec::new();
-        let mut skinned_transparent_batches: Vec<SkinnedBatch> = Vec::new();
-        for (gpu_idx, offset, len, transparent, albedo) in &skinned_specs {
-            let Some(entry) = self.skinned_gpu_meshes.get(*gpu_idx) else {
+        for meta in &fwd_metas {
+            let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
                 continue;
             };
-            let batch = SkinnedBatch {
+            skinned_batches.push(SkinnedBatch {
                 vertex: &entry.mesh.vertex_buffer,
                 index: &entry.mesh.index_buffer,
                 index_count: entry.mesh.index_count,
-                instances: &skinned_arena[*offset..*offset + *len],
-                instance_count: 1,
-                palette: entry.palette_slice(),
-                albedo: *albedo,
+                instances: &skinned_arena[meta.offset..meta.offset + meta.len],
+                instance_count: meta.count,
+                palettes: &palettes_store[meta.pal_slot],
+                albedo: meta.albedo,
+            });
+        }
+        let mut skinned_transparent_batches: Vec<SkinnedBatch> = Vec::new();
+        for meta in &trans_metas {
+            let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
+                continue;
             };
-            if *transparent {
-                skinned_transparent_batches.push(batch);
-            } else {
-                skinned_batches.push(batch);
-            }
+            skinned_transparent_batches.push(SkinnedBatch {
+                vertex: &entry.mesh.vertex_buffer,
+                index: &entry.mesh.index_buffer,
+                index_count: entry.mesh.index_count,
+                instances: &skinned_arena[meta.offset..meta.offset + meta.len],
+                instance_count: meta.count,
+                palettes: &palettes_store[meta.pal_slot],
+                albedo: meta.albedo,
+            });
         }
         let mut shadow_skinned_batches: Vec<SkinnedBatch> = Vec::new();
-        for (gpu_idx, offset, len, albedo) in &shadow_skinned_specs {
-            let Some(entry) = self.skinned_gpu_meshes.get(*gpu_idx) else {
+        for meta in &shadow_metas {
+            let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
                 continue;
             };
             shadow_skinned_batches.push(SkinnedBatch {
                 vertex: &entry.mesh.vertex_buffer,
                 index: &entry.mesh.index_buffer,
                 index_count: entry.mesh.index_count,
-                instances: &skinned_arena[*offset..*offset + *len],
-                instance_count: 1,
-                palette: entry.palette_slice(),
-                albedo: *albedo,
+                instances: &shadow_arena[meta.offset..meta.offset + meta.len],
+                instance_count: meta.count,
+                palettes: &palettes_store[meta.pal_slot],
+                albedo: meta.albedo,
             });
         }
 
@@ -1384,6 +1535,21 @@ fn count_frame_draws(input: &crate::engine3d::vulkan::FrameInput<'_>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_by_key_groups_in_first_appearance_order() {
+        // Dos personajes con la misma pieza (misma clave) comparten grupo;
+        // una clave distinta (otra pieza o geometría) abre grupo nuevo. El
+        // orden de entrada se conserva dentro de cada grupo.
+        let keys = [
+            ("hero", 0u32),
+            ("hero", 1),
+            ("hero", 0),
+            ("villain", 0),
+            ("hero", 0),
+        ];
+        assert_eq!(group_by_key(&keys), vec![vec![0, 2, 4], vec![1], vec![3]]);
+    }
 
     #[test]
     fn tlas_transform_is_row_major_3x4() {

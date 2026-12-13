@@ -185,8 +185,18 @@ runtime_3d:
   palette_upload: |
     Joint palettes are packed in block copies into the per-slot upload buffers and sliced
     to the authored joint count (max referenced joint + 1, capped at 512; the backing
-    store remains 512). See `prepare_uploads` in docs/yaml/rendering/Shadows_3D.yaml
-    (`caster_batches`) for the packing note.
+    store remains 512). Palettes/slices are now planned and written directly into the
+    per-slot mapped upload buffers (`write_into` on the mapped slice, flushed after;
+    grow-before-map preserved), eliminating the intermediate `Vec` copy and per-frame
+    allocations; block-copy and authored-joint slicing above remain. Opaque skinned draws
+    group by (asset, part, geometry) [+ albedo descriptor class on forward] with
+    `instance_count > 1`; `joint_base` travels as an instance attribute (location 16,
+    offset 160 of 176 B `SkinnedInstanceData`) patched per instance during upload packing,
+    shadows instance identically with their own packed arena, and the transparent batch is
+    excluded (unit draws, order preserved). Runtime GPU layout only, no `.raiasset` change.
+    Observed on the ~50-character GUI scene (dev, not a guarantee): draws 1621→211,
+    `prepare_uploads` self ~35.98 ms→~1.95 ms across both optimizations, overlay ~80 FPS.
+    See `prepare_uploads` in docs/yaml/rendering/Shadows_3D.yaml (`caster_batches`).
   stop: AnimationFinished event
   root_motion: |
     Con el flag activo, root_motion_delta_for_player muestrea el hueso raíz entre

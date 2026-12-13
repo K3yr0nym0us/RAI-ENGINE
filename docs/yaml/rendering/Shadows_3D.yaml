@@ -57,6 +57,17 @@ principle:
     to the authored joint count (max referenced joint + 1, capped at 512; the backing
     store remains 512), because per-joint 16-byte extends dominated frame CPU
     (~36 ms self time in `prepare_uploads` at ~30 skinned characters).
+    Uploads now pack directly into the per-slot mapped upload buffers: `SlicePack`/`PalettePack`
+    plan, then `write_into` writes the mapped slice (flushed after; grow-before-map preserved),
+    removing the intermediate `Vec` copy and per-frame allocations; block-copy and authored-joint
+    slicing above remain. Opaque skinned draws instance by (asset, part, geometry) [+ albedo
+    descriptor class on forward] with `instance_count > 1`; `joint_base` is an instance attribute
+    (location 16, offset 160 of 176 B `SkinnedInstanceData`) patched per instance during packing,
+    shadows instance identically with their own packed arena, and the transparent batch is excluded
+    (unit draws, order preserved). Runtime GPU layout only, no `.raiasset` change. Observed on the
+    ~50-character GUI scene (dev, not a guarantee): draws 1621→211, `prepare_uploads` self
+    ~35.98 ms→~1.95 ms across both optimizations, overlay ~80 FPS. See `palette_upload` in
+    docs/yaml/gameplay/Animation_Model.yaml.
   rt_shadows: |
     No hay sombras por ray tracing en el renderizador Ash: los shaders de trazado
     (`shaders/rt/primary.rchit`, `shaders/bvh/trace.comp`) iluminan con N·L y un ambiente,

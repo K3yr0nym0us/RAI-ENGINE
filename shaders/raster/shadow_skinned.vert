@@ -24,6 +24,10 @@ layout(location = 11) in vec4 tex_layer_pad;
 layout(location = 12) in vec4 base_color_factor;
 layout(location = 13) in vec4 emissive_factor;
 layout(location = 14) in vec4 material_maps;
+// Base de paleta POR INSTANCIA: mismo atributo que en `skinned.vert`
+// (location 16, offset 160 de `SkinnedInstanceData`). El pase de sombras
+// instancia igual que el forward, así que la sombra coincide con el raster.
+layout(location = 16) in uvec4 joint_base_in;
 
 layout(set = 0, binding = 0) uniform Scene {
     mat4 view_proj;
@@ -68,12 +72,10 @@ vec3 oct_to_direction(ivec2 raw) {
 }
 
 void main() {
-    // El bloque declara `vec4 joint_base`, pero el CPU escribe la base como `u32` en los
-    // bytes 64..68 (`shadow.rs::cascade_push`). Hay que REINTERPRETAR los bits con
-    // `floatBitsToUint`: `uint(pc.joint_base.x)` hacía una conversión numérica del patrón
-    // y cualquier base != 0 (del segundo caster skinned en adelante) se leía como 0, así
-    // que esas piezas se deformaban con la paleta del primero al escribir su sombra.
-    uint base = floatBitsToUint(pc.joint_base.x);
+    // La base viene por instancia (location 16), no por draw: los casters
+    // instanciados leen cada uno su paleta, igual que en el forward. El campo
+    // homónimo del push constant queda declarado por layout pero sin uso.
+    uint base = joint_base_in.x;
     // Mismos pesos renormalizados que la pasada de color: si aquí no se normaliza, la
     // sombra de una malla skinned queda un punto más pequeña que el rasterizado.
     vec4 w = weights;

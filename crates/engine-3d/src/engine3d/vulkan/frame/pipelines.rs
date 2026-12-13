@@ -96,6 +96,7 @@ pub fn hud_instance_vertex() -> VertexSpec {
 /// | 3   | 24     | `R16G16B16A16_UINT`      | joints (`u16`)               |
 /// | 4   | 32     | `R16G16B16A16_SFLOAT`    | pesos en `f16`               |
 /// | 5   | 16     | `R16G16_SINT`            | tangente octaédrica + signo  |
+/// | 16  | 160    | `R32G32B32A32_UINT`      | base de paleta por instancia |
 pub fn skinned_vertex() -> VertexSpec {
     VertexSpec {
         bindings: vec![
@@ -106,7 +107,7 @@ pub fn skinned_vertex() -> VertexSpec {
             },
             vk::VertexInputBindingDescription {
                 binding: 1,
-                stride: 160,
+                stride: 176,
                 input_rate: vk::VertexInputRate::INSTANCE,
             },
         ],
@@ -130,6 +131,7 @@ pub fn skinned_vertex() -> VertexSpec {
             attr(13, 1, vk::Format::R32G32B32A32_SFLOAT, 112),
             attr(14, 1, vk::Format::R32G32B32A32_SFLOAT, 128),
             attr(15, 1, vk::Format::R32G32B32A32_SFLOAT, 144),
+            attr(16, 1, vk::Format::R32G32B32A32_UINT, 160),
         ],
         samples: 1,
     }
@@ -854,9 +856,21 @@ mod tests {
             skinned_vertex().bindings[1].stride as usize,
             size_of::<SkinnedInstanceData>()
         );
-        assert_eq!(size_of::<InstanceData>(), size_of::<SkinnedInstanceData>());
-        // La última location de instancia (alpha_params, 144..160) acaba justo al final.
-        assert_eq!(144 + 16, size_of::<InstanceData>());
+        assert_eq!(size_of::<InstanceData>(), 160);
+        assert_eq!(size_of::<SkinnedInstanceData>(), 176);
+        // La última location de instancia estática (alpha_params, 144..160) acaba
+        // justo al final; la skinned añade joint_base en 160..176 como location 16,
+        // la base de paleta por instancia que lee el shader skinned.
+        let spec = skinned_vertex();
+        let attr16 = spec
+            .attributes
+            .iter()
+            .find(|attribute| attribute.location == 16)
+            .expect("atributo joint_base por localización");
+        assert_eq!(
+            attr16.offset as usize,
+            std::mem::offset_of!(SkinnedInstanceData, joint_base)
+        );
     }
 
     #[test]
