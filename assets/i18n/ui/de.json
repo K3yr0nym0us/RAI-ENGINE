@@ -1195,6 +1195,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Cannot switch scene"
+      },
+      "source": "Cannot switch scene",
+      "template": {
+        "text": "Szenenwechsel nicht möglich"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Caves"
       },
       "source": "Caves",
@@ -6540,6 +6550,16 @@
       "source": "You cannot delete this scene because it is the only one in the project.",
       "template": {
         "text": "Sie können diese Szene nicht löschen, da es die einzige im Projekt ist."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You have unsaved changes. Save the project before switching scenes."
+      },
+      "source": "You have unsaved changes. Save the project before switching scenes.",
+      "template": {
+        "text": "Du hast nicht gespeicherte Änderungen. Speichere das Projekt, bevor du die Szene wechselst."
       }
     },
     {

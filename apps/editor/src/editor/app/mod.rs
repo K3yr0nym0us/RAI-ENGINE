@@ -699,6 +699,22 @@ mod tests {
     }
 
     #[test]
+    fn scene_switch_blocked_asks_for_save_without_logging() {
+        let mut app = test_app();
+        let blocked = json!({
+            "event": "editor_scene_switch_blocked",
+            "active_scene_id": 1,
+            "target_scene_id": 2,
+            "reason": "unsaved_changes"
+        });
+        app.log_engine_event(&blocked);
+        app.handle_engine_event(&blocked);
+        assert!(app.scenes.switch_blocked_notice);
+        assert!(app.log.is_empty());
+        assert!(app.log_history.is_empty());
+    }
+
+    #[test]
     fn high_frequency_events_stay_silent_with_debug_level() {
         let mut app = test_app();
         app.log_verbosity = rai_engine_core::logging::LogVerbosity::Debug;

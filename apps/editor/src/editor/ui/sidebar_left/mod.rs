@@ -734,11 +734,17 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             app.left_sidebar.pending_delete_scene = Some(DeleteSceneDraft { id, name, blocked });
         }
         LeftAction::SwitchScene(id) => {
-            // La modal nativa confirma antes de cargar la escena.
-            app.left_sidebar.pending_scene_switch = Some(SceneSwitchDraft {
-                id,
-                name: app.scenes.name_for(id),
-            });
+            if app.scenes.active_is_dirty() {
+                // Cambios sin guardar: aviso de error (guardar/cancelar) sin
+                // pasar por la confirmación de cambio.
+                app.scenes.switch_blocked_notice = true;
+            } else {
+                // La modal confirma antes de cargar la escena.
+                app.left_sidebar.pending_scene_switch = Some(SceneSwitchDraft {
+                    id,
+                    name: app.scenes.name_for(id),
+                });
+            }
         }
         LeftAction::SetCamera2d { x, y, half_h } => {
             app.world.camera2d = Some(Camera2d { x, y, half_h });

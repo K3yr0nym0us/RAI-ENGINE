@@ -15,6 +15,9 @@ pub struct SceneList {
     pub active_scene_id: u64,
     pub loading: bool,
     pub switching_to: Option<u64>,
+    /// Cambio de escena bloqueado por cambios sin guardar: la modal de
+    /// escenas lo muestra (guardar/cancelar) y lo limpia al cerrar.
+    pub switch_blocked_notice: bool,
     /// Elementos DEMO (`[EditorBox]`) de la escena activa: el sidebar muestra
     /// «Limpiar escena» solo mientras queden.
     pub demo_entities: u32,
@@ -31,6 +34,7 @@ impl SceneList {
             "editor_scene_switch_blocked" => {
                 self.loading = false;
                 self.switching_to = None;
+                self.switch_blocked_notice = true;
             }
             "project_loaded_3d" | "project_load_3d_complete" => {
                 self.loading = false;
@@ -74,6 +78,15 @@ impl SceneList {
         self.scenes
             .iter()
             .find(|scene| scene.id == self.active_scene_id)
+    }
+
+    /// `dirty` de la escena activa (espejo del `undo_stack` del motor): con
+    /// cambios sin guardar el cambio de escena se bloquea sin confirmar.
+    pub fn active_is_dirty(&self) -> bool {
+        self.scenes
+            .iter()
+            .find(|scene| scene.id == self.active_scene_id)
+            .is_some_and(|scene| scene.dirty)
     }
 
     pub fn can_delete(&self) -> bool {
@@ -136,6 +149,33 @@ mod tests {
         }));
         assert!(!list.loading);
         assert_eq!(list.switching_to, None);
+        assert!(list.switch_blocked_notice);
+    }
+
+    #[test]
+    fn active_is_dirty_tracks_only_the_active_scene() {
+        let mut list = SceneList::default();
+        list.apply_event(&json!({
+            "event": "editor_scenes_updated",
+            "active_scene_id": 1,
+            "scenes": [
+                { "id": 1, "name": "Scene-01", "dirty": true },
+                { "id": 2, "name": "Scene-02", "dirty": false }
+            ]
+        }));
+        assert!(list.active_is_dirty());
+        assert!(!list.switch_blocked_notice);
+
+        list.apply_event(&json!({
+            "event": "editor_scenes_updated",
+            "active_scene_id": 2,
+            "scenes": [
+                { "id": 1, "name": "Scene-01", "dirty": true },
+                { "id": 2, "name": "Scene-02", "dirty": false }
+            ]
+        }));
+        assert!(!list.active_is_dirty());
+        assert!(!list.switch_blocked_notice);
     }
 
     #[test]

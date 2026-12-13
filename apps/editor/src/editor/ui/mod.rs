@@ -54,6 +54,8 @@ pub(crate) mod remove_tooltip_script_modal;
 pub(crate) mod rename_ui_screen_modal;
 /// Cuerpo de la ventana nativa del script Rhai de escena.
 pub(crate) mod scene_script_modal;
+/// Modal de cambio de escena bloqueado por cambios sin guardar.
+mod scene_switch_blocked_modal;
 pub(crate) mod sidebar_left;
 pub(crate) mod sidebar_right;
 /// Cuerpo de la ventana nativa de configuración de sockets.
@@ -84,6 +86,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     load_from_scene_modal::show(&ctx, app);
     globalize_model_modal::show(&ctx, app);
     switch_scene_modal::show(&ctx, app);
+    scene_switch_blocked_modal::show(&ctx, app);
     clear_scene_modal::show(&ctx, app);
     vulkan_restart_modal::show(&ctx, app);
     particles_config_modal::show(&ctx, app);
