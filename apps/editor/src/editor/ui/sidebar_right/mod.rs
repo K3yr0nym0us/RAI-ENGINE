@@ -4,7 +4,7 @@
 //! dueño). Los valores se sincronizan desde `scene.world` del snapshot y desde
 //! los eventos de confirmación, de modo que React y egui no se desalinean.
 
-use egui::{Align, Layout, RichText};
+use egui::{Align, Color32, Layout, RichText};
 use egui_phosphor::regular as icons;
 use serde_json::json;
 
@@ -165,6 +165,36 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
 
     // Las métricas de uso viven ahora en el viewport del motor
     // (`ui::metrics_overlay`), no en un panel fijo de esta barra lateral.
+
+    // Pie fijo de la barra (espejo del footer de Plugins de la izquierda):
+    // el botón Build a todo el ancho sobre fondo SIDEBAR_BG. Se asigna ANTES
+    // del ScrollArea para que quede pinado abajo y los acordeones se
+    // desplacen por encima sin solaparlo.
+    let text = app.text();
+    let can_build = app.can_build();
+    let build_disabled_reason = if app.build_running {
+        text.building_game
+    } else if app.saving {
+        text.saving_project
+    } else {
+        text.save_unavailable
+    };
+    let mut build_clicked = false;
+    egui::Panel::bottom("editor_right_sidebar_footer")
+        // Una sola fila de botón común (30 px) + márgenes verticales del frame (8+8).
+        .exact_size(widgets::SMALL_ICON_BUTTON_SIZE + 16.0)
+        .show_separator_line(true)
+        .frame(
+            egui::Frame::new()
+                .fill(crate::editor::theme::SIDEBAR_BG)
+                .inner_margin(egui::Margin::symmetric(4, 8)),
+        )
+        .show(ui, |ui| {
+            build_clicked = build_button(ui, can_build, build_disabled_reason, text.build_game);
+        });
+    if build_clicked {
+        app.open_build_modal();
+    }
 
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -412,6 +442,50 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     for action in actions {
         apply_action(app, action);
     }
+}
+
+/// Botón Build del pie: rojo sólido (Danger) con icono+texto centrados y los
+/// tooltips de la barra superior, a todo el ancho del pie. Devuelve `true` si
+/// se pulsó.
+fn build_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    disabled_reason: &'static str,
+    build_game: &'static str,
+) -> bool {
+    let label = format!("{}  {}", icons::PACKAGE, build_game);
+
+    let button = egui::Button::new(
+        RichText::new(label)
+            .font(egui::FontId::new(
+                14.0,
+                egui::FontFamily::Name("rai-bold".into()),
+            ))
+            .color(Color32::WHITE),
+    )
+    .min_size(egui::vec2(ui.available_width(), 28.0))
+    // Mismo par que el botón Danger del catálogo (`modal_button_palette`):
+    // relleno `DANGER`, borde del mismo color y texto blanco.
+    .fill(crate::editor::theme::DANGER)
+    .stroke(egui::Stroke::new(1.0, crate::editor::theme::DANGER));
+
+    // Un `Button` estirado alinea el contenido a la izquierda; el layout
+    // `top_down(Center)` centra el bloque icono+texto (el centrado vertical
+    // no cambia: `top_down` ya usa `main_align = Center`).
+    let response = ui
+        .with_layout(egui::Layout::top_down(Align::Center), |ui| {
+            ui.add_enabled(enabled, button)
+        })
+        .inner;
+    let response = if enabled {
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(build_game)
+    } else {
+        response.on_disabled_hover_text(format!("{} — {disabled_reason}", build_game))
+    };
+
+    enabled && response.clicked()
 }
 
 fn sub(
