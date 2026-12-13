@@ -6758,11 +6758,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Import models"
+        "key": "Manage models"
       },
-      "source": "Import models",
+      "source": "Manage models",
       "template": {
-        "text": "Importar modelos"
+        "text": "Administrar modelos"
       }
     },
     {

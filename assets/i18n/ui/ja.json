@@ -6668,6 +6668,16 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Manage models"
+      },
+      "source": "Manage models",
+      "template": {
+        "text": "モデルを管理する"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Import whole file"
       },
       "source": "Import whole file",

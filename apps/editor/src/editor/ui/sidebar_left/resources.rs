@@ -113,7 +113,7 @@ pub(super) fn asset_section(
                 ui,
                 width,
                 icons::PLUS,
-                crate::editor::i18n::tr(locale, "Import models"),
+                crate::editor::i18n::tr(locale, "Manage models"),
                 "",
                 crate::editor::theme::ACCENT,
             ) {
