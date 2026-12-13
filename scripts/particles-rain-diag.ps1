@@ -25,7 +25,8 @@ $psi.RedirectStandardOutput = $true
 $psi.UseShellExecute = $false
 $psi.WorkingDirectory = $engineRoot
 $env:RAI_VK_SYNC_FRAMES = "0"
-$env:RAI_VK_VALIDATION = "0"
+. (Join-Path $PSScriptRoot "vulkan-validation.ps1")
+$validationState = Set-RaiVulkanValidation -Enabled $false
 $process = [System.Diagnostics.Process]::Start($psi)
 $stdoutTask = $process.StandardOutput.ReadToEndAsync()
 $stderrTask = $process.StandardError.ReadToEndAsync()
@@ -69,5 +70,6 @@ Capture-Window $process (Join-Path $env:TEMP "diag_rain_dense.png")
 
 Send-Command $process '{"cmd":"shutdown"}'
 if (-not $process.WaitForExit(15000)) { $process.Kill() }
+Restore-RaiVulkanValidation -State $validationState
 $stderr = $stderrTask.Result
 $stderr | Select-String -Pattern "clima|error" | Select-Object -First 5 | ForEach-Object { Write-Host $_.Line }

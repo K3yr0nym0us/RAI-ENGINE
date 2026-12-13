@@ -35,10 +35,12 @@ $psi.WorkingDirectory = $engineRoot
 # Perfil realista: el editor corre con frames en vuelo y sin capas de validación.
 # Por defecto el motor arranca serializado (device_wait_idle por frame, modo diagnóstico).
 $env:RAI_VK_SYNC_FRAMES = "0"
-$env:RAI_VK_VALIDATION = "0"
-# Perfil realista (se heredan al proceso hijo):
-# - RAI_VK_SYNC_FRAMES=0: el modo serializado (device_wait_idle por frame) plasta el fps.
-# - RAI_VK_VALIDATION=0: las capas de validación suman overhead por frame.
+# Perfil realista:
+# - RAI_VK_SYNC_FRAMES=0: el modo serializado (device_wait_idle por frame) aplasta el fps.
+# - Validación apagada vía el check persistido (restaurado tras la corrida):
+#   las capas de validación suman overhead por frame.
+. (Join-Path $PSScriptRoot "vulkan-validation.ps1")
+$validationState = Set-RaiVulkanValidation -Enabled $false
 $process = [System.Diagnostics.Process]::Start($psi)
 
 # Drena stdout/stderr en segundo plano (deadlock de pipes si no).
@@ -83,6 +85,7 @@ try {
         $process.Kill()
     }
 }
+Restore-RaiVulkanValidation -State $validationState
 
 $stdout = $stdoutTask.Result
 $stderr = $stderrTask.Result

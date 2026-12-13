@@ -37,6 +37,21 @@ pub fn load_vulkan_validation() -> Option<bool> {
     vulkan_validation_from_value(&read_settings())
 }
 
+/// Effective Vulkan validation choice for the next context creation.
+///
+/// This is the sole source of truth: the persisted check wins when present,
+/// and a never-configured install keeps the previous build-profile default
+/// (debug builds on, release builds off). Read once at process start; a
+/// change only applies on the next restart.
+#[must_use]
+pub fn effective_vulkan_validation() -> bool {
+    resolve_vulkan_validation(load_vulkan_validation())
+}
+
+fn resolve_vulkan_validation(persisted: Option<bool>) -> bool {
+    persisted.unwrap_or(cfg!(debug_assertions))
+}
+
 /// Persists the Vulkan validation choice, preserving any other keys.
 pub fn save_vulkan_validation(enabled: bool) -> Result<(), String> {
     write_settings(&with_setting(
@@ -95,8 +110,8 @@ fn with_locale(value: Value, locale: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{
-        LOCALE_KEY, VULKAN_VALIDATION_KEY, locale_from_value, vulkan_validation_from_value,
-        with_locale, with_setting,
+        LOCALE_KEY, VULKAN_VALIDATION_KEY, locale_from_value, resolve_vulkan_validation,
+        vulkan_validation_from_value, with_locale, with_setting,
     };
     use serde_json::json;
 
@@ -152,6 +167,13 @@ mod tests {
             None
         );
         assert_eq!(vulkan_validation_from_value(&json!({})), None);
+    }
+
+    #[test]
+    fn persisted_vulkan_validation_wins_and_absent_falls_back_to_build_profile() {
+        assert!(resolve_vulkan_validation(Some(true)));
+        assert!(!resolve_vulkan_validation(Some(false)));
+        assert_eq!(resolve_vulkan_validation(None), cfg!(debug_assertions));
     }
 
     #[test]

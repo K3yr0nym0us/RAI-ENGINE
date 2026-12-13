@@ -35,7 +35,12 @@ impl Vulkan2d {
     /// núcleo omite las `VK_KHR_*` de trazado, no exige *buffer device address* y no registra los
     /// handles de RT. Un error aquí es duro: se propaga al arranque como cualquier otro fallo de GPU.
     pub fn new(window: &Window) -> Result<Self, VulkanError> {
-        let gpu = SharedGpu::new(window, &VulkanOptions::default())?;
+        // Misma fuente única que el editor: el check persistido, leído al crear la instancia.
+        let options = VulkanOptions {
+            validation: Some(rai_engine_core::preferences::effective_vulkan_validation()),
+            ..VulkanOptions::default()
+        };
+        let gpu = SharedGpu::new(window, &options)?;
         let renderer = renderer::Renderer::new(&gpu)?;
         let extent = renderer.extent();
         log::info!(

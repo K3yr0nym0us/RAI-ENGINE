@@ -393,14 +393,6 @@ impl EditorApp {
     /// La capa se elige al crear la `VkInstance`, así que no puede cambiar en
     /// caliente; el aviso de la consola pide reiniciar cuando hace falta.
     pub fn set_vulkan_validation(&mut self, enabled: bool) {
-        if std::env::var_os("RAI_VK_VALIDATION").is_some() {
-            self.push_log(
-                "[Editor] RAI_VK_VALIDATION define la validación de Vulkan y tiene prioridad sobre el check."
-                    .to_string(),
-                false,
-            );
-            return;
-        }
         if let Err(error) = crate::editor::vulkan_debug::persist(enabled) {
             self.push_log(
                 format!("[Editor] no se pudo guardar la validación de Vulkan: {error}"),

@@ -22,8 +22,12 @@ pub struct LauncherGpu {
 
 impl LauncherGpu {
     pub fn new(window: &Window) -> Result<Self, String> {
-        let gpu =
-            SharedGpu::new(window, &VulkanOptions::default()).map_err(|error| error.to_string())?;
+        // Misma fuente única que el editor: el check persistido, leído al arrancar.
+        let options = VulkanOptions {
+            validation: Some(rai_engine_core::preferences::effective_vulkan_validation()),
+            ..VulkanOptions::default()
+        };
+        let gpu = SharedGpu::new(window, &options).map_err(|error| error.to_string())?;
         let format = gpu.swapchain_format();
         let textures = EguiTextureSync::new(gpu.clone())?;
 

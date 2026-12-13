@@ -23,13 +23,15 @@ impl State {
     /// Inicializa Ash (Vulkan) para el 3D.
     pub async fn new(window: Arc<Window>) -> Result<Self, GpuInitError> {
         // El 3D sí pide trazado por hardware (todo-o-nada) y `imageCubeArray` para las sondas.
-        let vulkan = crate::engine3d::vulkan::SharedGpu::new(
-            window.as_ref(),
-            &crate::engine3d::vulkan::VulkanOptions::three_d(),
-        )
-        .map_err(|error| GpuInitError {
-            message: error.to_string(),
-        })?;
+        // La validación sigue el check persistido (leído aquí, al crear la instancia);
+        // en el editor este `State` reutiliza el contexto del host y no llega aquí.
+        let mut options = crate::engine3d::vulkan::VulkanOptions::three_d();
+        options.validation = Some(rai_engine_core::preferences::effective_vulkan_validation());
+        let vulkan = crate::engine3d::vulkan::SharedGpu::new(window.as_ref(), &options).map_err(
+            |error| GpuInitError {
+                message: error.to_string(),
+            },
+        )?;
         Self::with_context(window, vulkan)
     }
 

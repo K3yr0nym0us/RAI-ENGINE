@@ -8,13 +8,10 @@ use rai_engine_core::preferences;
 
 /// `true` si la próxima `VkInstance` debe habilitar la validación.
 ///
-/// `RAI_VK_VALIDATION` manda; si no está definida, usa la preferencia guardada
-/// y, en último caso, el perfil de build (debug la activa por defecto).
+/// Única fuente: la preferencia persistida del check; sin valor guardado, el
+/// perfil de build (debug la activa por defecto). Se lee una vez al arrancar.
 pub fn effective() -> bool {
-    match std::env::var("RAI_VK_VALIDATION") {
-        Ok(value) => !value.is_empty() && value != "0",
-        Err(_) => preferences::load_vulkan_validation().unwrap_or(cfg!(debug_assertions)),
-    }
+    preferences::effective_vulkan_validation()
 }
 
 /// Guarda la elección para el próximo arranque del editor.

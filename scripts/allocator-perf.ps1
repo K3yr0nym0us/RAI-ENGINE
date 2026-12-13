@@ -1,7 +1,7 @@
 # Allocator A/B harness (generic; originally used for the reverted mimalloc A/B).
 #
 # Runs the release standalone 3D engine (`rai_engine_3d`) N times under fixed
-# conditions: same scene load, RAI_VK_SYNC_FRAMES=0 / RAI_VK_VALIDATION=0,
+# conditions: same scene load, RAI_VK_SYNC_FRAMES=0 / validation check off,
 # target_fps=1000 by default, warm-up samples dropped, steady-state window =
 # the remaining 1 Hz samples. Parses `debug_metrics` from stdout and samples
 # the process WorkingSet64 during that window.
@@ -100,9 +100,10 @@ function Invoke-OneRun {
     $psi.RedirectStandardOutput = $true
     $psi.UseShellExecute = $false
     $psi.WorkingDirectory = $engineRoot
-    # Realistic profile, same as particles-perf.ps1 (inherited by the child).
+    # Realistic profile, same as particles-perf.ps1.
     $env:RAI_VK_SYNC_FRAMES = "0"
-    $env:RAI_VK_VALIDATION = "0"
+    . (Join-Path $PSScriptRoot "vulkan-validation.ps1")
+    $validationState = Set-RaiVulkanValidation -Enabled $false
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $proc = [System.Diagnostics.Process]::Start($psi)
@@ -150,6 +151,7 @@ function Invoke-OneRun {
             $proc.Kill()
         }
     }
+    Restore-RaiVulkanValidation -State $validationState
 
     $stdout = $stdoutTask.Result
     $stderr = $stderrTask.Result

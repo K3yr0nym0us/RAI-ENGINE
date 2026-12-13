@@ -423,7 +423,7 @@ validation:
     `cargo test --workspace --all-features`: verde.
   pending: |
     La ruta de crecimiento real (vkCmdCopyImage + rebind de descriptores) requiere GPU: ejecutar el
-    editor con RAI_VK_VALIDATION=1 y cargar suficientes texturas para forzar 32->64.
+    editor con el check «Vulkan» activo (validación al arrancar) y cargar suficientes texturas para forzar 32->64.
     El cambio de lado del array estándar (`resize_side` 512<->1024 con capas vivas, atlas incluido)
     también requiere GPU: alternar el tier Low/High en el editor con terreno generado y comprobar
     que el splat no se desplaza ni parpadea.

@@ -1,8 +1,9 @@
 # Smoke test de partículas GPU-driven (F6).
 #
 # Arranca `rai_engine_3d` con las capas de validación de Vulkan activadas
-# (RAI_VK_VALIDATION=1), ejercita los 7 materiales vía IPC por stdin y apaga el motor
-# con `shutdown`. Al final escanea el log en busca de errores de validación.
+# (check «Vulkan» persistido a true durante la corrida), ejercita los 7 materiales
+# vía IPC por stdin y apaga el motor con `shutdown`. Al final escanea el log en
+# busca de errores de validación.
 #
 # Uso:  powershell -File scripts/particles-smoke.ps1 [-Binary <ruta>] [-SecondsPerStep 2]
 
@@ -50,7 +51,8 @@ $steps = @(
 
 Write-Host "[smoke] Arrancando $target (validación Vulkan activa)…"
 
-$env:RAI_VK_VALIDATION = "1"
+. (Join-Path $PSScriptRoot "vulkan-validation.ps1")
+$validationState = Set-RaiVulkanValidation -Enabled $true
 
 # Secuencia: clima en cascada + un emisor de cada material de escena + apagado.
 $steps = @(
@@ -106,6 +108,7 @@ try {
         $process.Kill()
     }
 }
+Restore-RaiVulkanValidation -State $validationState
 
 $stdout = $stdoutTask.Result
 $stderr = $stderrTask.Result

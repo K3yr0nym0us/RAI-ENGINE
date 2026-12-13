@@ -2,14 +2,12 @@ use super::frame::create_frames;
 use super::swapchain::create_swapchain;
 use super::*;
 
-/// Validación: en builds de debug se activa por defecto (los artefactos visuales se diagnostican
-/// con el validador, no a ciegas). `RAI_VK_VALIDATION` tiene prioridad; si no está definida, se
-/// usa la elección persistida (`options.validation`) y, en último caso, el perfil de build.
+/// Validación: la elección explícita (`options.validation`, leída una vez de la
+/// preferencia persistida al arrancar el proceso) manda. `None` solo conserva el
+/// perfil de build como red de seguridad (debug activa; release no). Sin variables
+/// de entorno: lo heredado del proceso padre no puede pisar el check.
 pub(super) fn validation_requested(forced: Option<bool>) -> bool {
-    match std::env::var("RAI_VK_VALIDATION") {
-        Ok(value) => !value.is_empty() && value != "0",
-        Err(_) => forced.unwrap_or(cfg!(debug_assertions)),
-    }
+    forced.unwrap_or(cfg!(debug_assertions))
 }
 
 /// Modo serializado para diagnosticar contenido de targets compartidos.
@@ -55,7 +53,7 @@ unsafe extern "system" fn vk_debug_callback(
     let message = unsafe { std::ffi::CStr::from_ptr((*data).p_message) };
     let message = message.to_string_lossy();
     let message = message.replace('\n', " | ");
-    // stderr además del sink egui: así `RAI_VK_VALIDATION=1` deja VUID en la
+    // stderr además del sink egui: así la validación activada deja VUID en la
     // terminal del proceso (launcher/CI) y no solo en la consola inferior del editor.
     eprintln!("[vulkan-validación] {message}");
     if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
@@ -229,9 +227,9 @@ impl SharedGpu {
                 })?
                 .to_vec();
 
-        // Capa de validación opcional: RAI_VK_VALIDATION=1. Es la única forma fiable de
-        // saber si un parpadeo viene de un uso incorrecto de la API (layouts, descriptores,
-        // sync) y no de la lógica de render.
+        // Capa de validación opcional (check persistido, aplicado al crear la instancia).
+        // Es la única forma fiable de saber si un parpadeo viene de un uso incorrecto
+        // de la API (layouts, descriptores, sync) y no de la lógica de render.
         let mut enabled_layers: Vec<*const std::ffi::c_char> = Vec::new();
         let mut validation = false;
         if validation_requested(options.validation) {
@@ -258,7 +256,7 @@ impl SharedGpu {
                 } else {
                     "VK_EXT_debug_utils"
                 };
-                log::warn!("[vulkan-validación] pedido con RAI_VK_VALIDATION pero falta {falta}");
+                log::warn!("[vulkan-validación] pedida en el check pero falta {falta}");
             }
         }
 
@@ -609,6 +607,13 @@ impl SharedGpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_validation_choice_decides_the_layer_request() {
+        assert!(validation_requested(Some(true)));
+        assert!(!validation_requested(Some(false)));
+        assert_eq!(validation_requested(None), cfg!(debug_assertions));
+    }
 
     #[test]
     fn ignores_only_the_masked_gbuffer_output_warning() {

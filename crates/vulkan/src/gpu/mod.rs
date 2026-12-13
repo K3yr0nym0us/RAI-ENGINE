@@ -102,7 +102,7 @@ struct GpuInner {
     accel: Option<ash::khr::acceleration_structure::Device>,
     rt_pipeline: Option<ash::khr::ray_tracing_pipeline::Device>,
     rt_props: Option<RtProperties>,
-    /// Cargador y messenger de `VK_EXT_debug_utils` (solo con `RAI_VK_VALIDATION=1`).
+    /// Cargador y messenger de `VK_EXT_debug_utils` (solo con la validación pedida al crear la instancia).
     debug_utils: Option<ash::ext::debug_utils::Instance>,
     messenger: Option<vk::DebugUtilsMessengerEXT>,
     /// Límites del adaptador: deciden el MSAA real y el tamaño máximo de imágenes.
@@ -175,8 +175,9 @@ pub struct VulkanOptions {
     pub ray_tracing: bool,
     /// Activar `imageCubeArray`: las sondas de reflejo del 3D muestrean un `samplerCubeArray`.
     pub image_cube_array: bool,
-    /// Fuerza la capa de validación (`None` = `RAI_VK_VALIDATION` o build debug).
-    /// Solo se aplica al crear la `VkInstance`; cambiarla exige reiniciar el host.
+    /// Fuerza la capa de validación (`None` = perfil de build: debug sí, release no).
+    /// Los hosts pasan `Some(persistencia del check)`. Solo se aplica al crear la
+    /// `VkInstance`; cambiarla exige reiniciar el host.
     pub validation: Option<bool>,
 }
 
