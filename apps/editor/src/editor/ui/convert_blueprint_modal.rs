@@ -16,17 +16,21 @@ use crate::editor::theme;
 
 use super::components::{self as ui_kit, ModalButtonStyle};
 
+/// Icono de «Convert to Blueprint», compartido por el botón del inspector y
+/// el botón principal de esta confirmación: el glifo Phosphor de blueprint
+/// (plano de construcción), en vez del cuadrado genérico anterior.
+pub(crate) const CONVERT_BLUEPRINT_ICON: &str = icons::BLUEPRINT;
+
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let Some(draft) = app.entity_properties.convert_blueprint.clone() else {
         return;
     };
     let locale = app.cli.locale;
     let mut confirm = false;
-    let mut cancel = false;
 
+    // Sin título interior: el marco de la ventana ya muestra
+    // «Convert to Blueprint» (título de `NativeModal::ConvertToBlueprint`).
     ui_kit::modal_panel(ui, |ui| {
-        ui_kit::modal_title(ui, tr(locale, "Convert to Blueprint"));
-        ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             ui_kit::body_text(
                 ui,
@@ -42,38 +46,24 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.add_space(10.0);
         ui.separator();
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui_kit::modal_button(
-                    ui,
-                    icons::SQUARE,
-                    tr(locale, "Confirm"),
-                    ModalButtonStyle::Primary,
-                    120.0,
-                    true,
-                ) {
-                    confirm = true;
-                }
-                if ui_kit::modal_button(
-                    ui,
-                    "",
-                    tr(locale, "Cancel"),
-                    ModalButtonStyle::Secondary,
-                    110.0,
-                    true,
-                ) {
-                    cancel = true;
-                }
-            });
-        });
+        // Botón principal a todo el ancho del contenido. Sin botón Cancel:
+        // la X/la tecla de cierre de la ventana nativa ya vuelve al inspector
+        // (ver el brazo `ConvertToBlueprint` en el host).
+        if ui_kit::modal_button(
+            ui,
+            CONVERT_BLUEPRINT_ICON,
+            tr(locale, "Confirm"),
+            ModalButtonStyle::Primary,
+            ui.available_width(),
+            true,
+        ) {
+            confirm = true;
+        }
     });
 
     if confirm {
         convert_to_blueprint(app, &draft);
-    }
-    if confirm || cancel {
-        // Vuelve al inspector, que ya refleja el nuevo `blueprintId` (o no se
-        // tocó nada al cancelar).
+        // Vuelve al inspector, que ya refleja el nuevo `blueprintId`.
         app.entity_properties.convert_blueprint = None;
         app.entity_properties.open = true;
     }
@@ -292,6 +282,13 @@ mod tests {
     use super::*;
     use crate::editor::app::EditorApp;
     use crate::editor::cli::Cli;
+
+    #[test]
+    fn convert_blueprint_icon_is_the_blueprint_glyph_not_the_generic_square() {
+        // Compartido por el inspector y esta confirmación.
+        assert_eq!(CONVERT_BLUEPRINT_ICON, icons::BLUEPRINT);
+        assert_ne!(CONVERT_BLUEPRINT_ICON, icons::SQUARE);
+    }
 
     #[test]
     fn conversion_creates_blueprint_and_links_entity_without_saved_meta() {

@@ -22,6 +22,7 @@ use crate::editor::ui::number_draft::format_number;
 use crate::editor::ui::sidebar_right::particles::emitter_command_for;
 use rai_engine_3d::ipc::normalize_model_library_category;
 
+use super::convert_blueprint_modal::CONVERT_BLUEPRINT_ICON;
 use super::particles_config_modal::particle_properties_fields;
 use super::scene_script_modal::{RAI_THEME, rhai_syntax};
 use super::widgets;
@@ -157,6 +158,20 @@ const QUAT_STEP: f32 = 0.1;
 const SCALE_MIN: f32 = -10_000.0;
 const SCALE_MAX: f32 = 10_000.0;
 const SCALE_STEP: f32 = 0.1;
+/// Candado de escala (ghost, solo el glifo): caja clicable de 30 px como el
+/// antiguo botón con borde, pero sin pintar recto ni borde; el glifo va a
+/// 14 px, a la par del `section_label` de «Scale».
+const SCALE_LOCK_BUTTON_SIZE: f32 = 30.0;
+const SCALE_LOCK_ICON_GLYPH: f32 = 14.0;
+
+/// Glifo del candado de escala: cerrado si bloquea, abierto si no.
+fn scale_lock_icon(locked: bool) -> &'static str {
+    if locked {
+        icons::LOCK
+    } else {
+        icons::LOCK_OPEN
+    }
+}
 
 /// Reparte el ancho disponible en `count` celdas iguales para los campos de
 /// transformación. Se calcula una sola vez: `ui.available_width()` se reduce en
@@ -690,7 +705,7 @@ fn model_actions(
             let label = t(locale, "Convert to Blueprint");
             if outline_button(
                 ui,
-                icons::SQUARE,
+                CONVERT_BLUEPRINT_ICON,
                 &label,
                 theme::ACCENT,
                 true,
@@ -1322,16 +1337,15 @@ fn transform_tab(
             } else {
                 t(locale, "Keep proportions")
             };
-            if icon_button(
+            // Solo el candado: ghost del catálogo (sin borde ni texto), caja
+            // de 30 px estable para que la fila no salte al alternar.
+            if widgets::icon_action_with_glyph_size(
                 ui,
-                if state.lock_proportions {
-                    icons::LOCK
-                } else {
-                    icons::LOCK_OPEN
-                },
+                scale_lock_icon(state.lock_proportions),
+                SCALE_LOCK_BUTTON_SIZE,
+                SCALE_LOCK_ICON_GLYPH,
                 theme::INFO,
                 &lock_tip,
-                true,
             ) {
                 state.lock_proportions = !state.lock_proportions;
             }
@@ -3465,6 +3479,25 @@ mod tests {
         // Sin nombre no hay nada que copiar: botón deshabilitado.
         assert_eq!(animation_copy_text(""), None);
         assert_eq!(animation_copy_text("   "), None);
+    }
+
+    #[test]
+    fn scale_lock_icon_matches_the_locked_state() {
+        // Cerrado por defecto (ver `lock_proportions_defaults_to_locked`): el
+        // glifo inicial es el candado cerrado y al desbloquear pasa al abierto.
+        assert_eq!(scale_lock_icon(true), icons::LOCK);
+        assert_eq!(scale_lock_icon(false), icons::LOCK_OPEN);
+        assert!(EntityPropertiesState::default().lock_proportions);
+        assert_eq!(
+            scale_lock_icon(EntityPropertiesState::default().lock_proportions),
+            icons::LOCK
+        );
+    }
+
+    #[test]
+    fn convert_to_blueprint_button_uses_the_shared_blueprint_icon() {
+        assert_eq!(CONVERT_BLUEPRINT_ICON, icons::BLUEPRINT);
+        assert_ne!(CONVERT_BLUEPRINT_ICON, icons::SQUARE);
     }
 
     #[test]

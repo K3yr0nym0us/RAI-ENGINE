@@ -233,7 +233,7 @@ fn f32_field(value: &Value, key: &str, fallback: f32) -> f32 {
         .unwrap_or(fallback)
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct EntityPropertiesState {
     pub open: bool,
     /// `true` cuando el editor se inició en contexto 3D.
@@ -315,6 +315,71 @@ pub(crate) struct EntityPropertiesState {
     pub scl_draft: [String; 3],
     pub lock_proportions: bool,
     pub rot_focus_deg: [f32; 3],
+}
+
+/// A mano (no derivado) porque la escala nace bloqueada: candado cerrado y
+/// editar un eje escala los tres. El resto de campos usa su `Default`; al
+/// añadir un campo hay que listarlo aquí (lo exige el compilador).
+impl Default for EntityPropertiesState {
+    fn default() -> Self {
+        Self {
+            open: Default::default(),
+            is_3d: Default::default(),
+            signature: Default::default(),
+            entity: Default::default(),
+            particle_draft: Default::default(),
+            particle_applied: Default::default(),
+            multi_ids: Default::default(),
+            multi_already_merged: Default::default(),
+            is_character: Default::default(),
+            is_environment: Default::default(),
+            is_player: Default::default(),
+            is_editor_camera: Default::default(),
+            is_collider: Default::default(),
+            is_execution_area: Default::default(),
+            is_from_blueprint: Default::default(),
+            is_projectile: Default::default(),
+            entity_category: Default::default(),
+            current_model_path: Default::default(),
+            reopen_after_model_picker: Default::default(),
+            linked_blueprint_name: Default::default(),
+            scripts: Default::default(),
+            playing_animation_name: Default::default(),
+            can_have_bone_physics: Default::default(),
+            projectile_config: Default::default(),
+            entity_hardness: Default::default(),
+            interactable: Default::default(),
+            name_draft: Default::default(),
+            editing_name: Default::default(),
+            copied_until: Default::default(),
+            active_tab: Default::default(),
+            confirm: Default::default(),
+            convert_blueprint: Default::default(),
+            model_picker: Default::default(),
+            nested: Default::default(),
+            hardness_draft: Default::default(),
+            speed_draft: Default::default(),
+            lifetime_draft: Default::default(),
+            affected_by_gravity_draft: Default::default(),
+            gravity_draft: Default::default(),
+            align_draft: Default::default(),
+            muzzle_draft: Default::default(),
+            max_bounces_draft: Default::default(),
+            bounce_loss_draft: Default::default(),
+            projectile_hardness_draft: Default::default(),
+            interaction_enabled_draft: Default::default(),
+            interaction_tooltip_id_draft: Default::default(),
+            tooltip_create_pending: Default::default(),
+            tooltip_delete_pending: Default::default(),
+            content_height: Default::default(),
+            content_width: Default::default(),
+            pos_draft: Default::default(),
+            rot_draft: Default::default(),
+            scl_draft: Default::default(),
+            lock_proportions: true,
+            rot_focus_deg: Default::default(),
+        }
+    }
 }
 
 impl EntityPropertiesState {
@@ -662,6 +727,13 @@ mod tests {
             playing_name_from_meta(&json!({ "playingAnimationName": 7 })),
             None
         );
+    }
+
+    #[test]
+    fn lock_proportions_defaults_to_locked() {
+        // Candado cerrado por defecto: el primer `Default` ya bloquea la
+        // proporción, sin depender del sitio de construcción.
+        assert!(EntityPropertiesState::default().lock_proportions);
     }
 
     #[test]
