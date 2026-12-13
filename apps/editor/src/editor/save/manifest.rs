@@ -1740,6 +1740,7 @@ mod tests {
         // `entities`) y su transform guardado (pies en mundo) se persiste
         // intacto, aunque su mesh sea el bundled por defecto.
         let bundled_id = rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID;
+        let half_sqrt2 = std::f32::consts::FRAC_1_SQRT_2;
         let mut scene = engine_scene();
         scene["player"] = json!({
             "id": 9,
@@ -1748,7 +1749,7 @@ mod tests {
             "model": "C:/engine/Models/player_demo_model.fbx",
             "model_id": bundled_id,
             "position": [-3.25, 0.0, 7.5],
-            "rotation": [0.0, 0.7071, 0.0, 0.7071],
+            "rotation": [0.0, half_sqrt2, 0.0, half_sqrt2],
             "scale": [1.0, 1.0, 1.0],
             "colision": true
         });
@@ -1761,7 +1762,10 @@ mod tests {
         });
         let player = &manifest["scenes"][0]["player"];
         assert_eq!(player["position"], json!([-3.25, 0.0, 7.5]));
-        assert_eq!(player["rotation"], json!([0.0, 0.7071, 0.0, 0.7071]));
+        assert_eq!(
+            player["rotation"],
+            json!([0.0, half_sqrt2, 0.0, half_sqrt2])
+        );
         assert_eq!(player["model_id"], json!(bundled_id));
     }
 
