@@ -7854,6 +7854,26 @@
       "template": {
         "text": "100%"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "CHOOSE YOUR PLATFORM"
+      },
+      "source": "CHOOSE YOUR PLATFORM",
+      "template": {
+        "text": "选择你的平台"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "START GAME PACKAGING PROCESS"
+      },
+      "source": "START GAME PACKAGING PROCESS",
+      "template": {
+        "text": "启动游戏打包过程"
+      }
     }
   ]
 }

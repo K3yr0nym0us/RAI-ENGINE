@@ -25,11 +25,13 @@ pub const CARD_HEIGHT: f32 = 208.0;
 const CARD_GAP: f32 = 8.0;
 /// Margen interior de `modal_panel` (16 px por lado).
 const PANEL_PAD: f32 = 16.0;
-const TITLE_H: f32 = 19.0;
+/// Alto de la etiqueta centrada de plataforma (`modal_title`, 15 px).
+const HEADING_H: f32 = 19.0;
 const BODY_H: f32 = 36.0;
 const CAPTION_H: f32 = 15.0;
-const TEXT_FIELD_H: f32 = 26.0;
 const BUTTON_H: f32 = 30.0;
+/// Ancho del botón «Browse…», en la misma fila que el campo de salida.
+const BROWSE_BUTTON_W: f32 = 120.0;
 /// Hueco siempre reservado para la nota de host (alto fijo de ventana).
 const HOST_NOTE_H: f32 = 24.0;
 const SEPARATOR_H: f32 = 9.0;
@@ -43,18 +45,14 @@ const CARD_TOP_PAD: f32 = 16.0;
 pub const WINDOW_WIDTH: f64 = (2.0 * PANEL_PAD + 5.0 * CARD_WIDTH + 4.0 * CARD_GAP) as f64;
 /// Alto interior fijo, derivado de las filas del contenido (sin fit dinámico).
 pub const WINDOW_HEIGHT: f64 = (2.0 * PANEL_PAD
-    + TITLE_H
-    + 8.0
     + BODY_H
     + 10.0
-    + CAPTION_H
+    + HEADING_H
     + 4.0
     + CARD_HEIGHT
     + HOST_NOTE_H
     + 10.0
     + CAPTION_H
-    + 4.0
-    + TEXT_FIELD_H
     + 4.0
     + BUTTON_H
     + 10.0
@@ -223,12 +221,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
     let locale = app.cli.locale;
     let mut confirm = false;
-    let mut cancel = false;
     let mut browse = false;
 
     ui_kit::modal_panel(ui, |ui| {
-        ui_kit::modal_title(ui, tr(locale, "Build game"));
-        ui.add_space(8.0);
         ui_kit::body_text(
             ui,
             tr(
@@ -238,7 +233,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         );
         ui.add_space(10.0);
 
-        ui_kit::caption(ui, tr(locale, "Platform"));
+        ui.vertical_centered(|ui| {
+            ui_kit::modal_title(ui, tr(locale, "CHOOSE YOUR PLATFORM"));
+        });
         ui.add_space(4.0);
         ui_kit::top_row(ui, |ui| {
             for platform in BuildPlatform::ALL {
@@ -260,19 +257,27 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         ui.add_space(10.0);
         ui_kit::caption(ui, tr(locale, "Output folder"));
         ui.add_space(4.0);
-        ui_kit::text_field(ui, &mut app.build_out_draft, tr(locale, "Output folder"));
-        ui.add_space(4.0);
-        let width = ui.available_width();
-        if ui_kit::wide_button_click_sized(
-            ui,
-            width,
-            icons::FOLDER_OPEN,
-            tr(locale, "Browse…"),
-            "",
-            theme::TEXT,
-        ) {
-            browse = true;
-        }
+        ui.horizontal(|ui| {
+            let spacing = ui.spacing().item_spacing.x;
+            let field_width = (ui.available_width() - BROWSE_BUTTON_W - spacing).max(0.0);
+            ui_kit::text_field_sized_height(
+                ui,
+                field_width,
+                BUTTON_H,
+                &mut app.build_out_draft,
+                tr(locale, "Output folder"),
+            );
+            if ui_kit::wide_button_click_sized(
+                ui,
+                BROWSE_BUTTON_W,
+                icons::FOLDER_OPEN,
+                tr(locale, "Browse…"),
+                "",
+                theme::TEXT,
+            ) {
+                browse = true;
+            }
+        });
 
         ui.add_space(10.0);
         ui.separator();
@@ -280,31 +285,19 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         let can_build = app.build_platform.available_on_host()
             && !app.build_out_draft.trim().is_empty()
             && app.can_build();
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Primary primero en right_to_left: queda a la derecha.
-                if ui_kit::modal_button(
-                    ui,
-                    icons::PACKAGE,
-                    tr(locale, "Build installer"),
-                    ModalButtonStyle::Primary,
-                    130.0,
-                    can_build,
-                ) {
-                    confirm = true;
-                }
-                if ui_kit::modal_button(
-                    ui,
-                    icons::X,
-                    tr(locale, "Cancel"),
-                    ModalButtonStyle::Secondary,
-                    100.0,
-                    true,
-                ) {
-                    cancel = true;
-                }
-            });
-        });
+        // Única acción del footer, a todo el ancho: `modal_button` pinta
+        // icono + etiqueta centrados en su rect.
+        let width = ui.available_width();
+        if ui_kit::modal_button(
+            ui,
+            icons::PACKAGE,
+            tr(locale, "START GAME PACKAGING PROCESS"),
+            ModalButtonStyle::Primary,
+            width,
+            can_build,
+        ) {
+            confirm = true;
+        }
     });
 
     if browse
@@ -318,7 +311,5 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if confirm {
         app.build_modal_open = false;
         app.begin_build_from_modal();
-    } else if cancel {
-        app.build_modal_open = false;
     }
 }

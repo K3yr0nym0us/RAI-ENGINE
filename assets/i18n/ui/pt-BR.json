@@ -7854,6 +7854,26 @@
       "template": {
         "text": "100%"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "CHOOSE YOUR PLATFORM"
+      },
+      "source": "CHOOSE YOUR PLATFORM",
+      "template": {
+        "text": "ESCOLHA SUA PLATAFORMA"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "START GAME PACKAGING PROCESS"
+      },
+      "source": "START GAME PACKAGING PROCESS",
+      "template": {
+        "text": "INICIAR PROCESSO DE EMPACOTAMENTO DO JOGO"
+      }
     }
   ]
 }
