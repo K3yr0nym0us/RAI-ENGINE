@@ -982,6 +982,56 @@ pub fn wide_button_solid_sized(
     fill: Color32,
     text_color: Color32,
 ) -> bool {
+    wide_button_solid_sized_font(
+        ui,
+        width,
+        icon,
+        label,
+        hint,
+        fill,
+        text_color,
+        FontId::proportional(13.0),
+        false,
+    )
+}
+
+/// Igual que [`wide_button_solid_sized`] pero con la fuente bold del tema
+/// (`rai-bold`, icono incluido) y el borde del mismo color que el relleno,
+/// para un bloque sólido uniforme.
+pub fn wide_button_solid_bold_sized(
+    ui: &mut egui::Ui,
+    width: f32,
+    icon: &str,
+    label: &str,
+    hint: &str,
+    fill: Color32,
+    text_color: Color32,
+) -> bool {
+    wide_button_solid_sized_font(
+        ui,
+        width,
+        icon,
+        label,
+        hint,
+        fill,
+        text_color,
+        FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn wide_button_solid_sized_font(
+    ui: &mut egui::Ui,
+    width: f32,
+    icon: &str,
+    label: &str,
+    hint: &str,
+    fill: Color32,
+    text_color: Color32,
+    font: FontId,
+    border_same_as_fill: bool,
+) -> bool {
     let enabled = ui.is_enabled();
     let sense = if enabled {
         Sense::click()
@@ -1006,7 +1056,14 @@ pub fn wide_button_solid_sized(
         rect,
         egui::CornerRadius::same(5),
         drawn_fill.linear_multiply(alpha),
-        Stroke::new(1.0, drawn_fill.linear_multiply(0.8 * alpha)),
+        Stroke::new(
+            1.0,
+            drawn_fill.linear_multiply(if border_same_as_fill {
+                alpha
+            } else {
+                0.8 * alpha
+            }),
+        ),
         StrokeKind::Inside,
     );
 
@@ -1019,7 +1076,7 @@ pub fn wide_button_solid_sized(
         rect.center(),
         Align2::CENTER_CENTER,
         text,
-        FontId::proportional(13.0),
+        font,
         text_color.linear_multiply(alpha),
     );
 

@@ -17,7 +17,7 @@
 //! |-----------|-----|--------|
 //! | Botón de modal (crear, aplicar, cancelar, borrar) | [`modal_button`] / [`modal_button_bold`] + [`ModalButtonStyle`] | `egui::Button`, `ui.button` |
 //! | Botón ancho de sidebar | [`wide_button_click_sized`] | `egui::Button` |
-//! | Botón ancho sólido (relleno) | [`wide_button_solid_sized`] | `egui::Button` relleno a mano |
+//! | Botón ancho sólido (relleno) | [`wide_button_solid_sized`] / [`wide_button_solid_bold_sized`] | `egui::Button` relleno a mano |
 //! | Botón de icono 30×30 | [`small_icon_button_click`] | `egui::Button` |
 //! | Botón de icono sólido | [`solid_icon_button_click`] | `egui::Button` relleno a mano |
 //! | Icono de fila (escenas, assets) | [`icon_action`] / [`icon_action_response`] si el tooltip deshabilitado manda; [`icon_action_with_glyph_size`] si el glifo debe ir a la par del texto sin encoger la caja | `egui::Button` |
