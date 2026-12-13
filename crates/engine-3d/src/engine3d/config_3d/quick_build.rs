@@ -100,9 +100,13 @@ fn infer_category_from_template(template_name: &str, category: Option<&str>) -> 
 }
 
 fn is_model_file_path(path: &str) -> bool {
+    // El `.raiasset` precocido (p. ej. el jugador base empaquetado, cuya
+    // `source_path` registrada es la ruta del precocido) también es un modelo
+    // cargable: `try_ensure_static_model_cached` lo resuelve por registro.
     path.starts_with("model_")
         || is_gltf_model_path(path)
         || is_fbx_model_path(path)
+        || path.to_ascii_lowercase().ends_with(".raiasset")
         || crate::engine3d::assets::registry::is_model_variant_key(path)
 }
 
@@ -310,6 +314,11 @@ impl State {
         let Some(path) = self.quick_build_preview_path.clone() else {
             return;
         };
+        // Una ruta que no es modelo nunca pasará el predicado: el intento
+        // inicial ya avisó y reintentar en cada frame solo spamea el log.
+        if !is_model_file_path(&path) {
+            return;
+        }
         if !self
             .static_model_cache
             .contains_key(&self.model_cache_key(&path))
@@ -733,5 +742,50 @@ impl State {
             return;
         }
         self.spawn_cached_model_centered(path, entity_category, kind);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_model_file_path;
+
+    #[test]
+    fn ghost_predicate_accepts_source_models_ids_and_variants() {
+        for path in [
+            "C:/proyecto/Models/hero.glb",
+            "C:/proyecto/Models/hero.gltf",
+            "C:/proyecto/Models/hero.fbx",
+            "model_male_base_mesh",
+            "model_hero",
+            "C:/proyecto/Models/hero.glb#v1a2b3c",
+        ] {
+            assert!(is_model_file_path(path), "debe aceptar {path}");
+        }
+    }
+
+    #[test]
+    fn ghost_predicate_accepts_raiasset_precocido() {
+        // Ruta tal cual la almacena el blueprint del jugador base: la
+        // registrada como `source_path` del modelo empaquetado.
+        for path in [
+            "C:/Users/keyro/Documents/Proyectos/RAI-ENGINE/assets/Models/player_demo_model.raiasset",
+            "imported/models/model_hero.raiasset",
+            "C:/proyecto/Models/hero_t1024.RAIASSET",
+        ] {
+            assert!(is_model_file_path(path), "debe aceptar {path}");
+        }
+    }
+
+    #[test]
+    fn ghost_predicate_rejects_non_models() {
+        for path in [
+            "",
+            "[Player]",
+            "C:/proyecto/Textures/albedo.png",
+            "C:/proyecto/readme.txt",
+            "C:/proyecto/Models/sin_extension",
+        ] {
+            assert!(!is_model_file_path(path), "debe rechazar {path}");
+        }
     }
 }
