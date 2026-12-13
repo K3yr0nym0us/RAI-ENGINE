@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rai_engine_3d::assets::bundled::resolve_engine_models_dir;
+use rai_engine_3d::assets::bundled::{is_bundled_demo_model_id, resolve_engine_models_dir};
 use rai_engine_3d::assets::registry::tier_side_from_file_name;
 use rai_engine_core::bundled_models::{
     DEFAULT_PLAY_CHARACTER_MODEL_ID, DEFAULT_PLAY_CHARACTER_RAIASSET,
@@ -353,6 +353,11 @@ fn copy_script_ref(
 /// legados mantienen `<id>.raiasset` con la cadena completa. Se copian todos los
 /// que existan para que al abrir el proyecto no haga falta rehornear ningún
 /// tier; un tier que aún no esté horneado se omite y el motor lo horneará.
+///
+/// Los modelos bundled/demo (jugador por defecto y raptor demo) no son
+/// assets del proyecto: viven en la carpeta `Models` del motor y se
+/// resuelven desde ahí al abrir. Se omiten sin error y sin copiar, y su
+/// entrada sale del manifiesto para no dejar una referencia colgante.
 fn copy_raiasset_models(
     manifest: &mut Value,
     extract_dir: Option<&Path>,
@@ -381,10 +386,16 @@ fn copy_raiasset_models_with_bundled_dir(
         return Ok(());
     };
 
-    for model in models {
+    let mut bundled_demo_ids: HashSet<String> = HashSet::new();
+    for model in models.iter_mut() {
         let Some(id) = model.get("id").and_then(Value::as_str).map(str::to_string) else {
             continue;
         };
+        if is_bundled_demo_model_id(&id) {
+            log::info!("[save] modelo demo bundled omitido del .save: {id}");
+            bundled_demo_ids.insert(id);
+            continue;
+        }
         let rel = model
             .get("asset")
             .and_then(Value::as_str)
@@ -394,20 +405,6 @@ fn copy_raiasset_models_with_bundled_dir(
             model_raiasset_files_with_bundled_dir(extract_dir, &id, rel.as_deref(), bundled_dir);
         if sources.is_empty() {
             let rel_label = rel.as_deref().unwrap_or("imported/models");
-            if id == DEFAULT_PLAY_CHARACTER_MODEL_ID {
-                let searched = match bundled_dir {
-                    Some(dir) => dir
-                        .join(DEFAULT_PLAY_CHARACTER_RAIASSET)
-                        .display()
-                        .to_string(),
-                    None => format!(
-                        "<directorio de modelos del motor no resuelto>/{DEFAULT_PLAY_CHARACTER_RAIASSET}"
-                    ),
-                };
-                return Err(format!(
-                    "asset no encontrado en disco: {id} ({rel_label}); asset bundled del motor no encontrado en {searched}"
-                ));
-            }
             return Err(format!("asset no encontrado en disco: {id} ({rel_label})"));
         }
 
@@ -447,6 +444,15 @@ fn copy_raiasset_models_with_bundled_dir(
         {
             object.insert("asset".into(), Value::String(asset));
         }
+    }
+
+    if !bundled_demo_ids.is_empty() {
+        models.retain(|model| {
+            model
+                .get("id")
+                .and_then(Value::as_str)
+                .is_none_or(|id| !bundled_demo_ids.contains(id))
+        });
     }
 
     Ok(())
@@ -1037,8 +1043,12 @@ mod tests {
     }
 
     #[test]
-    fn copy_raiasset_models_packs_bundled_default_player_without_local_copy() {
-        let dir = pack_temp_dir("bundled-pack");
+    fn copy_raiasset_models_skips_bundled_demo_models() {
+        // El raptor demo y el jugador por defecto son contenido bundled del
+        // motor: no son assets del proyecto, no se empaquetan aunque el
+        // precocido del jugador exista en la carpeta del motor, y su
+        // ausencia en disco no aborta el guardado.
+        let dir = pack_temp_dir("bundled-skip");
         let engine_dir = dir.join("engine-models");
         fs::create_dir_all(&engine_dir).unwrap();
         fs::write(
@@ -1048,57 +1058,55 @@ mod tests {
         .unwrap();
         let staging = dir.join("staging");
         fs::create_dir_all(&staging).unwrap();
+        let raptor_id = rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID;
         let mut manifest = json!({
-            "resources": { "models": [{
-                "id": DEFAULT_PLAY_CHARACTER_MODEL_ID,
-                "asset": format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
-            }]}
+            "resources": { "models": [
+                {
+                    "id": raptor_id,
+                    "asset": "imported/models/pbr_velociraptor_animated.raiasset",
+                },
+                {
+                    "id": DEFAULT_PLAY_CHARACTER_MODEL_ID,
+                    "asset": format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
+                },
+            ]}
         });
 
         copy_raiasset_models_with_bundled_dir(&mut manifest, None, &staging, Some(&engine_dir))
             .unwrap();
 
-        assert_eq!(
-            fs::read(
-                staging
-                    .join("imported")
-                    .join("models")
-                    .join(DEFAULT_PLAY_CHARACTER_RAIASSET)
-            )
-            .unwrap(),
-            b"bundled-player"
+        let packed = staging.join("imported").join("models");
+        assert!(
+            !packed.join(DEFAULT_PLAY_CHARACTER_RAIASSET).exists(),
+            "el jugador bundled no debe empaquetarse"
         );
-        assert_eq!(
-            manifest["resources"]["models"][0]["asset"],
-            json!(format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"))
+        assert!(
+            !packed.join("pbr_velociraptor_animated.raiasset").exists(),
+            "el raptor demo no debe empaquetarse"
         );
+        // Sin entrada en el manifiesto: al reabrir no queda referencia
+        // colgante y el motor los resuelve desde su carpeta `Models`.
+        assert_eq!(manifest["resources"]["models"], json!([]));
 
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn copy_raiasset_models_bundled_missing_error_names_engine_dir() {
-        let dir = pack_temp_dir("bundled-missing");
+    fn copy_raiasset_models_still_errors_on_missing_user_model() {
+        // La tolerancia es solo para demos bundled: un modelo del usuario
+        // ausente en disco sigue abortando el guardado.
+        assert!(is_bundled_demo_model_id(DEFAULT_PLAY_CHARACTER_MODEL_ID));
+        assert!(is_bundled_demo_model_id(
+            rai_engine_3d::assets::raptor_bake::DEMO_RAPTOR_MODEL_ID
+        ));
+
+        let dir = pack_temp_dir("user-missing");
         let engine_dir = dir.join("engine-models");
         fs::create_dir_all(&engine_dir).unwrap();
         let staging = dir.join("staging");
         fs::create_dir_all(&staging).unwrap();
-        let mut manifest = json!({
-            "resources": { "models": [{
-                "id": DEFAULT_PLAY_CHARACTER_MODEL_ID,
-                "asset": format!("imported/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
-            }]}
-        });
-
-        let error =
-            copy_raiasset_models_with_bundled_dir(&mut manifest, None, &staging, Some(&engine_dir))
-                .unwrap_err();
-        let expected = engine_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
-        assert!(error.contains(&expected.display().to_string()), "{error}");
-        assert!(error.contains(DEFAULT_PLAY_CHARACTER_MODEL_ID), "{error}");
-
-        // Un modelo normal conserva el mensaje genérico, sin ruta del motor.
         let id = unique_model_id("missing");
+        assert!(!is_bundled_demo_model_id(&id));
         let mut manifest = json!({
             "resources": { "models": [{
                 "id": id,
@@ -1109,7 +1117,7 @@ mod tests {
             copy_raiasset_models_with_bundled_dir(&mut manifest, None, &staging, Some(&engine_dir))
                 .unwrap_err();
         assert!(error.contains("asset no encontrado en disco"), "{error}");
-        assert!(!error.contains(&expected.display().to_string()), "{error}");
+        assert!(error.contains(&id), "{error}");
 
         let _ = fs::remove_dir_all(&dir);
     }

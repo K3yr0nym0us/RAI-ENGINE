@@ -14,6 +14,16 @@ use super::registry::{
     ImportedModelEntry, imported_models_dir, normalize_source_key, source_fingerprint,
 };
 
+/// `true` si `model_id` es un modelo bundled/demo que el motor embarca y
+/// resuelve desde su propia carpeta `Models` al cargar: el jugador por
+/// defecto ([`DEFAULT_PLAY_CHARACTER_MODEL_ID`]) y el raptor demo
+/// ([`super::raptor_bake::DEMO_RAPTOR_MODEL_ID`]). No son assets del
+/// proyecto del usuario: el guardado no debe empaquetarlos en el `.save`.
+pub fn is_bundled_demo_model_id(model_id: &str) -> bool {
+    model_id == DEFAULT_PLAY_CHARACTER_MODEL_ID
+        || model_id == super::raptor_bake::DEMO_RAPTOR_MODEL_ID
+}
+
 /// Carpeta `Models` junto al binario del motor (dev: `Engine/Models`, empaquetado: `resources/engine/Models`).
 pub fn resolve_engine_models_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
