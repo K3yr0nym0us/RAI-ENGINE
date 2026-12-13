@@ -62,6 +62,11 @@ const GREETING_MARGIN_X: f32 = 8.0;
 const GREETING_MARGIN_Y: f32 = 4.0;
 /// Distance kept between the pet/bubble and the editor edges.
 const EDGE_MARGIN: f32 = 16.0;
+/// Bottom offset of the unpinned spawn anchor: [`EDGE_MARGIN`] + 48px, so
+/// the mascot spawns a little higher on screen while its right margin stays
+/// at [`EDGE_MARGIN`]. Only the default anchor uses it; a pinned drag
+/// position already inside the content rect keeps the EDGE_MARGIN clamp.
+const PET_BOTTOM_MARGIN: f32 = EDGE_MARGIN + 48.0;
 /// Frame inner margin of the bubble (also used to derive its content size).
 const BUBBLE_MARGIN: f32 = 12.0;
 /// Height reserved for a pending command confirmation card.
@@ -616,16 +621,22 @@ fn pet_area(ctx: &egui::Context, app: &mut EditorApp, fade_alpha: f32) -> egui::
 /// Mascot anchor: the pinned drag position once the user has dragged the
 /// mascot, otherwise the bottom-right corner of the full editor window
 /// (over the right sidebar, where the old sidebar assistant section used
-/// to sit), not the engine viewport. A pinned position is clamped inside
+/// to sit), not the engine viewport, raised by the extra bottom offset
+/// ([`PET_BOTTOM_MARGIN`] instead of [`EDGE_MARGIN`] on the Y axis; the X
+/// axis keeps [`EDGE_MARGIN`]). A pinned position is clamped inside
 /// the content rect: a top-left saved with a smaller mascot (or before a
 /// window shrink) must not leave the square partly off-screen, while any
 /// position already inside is returned unchanged (it does not follow the
-/// corner on resize).
+/// corner on resize). The clamp's top edge wins on tiny windows, so the
+/// raised spawn never leaves the square above the content rect.
 fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2 {
     let corner = egui::pos2(
         content.right() - PET_SIZE - EDGE_MARGIN,
         content.bottom() - PET_SIZE - EDGE_MARGIN,
     );
+    // Unpinned spawn: same right margin, but PET_BOTTOM_MARGIN from the
+    // bottom edge. Through clamp_inside, tiny heights keep the top margin.
+    let spawn = egui::pos2(corner.x, content.bottom() - PET_SIZE - PET_BOTTOM_MARGIN);
     let clamp_inside = |pos: egui::Pos2| {
         egui::pos2(
             pos.x.min(corner.x).max(content.left() + EDGE_MARGIN),
@@ -634,7 +645,7 @@ fn pet_anchor(content: egui::Rect, pinned_pos: Option<egui::Pos2>) -> egui::Pos2
     };
     match pinned_pos {
         Some(pos) => clamp_inside(pos),
-        None => clamp_inside(corner),
+        None => clamp_inside(spawn),
     }
 }
 
@@ -2189,16 +2200,31 @@ mod tests {
         let restore = rect(0.0, 0.0, 1536.0, 864.0);
         let maximized = rect(0.0, 0.0, 1920.0, 1080.0);
 
-        assert_eq!(pet_anchor(restore, None), egui::pos2(1392.0, 720.0));
-        assert_eq!(pet_anchor(maximized, None), egui::pos2(1776.0, 936.0));
+        // Unpinned spawn: 48px above the old EDGE_MARGIN corner on Y
+        // (bottom == content bottom - PET_BOTTOM_MARGIN), right margin
+        // unchanged (right == content right - EDGE_MARGIN).
+        assert_eq!(pet_anchor(restore, None), egui::pos2(1392.0, 672.0));
+        assert_eq!(pet_anchor(maximized, None), egui::pos2(1776.0, 888.0));
+        for content in [restore, maximized] {
+            let anchor = pet_anchor(content, None);
+            assert_eq!(anchor.x + PET_SIZE, content.right() - EDGE_MARGIN);
+            assert_eq!(anchor.y + PET_SIZE, content.bottom() - PET_BOTTOM_MARGIN);
+        }
 
         let pinned = egui::pos2(300.0, 200.0);
         assert_eq!(pet_anchor(restore, Some(pinned)), pinned);
         assert_eq!(pet_anchor(maximized, Some(pinned)), pinned);
 
+        // A pinned position inside the content rect (even in the old
+        // bottom band below the raised spawn) is returned unchanged:
+        // only the unpinned spawn moved up.
+        let old_corner = egui::pos2(1392.0, 720.0);
+        assert_eq!(pet_anchor(restore, Some(old_corner)), old_corner);
+
         // A top-left pinned at the old 104px corner (1416, 744 in the
         // restore rect) re-seats inside with the current PET_SIZE
-        // instead of hanging partly off-screen.
+        // instead of hanging partly off-screen. The pinned clamp bound
+        // stays at the physical EDGE_MARGIN corner (720/936).
         assert_eq!(
             pet_anchor(restore, Some(egui::pos2(1416.0, 744.0))),
             egui::pos2(1392.0, 720.0)
@@ -2212,6 +2238,13 @@ mod tests {
         assert_eq!(
             pet_anchor(rect(0.0, 0.0, 100.0, 100.0), None),
             egui::pos2(EDGE_MARGIN, EDGE_MARGIN)
+        );
+        // Small heights where PET_SIZE + PET_BOTTOM_MARGIN no longer fit:
+        // the top edge margin wins, so the raised spawn never goes above
+        // the content rect (200 - PET_SIZE - PET_BOTTOM_MARGIN = 8 < 16).
+        assert_eq!(
+            pet_anchor(rect(0.0, 0.0, 800.0, 200.0), None),
+            egui::pos2(800.0 - PET_SIZE - EDGE_MARGIN, EDGE_MARGIN)
         );
     }
 
@@ -2614,7 +2647,7 @@ mod tests {
 
     #[test]
     fn greeting_sits_left_of_the_spawn_corner() {
-        let pet = rect(1776.0, 936.0, PET_SIZE, PET_SIZE);
+        let pet = rect(1776.0, 888.0, PET_SIZE, PET_SIZE);
         let content = rect(0.0, 0.0, 1920.0, 1080.0);
         let size = egui::vec2(GREETING_WIDTH, GREETING_HEIGHT);
 
