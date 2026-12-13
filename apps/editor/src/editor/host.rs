@@ -231,6 +231,9 @@ struct EditorWindow {
     app: EditorApp,
     /// Congelado mientras se muestra la confirmación de salida.
     paused: bool,
+    /// `WindowEvent::Occluded` de la ventana principal (como en las aux):
+    /// minimizada/oculta no se presenta ni se pide redraw de esta ventana.
+    occluded: bool,
     /// Ventana nativa aparte para las modales (borrar recurso / salida).
     modal_window: Option<ModalWindow>,
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
@@ -286,6 +289,14 @@ fn forward_event_kind(event: &WindowEvent) -> ForwardEventKind {
 /// gate protege el cromo del editor como siempre.
 fn mouse_bypasses_egui_gate_in_preview(preview: bool, kind: ForwardEventKind) -> bool {
     preview && kind != ForwardEventKind::Other
+}
+
+/// ¿Puede presentarse la ventana principal? Minimizada, ocluida o con tamaño
+/// cero, presentar bloquea en el `acquire` de DWM y congela el event loop (que
+/// así nunca procesa la restauración); las aux y el launcher ya se gatean así.
+/// Puro (sin winit) para testear la transición minimizada → restaurada.
+fn main_can_present(occluded: bool, minimized: bool, size: PhysicalSize<u32>) -> bool {
+    !occluded && !minimized && size.width > 0 && size.height > 0
 }
 
 /// Nombre de control de una tecla física: el mismo mapeo que aplican los
@@ -434,6 +445,7 @@ impl EditorWindow {
             egui_state,
             app,
             paused: false,
+            occluded: false,
             modal_window: None,
             model_picker_window: None,
             texture_progress_window: None,
@@ -866,8 +878,41 @@ impl EditorWindow {
         self.gpu.resize(size)
     }
 
+    /// Minimizada, ocluida o 0×0: no se presenta (ver `main_can_present`).
+    fn can_present(&self) -> bool {
+        main_can_present(
+            self.occluded,
+            self.window.is_minimized().unwrap_or(false),
+            self.window.inner_size(),
+        )
+    }
+
+    /// ¿Hay alguna ventana aux abierta que deba seguir repintando aunque la
+    /// principal esté minimizada (su loop la mantiene a 30 FPS)?
+    fn has_aux_window(&self) -> bool {
+        #[cfg(feature = "profiling")]
+        {
+            self.modal_window.is_some()
+                || self.model_picker_window.is_some()
+                || self.texture_progress_window.is_some()
+                || self.tooltip_window.is_some()
+                || self.terraform_window.is_some()
+                || self.element_config_window.is_some()
+                || self.profiler_window.is_some()
+        }
+        #[cfg(not(feature = "profiling"))]
+        {
+            self.modal_window.is_some()
+                || self.model_picker_window.is_some()
+                || self.texture_progress_window.is_some()
+                || self.tooltip_window.is_some()
+                || self.terraform_window.is_some()
+                || self.element_config_window.is_some()
+        }
+    }
+
     fn render(&mut self) -> Result<(), String> {
-        if self.paused {
+        if self.paused || !self.can_present() {
             return Ok(());
         }
         let EditorWindow {
@@ -878,6 +923,7 @@ impl EditorWindow {
             egui_state,
             app,
             paused: _,
+            occluded: _,
             modal_window: _,
             model_picker_window: _,
             texture_progress_window: _,
@@ -1702,7 +1748,9 @@ impl EditorApplication {
             editor.sync_element_config_window(event_loop);
             #[cfg(feature = "profiling")]
             editor.sync_profiler_window(event_loop);
-            editor.window.request_redraw();
+            if editor.can_present() {
+                editor.window.request_redraw();
+            }
             #[cfg(feature = "profiling")]
             let has_aux = editor.modal_window.is_some()
                 || editor.model_picker_window.is_some()
@@ -3029,7 +3077,18 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
 
         match event {
+            WindowEvent::Occluded(occluded) => {
+                editor.occluded = occluded;
+                if !occluded {
+                    editor.window.request_redraw();
+                }
+            }
             WindowEvent::Resized(size) => {
+                // Restaurar llega con tamaño real: la ventana vuelve a ser
+                // presentable aunque el `Occluded(false)` aún no haya llegado.
+                if size.width > 0 && size.height > 0 {
+                    editor.occluded = false;
+                }
                 if let Err(error) = editor.resize(size) {
                     log::error!("[editor] {error}");
                 }
@@ -3078,6 +3137,19 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             }
         }
         if self.editor.as_ref().is_some_and(|editor| editor.paused) {
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        }
+        // Minimizada/oculta y sin aux abiertas: dormir hasta el próximo evento
+        // del OS (la restauración despierta con `Resized`/`Occluded`); sin este
+        // gate cada frame intentaba presentar una surface que DWM no completa.
+        // Con una aux abierta el temporizador sigue para repintarla a 30 FPS
+        // (su propio `can_present` ya filtra sus redraws).
+        if self
+            .editor
+            .as_ref()
+            .is_some_and(|editor| !editor.can_present() && !editor.has_aux_window())
+        {
             event_loop.set_control_flow(ControlFlow::Wait);
             return;
         }
@@ -3227,6 +3299,41 @@ mod window_size_tests {
     #[test]
     fn editor_never_starts_below_the_minimum_size() {
         assert_eq!(window_size_from_monitor(800.0, 640.0), (900.0, 600.0));
+    }
+}
+
+#[cfg(test)]
+mod minimized_gate_tests {
+    use winit::dpi::PhysicalSize;
+
+    use super::main_can_present;
+
+    fn size(width: u32, height: u32) -> PhysicalSize<u32> {
+        PhysicalSize { width, height }
+    }
+
+    #[test]
+    fn visible_window_with_size_can_present() {
+        assert!(main_can_present(false, false, size(800, 600)));
+    }
+
+    #[test]
+    fn minimized_or_occluded_or_zero_size_cannot_present() {
+        // Minimizada: tamaño 0×0 en Windows, y `is_minimized` manda aunque la
+        // plataforma conserve el último tamaño (Linux).
+        assert!(!main_can_present(false, true, size(0, 0)));
+        assert!(!main_can_present(false, true, size(800, 600)));
+        assert!(!main_can_present(true, false, size(800, 600)));
+        assert!(!main_can_present(false, false, size(0, 0)));
+        assert!(!main_can_present(false, false, size(800, 0)));
+    }
+
+    #[test]
+    fn restored_window_can_present_again() {
+        // Transición minimizada (0×0) → restaurada (tamaño real): vuelve a
+        // presentar y a repintar en el mismo gesto de restauración.
+        assert!(!main_can_present(true, true, size(0, 0)));
+        assert!(main_can_present(false, false, size(800, 600)));
     }
 }
 

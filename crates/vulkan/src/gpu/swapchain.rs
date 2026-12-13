@@ -1,6 +1,35 @@
 use super::context::serialise_frames;
 use super::*;
 
+/// Tiempo máximo para el fence / `acquire` de la surface principal. `u64::MAX`
+/// bloquea el event loop entero si DWM no completa el present de una surface
+/// minimizada u ocluida (mismo criterio que las ventanas extra en `present.rs`).
+const FRAME_WAIT_TIMEOUT_NS: u64 = 8_000_000;
+
+/// Extent del swapchain a crear: manda el de la superficie si lo fija; si es
+/// `u32::MAX` (no fijado) o `0` (ventana minimizada), se usa el tamaño pedido
+/// acotado a los límites de la superficie, nunca `0×0`.
+fn pick_extent(
+    current: vk::Extent2D,
+    requested_width: u32,
+    requested_height: u32,
+    min: vk::Extent2D,
+    max: vk::Extent2D,
+) -> vk::Extent2D {
+    if current.width != u32::MAX && current.width > 0 && current.height > 0 {
+        current
+    } else {
+        vk::Extent2D {
+            width: requested_width
+                .max(1)
+                .clamp(min.width.max(1), max.width.max(1)),
+            height: requested_height
+                .max(1)
+                .clamp(min.height.max(1), max.height.max(1)),
+        }
+    }
+}
+
 pub(super) struct SwapchainState {
     pub(super) handle: vk::SwapchainKHR,
     pub(super) format: vk::Format,
@@ -39,14 +68,13 @@ pub(super) fn create_swapchain(
             VulkanError::new("La superficie no ofrece ningún formato de color.".to_string())
         })?;
         let present = pick_present_mode(&modes, vsync);
-        let extent = if caps.current_extent.width != u32::MAX {
-            caps.current_extent
-        } else {
-            vk::Extent2D {
-                width: width.clamp(caps.min_image_extent.width, caps.max_image_extent.width),
-                height: height.clamp(caps.min_image_extent.height, caps.max_image_extent.height),
-            }
-        };
+        let extent = pick_extent(
+            caps.current_extent,
+            width,
+            height,
+            caps.min_image_extent,
+            caps.max_image_extent,
+        );
         let mut image_count = caps.min_image_count + 1;
         if caps.max_image_count > 0 && image_count > caps.max_image_count {
             image_count = caps.max_image_count;
@@ -160,6 +188,11 @@ impl SharedGpu {
         height: u32,
         vsync: Option<bool>,
     ) -> Result<(), VulkanError> {
+        // Minimizada: `Resized(0×0)` no recrea nada; al restaurar llega el
+        // tamaño real y se recrea entonces (como `PresentTarget::resize`).
+        if width == 0 || height == 0 {
+            return Ok(());
+        }
         unsafe {
             self.inner
                 .device
@@ -214,18 +247,20 @@ impl SharedGpu {
                     FrameAcquire::Fail(vk_error("esperar a la GPU (modo serializado)", error))
                 })?;
             }
-            self.inner
+            match self
+                .inner
                 .device
-                .wait_for_fences(&[frame.fence], true, u64::MAX)
-                .map_err(|error| {
-                    FrameAcquire::Fail(vk_error("esperar el frame anterior", error))
-                })?;
-            self.inner
-                .device
-                .reset_fences(&[frame.fence])
-                .map_err(|error| {
-                    FrameAcquire::Fail(vk_error("reiniciar el fence del frame", error))
-                })?;
+                .wait_for_fences(&[frame.fence], true, FRAME_WAIT_TIMEOUT_NS)
+            {
+                Ok(()) => {}
+                Err(vk::Result::TIMEOUT) => return Err(FrameAcquire::Skip),
+                Err(error) => {
+                    return Err(FrameAcquire::Fail(vk_error(
+                        "esperar el frame anterior",
+                        error,
+                    )));
+                }
+            }
         }
         let swapchain = self
             .inner
@@ -238,7 +273,7 @@ impl SharedGpu {
         let acquired = unsafe {
             self.inner.swapchain_loader.acquire_next_image(
                 swapchain.handle,
-                u64::MAX,
+                FRAME_WAIT_TIMEOUT_NS,
                 frame.acquire,
                 vk::Fence::null(),
             )
@@ -257,6 +292,14 @@ impl SharedGpu {
             }
         };
         unsafe {
+            // El fence solo se reinicia tras adquirir: reiniciarlo antes de un
+            // `Skip` lo dejaba sin señal y el slot colgaba en el siguiente wait.
+            self.inner
+                .device
+                .reset_fences(&[frame.fence])
+                .map_err(|error| {
+                    FrameAcquire::Fail(vk_error("reiniciar el fence del frame", error))
+                })?;
             self.inner
                 .device
                 .reset_command_buffer(frame.command, vk::CommandBufferResetFlags::empty())
@@ -350,5 +393,51 @@ impl SharedGpu {
             }
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_extent;
+    use ash::vk;
+
+    fn extent(width: u32, height: u32) -> vk::Extent2D {
+        vk::Extent2D { width, height }
+    }
+
+    #[test]
+    fn surface_extent_wins_when_fixed() {
+        assert_eq!(
+            pick_extent(
+                extent(800, 600),
+                1024,
+                768,
+                extent(1, 1),
+                extent(4096, 4096)
+            ),
+            extent(800, 600)
+        );
+    }
+
+    #[test]
+    fn minimized_zero_extent_falls_back_to_requested_never_zero() {
+        // Minimizada: la superficie reporta 0×0; el swapchain no debe nacer 0×0.
+        let picked = pick_extent(extent(0, 0), 1024, 768, extent(1, 1), extent(4096, 4096));
+        assert_eq!(picked, extent(1024, 768));
+        // Solicitud 0×0 tampoco produce una extensión cero.
+        let picked = pick_extent(extent(0, 0), 0, 0, extent(0, 0), extent(4096, 4096));
+        assert_eq!(picked, extent(1, 1));
+    }
+
+    #[test]
+    fn unspecified_extent_clamps_requested_to_surface_limits() {
+        let picked = pick_extent(
+            extent(u32::MAX, u32::MAX),
+            9999,
+            10,
+            extent(100, 50),
+            extent(1920, 1080),
+        );
+        assert_eq!(picked, extent(1920, 50));
     }
 }

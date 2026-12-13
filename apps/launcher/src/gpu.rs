@@ -94,7 +94,17 @@ impl LauncherGpu {
 
         let frame = match self.gpu.begin_frame() {
             Ok(frame) => frame,
-            Err(FrameAcquire::Outdated | FrameAcquire::Skip) => {
+            // `Skip` = sin imagen esta vez: se reintenta sin recrear el
+            // swapchain; recrear es solo para `Outdated`.
+            Err(FrameAcquire::Skip) => {
+                EguiTextureSync::stash_skipped(
+                    &mut self.pending_texture_ops,
+                    texture_sets,
+                    texture_frees,
+                );
+                return Ok(std::time::Duration::ZERO);
+            }
+            Err(FrameAcquire::Outdated) => {
                 EguiTextureSync::stash_skipped(
                     &mut self.pending_texture_ops,
                     texture_sets,
