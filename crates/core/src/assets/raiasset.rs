@@ -15,7 +15,11 @@ pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 /// normal BC5 en lineal), y el chunk `Material` guarda `normal_scale`.
 /// Los assets v12 quedan reusables solo si se rehornean: sin rebake conservarían
 /// los bytes de datos inflados por la curva.
-pub const RAI_IMPORTER_VERSION: u16 = 14;
+/// v15: las primitivas skinned del bake por recorrido de nodos quedan en el
+/// espacio de la malla (sin el mundo acumulado), como manda la paleta glTF;
+/// antes una raíz de escena girada (Sketchfab −90°X) las horneaba tumbadas.
+/// Los assets v14 con ese layout conservan los vértices girados sin rebake.
+pub const RAI_IMPORTER_VERSION: u16 = 15;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
@@ -989,8 +993,8 @@ mod tests {
         write_raiasset(&mut buf, &input).unwrap();
         let file = read_raiasset(buf).unwrap();
         assert_eq!(
-            RAI_IMPORTER_VERSION, 14,
-            "v14: alphaMode/alphaCutoff en el chunk Material"
+            RAI_IMPORTER_VERSION, 15,
+            "v15: primitivas skinned del bake en espacio de malla (sin mundo acumulado); v14: alphaMode/alphaCutoff en el chunk Material"
         );
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.

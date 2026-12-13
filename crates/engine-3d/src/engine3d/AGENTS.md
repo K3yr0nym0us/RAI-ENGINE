@@ -26,5 +26,5 @@
 - Color: albedo/emissive sRGB bytes decode in `forward.frag` (`srgb_to_linear3`); MR/AO/normals are linear raw bytes — never reintroduce the removed `encode_linear_data_rgba_as_srgb_bytes` rewrite. The sRGB swapchain encodes once at present.
 - Normals: BC5 stores signed xy linear-quantized, `z` reconstructed in shader, then `xy *= normal_scale` (persisted `MaterialDesc.normal_scale`, 0 sentinel = 1.0) and a single normalize. Flat normal is (128,128,255); glTF Y+ is passed through, never flipped.
 - Material sampling is LINEAR + MIPMAP_LINEAR with anisotropy `min(16, device limit)`; distance LOD caps come from `texture_graphics`.
-- Build packaging transcodes only staged payload copies (BC passthrough, legacy RGBA by role) and never writes project `.raiasset` files. Any bake-bytes semantic change must bump `RAI_IMPORTER_VERSION` (currently 14).
+- Build packaging transcodes only staged payload copies (BC passthrough, legacy RGBA by role) and never writes project `.raiasset` files. Any bake-bytes semantic change must bump `RAI_IMPORTER_VERSION` (currently 15).
 - Full contract: `docs/yaml/rendering/Texture_Array_3D.yaml` (`canonical_model_loading_path`) and `docs/yaml/assets/Raiasset_Format.yaml` (`editor_contract`, `tier_bake`).

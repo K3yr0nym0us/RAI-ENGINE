@@ -499,6 +499,13 @@ impl TextureArray {
             .map_or(self.image.mips, |image| image.mips)
     }
 
+    /// `true` mientras haya una imagen nueva pendiente de enlazar: las
+    /// subidas van a `staged` y los descriptores siguen leyendo la imagen
+    /// anterior (sus capas aún no re-subidas están sin definir).
+    pub fn has_staged_image(&self) -> bool {
+        self.staged.is_some()
+    }
+
     /// Marca una capa como subida al `staged` (si hay cambio de lado pendiente).
     fn mark_staged_uploaded(&mut self, layer: TextureLayer) {
         if self.staged.is_some() {

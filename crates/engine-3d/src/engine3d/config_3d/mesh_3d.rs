@@ -937,10 +937,21 @@ fn walk_gltf_node(
     let world = parent_world * local;
 
     if let Some(mesh) = node.mesh() {
+        // Una malla con skin se dibuja por paleta de joints: el transform del
+        // nodo no aplica (spec glTF) y su espacio estático es el de la malla.
+        // Acumular el mundo aquí la tumbaba cuando la raíz de escena traía una
+        // rotación de conversión (p. ej. Sketchfab −90°X): el cuerpo quedaba
+        // acostado en las piezas del editor mientras el render skinned (que
+        // sí ignora el nodo) se veía derecho.
+        let prim_world = if node.skin().is_some() {
+            Mat4::IDENTITY
+        } else {
+            world
+        };
         for primitive in mesh.primitives() {
             out.push(read_gltf_primitive(
                 &primitive,
-                world,
+                prim_world,
                 buffers,
                 material_textures,
                 material_albedos,
@@ -1700,6 +1711,36 @@ pub mod uniform_normalize_tests {
         }
         // Sin normal map el factor vale 1.0 (MaterialPbrMaps::default).
         assert_eq!(MaterialPbrMaps::default().normal_scale, 1.0);
+    }
+
+    #[test]
+    fn skinned_editor_parts_stay_upright_under_rotated_scene_root() {
+        // GLB de Sketchfab: raíz de escena con rotación −90°X y mallas skinned
+        // colgando de ella. Sus piezas estáticas del editor deben quedar en el
+        // espacio de la malla (verticales), no tumbadas por el mundo acumulado.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../dev/3D Models/GLB/Characters/swat_operator_4k_followers_special_remaster.glb",
+        );
+        if !path.is_file() {
+            return;
+        }
+        let (parts, _anim, _play) =
+            preload_model_cpu_bundle(&path, ModelPreloadOptions::library(None))
+                .expect("precarga swat");
+        assert!(!parts.is_empty(), "swat sin piezas del editor");
+        let mut min = [f32::MAX; 3];
+        let mut max = [f32::MIN; 3];
+        for part in &parts {
+            for i in 0..3 {
+                min[i] = min[i].min(part.local_bounds.0[i]);
+                max[i] = max[i].max(part.local_bounds.1[i]);
+            }
+        }
+        let span = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+        assert!(
+            span[1] > span[2],
+            "el cuerpo debe quedar vertical (Y dominante): span={span:?} min={min:?} max={max:?}"
+        );
     }
 
     #[test]

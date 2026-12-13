@@ -20,10 +20,12 @@ use super::{SceneUniforms, State};
 /// Lado mínimo/máximo aceptado para una miniatura (px).
 pub const THUMBNAIL_MIN_SIZE: u32 = 32;
 pub const THUMBNAIL_MAX_SIZE: u32 = 128;
-/// Si el modelo no llega a GPU en este tiempo, la miniatura falla y se libera
-/// la cola (el editor conserva el icono y la reintenta al cambiar el asset).
-const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Espera entre reintentos mientras el modelo termina de importarse/subirse.
+/// No hay timeout por reloj: una petición en `Pending` espera el estado listo
+/// (importación/precarga en curso), porque bajo importación múltiple el bake
+/// y la subida GPU de un modelo tardan legítimamente más que cualquier
+/// plazo fijo; el tick salta las peticiones pendientes en vez de bloquear la
+/// cola tras ellas, y solo los errores duros cierran una petición.
 const THUMBNAIL_RETRY: Duration = Duration::from_millis(250);
 /// FOV vertical del encuadre: un poco cerrado para que el modelo llene la tarjeta.
 const THUMBNAIL_FOV_Y: f32 = 30.0_f32.to_radians();
@@ -33,7 +35,6 @@ struct ThumbnailRequest {
     model_id: String,
     size: u32,
     request_id: u64,
-    queued_at: Instant,
     /// Próximo intento de dejar el modelo en la caché GPU (evita reintentar y
     /// reenviar progreso de carga en cada frame).
     next_retry: Instant,
@@ -59,7 +60,6 @@ impl State {
         {
             existing.size = size;
             existing.request_id = request_id;
-            existing.queued_at = Instant::now();
             existing.next_retry = Instant::now();
             return;
         }
@@ -69,13 +69,15 @@ impl State {
                 model_id,
                 size,
                 request_id,
-                queued_at: Instant::now(),
                 next_retry: Instant::now(),
             });
     }
 
     /// Presupuesto por frame: o drena una miniatura terminada o lanza otra.
-    /// Nunca espera a la GPU ni bloquea el hilo del motor.
+    /// Nunca espera a la GPU ni bloquea el hilo del motor. Las peticiones en
+    /// `Pending` no bloquean la cola: se escanea hasta la primera cuyo modelo
+    /// esté listo, porque su importación/subida puede tardar mucho más que
+    /// las demás (bake y precarga GPU en curso bajo importación múltiple).
     pub fn tick_model_thumbnail(&mut self) {
         let Some(renderer) = self.frame_renderer.as_mut() else {
             return;
@@ -87,38 +89,75 @@ impl State {
         if renderer.thumbnail_busy() {
             return;
         }
-        let Some(request) = self.model_thumbnail_queue.pending.front().cloned() else {
-            return;
-        };
-        if request.queued_at.elapsed() > THUMBNAIL_TIMEOUT {
-            self.model_thumbnail_queue.pending.pop_front();
-            emit_error(
-                request.model_id,
-                request.request_id,
-                "La miniatura agotó el tiempo de espera".to_string(),
-            );
+        if self.model_thumbnail_queue.pending.is_empty() {
             return;
         }
-        if Instant::now() < request.next_retry {
+        // Con un array de bloques en staging, las subidas van a la imagen
+        // nueva pero los descriptores siguen enlazando la vieja: capturar ahí
+        // leería capas sin definir de la imagen enlazada. Se reintenta al
+        // enlazar el array (fin del repack del tier).
+        if self.block_array_staging_pending() {
             return;
         }
-        if let Some(front) = self.model_thumbnail_queue.pending.front_mut() {
-            front.next_retry = Instant::now() + THUMBNAIL_RETRY;
-        }
-        match self.try_ensure_static_model_cached(&request.model_id) {
-            Ok(StaticModelCacheOutcome::Ready) => self.render_model_thumbnail(&request),
-            // La importación/subida sigue en curso: se reintenta en otro frame.
-            Ok(StaticModelCacheOutcome::Pending) => {}
-            Err(message) => {
-                self.model_thumbnail_queue.pending.pop_front();
-                emit_error(request.model_id, request.request_id, message);
+        let mut index = 0;
+        while index < self.model_thumbnail_queue.pending.len() {
+            if Instant::now() < self.model_thumbnail_queue.pending[index].next_retry {
+                index += 1;
+                continue;
             }
+            self.model_thumbnail_queue.pending[index].next_retry = Instant::now() + THUMBNAIL_RETRY;
+            let request = self.model_thumbnail_queue.pending[index].clone();
+            match self.try_ensure_static_model_cached(&request.model_id) {
+                Ok(StaticModelCacheOutcome::Ready) => {
+                    self.render_model_thumbnail(&request);
+                    return;
+                }
+                // La importación/subida sigue en curso: se reintenta cuando
+                // toque y no tapa a los modelos ya listos de detrás.
+                Ok(StaticModelCacheOutcome::Pending) => {
+                    index += 1;
+                }
+                Err(message) => {
+                    self.model_thumbnail_queue.pending.remove(index);
+                    emit_error(request.model_id, request.request_id, message);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// `true` si algún array de bloques tiene una imagen `staged` pendiente
+    /// de enlazar (repack de tier en curso).
+    fn block_array_staging_pending(&self) -> bool {
+        [
+            self.model_texture_array.as_ref(),
+            self.mid_model_texture_array.as_ref(),
+            self.normal_texture_array.as_ref(),
+            self.mid_normal_texture_array.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|array| array.has_staged_image())
+    }
+
+    /// Retira la petición concreta (ya no siempre es la del frente: el tick
+    /// escanea las pendientes en orden).
+    fn remove_thumbnail_request(&mut self, request: &ThumbnailRequest) {
+        if let Some(position) = self
+            .model_thumbnail_queue
+            .pending
+            .iter()
+            .position(|pending| {
+                pending.model_id == request.model_id && pending.request_id == request.request_id
+            })
+        {
+            self.model_thumbnail_queue.pending.remove(position);
         }
     }
 
     fn render_model_thumbnail(&mut self, request: &ThumbnailRequest) {
         let Some(parts) = self.cached_static_model_parts(&request.model_id) else {
-            self.model_thumbnail_queue.pending.pop_front();
+            self.remove_thumbnail_request(request);
             emit_error(
                 request.model_id.clone(),
                 request.request_id,
@@ -128,7 +167,7 @@ impl State {
         };
         let parts: Vec<_> = parts.to_vec();
         if parts.is_empty() {
-            self.model_thumbnail_queue.pending.pop_front();
+            self.remove_thumbnail_request(request);
             emit_error(
                 request.model_id.clone(),
                 request.request_id,
@@ -193,7 +232,7 @@ impl State {
             });
         }
         if batches.is_empty() {
-            self.model_thumbnail_queue.pending.pop_front();
+            self.remove_thumbnail_request(request);
             emit_error(
                 request.model_id.clone(),
                 request.request_id,
@@ -215,10 +254,10 @@ impl State {
             maps_in_mid,
         ) {
             Ok(()) => {
-                self.model_thumbnail_queue.pending.pop_front();
+                self.remove_thumbnail_request(request);
             }
             Err(error) => {
-                self.model_thumbnail_queue.pending.pop_front();
+                self.remove_thumbnail_request(request);
                 emit_error(
                     request.model_id.clone(),
                     request.request_id,

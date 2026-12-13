@@ -8,6 +8,7 @@
 //! instead of the generic cube once it is ready.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -18,6 +19,17 @@ pub(crate) const THUMBNAIL_SIZE: usize = 64;
 
 /// Maximum number of preview requests the cache issues per frame.
 pub(crate) const REQUESTS_PER_FRAME: usize = 1;
+
+/// How many times a preview may be requested for the same model data before
+/// giving up and keeping the placeholder icon.
+const FAILED_MAX_ATTEMPTS: u32 = 3;
+
+/// Backoff before re-requesting a failed preview (1s, 2s, ...). A transient
+/// engine failure (busy GPU, capture during a texture repack) must not leave
+/// the card preview-less merely because the model data never changes.
+fn failed_retry_delay(attempts: u32) -> Duration {
+    Duration::from_secs(1u64 << attempts.saturating_sub(1).min(3))
+}
 
 /// Backend that produces model previews.
 ///
@@ -170,6 +182,10 @@ struct ThumbnailEntry {
     /// inner-`Arc` identity, and holding the clone keeps that identity
     /// unambiguous). `None` whenever there is no texture.
     texture_ctx: Option<egui::Context>,
+    /// Requests issued for this model data (bounded retries after failure).
+    attempts: u32,
+    /// When the current attempt failed; drives the retry backoff.
+    failed_at: Option<Instant>,
 }
 
 /// Cache of model thumbnails keyed by `model_id`.
@@ -226,8 +242,12 @@ impl ModelThumbnailCache {
     }
 
     /// Asks the source for previews of the visible models, respecting the
-    /// per-frame budget. Models already cached (pending, ready or failed) are
-    /// not requested again.
+    /// per-frame budget. Models already cached (pending or ready) are not
+    /// requested again; a failed entry is re-requested after a backoff, up
+    /// to [`FAILED_MAX_ATTEMPTS`] attempts per model data. Models that are
+    /// still importing (or failed to import) are skipped: asking the engine
+    /// for their preview would only start the wait long before the model
+    /// (and its textures) exist on the GPU.
     pub(crate) fn request_visible<'a>(
         &mut self,
         models: impl IntoIterator<Item = &'a AssetEntry>,
@@ -240,8 +260,21 @@ impl ModelThumbnailCache {
             let Some(model_id) = model.model_id.as_deref() else {
                 continue;
             };
-            if self.entries.contains_key(model_id) {
+            if !model.is_selectable() {
                 continue;
+            }
+            let mut attempts = 1;
+            if let Some(entry) = self.entries.get(model_id) {
+                let retry_due = matches!(entry.state, ThumbnailState::Failed)
+                    && entry.attempts < FAILED_MAX_ATTEMPTS
+                    && entry.failed_at.is_some_and(|failed_at| {
+                        failed_at.elapsed() >= failed_retry_delay(entry.attempts)
+                    });
+                if !retry_due {
+                    continue;
+                }
+                attempts = entry.attempts + 1;
+                self.entries.remove(model_id);
             }
             self.budget -= 1;
             let state = if source.request(model) {
@@ -249,7 +282,8 @@ impl ModelThumbnailCache {
             } else {
                 ThumbnailState::Failed
             };
-            self.insert(model_id, fingerprint(model), state);
+            let failed_at = matches!(state, ThumbnailState::Failed).then(Instant::now);
+            self.insert(model_id, fingerprint(model), state, attempts, failed_at);
         }
     }
 
@@ -275,6 +309,7 @@ impl ModelThumbnailCache {
         entry.state = ThumbnailState::Ready(image);
         entry.texture = None;
         entry.texture_ctx = None;
+        entry.failed_at = None;
     }
 
     /// Marks an in-flight request as failed. Same staleness rule as
@@ -289,6 +324,7 @@ impl ModelThumbnailCache {
         entry.state = ThumbnailState::Failed;
         entry.texture = None;
         entry.texture_ctx = None;
+        entry.failed_at = Some(Instant::now());
     }
 
     pub(crate) fn state(&self, model_id: &str) -> Option<&ThumbnailState> {
@@ -338,7 +374,14 @@ impl ModelThumbnailCache {
         }
     }
 
-    fn insert(&mut self, model_id: &str, fingerprint: String, state: ThumbnailState) {
+    fn insert(
+        &mut self,
+        model_id: &str,
+        fingerprint: String,
+        state: ThumbnailState,
+        attempts: u32,
+        failed_at: Option<Instant>,
+    ) {
         self.entries.insert(
             model_id.to_string(),
             ThumbnailEntry {
@@ -346,6 +389,8 @@ impl ModelThumbnailCache {
                 state,
                 texture: None,
                 texture_ctx: None,
+                attempts,
+                failed_at,
             },
         );
     }
@@ -490,6 +535,84 @@ mod tests {
                 .texture(&egui::Context::default(), "model_a")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn importing_models_are_not_requested_until_selectable() {
+        let mut model = model("a", "a.raiasset", "importing");
+        let mut cache = ModelThumbnailCache::default();
+        let mut source = FakeSource {
+            calls: 0,
+            accepted: true,
+            results: Vec::new(),
+        };
+
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        assert_eq!(source.calls, 0);
+        assert!(cache.state("model_a").is_none());
+
+        model.state = Some("ready".to_string());
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        assert_eq!(source.calls, 1);
+        assert!(matches!(
+            cache.state("model_a"),
+            Some(ThumbnailState::Pending)
+        ));
+    }
+
+    #[test]
+    fn failed_preview_retries_after_backoff_until_max_attempts() {
+        let model = model("a", "a.raiasset", "ready");
+        let mut cache = ModelThumbnailCache::default();
+        let mut source = FakeSource {
+            calls: 0,
+            accepted: true,
+            results: Vec::new(),
+        };
+
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        cache.apply_results([result(&model, Err(()))]);
+        assert!(matches!(
+            cache.state("model_a"),
+            Some(ThumbnailState::Failed)
+        ));
+
+        // Backoff not elapsed yet: no immediate retry.
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        assert_eq!(source.calls, 1);
+
+        let backdate_failure = |cache: &mut ModelThumbnailCache| {
+            let entry = cache.entries.get_mut("model_a").expect("failed entry");
+            entry.failed_at = Instant::now()
+                .checked_sub(Duration::from_secs(60))
+                .or(Some(Instant::now()));
+        };
+
+        backdate_failure(&mut cache);
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        assert_eq!(source.calls, 2);
+
+        cache.apply_results([result(&model, Err(()))]);
+        backdate_failure(&mut cache);
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        assert_eq!(source.calls, 3);
+
+        // Attempts exhausted: the placeholder stays, no more requests.
+        cache.apply_results([result(&model, Err(()))]);
+        backdate_failure(&mut cache);
+        cache.begin_frame();
+        cache.request_visible([&model], &mut source);
+        assert_eq!(source.calls, 3);
+        assert!(matches!(
+            cache.state("model_a"),
+            Some(ThumbnailState::Failed)
+        ));
     }
 
     #[test]
