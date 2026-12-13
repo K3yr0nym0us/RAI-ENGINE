@@ -281,6 +281,16 @@ fn load_may_seed_placeholder_template(
     forced_in_memory_scene && !player_present && entities_empty
 }
 
+/// Los muros demo de esquina (`[DemoInvisibleWall]` / `[DemoTriggerWall]`)
+/// solo nacen en escenas en memoria (snapshot de switch o plantilla FP nueva).
+/// Un `.save` nunca los contiene (fuera del manifest) y al cargarlo no se
+/// regeneran ni se restauran desde un manifest legado que los trajera: los
+/// muros del usuario usan `[Colisionador]` / `[ExecutionArea]`, así que
+/// saltarse el marcador demo en carga desde disco no pierde contenido propio.
+fn load_may_seed_demo_plane_walls(forced_in_memory_scene: bool) -> bool {
+    forced_in_memory_scene
+}
+
 pub fn apply_loaded_proyect_3d_with_scene(
     state: &mut State,
     project: &ProjectSaveData,
@@ -637,7 +647,9 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     apply_full_entity_restore(state, id, &pending, "[ExecutionArea]", false, false);
                 }
             }
-            _ if is_demo_invisible_wall_path(&entity.model) => {
+            _ if load_may_seed_demo_plane_walls(forced_scene.is_some())
+                && is_demo_invisible_wall_path(&entity.model) =>
+            {
                 // Solo llega desde snapshots en memoria (switch de escena): el
                 // `.save` nunca los contiene (marcador demo, fuera del manifest).
                 use crate::engine3d::config_3d::plane_tools::{
@@ -663,7 +675,9 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     );
                 }
             }
-            _ if is_demo_trigger_wall_path(&entity.model) => {
+            _ if load_may_seed_demo_plane_walls(forced_scene.is_some())
+                && is_demo_trigger_wall_path(&entity.model) =>
+            {
                 use crate::engine3d::config_3d::plane_tools::{
                     DEMO_TRIGGER_WALL_MARKER, PlaneToolKind,
                 };
@@ -686,6 +700,16 @@ pub fn apply_loaded_proyect_3d_with_scene(
                         false,
                     );
                 }
+            }
+            _ if is_demo_invisible_wall_path(&entity.model)
+                || is_demo_trigger_wall_path(&entity.model) =>
+            {
+                // Carga desde `.save` (o manifest legado con el marcador demo):
+                // los muros demo nunca se restauran desde disco.
+                log::warn!(
+                    "[load_proyect] muro demo «{}» ignorado al cargar desde .save",
+                    entity.name
+                );
             }
             _ if is_parkour_cylinder_path(&entity.model) => {
                 state.spawn_parkour_cylinder(&entity.name, entity.position, entity.scale);
@@ -924,10 +948,13 @@ pub fn apply_loaded_proyect_3d_with_scene(
     {
         state.finalize_3d_placeholder_editor_scene();
     }
-    // Escena plantilla FP (en el manifest solo suelo/sol + jugador, sin
-    // modelos): los muros demo de esquina nunca se persisten, así que se
-    // regeneran aquí igual que la siembra placeholder de escenas vacías. Una
-    // escena con más entidades (usuario/worldgen) no recibe demo nueva.
+    // Escena plantilla FP en memoria (switch sin guardar; en el snapshot solo
+    // suelo/sol + jugador, sin modelos): los muros demo de esquina nunca van
+    // en el snapshot de switch, así que se regeneran aquí igual que la
+    // siembra placeholder de escenas vacías. Al cargar un `.save` NO se
+    // regeneran: el proyecto guardado se respeta tal cual, aunque sea la
+    // plantilla FP sin muros. Una escena con más entidades (usuario/worldgen)
+    // tampoco recibe demo nueva.
     let fp_template_view = view.player.is_some()
         && !view.entities.is_empty()
         && view
@@ -936,7 +963,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
             .all(|e| matches!(e.category.as_str(), "ground" | "sun"))
         && view.entities.iter().any(|e| e.category == "ground")
         && view.entities.iter().any(|e| e.category == "sun");
-    if fp_template_view {
+    if load_may_seed_demo_plane_walls(forced_scene.is_some()) && fp_template_view {
         state.ensure_demo_plane_walls();
     }
     restore_entity_sockets_after_scene_load(state, &view);
@@ -951,7 +978,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
 
 #[cfg(test)]
 mod tests {
-    use super::load_may_seed_placeholder_template;
+    use super::{load_may_seed_demo_plane_walls, load_may_seed_placeholder_template};
 
     #[test]
     fn saved_project_load_never_seeds_the_demo_template() {
@@ -970,5 +997,19 @@ mod tests {
         assert!(load_may_seed_placeholder_template(true, false, true));
         assert!(!load_may_seed_placeholder_template(true, true, true));
         assert!(!load_may_seed_placeholder_template(true, false, false));
+    }
+
+    #[test]
+    fn saved_project_load_never_restores_or_regenerates_demo_plane_walls() {
+        // Carga desde `.save`: ni la regeneración FP ni la restauración por
+        // marcador demo corren (los muros del usuario usan otros marcadores).
+        assert!(!load_may_seed_demo_plane_walls(false));
+    }
+
+    #[test]
+    fn in_memory_scene_still_restores_and_regenerates_demo_plane_walls() {
+        // Switch en memoria: el snapshot puede traer los muros o no traerlos;
+        // en ambos casos la siembra demo sigue como antes.
+        assert!(load_may_seed_demo_plane_walls(true));
     }
 }

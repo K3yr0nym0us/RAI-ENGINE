@@ -42,6 +42,18 @@ enum PlayCharacterSwapPlacement {
     SavedFeet,
 }
 
+/// Ojo tras recolocar en los pies guardados al instalar el mesh diferido: la
+/// recolocación no mueve los pies (solo cambia extents/pivote sobre el mismo
+/// transform), así que el ojo previo a colocar se conserva tal cual. Sin esto,
+/// la delta pies-viejos/nuevos que calcula la recolocación con los extents ya
+/// instalados arrastra el ojo guardado ~media altura hacia abajo.
+fn eye_after_saved_feet_place(
+    eye_before_place: glam::Vec3,
+    _eye_after_place: glam::Vec3,
+) -> glam::Vec3 {
+    eye_before_place
+}
+
 /// Reemplazo en caliente del modelo del jugador pendiente de GPU.
 pub struct PendingPlayCharacterSwap {
     pub id: EntityId,
@@ -295,11 +307,17 @@ impl State {
                 let bounds = self
                     .play_character_visual_local_bounds(&path)
                     .or(local_bounds);
+                let eye_before_place = self.play_camera_eye_position;
                 if let Some(bounds) = bounds {
                     self.place_play_character_at_world_feet_with_bounds(id, bounds, feet, false);
                 } else {
                     self.place_play_character_at_world_feet(id, &path, feet, false);
                 }
+                // La recolocación es de pivote, no un desplazamiento: el ojo
+                // guardado (y su offset de seguimiento) se conserva intacto.
+                self.play_camera_eye_position =
+                    eye_after_saved_feet_place(eye_before_place, self.play_camera_eye_position);
+                self.capture_play_camera_follow_offset();
                 self.emit_play_character_view_changed(true);
             }
         }
@@ -434,5 +452,23 @@ impl State {
                 pending.path
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::eye_after_saved_feet_place;
+
+    #[test]
+    fn saved_eye_survives_the_deferred_saved_feet_install() {
+        // Ojo guardado: pies en (2, 0, -3) + altura de ojo 1.6. Al recolocar con
+        // los extents ya instalados, la delta interna de pivote arrastraría el
+        // ojo −0.85 m (media altura placeholder); el ojo previo se conserva.
+        let eye_before = glam::Vec3::new(2.0, 1.6, -3.0);
+        let eye_after_phantom_place = eye_before + glam::Vec3::new(0.0, -0.85, 0.0);
+        assert_eq!(
+            eye_after_saved_feet_place(eye_before, eye_after_phantom_place),
+            eye_before
+        );
     }
 }
