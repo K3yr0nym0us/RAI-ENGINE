@@ -111,6 +111,8 @@ impl State {
 
     /// Ejecuta un tick del motor de scripting y aplica los comandos generados.
     pub fn update_scripts(&mut self) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine3d/update_scripts");
         self.drain_i18n_changes();
         if !self.preview_playing {
             return;

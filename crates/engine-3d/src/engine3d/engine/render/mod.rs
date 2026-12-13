@@ -165,16 +165,24 @@ impl State {
 
     /// Graba y presenta un frame entero (host standalone).
     pub fn render(&mut self) -> Result<(), SurfacePresentError> {
-        let frame = match self.vulkan.begin_frame() {
-            Ok(frame) => frame,
-            Err(FrameAcquire::Outdated) => return Err(Reconfigure),
-            Err(FrameAcquire::Skip) => return Err(SkipFrame),
-            Err(FrameAcquire::Fail(error)) => {
-                log::error!(
-                    "no se pudo adquirir el frame: {}",
-                    first_line(&error.message)
-                );
-                return Err(Validation);
+        let frame = {
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("engine3d/begin_frame");
+            match self.vulkan.begin_frame() {
+                Ok(frame) => frame,
+                Err(FrameAcquire::Outdated) => return Err(Reconfigure),
+                Err(FrameAcquire::Skip) => {
+                    #[cfg(feature = "profiling")]
+                    puffin::profile_scope!("engine3d/frame_skipped");
+                    return Err(SkipFrame);
+                }
+                Err(FrameAcquire::Fail(error)) => {
+                    log::error!(
+                        "no se pudo adquirir el frame: {}",
+                        first_line(&error.message)
+                    );
+                    return Err(Validation);
+                }
             }
         };
         self.render_into(&frame)?;

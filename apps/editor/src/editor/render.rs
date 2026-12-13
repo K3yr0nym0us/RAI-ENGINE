@@ -129,35 +129,39 @@ impl EditorGpu {
             .map(|output| output.repaint_delay)
             .unwrap_or(std::time::Duration::ZERO);
 
-        let frame = match self.gpu.begin_frame() {
-            Ok(frame) => frame,
-            // `Skip` = sin imagen esta vez (acquire vencido, p. ej. surface
-            // recién ocluida): se reintenta el frame siguiente sin recrear el
-            // swapchain; recrear es solo para `Outdated`.
-            Err(FrameAcquire::Skip) => {
-                EguiTextureSync::stash_skipped(
-                    &mut self.pending_texture_ops,
-                    texture_sets,
-                    texture_frees,
-                );
-                return Ok(std::time::Duration::ZERO);
-            }
-            Err(FrameAcquire::Outdated) => {
-                EguiTextureSync::stash_skipped(
-                    &mut self.pending_texture_ops,
-                    texture_sets,
-                    texture_frees,
-                );
-                self.reconfigure(window)?;
-                return Ok(std::time::Duration::ZERO);
-            }
-            Err(FrameAcquire::Fail(error)) => {
-                EguiTextureSync::stash_skipped(
-                    &mut self.pending_texture_ops,
-                    texture_sets,
-                    texture_frees,
-                );
-                return Err(error.to_string());
+        let frame = {
+            crate::editor_profile_scope!("editor/begin_frame");
+            match self.gpu.begin_frame() {
+                Ok(frame) => frame,
+                // `Skip` = sin imagen esta vez (acquire vencido, p. ej. surface
+                // recién ocluida): se reintenta el frame siguiente sin recrear el
+                // swapchain; recrear es solo para `Outdated`.
+                Err(FrameAcquire::Skip) => {
+                    crate::editor_profile_scope!("editor/frame_skipped");
+                    EguiTextureSync::stash_skipped(
+                        &mut self.pending_texture_ops,
+                        texture_sets,
+                        texture_frees,
+                    );
+                    return Ok(std::time::Duration::ZERO);
+                }
+                Err(FrameAcquire::Outdated) => {
+                    EguiTextureSync::stash_skipped(
+                        &mut self.pending_texture_ops,
+                        texture_sets,
+                        texture_frees,
+                    );
+                    self.reconfigure(window)?;
+                    return Ok(std::time::Duration::ZERO);
+                }
+                Err(FrameAcquire::Fail(error)) => {
+                    EguiTextureSync::stash_skipped(
+                        &mut self.pending_texture_ops,
+                        texture_sets,
+                        texture_frees,
+                    );
+                    return Err(error.to_string());
+                }
             }
         };
 

@@ -1332,6 +1332,8 @@ impl FrameRenderer {
         frame: &FrameTarget,
         input: &FrameInput<'_>,
     ) -> Result<(), VulkanError> {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine3d/vulkan_record");
         // SSAA: el G-buffer se rasteriza a `viewport × escala`. El tier puede cambiar en caliente
         // igual que MSAA, así que se recalcula el extent antes de decidir si hay que recrear los
         // targets; el pase `present` reduce de vuelta al extent nativo de `frame`.
@@ -1470,7 +1472,11 @@ impl FrameRenderer {
         }
         let slot = frame.slot.min(FRAMES - 1);
         self.scene_ubo[slot].write(0, input.scene)?;
-        self.prepare_uploads(slot, input)?;
+        {
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("engine3d/prepare_uploads");
+            self.prepare_uploads(slot, input)?;
+        }
         let pipes = self.pipe_handles();
         let device = self.gpu.device().clone();
         let cmd = frame.command;
@@ -1526,6 +1532,8 @@ impl FrameRenderer {
         )?;
         self.trace_background(slot, input, &pipes, &device, cmd)?;
         if input.shadows && input.sun_above_horizon {
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("engine3d/shadow_pass");
             self.shadow_pass(slot, input, &pipes, &device, cmd)?;
         } else {
             // Sin pase de sombras el mapa nunca pasó a READ_ONLY; el descriptor lo espera
@@ -1536,7 +1544,11 @@ impl FrameRenderer {
         for capture in input.probe_captures {
             self.capture_probe(slot, input, *capture, &pipes, &device, cmd)?;
         }
-        self.forward_pass(slot, input, &pipes, &device, cmd)?;
+        {
+            #[cfg(feature = "profiling")]
+            puffin::profile_scope!("engine3d/forward_pass");
+            self.forward_pass(slot, input, &pipes, &device, cmd)?;
+        }
         // Partículas: billboards aditivos sobre el HDR del forward (con su depth ya en
         // READ_ONLY) y antes de reflejos/SSR/composite, así el humo/llama entra en el
         // color que consumen los reflejos. Orden documentado respecto a translúcidos:

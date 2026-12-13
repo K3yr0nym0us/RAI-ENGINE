@@ -76,6 +76,32 @@ pub struct GpuSkinnedMeshEntry {
     pub joint_palette: Vec<[[f32; 4]; 4]>,
 }
 
+/// Writes `norm * global[j] * inverse_bind[j] (* inv_mesh) * inv_norm` into
+/// `palette[..n]` as column arrays. Entries past `n` keep their previous
+/// value: palettes are created identity-filled and an entry's joint count is
+/// fixed by its asset, so the tail stays identity as it did when the palette
+/// was rebuilt from a fresh `vec![Mat4::IDENTITY; MAX_JOINTS]` every frame.
+fn fill_joint_palette(
+    palette: &mut [[[f32; 4]; 4]],
+    global: &[Mat4],
+    inverse_bind: &[[[f32; 4]; 4]],
+    norm: Mat4,
+    inv_norm: Mat4,
+    inv_mesh: Mat4,
+    gltf_skin: bool,
+) {
+    let n = global.len().min(inverse_bind.len()).min(palette.len());
+    let skip_inv_mesh = gltf_skin && inv_mesh == Mat4::IDENTITY;
+    for ji in 0..n {
+        let g2b = Mat4::from_cols_array_2d(&inverse_bind[ji]);
+        palette[ji] = if skip_inv_mesh {
+            (norm * global[ji] * g2b * inv_norm).to_cols_array_2d()
+        } else {
+            (norm * global[ji] * g2b * inv_mesh * inv_norm).to_cols_array_2d()
+        };
+    }
+}
+
 impl State {
     /// Camino inmediato: resuelve el asset, sube todas las piezas y cierra el
     /// binding en el mismo frame. El jugador en caliente no usa esto: su swap se
@@ -458,6 +484,8 @@ impl State {
     }
 
     pub fn update_skinned_animations(&mut self) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine3d/skinned_animations");
         let dt = self.delta_time;
         let mut finished_ids: Vec<EntityId> = Vec::new();
 
@@ -600,6 +628,8 @@ impl State {
         clip: Option<&AnimationClip>,
         time_s: f32,
     ) {
+        #[cfg(feature = "profiling")]
+        puffin::profile_scope!("engine3d/write_joint_matrices");
         let joint_count = asset.joint_parents.len().min(MAX_JOINTS);
         let mut local_transforms = asset.bind_local[..joint_count].to_vec();
 
@@ -655,19 +685,24 @@ impl State {
             };
             let inv_mesh = part.mesh_bind_world.inverse();
             let gltf_skin = !asset.joint_gltf_nodes.is_empty();
-            let mut joint_palette = vec![Mat4::IDENTITY; MAX_JOINTS];
-            for ji in 0..joint_count {
-                let g2b = Mat4::from_cols_array_2d(&part.inverse_bind[ji]);
-                joint_palette[ji] = if gltf_skin && inv_mesh == Mat4::IDENTITY {
-                    norm * global[ji] * g2b * inv_norm
-                } else {
-                    norm * global[ji] * g2b * inv_mesh * inv_norm
-                };
-            }
-            let flat: Vec<[[f32; 4]; 4]> =
-                joint_palette.iter().map(|m| m.to_cols_array_2d()).collect();
             if let Some(entry) = self.skinned_gpu_meshes.get_mut(gpu_idx) {
-                entry.joint_palette = flat;
+                // Reuse the entry's palette allocation (created identity-filled
+                // with MAX_JOINTS entries; its joint count is fixed by the
+                // asset) instead of two fresh 512-matrix allocations per part.
+                if entry.joint_palette.len() != MAX_JOINTS {
+                    entry
+                        .joint_palette
+                        .resize(MAX_JOINTS, Mat4::IDENTITY.to_cols_array_2d());
+                }
+                fill_joint_palette(
+                    &mut entry.joint_palette,
+                    global,
+                    &part.inverse_bind,
+                    norm,
+                    inv_norm,
+                    inv_mesh,
+                    gltf_skin,
+                );
             }
         }
     }
@@ -2177,6 +2212,60 @@ mod humanoid_retarget_tests {
             ),
             asset_joint_globals_with_clip(&target, Some(&clip), 0.0)
         );
+    }
+
+    #[test]
+    fn fill_joint_palette_matches_direct_matrix_math() {
+        use glam::Vec3;
+
+        let identity = Mat4::IDENTITY.to_cols_array_2d();
+        let mut palette = vec![identity; 4];
+        let global = [
+            Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0)),
+            Mat4::from_scale(Vec3::new(2.0, 2.0, 2.0)),
+        ];
+        let inverse_bind = [
+            Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0)).to_cols_array_2d(),
+            identity,
+        ];
+        let norm = Mat4::from_translation(Vec3::new(0.5, 0.0, 0.0));
+        let inv_norm = norm.inverse();
+
+        // glTF branch (identity inv_mesh): tail past the joints stays untouched.
+        fill_joint_palette(
+            &mut palette,
+            &global,
+            &inverse_bind,
+            norm,
+            inv_norm,
+            Mat4::IDENTITY,
+            true,
+        );
+        for (ji, g) in global.iter().enumerate() {
+            let expected = (norm * *g * Mat4::from_cols_array_2d(&inverse_bind[ji]) * inv_norm)
+                .to_cols_array_2d();
+            assert_eq!(palette[ji], expected);
+        }
+        assert_eq!(palette[2], identity);
+        assert_eq!(palette[3], identity);
+
+        // Non-glTF branch inserts inv_mesh before inv_norm.
+        let inv_mesh = Mat4::from_translation(Vec3::new(-1.0, 0.0, 0.0));
+        fill_joint_palette(
+            &mut palette,
+            &global,
+            &inverse_bind,
+            norm,
+            inv_norm,
+            inv_mesh,
+            false,
+        );
+        for (ji, g) in global.iter().enumerate() {
+            let expected =
+                (norm * *g * Mat4::from_cols_array_2d(&inverse_bind[ji]) * inv_mesh * inv_norm)
+                    .to_cols_array_2d();
+            assert_eq!(palette[ji], expected);
+        }
     }
 
     #[test]
