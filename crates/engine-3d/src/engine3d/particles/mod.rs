@@ -483,6 +483,9 @@ pub const FOG_DEMO_LABEL_Z: f32 = 5.4;
 /// Ids reservados de la fila demo (no chocan con la UI `0x6000…` ni con el clima).
 pub const DEMO_EMITTER_ID_BASE: u64 = 0x00D0_0000_0000_0000;
 const DEMO_ORIGIN_EPS: f32 = 0.05;
+/// Alto de spawn de arena/agua en la fila demo: fracción del Y del preset
+/// (2.0 m → 0.40 m, 2.2 m → 0.44 m), casi a ras de suelo.
+const DEMO_LOW_SPAWN_FACTOR: f32 = 0.2;
 
 pub fn demo_emitter_id(index: usize) -> u64 {
     DEMO_EMITTER_ID_BASE + index as u64
@@ -536,11 +539,17 @@ pub fn particle_demo_slots() -> [ParticleDemoSlot; 5] {
             accent,
         }
     };
+    // Arena/agua: override solo de la fila demo (spawn bajo); el preset
+    // conserva su altura para emisores creados por el usuario.
+    let mut sand = EmitterConfig::sand();
+    sand.origin[1] *= DEMO_LOW_SPAWN_FACTOR;
+    let mut water = EmitterConfig::water();
+    water.origin[1] *= DEMO_LOW_SPAWN_FACTOR;
     [
         place(EmitterConfig::fire_demo(), 0, "FIRE", [1.0, 0.48, 0.08]),
         place(EmitterConfig::smoke(), 1, "SMOKE", [0.36, 0.36, 0.40]),
-        place(EmitterConfig::sand(), 2, "SAND", [0.82, 0.66, 0.38]),
-        place(EmitterConfig::water(), 3, "WATER", [0.40, 0.62, 0.88]),
+        place(sand, 2, "SAND", [0.82, 0.66, 0.38]),
+        place(water, 3, "WATER", [0.40, 0.62, 0.88]),
         place(EmitterConfig::scene_fog(), 4, "FOG", [0.72, 0.78, 0.86]),
     ]
 }
@@ -1327,6 +1336,23 @@ mod tests {
         }
         assert_eq!(slots[0].label, "FIRE");
         assert_eq!(slots[4].label, "FOG");
+        // Arena/agua de la fila demo: spawn al 20% del alto del preset;
+        // fuego/humo conservan el Y de su preset.
+        assert!(
+            (slots[2].config.origin[1] - EmitterConfig::sand().origin[1] * DEMO_LOW_SPAWN_FACTOR)
+                .abs()
+                < 1e-4
+        );
+        assert!(
+            (slots[3].config.origin[1] - EmitterConfig::water().origin[1] * DEMO_LOW_SPAWN_FACTOR)
+                .abs()
+                < 1e-4
+        );
+        assert_eq!(
+            slots[0].config.origin[1],
+            EmitterConfig::fire_demo().origin[1]
+        );
+        assert_eq!(slots[1].config.origin[1], EmitterConfig::smoke().origin[1]);
     }
 
     #[test]
