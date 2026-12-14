@@ -19,7 +19,10 @@ pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 /// espacio de la malla (sin el mundo acumulado), como manda la paleta glTF;
 /// antes una raíz de escena girada (Sketchfab −90°X) las horneaba tumbadas.
 /// Los assets v14 con ese layout conservan los vértices girados sin rebake.
-pub const RAI_IMPORTER_VERSION: u16 = 15;
+/// v16: el jugador por defecto pasa de malla estática a skinned (su fuente es
+/// ahora un GLB con esqueleto humanoide); sin clips propios, el esqueleto y
+/// las piezas skinned viajan en el bake para recibir retargets.
+pub const RAI_IMPORTER_VERSION: u16 = 16;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
@@ -993,8 +996,8 @@ mod tests {
         write_raiasset(&mut buf, &input).unwrap();
         let file = read_raiasset(buf).unwrap();
         assert_eq!(
-            RAI_IMPORTER_VERSION, 15,
-            "v15: primitivas skinned del bake en espacio de malla (sin mundo acumulado); v14: alphaMode/alphaCutoff en el chunk Material"
+            RAI_IMPORTER_VERSION, 16,
+            "v16: jugador por defecto skinned (GLB con esqueleto humanoide); v15: primitivas skinned del bake en espacio de malla (sin mundo acumulado); v14: alphaMode/alphaCutoff en el chunk Material"
         );
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.

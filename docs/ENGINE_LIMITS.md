@@ -82,11 +82,17 @@ asset como `Failed`, y el restore giraba su timeout completo (60 s) en busy-loop
 un asset que nunca iba a estar listo. Ya no se espera en ese camino, pero el estado
 sigue sin reflejar el fallo de lectura.
 
-### El FBX del jugador no tiene skinning
+### El jugador por defecto sí tiene esqueleto
 
-`player_demo_model.fbx` no trae `Deformer`, `Cluster`, `BindPose` ni `AnimationCurve`:
-su `skinned=0` es correcto y el jugador es una malla estática. No hay variante skinned
-perdida que buscar.
+La fuente original (`player_demo_model.fbx`, sin `Deformer`/`Cluster`/`BindPose`)
+se convirtió a `player_demo_model.glb` con un esqueleto humanoide de 21 huesos
+ajustado a la malla (bind pose = pose de la malla, sin clips propios). El precocido
+(`player_demo_model.raiasset`, importador v16) trae piezas skinned + esqueleto, así
+que el jugador por defecto pasa la puerta de retarget y puede recibir animaciones
+enviadas desde otros personajes. Los clips siguen viviendo en los modelos que los
+aportan; este solo aporta el rig. Se registra como cualquier modelo importado
+(`source_path` = GLB, `raiasset_path` = precocido empaquetado), sin ruta especial
+por ser el jugador.
 
 ### Los logs del motor van en español y el detalle en `debug`
 

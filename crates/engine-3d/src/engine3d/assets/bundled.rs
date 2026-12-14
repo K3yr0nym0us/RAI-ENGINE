@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use rai_engine_core::assets::{AssetState, RAI_IMPORTER_VERSION};
 use rai_engine_core::bundled_models::{
-    DEFAULT_PLAY_CHARACTER_FBX, DEFAULT_PLAY_CHARACTER_MODEL_ID, DEFAULT_PLAY_CHARACTER_NAME,
-    DEFAULT_PLAY_CHARACTER_RAIASSET,
+    DEFAULT_PLAY_CHARACTER_MODEL_ID, DEFAULT_PLAY_CHARACTER_NAME, DEFAULT_PLAY_CHARACTER_RAIASSET,
+    DEFAULT_PLAY_CHARACTER_SOURCE,
 };
 
 use crate::engine3d::engine::State;
@@ -45,8 +45,8 @@ fn engine_models_dir_for_bake() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models"))
 }
 
-fn bundled_fbx_path() -> Option<PathBuf> {
-    resolve_engine_models_dir().map(|d| d.join(DEFAULT_PLAY_CHARACTER_FBX))
+fn bundled_source_path() -> Option<PathBuf> {
+    resolve_engine_models_dir().map(|d| d.join(DEFAULT_PLAY_CHARACTER_SOURCE))
 }
 
 /// Estado de un `.raiasset` precocido empaquetado frente a su fuente.
@@ -258,12 +258,12 @@ fn register_bundled_entry(state: &mut State, source_path: &str, raiasset_path: P
 pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> {
     let model_id = DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string();
     if let Some(entry) = state.imported_model_registry.get(&model_id).cloned() {
-        let fbx_path = bundled_fbx_path();
+        let source_path = bundled_source_path();
         let reusable = entry.state == AssetState::Ready
             && entry.raiasset_path.is_file()
             && entry.importer_version == RAI_IMPORTER_VERSION
-            && fbx_path.as_deref().is_none_or(|fbx| {
-                bundled_bake_header_state(&entry.raiasset_path, fbx) == BundledBakeState::Reuse
+            && source_path.as_deref().is_none_or(|source| {
+                bundled_bake_header_state(&entry.raiasset_path, source) == BundledBakeState::Reuse
             });
         if reusable {
             use crate::engine3d::config_3d::static_model_cache::play_character_cache_key;
@@ -288,14 +288,14 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
     }
 
     // Arranque en frío: reutilizar el precocido si sirve; si falta o está
-    // corrupto/obsoleto, hornearlo desde el FBX y persistirlo junto a él
+    // corrupto/obsoleto, hornearlo desde el GLB y persistirlo junto a él
     // (o en la caché de importados si la carpeta empaquetada es de solo
     // lectura). El `.raiasset` ya contiene malla, materiales y, si existen,
     // esqueleto y clips: es la fuente de runtime.
     let models_dir = engine_models_dir_for_bake();
     if let Some(raiasset_path) = ensure_bundled_bake(
         &models_dir,
-        DEFAULT_PLAY_CHARACTER_FBX,
+        DEFAULT_PLAY_CHARACTER_SOURCE,
         DEFAULT_PLAY_CHARACTER_RAIASSET,
         "character",
         &imported_models_dir(),
@@ -306,14 +306,14 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         return Some(id);
     }
 
-    // Fallback de desarrollo: solo si falta el bake, importar el FBX si existe.
-    let Some(fbx_path) = bundled_fbx_path().filter(|p| p.is_file()) else {
-        log::warn!("Modelo base del jugador no encontrado (.raiasset ni .fbx)");
+    // Fallback de desarrollo: solo si falta el bake, importar el GLB si existe.
+    let Some(source_path) = bundled_source_path().filter(|p| p.is_file()) else {
+        log::warn!("Modelo base del jugador no encontrado (.raiasset ni .glb)");
         return None;
     };
-    let source_key = normalize_source_key(fbx_path.to_string_lossy().as_ref());
+    let source_key = normalize_source_key(source_path.to_string_lossy().as_ref());
 
-    log::info!("Modelo base del jugador: importando FBX (sin .raiasset precocido)");
+    log::info!("Modelo base del jugador: importando GLB (sin .raiasset precocido)");
     state.start_imported_model_pipeline(
         &source_key,
         DEFAULT_PLAY_CHARACTER_NAME,
@@ -325,13 +325,13 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         .or(Some(model_id))
 }
 
-/// Precocina el `.raiasset` del jugador junto al FBX empaquetado (herramienta de mantenimiento).
+/// Precocina el `.raiasset` del jugador junto al GLB empaquetado (herramienta de mantenimiento).
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn bake_default_player_raiasset_to_disk() -> Result<(), String> {
     let models_dir = engine_models_dir_for_bake();
-    let fbx = models_dir.join(DEFAULT_PLAY_CHARACTER_FBX);
+    let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
     let out = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
-    bake_model_source_to_raiasset(&fbx, &out, "character")?;
+    bake_model_source_to_raiasset(&source, &out, "character")?;
     log::debug!(
         "Bake jugador base: {} ({} bytes)",
         out.display(),
@@ -345,7 +345,7 @@ pub mod bake_tests {
     use super::bake_default_player_raiasset_to_disk;
 
     /// Genera/actualiza el `.raiasset` del jugador base.
-    /// `cargo test -p rai-engine bake_default_player_raiasset -- --ignored --nocapture`
+    /// `cargo test -p rai-engine-3d bake_default_player_raiasset -- --ignored --nocapture`
     #[test]
     #[ignore = "herramienta de mantenimiento: precocina .raiasset del jugador base"]
     fn bake_default_player_raiasset() {
@@ -376,15 +376,51 @@ mod bake_load_tests {
             rai_engine_core::assets::RAI_IMPORTER_VERSION,
             "rehornea el jugador con bake_default_player_raiasset"
         );
-        let fbx = models_dir.join(DEFAULT_PLAY_CHARACTER_FBX);
-        let (size, mtime) = source_fingerprint(&fbx);
+        let (size, mtime) = source_fingerprint(&source);
         assert_eq!(
             (header.source_size, header.source_mtime_secs),
             (size, mtime),
-            "la huella del precocido debe coincidir con el FBX horneado"
+            "la huella del precocido debe coincidir con el GLB horneado"
         );
     }
 
+    #[test]
+    fn shipped_player_bake_is_skinned_humanoid() {
+        use crate::engine3d::config_3d::model_asset::humanoid::HumanoidMap;
+        use rai_engine_core::assets::AssetFlags;
+
+        let path = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        let header = read_raiasset_header(&path).expect("cabecera del bake empaquetado");
+        assert!(
+            header.flags.contains(AssetFlags::HAS_SKINNED),
+            "el bake del jugador debe traer las piezas skinned"
+        );
+
+        let loaded = load_raiasset_cpu(&path).expect("carga del bake del jugador");
+        let anim = loaded
+            .anim_asset
+            .as_ref()
+            .expect("el jugador por defecto debe traer esqueleto skinned");
+        assert_eq!(
+            anim.joint_names.len(),
+            21,
+            "esqueleto humanoide completo: {:?}",
+            anim.joint_names
+        );
+        let map = HumanoidMap::resolve_asset(anim);
+        assert_eq!(
+            map.resolved_count(),
+            21,
+            "los 21 huesos canónicos deben resolverse: {:?}",
+            anim.joint_names
+        );
+        assert!(
+            map.is_retargetable(),
+            "el jugador por defecto debe poder recibir retargets"
+        );
+    }
+
+    #[test]
     /// Escribe un `.raiasset` mínimo con la huella indicada en `dir`.
     fn write_minimal_precocido(dir: &Path, name: &str, size: u64, mtime: u64) -> PathBuf {
         use rai_engine_core::assets::{
@@ -484,11 +520,11 @@ mod bake_load_tests {
 
     #[test]
     fn ensure_bundled_bake_generates_missing_and_replaces_corrupt() {
-        let shipped_fbx = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_FBX);
+        let shipped_source = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_SOURCE);
         assert!(
-            shipped_fbx.is_file(),
-            "falta el FBX del jugador: {}",
-            shipped_fbx.display()
+            shipped_source.is_file(),
+            "falta el GLB del jugador: {}",
+            shipped_source.display()
         );
 
         let root = std::env::temp_dir().join(format!("rai_ensure_bake_{}", std::process::id()));
@@ -496,14 +532,13 @@ mod bake_load_tests {
         let models_dir = root.join("Models");
         let fallback_dir = root.join("imported");
         std::fs::create_dir_all(&models_dir).expect("crear Models temporal");
-        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_FBX);
-        std::fs::copy(&shipped_fbx, &source).expect("copiar FBX a temporal");
+        std::fs::copy(&shipped_source, &source).expect("copiar GLB a temporal");
         let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
 
         // Sin precocido: se genera y persiste junto a la fuente.
         let generated = ensure_bundled_bake(
             &models_dir,
-            DEFAULT_PLAY_CHARACTER_FBX,
+            DEFAULT_PLAY_CHARACTER_SOURCE,
             DEFAULT_PLAY_CHARACTER_RAIASSET,
             "character",
             &fallback_dir,
@@ -522,7 +557,7 @@ mod bake_load_tests {
             .expect("mtime del precocido");
         let reused = ensure_bundled_bake(
             &models_dir,
-            DEFAULT_PLAY_CHARACTER_FBX,
+            DEFAULT_PLAY_CHARACTER_SOURCE,
             DEFAULT_PLAY_CHARACTER_RAIASSET,
             "character",
             &fallback_dir,
@@ -542,7 +577,7 @@ mod bake_load_tests {
         std::fs::write(&precocido, b"basura corrupta").expect("corromper precocido");
         let regenerated = ensure_bundled_bake(
             &models_dir,
-            DEFAULT_PLAY_CHARACTER_FBX,
+            DEFAULT_PLAY_CHARACTER_SOURCE,
             DEFAULT_PLAY_CHARACTER_RAIASSET,
             "character",
             &fallback_dir,
@@ -558,15 +593,23 @@ mod bake_load_tests {
     }
 
     #[test]
-    fn player_bake_loads_from_disk_without_gltf_import() {
-        let fbx = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_FBX);
-        assert!(fbx.is_file(), "falta el FBX del jugador: {}", fbx.display());
+    fn player_bake_loads_from_disk() {
+        let source = engine_models_dir_for_bake().join(DEFAULT_PLAY_CHARACTER_SOURCE);
+        assert!(
+            source.is_file(),
+            "falta el GLB del jugador: {}",
+            source.display()
+        );
 
         let (parts, anim_asset, play_parts) =
-            preload_model_cpu_bundle(&fbx, ModelPreloadOptions::library(Some("character")))
-                .expect("precarga del FBX del jugador");
+            preload_model_cpu_bundle(&source, ModelPreloadOptions::library(Some("character")))
+                .expect("precarga del GLB del jugador");
+        assert!(
+            anim_asset.is_some(),
+            "el GLB del jugador debe precargar como skinned (esqueleto humanoide)"
+        );
         let input = build_bake_input(
-            &fbx,
+            &source,
             Some("character"),
             &parts,
             play_parts.as_deref(),
