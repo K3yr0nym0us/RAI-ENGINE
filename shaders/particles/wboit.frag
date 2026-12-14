@@ -30,6 +30,13 @@ float linear_depth(float d01, float near, float far) {
     return 2.0 * near * far / (far + near - z_ndc * (far - near));
 }
 
+// Soft-particle fade: 1 cuando el fragmento está a `softness_m` o más por
+// delante de la superficie opaca, 0 al tocarla. La distancia llega por push
+// desde el preset del material (niebla 2,0 m; resto 0,4 m).
+float soft_fade(float scene_z, float frag_z, float softness_m) {
+    return clamp((scene_z - frag_z) / max(softness_m, 1e-3), 0.0, 1.0);
+}
+
 float hash21(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -119,7 +126,9 @@ void main() {
             discard;
         }
         // El color NO se multiplica por la forma: eso teñía la niebla de gris
-        // en los bordes. Solo el alpha sigue el contorno.
+        // en los bordes. Solo el alpha sigue el contorno. El desvanecimiento
+        // contra superficies (`soft_fade`, abajo) multiplica este alpha con
+        // la banda ancha del preset de niebla.
         rgb = v_color.rgb;
         alpha = v_color.a * shape;
     } else {
@@ -142,7 +151,7 @@ void main() {
         float scene_depth = texture(depth_tex, uv).x;
         float scene_z = linear_depth(scene_depth, pc.depth_params.x, pc.depth_params.y);
         float frag_z = linear_depth(gl_FragCoord.z, pc.depth_params.x, pc.depth_params.y);
-        alpha *= clamp((scene_z - frag_z) / max(pc.depth_params.z, 1e-3), 0.0, 1.0);
+        alpha *= soft_fade(scene_z, frag_z, pc.depth_params.z);
         if (alpha <= 0.0) {
             discard;
         }

@@ -45,7 +45,9 @@ const PRUNE_INTERVAL: u64 = 300;
 const MAX_RECYCLED: usize = 8;
 /// Máximo de sets que el pool dedicado entregará (2 slots × emisores concurrentes).
 const MAX_SETS: u32 = 64;
-/// Suavidad del desvanecimiento soft-particle (m) frente a superficies opacas.
+/// Suavidad por defecto del desvanecimiento soft-particle (m): solo se usa
+/// si un lote llega con `softness = 0` (los presets siempre fijan >0; la
+/// niebla fija 2,0 m vía `EmitterConfig::softness`).
 const SOFTNESS_M: f32 = 0.4;
 
 pub struct ParticlePool {
@@ -1005,7 +1007,12 @@ impl FrameRenderer {
                         depth_params: [
                             input.particle_camera.near_far[0],
                             input.particle_camera.near_far[1],
-                            SOFTNESS_M,
+                            // Banda del preset del lote (niebla: 2,0 m).
+                            if batch.softness > 0.0 {
+                                batch.softness
+                            } else {
+                                SOFTNESS_M
+                            },
                             0.0,
                         ],
                     };
@@ -1095,7 +1102,12 @@ impl FrameRenderer {
                         depth_params: [
                             input.particle_camera.near_far[0],
                             input.particle_camera.near_far[1],
-                            SOFTNESS_M,
+                            // Banda del preset del lote (niebla: 2,0 m).
+                            if batch.softness > 0.0 {
+                                batch.softness
+                            } else {
+                                SOFTNESS_M
+                            },
                             0.0,
                         ],
                     };

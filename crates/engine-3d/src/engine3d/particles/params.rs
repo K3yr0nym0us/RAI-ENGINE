@@ -13,6 +13,19 @@ use bytemuck::{Pod, Zeroable};
 /// Capacidad mínima de un pool por emisor (el grow es cuadrático).
 pub const MIN_PARTICLES: u32 = 64;
 
+/// Distancia (m) del desvanecimiento soft-particle contra la depth opaca que
+/// usan los presets de sprites pequeños (fuego/humo/lluvia/nieve/arena/agua,
+/// de ≤2 m): banda de 0,4 m entre el fragmento y la superficie.
+pub const DEFAULT_SOFTNESS_M: f32 = 0.4;
+
+/// Distancia (m) del desvanecimiento soft-particle de la niebla. Sus
+/// billboards miden 10–20 m (preset `size` 9 m ×2,4 de altura; `scene_fog`
+/// 5 m con disco de emisión de 7 m), así que la banda genérica de 0,4 m deja
+/// un corte con forma de muro visible al cruzar una pared: 2,0 m es ~20–40 %
+/// del radio del sprite (la banda se lee suave) y sigue siendo mucho menor
+/// que la distancia típica niebla→pared (fuera de la banda el fade es 1).
+pub const FOG_SOFTNESS_M: f32 = 2.0;
+
 /// `struct Particle` del GLSL: 4 × vec4 = 64 bytes.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -107,7 +120,8 @@ pub struct PushDraw {
     /// z = soft particles (1 activo), w = material_kind (forma del fragmento).
     pub misc: [u32; 4],
     /// x = near, y = far de la cámara (linealización de la depth para soft particles),
-    /// z = suavidad en metros, w reservado.
+    /// z = suavidad en metros del lote (preset del material: niebla 2,0 m,
+    /// resto `DEFAULT_SOFTNESS_M`), w reservado.
     pub depth_params: [f32; 4],
 }
 

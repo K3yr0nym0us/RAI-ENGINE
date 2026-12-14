@@ -459,6 +459,7 @@ impl State {
                 blend_alpha: batch.blend_alpha,
                 wboit: batch.wboit,
                 soft: batch.soft,
+                softness: batch.softness,
                 params: batch.params,
             })
             .collect();

@@ -159,6 +159,10 @@ pub struct SaveParticleEmitterSnapshot {
     pub billboard: u32,
     #[serde(default = "default_true")]
     pub soft: bool,
+    /// Banda (m) del desvanecimiento soft-particle; `None` en guardados
+    /// antiguos → al restaurar manda el default del preset del material.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub softness: Option<f32>,
     #[serde(default)]
     pub ground_collision: bool,
     #[serde(default)]

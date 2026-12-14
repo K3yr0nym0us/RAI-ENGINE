@@ -12,8 +12,8 @@ pub mod fluid;
 pub mod params;
 
 pub use params::{
-    BILLBOARD_CAMERA, BILLBOARD_STRETCHED, BILLBOARD_VELOCITY, EmitterParams, MIN_PARTICLES,
-    MaterialKind, PushBuild, PushDraw, PushSim,
+    BILLBOARD_CAMERA, BILLBOARD_STRETCHED, BILLBOARD_VELOCITY, DEFAULT_SOFTNESS_M, EmitterParams,
+    FOG_SOFTNESS_M, MIN_PARTICLES, MaterialKind, PushBuild, PushDraw, PushSim,
 };
 
 /// Configuración completa de un emisor. La UI del editor (F5) genera esto por comando.
@@ -64,6 +64,11 @@ pub struct EmitterConfig {
     pub intensity: f32,
     /// Soft particles (F3): desvanecer contra la depth del forward en el borde.
     pub soft: bool,
+    /// Distancia (m) de esa banda de desvanecimiento en profundidad de vista:
+    /// el fragmento está a plena opacidad a `softness` o más por delante de la
+    /// superficie y se apaga al tocarla. La niebla usa `FOG_SOFTNESS_M` (2,0 m,
+    /// sprites de 10–20 m); el resto, `DEFAULT_SOFTNESS_M` (0,4 m).
+    pub softness: f32,
     /// F4: colisión contra el plano `ground_y` (arena/agua).
     pub ground_collision: bool,
     /// F4: acumulación — al tocar el suelo la partícula se deposita (nieve).
@@ -110,6 +115,7 @@ impl EmitterConfig {
             billboard_mode: BILLBOARD_CAMERA,
             intensity: 1.0,
             soft: true,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: false,
             accumulate: false,
             splash: false,
@@ -152,6 +158,7 @@ impl EmitterConfig {
             billboard_mode: BILLBOARD_CAMERA,
             intensity: 1.0,
             soft: false,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: false,
             accumulate: false,
             splash: false,
@@ -191,6 +198,7 @@ impl EmitterConfig {
             billboard_mode: BILLBOARD_CAMERA,
             intensity: 1.0,
             soft: true,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: false,
             accumulate: false,
             splash: false,
@@ -236,6 +244,9 @@ impl EmitterConfig {
             billboard_mode: 0,
             intensity,
             soft: true,
+            // Banda ancha a propósito: con 0,4 m el cruce contra un muro se lee
+            // como un corte duro con forma de pared (sprites de 10–20 m).
+            softness: FOG_SOFTNESS_M,
             ground_collision: false,
             accumulate: false,
             splash: false,
@@ -301,6 +312,7 @@ impl EmitterConfig {
             billboard_mode: BILLBOARD_VELOCITY,
             intensity,
             soft: true,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: false,
             accumulate: false,
             splash: false,
@@ -342,6 +354,7 @@ impl EmitterConfig {
             billboard_mode: 0,
             intensity,
             soft: true,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: true,
             accumulate: true,
             splash: false,
@@ -381,6 +394,7 @@ impl EmitterConfig {
             billboard_mode: BILLBOARD_CAMERA,
             intensity: 1.0,
             soft: false,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: true,
             accumulate: false,
             splash: false,
@@ -421,6 +435,7 @@ impl EmitterConfig {
             billboard_mode: 0,
             intensity: 1.0,
             soft: true,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: false,
             accumulate: false,
             splash: false,
@@ -460,6 +475,7 @@ impl EmitterConfig {
             billboard_mode: BILLBOARD_STRETCHED,
             intensity: 1.0,
             soft: true,
+            softness: DEFAULT_SOFTNESS_M,
             ground_collision: true,
             accumulate: false,
             splash: true,
@@ -614,6 +630,8 @@ pub struct ParticleBatch {
     pub wboit: u32,
     /// Soft particles (F3): desvanecer contra la depth del forward.
     pub soft: u32,
+    /// Banda (m) de ese desvanecimiento: viaja al push `depth_params.z`.
+    pub softness: f32,
     pub params: EmitterParams,
 }
 
@@ -653,6 +671,11 @@ fn config_from_saved(
     config.wind = saved.wind;
     config.billboard_mode = saved.billboard;
     config.soft = saved.soft;
+    // Guardados antiguos sin `softness`: queda el default del preset (la
+    // niebla hereda su banda ancha sin tocar el guardado).
+    if let Some(value) = saved.softness {
+        config.softness = value;
+    }
     config.ground_collision = saved.ground_collision;
     config.accumulate = saved.accumulate;
     config.splash = saved.splash;
@@ -961,6 +984,7 @@ impl ParticleSystem {
                 wind: config.wind,
                 billboard: config.billboard_mode,
                 soft: config.soft,
+                softness: Some(config.softness),
                 ground_collision: config.ground_collision,
                 accumulate: config.accumulate,
                 splash: config.splash,
@@ -1080,6 +1104,7 @@ impl ParticleSystem {
                     blend_alpha: config.material.alpha_blend(),
                     wboit: config.material.uses_wboit() as u32,
                     soft: config.soft as u32,
+                    softness: config.softness,
                     params: EmitterParams {
                         origin_radius: [origin[0], origin[1], origin[2], config.radius.max(0.0)],
                         velocity_spread: [
@@ -1543,6 +1568,8 @@ mod tests {
         let batch = system.batches(0.016, [0.0; 3]).remove(0);
         assert_eq!(batch.wboit, 1);
         assert_eq!(batch.soft, 1);
+        // El humo conserva la banda genérica: solo la niebla la ensancha.
+        assert!((batch.softness - DEFAULT_SOFTNESS_M).abs() < 1e-6);
         assert!((batch.params.phys[0] - 1.4).abs() < 0.01); // flotabilidad
         assert!((batch.params.phys[1] - 0.55).abs() < 0.01); // drag
         assert!((batch.params.velocity_spread[1] - 1.15).abs() < 0.01);
@@ -1593,12 +1620,16 @@ mod tests {
         assert_eq!(weather.material.alpha_blend(), 1); // alpha estándar, nunca aditivo
         assert!(weather.material.uses_wboit());
         assert!(weather.soft);
+        // Banda soft ancha (2,0 m): los sprites de niebla miden 10–20 m y la
+        // banda genérica de 0,4 m cortaba contra los muros en seco.
+        assert!((weather.softness - FOG_SOFTNESS_M).abs() < 1e-6);
 
         // Emisor de escena (demo, herramienta de creación e IPC sin overrides):
         // misma base suave y tasa reducida (8/s × 10 s ≈ 80 vivas, no ~160).
         let scene = EmitterConfig::scene_fog();
         assert!((scene.color_start[3] - 0.02).abs() < 1e-6);
         assert!((scene.rate - 8.0).abs() < 1e-6);
+        assert!((scene.softness - FOG_SOFTNESS_M).abs() < 1e-6);
         let mut system = ParticleSystem::new();
         system.add(scene);
         let batch = system.batches(0.016, [0.0; 3]).remove(0);
@@ -1606,6 +1637,8 @@ mod tests {
         assert_eq!(batch.blend_alpha, 1);
         assert_eq!(batch.wboit, 1);
         assert_eq!(batch.soft, 1);
+        // La banda llega al lote (push `depth_params.z` en ambos pases).
+        assert!((batch.softness - FOG_SOFTNESS_M).abs() < 1e-6);
         assert!((batch.params.color_start[3] - 0.02).abs() < 1e-6);
 
         // La intensidad sigue siendo espesor: escala el alfa desde la base.

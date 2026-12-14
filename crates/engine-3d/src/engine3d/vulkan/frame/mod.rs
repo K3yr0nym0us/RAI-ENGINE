@@ -167,6 +167,8 @@ pub struct ParticleBatch {
     pub wboit: u32,
     /// 1 = soft particles contra la depth del forward (F3).
     pub soft: u32,
+    /// Banda (m) del desvanecimiento soft-particle (push `depth_params.z`).
+    pub softness: f32,
     /// Parámetros del emisor (160 B, espejo std140 del GLSL).
     pub params: crate::engine3d::particles::EmitterParams,
 }
