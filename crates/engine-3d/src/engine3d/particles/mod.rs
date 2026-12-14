@@ -219,9 +219,11 @@ impl EmitterConfig {
             life_variation: 0.0,
             rate: 120.0,
             max_particles: 512,
-            // Blanco muy transparente: la niebla no debe espesarse ni virar a gris.
-            color_start: [0.94, 0.95, 0.97, 0.05],
-            color_end: [0.94, 0.95, 0.97, 0.05],
+            // Blanco muy transparente: con decenas de billboards solapados
+            // (10–24 m) en el centro, 0.05 saturaba a blanco opaco; 0.02 deja
+            // ver a través (la intensidad escala desde esta base en `batches`).
+            color_start: [0.94, 0.95, 0.97, 0.02],
+            color_end: [0.94, 0.95, 0.97, 0.02],
             gravity: 0.0,
             drag: 0.0,
             turbulence: 0.0,
@@ -258,7 +260,9 @@ impl EmitterConfig {
         config.size_variation = 0.45;
         config.life = 10.0;
         config.life_variation = 0.25;
-        config.rate = 16.0;
+        // 8/s × 10 s ≈ 80 vivas: a 16/s eran ~160 billboards enormes sobre el
+        // mismo disco y el revealage WBOIT llegaba a ~1 en el centro.
+        config.rate = 8.0;
         config.max_particles = 160;
         config.velocity = [0.18, 0.0, 0.12];
         config.wind = [0.22, 0.14];
@@ -1575,6 +1579,40 @@ mod tests {
         assert!(batch.params.origin_radius[3] > 1.0);
         assert!(batch.params.size_life[0] < 7.0);
         assert!(batch.params.size_life[2] <= 10.0);
+    }
+
+    #[test]
+    fn fog_preset_is_soft_alpha_blended_and_see_through() {
+        // Base del preset (clima y escena): alfa 0.02 — el 40 % del 0.05
+        // anterior, que con el solape de decenas de billboards saturaba a
+        // blanco opaco en el centro del emisor.
+        let weather = EmitterConfig::fog(1.0);
+        assert_eq!(weather.material, MaterialKind::Fog);
+        assert!((weather.color_start[3] - 0.02).abs() < 1e-6);
+        assert!((weather.color_end[3] - 0.02).abs() < 1e-6);
+        assert_eq!(weather.material.alpha_blend(), 1); // alpha estándar, nunca aditivo
+        assert!(weather.material.uses_wboit());
+        assert!(weather.soft);
+
+        // Emisor de escena (demo, herramienta de creación e IPC sin overrides):
+        // misma base suave y tasa reducida (8/s × 10 s ≈ 80 vivas, no ~160).
+        let scene = EmitterConfig::scene_fog();
+        assert!((scene.color_start[3] - 0.02).abs() < 1e-6);
+        assert!((scene.rate - 8.0).abs() < 1e-6);
+        let mut system = ParticleSystem::new();
+        system.add(scene);
+        let batch = system.batches(0.016, [0.0; 3]).remove(0);
+        assert_eq!(batch.params.misc[0], MaterialKind::Fog.as_u32());
+        assert_eq!(batch.blend_alpha, 1);
+        assert_eq!(batch.wboit, 1);
+        assert_eq!(batch.soft, 1);
+        assert!((batch.params.color_start[3] - 0.02).abs() < 1e-6);
+
+        // La intensidad sigue siendo espesor: escala el alfa desde la base.
+        let mut dense = ParticleSystem::new();
+        dense.add(EmitterConfig::fog(5.0));
+        let dense_batch = dense.batches(0.016, [0.0; 3]).remove(0);
+        assert!((dense_batch.params.color_start[3] - 0.10).abs() < 1e-6);
     }
 
     #[test]

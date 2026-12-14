@@ -321,7 +321,7 @@ pub struct ParticlesUiState {
 pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
     let (position, rate, size, life, gravity, drag, turbulence, cohesion) = match material {
         "smoke" => ([0.0, 0.3, 0.0], 60.0, 0.75, 2.7, 1.4, 0.55, 1.2, 0.0),
-        "fog" => ([0.0, 1.2, 0.0], 16.0, 5.0, 10.0, 0.0, 0.0, 0.0, 0.0),
+        "fog" => ([0.0, 1.2, 0.0], 8.0, 5.0, 10.0, 0.0, 0.0, 0.0, 0.0),
         "sand" => ([0.0, 2.0, 0.0], 160.0, 0.010, 1.5, -9.8, 0.35, 0.3, 0.0),
         "water" => ([0.0, 2.0, 0.0], 380.0, 0.06, 3.5, -9.8, 0.35, 0.2, 0.5),
         "liquid_cube" => ([0.0, 0.0, 0.0], 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.35),

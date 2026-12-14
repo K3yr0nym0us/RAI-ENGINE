@@ -72,18 +72,24 @@ float volute_shape(vec2 uv, float seed) {
     return envelope * mix(0.12, 1.0, wisps) * (0.45 + 0.55 * n);
 }
 
-// Neblina: bolsa alargada y suave con ruido tenue; sin los huecos oscuros de
-// las volutas de humo (el billboard ya se estira en Y en `render.vert`).
+// Neblina: nube homogénea — alpha constante en todo el interior (sin núcleo
+// más denso que el borde), con silueta irregular de varios lóbulos. El ruido
+// solo desplaza el radio del borde; nunca modula el interior. La semilla es
+// el giro por partícula (`rot_seed.x`), así cada billboard recorta distinto.
 float fog_shape(vec2 uv, float seed) {
     float d = length(uv);
-    if (d > 1.0) {
+    if (d > 1.3) {
         return 0.0;
     }
-    float n = fbm21(uv * 1.4 + vec2(seed * 1.3, seed * 0.7));
-    // Perfil casi plano: solo se apaga en el borde, para que no se acumule
-    // un núcleo blanco al solapar muchas partículas.
-    float envelope = smoothstep(1.0, 0.55, d);
-    return envelope * mix(0.88, 1.0, n);
+    float ca = cos(seed);
+    float sa = sin(seed);
+    vec2 r = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+    vec2 q = r * 2.1 + vec2(seed * 1.7, seed * 0.9);
+    q += vec2(sin(r.y * 2.3 + seed), cos(r.x * 1.9 - seed)) * 0.35;
+    float n = fbm21(q);
+    float displaced = d - (n - 0.5) * 0.6;
+    // Pluma estrecha solo en el borde desplazado: interior siempre 1.0.
+    return 1.0 - smoothstep(0.66, 0.92, displaced);
 }
 
 // Grano de arena: cuadrado irregular con degradado, no un círculo geométrico.
