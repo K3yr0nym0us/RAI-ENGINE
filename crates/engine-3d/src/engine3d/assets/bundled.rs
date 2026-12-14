@@ -190,11 +190,6 @@ pub(crate) fn ensure_bundled_bake(
     for target in [primary, secondary] {
         match bake_model_source_to_raiasset(&source, &target, category) {
             Ok(()) if bundled_bake_state(&target, &source) == BundledBakeState::Reuse => {
-                log::info!(
-                    "[Assets] Precocido generado: {} (desde {})",
-                    target.display(),
-                    source.display()
-                );
                 return Some(target);
             }
             Ok(()) => {
@@ -223,9 +218,20 @@ fn bundled_bake_importer_version(raiasset_path: &Path) -> u16 {
     super::load::read_raiasset_header(raiasset_path).map_or(0, |header| header.importer_version)
 }
 
-fn register_bundled_entry(state: &mut State, source_path: &str, raiasset_path: PathBuf) -> String {
+/// Registra el precocido empaquetado con la misma semántica que un modelo
+/// importado (y que el raptor demo): `source_path` es la fuente GLB
+/// (normalizada como en `register_raptor_entry`), `raiasset_path` el
+/// precocido servido y la huella es la de la fuente. `insert` enlaza además
+/// alias del precocido para saves/blueprints viejos que guardaron su ruta.
+fn register_bundled_entry(state: &mut State, source: &Path, raiasset_path: PathBuf) -> String {
     let model_id = DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string();
-    let (size, mtime) = source_fingerprint(Path::new(source_path));
+    let source_path = normalize_source_key(
+        crate::engine3d::config_3d::static_model_cache::normalize_model_path(
+            &source.to_string_lossy(),
+        )
+        .as_str(),
+    );
+    let (size, mtime) = source_fingerprint(source);
     let category = Some("character".to_string());
 
     state.imported_model_registry.insert(ImportedModelEntry {
@@ -234,14 +240,14 @@ fn register_bundled_entry(state: &mut State, source_path: &str, raiasset_path: P
         category: category.clone(),
         state: AssetState::Ready,
         raiasset_path: raiasset_path.clone(),
-        source_path: source_path.to_string(),
+        source_path: source_path.clone(),
         source_size: size,
         source_mtime_secs: mtime,
         importer_version: bundled_bake_importer_version(&raiasset_path),
     });
 
     state.model_store.insert(
-        source_path.to_string(),
+        source_path,
         crate::engine3d::ipc::ModelStoreEntry {
             name: DEFAULT_PLAY_CHARACTER_NAME.to_string(),
             category,
@@ -300,8 +306,8 @@ pub fn ensure_bundled_default_player_model(state: &mut State) -> Option<String> 
         "character",
         &imported_models_dir(),
     ) {
-        let source_key = normalize_source_key(raiasset_path.to_string_lossy().as_ref());
-        let id = register_bundled_entry(state, &source_key, raiasset_path.clone());
+        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
+        let id = register_bundled_entry(state, &source, raiasset_path.clone());
         state.enqueue_gpu_from_raiasset(&id, &raiasset_path, DEFAULT_PLAY_CHARACTER_NAME, true);
         return Some(id);
     }
@@ -376,6 +382,7 @@ mod bake_load_tests {
             rai_engine_core::assets::RAI_IMPORTER_VERSION,
             "rehornea el jugador con bake_default_player_raiasset"
         );
+        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
         let (size, mtime) = source_fingerprint(&source);
         assert_eq!(
             (header.source_size, header.source_mtime_secs),
@@ -421,6 +428,75 @@ mod bake_load_tests {
     }
 
     #[test]
+    fn bundled_player_entry_registers_glb_source_with_raiasset_aliases() {
+        // Paridad con un importado: `source_path` es el GLB (huella del GLB,
+        // clave de `model_store`/`model_library_path_for`) y el precocido es
+        // `raiasset_path`. Los alias del precocido mantienen resolviendo
+        // saves/blueprints viejos que guardaron la ruta `.raiasset`.
+        let models_dir = engine_models_dir_for_bake();
+        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
+        let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
+        assert!(
+            source.is_file(),
+            "falta el GLB del jugador: {}",
+            source.display()
+        );
+        assert!(
+            precocido.is_file(),
+            "falta el precocido del jugador: {}",
+            precocido.display()
+        );
+
+        let source_path = normalize_source_key(
+            crate::engine3d::config_3d::static_model_cache::normalize_model_path(
+                &source.to_string_lossy(),
+            )
+            .as_str(),
+        );
+        let (size, mtime) = source_fingerprint(&source);
+        let mut registry = super::super::registry::ImportedModelRegistry::default();
+        registry.insert(ImportedModelEntry {
+            model_id: DEFAULT_PLAY_CHARACTER_MODEL_ID.to_string(),
+            name: DEFAULT_PLAY_CHARACTER_NAME.to_string(),
+            category: Some("character".to_string()),
+            state: AssetState::Ready,
+            raiasset_path: precocido.clone(),
+            source_path: source_path.clone(),
+            source_size: size,
+            source_mtime_secs: mtime,
+            importer_version: bundled_bake_importer_version(&precocido),
+        });
+
+        let entry = registry
+            .get(DEFAULT_PLAY_CHARACTER_MODEL_ID)
+            .expect("entrada bundled registrada");
+        assert!(
+            entry.source_path.ends_with(DEFAULT_PLAY_CHARACTER_SOURCE),
+            "source_path debe ser el GLB, no el precocido: {}",
+            entry.source_path
+        );
+        assert_eq!(entry.raiasset_path, precocido);
+        assert_eq!(
+            (entry.source_size, entry.source_mtime_secs),
+            source_fingerprint(&source),
+            "la huella registrada debe ser la del GLB fuente"
+        );
+
+        for path in [
+            entry.source_path.as_str(),
+            DEFAULT_PLAY_CHARACTER_SOURCE,
+            &precocido.to_string_lossy(),
+            DEFAULT_PLAY_CHARACTER_RAIASSET,
+            &format!("source/models/{DEFAULT_PLAY_CHARACTER_RAIASSET}"),
+        ] {
+            assert_eq!(
+                registry.model_id_for_path(path).as_deref(),
+                Some(DEFAULT_PLAY_CHARACTER_MODEL_ID),
+                "debe resolver a la entrada bundled: {path}"
+            );
+        }
+    }
+
     /// Escribe un `.raiasset` mínimo con la huella indicada en `dir`.
     fn write_minimal_precocido(dir: &Path, name: &str, size: u64, mtime: u64) -> PathBuf {
         use rai_engine_core::assets::{
@@ -532,6 +608,7 @@ mod bake_load_tests {
         let models_dir = root.join("Models");
         let fallback_dir = root.join("imported");
         std::fs::create_dir_all(&models_dir).expect("crear Models temporal");
+        let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
         std::fs::copy(&shipped_source, &source).expect("copiar GLB a temporal");
         let precocido = models_dir.join(DEFAULT_PLAY_CHARACTER_RAIASSET);
 

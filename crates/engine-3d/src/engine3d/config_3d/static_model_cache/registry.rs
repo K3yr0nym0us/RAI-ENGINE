@@ -78,7 +78,18 @@ impl State {
             None
         };
         let key = model_asset_cache_key(&base, normalize);
-        self.model_assets.get(&key).cloned()
+        // Mismo fallback que `prepare_model_animation_upload`: si solo está
+        // la clave base (sin variante), el asset es el mismo.
+        self.model_assets
+            .get(&key)
+            .or_else(|| {
+                if key != base {
+                    self.model_assets.get(&base)
+                } else {
+                    None
+                }
+            })
+            .cloned()
     }
 
     /// Nombre corto del recurso (alias del proyecto) o nombre de archivo.

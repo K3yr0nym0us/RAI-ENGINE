@@ -75,10 +75,15 @@ impl ImportedModelRegistry {
     pub fn insert(&mut self, entry: ImportedModelEntry) {
         let model_id = entry.model_id.clone();
         let source_path = entry.source_path.clone();
+        let raiasset_path = normalize_source_key(&entry.raiasset_path.to_string_lossy());
         // Entrada nueva = intento de importación nuevo: su aviso vuelve a emitirse.
         self.import_progress_notified.remove(&model_id);
         self.by_id.insert(model_id.clone(), entry);
         self.link_imported_model_aliases(&model_id, &source_path);
+        // El `.raiasset` servido también resuelve a la entrada, igual que la
+        // fuente: saves/blueprints antiguos que guardaron la ruta del
+        // precocido (p. ej. el jugador empaquetado) siguen resolviendo.
+        self.link_imported_model_aliases(&model_id, &raiasset_path);
     }
 
     /// Registra alias de path → `model_id` (basename, `source/models/…`, id).

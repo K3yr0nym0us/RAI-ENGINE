@@ -79,7 +79,9 @@ pub fn entity_model_cache_lookup(state: &State, entity: &SavedEntity3D) -> Resul
         if !entry.state.is_usable() {
             continue;
         }
-        if path_basename_lower(&entry.source_path) == basename {
+        if path_basename_lower(&entry.source_path) == basename
+            || path_basename_lower(&entry.raiasset_path.to_string_lossy()) == basename
+        {
             return Ok(entry.model_id.clone());
         }
     }

@@ -235,13 +235,18 @@ pub fn play_character_base_key(key: &str) -> Option<&str> {
 }
 
 /// Clave de `model_assets` (skinning/clips); distinta de la malla estática del editor.
+///
+/// Idempotente en el sufijo `::play_character`: el binding guarda la clave
+/// ya variante (`asset_path`) y los resolutores por entidad la vuelven a
+/// pedir; sin esto la clave se duplicaba (`::play_character::play_character`)
+/// y el asset del jugador no se encontraba (huesos/overlay vacíos).
 pub fn model_asset_cache_key(canonical_path: &str, normalize: Option<f32>) -> String {
     use crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT;
     match normalize {
         None => canonical_path.to_string(),
-        Some(h) if (h - PLAY_CHARACTER_BODY_HEIGHT).abs() < 0.05 => {
-            play_character_cache_key(canonical_path)
-        }
+        Some(h) if (h - PLAY_CHARACTER_BODY_HEIGHT).abs() < 0.05 => play_character_cache_key(
+            play_character_base_key(canonical_path).unwrap_or(canonical_path),
+        ),
         Some(h) => format!("{canonical_path}::norm_{h:.3}"),
     }
 }
@@ -249,9 +254,28 @@ pub fn model_asset_cache_key(canonical_path: &str, normalize: Option<f32>) -> St
 #[cfg(test)]
 mod readiness_tests {
     use super::{
-        ModelCacheReadiness, model_cache_readiness, play_character_skin_complete,
-        play_character_swap_readiness,
+        ModelCacheReadiness, model_asset_cache_key, model_cache_readiness,
+        play_character_skin_complete, play_character_swap_readiness,
     };
+
+    #[test]
+    fn play_character_asset_key_is_idempotent_for_binding_paths() {
+        // El binding del jugador guarda la clave ya variante
+        // (`model_<id>::play_character`); `get_model_asset_for_entity` la
+        // vuelve a resolver para huesos/overlay/clips. Debe dar la misma
+        // clave registrada, no duplicar el sufijo.
+        use crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_BODY_HEIGHT;
+
+        let base = rai_engine_core::bundled_models::DEFAULT_PLAY_CHARACTER_MODEL_ID;
+        let once = model_asset_cache_key(base, Some(PLAY_CHARACTER_BODY_HEIGHT));
+        assert_eq!(once, format!("{base}::play_character"));
+        assert_eq!(
+            model_asset_cache_key(&once, Some(PLAY_CHARACTER_BODY_HEIGHT)),
+            once,
+            "resolver el asset_path del binding debe encontrar el asset registrado"
+        );
+        assert_eq!(model_asset_cache_key(base, None), base);
+    }
 
     #[test]
     fn cached_model_is_ready_even_with_pending_work() {
