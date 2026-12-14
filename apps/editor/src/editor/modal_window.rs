@@ -36,6 +36,10 @@ pub(crate) enum NativeModal {
     /// Confirmación para convertir una entidad en blueprint. Sustituye al
     /// inspector mientras está abierta y lo reabre al confirmar o cancelar.
     ConvertToBlueprint,
+    /// Envío de una animación a otro personaje (selector de destino +
+    /// confirmación + resultado). Sustituye al inspector mientras está
+    /// abierta y lo reabre al cerrar.
+    AnimationSend,
     RemoveAsset,
     ExitConfirm,
     DeleteScene,
@@ -168,6 +172,10 @@ const TEXTURE_UPSCALE_REVIEW_HEIGHT: f64 = 560.0;
 /// Terraforming shape picker: intro line + three stacked full-width buttons.
 const TERRAFORM_PICKER_WIDTH: f64 = 340.0;
 const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
+/// Selector de personaje destino para enviar una animación: rejilla de
+/// tarjetas con miniatura, mismo ancho que la biblioteca de modelos.
+const ANIMATION_SEND_WIDTH: f64 = 640.0;
+const ANIMATION_SEND_HEIGHT: f64 = 480.0;
 /// Editor de definición de tooltip: ancho para sus filas proporcionales
 /// (tecla 15 % / acción 37,5 % / script 47,5 %) y columnas de distancias; el
 /// alto lo manda el contenido medido (sistema dinámico, no esta constante).
@@ -357,6 +365,7 @@ impl ModalWindow {
         let (width, height) = match kind {
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, ENTITY_PROPS_HEIGHT),
             NativeModal::ModelPicker => (MODEL_PICKER_WIDTH, MODEL_PICKER_HEIGHT),
+            NativeModal::AnimationSend => (ANIMATION_SEND_WIDTH, ANIMATION_SEND_HEIGHT),
             NativeModal::QuickBuild => (QUICKBUILD_WIDTH, QUICKBUILD_HEIGHT),
             NativeModal::ModelLibrary => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
             NativeModal::CreateEntity => (MODEL_LIBRARY_WIDTH, MODEL_LIBRARY_HEIGHT),
@@ -682,6 +691,9 @@ impl ModalWindow {
             }
             NativeModal::ConvertToBlueprint => {
                 crate::editor::ui::convert_blueprint_modal::show_in_window(ui, app)
+            }
+            NativeModal::AnimationSend => {
+                crate::editor::ui::animation_send_modal::show_in_window(ui, app)
             }
             NativeModal::RemoveAsset => {
                 crate::editor::ui::remove_asset_modal::show_in_window(ui, app)

@@ -240,6 +240,11 @@ pub struct ModelClipInfoEvent {
     pub name: String,
     pub duration_s: f32,
     pub fps: f32,
+    /// Root motion activo para este clip en la entidad (para clips
+    /// solo-en-origen importados por retarget sale del mapa de la entidad
+    /// destino; en los clips propios, del mismo mapa).
+    #[serde(default)]
+    pub root_motion: bool,
 }
 
 /// Asignación de textura embebida por material y nivel gráfico (persistencia `.save`).
@@ -273,6 +278,11 @@ pub struct SaveEntity3DSnapshot {
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_id: Option<String>,
+    /// Fuente de retarget humanoid persistida: clave durable (`model_id` o
+    /// ruta normalizada) del modelo cuyos clips se retargetean a esta
+    /// entidad. Ausente en saves antiguos = sin retarget (legacy exacto).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget_source_model_id: Option<String>,
     pub position: [f32; 3],
     pub rotation: [f32; 4],
     pub scale: [f32; 3],

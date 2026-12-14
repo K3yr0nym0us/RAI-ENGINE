@@ -82,7 +82,7 @@ pub fn build_entity_3d_snapshot(
         None
     };
 
-    let animations = {
+    let mut animations = {
         let mut list: Vec<SaveAnimationSnapshot> = state
             .animations
             .get(&id)
@@ -127,6 +127,54 @@ pub fn build_entity_3d_snapshot(
         }
         if list.is_empty() { None } else { Some(list) }
     };
+
+    // Fuente de retarget humanoid persistida: clave durable del modelo
+    // origen. Los clips solo-en-origen viajan como entradas embebidas sin
+    // frames (igual que los clips propios del asset) para que la lista de
+    // animaciones del destino sobreviva al guardado sin depender de que la
+    // fuente siga resoluble en el próximo arranque.
+    let retarget_source_model_id = state
+        .model_animation_bindings
+        .get(&id)
+        .and_then(|binding| binding.source_model_id.clone())
+        .or_else(|| state.retarget_source_by_entity.get(&id).cloned())
+        .filter(|key| !key.trim().is_empty());
+    if let Some(source_key) = retarget_source_model_id.as_deref()
+        && let Some(binding) = state.model_animation_bindings.get(&id)
+        && let Some(target_asset) = state.get_model_asset_for_entity(&binding.asset_path, id)
+        && let Some(source_asset) = state.cached_retarget_source_asset(source_key)
+        && crate::engine3d::config_3d::model_animation::can_retarget(&source_asset, &target_asset)
+    {
+        let list = animations.get_or_insert_default();
+        for clip in &source_asset.clips {
+            if list.iter().any(|own| own.name == clip.name) {
+                continue;
+            }
+            list.push(SaveAnimationSnapshot {
+                name: clip.name.clone(),
+                fps: clip.fps.round().max(1.0) as u32,
+                loop_: true,
+                is_default: None,
+                facing_right: None,
+                logical_w: 1,
+                logical_h: 1,
+                audio_path: None,
+                frames: vec![],
+                scripts: vec![],
+                is_cancelable: None,
+                embedded_in_model: Some(true),
+                root_motion: state
+                    .root_motion_by_clip
+                    .get(&id)
+                    .and_then(|by_name| by_name.get(&clip.name))
+                    .copied()
+                    .filter(|&enabled| enabled),
+            });
+        }
+        if list.is_empty() {
+            animations = None;
+        }
+    }
 
     let scripts = {
         let list: Vec<SaveScriptSnapshot> = state
@@ -198,6 +246,7 @@ pub fn build_entity_3d_snapshot(
         category,
         model,
         model_id,
+        retarget_source_model_id,
         position: t.position.to_array(),
         rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
         scale: t.scale.to_array(),

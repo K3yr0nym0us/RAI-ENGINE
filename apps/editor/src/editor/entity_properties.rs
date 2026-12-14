@@ -40,6 +40,39 @@ pub(crate) struct ConvertBlueprintDraft {
     pub entity_name: String,
 }
 
+/// Entidad personaje destino elegible para recibir una animación enviada
+/// desde otra entidad personaje (picker de `animation_send_modal`).
+#[derive(Debug, Clone)]
+pub(crate) struct AnimationSendTarget {
+    pub entity_id: u64,
+    pub entity_name: String,
+    pub model_name: String,
+    pub model_id: Option<String>,
+}
+
+/// Fase del envío de animación entre personajes: elegir destino →
+/// confirmar → esperar el resultado del motor → error si el gate falla.
+#[derive(Debug, Clone)]
+pub(crate) enum AnimationSendPhase {
+    PickTarget,
+    Confirm { target: AnimationSendTarget },
+    AwaitingResult { target: AnimationSendTarget },
+    Error { reason_code: String },
+}
+
+/// Borrador del envío de un clip a otro personaje. Sustituye al inspector
+/// mientras está abierto (como `ConvertBlueprintDraft`) y lo reabre al
+/// cerrar. `source_model_id` es la clave durable enviada al motor
+/// (`set_retarget_source`): sobrevive a borrar la entidad origen.
+#[derive(Debug, Clone)]
+pub(crate) struct AnimationSendDraft {
+    pub source_entity_id: u64,
+    pub source_model_id: String,
+    pub clip_name: String,
+    pub clip_root_motion: bool,
+    pub phase: AnimationSendPhase,
+}
+
 /// Entrada del selector de modelos (Reemplazar modelo).
 #[derive(Debug, Clone)]
 pub(crate) struct ModelChoice {
@@ -282,6 +315,7 @@ pub(crate) struct EntityPropertiesState {
     pub active_tab: PropTab,
     pub confirm: Option<ConfirmDialog>,
     pub convert_blueprint: Option<ConvertBlueprintDraft>,
+    pub animation_send: Option<AnimationSendDraft>,
     pub model_picker: Option<ModelPicker>,
     pub nested: Option<NativeNested>,
     pub hardness_draft: String,
@@ -355,6 +389,7 @@ impl Default for EntityPropertiesState {
             active_tab: Default::default(),
             confirm: Default::default(),
             convert_blueprint: Default::default(),
+            animation_send: Default::default(),
             model_picker: Default::default(),
             nested: Default::default(),
             hardness_draft: Default::default(),
@@ -532,6 +567,7 @@ impl EntityPropertiesState {
             self.copied_until = None;
             self.confirm = None;
             self.convert_blueprint = None;
+            self.animation_send = None;
             self.model_picker = None;
             self.active_tab = if self.particle_draft.is_some() {
                 PropTab::Particles

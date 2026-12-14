@@ -1,6 +1,8 @@
 //! UI del editor egui.
 
 mod accordion;
+/// Cuerpo de la ventana nativa de envío de animación a otro personaje.
+pub(crate) mod animation_send_modal;
 pub(crate) mod assistant_chat;
 mod bottom_bar;
 /// Cuerpo de la ventana nativa del selector de plataforma del build de juego.

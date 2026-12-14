@@ -7578,6 +7578,116 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Send to another character"
+      },
+      "source": "Send to another character",
+      "template": {
+        "text": "Enviar para outro personagem"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select a character entity to receive this animation"
+      },
+      "source": "Select a character entity to receive this animation",
+      "template": {
+        "text": "Selecione uma entidade de personagem para receber esta animação"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No other character entities in the scene"
+      },
+      "source": "No other character entities in the scene",
+      "template": {
+        "text": "Nenhuma outra entidade de personagem na cena"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send '{clip}' to '{target}'?"
+      },
+      "source": "Send '{clip}' to '{target}'?",
+      "template": {
+        "text": "Enviar '{clip}' para '{target}'?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Character model: {model}"
+      },
+      "source": "Character model: {model}",
+      "template": {
+        "text": "Modelo do personagem: {model}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sending…"
+      },
+      "source": "Sending…",
+      "template": {
+        "text": "Enviando…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose."
+      },
+      "source": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose.",
+      "template": {
+        "text": "Esses personagens não podem compartilhar animações: ambos os rigs devem ser humanoides compatíveis com os ossos necessários e uma pose bind não IBM."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The selected entity does not use a skinned character model."
+      },
+      "source": "The selected entity does not use a skinned character model.",
+      "template": {
+        "text": "A entidade selecionada não usa um modelo de personagem com skinning."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The source character model could not be loaded."
+      },
+      "source": "The source character model could not be loaded.",
+      "template": {
+        "text": "Não foi possível carregar o modelo de personagem de origem."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The selected entity is no longer in the scene."
+      },
+      "source": "The selected entity is no longer in the scene.",
+      "template": {
+        "text": "A entidade selecionada não está mais na cena."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The animation could not be sent."
+      },
+      "source": "The animation could not be sent.",
+      "template": {
+        "text": "Não foi possível enviar a animação."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "All"
       },
       "source": "All",

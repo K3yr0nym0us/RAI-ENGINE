@@ -480,6 +480,7 @@ impl State {
             texture_tier_generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             model_assets: std::collections::HashMap::new(),
             model_animation_bindings: std::collections::HashMap::new(),
+            retarget_source_by_entity: std::collections::HashMap::new(),
             active_model_clips: std::collections::HashMap::new(),
             model_clip_defaults: std::collections::HashMap::new(),
             root_motion_by_clip: std::collections::HashMap::new(),

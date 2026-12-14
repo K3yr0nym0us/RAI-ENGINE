@@ -30,22 +30,26 @@ pub struct ModelAnimationBinding {
     pub part_normal_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     /// Primera pieza; compat con `MeshComponent.tex_idx`.
     pub tex_layer: crate::engine3d::texture::TextureLayer,
-    /// Source rig whose clips are retargeted onto this asset's rig (humanoid
-    /// retargeting); `None` is the exact legacy path. When set (and both
-    /// rigs pass the retarget gate), playback takes the clip with the same
-    /// name from this source asset — see `effective_clip`; a source without
-    /// a homonymous clip leaves the exact legacy playback untouched. Same
-    /// `Arc<ModelAsset>`
-    /// handle stored in `State::model_assets` — cloning it is a refcount bump,
-    /// no extra loading. Populated only by a future editor/IPC phase; every
-    /// construction site in this crate leaves it `None` today.
-    ///
-    /// The `Arc` is not re-resolved after assignment: if the source asset's
-    /// key is reloaded or removed from `State::model_assets`, this binding
-    /// keeps the old rig (stale `Arc`) until the target is re-bound —
-    /// `finish_model_animation_binding` builds a fresh binding with
-    /// `source_asset: None`, which resets it. A future phase that populates
-    /// this field must invalidate/re-resolve it when the source unloads.
+    /// Durable retarget source key (`model_id` when the source model is in
+    /// the library registry, otherwise its normalized model path), as sent
+    /// by the editor (`set_retarget_source`) or restored from the save
+    /// manifest. `None` is the exact legacy path. Persisted on the entity
+    /// snapshot (`retarget_source_model_id`) so the binding survives a
+    /// reload and does not depend on the source *entity* still existing.
+    pub source_model_id: Option<String>,
+    /// Resolved rig whose clips are retargeted onto this asset's rig
+    /// (humanoid retargeting); `None` is the exact legacy path. When set
+    /// (and both rigs pass the retarget gate), playback takes the clip with
+    /// the same name from this source asset — see `effective_clip` /
+    /// `effective_clip_by_name`; this also covers clip names that exist
+    /// only in the source asset. Same `Arc<ModelAsset>` handle stored in
+    /// `State::model_assets` — cloning it is a refcount bump, no extra
+    /// loading. Lazily (re)resolved from `source_model_id` against
+    /// `model_assets` (see `resolve_binding_retarget_source`): when the
+    /// source entry is reloaded under a new `Arc`, the binding swaps to it
+    /// instead of keeping the stale rig, and a source that loads after this
+    /// binding (scene order) fills the cache on a later frame. A source
+    /// that cannot be resolved at all leaves the exact legacy playback.
     pub source_asset: Option<Arc<ModelAsset>>,
 }
 
@@ -138,6 +142,39 @@ fn fill_joint_palette(
     n
 }
 
+/// Une los clips propios con los solo-en-origen de la fuente de retarget:
+/// conserva cada fila del target (el homónimo reproducirá el clip de la
+/// fuente retargeteado) y añade los nombres que solo existen en la fuente,
+/// con su duración/fps autorales y el flag de root motion que la entidad
+/// destino tenga para ese nombre. Sin fuente resuelta o con el gate de
+/// retarget fallido devuelve la lista tal cual (legacy exacto).
+fn merge_source_clip_infos(
+    target_clips: &[ModelClipInfoEvent],
+    source_asset: Option<&ModelAsset>,
+    target_asset: &ModelAsset,
+    root_motion_of: impl Fn(&str) -> bool,
+) -> Vec<ModelClipInfoEvent> {
+    let Some(source_asset) = source_asset else {
+        return target_clips.to_vec();
+    };
+    if !can_retarget(source_asset, target_asset) {
+        return target_clips.to_vec();
+    }
+    let mut merged = target_clips.to_vec();
+    for clip in &source_asset.clips {
+        if merged.iter().any(|own| own.name == clip.name) {
+            continue;
+        }
+        merged.push(ModelClipInfoEvent {
+            name: clip.name.clone(),
+            duration_s: clip.duration_s,
+            fps: clip.fps,
+            root_motion: root_motion_of(&clip.name),
+        });
+    }
+    merged
+}
+
 impl State {
     /// Camino inmediato: resuelve el asset, sube todas las piezas y cierra el
     /// binding en el mismo frame. El jugador en caliente no usa esto: su swap se
@@ -221,6 +258,7 @@ impl State {
                                 name: c.name,
                                 duration_s: c.duration_s,
                                 fps: c.fps,
+                                root_motion: false,
                             })
                             .collect();
                     if !clip_meta.is_empty() {
@@ -288,6 +326,7 @@ impl State {
                 name: c.name.clone(),
                 duration_s: c.duration_s,
                 fps: c.fps,
+                root_motion: false,
             })
             .collect();
 
@@ -349,6 +388,24 @@ impl State {
         let fallback_layer = self.fallback_layer;
         let parts_len = part_gpu_indices.len();
 
+        // Retarget source durable: sobrevive al re-bind (reemplazo de modelo
+        // y restore diferido del jugador). Manda el mapa restaurado por el
+        // load (`retarget_source_by_entity`); si no hay, se conserva el del
+        // binding anterior de esta misma entidad.
+        let source_model_id = self
+            .retarget_source_by_entity
+            .get(&id)
+            .cloned()
+            .or_else(|| {
+                self.model_animation_bindings
+                    .get(&id)
+                    .and_then(|prev| prev.source_model_id.clone())
+            })
+            .filter(|key| !key.trim().is_empty());
+        let source_asset = source_model_id
+            .as_deref()
+            .and_then(|key| self.cached_retarget_source_asset(key));
+
         let binding = ModelAnimationBinding {
             // Clave canónica: es la que usa `model_assets`. Guardar la ruta cruda
             // (con `\` en Windows) hacía que `collect_skinned_trace_targets`
@@ -362,7 +419,8 @@ impl State {
             part_emissive_tex_layers: vec![u32::MAX; parts_len],
             part_normal_tex_layers: vec![u32::MAX; parts_len],
             tex_layer: fallback_layer,
-            source_asset: None,
+            source_model_id,
+            source_asset,
         };
         log::info!(
             "[model_anim] binding de {asset_key}: parts={} clips={}",
@@ -374,6 +432,17 @@ impl State {
             self, id, path,
         );
 
+        // La lista emitida incluye los clips solo-en-origen cuando el gate
+        // de retarget pasa para el par ya resuelto (unión; el homónimo se
+        // queda con la fila del target, que reproducirá retargeteado).
+        let clips =
+            merge_source_clip_infos(&clips, binding.source_asset.as_deref(), &asset, |name| {
+                self.root_motion_by_clip
+                    .get(&id)
+                    .and_then(|by_name| by_name.get(name))
+                    .copied()
+                    .unwrap_or(false)
+            });
         send_event(&EngineEvent::ModelClipsReady {
             id,
             path: path.to_string(),
@@ -390,13 +459,25 @@ impl State {
     }
 
     /// Re-emite metadatos de clips ya enlazados (p. ej. tras cargar `.save` en el renderer).
+    /// Con fuente de retarget resuelta y gate superado, la lista es la unión:
+    /// clips del target más los solo-en-origen (el homónimo conserva la fila
+    /// del target). Sin fuente o con gate fallido, exacto legacy.
     pub fn resend_model_clips_ready(&self, id: EntityId) {
         let Some(binding) = self.model_animation_bindings.get(&id) else {
             return;
         };
         let path = binding.asset_path.clone();
+        let root_motion_of = |name: &str| {
+            self.root_motion_by_clip
+                .get(&id)
+                .and_then(|by_name| by_name.get(name))
+                .copied()
+                .unwrap_or(false)
+        };
+        let mut target_asset: Option<Arc<ModelAsset>> = None;
         let clip_meta: Vec<crate::engine3d::ipc::ModelClipInfoEvent> =
             if let Some(asset) = self.model_assets.get(&path) {
+                target_asset = Some(Arc::clone(asset));
                 asset
                     .clips
                     .iter()
@@ -404,6 +485,7 @@ impl State {
                         name: c.name.clone(),
                         duration_s: c.duration_s,
                         fps: c.fps,
+                        root_motion: root_motion_of(&c.name),
                     })
                     .collect()
             } else {
@@ -419,9 +501,16 @@ impl State {
                         name: c.name,
                         duration_s: c.duration_s,
                         fps: c.fps,
+                        root_motion: false,
                     })
                     .collect()
             };
+        let clip_meta = match (target_asset, binding.source_asset.as_deref()) {
+            (Some(target), Some(source)) => {
+                merge_source_clip_infos(&clip_meta, Some(source), &target, root_motion_of)
+            }
+            _ => clip_meta,
+        };
         if clip_meta.is_empty() {
             return;
         }
@@ -439,6 +528,141 @@ impl State {
         }
     }
 
+    /// Asset ya en `model_assets` para una clave de fuente de retarget, sin
+    /// tocar disco. Prueba la clave canónica y su variante de jugador
+    /// (`::play_character`), que es como quedan registrados los assets
+    /// calentados para el personaje jugable.
+    pub fn cached_retarget_source_asset(&self, source_key: &str) -> Option<Arc<ModelAsset>> {
+        let key = self.model_cache_key(source_key);
+        if let Some(asset) = self.model_assets.get(&key) {
+            return Some(Arc::clone(asset));
+        }
+        let play_key =
+            crate::engine3d::config_3d::static_model_cache::play_character_cache_key(&key);
+        self.model_assets.get(&play_key).map(Arc::clone)
+    }
+
+    /// Como [`Self::cached_retarget_source_asset`] pero, si falta y la clave
+    /// es un `model_id` del registro, intenta calentar el `ModelAsset`
+    /// skinned desde su `.raiasset` importado (misma ruta que usa la carga
+    /// de entidades). Es la resolución puntual de comandos/play; el tick no
+    /// la usa.
+    pub fn resolve_retarget_source_asset(
+        &mut self,
+        source_key: &str,
+        allow_disk: bool,
+    ) -> Option<Arc<ModelAsset>> {
+        if let Some(asset) = self.cached_retarget_source_asset(source_key) {
+            return Some(asset);
+        }
+        if allow_disk {
+            let key = self.model_cache_key(source_key);
+            if self.ensure_model_anim_assets_from_raiasset(&key, false)
+                && let Some(asset) = self.cached_retarget_source_asset(&key)
+            {
+                return Some(asset);
+            }
+        }
+        None
+    }
+
+    /// Refresca la caché `Arc` del binding desde su `source_model_id` cuando
+    /// difiere de la entrada viva de `model_assets` (asset recargado o
+    /// cargado después que el binding). Devuelve `true` si cambió la caché.
+    /// Sin disco: para el tick.
+    pub fn resolve_binding_retarget_source(&mut self, id: EntityId) -> bool {
+        let Some(binding) = self.model_animation_bindings.get(&id) else {
+            return false;
+        };
+        let Some(key) = binding.source_model_id.clone() else {
+            return false;
+        };
+        let Some(current) = self.cached_retarget_source_asset(&key) else {
+            return false;
+        };
+        let stale = binding
+            .source_asset
+            .as_ref()
+            .is_none_or(|cached| !Arc::ptr_eq(cached, &current));
+        if stale && let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+            binding.source_asset = Some(current);
+        }
+        stale
+    }
+
+    /// Fija la fuente de retarget de una entidad (comando del editor y
+    /// restore de `.save`). Persiste la clave en el mapa de sesión
+    /// (`retarget_source_by_entity`, leído por `finish_model_animation_binding`)
+    /// y en el binding vivo si existe. Con `validate = true` exige binding
+    /// skinned y gate de retarget (camino del comando); el restore solo
+    /// registra la clave y resuelve lo que haya en caché, sin fallar la
+    /// carga si la fuente aún no está disponible.
+    ///
+    /// Errores del camino validado (códigos estables para el editor):
+    /// `entity_not_found`, `target_not_skinned`, `source_unavailable`,
+    /// `incompatible_rigs`.
+    pub fn set_entity_retarget_source(
+        &mut self,
+        id: EntityId,
+        source_key: &str,
+        validate: bool,
+    ) -> Result<String, String> {
+        let key = self.model_cache_key(source_key);
+        if validate {
+            if self.world.get::<Transform>(id).is_none() {
+                return Err("entity_not_found".to_string());
+            }
+            let Some(binding) = self.model_animation_bindings.get(&id).cloned() else {
+                return Err("target_not_skinned".to_string());
+            };
+            let Some(source_asset) = self.resolve_retarget_source_asset(&key, true) else {
+                return Err("source_unavailable".to_string());
+            };
+            let Some(target_asset) = self.get_model_asset_for_entity(&binding.asset_path, id)
+            else {
+                return Err("target_not_skinned".to_string());
+            };
+            if !can_retarget(&source_asset, &target_asset) {
+                return Err("incompatible_rigs".to_string());
+            }
+            self.retarget_source_by_entity.insert(id, key.clone());
+            if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+                binding.source_model_id = Some(key.clone());
+                binding.source_asset = Some(source_asset);
+            }
+            return Ok(key);
+        }
+        self.retarget_source_by_entity.insert(id, key.clone());
+        let resolved = self.cached_retarget_source_asset(&key);
+        if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+            binding.source_model_id = Some(key.clone());
+            if resolved.is_some() {
+                binding.source_asset = resolved;
+            }
+        }
+        Ok(key)
+    }
+
+    /// Aplica la fuente persistida tras un restore: registra la clave (para
+    /// que el binding que se cierre después la recoja) y, si el binding ya
+    /// existe y la fuente resolvió en caché, re-emite la lista de clips con
+    /// la unión. Nunca falla: sin fuente resoluble la entidad carga legacy.
+    pub fn apply_retarget_source_from_restore(&mut self, id: EntityId, source_key: Option<&str>) {
+        let Some(source_key) = source_key.filter(|key| !key.trim().is_empty()) else {
+            return;
+        };
+        let _ = self.set_entity_retarget_source(id, source_key, false);
+        if self.model_animation_bindings.contains_key(&id)
+            && self
+                .model_animation_bindings
+                .get(&id)
+                .and_then(|binding| binding.source_asset.as_ref())
+                .is_some()
+        {
+            self.resend_model_clips_ready(id);
+        }
+    }
+
     pub fn unbind_model_animations(&mut self, id: EntityId) {
         self.model_animation_bindings.remove(&id);
         self.active_model_clips.remove(&id);
@@ -448,6 +672,22 @@ impl State {
     }
 
     pub fn play_model_clip(&mut self, id: EntityId, name: &str, loop_: bool) {
+        // La fuente de retarget puede haber cargado después del binding (o
+        // haberse recargado): se refresca la caché antes de validar. Si
+        // sigue sin resolver y hay clave persistida, un intento con disco
+        // calienta el `.raiasset` importado (acción puntual del usuario).
+        self.resolve_binding_retarget_source(id);
+        let binding = match self.model_animation_bindings.get(&id) {
+            Some(b) => b.clone(),
+            None => return,
+        };
+        if binding.source_asset.is_none()
+            && let Some(key) = binding.source_model_id.clone()
+            && let Some(source) = self.resolve_retarget_source_asset(&key, true)
+            && let Some(binding) = self.model_animation_bindings.get_mut(&id)
+        {
+            binding.source_asset = Some(source);
+        }
         let binding = match self.model_animation_bindings.get(&id) {
             Some(b) => b.clone(),
             None => return,
@@ -456,13 +696,19 @@ impl State {
             Some(a) => a,
             None => return,
         };
-        let _clip = match asset.clips.iter().find(|c| c.name == name) {
-            Some(c) => c.clone(),
-            None => {
-                log::warn!("[model_anim] clip '{name}' no encontrado para entidad {id}");
-                return;
-            }
-        };
+        // Válido si el clip existe en el target (legacy u homónimo
+        // retargeteado) o solo en la fuente con el gate superado
+        // (`effective_clip_by_name` devuelve `source: Some` únicamente en
+        // ese camino). Sin fuente o con gate fallido y sin clip del
+        // target: comportamiento histórico exacto (aviso y no suena).
+        let playable = effective_clip_by_name(binding.source_asset.as_deref(), &asset, name)
+            .is_some_and(|effective| {
+                effective.source.is_some() || asset.clips.iter().any(|c| c.name == name)
+            });
+        if !playable {
+            log::warn!("[model_anim] clip '{name}' no encontrado para entidad {id}");
+            return;
+        }
 
         self.active_model_clips.insert(
             id,
@@ -515,6 +761,8 @@ impl State {
     }
 
     pub fn set_default_model_clip(&mut self, id: EntityId, name: &str) {
+        // Sin validación (histórico): el default puede ser un clip
+        // solo-en-origen importado por retarget; se acepta por nombre.
         if self.model_animation_bindings.contains_key(&id) {
             self.model_clip_defaults.insert(id, name.to_string());
         }
@@ -528,6 +776,12 @@ impl State {
 
         let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
         for id in ids {
+            // Fuente de retarget cargada/recargada tras el binding: refresco
+            // barato (solo `model_assets`, sin disco) y, si la caché cambió,
+            // la lista de clips se re-emite con la unión ya disponible.
+            if self.resolve_binding_retarget_source(id) {
+                self.resend_model_clips_ready(id);
+            }
             let (asset_path, part_gpu_indices, source_asset) =
                 match self.model_animation_bindings.get(&id) {
                     Some(binding) => (
@@ -542,7 +796,7 @@ impl State {
                 None => continue,
             };
 
-            let (clip_index, time_s, loop_) = {
+            let (active_clip_name, time_s, loop_) = {
                 let active = match self.active_model_clips.get(&id) {
                     Some(a) if a.playing && !a.finished => a,
                     _ => {
@@ -569,26 +823,27 @@ impl State {
                         continue;
                     }
                 };
-                let Some(clip_index) = asset.clips.iter().position(|c| c.name == active.clip_name)
-                else {
-                    self.bind_pose_uploaded.remove(&id);
-                    continue;
-                };
-                (clip_index, active.time_s, active.loop_)
+                (active.clip_name.clone(), active.time_s, active.loop_)
             };
             // Con un clip activo la pose cambia cada frame; al volver a bind hay que reescribirla.
             self.bind_pose_uploaded.remove(&id);
-            let target_clip = &asset.clips[clip_index];
-            // Phase 3b clip selection: under an active retarget (source
-            // present + retargetable maps + no IBM on either rig) the clip
-            // that plays is the homonymous clip of the *source* asset, and
-            // its duration governs time advancement/loop/finish below.
-            // In every other case `effective_clip` returns the target clip
-            // with `source: None` — the exact pre-3b selection, untouched.
-            let effective = effective_clip(source_asset.as_deref(), &asset, target_clip);
+            // Phase 3b clip selection by name: under an active retarget
+            // (source present + retargetable maps + no IBM on either rig)
+            // the clip that plays is the source clip of the same name —
+            // homonymous or source-only — and its duration governs time
+            // advancement/loop/finish below. In every other case
+            // `effective_clip_by_name` returns the target clip with
+            // `source: None` — the exact pre-3b selection, untouched, and
+            // `None` when neither asset holds the name under a passing
+            // path (bind pose rewrite, as before).
+            let Some(effective) =
+                effective_clip_by_name(source_asset.as_deref(), &asset, &active_clip_name)
+            else {
+                continue;
+            };
             let clip = effective.clip;
             let duration_s = clip.duration_s;
-            let clip_name = target_clip.name.clone();
+            let clip_name = active_clip_name;
             let prev_time = time_s;
 
             let mut new_time = time_s + dt;
@@ -622,26 +877,26 @@ impl State {
                     id,
                     &asset,
                     source_asset.as_deref(),
-                    target_clip,
+                    &clip_name,
                     prev_time,
                     dt,
                     loop_,
                 );
             }
 
-            // Pass the *target-side* selection (binding source + target
-            // clip), never the already-effective pair: `write_...`
-            // re-resolves through `effective_clip` internally, and feeding
-            // it the source clip would overwrite `EffectiveClip::target_clip`
+            // Pass the clip *name* (target-side selection), never the
+            // already-effective pair: `write_..._by_name` re-resolves
+            // through `effective_clip_by_name` internally, and feeding it
+            // the source clip would overwrite `EffectiveClip::target_clip`
             // with a source-space clip, decoupling the unmapped-root lock
             // fallback from the legacy target delta (which is computed
-            // from the real target clip above). Signature unchanged.
-            self.write_joint_matrices_all_parts(
+            // from the real target clip inside the root-motion helpers).
+            self.write_joint_matrices_all_parts_by_name(
                 id,
                 &part_gpu_indices,
                 &asset,
                 source_asset.as_deref(),
-                Some(target_clip),
+                Some(&clip_name),
                 new_time,
             );
         }
@@ -665,29 +920,50 @@ impl State {
         clip: Option<&AnimationClip>,
         time_s: f32,
     ) {
+        self.write_joint_matrices_all_parts_by_name(
+            entity_id,
+            part_gpu_indices,
+            asset,
+            source_asset,
+            clip.map(|clip| clip.name.as_str()),
+            time_s,
+        );
+    }
+
+    fn write_joint_matrices_all_parts_by_name(
+        &mut self,
+        entity_id: EntityId,
+        part_gpu_indices: &[usize],
+        asset: &ModelAsset,
+        source_asset: Option<&ModelAsset>,
+        clip_name: Option<&str>,
+        time_s: f32,
+    ) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/write_joint_matrices");
         let joint_count = asset.joint_parents.len().min(MAX_JOINTS);
         let mut local_transforms = asset.bind_local[..joint_count].to_vec();
 
-        if let Some(clip) = clip {
-            // `clip` is the target-side selection (or `None` for bind
+        if let Some(clip_name) = clip_name {
+            // `clip_name` is the target-side selection (or `None` for bind
             // pose): callers must not pass an already-effective source
-            // clip. Resolve it here: retargeted from the source under the
-            // gate + homonym, exact legacy otherwise. The root lock then
-            // pins the source-space root joint mapped onto this rig,
-            // falling back to the legacy target root — computed from the
-            // real target clip — when the source root has no mapped
-            // counterpart (see `lock_root_planar_translation_selected`).
-            let effective = effective_clip(source_asset, asset, clip);
-            apply_clip_to_locals_selected(
-                effective.source,
-                effective.clip,
-                asset,
-                time_s,
-                &mut local_transforms,
-            );
-            lock_root_planar_translation_selected(&mut local_transforms, asset, &effective);
+            // clip. Resolve it here by name: retargeted from the source
+            // under the gate (homonymous or source-only), exact legacy
+            // otherwise, bind pose when neither asset holds the name. The
+            // root lock then pins the source-space root joint mapped onto
+            // this rig, falling back to the legacy target root — computed
+            // from the real target clip — when the source root has no
+            // mapped counterpart (see `lock_root_planar_translation_selected`).
+            if let Some(effective) = effective_clip_by_name(source_asset, asset, clip_name) {
+                apply_clip_to_locals_selected(
+                    effective.source,
+                    effective.clip,
+                    asset,
+                    time_s,
+                    &mut local_transforms,
+                );
+                lock_root_planar_translation_selected(&mut local_transforms, asset, &effective);
+            }
         }
 
         self.apply_bone_physics_to_locals(entity_id, asset, self.delta_time, &mut local_transforms);
@@ -782,7 +1058,33 @@ impl State {
                     asset,
                 )
             }
-            None => asset_joint_globals_with_clip_selected(source_asset, None, time_s, asset),
+            None => {
+                // `None` llega cuando el llamador no encontró el clip activo
+                // en el target: puede ser un nombre solo-en-origen en
+                // reproducción. Se resuelve por nombre desde el estado
+                // activo y, solo si el gate lo retargetea, se sigue la pose
+                // del GPU; en cualquier otro caso, bind pose como hasta ahora.
+                let active_source_only = self
+                    .active_model_clips
+                    .get(&entity_id)
+                    .filter(|active| active.playing && !active.finished)
+                    .and_then(|active| {
+                        effective_clip_by_name(source_asset, asset, &active.clip_name)
+                            .filter(|effective| effective.source.is_some())
+                            .map(|effective| (effective.clip, active.time_s))
+                    });
+                match active_source_only {
+                    Some((clip, active_time)) => asset_joint_globals_with_clip_selected(
+                        source_asset,
+                        Some(clip),
+                        active_time,
+                        asset,
+                    ),
+                    None => {
+                        asset_joint_globals_with_clip_selected(source_asset, None, time_s, asset)
+                    }
+                }
+            }
         }
     }
 
@@ -811,15 +1113,14 @@ impl State {
         }
         let binding = self.model_animation_bindings.get(&id)?;
         let asset = self.get_model_asset_for_entity(&binding.asset_path, id)?;
-        let target_clip = asset.clips.iter().find(|c| c.name == active.clip_name)?;
         let source_asset = binding.source_asset.clone();
 
-        // Phase 3b: under an active retarget the source clip (by name)
-        // governs the duration and the root delta is measured on the
-        // retargeted target pose at the mapped root joint; otherwise this
-        // is the exact legacy target-clip delta. Entity scale/rotation
-        // are applied below exactly as before.
-        let effective = effective_clip(source_asset.as_deref(), &asset, target_clip);
+        // Phase 3b: under an active retarget the source clip (by name,
+        // homonymous or source-only) governs the duration and the root
+        // delta is measured on the retargeted target pose at the mapped
+        // root joint; otherwise this is the exact legacy target-clip
+        // delta. Entity scale/rotation are applied below exactly as before.
+        let effective = effective_clip_by_name(source_asset.as_deref(), &asset, &active.clip_name)?;
         let clip_duration_s = effective.clip.duration_s;
 
         let from = active.time_s.min(clip_duration_s);
@@ -832,8 +1133,13 @@ impl State {
             }
             to = clip_duration_s;
         }
-        let (local_delta, local_rot) =
-            root_motion_delta_selected(source_asset.as_deref(), &asset, target_clip, from, to)?;
+        let (local_delta, local_rot) = root_motion_delta_selected_by_name(
+            source_asset.as_deref(),
+            &asset,
+            &active.clip_name,
+            from,
+            to,
+        )?;
 
         let t = self.world.get::<Transform>(id)?;
         let scaled = Vec3::new(
@@ -901,6 +1207,25 @@ fn retarget_gate(
                 _ => true,
             }
         })
+}
+
+/// Veredicto puro del gate de retarget para un par de rigs: `true` cuando
+/// ambos mapas humanoides son retargeteables, ninguno es
+/// `bind_pose_from_ibm` y los joints resueltos caen dentro de los arrays del
+/// target (misma condición que [`retarget_gate`] con el largo local real del
+/// target). Lo reutilizan el comando de envío del editor, el merge de clips
+/// y la validación de reproducción; no resuelve claves ni toca `State`.
+pub fn can_retarget(source_asset: &ModelAsset, target_asset: &ModelAsset) -> bool {
+    let source_map = HumanoidMap::resolve_asset(source_asset);
+    let target_map = HumanoidMap::resolve_asset(target_asset);
+    let target_locals_len = target_asset.joint_parents.len().min(MAX_JOINTS);
+    retarget_gate(
+        &source_map,
+        &target_map,
+        source_asset,
+        target_asset,
+        target_locals_len,
+    )
 }
 
 /// Apply `clip` (authored on `source_asset`) onto the target rig's locals
@@ -1071,13 +1396,17 @@ pub fn asset_joint_globals_with_clip_retargeted(
 
 /// Clip chosen for one playback of a binding: the effective clip to apply
 /// plus the source rig to retarget it from (`Some` only on the retargeted
-/// path). `target_clip` is always the target asset's own clip for the
-/// selected name (by `ActiveModelClip::clip_name`; see the normalization
-/// in [`effective_clip`]); it is kept for the unmapped-root legacy
-/// fallback and because on the legacy path it *is* `clip`.
+/// path). `target_clip` is the target asset's own clip for the selected
+/// name (by `ActiveModelClip::clip_name`; see the normalization in
+/// [`effective_clip`]) when the target has one; it is kept for the
+/// unmapped-root legacy fallback and because on the legacy path it *is*
+/// `clip`. `None` only on the source-only path: the name exists solely in
+/// the source asset and passed the retarget gate, so there is no target
+/// clip to fall back to (lock/delta degrade to no root motion instead of
+/// legacy-applying source-space indices on the target rig).
 struct EffectiveClip<'a> {
     clip: &'a AnimationClip,
-    target_clip: &'a AnimationClip,
+    target_clip: Option<&'a AnimationClip>,
     source: Option<&'a ModelAsset>,
 }
 
@@ -1126,20 +1455,41 @@ fn effective_clip<'a>(
     target_asset: &'a ModelAsset,
     target_clip: &'a AnimationClip,
 ) -> EffectiveClip<'a> {
-    debug_assert!(
-        target_asset
-            .clips
-            .iter()
-            .any(|c| c.name == target_clip.name),
-        "effective_clip: no clip named '{}' in target asset (target_clip \
-         must be the target-side selection or its source homonym)",
-        target_clip.name
-    );
-    let canonical_target_clip = target_asset
-        .clips
-        .iter()
-        .find(|c| c.name == target_clip.name)
-        .unwrap_or(target_clip);
+    if let Some(effective) = effective_clip_by_name(source_asset, target_asset, &target_clip.name) {
+        return effective;
+    }
+    // Sin clip con ese nombre ni en el target ni (bajo gate) en la fuente:
+    // el llamador entregó la selección del target fuera del asset (los
+    // tests de retarget lo hacen con rigs sintéticos). Se conserva el
+    // fallback histórico: ese mismo clip como legado exacto.
+    EffectiveClip {
+        clip: target_clip,
+        target_clip: Some(target_clip),
+        source: None,
+    }
+}
+
+/// Resolve the effective clip for a playback selected *by name*
+///
+/// Retargeted path — only when every condition holds: a source asset is
+/// present, [`retarget_gate`] passes for the pair, and the source asset
+/// holds a clip with that name. Then `clip` is that source clip and
+/// `source` is `Some(source_asset)`; `target_clip` is the target's own
+/// clip of the same name when it exists (`None` for source-only names).
+///
+/// Legacy path: no source, gate failure, or no source clip with that name
+/// — but the target does hold one, so `clip == target_clip` (the target
+/// reference) and `source == None`, the exact pre-existing selection.
+///
+/// `None` overall when neither asset holds the name under a passing path:
+/// callers treat that as "not playable" (bind pose / no root motion), never
+/// as a license to legacy-apply a source-space clip on the target rig.
+fn effective_clip_by_name<'a>(
+    source_asset: Option<&'a ModelAsset>,
+    target_asset: &'a ModelAsset,
+    clip_name: &str,
+) -> Option<EffectiveClip<'a>> {
+    let target_clip = target_asset.clips.iter().find(|c| c.name == clip_name);
     if let Some(source) = source_asset {
         let source_map = HumanoidMap::resolve_asset(source);
         let target_map = HumanoidMap::resolve_asset(target_asset);
@@ -1150,23 +1500,20 @@ fn effective_clip<'a>(
             source,
             target_asset,
             target_joint_count,
-        ) && let Some(source_clip) = source
-            .clips
-            .iter()
-            .find(|c| c.name == canonical_target_clip.name)
+        ) && let Some(source_clip) = source.clips.iter().find(|c| c.name == clip_name)
         {
-            return EffectiveClip {
+            return Some(EffectiveClip {
                 clip: source_clip,
-                target_clip: canonical_target_clip,
+                target_clip,
                 source: Some(source),
-            };
+            });
         }
     }
-    EffectiveClip {
-        clip: canonical_target_clip,
-        target_clip: canonical_target_clip,
+    target_clip.map(|clip| EffectiveClip {
+        clip,
+        target_clip: Some(clip),
         source: None,
-    }
+    })
 }
 
 /// Apply `clip` to `target_locals`: retargeted from `source_asset` when one
@@ -1527,7 +1874,9 @@ fn lock_root_planar_translation_selected(
         lock_root_planar_translation(locals, target_asset, mapped);
         return;
     }
-    if let Some(root) = root_joint_index(target_asset, effective.target_clip) {
+    if let Some(target_clip) = effective.target_clip
+        && let Some(root) = root_joint_index(target_asset, target_clip)
+    {
         lock_root_planar_translation(locals, target_asset, root);
     }
 }
@@ -1537,7 +1886,7 @@ fn apply_clip_root_motion_to_entity(
     id: EntityId,
     asset: &ModelAsset,
     source_asset: Option<&ModelAsset>,
-    target_clip: &AnimationClip,
+    clip_name: &str,
     from_t: f32,
     dt: f32,
     loop_: bool,
@@ -1546,8 +1895,11 @@ fn apply_clip_root_motion_to_entity(
         return;
     }
     // Effective duration: the source clip's under an active retarget, the
-    // target clip's otherwise (exact legacy clamp).
-    let effective = effective_clip(source_asset, asset, target_clip);
+    // target clip's otherwise (exact legacy clamp). A name held by neither
+    // asset (or only by a source whose gate fails) has no root motion.
+    let Some(effective) = effective_clip_by_name(source_asset, asset, clip_name) else {
+        return;
+    };
     let duration_s = effective.clip.duration_s;
     let from = from_t.min(duration_s);
     let mut to = from + dt;
@@ -1557,7 +1909,8 @@ fn apply_clip_root_motion_to_entity(
         }
         to = duration_s;
     }
-    let Some((delta, _)) = root_motion_delta_selected(source_asset, asset, target_clip, from, to)
+    let Some((delta, _)) =
+        root_motion_delta_selected_by_name(source_asset, asset, clip_name, from, to)
     else {
         return;
     };
@@ -1658,6 +2011,7 @@ fn root_joint_matrix_retargeted(
 /// target's normalized space. No second ratio is applied here — doing so
 /// would double-scale and would mix the source rig's normalized space
 /// into a delta that must stay comparable with the target render.
+#[cfg(test)]
 fn root_motion_delta_selected(
     source_asset: Option<&ModelAsset>,
     target_asset: &ModelAsset,
@@ -1665,7 +2019,39 @@ fn root_motion_delta_selected(
     from_t: f32,
     to_t: f32,
 ) -> Option<(Vec3, Quat)> {
-    let effective = effective_clip(source_asset, target_asset, target_clip);
+    if let Some(delta) = root_motion_delta_selected_by_name(
+        source_asset,
+        target_asset,
+        &target_clip.name,
+        from_t,
+        to_t,
+    ) {
+        return Some(delta);
+    }
+    // Sin clip del target con ese nombre no hay legado que aplicar: el
+    // nombre solo-en-origen sin raíz mapeable ya devolvió `None` arriba.
+    let has_target_clip = target_asset
+        .clips
+        .iter()
+        .any(|c| c.name == target_clip.name);
+    if has_target_clip {
+        root_motion_delta(target_asset, target_clip, from_t, to_t)
+    } else {
+        None
+    }
+}
+
+/// Como [`root_motion_delta_selected`] pero seleccionando por nombre: cubre
+/// clips que solo existen en la fuente de retarget (sin clip del target no
+/// hay fallback legacy posible; si la raíz de la fuente no mapea, `None`).
+fn root_motion_delta_selected_by_name(
+    source_asset: Option<&ModelAsset>,
+    target_asset: &ModelAsset,
+    clip_name: &str,
+    from_t: f32,
+    to_t: f32,
+) -> Option<(Vec3, Quat)> {
+    let effective = effective_clip_by_name(source_asset, target_asset, clip_name)?;
     if let Some(source) = effective.source
         && let Some(mapped) = mapped_target_root_joint(source, effective.clip, target_asset)
     {
@@ -1677,6 +2063,7 @@ fn root_motion_delta_selected(
         let (_, rotation, translation) = delta.to_scale_rotation_translation();
         return Some((translation, rotation));
     }
+    let target_clip = effective.target_clip?;
     root_motion_delta(target_asset, target_clip, from_t, to_t)
 }
 
@@ -2191,6 +2578,7 @@ mod humanoid_retarget_tests {
             part_emissive_tex_layers: Vec::new(),
             part_normal_tex_layers: Vec::new(),
             tex_layer: u32::MAX,
+            source_model_id: None,
             source_asset,
         }
     }
@@ -2626,6 +3014,112 @@ mod humanoid_retarget_tests {
     }
 
     #[test]
+    fn source_only_clip_resolves_retargeted_by_name() {
+        let (mut source, mut target) = selected_test_rigs();
+        source.clips = vec![selected_test_clip()];
+        target.clips = Vec::new();
+        let binding = test_binding(Some(Arc::new(source)));
+        let source_ref = binding.source_asset.as_deref().expect("source asset");
+
+        assert!(can_retarget(source_ref, &target));
+        let effective = effective_clip_by_name(binding.source_asset.as_deref(), &target, "wave")
+            .expect("source-only clip resolves under the gate");
+        assert!(effective.source.is_some());
+        assert!(effective.target_clip.is_none());
+        assert!(std::ptr::eq(effective.clip, &source_ref.clips[0]));
+
+        let mut expected_locals = target.bind_local.clone();
+        assert!(apply_clip_to_locals_retargeted(
+            source_ref,
+            &source_ref.clips[0],
+            &target,
+            0.0,
+            &mut expected_locals,
+        ));
+        let mut actual_locals = target.bind_local.clone();
+        assert!(apply_clip_to_locals_selected(
+            effective.source,
+            effective.clip,
+            &target,
+            0.0,
+            &mut actual_locals,
+        ));
+        assert_matrices_close(&actual_locals, &expected_locals);
+    }
+
+    #[test]
+    fn source_only_clip_without_source_or_gate_is_not_playable() {
+        let (mut source, mut target) = selected_test_rigs();
+        source.clips = vec![selected_test_clip()];
+        target.clips = Vec::new();
+
+        // Sin fuente: el nombre no existe en el target y no hay legado.
+        assert!(effective_clip_by_name(None, &target, "wave").is_none());
+
+        // Gate fallido (IBM en origen): tampoco resuelve, ni como legado.
+        source.bind_pose_from_ibm = true;
+        assert!(!can_retarget(&source, &target));
+        assert!(effective_clip_by_name(Some(&source), &target, "wave").is_none());
+        assert!(
+            root_motion_delta_selected_by_name(Some(&source), &target, "wave", 0.0, 0.5).is_none()
+        );
+    }
+
+    #[test]
+    fn merged_clip_infos_include_source_only_clips_with_root_motion() {
+        let (mut source, mut target) = selected_test_rigs();
+        let mut homonym = selected_test_clip();
+        homonym.name = "idle".to_string();
+        source.clips = vec![homonym, selected_test_clip()];
+        let mut idle = selected_test_clip();
+        idle.name = "idle".to_string();
+        idle.duration_s = 2.0;
+        target.clips = vec![idle];
+        let target_infos = vec![ModelClipInfoEvent {
+            name: "idle".to_string(),
+            duration_s: 2.0,
+            fps: 30.0,
+            root_motion: false,
+        }];
+
+        let merged =
+            merge_source_clip_infos(&target_infos, Some(&source), &target, |name| name == "wave");
+        let names: Vec<&str> = merged.iter().map(|clip| clip.name.as_str()).collect();
+        assert_eq!(names, vec!["idle", "wave"]);
+        // El homónimo conserva la fila/tiempo del target.
+        assert_eq!(merged[0].duration_s, 2.0);
+        assert!(merged[1].root_motion);
+
+        // Sin fuente resoluble, la lista queda intacta (legacy exacto).
+        let legacy = merge_source_clip_infos(&target_infos, None, &target, |_| true);
+        assert_eq!(legacy.len(), 1);
+        assert_eq!(legacy[0].name, "idle");
+        assert_eq!(legacy[0].duration_s, 2.0);
+    }
+
+    #[test]
+    fn source_only_root_motion_delta_uses_retargeted_pose_by_name() {
+        let (mut source, mut target) = selected_test_rigs();
+        source.clips = vec![AnimationClip {
+            name: "run".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![moving_translation_channel(
+                HIPS,
+                [0.0, 1.0, 0.0],
+                [2.0, 1.0, 0.0],
+            )],
+        }];
+        target.clips = Vec::new();
+
+        let (delta, _) =
+            root_motion_delta_selected_by_name(Some(&source), &target, "run", 0.0, 1.0)
+                .expect("source-only root motion resolves retargeted");
+        // Stride del origen (2 en X) escalado por el ratio de alturas 0.5.
+        assert_vec_close(delta, Vec3::new(1.0, 0.0, 0.0));
+    }
+
+    #[test]
     fn phase3b_root_motion_uses_mapped_source_root_not_raw_index() {
         // Source rig with Hips at joint 2 (Chest/Spine first); target rig
         // keeps the usual order with Hips at joint 0.
@@ -2821,11 +3315,12 @@ mod humanoid_retarget_tests {
         let effective = effective_clip(Some(&source), &target, source_clip);
         assert!(effective.source.is_some());
         assert!(std::ptr::eq(effective.clip, source_clip));
-        assert!(std::ptr::eq(effective.target_clip, target_clip));
-        assert_eq!(root_joint_index(&target, effective.target_clip), Some(HIPS));
+        let effective_target_clip = effective.target_clip.expect("target homonym clip");
+        assert!(std::ptr::eq(effective_target_clip, target_clip));
+        assert_eq!(root_joint_index(&target, effective_target_clip), Some(HIPS));
         // Same root the delta fallback uses (real target clip path).
         assert_eq!(
-            root_joint_index(&target, effective.target_clip),
+            root_joint_index(&target, effective_target_clip),
             root_joint_index(&target, target_clip)
         );
         assert_eq!(

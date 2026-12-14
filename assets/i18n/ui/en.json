@@ -7828,6 +7828,116 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Send to another character"
+      },
+      "source": "Send to another character",
+      "template": {
+        "text": "Send to another character"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select a character entity to receive this animation"
+      },
+      "source": "Select a character entity to receive this animation",
+      "template": {
+        "text": "Select a character entity to receive this animation"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No other character entities in the scene"
+      },
+      "source": "No other character entities in the scene",
+      "template": {
+        "text": "No other character entities in the scene"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send '{clip}' to '{target}'?"
+      },
+      "source": "Send '{clip}' to '{target}'?",
+      "template": {
+        "text": "Send '{clip}' to '{target}'?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Character model: {model}"
+      },
+      "source": "Character model: {model}",
+      "template": {
+        "text": "Character model: {model}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sending…"
+      },
+      "source": "Sending…",
+      "template": {
+        "text": "Sending…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose."
+      },
+      "source": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose.",
+      "template": {
+        "text": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The selected entity does not use a skinned character model."
+      },
+      "source": "The selected entity does not use a skinned character model.",
+      "template": {
+        "text": "The selected entity does not use a skinned character model."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The source character model could not be loaded."
+      },
+      "source": "The source character model could not be loaded.",
+      "template": {
+        "text": "The source character model could not be loaded."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The selected entity is no longer in the scene."
+      },
+      "source": "The selected entity is no longer in the scene.",
+      "template": {
+        "text": "The selected entity is no longer in the scene."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The animation could not be sent."
+      },
+      "source": "The animation could not be sent.",
+      "template": {
+        "text": "The animation could not be sent."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "All"
       },
       "source": "All",

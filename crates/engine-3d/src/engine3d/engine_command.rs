@@ -303,6 +303,19 @@ pub enum EngineCommand3dOnly {
         name: String,
         enabled: bool,
     },
+    /// Envía una animación de un personaje a otro: fija la fuente de
+    /// retarget humanoid de la entidad destino por clave durable de modelo
+    /// (`source_model_id`), de modo que los clips de la fuente (también los
+    /// que el destino no tiene) se reproducen retargeteados. El resultado
+    /// llega como `animation_retarget_result`.
+    SetRetargetSource {
+        target_id: u32,
+        source_model_id: String,
+        #[serde(default)]
+        clip_name: Option<String>,
+        #[serde(default)]
+        clip_root_motion: Option<bool>,
+    },
     ListEntityBones {
         entity_id: u32,
     },
@@ -596,6 +609,26 @@ mod tests {
                 assert_eq!(lod2_distance_m, Some(90.0));
             }
             other => panic!("expected Only3d SetModelLod, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserialize_set_retarget_source_command() {
+        let json = r#"{"cmd":"set_retarget_source","target_id":7,"source_model_id":"model_hero","clip_name":"wave","clip_root_motion":true}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("set_retarget_source IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SetRetargetSource {
+                target_id,
+                source_model_id,
+                clip_name,
+                clip_root_motion,
+            }) => {
+                assert_eq!(target_id, 7);
+                assert_eq!(source_model_id, "model_hero");
+                assert_eq!(clip_name.as_deref(), Some("wave"));
+                assert_eq!(clip_root_motion, Some(true));
+            }
+            other => panic!("expected Only3d SetRetargetSource, got {other:?}"),
         }
     }
 

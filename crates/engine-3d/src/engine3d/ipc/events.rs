@@ -175,6 +175,18 @@ pub enum EngineEvent {
         path: String,
         clips: Vec<ModelClipInfoEvent>,
     },
+    /// Resultado de `set_retarget_source`: la entidad destino acepta (o no)
+    /// la fuente de retarget humanoid. `reason` es código estable en fallo
+    /// (`entity_not_found`, `target_not_skinned`, `source_unavailable`,
+    /// `incompatible_rigs`); en éxito, `None`.
+    AnimationRetargetResult {
+        target_id: u32,
+        source_model_id: String,
+        clip_name: String,
+        success: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
     /// Progreso de carga de un GLB grande (hilo en segundo plano).
     ModelLoadProgress {
         path: String,

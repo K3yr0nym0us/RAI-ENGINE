@@ -7578,6 +7578,116 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Send to another character"
+      },
+      "source": "Send to another character",
+      "template": {
+        "text": "发送给另一个角色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Select a character entity to receive this animation"
+      },
+      "source": "Select a character entity to receive this animation",
+      "template": {
+        "text": "选择一个角色实体来接收此动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No other character entities in the scene"
+      },
+      "source": "No other character entities in the scene",
+      "template": {
+        "text": "场景中没有其他角色实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Send '{clip}' to '{target}'?"
+      },
+      "source": "Send '{clip}' to '{target}'?",
+      "template": {
+        "text": "将 '{clip}' 发送给 '{target}'？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Character model: {model}"
+      },
+      "source": "Character model: {model}",
+      "template": {
+        "text": "角色模型: {model}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sending…"
+      },
+      "source": "Sending…",
+      "template": {
+        "text": "正在发送…"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose."
+      },
+      "source": "These characters cannot share animations: both rigs must be compatible humanoids with the required bones and a non-IBM bind pose.",
+      "template": {
+        "text": "这些角色无法共享动画: 两个骨骼都必须是具有所需骨骼的兼容人形，且绑定姿势不能是 IBM bind。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The selected entity does not use a skinned character model."
+      },
+      "source": "The selected entity does not use a skinned character model.",
+      "template": {
+        "text": "所选实体未使用蒙皮角色模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The source character model could not be loaded."
+      },
+      "source": "The source character model could not be loaded.",
+      "template": {
+        "text": "无法加载源角色模型。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The selected entity is no longer in the scene."
+      },
+      "source": "The selected entity is no longer in the scene.",
+      "template": {
+        "text": "所选实体已不在场景中。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The animation could not be sent."
+      },
+      "source": "The animation could not be sent.",
+      "template": {
+        "text": "无法发送动画。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "All"
       },
       "source": "All",

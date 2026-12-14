@@ -632,6 +632,11 @@ pub struct State {
     /// Assets de animación 3D por ruta de archivo (parseo aparte de mesh_3d).
     pub model_assets: std::collections::HashMap<String, Arc<ModelAsset>>,
     pub model_animation_bindings: std::collections::HashMap<u32, ModelAnimationBinding>,
+    /// Fuente de retarget humanoid por entidad (clave durable del modelo
+    /// origen). Vive en sesión además del binding: el restore la registra
+    /// antes de que el binding exista (swap diferido del jugador) y
+    /// `finish_model_animation_binding` la recoge al cerrar el binding.
+    pub retarget_source_by_entity: std::collections::HashMap<u32, String>,
     pub active_model_clips: std::collections::HashMap<u32, ActiveModelClip>,
     pub model_clip_defaults: std::collections::HashMap<u32, String>,
     /// Root motion activado por clip (`entidad -> nombre del clip -> enabled`).

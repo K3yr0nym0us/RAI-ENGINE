@@ -136,6 +136,46 @@ impl State {
                     .or_default()
                     .insert(name, enabled);
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetRetargetSource {
+                target_id,
+                source_model_id,
+                clip_name,
+                clip_root_motion,
+            }) => {
+                let clip_name = clip_name.unwrap_or_default();
+                match self.set_entity_retarget_source(target_id, &source_model_id, true) {
+                    Ok(key) => {
+                        // El flag de root motion del clip enviado viaja con
+                        // el comando: siembra el mapa del destino para que
+                        // el clip solo-en-origen nazca con el mismo flag.
+                        if !clip_name.is_empty()
+                            && let Some(enabled) = clip_root_motion
+                        {
+                            self.root_motion_by_clip
+                                .entry(target_id)
+                                .or_default()
+                                .insert(clip_name.clone(), enabled);
+                        }
+                        send_event(&EngineEvent::AnimationRetargetResult {
+                            target_id,
+                            source_model_id: key,
+                            clip_name,
+                            success: true,
+                            reason: None,
+                        });
+                        self.resend_model_clips_ready(target_id);
+                    }
+                    Err(reason) => {
+                        send_event(&EngineEvent::AnimationRetargetResult {
+                            target_id,
+                            source_model_id,
+                            clip_name,
+                            success: false,
+                            reason: Some(reason),
+                        });
+                    }
+                }
+            }
             EngineCommand::Common(EngineCommandCommon::RemoveAnimation { id, name }) => {
                 log::info!("[IPC] RemoveAnimation: entity_id={}, name='{}'", id, name);
 

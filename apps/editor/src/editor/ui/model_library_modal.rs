@@ -139,7 +139,7 @@ fn state_badge(
     }
 }
 
-fn truncated_name(name: &str) -> String {
+pub(crate) fn truncated_name(name: &str) -> String {
     const MAX_CHARS: usize = 14;
     if name.chars().count() > MAX_CHARS {
         format!("{}…", name.chars().take(MAX_CHARS - 1).collect::<String>())

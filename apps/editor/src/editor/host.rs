@@ -1357,6 +1357,7 @@ impl EditorWindow {
                 }
             }
             NativeModal::ConvertToBlueprint => tr(locale, "Convert to Blueprint").to_string(),
+            NativeModal::AnimationSend => tr(locale, "Send to another character").to_string(),
             NativeModal::InteractionTooltip => tr(locale, "Interaction tooltip").to_string(),
             NativeModal::TooltipScriptEditor => tr(locale, "Edit tooltip script").to_string(),
             NativeModal::RemoveTooltipScript => tr(locale, "Remove script").to_string(),
@@ -1505,6 +1506,8 @@ impl EditorWindow {
             Some(NativeModal::ModelLibrary)
         } else if self.app.left_sidebar.create_entity_open {
             Some(NativeModal::CreateEntity)
+        } else if self.app.entity_properties.animation_send.is_some() {
+            Some(NativeModal::AnimationSend)
         } else if self.app.entity_properties.convert_blueprint.is_some() {
             Some(NativeModal::ConvertToBlueprint)
         } else if self.app.entity_properties.open {
@@ -1539,7 +1542,9 @@ impl EditorWindow {
         // sueltan antes de destruir el contexto.
         if matches!(
             self.modal_window.as_ref().map(ModalWindow::kind),
-            Some(NativeModal::ModelLibrary) | Some(NativeModal::CreateEntity)
+            Some(NativeModal::ModelLibrary)
+                | Some(NativeModal::CreateEntity)
+                | Some(NativeModal::AnimationSend)
         ) {
             self.app.model_thumbnails.clear_textures();
         }
@@ -1647,6 +1652,12 @@ impl EditorWindow {
                     NativeModal::ConvertToBlueprint => {
                         // La conversión se cancela y se vuelve al inspector.
                         self.app.entity_properties.convert_blueprint = None;
+                        self.app.entity_properties.open = true;
+                    }
+                    NativeModal::AnimationSend => {
+                        // No se pudo abrir: el envío se cancela y se vuelve
+                        // al inspector sin cambios.
+                        self.app.entity_properties.animation_send = None;
                         self.app.entity_properties.open = true;
                     }
                     NativeModal::TooltipScriptEditor => {
@@ -2127,6 +2138,13 @@ impl EditorApplication {
             Some(NativeModal::ConvertToBlueprint) => {
                 // Cerrar con la X equivale a cancelar: vuelve al inspector.
                 editor.app.entity_properties.convert_blueprint = None;
+                editor.app.entity_properties.open = true;
+            }
+            Some(NativeModal::AnimationSend) => {
+                // Cerrar con la X equivale a cancelar: vuelve al inspector
+                // sin cambios (un resultado tardío del motor, si llegó,
+                // ya quedó registrado al procesar el evento).
+                editor.app.entity_properties.animation_send = None;
                 editor.app.entity_properties.open = true;
             }
             Some(NativeModal::TooltipScriptEditor) => {

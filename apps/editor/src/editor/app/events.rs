@@ -423,6 +423,7 @@ impl EditorApp {
                     self.entity_properties.open = false;
                     self.entity_properties.confirm = None;
                     self.entity_properties.convert_blueprint = None;
+                    self.entity_properties.animation_send = None;
                     self.entity_properties.model_picker = None;
                     self.entity_properties.reopen_after_model_picker = false;
                 }
@@ -559,7 +560,14 @@ impl EditorApp {
                                 .iter()
                                 .find(|(prev_name, _)| prev_name == &name)
                                 .map(|(_, enabled)| *enabled)
-                                .unwrap_or(false),
+                                // Clip nuevo en esta entidad (p. ej. solo-en-origen
+                                // importado por retarget): manda el flag que el
+                                // motor trae en el evento de clips.
+                                .unwrap_or_else(|| {
+                                    clip.get("root_motion")
+                                        .and_then(Value::as_bool)
+                                        .unwrap_or(false)
+                                }),
                         })
                     })
                     .collect();
@@ -609,6 +617,99 @@ impl EditorApp {
                         "name": name,
                         "enabled": enabled,
                     }));
+                }
+            }
+            "animation_retarget_result" => {
+                let target_id = event.get("target_id").and_then(Value::as_u64);
+                let source_model_id = event
+                    .get("source_model_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let clip_name = event
+                    .get("clip_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let success = event
+                    .get("success")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let reason = event
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let draft_target_label =
+                    self.entity_properties
+                        .animation_send
+                        .as_ref()
+                        .and_then(|draft| {
+                            match &draft.phase {
+                        crate::editor::entity_properties::AnimationSendPhase::Confirm {
+                            target,
+                        }
+                        | crate::editor::entity_properties::AnimationSendPhase::AwaitingResult {
+                            target,
+                        } => Some((target.entity_id, target.entity_name.clone())),
+                        _ => None,
+                    }
+                        });
+                let draft_matches = matches!(target_id, Some(id) if draft_target_label.as_ref().is_some_and(|(tid, _)| *tid == id));
+                let draft_target_label = draft_target_label.map(|(_, label)| label);
+                if success {
+                    // Persistencia editor-side: la clave durable queda en el
+                    // meta del destino y viaja al manifest en el guardado.
+                    if let Some(target_id) = target_id {
+                        let target_label = draft_target_label
+                            .clone()
+                            .or_else(|| {
+                                self.project_state
+                                    .entity_meta_for(target_id)
+                                    .and_then(|meta| meta.get("name").and_then(Value::as_str))
+                                    .map(str::to_string)
+                            })
+                            .unwrap_or_else(|| format!("Entity {target_id}"));
+                        let meta = self
+                            .project_state
+                            .entity_meta
+                            .entry(target_id.to_string())
+                            .or_insert_with(|| json!({}));
+                        if let Some(obj) = meta.as_object_mut() {
+                            obj.insert(
+                                "retarget_source_model_id".to_string(),
+                                json!(source_model_id),
+                            );
+                        }
+                        let clip_label = if clip_name.is_empty() {
+                            self.entity_properties
+                                .animation_send
+                                .as_ref()
+                                .map(|draft| draft.clip_name.clone())
+                                .unwrap_or_default()
+                        } else {
+                            clip_name.to_string()
+                        };
+                        self.push_log(
+                            format!(
+                                "[Animación] «{clip_label}» enviada a «{target_label}» (retarget humanoid)"
+                            ),
+                            false,
+                        );
+                    }
+                    if draft_matches {
+                        self.entity_properties.animation_send = None;
+                        self.entity_properties.open = true;
+                    }
+                } else if draft_matches {
+                    if let Some(draft) = self.entity_properties.animation_send.as_mut() {
+                        draft.phase = crate::editor::entity_properties::AnimationSendPhase::Error {
+                            reason_code: reason,
+                        };
+                    }
+                } else {
+                    self.push_log(
+                        format!("[Animación] No se pudo enviar la animación ({reason})"),
+                        true,
+                    );
                 }
             }
             "animation_finished" => {
@@ -671,6 +772,7 @@ impl EditorApp {
                 self.selected_entity = None;
                 self.play_view = None;
                 self.pending_properties = None;
+                self.entity_properties.animation_send = None;
             }
             "preview_playing_changed" => {
                 let playing = event

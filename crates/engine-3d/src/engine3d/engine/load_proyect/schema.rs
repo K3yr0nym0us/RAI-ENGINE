@@ -244,6 +244,9 @@ pub struct SavedEntity3D {
     pub model: String,
     #[serde(default)]
     pub model_id: Option<String>,
+    /// Fuente de retarget humanoid persistida (ausente en saves antiguos).
+    #[serde(default)]
+    pub retarget_source_model_id: Option<String>,
     pub position: [f32; 3],
     #[serde(default)]
     pub rotation: Option<[f32; 4]>,
@@ -381,6 +384,7 @@ pub struct PendingRestore {
     pub control_bindings: Option<ControlBindingsData>,
     pub blueprint_id: Option<String>,
     pub entity_category: Option<String>,
+    pub retarget_source_model_id: Option<String>,
     pub visual_model_path: Option<String>,
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
@@ -389,4 +393,33 @@ pub struct PendingRestore {
 
 pub fn default_colision_on() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entity_json(extra: &str) -> String {
+        format!(
+            r#"{{"id":7,"name":"Hero","category":"player","model":"[Player]",
+            "position":[0,0,0],"scale":[1,1,1]{extra}}}"#
+        )
+    }
+
+    #[test]
+    fn retarget_source_survives_saved_entity_round_trip() {
+        let with_source: SavedEntity3D = serde_json::from_str(&entity_json(
+            r#","retarget_source_model_id":"model_male_base_mesh""#,
+        ))
+        .expect("entity with retarget source");
+        assert_eq!(
+            with_source.retarget_source_model_id.as_deref(),
+            Some("model_male_base_mesh")
+        );
+
+        // Save antiguo sin el campo: legacy exacto, sin fuente.
+        let legacy: SavedEntity3D =
+            serde_json::from_str(&entity_json("")).expect("legacy entity without the field");
+        assert_eq!(legacy.retarget_source_model_id, None);
+    }
 }

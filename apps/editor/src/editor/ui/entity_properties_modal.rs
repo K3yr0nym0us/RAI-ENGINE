@@ -13,8 +13,8 @@ use crate::editor::app::EditorApp;
 use crate::editor::assets::{AssetEntry, AssetLists};
 use crate::editor::cli::Locale;
 use crate::editor::entity_properties::{
-    ConfirmAction, ConvertBlueprintDraft, EntityPropertiesState, ModelChoice, ModelPicker,
-    NativeNested, ProjectileCfg, PropTab,
+    AnimationSendDraft, AnimationSendPhase, ConfirmAction, ConvertBlueprintDraft,
+    EntityPropertiesState, ModelChoice, ModelPicker, NativeNested, ProjectileCfg, PropTab,
 };
 use crate::editor::i18n::tr;
 use crate::editor::theme;
@@ -269,6 +269,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         state,
                         locale,
                         &mut commands,
+                        &models,
                         &app.project_state.interaction_tooltips,
                         &mut app.left_sidebar,
                         tooltip_modal_open,
@@ -1007,6 +1008,7 @@ fn tabs(
     state: &mut EntityPropertiesState,
     locale: Locale,
     commands: &mut Vec<Value>,
+    models: &[AssetEntry],
     tooltips: &[Value],
     sidebar: &mut crate::editor::ui::sidebar_left::SidebarLeftState,
     tooltip_modal_open: bool,
@@ -1091,7 +1093,7 @@ fn tabs(
         PropTab::Transform => transform_tab(ui, state, locale, commands),
         PropTab::Particles => particles_tab(ui, state, locale, commands),
         PropTab::Physics => physics(ui, state, locale, commands),
-        PropTab::Animations => animations_tab(ui, state, locale, commands, is_3d),
+        PropTab::Animations => animations_tab(ui, state, locale, commands, models, is_3d),
         PropTab::Scripting => scripting_tab(ui, state, locale, commands),
         PropTab::Bones => bones_tab(ui, state, locale, commands),
         PropTab::Projectile => projectile_tab(ui, state, locale, commands, is_3d),
@@ -1464,11 +1466,11 @@ const ANIMATION_LIST_MAX_HEIGHT: f32 = 300.0;
 
 /// Ancho del nombre en una fila: el disponible menos la reserva COMPLETA del
 /// grupo de acciones alineado a la derecha (de izquierda a derecha visual:
-/// check si aplica, copiar, play/stop y, en 2D, editar/papelera, más sus
-/// huecos: un hueco por transición nombre→grupo y entre acciones). El nombre
-/// es lo único que se encoge; ningún elemento puede salirse del recto
-/// interior del frame.
-fn animation_row_name_width(available: f32, has_check: bool, is_3d: bool) -> f32 {
+/// check si aplica, enviar si el modelo es personaje, copiar, play/stop y,
+/// en 2D, editar/papelera, más sus huecos: un hueco por transición
+/// nombre→grupo y entre acciones). El nombre es lo único que se encoge;
+/// ningún elemento puede salirse del recto interior del frame.
+fn animation_row_name_width(available: f32, has_check: bool, has_send: bool, is_3d: bool) -> f32 {
     let mut actions = 2.0 * ANIMATION_ROW_BUTTON;
     let mut gaps = 2.0;
     if !is_3d {
@@ -1479,7 +1481,34 @@ fn animation_row_name_width(available: f32, has_check: bool, is_3d: bool) -> f32
         actions += ANIMATION_ROW_CHECK_WIDTH;
         gaps += 1.0;
     }
+    if has_send {
+        actions += ANIMATION_ROW_BUTTON;
+        gaps += 1.0;
+    }
     (available - actions - gaps * ANIMATION_ROW_GAP).max(0.0)
+}
+
+/// `true` si el modelo actual de la entidad es de categoría personaje en la
+/// biblioteca viva del motor (gate del botón «Enviar a otro personaje»).
+/// Sin ruta de modelo o sin entrada en la biblioteca no hay botón: el
+/// bundled del jugador sí está registrado con categoría `character`.
+fn source_model_is_character(models: &[AssetEntry], current_model_path: Option<&str>) -> bool {
+    let Some(path) = current_model_path.filter(|path| !path.trim().is_empty()) else {
+        return false;
+    };
+    super::animation_send_modal::find_model_entry(models, &[path])
+        .is_some_and(super::animation_send_modal::model_entry_is_character)
+}
+
+/// Clave durable del modelo origen para `set_retarget_source`: el
+/// `model_id` de la entrada de biblioteca si existe; si no, la referencia
+/// del meta (ruta), que el motor resuelve igual que al spawnear.
+fn source_model_key(models: &[AssetEntry], current_model_path: Option<&str>) -> Option<String> {
+    let path = current_model_path.filter(|path| !path.trim().is_empty())?;
+    let by_id = super::animation_send_modal::find_model_entry(models, &[path])
+        .and_then(|entry| entry.model_id.clone())
+        .filter(|id| !id.is_empty());
+    by_id.or_else(|| Some(path.to_string()))
 }
 
 fn animations_tab(
@@ -1487,9 +1516,18 @@ fn animations_tab(
     state: &mut EntityPropertiesState,
     locale: Locale,
     commands: &mut Vec<Value>,
+    models: &[AssetEntry],
     is_3d: bool,
 ) {
     let id = state.entity.as_ref().map(|e| e.id).unwrap_or(0);
+    // El botón de envío solo existe cuando el MODELO de esta entidad es de
+    // categoría personaje (no la categoría de la entidad en el proyecto).
+    let source_is_character =
+        is_3d && source_model_is_character(models, state.current_model_path.as_deref());
+    let source_model_id = state
+        .current_model_path
+        .as_deref()
+        .and_then(|path| source_model_key(models, Some(path)));
     let animations = state
         .entity
         .as_ref()
@@ -1551,12 +1589,17 @@ fn animations_tab(
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = ANIMATION_ROW_GAP;
                         let has_check = is_3d && anim.embedded_in_model;
+                        let has_send = source_is_character && anim.embedded_in_model;
                         let copy_text = animation_copy_text(&anim.name);
                         let display = crate::editor::entity_properties::animation_clip_display_name(
                             &anim.name,
                         );
-                        let name_width =
-                            animation_row_name_width(ui.available_width(), has_check, is_3d);
+                        let name_width = animation_row_name_width(
+                            ui.available_width(),
+                            has_check,
+                            has_send,
+                            is_3d,
+                        );
                         // main_align=Min: el recto asignado al label nace en el
                         // borde izquierdo de su recto (el layout LTR por defecto
                         // centra el recto dentro del add_sized: texto centrado).
@@ -1579,10 +1622,11 @@ fn animations_tab(
                         // mecanismo RTL que las filas de tooltips): en
                         // right_to_left lo primero añadido cae más a la
                         // derecha, así que se añade papelera, editar,
-                        // play/stop, copiar y check para que el orden
-                        // visual izquierda->derecha sea check, copiar,
-                        // play/stop y (2D) editar, papelera, con el último
-                        // pegado al borde interior derecho del frame.
+                        // play/stop, copiar, enviar y check para que el orden
+                        // visual izquierda->derecha sea check, enviar (solo
+                        // personaje), copiar, play/stop y (2D) editar,
+                        // papelera, con el último pegado al borde interior
+                        // derecho del frame.
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = ANIMATION_ROW_GAP;
                             if !is_3d
@@ -1673,8 +1717,31 @@ fn animations_tab(
                             {
                                 ui.ctx().copy_text(text);
                             }
+                            // Enviar a otro personaje: añadido antes del check
+                            // en RTL, así que cae a su derecha en visual
+                            // (check, enviar, copiar, play). Solo con modelo
+                            // personaje; abre el picker en la ventana nativa.
+                            if has_send
+                                && let Some(source_key) = source_model_id.as_ref()
+                                && widgets::icon_action_with_glyph_size(
+                                    ui,
+                                    icons::PAPER_PLANE,
+                                    ANIMATION_ROW_BUTTON,
+                                    ANIMATION_ROW_ICON_GLYPH,
+                                    theme::TEXT_MUTED,
+                                    &t(locale, "Send to another character"),
+                                )
+                            {
+                                state.animation_send = Some(AnimationSendDraft {
+                                    source_entity_id: id,
+                                    source_model_id: source_key.clone(),
+                                    clip_name: anim.name.clone(),
+                                    clip_root_motion: anim.root_motion,
+                                    phase: AnimationSendPhase::PickTarget,
+                                });
+                            }
                             // Check de root-motion: último añadido en RTL, primero
-                            // del grupo a la izquierda (check, copiar, play).
+                            // del grupo a la izquierda (check, enviar, copiar, play).
                             if has_check {
                                 let mut root_motion = anim.root_motion;
                                 if widgets::check_value(
@@ -3035,13 +3102,52 @@ mod tests {
     #[test]
     fn animation_row_name_width_reserves_every_action() {
         // 3D con check: copiar 26 + play 26 + check 22 + 3 huecos de 6 = 92.
-        assert_eq!(animation_row_name_width(300.0, true, true), 208.0);
+        assert_eq!(animation_row_name_width(300.0, true, false, true), 208.0);
         // 3D sin check (no embebida): 52 + 2 huecos = 64.
-        assert_eq!(animation_row_name_width(300.0, false, true), 236.0);
+        assert_eq!(animation_row_name_width(300.0, false, false, true), 236.0);
         // 2D: copiar+play+editar+papelera = 104 + 4 huecos = 128.
-        assert_eq!(animation_row_name_width(300.0, false, false), 172.0);
+        assert_eq!(animation_row_name_width(300.0, false, false, false), 172.0);
         // Estrecho: el nombre es lo único que se encoge (a 0, sin negativo).
-        assert_eq!(animation_row_name_width(50.0, true, true), 0.0);
+        assert_eq!(animation_row_name_width(50.0, true, false, true), 0.0);
+        // Con botón de envío (personaje): 26 más y un hueco más que con check.
+        assert_eq!(animation_row_name_width(300.0, true, true, true), 176.0);
+    }
+
+    #[test]
+    fn source_model_gate_only_opens_for_character_models() {
+        let character = AssetEntry {
+            name: "Hero".to_string(),
+            path: "C:/models/hero.glb".to_string(),
+            model_id: Some("model_hero".to_string()),
+            asset: None,
+            category: Some("character".to_string()),
+            state: Some("ready".to_string()),
+            scene_id: None,
+        };
+        let object = AssetEntry {
+            name: "Rock".to_string(),
+            path: "C:/models/rock.glb".to_string(),
+            model_id: Some("model_object".to_string()),
+            asset: None,
+            category: Some("object".to_string()),
+            state: Some("ready".to_string()),
+            scene_id: None,
+        };
+        let models = vec![character, object];
+        // Por model_id y por ruta fuente: personaje sí, objeto no.
+        assert!(source_model_is_character(&models, Some("model_hero")));
+        assert!(source_model_is_character(
+            &models,
+            Some("C:/models/hero.glb")
+        ));
+        assert!(!source_model_is_character(&models, Some("model_object")));
+        // Sin ruta o sin entrada en la biblioteca: sin botón.
+        assert!(!source_model_is_character(&models, None));
+        assert!(!source_model_is_character(&models, Some("missing.glb")));
+        assert_eq!(
+            source_model_key(&models, Some("C:/models/hero.glb")).as_deref(),
+            Some("model_hero")
+        );
     }
 
     #[test]
@@ -3100,7 +3206,7 @@ mod tests {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
                     .show(ui, |ui| {
-                        animations_tab(ui, &mut state, locale, &mut commands, true);
+                        animations_tab(ui, &mut state, locale, &mut commands, &[], true);
                     });
             });
             // Recto de cada texto pintado (pos + rect de la galley).
@@ -3229,7 +3335,7 @@ mod tests {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
                     .show(ui, |ui| {
-                        animations_tab(ui, &mut state, locale, &mut commands, true);
+                        animations_tab(ui, &mut state, locale, &mut commands, &[], true);
                     });
             });
             fn collect_row_rects(shapes: &[egui::epaint::ClippedShape], out: &mut Vec<egui::Rect>) {
@@ -3392,7 +3498,7 @@ mod tests {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::NONE)
                     .show(ui, |ui| {
-                        animations_tab(ui, &mut state, locale, &mut commands, false);
+                        animations_tab(ui, &mut state, locale, &mut commands, &[], false);
                     });
             });
             fn collect(

@@ -362,7 +362,7 @@ fn engine_scene_to_saved_scene(scene: &Value, id: u64, name: &str, state: &Proje
     let player = scene
         .get("player")
         .filter(|value| value.is_object())
-        .map(normalize_engine_entity)
+        .map(|raw| map_engine_entity(raw, state))
         .unwrap_or(Value::Null);
 
     let camera2d = scene
@@ -491,6 +491,19 @@ fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
     }
     if let Some(graph) = meta.get("visualGraph").filter(|value| !value.is_null()) {
         obj.insert("visualGraph".into(), graph.clone());
+    }
+    // Fuente de retarget humanoid: manda la clave del meta del editor (la
+    // fija el resultado del comando al confirmar el envío); sin meta, se
+    // conserva la que traiga el snapshot del motor en el propio entity.
+    if let Some(source) = meta
+        .get("retarget_source_model_id")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+    {
+        obj.insert(
+            "retarget_source_model_id".into(),
+            Value::String(source.to_string()),
+        );
     }
     if let Some(source) = meta
         .get("visualScriptRhai")
@@ -1421,6 +1434,49 @@ mod tests {
         assert_eq!(
             manifest["scenes"][0]["entities"][0]["animations"][0]["root_motion"],
             json!(true)
+        );
+    }
+
+    #[test]
+    fn manifest_keeps_retarget_source_from_editor_meta() {
+        let mut project = state();
+        project
+            .entity_meta
+            .get_mut("7")
+            .expect("meta de la entidad 7")
+            .as_object_mut()
+            .expect("meta es objeto")
+            .insert(
+                "retarget_source_model_id".into(),
+                json!("model_male_base_mesh"),
+            );
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &engine_scene(),
+            state: &project,
+            project_type: "3D",
+            game_style: "third-person",
+        });
+        // Snapshot del motor (sin la clave) + meta del editor: la clave
+        // durable sobrevive snapshot → manifest.
+        assert_eq!(
+            manifest["scenes"][0]["entities"][0]["retarget_source_model_id"],
+            json!("model_male_base_mesh")
+        );
+    }
+
+    #[test]
+    fn manifest_keeps_retarget_source_from_engine_snapshot_without_meta() {
+        let mut scene = engine_scene();
+        scene["entities"][0]["retarget_source_model_id"] = json!("model_hero");
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &scene,
+            state: &state(),
+            project_type: "3D",
+            game_style: "third-person",
+        });
+        assert_eq!(
+            manifest["scenes"][0]["entities"][0]["retarget_source_model_id"],
+            json!("model_hero")
         );
     }
 

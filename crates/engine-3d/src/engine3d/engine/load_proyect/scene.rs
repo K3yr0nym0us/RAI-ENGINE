@@ -147,6 +147,9 @@ pub fn restore_player_from_manifest(
         cache_key.as_deref(),
         Some(player.id),
     );
+    // Fuente de retarget persistida: registrada antes de instalar/encolar
+    // la malla para que el binding (inmediato o diferido) la recoja al nacer.
+    state.apply_retarget_source_from_restore(id, pending.retarget_source_model_id.as_deref());
 
     let mut visual_deferred = false;
     if let Some(ref model_id) = cache_key {
