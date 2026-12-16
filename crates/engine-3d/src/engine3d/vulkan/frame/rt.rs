@@ -78,16 +78,16 @@ impl FrameRenderer {
         device: &ash::Device,
         cmd: vk::CommandBuffer,
     ) -> Result<(), VulkanError> {
-        if !input.raytracing {
-            self.draw_sky_background(slot, input, device, cmd)?;
-        } else if self.gpu.hw_rt() {
+        // El TLAS se construye aquí para el pase de reflejos (mode 1), pero el
+        // fondo NUNCA se traza: el forward repinta toda la geometría visible
+        // sobre él, así que un impacto primario solo se vería donde el raster
+        // no dibuja nada (clip FP, backfaces, descarte alfa, más allá del far)
+        // y ahí salía como facetas planas sin textura tapando el cielo. El
+        // cielo es la misma función analítica en ambos modos (sky_bg.frag).
+        if input.raytracing && self.gpu.hw_rt() {
             self.rebuild_tlas(slot, input, cmd)?;
-            let view = self.targets.background.view;
-            self.dispatch_rays(slot, input, 0, view, device, cmd)?;
-        } else {
-            let view = self.targets.background.view;
-            self.dispatch_bvh(slot, input, 0, view, device, cmd)?;
         }
+        self.draw_sky_background(slot, input, device, cmd)?;
         Ok(())
     }
 

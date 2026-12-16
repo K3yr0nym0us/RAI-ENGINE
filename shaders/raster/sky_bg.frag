@@ -1,6 +1,7 @@
 #version 450
 
-// Cielo procedural a pantalla completa cuando RT/BVH están apagados.
+// Cielo procedural a pantalla completa: fondo en todos los modos (con RT
+// activo solo se trazan los reflejos; el forward repinta la geometría).
 //
 // Mismo `sky_color` y mismo empaquetado de `Camera` que `primary.rgen` / `trace.comp`,
 // para que SSR/MSAA/copy_color vean el mismo `targets.background`. El triángulo
