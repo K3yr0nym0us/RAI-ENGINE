@@ -22,7 +22,10 @@ pub const RAIA_MAGIC: &[u8; 4] = b"RAIA";
 /// v16: el jugador por defecto pasa de malla estática a skinned (su fuente es
 /// ahora un GLB con esqueleto humanoide); sin clips propios, el esqueleto y
 /// las piezas skinned viajan en el bake para recibir retargets.
-pub const RAI_IMPORTER_VERSION: u16 = 16;
+/// v17: el parseo glTF acepta canales de rotación cuantizados (I8/I16/U8/U16
+/// normalizados), antes descartados en silencio — los clips horneados con
+/// v16 perdían sus rotaciones y solo conservaban la traslación de raíz.
+pub const RAI_IMPORTER_VERSION: u16 = 17;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
@@ -996,8 +999,8 @@ mod tests {
         write_raiasset(&mut buf, &input).unwrap();
         let file = read_raiasset(buf).unwrap();
         assert_eq!(
-            RAI_IMPORTER_VERSION, 16,
-            "v16: jugador por defecto skinned (GLB con esqueleto humanoide); v15: primitivas skinned del bake en espacio de malla (sin mundo acumulado); v14: alphaMode/alphaCutoff en el chunk Material"
+            RAI_IMPORTER_VERSION, 17,
+            "v17: rotaciones glTF cuantizadas (I8/I16/U8/U16) conservadas al parsear clips; v16: jugador por defecto skinned (GLB con esqueleto humanoide); v15: primitivas skinned del bake en espacio de malla (sin mundo acumulado); v14: alphaMode/alphaCutoff en el chunk Material"
         );
         assert_eq!(file.header.importer_version, RAI_IMPORTER_VERSION);
         // Los bytes 14..16 de la cabecera (antes reservados) declaran el tier.

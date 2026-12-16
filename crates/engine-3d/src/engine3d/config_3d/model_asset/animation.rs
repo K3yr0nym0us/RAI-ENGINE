@@ -73,10 +73,16 @@ pub fn parse_gltf_animation(
             {
                 iter.map(|v| [v[0], v[1], v[2], 0.0]).collect()
             }
-            Some(gltf::animation::util::ReadOutputs::Rotations(
-                gltf::animation::util::Rotations::F32(iter),
-            )) if matches!(property, AnimProperty::Rotation) => {
-                iter.map(|q| [q[0], q[1], q[2], q[3]]).collect()
+            // `into_f32` accepts every rotation accessor encoding (F32 is
+            // identity; quantized I8/I16 and U8/U16 normalize to [-1, 1]
+            // quaternions). Matching only `Rotations::F32` silently dropped
+            // quantized rotation channels: retargeted clips kept just their
+            // root-translation channel, so the entity moved while limbs
+            // stayed in bind pose.
+            Some(gltf::animation::util::ReadOutputs::Rotations(rotations))
+                if matches!(property, AnimProperty::Rotation) =>
+            {
+                rotations.into_f32().collect()
             }
             _ => continue,
         };
