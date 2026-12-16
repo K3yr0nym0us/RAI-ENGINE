@@ -43,7 +43,8 @@ pub use grid::{
 };
 pub use hud_image_asset::{HudImageAssetMeta, probe_image_dimensions, validate_hud_image_file};
 pub use hud_layers::{
-    HudLayerKind, HudLayerRef, hud_draw_order, hud_hit_test_order, next_z_index_for_screen,
+    HudLayerKind, HudLayerRef, hud_draw_order, hud_draw_order_all, hud_hit_test_order,
+    hud_hit_test_order_all, next_z_index_for_screen,
 };
 pub use hud_props::{BUTTON_SHAPE_TYPES, HudElementStyleProps, is_supported_button_shape_type};
 pub use ndc_draw::{

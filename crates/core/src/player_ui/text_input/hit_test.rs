@@ -133,14 +133,18 @@ pub fn hit_test_top_hud(
                     return Some(PlayerUiHitTarget::Text(b.id));
                 }
             }
+            // `hud_hit_test_order` solo produce los cuatro tipos clásicos.
+            _ => {}
         }
     }
     None
 }
 
-/// Hit-test de elementos comunes bajo un punto (solo consulta, orden inverso
-/// de lista: el último creado se pinta encima). Los bloqueados no capturan:
-/// es el mismo criterio que `hit_test_top_hud` para el resto de tipos.
+/// Hit-test de elementos comunes bajo un punto (solo consulta): orden
+/// descendente por `(z_index, id)` entremezclando los cuatro tipos, el
+/// reverso exacto del orden de dibujo (`hud_draw_order_all`), así lo
+/// pintado encima captura el clic también entre tipos distintos. Los
+/// bloqueados no capturan, igual que en `hit_test_top_hud`.
 pub fn hit_test_common_top(
     text_inputs: &[PlayerUiTextInput],
     ranges: &[PlayerUiRange],
@@ -148,24 +152,47 @@ pub fn hit_test_common_top(
     radios: &[PlayerUiRadioGroup],
     ndc: [f32; 2],
 ) -> Option<PlayerUiHitTarget> {
-    for radio in radios.iter().rev() {
-        if !radio.locked && hit_test_hud_rect(radio.ui_hud_rect(), ndc) {
-            return Some(PlayerUiHitTarget::Radio(radio.id));
-        }
-    }
-    for select in selects.iter().rev() {
-        if !select.locked && hit_test_hud_rect(select.ui_hud_rect(), ndc) {
-            return Some(PlayerUiHitTarget::Select(select.id));
-        }
-    }
-    for range in ranges.iter().rev() {
-        if !range.locked && hit_test_hud_rect(range.ui_hud_rect(), ndc) {
-            return Some(PlayerUiHitTarget::Range(range.id));
-        }
-    }
-    for input in text_inputs.iter().rev() {
-        if !input.locked && hit_test_hud_rect(input.ui_hud_rect(), ndc) {
-            return Some(PlayerUiHitTarget::TextInput(input.id));
+    // El mismo orden que `hud_hit_test_order` vía `hud_layers`: se materializa
+    // con índices de las cuatro listas y se recorre de arriba abajo.
+    let empties: &[PlayerUiTextBox] = &[];
+    let order = hud_layers::hud_hit_test_order_all(
+        empties,
+        &[],
+        &[],
+        &[],
+        text_inputs,
+        ranges,
+        selects,
+        radios,
+        &[],
+    );
+    for layer in order {
+        match layer.kind {
+            HudLayerKind::Radio => {
+                let radio = &radios[layer.index];
+                if !radio.locked && hit_test_hud_rect(radio.ui_hud_rect(), ndc) {
+                    return Some(PlayerUiHitTarget::Radio(radio.id));
+                }
+            }
+            HudLayerKind::Select => {
+                let select = &selects[layer.index];
+                if !select.locked && hit_test_hud_rect(select.ui_hud_rect(), ndc) {
+                    return Some(PlayerUiHitTarget::Select(select.id));
+                }
+            }
+            HudLayerKind::Range => {
+                let range = &ranges[layer.index];
+                if !range.locked && hit_test_hud_rect(range.ui_hud_rect(), ndc) {
+                    return Some(PlayerUiHitTarget::Range(range.id));
+                }
+            }
+            HudLayerKind::TextInput => {
+                let input = &text_inputs[layer.index];
+                if !input.locked && hit_test_hud_rect(input.ui_hud_rect(), ndc) {
+                    return Some(PlayerUiHitTarget::TextInput(input.id));
+                }
+            }
+            _ => {}
         }
     }
     None
@@ -225,6 +252,96 @@ pub fn group_drag_delta(
         );
         [cx - leader_start_center[0], cy - leader_start_center[1]]
     }
+}
+
+/// Caja envolvente (unión) de un conjunto de rects HUD, en el espacio
+/// autorado de cada elemento. `None` si la lista está vacía.
+pub fn union_bbox(rects: &[UiHudRect]) -> Option<UiHudRect> {
+    let mut iter = rects.iter();
+    let first = iter.next()?;
+    let (mut x0, mut y0, mut x1, mut y1) = box_corners(*first);
+    for rect in iter {
+        let (rx0, ry0, rx1, ry1) = box_corners(*rect);
+        x0 = x0.min(rx0);
+        y0 = y0.min(ry0);
+        x1 = x1.max(rx1);
+        y1 = y1.max(ry1);
+    }
+    Some(UiHudRect {
+        center_x: (x0 + x1) * 0.5,
+        center_y: (y0 + y1) * 0.5,
+        width: (x1 - x0).max(0.0),
+        height: (y1 - y0).max(0.0),
+    })
+}
+
+/// ¿Está el punto dentro del bbox de grupo (bordes incluidos)? Es la zona
+/// de «interior/marco vacío» que arrastra al grupo sin capturar elemento.
+pub fn point_in_bbox(ndc: [f32; 2], bbox: UiHudRect) -> bool {
+    let (x0, y0, x1, y1) = box_corners(bbox);
+    ndc_in_rect(ndc, x0, y0, x1, y1)
+}
+
+/// Transformación de un resize de grupo desde una esquina del bbox:
+/// devuelve `(ancla, escala)` donde el ancla es la esquina opuesta a la
+/// arrastrada (fija) y la escala es el cociente entre el tamaño nuevo y
+/// el inicial del bbox por eje. El tamaño del bbox se clampa a
+/// `MIN_BOX_W`/`MIN_BOX_H` para que la escala nunca sea negativa ni cero.
+pub fn group_resize_transform(
+    start_bbox: UiHudRect,
+    handle: PlayerUiResizeHandle,
+    start_mouse: [f32; 2],
+    cur_mouse: [f32; 2],
+) -> ([f32; 2], [f32; 2]) {
+    let (sx0, sy0, sx1, sy1) = box_corners(start_bbox);
+    let dx = cur_mouse[0] - start_mouse[0];
+    let dy = cur_mouse[1] - start_mouse[1];
+    let (anchor, new_w, new_h) = match handle {
+        PlayerUiResizeHandle::TopLeft => {
+            let nx0 = (sx0 + dx).min(sx1 - MIN_BOX_W);
+            let ny1 = (sy1 + dy).max(sy0 + MIN_BOX_H);
+            ([sx1, sy0], sx1 - nx0, ny1 - sy0)
+        }
+        PlayerUiResizeHandle::TopRight => {
+            let nx1 = (sx1 + dx).max(sx0 + MIN_BOX_W);
+            let ny1 = (sy1 + dy).max(sy0 + MIN_BOX_H);
+            ([sx0, sy0], nx1 - sx0, ny1 - sy0)
+        }
+        PlayerUiResizeHandle::BottomLeft => {
+            let nx0 = (sx0 + dx).min(sx1 - MIN_BOX_W);
+            let ny0 = (sy0 + dy).min(sy1 - MIN_BOX_H);
+            ([sx1, sy1], sx1 - nx0, sy1 - ny0)
+        }
+        PlayerUiResizeHandle::BottomRight => {
+            let nx1 = (sx1 + dx).max(sx0 + MIN_BOX_W);
+            let ny0 = (sy0 + dy).min(sy1 - MIN_BOX_H);
+            ([sx0, sy1], nx1 - sx0, sy1 - ny0)
+        }
+    };
+    let start_w = (sx1 - sx0).max(f32::MIN_POSITIVE);
+    let start_h = (sy1 - sy0).max(f32::MIN_POSITIVE);
+    (anchor, [new_w / start_w, new_h / start_h])
+}
+
+/// Centro y tamaño de un miembro tras escalar el grupo desde `anchor` con
+/// la escala dada: la posición se escala siempre desde el ancla; el
+/// tamaño se clampa a los mínimos por elemento (`MIN_BOX_W`/`MIN_BOX_H`)
+/// sin afectar al resto de miembros.
+pub fn scaled_group_member(
+    start_center: [f32; 2],
+    start_size: [f32; 2],
+    anchor: [f32; 2],
+    scale: [f32; 2],
+) -> ([f32; 2], [f32; 2]) {
+    let center = [
+        anchor[0] + (start_center[0] - anchor[0]) * scale[0],
+        anchor[1] + (start_center[1] - anchor[1]) * scale[1],
+    ];
+    let size = [
+        (start_size[0] * scale[0]).max(MIN_BOX_W),
+        (start_size[1] * scale[1]).max(MIN_BOX_H),
+    ];
+    (center, size)
 }
 
 pub fn snap_player_ui_element_move(
@@ -398,10 +515,57 @@ mod tests {
         assert_eq!(hit_test_life_bar_handle(&bars, 99, [0.18, 0.045]), None);
     }
 
+    fn text_input(id: u32, z_index: i32) -> PlayerUiTextInput {
+        PlayerUiTextInput {
+            id,
+            key: format!("input_{id}"),
+            visible: true,
+            text: crate::i18n::TextValue::literal(""),
+            placeholder: String::new(),
+            max_length: 0,
+            read_only: false,
+            font_path: String::new(),
+            font_name: String::new(),
+            font_size: 30.0,
+            padding_x: 8.0,
+            padding_y: 4.0,
+            center_x: 0.0,
+            center_y: 0.0,
+            width: 0.36,
+            height: 0.09,
+            source_aspect: 4.0,
+            z_index,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn common_top_prefers_higher_z_across_kinds() {
+        // Repro del editor: el elemento con z mayor captura aunque sea de
+        // otro tipo y aunque aparezca antes en su lista.
+        let mut low = range(1, 0.0, 0.0, false);
+        low.z_index = 0;
+        let mut high = range(2, 0.0, 0.0, false);
+        high.z_index = 7;
+        let inputs = [text_input(3, 5)];
+        assert_eq!(
+            hit_test_common_top(&inputs, &[low, high], &[], &[], [0.0, 0.0]),
+            Some(PlayerUiHitTarget::Range(2))
+        );
+        // Con z empatado manda el id mayor (el creado después, pintado encima).
+        let inputs = [text_input(8, 7)];
+        let mut tied = range(2, 0.0, 0.0, false);
+        tied.z_index = 7;
+        assert_eq!(
+            hit_test_common_top(&inputs, &[tied], &[], &[], [0.0, 0.0]),
+            Some(PlayerUiHitTarget::TextInput(8))
+        );
+    }
+
     #[test]
     fn common_top_skips_locked_and_prefers_last_range() {
         let ranges = [range(1, 0.0, 0.0, false), range(2, 0.0, 0.0, false)];
-        // Orden inverso de creación: el último gana en el mismo punto.
+        // Mismo z: el id mayor (el último creado) gana en el mismo punto.
         assert_eq!(
             hit_test_common_top(&[], &ranges, &[], &[], [0.0, 0.0]),
             Some(PlayerUiHitTarget::Range(2))
@@ -500,5 +664,88 @@ mod tests {
         let resnapped = snap_ndc_point_to_grid(landed[0], landed[1], step_x, step_y);
         assert!((resnapped[0] - landed[0]).abs() < 1e-5);
         assert!((resnapped[1] - landed[1]).abs() < 1e-5);
+    }
+
+    fn rect(center_x: f32, center_y: f32, width: f32, height: f32) -> UiHudRect {
+        UiHudRect {
+            center_x,
+            center_y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn union_bbox_covers_every_rect() {
+        assert!(union_bbox(&[]).is_none());
+        let bbox = union_bbox(&[
+            rect(-0.5, 0.0, 0.4, 0.2),
+            rect(0.5, 0.3, 0.2, 0.4),
+            rect(0.0, -0.4, 0.6, 0.2),
+        ])
+        .expect("bbox");
+        // x: -0.7..0.6, y: -0.5..0.5.
+        assert!((bbox.center_x - (-0.05)).abs() < 1e-6);
+        assert!((bbox.center_y - 0.0).abs() < 1e-6);
+        assert!((bbox.width - 1.3).abs() < 1e-6);
+        assert!((bbox.height - 1.0).abs() < 1e-6);
+        assert!(point_in_bbox([0.55, 0.48], bbox));
+        assert!(!point_in_bbox([0.61, 0.0], bbox));
+    }
+
+    #[test]
+    fn group_resize_scales_positions_and_sizes_from_opposite_corner() {
+        // BBox (-0.2,-0.1)-(0.2,0.1); arrastrar BottomRight a (0.4, 0.0)
+        // lo ensancha a 0.6 x 0.3 (escala 1.5 en ambos ejes), ancla TL.
+        let start_bbox = rect(0.0, 0.0, 0.4, 0.2);
+        let (anchor, scale) = group_resize_transform(
+            start_bbox,
+            PlayerUiResizeHandle::BottomRight,
+            [0.2, 0.1],
+            [0.4, 0.0],
+        );
+        assert!((anchor[0] + 0.2).abs() < 1e-6 && (anchor[1] - 0.1).abs() < 1e-6);
+        assert!((scale[0] - 1.5).abs() < 1e-6 && (scale[1] - 1.5).abs() < 1e-6);
+        let (center, size) = scaled_group_member([0.1, 0.0], [0.2, 0.1], anchor, scale);
+        assert!((center[0] - 0.25).abs() < 1e-6 && (center[1] + 0.05).abs() < 1e-6);
+        assert!((size[0] - 0.3).abs() < 1e-6 && (size[1] - 0.15).abs() < 1e-6);
+        // TopLeft: ancla en BottomRight, escala simétrica inversa.
+        let (anchor_tl, scale_tl) = group_resize_transform(
+            start_bbox,
+            PlayerUiResizeHandle::TopLeft,
+            [-0.2, 0.1],
+            [-0.4, 0.2],
+        );
+        assert!((anchor_tl[0] - 0.2).abs() < 1e-6 && (anchor_tl[1] + 0.1).abs() < 1e-6);
+        assert!((scale_tl[0] - 1.5).abs() < 1e-6 && (scale_tl[1] - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn group_resize_clamps_bbox_and_member_min_sizes() {
+        // Arrastrar BottomRight muy adentro: el bbox queda en el mínimo
+        // (0.06 x 0.03) y un miembro diminuto se clampa a MIN sin moverse
+        // de su posición escalada desde el ancla.
+        let start_bbox = rect(0.0, 0.0, 0.4, 0.2);
+        let (anchor, scale) = group_resize_transform(
+            start_bbox,
+            PlayerUiResizeHandle::BottomRight,
+            [0.2, 0.1],
+            [-5.0, 5.0],
+        );
+        assert!(scale[0] > 0.0 && scale[1] > 0.0);
+        assert!(((0.4 * scale[0]) - MIN_BOX_W).abs() < 1e-6);
+        assert!(((0.2 * scale[1]) - MIN_BOX_H).abs() < 1e-6);
+        let (_, size) = scaled_group_member([0.1, 0.0], [0.1, 0.05], anchor, scale);
+        assert_eq!(size, [MIN_BOX_W, MIN_BOX_H]);
+    }
+
+    #[test]
+    fn group_bbox_handle_hit_uses_bbox_corners() {
+        let bbox = rect(0.0, 0.0, 0.4, 0.2);
+        assert_eq!(
+            hit_test_handle_at_rect(bbox, [0.2, 0.1]),
+            Some(PlayerUiResizeHandle::TopRight)
+        );
+        assert_eq!(hit_test_handle_at_rect(bbox, [0.0, 0.0]), None);
     }
 }

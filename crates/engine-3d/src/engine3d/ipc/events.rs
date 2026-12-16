@@ -777,6 +777,13 @@ pub enum EngineEvent {
         element_kind: String,
         id: u32,
     },
+    /// La selección única cambió a otro elemento HUD en edición (clic
+    /// izquierdo): el editor sigue el foco en su mini-modal si ya está
+    /// abierta; nunca la abre por sí solo.
+    PlayerUiElementSelected {
+        element_kind: String,
+        id: u32,
+    },
     /// Pantalla Player UI activa cambiada (editor o script Rhai).
     PlayerUiActiveScreenChanged {
         #[serde(skip_serializing_if = "Option::is_none")]

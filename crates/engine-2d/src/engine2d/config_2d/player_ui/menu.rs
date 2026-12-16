@@ -671,6 +671,8 @@ impl State {
                         return Some(text.id.to_string());
                     }
                 }
+                // `hud_hit_test_order` solo produce los cuatro tipos clásicos.
+                _ => {}
             }
         }
         None

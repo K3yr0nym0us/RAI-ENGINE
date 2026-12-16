@@ -79,6 +79,18 @@ pub enum PlayerUiTextDrag {
         leader_start_center: [f32; 2],
         leader_width: f32,
         leader_height: f32,
+        /// Snap del líder como rect (no centroide de objeto): con el bbox
+        /// de grupo como «líder» virtual el snap usa su centro/tamaño.
+        leader_is_object: bool,
+        members: Vec<PlayerUiGroupMemberStart>,
+    },
+    /// Redimensionar el grupo desde una esquina del bbox envolvente: todos
+    /// los miembros escalan posición y tamaño desde la esquina opuesta
+    /// (ancla), con clamp de mínimos por elemento.
+    GroupResize {
+        handle: PlayerUiResizeHandle,
+        start_mouse: [f32; 2],
+        start_bbox: UiHudRect,
         members: Vec<PlayerUiGroupMemberStart>,
     },
 }
@@ -89,6 +101,8 @@ pub enum PlayerUiTextDrag {
 pub struct PlayerUiGroupMemberStart {
     pub target: PlayerUiHitTarget,
     pub start_center: [f32; 2],
+    pub start_width: f32,
+    pub start_height: f32,
     pub start_vertices: Vec<[f32; 2]>,
 }
 

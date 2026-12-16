@@ -274,8 +274,17 @@ impl State {
                 element.width *= fx;
                 element.height *= fy;
             }
-            let draw_order =
-                super::hud_layers::hud_draw_order(&text_boxes, &buttons, &images, &objects);
+            let draw_order = super::hud_layers::hud_draw_order_all(
+                &text_boxes,
+                &buttons,
+                &images,
+                &objects,
+                &text_inputs,
+                &ranges,
+                &selects,
+                &radios,
+                &life_bars,
+            );
             layers.push(HudScreenLayerData {
                 is_menu_layer: *is_menu_layer,
                 text_boxes,
@@ -353,6 +362,16 @@ impl State {
         let mut verts = Vec::new();
         for layer in &layers {
             let (layer_focused_key, layer_pressed_key) = layer_focus(layer);
+            // Elementos comunes por capa: en edición se ven con su estado
+            // guardado; en play solo cuando hay un menú abierto, también los
+            // de la pantalla del jugador (debajo del menú, sin interacción:
+            // el foco/arrastre de `common_play` solo busca en el menú).
+            let show_common = edit_active || menu_open;
+            let open_select_id = if layer.is_menu_layer {
+                self.player_ui_open_select_id
+            } else {
+                None
+            };
             for layer_ref in &layer.draw_order {
                 match layer_ref.kind {
                     super::hud_layers::HudLayerKind::Object => {
@@ -414,6 +433,57 @@ impl State {
                             show_handles,
                         );
                     }
+                    super::hud_layers::HudLayerKind::TextInput if show_common => {
+                        let item = &layer.text_inputs[layer_ref.index];
+                        super::common_render::append_text_input_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(item),
+                            &marked_text_inputs,
+                            edit_active,
+                            show_handles,
+                        );
+                    }
+                    super::hud_layers::HudLayerKind::Range if show_common => {
+                        let item = &layer.ranges[layer_ref.index];
+                        super::common_render::append_range_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(item),
+                            &marked_ranges,
+                            edit_active,
+                            show_handles,
+                        );
+                    }
+                    super::hud_layers::HudLayerKind::Select if show_common => {
+                        let item = &layer.selects[layer_ref.index];
+                        super::common_render::append_select_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(item),
+                            &marked_selects,
+                            edit_active,
+                            open_select_id,
+                            show_handles,
+                        );
+                    }
+                    super::hud_layers::HudLayerKind::Radio if show_common => {
+                        let item = &layer.radios[layer_ref.index];
+                        super::common_render::append_radio_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(item),
+                            &marked_radios,
+                            edit_active,
+                            show_handles,
+                        );
+                    }
+                    super::hud_layers::HudLayerKind::LifeBar => {
+                        let bar = &layer.life_bars[layer_ref.index];
+                        super::life_render::append_life_bar_gizmo_verts(
+                            &mut verts,
+                            std::slice::from_ref(bar),
+                            &marked_life_bars,
+                            edit_active,
+                            show_handles,
+                        );
+                    }
                     _ => {}
                 }
             }
@@ -426,30 +496,7 @@ impl State {
             {
                 button_render::append_button_hover_outline(&mut verts, button);
             }
-            // Elementos comunes por capa: en edición se ven con su estado
-            // guardado; en play solo cuando hay un menú abierto, también los
-            // de la pantalla del jugador (debajo del menú, sin interacción:
-            // el foco/arrastre de `common_play` solo busca en el menú).
-            let show_common = edit_active || menu_open;
             if show_common {
-                super::common_render::append_common_gizmo_verts(
-                    &mut verts,
-                    &layer.text_inputs,
-                    &layer.ranges,
-                    &layer.selects,
-                    &layer.radios,
-                    edit_active,
-                    &marked_text_inputs,
-                    &marked_ranges,
-                    &marked_selects,
-                    &marked_radios,
-                    if layer.is_menu_layer {
-                        self.player_ui_open_select_id
-                    } else {
-                        None
-                    },
-                    show_handles,
-                );
                 // Caret del text input enfocado en play (solo capa de menú):
                 // al final del texto, con el mismo estilo/rect que el glifo.
                 if layer.is_menu_layer
@@ -504,15 +551,31 @@ impl State {
                     }
                 }
             }
-            // Barras de vida por capa: visibles en edición y en play (pantalla
-            // activa), sin el gate de menú de los comunes.
-            super::life_render::append_life_bar_gizmo_verts(
-                &mut verts,
-                &layer.life_bars,
-                &marked_life_bars,
-                edit_active,
-                show_handles,
-            );
+            // Barras de vida y comunes ya van en el recorrido unificado de
+            // arriba, en su sitio por z (sin gate de menú para las barras).
+        }
+        // Gizmo de grupo (≥2 marcas): bbox envolvente con discos de esquina
+        // sobre todos los elementos, desde las posiciones autoradas vivas
+        // (al arrastrar/resize el rebuild en vivo lo mueve con el grupo).
+        if edit_active && let Some(bbox) = self.player_ui_group_bbox_rect() {
+            let rendered = super::config::UiHudRect {
+                center_x: bbox.center_x * fx,
+                center_y: bbox.center_y * fy,
+                width: bbox.width * fx,
+                height: bbox.height * fy,
+            };
+            let color = [1.0_f32, 0.85, 0.2, 0.95];
+            super::ndc_draw::append_rect_outline(&mut verts, rendered, color);
+            let (x0, y0, x1, y1) = super::config::box_corners(rendered);
+            for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
+                super::ndc_draw::push_handle_disc(
+                    &mut verts,
+                    cx,
+                    cy,
+                    text_render::HANDLE_RADIUS,
+                    color,
+                );
+            }
         }
         self.player_ui_text_overlay_buffer = gizmo::build_from_vertices(&verts);
 
@@ -527,6 +590,12 @@ impl State {
             let mut atlas_reset = false;
             for layer in &layers {
                 let (layer_focused_key, layer_pressed_key) = layer_focus(layer);
+                let show_common = edit_active || menu_open;
+                let open_select_id = if layer.is_menu_layer {
+                    self.player_ui_open_select_id
+                } else {
+                    None
+                };
                 for layer_ref in &layer.draw_order {
                     let ok = match layer_ref.kind {
                         super::hud_layers::HudLayerKind::Text => {
@@ -573,6 +642,78 @@ impl State {
                             );
                             true
                         }
+                        super::hud_layers::HudLayerKind::TextInput => {
+                            if !show_common {
+                                true
+                            } else {
+                                let item = &layer.text_inputs[layer_ref.index];
+                                super::common_render::append_text_input_hud_glyphs(
+                                    &mut self.i18n,
+                                    std::slice::from_ref(item),
+                                    &mut self.player_ui_text_atlas,
+                                    &mut self.player_ui_glyph_instances,
+                                    vw,
+                                    vh,
+                                    &mut self.player_ui_text_cache,
+                                    &mut self.player_ui_hud_texture_cache,
+                                    edit_active,
+                                )
+                            }
+                        }
+                        // El range no tiene glifos: su pista/thumb viaja en
+                        // los vértices gizmo de arriba, en este mismo orden.
+                        super::hud_layers::HudLayerKind::Range => true,
+                        super::hud_layers::HudLayerKind::Select => {
+                            if !show_common {
+                                true
+                            } else {
+                                let item = &layer.selects[layer_ref.index];
+                                super::common_render::append_select_hud_glyphs(
+                                    &mut self.i18n,
+                                    std::slice::from_ref(item),
+                                    &mut self.player_ui_text_atlas,
+                                    &mut self.player_ui_glyph_instances,
+                                    vw,
+                                    vh,
+                                    &mut self.player_ui_text_cache,
+                                    &mut self.player_ui_hud_texture_cache,
+                                    edit_active,
+                                    open_select_id,
+                                )
+                            }
+                        }
+                        super::hud_layers::HudLayerKind::Radio => {
+                            if !show_common {
+                                true
+                            } else {
+                                let item = &layer.radios[layer_ref.index];
+                                super::common_render::append_radio_hud_glyphs(
+                                    &mut self.i18n,
+                                    std::slice::from_ref(item),
+                                    &mut self.player_ui_text_atlas,
+                                    &mut self.player_ui_glyph_instances,
+                                    vw,
+                                    vh,
+                                    &mut self.player_ui_text_cache,
+                                    &mut self.player_ui_hud_texture_cache,
+                                    edit_active,
+                                )
+                            }
+                        }
+                        super::hud_layers::HudLayerKind::LifeBar => {
+                            let bar = &layer.life_bars[layer_ref.index];
+                            super::life_render::append_life_bar_hud_glyphs(
+                                &mut self.i18n,
+                                std::slice::from_ref(bar),
+                                &mut self.player_ui_text_atlas,
+                                &mut self.player_ui_glyph_instances,
+                                vw,
+                                vh,
+                                &mut self.player_ui_hud_texture_cache,
+                                &mut self.player_ui_text_cache,
+                                edit_active,
+                            )
+                        }
                     };
                     if !ok {
                         atlas_reset = true;
@@ -582,44 +723,8 @@ impl State {
                 if atlas_reset {
                     break;
                 }
-                let show_common = edit_active || menu_open;
-                if show_common
-                    && !super::common_render::append_common_hud_glyphs(
-                        &mut self.i18n,
-                        &layer.text_inputs,
-                        &layer.selects,
-                        &layer.radios,
-                        &mut self.player_ui_text_atlas,
-                        &mut self.player_ui_glyph_instances,
-                        vw,
-                        vh,
-                        &mut self.player_ui_text_cache,
-                        &mut self.player_ui_hud_texture_cache,
-                        edit_active,
-                        if layer.is_menu_layer {
-                            self.player_ui_open_select_id
-                        } else {
-                            None
-                        },
-                    )
-                {
-                    atlas_reset = true;
-                    break;
-                }
-                if !super::life_render::append_life_bar_hud_glyphs(
-                    &mut self.i18n,
-                    &layer.life_bars,
-                    &mut self.player_ui_text_atlas,
-                    &mut self.player_ui_glyph_instances,
-                    vw,
-                    vh,
-                    &mut self.player_ui_hud_texture_cache,
-                    &mut self.player_ui_text_cache,
-                    edit_active,
-                ) {
-                    atlas_reset = true;
-                    break;
-                }
+                // Comunes y barras de vida ya van en el recorrido unificado
+                // por z de arriba (antes se anexaban siempre encima).
             }
             if !atlas_reset {
                 break 'rebuild;

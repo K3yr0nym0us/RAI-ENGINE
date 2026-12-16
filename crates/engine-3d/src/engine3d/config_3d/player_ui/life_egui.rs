@@ -1,8 +1,9 @@
 //! Widget egui de la barra de vida HUD del juego: fondo completo, relleno
 //! según `current/max`, borde y texto `actual/max` centrado. Se pinta en el
 //! pase egui de `egui_hud.rs` (play y preview en edición), igual que el
-//! botón; `egui_hud::render_egui_hud` obtiene el snapshot con
-//! [`State::egui_life_bar_snapshot`] y llama a [`paint_life_bar`] por barra.
+//! botón, dentro del orden por `z_index` del snapshot; este módulo solo
+//! resuelve los datos ([`State::build_life_bar_draw`]) y pinta la barra
+//! ya resuelta ([`paint_life_bar`]).
 //!
 //! Este módulo es autónomo a propósito (conversión NDC→puntos y color
 //! propios): no depende de los helpers privados de `egui_hud.rs`, en plena
@@ -17,6 +18,7 @@ use crate::engine3d::engine::State;
 /// Datos ya resueltos (puntos egui, colores efectivos, fuente) de una barra.
 pub struct LifeBarDraw {
     pub id: u32,
+    pub screen_key: String,
     pub rect: Rect,
     pub corner_radius: f32,
     pub border_weight: f32,
@@ -65,106 +67,71 @@ fn effective(color: [f32; 4], transparency: f32) -> Color32 {
 }
 
 impl State {
-    /// Snapshot de las barras de vida de las pantallas compuestas, en puntos
-    /// egui. Devuelve `(bajo_el_menú, sobre_el_menú, fuentes)`: en play con
-    /// menú abierto, las barras del jugador van bajo los items del menú y
-    /// las del menú sobre ellos; con una sola capa (edición o sin menú) todo
-    /// va en el segundo grupo, como siempre. Las fuentes son las de proyecto
-    /// a registrar en egui esta frame (mismo contrato que el resto de
-    /// snapshots).
-    pub fn egui_life_bar_snapshot(
+    /// Resuelve una barra de vida a puntos egui para el snapshot del HUD.
+    /// La barra entra en el orden por `z_index` de su pantalla como cualquier
+    /// otro elemento (ver `egui_hud::push_egui_hud_screen_items`): las
+    /// capas jugador/menú las separan por pantalla, no por grupos de
+    /// pintado. La fuente de proyecto a registrar esta frame se anexa a
+    /// `fonts` (mismo contrato que el resto de snapshots).
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_life_bar_draw(
         &mut self,
+        bar: &PlayerUiLifeBar,
+        screen_key: &str,
         viewport_pts: Vec2,
-        ppp: f32,
-    ) -> (Vec<LifeBarDraw>, Vec<LifeBarDraw>, Vec<(String, String)>) {
-        let layers = self.player_ui_render_screen_layers();
-        if layers.is_empty() {
-            return (Vec::new(), Vec::new(), Vec::new());
-        }
-        let under_menu = layers.len() > 1;
-        // Uniform layout scale (same source as rects): ref px -> points.
-        let round_scale = super::config::hud_layout_scale(viewport_pts.x, viewport_pts.y);
-        // Selección efectiva de edición (marcas múltiples o única heredada);
-        // sin exactamente una, sin discos de resize.
-        let effective_marked = if self.player_ui_edit_active {
-            self.player_ui_effective_marked()
+        round_scale: f32,
+        selected: bool,
+        show_handles: bool,
+        fonts: &mut Vec<(String, String)>,
+    ) -> LifeBarDraw {
+        let (family, register) = if bar.font_path.trim().is_empty() {
+            (FontFamily::Proportional, None)
         } else {
-            Vec::new()
-        };
-        let show_handles = effective_marked.len() == 1;
-        let mut below_menu = Vec::new();
-        let mut above_menu = Vec::new();
-        let mut fonts = Vec::new();
-        for (key, is_menu_layer) in &layers {
-            let bars: Vec<PlayerUiLifeBar> = self
-                .player_ui_life_bars
-                .get(key)
-                .cloned()
-                .unwrap_or_default();
-            for bar in &bars {
-                if !(self.player_ui_edit_active || bar.visible) {
-                    continue;
+            match self.i18n.ensure_font(&bar.font_path, &bar.font_name) {
+                Ok(rai_engine_core::text::FontFamily::Custom(alias)) => {
+                    let register = Some((bar.font_path.clone(), alias.clone()));
+                    (FontFamily::Name(alias.into()), register)
                 }
-                let (family, register) = if bar.font_path.trim().is_empty() {
-                    (FontFamily::Proportional, None)
-                } else {
-                    match self.i18n.ensure_font(&bar.font_path, &bar.font_name) {
-                        Ok(rai_engine_core::text::FontFamily::Custom(alias)) => {
-                            let register = Some((bar.font_path.clone(), alias.clone()));
-                            (FontFamily::Name(alias.into()), register)
-                        }
-                        Ok(_) => (FontFamily::Proportional, None),
-                        Err(_) => (FontFamily::Proportional, None),
-                    }
-                };
-                if let Some(register) = register {
-                    fonts.push(register);
-                }
-                let font_size_pts = bar.font_size * round_scale;
-                let rect = ndc_rect_to_points(
-                    effective_hud_rect(bar.ui_hud_rect(), viewport_pts.x, viewport_pts.y),
-                    viewport_pts,
-                );
-                let corner_radius = (bar.round.clamp(0.0, 64.0) * round_scale)
-                    .min(rect.width() * 0.5)
-                    .min(rect.height() * 0.5)
-                    .max(0.0);
-                let draw = LifeBarDraw {
-                    id: bar.id,
-                    rect,
-                    corner_radius,
-                    border_weight: (bar.border_weight * round_scale).max(0.0),
-                    border_color: color32(bar.border_color),
-                    background_color: effective(bar.background_color, bar.transparency_background),
-                    fill_color: effective(bar.fill_color, bar.transparency_fill),
-                    fraction: bar.fraction(),
-                    text: if bar.show_text {
-                        bar.display_text()
-                    } else {
-                        String::new()
-                    },
-                    text_color: effective(bar.text_color, bar.transparency_text),
-                    font_id: FontId::new(font_size_pts.max(1.0), family),
-                    selected: effective_marked.contains(
-                        &rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget::LifeBar(
-                            bar.id,
-                        ),
-                    ),
-                    handle_radius: if show_handles {
-                        0.008 * super::config::HUD_REFERENCE_HEIGHT_PX * 0.5 * round_scale
-                    } else {
-                        0.0
-                    },
-                };
-                if under_menu && !is_menu_layer {
-                    below_menu.push(draw);
-                } else {
-                    above_menu.push(draw);
-                }
+                Ok(_) => (FontFamily::Proportional, None),
+                Err(_) => (FontFamily::Proportional, None),
             }
+        };
+        if let Some(register) = register {
+            fonts.push(register);
         }
-        let _ = ppp;
-        (below_menu, above_menu, fonts)
+        let font_size_pts = bar.font_size * round_scale;
+        let rect = ndc_rect_to_points(
+            effective_hud_rect(bar.ui_hud_rect(), viewport_pts.x, viewport_pts.y),
+            viewport_pts,
+        );
+        let corner_radius = (bar.round.clamp(0.0, 64.0) * round_scale)
+            .min(rect.width() * 0.5)
+            .min(rect.height() * 0.5)
+            .max(0.0);
+        LifeBarDraw {
+            id: bar.id,
+            screen_key: screen_key.to_string(),
+            rect,
+            corner_radius,
+            border_weight: (bar.border_weight * round_scale).max(0.0),
+            border_color: color32(bar.border_color),
+            background_color: effective(bar.background_color, bar.transparency_background),
+            fill_color: effective(bar.fill_color, bar.transparency_fill),
+            fraction: bar.fraction(),
+            text: if bar.show_text {
+                bar.display_text()
+            } else {
+                String::new()
+            },
+            text_color: effective(bar.text_color, bar.transparency_text),
+            font_id: FontId::new(font_size_pts.max(1.0), family),
+            selected,
+            handle_radius: if show_handles {
+                0.008 * super::config::HUD_REFERENCE_HEIGHT_PX * 0.5 * round_scale
+            } else {
+                0.0
+            },
+        }
     }
 }
 

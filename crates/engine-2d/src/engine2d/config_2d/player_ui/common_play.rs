@@ -253,9 +253,12 @@ impl State {
     fn ui_common_text_input_at(&self, ndc: [f32; 2]) -> Option<u32> {
         let key = self.active_ui_menu_key()?;
         self.player_ui_text_inputs.get(&key).and_then(|list| {
-            list.iter()
-                .filter(|b| b.visible)
-                .rev()
+            // Descendente por (z_index, id): el mismo orden con el que se
+            // pinta (`hud_draw_order_all` al revés), no el de la lista.
+            let mut ordered: Vec<_> = list.iter().filter(|b| b.visible).collect();
+            ordered.sort_by_key(|b| std::cmp::Reverse((b.z_index, b.id)));
+            ordered
+                .into_iter()
                 .find(|b| {
                     rai_engine_core::player_ui::point_in_hud_rect(b.ui_hud_rect(), ndc[0], ndc[1])
                 })
@@ -266,9 +269,10 @@ impl State {
     fn ui_common_range_at(&self, ndc: [f32; 2]) -> Option<u32> {
         let key = self.active_ui_menu_key()?;
         self.player_ui_ranges.get(&key).and_then(|list| {
-            list.iter()
-                .filter(|b| b.visible)
-                .rev()
+            let mut ordered: Vec<_> = list.iter().filter(|b| b.visible).collect();
+            ordered.sort_by_key(|b| std::cmp::Reverse((b.z_index, b.id)));
+            ordered
+                .into_iter()
                 .find(|b| {
                     rai_engine_core::player_ui::point_in_hud_rect(b.ui_hud_rect(), ndc[0], ndc[1])
                 })
@@ -292,10 +296,10 @@ impl State {
         {
             return (Some(open_id), Some(index));
         }
-        let id = list
-            .iter()
-            .filter(|s| s.visible)
-            .rev()
+        let mut ordered: Vec<_> = list.iter().filter(|s| s.visible).collect();
+        ordered.sort_by_key(|s| std::cmp::Reverse((s.z_index, s.id)));
+        let id = ordered
+            .into_iter()
             .find(|s| {
                 rai_engine_core::player_ui::point_in_hud_rect(s.ui_hud_rect(), ndc[0], ndc[1])
             })
@@ -306,9 +310,10 @@ impl State {
     fn ui_common_radio_at(&self, ndc: [f32; 2]) -> Option<u32> {
         let key = self.active_ui_menu_key()?;
         self.player_ui_radios.get(&key).and_then(|list| {
-            list.iter()
-                .filter(|b| b.visible)
-                .rev()
+            let mut ordered: Vec<_> = list.iter().filter(|b| b.visible).collect();
+            ordered.sort_by_key(|b| std::cmp::Reverse((b.z_index, b.id)));
+            ordered
+                .into_iter()
                 .find(|b| {
                     rai_engine_core::player_ui::point_in_hud_rect(b.ui_hud_rect(), ndc[0], ndc[1])
                 })

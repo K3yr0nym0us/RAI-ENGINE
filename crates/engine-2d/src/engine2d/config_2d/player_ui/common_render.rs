@@ -182,19 +182,11 @@ pub fn option_row_rect(owner: UiHudRect, index: usize, row_height: f32) -> UiHud
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn append_common_gizmo_verts(
+pub fn append_text_input_gizmo_verts(
     verts: &mut Vec<GizmoVertex>,
     text_inputs: &[PlayerUiTextInput],
-    ranges: &[PlayerUiRange],
-    selects: &[PlayerUiSelect],
-    radios: &[PlayerUiRadioGroup],
+    selected_ids: &[u32],
     edit_active: bool,
-    selected_text_inputs: &[u32],
-    selected_ranges: &[u32],
-    selected_selects: &[u32],
-    selected_radios: &[u32],
-    open_select_id: Option<u32>,
     show_handles: bool,
 ) {
     for item in text_inputs {
@@ -203,19 +195,38 @@ pub fn append_common_gizmo_verts(
         }
         let rect = item.ui_hud_rect();
         append_box(verts, rect);
-        if edit_active && selected_text_inputs.contains(&item.id) {
+        if edit_active && selected_ids.contains(&item.id) {
             append_selected_outline(verts, rect, show_handles);
         }
     }
+}
+
+pub fn append_range_gizmo_verts(
+    verts: &mut Vec<GizmoVertex>,
+    ranges: &[PlayerUiRange],
+    selected_ids: &[u32],
+    edit_active: bool,
+    show_handles: bool,
+) {
     for range in ranges {
         if !should_render(range.visible, edit_active) {
             continue;
         }
         append_range_thumb(verts, range);
-        if edit_active && selected_ranges.contains(&range.id) {
+        if edit_active && selected_ids.contains(&range.id) {
             append_selected_outline(verts, range.ui_hud_rect(), show_handles);
         }
     }
+}
+
+pub fn append_select_gizmo_verts(
+    verts: &mut Vec<GizmoVertex>,
+    selects: &[PlayerUiSelect],
+    selected_ids: &[u32],
+    edit_active: bool,
+    open_select_id: Option<u32>,
+    show_handles: bool,
+) {
     for select in selects {
         if !should_render(select.visible, edit_active) {
             continue;
@@ -224,13 +235,22 @@ pub fn append_common_gizmo_verts(
         let is_open = open_select_id == Some(select.id);
         append_box(verts, rect);
         append_select_chevron(verts, rect, is_open);
-        if edit_active && selected_selects.contains(&select.id) {
+        if edit_active && selected_ids.contains(&select.id) {
             append_selected_outline(verts, rect, show_handles);
         }
         if is_open {
             append_select_open_panel(verts, select, rect);
         }
     }
+}
+
+pub fn append_radio_gizmo_verts(
+    verts: &mut Vec<GizmoVertex>,
+    radios: &[PlayerUiRadioGroup],
+    selected_ids: &[u32],
+    edit_active: bool,
+    show_handles: bool,
+) {
     for radio in radios {
         if !should_render(radio.visible, edit_active) {
             continue;
@@ -261,10 +281,47 @@ pub fn append_common_gizmo_verts(
                 },
             );
         }
-        if edit_active && selected_radios.contains(&radio.id) {
+        if edit_active && selected_ids.contains(&radio.id) {
             append_selected_outline(verts, rect, show_handles);
         }
     }
+}
+
+/// Agregado histórico en orden fijo por tipo; el orden por `z_index` de la
+/// pantalla lo aplica el caller (`hud.rs`) llamando a las de arriba en el
+/// recorrido unificado.
+#[allow(clippy::too_many_arguments)]
+pub fn append_common_gizmo_verts(
+    verts: &mut Vec<GizmoVertex>,
+    text_inputs: &[PlayerUiTextInput],
+    ranges: &[PlayerUiRange],
+    selects: &[PlayerUiSelect],
+    radios: &[PlayerUiRadioGroup],
+    edit_active: bool,
+    selected_text_inputs: &[u32],
+    selected_ranges: &[u32],
+    selected_selects: &[u32],
+    selected_radios: &[u32],
+    open_select_id: Option<u32>,
+    show_handles: bool,
+) {
+    append_text_input_gizmo_verts(
+        verts,
+        text_inputs,
+        selected_text_inputs,
+        edit_active,
+        show_handles,
+    );
+    append_range_gizmo_verts(verts, ranges, selected_ranges, edit_active, show_handles);
+    append_select_gizmo_verts(
+        verts,
+        selects,
+        selected_selects,
+        edit_active,
+        open_select_id,
+        show_handles,
+    );
+    append_radio_gizmo_verts(verts, radios, selected_radios, edit_active, show_handles);
 }
 
 fn font_size_px(font_size: f32, viewport_w: f32, viewport_h: f32) -> f32 {
@@ -393,11 +450,9 @@ fn ellipsize_to_width(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn append_common_hud_glyphs(
+pub fn append_text_input_hud_glyphs(
     i18n: &mut crate::i18n::I18nRuntime,
     text_inputs: &[PlayerUiTextInput],
-    selects: &[PlayerUiSelect],
-    radios: &[PlayerUiRadioGroup],
     atlas: &mut ScreenHudAtlas,
     instances: &mut Vec<crate::engine2d::mesh::InstanceData>,
     viewport_w: f32,
@@ -411,7 +466,6 @@ pub fn append_common_hud_glyphs(
         crate::engine2d::screen_hud_image::ScreenHudPackedImage,
     >,
     edit_active: bool,
-    open_select_id: Option<u32>,
 ) -> bool {
     for item in text_inputs {
         if !should_render(item.visible, edit_active) {
@@ -449,6 +503,28 @@ pub fn append_common_hud_glyphs(
             return false;
         }
     }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn append_select_hud_glyphs(
+    i18n: &mut crate::i18n::I18nRuntime,
+    selects: &[PlayerUiSelect],
+    atlas: &mut ScreenHudAtlas,
+    instances: &mut Vec<crate::engine2d::mesh::InstanceData>,
+    viewport_w: f32,
+    viewport_h: f32,
+    text_cache: &mut std::collections::HashMap<
+        String,
+        crate::engine2d::screen_hud_image::ScreenHudPackedImage,
+    >,
+    texture_cache: &mut std::collections::HashMap<
+        String,
+        crate::engine2d::screen_hud_image::ScreenHudPackedImage,
+    >,
+    edit_active: bool,
+    open_select_id: Option<u32>,
+) -> bool {
     for select in selects {
         if !should_render(select.visible, edit_active) {
             continue;
@@ -529,6 +605,27 @@ pub fn append_common_hud_glyphs(
             }
         }
     }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn append_radio_hud_glyphs(
+    i18n: &mut crate::i18n::I18nRuntime,
+    radios: &[PlayerUiRadioGroup],
+    atlas: &mut ScreenHudAtlas,
+    instances: &mut Vec<crate::engine2d::mesh::InstanceData>,
+    viewport_w: f32,
+    viewport_h: f32,
+    text_cache: &mut std::collections::HashMap<
+        String,
+        crate::engine2d::screen_hud_image::ScreenHudPackedImage,
+    >,
+    texture_cache: &mut std::collections::HashMap<
+        String,
+        crate::engine2d::screen_hud_image::ScreenHudPackedImage,
+    >,
+    edit_active: bool,
+) -> bool {
     for radio in radios {
         if !should_render(radio.visible, edit_active) {
             continue;
@@ -570,6 +667,70 @@ pub fn append_common_hud_glyphs(
         }
     }
     true
+}
+
+/// Agregado histórico en orden fijo por tipo; el orden por `z_index` de la
+/// pantalla lo aplica el caller (`hud.rs`) llamando a las de arriba en el
+/// recorrido unificado.
+#[allow(clippy::too_many_arguments)]
+pub fn append_common_hud_glyphs(
+    i18n: &mut crate::i18n::I18nRuntime,
+    text_inputs: &[PlayerUiTextInput],
+    selects: &[PlayerUiSelect],
+    radios: &[PlayerUiRadioGroup],
+    atlas: &mut ScreenHudAtlas,
+    instances: &mut Vec<crate::engine2d::mesh::InstanceData>,
+    viewport_w: f32,
+    viewport_h: f32,
+    text_cache: &mut std::collections::HashMap<
+        String,
+        crate::engine2d::screen_hud_image::ScreenHudPackedImage,
+    >,
+    texture_cache: &mut std::collections::HashMap<
+        String,
+        crate::engine2d::screen_hud_image::ScreenHudPackedImage,
+    >,
+    edit_active: bool,
+    open_select_id: Option<u32>,
+) -> bool {
+    if !append_text_input_hud_glyphs(
+        i18n,
+        text_inputs,
+        atlas,
+        instances,
+        viewport_w,
+        viewport_h,
+        text_cache,
+        texture_cache,
+        edit_active,
+    ) {
+        return false;
+    }
+    if !append_select_hud_glyphs(
+        i18n,
+        selects,
+        atlas,
+        instances,
+        viewport_w,
+        viewport_h,
+        text_cache,
+        texture_cache,
+        edit_active,
+        open_select_id,
+    ) {
+        return false;
+    }
+    append_radio_hud_glyphs(
+        i18n,
+        radios,
+        atlas,
+        instances,
+        viewport_w,
+        viewport_h,
+        text_cache,
+        texture_cache,
+        edit_active,
+    )
 }
 
 #[cfg(test)]

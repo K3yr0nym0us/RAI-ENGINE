@@ -21,10 +21,24 @@ macro_rules! __rai_player_ui_text_drag {
             Some(PuTextDrag::Resize { handle, .. })
             | Some(PuTextDrag::ImageResize { handle, .. })
             | Some(PuTextDrag::ButtonResize { handle, .. })
-            | Some(PuTextDrag::LifeBarResize { handle, .. }) => return Some(*handle),
+            | Some(PuTextDrag::LifeBarResize { handle, .. })
+            | Some(PuTextDrag::GroupResize { handle, .. }) => return Some(*handle),
             _ => {}
         }
-        // Resize por esquinas solo con exactamente una selección efectiva.
+        // Con ≥2 marcas, las esquinas del bbox de grupo fijan el cursor de
+        // resize (sin Ctrl: con Ctrl manda el toggle de marcas).
+        if self.player_ui_effective_marked().len() > 1 {
+            if self.player_ui_ctrl_active() {
+                return None;
+            }
+            let ndc = self.pixel_to_ndc(px, py);
+            return self.player_ui_group_bbox_rect().and_then(|bbox| {
+                rai_engine_core::player_ui::text_input::hit_test::hit_test_handle_at_rect(
+                    bbox, ndc,
+                )
+            });
+        }
+        // Resize individual por esquinas solo con exactamente una selección.
         if self.player_ui_effective_marked().len() != 1 {
             return None;
         }
@@ -64,7 +78,8 @@ macro_rules! __rai_player_ui_text_drag {
 
     /// Elemento común bajo un punto en edición (text input/range/select/
     /// radio): el hit-test estándar no los cubre, así que van por su propia
-    /// consulta, siempre como fallback tras las capas estándar.
+    /// consulta; `player_ui_edit_hit` lo compara por `(z_index, id)` con
+    /// las capas estándar y las barras de vida.
     fn player_ui_common_hit(
         &self,
         ndc: [f32; 2],
@@ -127,15 +142,34 @@ macro_rules! __rai_player_ui_text_drag {
                 .get(&key)
                 .and_then(|list| list.iter().find(|e| e.id == id))
                 .map(|e| e.z_index),
-            _ => None,
+            Hit::TextInput(_) => self
+                .player_ui_text_inputs
+                .get(&key)
+                .and_then(|list| list.iter().find(|e| e.id == id))
+                .map(|e| e.z_index),
+            Hit::Range(_) => self
+                .player_ui_ranges
+                .get(&key)
+                .and_then(|list| list.iter().find(|e| e.id == id))
+                .map(|e| e.z_index),
+            Hit::Select(_) => self
+                .player_ui_selects
+                .get(&key)
+                .and_then(|list| list.iter().find(|e| e.id == id))
+                .map(|e| e.z_index),
+            Hit::Radio(_) => self
+                .player_ui_radios
+                .get(&key)
+                .and_then(|list| list.iter().find(|e| e.id == id))
+                .map(|e| e.z_index),
         };
         (z.unwrap_or(i32::MIN), id)
     }
 
-    /// Elemento HUD bajo un punto en edición: capas estándar y barras de
-    /// vida compiten por `(z_index, id)` (la de encima captura el clic) y,
-    /// si ninguna casa, los elementos comunes como hasta ahora. Solo
-    /// consulta; no toca selección ni drag.
+    /// Elemento HUD bajo un punto en edición: capas estándar, barras de
+    /// vida y elementos comunes compiten por `(z_index, id)` — el mismo
+    /// criterio con el que se pintan (`hud_draw_order_all`), así lo visible
+    /// encima captura el clic. Solo consulta; no toca selección ni drag.
     fn player_ui_edit_hit(
         &self,
         ndc: [f32; 2],
@@ -149,17 +183,23 @@ macro_rules! __rai_player_ui_text_drag {
                 .unwrap_or(&[]);
             rai_engine_core::player_ui::text_input::hit_test::hit_test_life_top(bars, ndc)
         });
-        let winner = match (std_target, life_target) {
-            (Some(std), Some(life)) => {
-                if self.player_ui_hit_z(life) >= self.player_ui_hit_z(std) {
-                    Some(life)
-                } else {
-                    Some(std)
+        let common_target = self.player_ui_common_hit(ndc);
+        // El orden de comparación espeja el desempate exacto `(z, id)` del
+        // orden de dibujo (inserción estándar → comunes → vida): a igualdad
+        // total gana el tipo insertado más tarde en `hud_draw_order_all`.
+        let mut winner = std_target;
+        for candidate in [common_target, life_target] {
+            if let Some(candidate) = candidate {
+                let beats = match winner {
+                    Some(current) => self.player_ui_hit_z(candidate) >= self.player_ui_hit_z(current),
+                    None => true,
+                };
+                if beats {
+                    winner = Some(candidate);
                 }
             }
-            (std, life) => std.or(life),
-        };
-        winner.or_else(|| self.player_ui_common_hit(ndc))
+        }
+        winner
     }
 
     /// Centro, tamaño y vértices iniciales de un elemento HUD (punto de
@@ -249,15 +289,48 @@ macro_rules! __rai_player_ui_text_drag {
                     return None;
                 }
                 self.player_ui_element_start(*target)
-                    .map(|(start_center, _, _, start_vertices)| {
+                    .map(|(start_center, start_width, start_height, start_vertices)| {
                         rai_engine_core::player_ui::text_input::types::PlayerUiGroupMemberStart {
                             target: *target,
                             start_center,
+                            start_width,
+                            start_height,
                             start_vertices,
                         }
                     })
             })
             .collect()
+    }
+
+    /// Bbox envolvente de la selección efectiva con ≥2 marcas (gizmo de
+    /// grupo del editor): unión de los rects autorados de los marcados que
+    /// existen (para objetos, la caja de sus vértices). `None` con menos
+    /// de 2 (la selección única usa su propio gizmo).
+    pub(crate) fn player_ui_group_bbox_rect(
+        &self,
+    ) -> Option<rai_engine_core::player_ui::config::UiHudRect> {
+        let marked = self.player_ui_effective_marked();
+        if marked.len() < 2 {
+            return None;
+        }
+        let rects: Vec<rai_engine_core::player_ui::config::UiHudRect> = marked
+            .iter()
+            .filter_map(|target| {
+                self.player_ui_element_start(*target)
+                    .map(|(center, width, height, _)| {
+                        rai_engine_core::player_ui::config::UiHudRect {
+                            center_x: center[0],
+                            center_y: center[1],
+                            width,
+                            height,
+                        }
+                    })
+            })
+            .collect();
+        if rects.len() < 2 {
+            return None;
+        }
+        rai_engine_core::player_ui::text_input::hit_test::union_bbox(&rects)
     }
 
     /// Elemento HUD bajo un punto en edición (solo consulta, para el clic
@@ -450,6 +523,36 @@ macro_rules! __rai_player_ui_text_drag {
             }
         }
 
+        // Gizmo de grupo (≥2 marcas): bbox envolvente de la selección. Las
+        // esquinas de resize tienen prioridad sobre el hit-test de
+        // elementos (sin Ctrl; con Ctrl manda el toggle de marcas).
+        let group_bbox = if effective_marked.len() > 1 {
+            self.player_ui_group_bbox_rect()
+        } else {
+            None
+        };
+        if !ctrl_active
+            && let Some(bbox) = group_bbox
+            && let Some(handle) =
+                rai_engine_core::player_ui::text_input::hit_test::hit_test_handle_at_rect(
+                    bbox, ndc,
+                )
+        {
+            let members = self.player_ui_group_members(&effective_marked);
+            if members.len() > 1 {
+                self.push_undo_player_ui_hud();
+                self.player_ui_text_drag = Some(PuTextDrag::GroupResize {
+                    handle,
+                    start_mouse: ndc,
+                    start_bbox: bbox,
+                    members,
+                });
+                self.player_ui_text_editing_id = None;
+                self.rebuild_player_ui_overlay();
+                return true;
+            }
+        }
+
         let target = self.player_ui_edit_hit(ndc);
         if let Some(target) = target {
             // Ctrl+click: alterna la marca de este elemento (fuente física
@@ -485,6 +588,7 @@ macro_rules! __rai_player_ui_text_drag {
                         leader_start_center: leader_center,
                         leader_width: leader_w,
                         leader_height: leader_h,
+                        leader_is_object: matches!(target, PlayerUiHitTarget::Object(_)),
                         members,
                     });
                     self.player_ui_text_editing_id = None;
@@ -657,6 +761,35 @@ macro_rules! __rai_player_ui_text_drag {
                     self.rebuild_player_ui_overlay();
                     return true;
                 }
+            }
+        }
+
+        // Vacío dentro del bbox de grupo: sin Ctrl arrastra todo el grupo
+        // (líder virtual = el bbox, snap como rect); con Ctrl no hay
+        // elemento que alternar y la selección se conserva.
+        if let Some(bbox) = group_bbox
+            && rai_engine_core::player_ui::text_input::hit_test::point_in_bbox(ndc, bbox)
+        {
+            if ctrl_active {
+                self.player_ui_text_drag = Some(PuTextDrag::MarkOnly);
+                self.rebuild_player_ui_overlay();
+                return true;
+            }
+            let members = self.player_ui_group_members(&effective_marked);
+            if members.len() > 1 {
+                self.push_undo_player_ui_hud();
+                self.player_ui_text_drag = Some(PuTextDrag::GroupMove {
+                    leader: effective_marked[0],
+                    start_mouse: ndc,
+                    leader_start_center: [bbox.center_x, bbox.center_y],
+                    leader_width: bbox.width,
+                    leader_height: bbox.height,
+                    leader_is_object: false,
+                    members,
+                });
+                self.player_ui_text_editing_id = None;
+                self.rebuild_player_ui_overlay();
+                return true;
             }
         }
 
@@ -1041,11 +1174,12 @@ macro_rules! __rai_player_ui_text_drag {
                 // Ctrl+click ya alternó la marca en el down: sin movimiento.
             }
             PuTextDrag::GroupMove {
-                leader,
+                leader: _,
                 start_mouse,
                 leader_start_center,
                 leader_width,
                 leader_height,
+                leader_is_object,
                 members,
             } => {
                 // Delta del líder (con snap con Shift solo sobre él); el
@@ -1054,7 +1188,7 @@ macro_rules! __rai_player_ui_text_drag {
                     leader_start_center,
                     leader_width,
                     leader_height,
-                    matches!(leader, PlayerUiHitTarget::Object(_)),
+                    leader_is_object,
                     start_mouse,
                     ndc,
                     vw,
@@ -1149,6 +1283,157 @@ macro_rules! __rai_player_ui_text_drag {
                     }
                 }
             }
+            PuTextDrag::GroupResize {
+                handle,
+                start_mouse,
+                start_bbox,
+                members,
+            } => {
+                // Escala del grupo desde la esquina opuesta (ancla): cada
+                // miembro escala posición y tamaño (clamp de mínimos por
+                // elemento) y el `source_aspect` guardado sigue al rect
+                // resultante, como en el resize libre individual.
+                let (anchor, scale) =
+                    rai_engine_core::player_ui::text_input::hit_test::group_resize_transform(
+                        start_bbox,
+                        handle,
+                        start_mouse,
+                        ndc,
+                    );
+                for member in &members {
+                    let (center, size) =
+                        rai_engine_core::player_ui::text_input::hit_test::scaled_group_member(
+                            member.start_center,
+                            [member.start_width, member.start_height],
+                            anchor,
+                            scale,
+                        );
+                    let aspect =
+                        |w: f32, h: f32| {
+                            rai_engine_core::player_ui::source_aspect_from_ndc_rect(
+                                w, h, vw, vh,
+                            )
+                        };
+                    match member.target {
+                        PlayerUiHitTarget::Text(id) => {
+                            if let Some(boxes) = self.player_ui_boxes_mut() {
+                                if let Some(b) = Self::find_box_by_id_mut(boxes, id) {
+                                    b.center_x = center[0];
+                                    b.center_y = center[1];
+                                    b.width = size[0];
+                                    b.height = size[1];
+                                    b.source_aspect = aspect(size[0], size[1]);
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Button(id) => {
+                            if let Some(buttons) = self.player_ui_buttons_mut() {
+                                if let Some(b) = buttons.iter_mut().find(|b| b.id == id) {
+                                    b.center_x = center[0];
+                                    b.center_y = center[1];
+                                    b.width = size[0];
+                                    b.height = size[1];
+                                    b.source_aspect = aspect(size[0], size[1]);
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Image(id) => {
+                            if let Some(images) = self.player_ui_images_mut() {
+                                if let Some(img) = images.iter_mut().find(|i| i.id == id) {
+                                    img.center_x = center[0];
+                                    img.center_y = center[1];
+                                    img.width = size[0];
+                                    img.height = size[1];
+                                    img.source_aspect = aspect(size[0], size[1]);
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::LifeBar(id) => {
+                            if let Some(bars) = self.player_ui_life_bars_mut() {
+                                if let Some(b) = bars.iter_mut().find(|b| b.id == id) {
+                                    b.center_x = center[0];
+                                    b.center_y = center[1];
+                                    b.width = size[0];
+                                    b.height = size[1];
+                                    b.source_aspect = aspect(size[0], size[1]);
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Object(id) => {
+                            if let Some(objects) = self.player_ui_objects_mut() {
+                                if let Some(obj) = objects.iter_mut().find(|o| o.id == id) {
+                                    obj.vertices = member
+                                        .start_vertices
+                                        .iter()
+                                        .map(|v| {
+                                            [
+                                                anchor[0] + (v[0] - anchor[0]) * scale[0],
+                                                anchor[1] + (v[1] - anchor[1]) * scale[1],
+                                            ]
+                                        })
+                                        .collect();
+                                    obj.source_aspect =
+                                        rai_engine_core::player_ui::source_aspect_from_vertices(
+                                            &obj.vertices, vw, vh,
+                                        );
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::TextInput(id) => {
+                            if let Some(key) = self.player_ui_text_key() {
+                                if let Some(list) = self.player_ui_text_inputs.get_mut(&key) {
+                                    if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                        e.center_x = center[0];
+                                        e.center_y = center[1];
+                                        e.width = size[0];
+                                        e.height = size[1];
+                                        e.source_aspect = aspect(size[0], size[1]);
+                                    }
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Range(id) => {
+                            if let Some(key) = self.player_ui_text_key() {
+                                if let Some(list) = self.player_ui_ranges.get_mut(&key) {
+                                    if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                        e.center_x = center[0];
+                                        e.center_y = center[1];
+                                        e.width = size[0];
+                                        e.height = size[1];
+                                        e.source_aspect = aspect(size[0], size[1]);
+                                    }
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Select(id) => {
+                            if let Some(key) = self.player_ui_text_key() {
+                                if let Some(list) = self.player_ui_selects.get_mut(&key) {
+                                    if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                        e.center_x = center[0];
+                                        e.center_y = center[1];
+                                        e.width = size[0];
+                                        e.height = size[1];
+                                        e.source_aspect = aspect(size[0], size[1]);
+                                    }
+                                }
+                            }
+                        }
+                        PlayerUiHitTarget::Radio(id) => {
+                            if let Some(key) = self.player_ui_text_key() {
+                                if let Some(list) = self.player_ui_radios.get_mut(&key) {
+                                    if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                                        e.center_x = center[0];
+                                        e.center_y = center[1];
+                                        e.width = size[0];
+                                        e.height = size[1];
+                                        e.source_aspect = aspect(size[0], size[1]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         self.rebuild_player_ui_overlay_live();
         true
@@ -1174,6 +1459,17 @@ macro_rules! __rai_player_ui_text_drag {
         // Ctrl+click: la marca ya se alternó en el down; el release no debe
         // re-seleccionar en simple (borraría el resto de marcas).
         if matches!(drag, Some(PuTextDrag::MarkOnly)) {
+            self.rebuild_player_ui_overlay();
+            return true;
+        }
+
+        // Gesto de grupo (mover/redimensionar): al soltar, la selección
+        // múltiple se conserva tal cual (ni click sin arrastre colapsa a
+        // simple). La única entrada de undo ya se apiló al pulsar.
+        if matches!(
+            drag,
+            Some(PuTextDrag::GroupMove { .. }) | Some(PuTextDrag::GroupResize { .. })
+        ) {
             self.rebuild_player_ui_overlay();
             return true;
         }

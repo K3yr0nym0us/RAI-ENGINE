@@ -24,9 +24,12 @@
 //!   puntos). El host del editor ya traduce el cursor a píxeles del viewport
 //!   antes de reenviarlo, y el standalone usa la ventana entera como
 //!   viewport, así que el mismo mapeo sirve en ambos contextos.
-//! - Cada elemento vive en su `egui::Area` (Id estable pantalla+tipo+id),
-//!   creadas en orden ascendente de `z_index` (última creada encima). El
-//!   popup de un Select es un Area interno de egui sobre el tema del juego.
+//! - Cada elemento vive en un `Ui` hijo (Id estable pantalla+tipo+id) en la
+//!   misma capa del pase, registrados en orden ascendente de `z_index`
+//!   (último registrado encima, también para el hit-test de egui). Nada de
+//!   `Area` por elemento: su apilado persiste entre frames y no seguía al
+//!   `z_index` editado. El popup de un Select es un Area interno de egui
+//!   sobre el tema del juego.
 //! - Interacción real solo en play con el menú abierto
 //!   (`preview_playing && !edit_active && ui_menu_open`): en edición los
 //!   widgets se dibujan sin capturar (TextEdit no interactivo, Slider/Radio
@@ -651,6 +654,7 @@ enum HudRef {
     Range(usize),
     Select(usize),
     Radio(usize),
+    LifeBar(usize),
 }
 
 struct TextItem {
@@ -665,6 +669,16 @@ struct TextItem {
     text: String,
     color: Color32,
     font_id: FontId,
+    /// Marco de edición (cromado del editor, solo en edición): relleno y
+    /// borde ya resueltos para el estado (base/seleccionado/editando). Se
+    /// pinta en la posición por z de este elemento, como el resto de
+    /// widgets, para que lo visible coincida con el hit-test inverso; antes
+    /// vivía en el pase NDC previo a egui y quedaba siempre bajo cualquier
+    /// Button aunque el z del texto fuera mayor (el «cuadrito» de las
+    /// cantidades de la plantilla de inventario).
+    frame: Option<(Color32, Color32)>,
+    selected: bool,
+    handle_radius: f32,
 }
 
 /// Clave del panel contenedor de la plantilla de inventario
@@ -804,8 +818,13 @@ struct HudSnapshot {
     ranges: Vec<RangeItem>,
     selects: Vec<SelectItem>,
     radios: Vec<RadioItem>,
+    life_bars: Vec<super::life_egui::LifeBarDraw>,
     fonts: Vec<(String, String)>,
     texture_paths: Vec<String>,
+    /// Bbox envolvente del grupo (≥2 marcas en edición), en puntos: se
+    /// pinta sobre todos los items con discos de esquina de resize.
+    group_bbox: Option<Rect>,
+    group_handle_radius: f32,
 }
 
 impl HudSnapshot {
@@ -869,6 +888,11 @@ impl HudSnapshot {
             HudRef::Radio(i) => {
                 let item = &self.radios[i];
                 (item.rect, "radio", item.id, &item.screen_key, item.interact)
+            }
+            HudRef::LifeBar(i) => {
+                let item = &self.life_bars[i];
+                // La barra solo se pinta: no sensa interacción egui.
+                (item.rect, "life_bar", item.id, &item.screen_key, false)
             }
         }
     }
@@ -1070,7 +1094,8 @@ fn range_action_value(value: f32, min: f32, max: f32, step: f32) -> f32 {
 }
 
 /// Orden de dibujo unificado: ascendente por (`z_index`, id), como el
-/// `hud_draw_order` de core pero incluyendo los elementos comunes.
+/// `hud_draw_order_all` de core pero sobre los items ya resueltos del
+/// snapshot (incluye elementos comunes y barras de vida).
 fn sort_hud_refs(mut refs: Vec<(i32, u32, HudRef)>) -> Vec<HudRef> {
     refs.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     refs.into_iter()
@@ -1304,6 +1329,15 @@ impl State {
                 &effective_marked,
             );
         }
+        // Gizmo de grupo: bbox envolvente autorado de las marcas (≥2),
+        // al mismo espacio de puntos que los rects de los elementos.
+        if edit_active
+            && effective_marked.len() > 1
+            && let Some(bbox) = self.player_ui_group_bbox_rect()
+        {
+            snapshot.group_bbox = Some(effective_rect_points(bbox, viewport_pts));
+            snapshot.group_handle_radius = handle_radius;
+        }
         let _ = ppp;
         snapshot
     }
@@ -1358,6 +1392,12 @@ impl State {
             let font_size_pts =
                 text_box_font_size_pts(b.font_size, rect.height(), round_scale).max(1.0);
             refs.push((b.z_index, b.id, HudRef::Text(snapshot.texts.len())));
+            let selected = effective_marked.contains(&HitTarget::Text(b.id));
+            let editing = self.player_ui_text_editing_id == Some(b.id);
+            let frame = edit_active.then(|| {
+                let (fill, border) = text_frame_colors(selected, editing, item_handle_radius > 0.0);
+                (color32(fill), color32(border))
+            });
             snapshot.texts.push(TextItem {
                 id: b.id,
                 screen_key: key.to_string(),
@@ -1367,6 +1407,9 @@ impl State {
                 // `text_color`/fuente del elemento se conservan: solo cambia el alfa.
                 color: scaled_alpha(color32(b.text_color), alpha),
                 font_id: FontId::new(font_size_pts, family),
+                frame,
+                selected,
+                handle_radius: item_handle_radius,
             });
         }
 
@@ -1606,6 +1649,38 @@ impl State {
             }
         }
 
+        // Barras de vida de esta pantalla: entran en el MISMO orden por
+        // z que el resto (antes se pintaban en bloque antes/después de los
+        // items según la capa, ignorando su z frente a los demás tipos).
+        // Sin gate de menú: visibles en edición o según `visible` en play.
+        let life_bars = self
+            .player_ui_life_bars
+            .get(key)
+            .cloned()
+            .unwrap_or_default();
+        let show_life_handles = effective_marked.len() == 1;
+        for bar in &life_bars {
+            if !(edit_active || bar.visible) {
+                continue;
+            }
+            let selected = effective_marked.contains(&HitTarget::LifeBar(bar.id));
+            let draw = self.build_life_bar_draw(
+                bar,
+                key,
+                viewport_pts,
+                round_scale,
+                selected,
+                show_life_handles,
+                &mut snapshot.fonts,
+            );
+            refs.push((
+                bar.z_index,
+                bar.id,
+                HudRef::LifeBar(snapshot.life_bars.len()),
+            ));
+            snapshot.life_bars.push(draw);
+        }
+
         snapshot.order.extend(sort_hud_refs(refs));
     }
 
@@ -1740,12 +1815,6 @@ impl State {
         } else {
             HudSnapshot::default()
         };
-        let (life_below_menu, life_above_menu, life_fonts) = if hud_visible {
-            self.egui_life_bar_snapshot(viewport_pts, ppp)
-        } else {
-            (Vec::new(), Vec::new(), Vec::new())
-        };
-
         let events = std::mem::take(&mut self.egui_hud_input.events);
         let focused = self.egui_hud_input.focused;
         let command = frame.command;
@@ -1774,9 +1843,6 @@ impl State {
             for (path, alias) in &snapshot.fonts {
                 hud.register_font(path, alias);
             }
-            for (path, alias) in &life_fonts {
-                hud.register_font(path, alias);
-            }
             let textures_map: HashMap<String, TextureId> = snapshot
                 .texture_paths
                 .iter()
@@ -1802,12 +1868,10 @@ impl State {
                 ..RawInput::default()
             };
             let mut full_output = hud.ctx.run_ui(raw_input, |ui| {
-                // Barras del jugador bajo el menú: se pintan antes de los
-                // items (el menú va encima); las del menú y la capa única
-                // conservan su sitio sobre los items.
-                for bar in &life_below_menu {
-                    super::life_egui::paint_life_bar(ui, bar);
-                }
+                // Un solo recorrido en el orden del snapshot (capas en
+                // orden, z dentro de cada capa, barras de vida incluidas):
+                // el orden de pintado y de registro de widgets de esta
+                // pasada ES el orden visual, sin capas intermedias.
                 for reference in &snapshot.order {
                     draw_hud_item(
                         ui,
@@ -1818,8 +1882,10 @@ impl State {
                         &mut outcome,
                     );
                 }
-                for bar in &life_above_menu {
-                    super::life_egui::paint_life_bar(ui, bar);
+                // Gizmo de grupo sobre todo el conjunto (marco + discos de
+                // esquina para redimensionar el grupo).
+                if let Some(rect) = snapshot.group_bbox {
+                    paint_selected_outline(ui.painter(), rect, snapshot.group_handle_radius);
                 }
             });
             outcome.cursor_icon = Some(full_output.platform_output.cursor_icon);
@@ -1913,10 +1979,17 @@ impl State {
     }
 }
 
-/// Despacha un elemento del snapshot dentro de su `Area` (Id estable por
-/// pantalla+tipo+id), en el orden ya calculado por el snapshot (capas en
+/// Despacha un elemento del snapshot en el orden ya calculado (capas en
 /// orden, z dentro de cada capa). La interacción es por item: solo los de
 /// la capa de menú en play sensan clicks/cambios.
+///
+/// Cada elemento vive en un `Ui` hijo con `max_rect` = su rect pero en la
+/// MISMA capa que el raíz, no en un `Area` propio: con Areas, egui guarda
+/// un orden de apilado persistente entre frames (el clicado sube con
+/// `move_to_top`) y el nuevo orden por z al editar dejaba de reflejarse —
+/// lo pintado no seguía al `z_index`. En una sola capa, el orden de
+/// registro de esta pasada es el orden de pintado y el de hit-test
+/// (el último registrado gana el clic), reproducible cada frame.
 fn draw_hud_item(
     ui: &mut egui::Ui,
     snapshot: &HudSnapshot,
@@ -1927,44 +2000,71 @@ fn draw_hud_item(
 ) {
     let (rect, tag, id, screen_key, interact) = snapshot.item_rect(reference);
     let area_id = Id::new(format!("hud:{tag}:{screen_key}:{id}"));
-    // Panel contenedor pasivo en play: su Area queda en `Order::Background`
-    // y no interactuable. egui eleva el Area clicada dentro de su propio
-    // `Order` (`move_to_top` al pulsar sobre ella), así que en Background
-    // nunca puede superar a las Areas `Middle` de las casillas, mientras el
-    // fondo sí se pinta por encima de la escena y de la capa del jugador.
+    // Panel contenedor pasivo en play: única excepción, conserva su `Area`
+    // en `Order::Background` y no interactuable, para que nunca se pinte
+    // sobre las casillas `Middle` aunque su z se edite por encima; el
+    // fondo sí va sobre la escena y la capa del jugador.
     let passive_container =
         matches!(reference, HudRef::Button(i) if snapshot.buttons[i].passive_container);
-    let mut area = egui::Area::new(area_id).fixed_pos(rect.min);
     if passive_container {
-        area = area.order(egui::Order::Background).interactable(false);
+        egui::Area::new(area_id)
+            .fixed_pos(rect.min)
+            .order(egui::Order::Background)
+            .interactable(false)
+            .show(ui.ctx(), |ui| {
+                ui.set_min_size(rect.size());
+                ui.set_max_size(rect.size());
+                draw_hud_widget(
+                    ui, snapshot, reference, textures, menu_open, outcome, interact,
+                );
+            });
+        return;
     }
-    area.show(ui.ctx(), |ui| {
-        ui.set_min_size(rect.size());
-        ui.set_max_size(rect.size());
-        match reference {
-            HudRef::Text(i) => draw_text_widget(ui, &snapshot.texts[i], interact, outcome),
-            HudRef::Button(i) => {
-                let btn = &snapshot.buttons[i];
-                let texture = btn
-                    .texture_path
-                    .as_ref()
-                    .and_then(|path| textures.get(path).copied());
-                draw_button_widget(ui, btn, texture, interact, menu_open, outcome);
-            }
-            HudRef::Image(i) => {
-                let item = &snapshot.images[i];
-                let texture = textures.get(&item.path).copied();
-                draw_image_widget(ui, item, texture, interact, outcome);
-            }
-            HudRef::Object(i) => draw_object_widget(ui, &snapshot.objects[i], interact, outcome),
-            HudRef::TextInput(i) => {
-                draw_text_input_widget(ui, &snapshot.text_inputs[i], interact, outcome)
-            }
-            HudRef::Range(i) => draw_range_widget(ui, &snapshot.ranges[i], interact, outcome),
-            HudRef::Select(i) => draw_select_widget(ui, &snapshot.selects[i], interact, outcome),
-            HudRef::Radio(i) => draw_radio_widget(ui, &snapshot.radios[i], interact, outcome),
+    let mut child = ui.new_child(egui::UiBuilder::new().id(area_id).max_rect(rect));
+    // El hijo recorta a su rect por defecto; los contornos de selección y
+    // discos de resize se pintan justo fuera del rect (como con el Area,
+    // cuyo clip era la pantalla), así que se restaura el clip del padre.
+    child.set_clip_rect(ui.clip_rect());
+    draw_hud_widget(
+        &mut child, snapshot, reference, textures, menu_open, outcome, interact,
+    );
+}
+
+/// Pinta/sensa un item del snapshot en el `Ui` dado (hijo en la capa raíz,
+/// o el `Area` Background del panel pasivo).
+fn draw_hud_widget(
+    ui: &mut egui::Ui,
+    snapshot: &HudSnapshot,
+    reference: HudRef,
+    textures: &HashMap<String, TextureId>,
+    menu_open: bool,
+    outcome: &mut HudOutcome,
+    interact: bool,
+) {
+    match reference {
+        HudRef::Text(i) => draw_text_widget(ui, &snapshot.texts[i], interact, outcome),
+        HudRef::Button(i) => {
+            let btn = &snapshot.buttons[i];
+            let texture = btn
+                .texture_path
+                .as_ref()
+                .and_then(|path| textures.get(path).copied());
+            draw_button_widget(ui, btn, texture, interact, menu_open, outcome);
         }
-    });
+        HudRef::Image(i) => {
+            let item = &snapshot.images[i];
+            let texture = textures.get(&item.path).copied();
+            draw_image_widget(ui, item, texture, interact, outcome);
+        }
+        HudRef::Object(i) => draw_object_widget(ui, &snapshot.objects[i], interact, outcome),
+        HudRef::TextInput(i) => {
+            draw_text_input_widget(ui, &snapshot.text_inputs[i], interact, outcome)
+        }
+        HudRef::Range(i) => draw_range_widget(ui, &snapshot.ranges[i], interact, outcome),
+        HudRef::Select(i) => draw_select_widget(ui, &snapshot.selects[i], interact, outcome),
+        HudRef::Radio(i) => draw_radio_widget(ui, &snapshot.radios[i], interact, outcome),
+        HudRef::LifeBar(i) => super::life_egui::paint_life_bar(ui, &snapshot.life_bars[i]),
+    }
 }
 
 /// Widget de botón del HUD: interacción real de egui (`interact`) + pintado
@@ -2121,10 +2221,39 @@ fn is_rect_shape(shape_type: &str) -> bool {
     !matches!(shape_type, "circle" | "diamond" | "triangle")
 }
 
+/// Relleno y borde del marco de edición de una caja de texto según su
+/// estado (los mismos tonos que el viejo marco NDC de `hud.rs`): editando
+/// manda sobre seleccionado; seleccionado sin discos (multiselección)
+/// lleva el borde amarillo de selección; sin selección, marco base tenue
+/// que solo marca la extensión de la caja (imprescindible para ver y
+/// clicar cajas vacías).
+fn text_frame_colors(selected: bool, editing: bool, show_handles: bool) -> ([f32; 4], [f32; 4]) {
+    let fill = if editing {
+        [0.22_f32, 0.48, 0.95, 0.48]
+    } else if selected {
+        [0.2_f32, 0.46, 0.9, 0.42]
+    } else {
+        [0.18_f32, 0.42, 0.88, 0.38]
+    };
+    let border = if editing {
+        [1.0_f32, 0.92, 0.35, 0.95]
+    } else if selected && !show_handles {
+        // Multiselección: contorno amarillo sin discos de resize.
+        [1.0_f32, 0.85, 0.2, 0.95]
+    } else if selected {
+        [0.98_f32, 0.99, 1.0, 0.95]
+    } else {
+        [0.92_f32, 0.94, 1.0, 0.88]
+    };
+    (fill, border)
+}
+
 /// Caja de texto decorativa: etiqueta centrada y recortada a su rect (como
 /// el raster viejo dentro de su caja, que no crece con el contenido). En
 /// play con menú sensa el click para bloquear lo de debajo y disparar
-/// `on_ui_click("<id>")`, igual que el viejo hit-test de menú.
+/// `on_ui_click("<id>")`, igual que el viejo hit-test de menú. En edición
+/// pinta primero su marco (cromado del editor) en su posición por z: el
+/// glifo va siempre sobre el marco, como antes.
 fn draw_text_widget(ui: &mut egui::Ui, item: &TextItem, interact: bool, outcome: &mut HudOutcome) {
     let sense = if interact {
         Sense::CLICK
@@ -2140,6 +2269,33 @@ fn draw_text_widget(ui: &mut egui::Ui, item: &TextItem, interact: bool, outcome:
         outcome
             .actions
             .push(HudAction::UiClick(item.id.to_string()));
+    }
+    if let Some((fill, border)) = item.frame {
+        let painter = ui.painter().with_clip_rect(ui.clip_rect());
+        painter.add(Shape::rect_filled(item.rect, CornerRadius::ZERO, fill));
+        painter.add(Shape::rect_stroke(
+            item.rect,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, border),
+            StrokeKind::Inside,
+        ));
+        if item.selected && item.handle_radius > 0.0 {
+            let discs = color32(SELECTED_OUTLINE);
+            for corner in [
+                item.rect.left_top(),
+                item.rect.right_top(),
+                item.rect.left_bottom(),
+                item.rect.right_bottom(),
+            ] {
+                painter.add(Shape::Ellipse(EllipseShape {
+                    center: corner,
+                    radius: egui::Vec2::splat(item.handle_radius),
+                    fill: discs,
+                    stroke: Stroke::NONE,
+                    angle: 0.0,
+                }));
+            }
+        }
     }
     if !item.text.trim().is_empty() {
         let painter = ui.painter().with_clip_rect(item.rect);
@@ -2647,11 +2803,57 @@ mod tests {
     }
 
     #[test]
+    fn hud_refs_sort_z0_before_z1_and_negatives_first() {
+        // Repro del editor: z0 se dibuja primero (z1 encima) y los z
+        // negativos van antes que el 0; la barra de vida compite en el
+        // mismo orden que el resto de tipos.
+        let refs = sort_hud_refs(vec![
+            (1, 2, HudRef::Button(0)),
+            (0, 1, HudRef::Text(0)),
+            (-4, 7, HudRef::LifeBar(0)),
+            (0, 3, HudRef::LifeBar(1)),
+        ]);
+        assert_eq!(
+            refs,
+            vec![
+                HudRef::LifeBar(0),
+                HudRef::Text(0),
+                HudRef::LifeBar(1),
+                HudRef::Button(0)
+            ]
+        );
+    }
+
+    #[test]
     fn text_box_font_size_falls_back_to_rect_height_when_zero() {
         // Persistido: 30 px a 1080p sobre viewport de 540 pt → 15 pt.
         assert!((text_box_font_size_pts(30.0, 100.0, 0.5) - 15.0).abs() < 1e-4);
         // Fallback histórico: 0.62 del alto del rect.
         assert!((text_box_font_size_pts(0.0, 100.0, 0.5) - 62.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn text_frame_colors_match_the_old_ndc_gizmo_states() {
+        // Base (sin selección): marco tenue de los elementos de plantilla.
+        assert_eq!(
+            text_frame_colors(false, false, false),
+            ([0.18, 0.42, 0.88, 0.38], [0.92, 0.94, 1.0, 0.88])
+        );
+        // Seleccionado con selección única (discos): borde casi blanco.
+        assert_eq!(
+            text_frame_colors(true, false, true),
+            ([0.2, 0.46, 0.9, 0.42], [0.98, 0.99, 1.0, 0.95])
+        );
+        // Multiselección (sin discos): borde amarillo de selección.
+        assert_eq!(
+            text_frame_colors(true, false, false),
+            ([0.2, 0.46, 0.9, 0.42], [1.0, 0.85, 0.2, 0.95])
+        );
+        // Editando manda sobre seleccionado.
+        assert_eq!(
+            text_frame_colors(true, true, true),
+            ([0.22, 0.48, 0.95, 0.48], [1.0, 0.92, 0.35, 0.95])
+        );
     }
 
     #[test]

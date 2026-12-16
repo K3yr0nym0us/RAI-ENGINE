@@ -1,5 +1,5 @@
-//! Orquestación del overlay HUD que queda fuera del pase egui: el marco y
-//! el caret del editor para cajas de texto en edición, y el polígono/textura
+//! Orquestación del overlay HUD que queda fuera del pase egui: el caret
+//! del editor para cajas de texto en edición, y el polígono/textura
 //! de los objetos (elemento NDC que se compone aquí, no en egui: ver la
 //! cabecera de `egui_hud.rs`). Todo lo demás (Text, Button, Image y los
 //! elementos comunes) se dibuja y se sensa solo en el pase egui.
@@ -10,14 +10,13 @@
 //! de la textura de los objetos y limpia las cachés de glifos de HUD.
 
 use crate::engine3d::engine::State;
-use crate::engine3d::gizmo::GizmoVertex;
 use crate::text::{FontFamily, TextStyle, hud_button_style, hud_style};
 
 use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget as HitTarget;
 
-use super::config::{HasUiHudRect, PlayerUiTextBox, box_corners};
+use super::config::{HasUiHudRect, PlayerUiTextBox};
 use super::font::text_caret_line_ndc;
-use super::ndc_draw::{push_handle_disc, push_line_segment, push_quad};
+use super::ndc_draw::push_line_segment;
 
 /// Radio NDC de los discos de esquina del editor (antes en `text_render`).
 pub const HANDLE_RADIUS: f32 = 0.008;
@@ -126,24 +125,17 @@ impl State {
         // mutating the persisted model.
         let (fx, fy) = super::config::hud_layout_factors(vw, vh);
 
-        let mut text_boxes = self
-            .player_ui_screen_key()
-            .and_then(|key| self.player_ui_text_boxes.get(&key).cloned())
-            .unwrap_or_default();
-        for b in &mut text_boxes {
-            b.center_x *= fx;
-            b.center_y *= fy;
-            b.width *= fx;
-            b.height *= fy;
+        // Objetos de todas las capas, en orden de dibujo (jugador, luego
+        // menú) y, dentro de cada capa, ascendente por (`z_index`, id):
+        // este pase NDC es el único camino de pintado de los objetos, así
+        // que sin el orden el solape entre objetos seguía la lista.
+        let mut objects = Vec::new();
+        for (key, _is_menu_layer) in &layers {
+            let mut layer_objects: Vec<_> =
+                self.player_ui_objects.get(key).cloned().unwrap_or_default();
+            layer_objects.sort_by(|a, b| a.z_index.cmp(&b.z_index).then_with(|| a.id.cmp(&b.id)));
+            objects.extend(layer_objects);
         }
-
-        // Objetos de todas las capas, en orden de dibujo (jugador, luego menú).
-        let mut objects: Vec<_> = layers
-            .iter()
-            .flat_map(|(key, _is_menu_layer)| {
-                self.player_ui_objects.get(key).cloned().unwrap_or_default()
-            })
-            .collect();
         // Animación de objetos sobre los clones de este rebuild (el
         // polígono/textura se compone aquí, no en egui): escala sobre el
         // centro del bbox + offset en px de referencia, alfa al relleno.
@@ -160,19 +152,18 @@ impl State {
         }
 
         // Vértices NDC que quedan fuera del pase egui: el relleno/contorno
-        // de los objetos (siempre) y el marco de las cajas de texto en
-        // edición (crome del editor; el texto lo pinta egui). La selección
-        // de botón/imagen/comunes la pinta el pase egui encima de su widget.
+        // de los objetos (siempre). El marco/selección de texto, botón,
+        // imagen y comunes los pinta el pase egui en la posición por z de
+        // cada elemento, sobre su widget.
         let mut verts = Vec::new();
         // Selección efectiva de edición: marcas múltiples (Ctrl+click) o, si
-        // no las hay, la selección única heredada. Los discos de resize solo
-        // se dibujan con exactamente una selección.
+        // no las hay, la selección única heredada (los discos de resize de
+        // texto/botón/imagen/comunes los decide el snapshot egui).
         let effective_marked: Vec<HitTarget> = if self.player_ui_edit_active {
             self.player_ui_effective_marked()
         } else {
             Vec::new()
         };
-        let show_handles = effective_marked.len() == 1;
         for obj in &objects {
             let selected = if effective_marked.contains(&HitTarget::Object(obj.id)) {
                 Some(obj.id)
@@ -184,22 +175,6 @@ impl State {
                 std::slice::from_ref(obj),
                 selected,
             );
-        }
-        if self.player_ui_edit_active {
-            for b in &text_boxes {
-                let selected = if effective_marked.contains(&HitTarget::Text(b.id)) {
-                    Some(b.id)
-                } else {
-                    None
-                };
-                append_text_box_gizmo_verts(
-                    &mut verts,
-                    std::slice::from_ref(b),
-                    selected,
-                    self.player_ui_text_editing_id,
-                    show_handles,
-                );
-            }
         }
         crate::engine3d::gizmo::write_triangles(
             &self.vulkan,
@@ -301,66 +276,6 @@ fn animated_object_vertices(
         ];
     }
     tr.alpha
-}
-
-/// Marco de una caja de texto en edición (relleno/borde según selección o
-/// edición, discos de esquina si está seleccionada). El texto en sí lo
-/// pinta el pase egui, encima de este marco.
-fn append_text_box_gizmo_verts(
-    verts: &mut Vec<GizmoVertex>,
-    boxes: &[PlayerUiTextBox],
-    selected: Option<u32>,
-    editing: Option<u32>,
-    show_handles: bool,
-) {
-    for b in boxes {
-        let hw = b.width * 0.5;
-        let hh = b.height * 0.5;
-        let is_selected = selected == Some(b.id);
-        let is_editing = editing == Some(b.id);
-        let fill = if is_editing {
-            [0.22_f32, 0.48, 0.95, 0.48]
-        } else if is_selected {
-            [0.2_f32, 0.46, 0.9, 0.42]
-        } else {
-            [0.18_f32, 0.42, 0.88, 0.38]
-        };
-        let border = if is_editing {
-            [1.0_f32, 0.92, 0.35, 0.95]
-        } else if is_selected && !show_handles {
-            // Multiselección: contorno amarillo sin discos de resize.
-            [1.0_f32, 0.85, 0.2, 0.95]
-        } else if is_selected {
-            [0.98_f32, 0.99, 1.0, 0.95]
-        } else {
-            [0.92_f32, 0.94, 1.0, 0.88]
-        };
-        push_quad(
-            verts,
-            [b.center_x - hw, b.center_y - hh, 0.0],
-            [b.center_x + hw, b.center_y - hh, 0.0],
-            [b.center_x + hw, b.center_y + hh, 0.0],
-            [b.center_x - hw, b.center_y + hh, 0.0],
-            fill,
-        );
-        let (x0, y0, x1, y1) = box_corners(super::config::UiHudRect {
-            center_x: b.center_x,
-            center_y: b.center_y,
-            width: b.width,
-            height: b.height,
-        });
-        push_line_segment(verts, [x0, y0, 0.0], [x1, y0, 0.0], border);
-        push_line_segment(verts, [x1, y0, 0.0], [x1, y1, 0.0], border);
-        push_line_segment(verts, [x1, y1, 0.0], [x0, y1, 0.0], border);
-        push_line_segment(verts, [x0, y0, 0.0], [x0, y1, 0.0], border);
-
-        if is_selected && !is_editing && show_handles {
-            let handle_color = [1.0_f32, 0.85, 0.2, 0.95];
-            for (cx, cy) in [(x0, y1), (x1, y1), (x0, y0), (x1, y0)] {
-                push_handle_disc(verts, cx, cy, HANDLE_RADIUS, handle_color);
-            }
-        }
-    }
 }
 
 /// Estilo de una caja de texto: tinte y tamaño persistidos (px a 1080p

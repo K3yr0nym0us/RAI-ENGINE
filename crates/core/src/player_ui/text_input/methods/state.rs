@@ -279,9 +279,32 @@ macro_rules! __rai_player_ui_text_core {
         }
 
         /// Click sin Ctrl: ese elemento es la única marca (y selección).
+        /// Al cambiar la selección única se avisa al editor
+        /// (`PlayerUiElementSelected`): si su ventana de propiedades ya está
+        /// abierta, su contenido sigue al elemento con foco sin reabrirla.
+        /// Sin cambio (resize sobre el mismo elemento) no se emite nada, y
+        /// deseleccionar (clic en vacío) tampoco: la mini conserva el último.
         fn player_ui_mark_only(&mut self, target: PlayerUiHitTarget) {
+            let changed = self.player_ui_effective_marked() != vec![target];
             self.player_ui_marked_elements = vec![target];
             self.player_ui_sync_selected_from_marked();
+            if changed {
+                let (element_kind, id) = match target {
+                    PlayerUiHitTarget::Text(id) => ("text", id),
+                    PlayerUiHitTarget::Button(id) => ("button", id),
+                    PlayerUiHitTarget::Image(id) => ("image", id),
+                    PlayerUiHitTarget::Object(id) => ("object", id),
+                    PlayerUiHitTarget::TextInput(id) => ("text_input", id),
+                    PlayerUiHitTarget::Range(id) => ("range", id),
+                    PlayerUiHitTarget::Select(id) => ("select", id),
+                    PlayerUiHitTarget::Radio(id) => ("radio", id),
+                    PlayerUiHitTarget::LifeBar(id) => ("life_bar", id),
+                };
+                send_event(&EngineEvent::PlayerUiElementSelected {
+                    element_kind: element_kind.to_string(),
+                    id,
+                });
+            }
         }
 
         /// Ctrl+click: alterna la marca sin borrar las demás. Si aún no hay
