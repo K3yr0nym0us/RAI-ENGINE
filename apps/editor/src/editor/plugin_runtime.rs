@@ -18,6 +18,7 @@ use std::{
 use base64::Engine as _;
 use serde_json::{Value, json};
 
+use super::process::apply_no_window;
 use super::user_event::UserEvent;
 
 use rai_plugin_host::{TEXTURE_UPSCALE_ID, WORLDGEN_ID};
@@ -771,19 +772,23 @@ fn kill_pid(pid: u32) {
     {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
         let taskkill = Path::new(&system_root).join("System32/taskkill.exe");
-        let _ = Command::new(&taskkill)
+        let mut graceful = Command::new(&taskkill);
+        graceful
             .args(["/PID", &pid.to_string(), "/T"])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .stderr(Stdio::null());
+        apply_no_window(&mut graceful);
+        let _ = graceful.status();
         if wait_until_dead(pid, Duration::from_millis(1500)) {
             return;
         }
-        let _ = Command::new(&taskkill)
+        let mut forced = Command::new(&taskkill);
+        forced
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .stderr(Stdio::null());
+        apply_no_window(&mut forced);
+        let _ = forced.status();
         let _ = wait_until_dead(pid, Duration::from_secs(3));
     }
     #[cfg(not(windows))]
@@ -971,7 +976,8 @@ fn start_server_inner() -> Result<(), String> {
     // (idempotent) instead of requiring a separate install step.
     activate_assistant(&exe)?;
     let port = free_port();
-    let child = Command::new(&exe)
+    let mut command = Command::new(&exe);
+    command
         .args([
             "serve",
             "--service",
@@ -987,9 +993,9 @@ fn start_server_inner() -> Result<(), String> {
         .env("XDG_STATE_HOME", xdg_dir("state"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| error.to_string())?;
+        .stderr(Stdio::piped());
+    apply_no_window(&mut command);
+    let child = command.spawn().map_err(|error| error.to_string())?;
     let child_pid = child.id();
     register_server(child_pid, &exe, port);
     runtime.child = Some(child);
@@ -1396,11 +1402,15 @@ pub fn start_login() -> Result<(), String> {
     // No shell: rundll32 receives the validated URL as a single argument
     // (cmd /C start would re-parse unquoted &/^ in device URLs).
     #[cfg(windows)]
-    let _ = Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", &url])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    {
+        let mut opener = Command::new("rundll32");
+        opener
+            .args(["url.dll,FileProtocolHandler", &url])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        apply_no_window(&mut opener);
+        let _ = opener.spawn();
+    }
     #[cfg(not(windows))]
     let _ = Command::new("xdg-open").arg(&url).spawn();
     Ok(())

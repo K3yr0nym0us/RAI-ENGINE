@@ -10,6 +10,29 @@ use std::process::{Child, Command, Stdio};
 
 use crate::project::{LaunchRequest, ProjectType};
 
+/// Windows `CREATE_NO_WINDOW` flag value (0 on other platforms).
+fn no_window_creation_flags() -> u32 {
+    if cfg!(windows) { 0x0800_0000 } else { 0 }
+}
+
+/// Suppresses console allocation for the editor child on Windows.
+///
+/// Debug builds of the editor are console-subsystem executables (release
+/// builds are GUI subsystem). When the launcher itself runs without a
+/// console, Windows allocates a new console window for such a child unless
+/// this flag is set; the inherited stdio handles are unaffected (editor
+/// output still goes to the parent's console when there is one). No-op on
+/// non-Windows platforms.
+fn apply_no_window(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        cmd.creation_flags(no_window_creation_flags());
+    }
+    #[cfg(not(windows))]
+    let _ = (cmd, no_window_creation_flags());
+}
+
 /// Spawns the editor for `request` and returns the running child.
 pub fn spawn(request: &LaunchRequest) -> Result<Child, String> {
     let editor = editor_path()?;
@@ -19,6 +42,7 @@ pub fn spawn(request: &LaunchRequest) -> Result<Child, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
+    apply_no_window(&mut command);
     command.spawn().map_err(|error| {
         format!(
             "No se pudo iniciar el editor ({}): {error}",
@@ -82,7 +106,9 @@ fn editor_path() -> Result<PathBuf, String> {
 mod tests {
     use std::ffi::OsString;
 
-    use super::args_for;
+    use std::process::Command;
+
+    use super::{apply_no_window, args_for, no_window_creation_flags};
     use crate::project::{LaunchRequest, ProjectType};
 
     fn args(request: &LaunchRequest) -> Vec<String> {
@@ -99,6 +125,16 @@ mod tests {
             args(&LaunchRequest::new_project(ProjectType::ThreeD)),
             ["--project-type", "3D", "--confirm-exit"]
         );
+    }
+
+    #[test]
+    fn no_window_creation_flags_match_the_platform() {
+        // CREATE_NO_WINDOW on Windows; no equivalent flag elsewhere.
+        let expected = if cfg!(windows) { 0x0800_0000 } else { 0 };
+        assert_eq!(no_window_creation_flags(), expected);
+        // Applying must be safe without spawning anything.
+        let mut cmd = Command::new("rai-no-such-exe");
+        apply_no_window(&mut cmd);
     }
 
     #[test]

@@ -9,6 +9,8 @@ use std::sync::mpsc;
 
 use super::*;
 
+use crate::editor::process::apply_no_window;
+
 /// Plataforma destino del instalador del juego.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildPlatform {
@@ -325,6 +327,7 @@ impl EditorApp {
                         ]);
                         cmd
                     };
+                    apply_no_window(&mut command);
                     command.stdout(Stdio::piped()).stderr(Stdio::piped());
                     let mut child = match command.spawn() {
                         Ok(child) => child,
