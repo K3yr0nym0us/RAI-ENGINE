@@ -5,9 +5,10 @@ pub const DEFAULT_PLAY_CHARACTER_MODEL_ID: &str = "model_male_base_mesh";
 
 /// Fuente GLB del jugador: se registra como `source_path` igual que un
 /// modelo importado (ruta de biblioteca/visual), y el runtime sirve el
-/// precocido. El GLB lleva el esqueleto humanoide de 21 huesos ajustado a
-/// la malla, así el jugador por defecto puede recibir animaciones por
-/// retarget.
+/// precocido. El GLB lleva el esqueleto humanoide completo compatible con
+/// Mixamo (65 nodos: las 21 articulaciones canónicas, Spine1, 30 articulaciones
+/// de dedos y 13 marcadores de fin) ajustado a la malla, así el jugador por
+/// defecto puede recibir animaciones por retarget.
 pub const DEFAULT_PLAY_CHARACTER_SOURCE: &str = "player_demo_model.glb";
 
 /// Bake precalculado del GLB base (misma carpeta que la fuente).

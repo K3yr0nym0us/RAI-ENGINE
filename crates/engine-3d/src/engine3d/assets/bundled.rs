@@ -410,8 +410,8 @@ mod bake_load_tests {
             .expect("el jugador por defecto debe traer esqueleto skinned");
         assert_eq!(
             anim.joint_names.len(),
-            21,
-            "esqueleto humanoide completo: {:?}",
+            65,
+            "esqueleto humanoide completo (Mixamo: 52 articulaciones + 13 marcadores de fin): {:?}",
             anim.joint_names
         );
         let map = HumanoidMap::resolve_asset(anim);

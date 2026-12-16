@@ -85,8 +85,10 @@ sigue sin reflejar el fallo de lectura.
 ### El jugador por defecto sí tiene esqueleto
 
 La fuente original (`player_demo_model.fbx`, sin `Deformer`/`Cluster`/`BindPose`)
-se convirtió a `player_demo_model.glb` con un esqueleto humanoide de 21 huesos
-ajustado a la malla (bind pose = pose de la malla, sin clips propios). El precocido
+se convirtió a `player_demo_model.glb` con un esqueleto humanoide compatible con
+Mixamo de 65 nodos ajustado a la malla (las 21 articulaciones canónicas, `Spine1`,
+30 articulaciones de dedos y 13 marcadores de fin; los marcadores van en
+`skin.joints` sin pesos; bind pose = pose de la malla, sin clips propios). El precocido
 (`player_demo_model.raiasset`, importador v16) trae piezas skinned + esqueleto, así
 que el jugador por defecto pasa la puerta de retarget y puede recibir animaciones
 enviadas desde otros personajes. Los clips siguen viviendo en los modelos que los
