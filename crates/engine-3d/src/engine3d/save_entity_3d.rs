@@ -129,16 +129,24 @@ pub fn build_entity_3d_snapshot(
     };
 
     // Fuente de retarget humanoid persistida: clave durable del modelo
-    // origen. Los clips solo-en-origen viajan como entradas embebidas sin
-    // frames (igual que los clips propios del asset) para que la lista de
-    // animaciones del destino sobreviva al guardado sin depender de que la
-    // fuente siga resoluble en el próximo arranque.
-    let retarget_source_model_id = state
-        .model_animation_bindings
-        .get(&id)
-        .and_then(|binding| binding.source_model_id.clone())
-        .or_else(|| state.retarget_source_by_entity.get(&id).cloned())
-        .filter(|key| !key.trim().is_empty());
+    // origen + único clip enviado. El clip solo-en-origen enviado viaja
+    // como entrada embebida sin frames (igual que los clips propios del
+    // asset) para que la lista de animaciones del destino sobreviva al
+    // guardado sin depender de que la fuente siga resoluble en el próximo
+    // arranque; con transferencia model-wide legacy viajan todos los
+    // solo-en-origen de la fuente, como antes.
+    let (retarget_source_model_id, retarget_clip) = match state.model_animation_bindings.get(&id) {
+        Some(binding) if binding.source_model_id.is_some() || binding.retarget_clip.is_some() => (
+            binding.source_model_id.clone(),
+            binding.retarget_clip.clone(),
+        ),
+        _ => match state.retarget_source_by_entity.get(&id) {
+            Some((key, clip)) => (Some(key.clone()), clip.clone()),
+            None => (None, None),
+        },
+    };
+    let retarget_source_model_id = retarget_source_model_id.filter(|key| !key.trim().is_empty());
+    let retarget_clip = retarget_clip.filter(|name| !name.trim().is_empty());
     if let Some(source_key) = retarget_source_model_id.as_deref()
         && let Some(binding) = state.model_animation_bindings.get(&id)
         && let Some(target_asset) = state.get_model_asset_for_entity(&binding.asset_path, id)
@@ -147,6 +155,11 @@ pub fn build_entity_3d_snapshot(
     {
         let list = animations.get_or_insert_default();
         for clip in &source_asset.clips {
+            if let Some(sent) = retarget_clip.as_deref()
+                && sent != clip.name
+            {
+                continue;
+            }
             if list.iter().any(|own| own.name == clip.name) {
                 continue;
             }
@@ -247,6 +260,7 @@ pub fn build_entity_3d_snapshot(
         model,
         model_id,
         retarget_source_model_id,
+        retarget_clip,
         position: t.position.to_array(),
         rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
         scale: t.scale.to_array(),

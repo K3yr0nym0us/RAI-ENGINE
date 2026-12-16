@@ -142,8 +142,13 @@ impl State {
                 clip_name,
                 clip_root_motion,
             }) => {
+                // Per-clip transfer: the sent clip name (editor confirm
+                // flow always sends it) restricts retargeting to that one
+                // clip. Absent/empty stays model-wide for legacy callers.
                 let clip_name = clip_name.unwrap_or_default();
-                match self.set_entity_retarget_source(target_id, &source_model_id, true) {
+                let sent_clip = (!clip_name.trim().is_empty()).then_some(clip_name.as_str());
+                match self.set_entity_retarget_source(target_id, &source_model_id, sent_clip, true)
+                {
                     Ok(key) => {
                         // El flag de root motion del clip enviado viaja con
                         // el comando: siembra el mapa del destino para que

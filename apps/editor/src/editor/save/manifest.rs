@@ -134,8 +134,13 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         .map(str::to_string)
         .unwrap_or_else(|| format!("Scene-{active_scene_id:02}"));
 
-    let active_scene =
-        engine_scene_to_saved_scene(engine_scene, active_scene_id, &active_scene_name, state);
+    let active_scene = engine_scene_to_saved_scene(
+        engine_scene,
+        active_scene_id,
+        &active_scene_name,
+        state,
+        input.project_type == "3D",
+    );
 
     let mut scenes = if state.scenes.is_empty() {
         vec![active_scene]
@@ -348,13 +353,19 @@ fn merge_scene(tab: &Value, active_scene: &Value, active_scene_id: u64) -> Value
     }
 }
 
-fn engine_scene_to_saved_scene(scene: &Value, id: u64, name: &str, state: &ProjectState) -> Value {
+fn engine_scene_to_saved_scene(
+    scene: &Value,
+    id: u64,
+    name: &str,
+    state: &ProjectState,
+    is_3d: bool,
+) -> Value {
     let entities: Vec<Value> = scene
         .get("entities")
         .and_then(Value::as_array)
         .map(|list| {
             list.iter()
-                .map(|raw| map_engine_entity(raw, state))
+                .map(|raw| map_engine_entity(raw, state, is_3d))
                 .collect()
         })
         .unwrap_or_default();
@@ -362,7 +373,7 @@ fn engine_scene_to_saved_scene(scene: &Value, id: u64, name: &str, state: &Proje
     let player = scene
         .get("player")
         .filter(|value| value.is_object())
-        .map(|raw| map_engine_entity(raw, state))
+        .map(|raw| map_engine_entity(raw, state, is_3d))
         .unwrap_or(Value::Null);
 
     let camera2d = scene
@@ -446,12 +457,35 @@ fn build_world(world: Option<&Value>) -> Value {
     Value::Object(out)
 }
 
-fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
+/// Claves de retarget obligatorias en entidades 3D del manifiesto (sin
+/// compatibilidad con saves viejos): si tras fusionar snapshot+meta falta
+/// alguna, se deja ausente a propósito —nunca se fabrica un `null` en
+/// silencio— y la carga del motor la rechaza como campo requerido
+/// ausente. En 2D no aplica (su esquema no lleva retarget).
+fn require_retarget_keys(entity: &Value, is_3d: bool) {
+    if !is_3d {
+        return;
+    }
+    let missing = entity.as_object().is_some_and(|obj| {
+        !obj.contains_key("retarget_source_model_id") || !obj.contains_key("retarget_clip")
+    });
+    if missing {
+        log::error!(
+            "[save] entidad sin claves de retarget obligatorias \
+             (retarget_source_model_id/retarget_clip); faltan en el snapshot \
+             del motor y el manifiesto será rechazado al cargar"
+        );
+    }
+}
+
+fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
     let mut entity = normalize_engine_entity(raw);
     let Some(id) = entity.get("id").and_then(Value::as_u64) else {
+        require_retarget_keys(&entity, is_3d);
         return entity;
     };
     let Some(meta) = state.entity_meta_for(id) else {
+        require_retarget_keys(&entity, is_3d);
         return entity;
     };
 
@@ -468,6 +502,7 @@ fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
     let animations = merge_animation_editor_meta(engine_animations, meta_animations);
 
     let Some(obj) = entity.as_object_mut() else {
+        require_retarget_keys(&entity, is_3d);
         return entity;
     };
     if let Some(animations) = animations {
@@ -494,7 +529,8 @@ fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
     }
     // Fuente de retarget humanoid: manda la clave del meta del editor (la
     // fija el resultado del comando al confirmar el envío); sin meta, se
-    // conserva la que traiga el snapshot del motor en el propio entity.
+    // conserva la que traiga el snapshot del motor en el propio entity
+    // (obligatoria en el formato nuevo: el snapshot siempre la emite).
     if let Some(source) = meta
         .get("retarget_source_model_id")
         .and_then(Value::as_str)
@@ -504,6 +540,15 @@ fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
             "retarget_source_model_id".into(),
             Value::String(source.to_string()),
         );
+    }
+    // Único clip enviado (transferencia por clip): manda el meta del
+    // editor; sin meta se conserva el que traiga el snapshot del motor.
+    if let Some(clip) = meta
+        .get("retarget_clip")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+    {
+        obj.insert("retarget_clip".into(), Value::String(clip.to_string()));
     }
     if let Some(source) = meta
         .get("visualScriptRhai")
@@ -533,6 +578,7 @@ fn map_engine_entity(raw: &Value, state: &ProjectState) -> Value {
         obj.insert("blueprintSource".into(), Value::Bool(true));
     }
 
+    require_retarget_keys(&entity, is_3d);
     entity
 }
 
@@ -1119,6 +1165,8 @@ mod tests {
                 "category": "character",
                 "model": "model_hero",
                 "model_id": "model_hero",
+                "retarget_source_model_id": null,
+                "retarget_clip": null,
                 "position": [0.0, 0.0, 0.0],
                 "rotation": [0.0, 0.0, 0.0, 1.0],
                 "scale": [1.0, 1.0, 1.0],
@@ -1450,6 +1498,13 @@ mod tests {
                 "retarget_source_model_id".into(),
                 json!("model_male_base_mesh"),
             );
+        project
+            .entity_meta
+            .get_mut("7")
+            .expect("meta de la entidad 7")
+            .as_object_mut()
+            .expect("meta es objeto")
+            .insert("retarget_clip".into(), json!("wave"));
         let manifest = build_manifest(&ManifestInput {
             engine_scene: &engine_scene(),
             state: &project,
@@ -1457,10 +1512,14 @@ mod tests {
             game_style: "third-person",
         });
         // Snapshot del motor (sin la clave) + meta del editor: la clave
-        // durable sobrevive snapshot → manifest.
+        // durable sobrevive snapshot → manifest, junto al clip enviado.
         assert_eq!(
             manifest["scenes"][0]["entities"][0]["retarget_source_model_id"],
             json!("model_male_base_mesh")
+        );
+        assert_eq!(
+            manifest["scenes"][0]["entities"][0]["retarget_clip"],
+            json!("wave")
         );
     }
 
@@ -1468,6 +1527,7 @@ mod tests {
     fn manifest_keeps_retarget_source_from_engine_snapshot_without_meta() {
         let mut scene = engine_scene();
         scene["entities"][0]["retarget_source_model_id"] = json!("model_hero");
+        scene["entities"][0]["retarget_clip"] = json!("run");
         let manifest = build_manifest(&ManifestInput {
             engine_scene: &scene,
             state: &state(),
@@ -1478,6 +1538,35 @@ mod tests {
             manifest["scenes"][0]["entities"][0]["retarget_source_model_id"],
             json!("model_hero")
         );
+        assert_eq!(
+            manifest["scenes"][0]["entities"][0]["retarget_clip"],
+            json!("run")
+        );
+    }
+
+    #[test]
+    fn manifest_never_fabricates_missing_retarget_keys() {
+        // Sin compatibilidad: si el snapshot del motor no trae las claves
+        // obligatorias, el manifiesto tampoco las inventa (quedan
+        // ausentes y la carga del motor las rechaza como requeridas).
+        let mut scene = engine_scene();
+        scene["entities"][0]
+            .as_object_mut()
+            .expect("entidad es objeto")
+            .remove("retarget_source_model_id");
+        scene["entities"][0]
+            .as_object_mut()
+            .expect("entidad es objeto")
+            .remove("retarget_clip");
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &scene,
+            state: &state(),
+            project_type: "3D",
+            game_style: "third-person",
+        });
+        let entity = &manifest["scenes"][0]["entities"][0];
+        assert!(entity.get("retarget_source_model_id").is_none());
+        assert!(entity.get("retarget_clip").is_none());
     }
 
     #[test]

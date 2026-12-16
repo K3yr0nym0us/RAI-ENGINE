@@ -244,9 +244,16 @@ pub struct SavedEntity3D {
     pub model: String,
     #[serde(default)]
     pub model_id: Option<String>,
-    /// Fuente de retarget humanoid persistida (ausente en saves antiguos).
-    #[serde(default)]
+    /// Fuente de retarget humanoid persistida. Clave obligatoria en el
+    /// formato guardado (`null` = sin retarget); un payload sin la clave
+    /// no deserializa (sin compatibilidad con saves viejos).
+    #[serde(deserialize_with = "crate::engine3d::ipc::deserialize_present_option_string")]
     pub retarget_source_model_id: Option<String>,
+    /// Único clip enviado desde la fuente. Clave obligatoria en el
+    /// formato guardado (`null` = model-wide); un payload sin la clave
+    /// no deserializa.
+    #[serde(deserialize_with = "crate::engine3d::ipc::deserialize_present_option_string")]
+    pub retarget_clip: Option<String>,
     pub position: [f32; 3],
     #[serde(default)]
     pub rotation: Option<[f32; 4]>,
@@ -385,6 +392,7 @@ pub struct PendingRestore {
     pub blueprint_id: Option<String>,
     pub entity_category: Option<String>,
     pub retarget_source_model_id: Option<String>,
+    pub retarget_clip: Option<String>,
     pub visual_model_path: Option<String>,
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
@@ -409,17 +417,46 @@ mod tests {
     #[test]
     fn retarget_source_survives_saved_entity_round_trip() {
         let with_source: SavedEntity3D = serde_json::from_str(&entity_json(
-            r#","retarget_source_model_id":"model_male_base_mesh""#,
+            r#","retarget_source_model_id":"model_male_base_mesh","retarget_clip":"wave""#,
         ))
         .expect("entity with retarget source");
         assert_eq!(
             with_source.retarget_source_model_id.as_deref(),
             Some("model_male_base_mesh")
         );
+        assert_eq!(with_source.retarget_clip.as_deref(), Some("wave"));
 
-        // Save antiguo sin el campo: legacy exacto, sin fuente.
-        let legacy: SavedEntity3D =
-            serde_json::from_str(&entity_json("")).expect("legacy entity without the field");
-        assert_eq!(legacy.retarget_source_model_id, None);
+        // Sin retarget: ambas claves presentes con `null` (formato nuevo).
+        let without: SavedEntity3D = serde_json::from_str(&entity_json(
+            r#","retarget_source_model_id":null,"retarget_clip":null"#,
+        ))
+        .expect("entity with null retarget keys");
+        assert_eq!(without.retarget_source_model_id, None);
+        assert_eq!(without.retarget_clip, None);
+
+        // La serialización siempre emite ambas claves, incluso en `null`.
+        let serialized = serde_json::to_value(&without).expect("serialize entity");
+        assert_eq!(
+            serialized["retarget_source_model_id"],
+            serde_json::Value::Null
+        );
+        assert_eq!(serialized["retarget_clip"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn saved_entity_without_retarget_keys_is_rejected() {
+        // Sin compatibilidad con saves viejos: falta cualquier clave de
+        // retarget ⇒ error de deserialización (rechazo al cargar).
+        for extra in [
+            "",
+            r#","retarget_source_model_id":null"#,
+            r#","retarget_clip":null"#,
+            r#","retarget_source_model_id":"model_male_base_mesh""#,
+        ] {
+            assert!(
+                serde_json::from_str::<SavedEntity3D>(&entity_json(extra)).is_err(),
+                "payload sin ambas claves de retarget debe rechazarse: {extra:?}"
+            );
+        }
     }
 }

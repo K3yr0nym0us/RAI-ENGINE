@@ -690,12 +690,6 @@ impl EditorApp {
                             .entity_meta
                             .entry(target_id.to_string())
                             .or_insert_with(|| json!({}));
-                        if let Some(obj) = meta.as_object_mut() {
-                            obj.insert(
-                                "retarget_source_model_id".to_string(),
-                                json!(source_model_id),
-                            );
-                        }
                         let clip_label = if clip_name.is_empty() {
                             self.entity_properties
                                 .animation_send
@@ -705,6 +699,21 @@ impl EditorApp {
                         } else {
                             clip_name.to_string()
                         };
+                        if let Some(obj) = meta.as_object_mut() {
+                            obj.insert(
+                                "retarget_source_model_id".to_string(),
+                                json!(source_model_id),
+                            );
+                            // Transferencia por clip: se persiste el único
+                            // clip enviado junto a la fuente. Sin nombre
+                            // (resultado legacy) se retira cualquier clip
+                            // anterior para no restringir de más.
+                            if clip_label.is_empty() {
+                                obj.remove("retarget_clip");
+                            } else {
+                                obj.insert("retarget_clip".to_string(), json!(clip_label));
+                            }
+                        }
                         self.push_log(
                             format!(
                                 "[Animación] «{clip_label}» enviada a «{target_label}» (retarget humanoid)"

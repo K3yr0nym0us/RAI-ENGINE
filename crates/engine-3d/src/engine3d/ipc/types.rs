@@ -273,6 +273,20 @@ fn default_texture_lod_preview_tier() -> String {
     "low".to_string()
 }
 
+/// Deserializa un `Option<String>` cuya clave es obligatoria: debe venir
+/// siempre presente (valor o `null`). Sin esto, serde trataría la clave
+/// ausente de un campo `Option` como `None` implícito, reintroduciendo
+/// compatibilidad con saves viejos que no se quiere.
+pub(crate) fn deserialize_present_option_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+    Option::<String>::deserialize(deserializer)
+}
+
 /// Entidad 3D — docs/yaml/gameplay/Entities_Model_3D.yaml (`common`).
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveEntity3DSnapshot {
@@ -284,9 +298,16 @@ pub struct SaveEntity3DSnapshot {
     pub model_id: Option<String>,
     /// Fuente de retarget humanoid persistida: clave durable (`model_id` o
     /// ruta normalizada) del modelo cuyos clips se retargetean a esta
-    /// entidad. Ausente en saves antiguos = sin retarget (legacy exacto).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// entidad. Clave obligatoria en el formato guardado (`null` = sin
+    /// retarget); un payload sin la clave no deserializa.
+    #[serde(deserialize_with = "deserialize_present_option_string")]
     pub retarget_source_model_id: Option<String>,
+    /// Único clip enviado desde la fuente (`set_retarget_source`): solo
+    /// ese nombre se reproduce retargeteado. Clave obligatoria en el
+    /// formato guardado (`null` = model-wide); un payload sin la clave
+    /// no deserializa.
+    #[serde(deserialize_with = "deserialize_present_option_string")]
+    pub retarget_clip: Option<String>,
     pub position: [f32; 3],
     pub rotation: [f32; 4],
     pub scale: [f32; 3],

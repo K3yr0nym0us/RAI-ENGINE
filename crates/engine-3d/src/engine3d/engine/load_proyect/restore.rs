@@ -138,6 +138,7 @@ pub fn build_generic_pending_restore(
         blueprint_id: entity.blueprint_id.clone(),
         entity_category: entity_library_category(&entity.category),
         retarget_source_model_id: entity.retarget_source_model_id.clone(),
+        retarget_clip: entity.retarget_clip.clone(),
         visual_model_path: visual,
         interactable: entity.interactable.clone(),
         saved_entity_id: entity.id,
@@ -174,6 +175,7 @@ pub fn build_player_pending_restore_from_entity(entity: &SavedEntity3D) -> Pendi
         blueprint_id: entity.blueprint_id.clone(),
         entity_category: None,
         retarget_source_model_id: entity.retarget_source_model_id.clone(),
+        retarget_clip: entity.retarget_clip.clone(),
         visual_model_path: visual,
         interactable: entity.interactable.clone(),
         saved_entity_id: entity.id,
@@ -276,7 +278,11 @@ pub fn apply_full_entity_restore(
     // Fuente de retarget persistida: se registra antes del posible re-bind
     // por `replace_entity_model` para que el binding nuevo la recoja; si la
     // fuente aún no resolvió, el tick la completa cuando cargue.
-    state.apply_retarget_source_from_restore(id, pending.retarget_source_model_id.as_deref());
+    state.apply_retarget_source_from_restore(
+        id,
+        pending.retarget_source_model_id.as_deref(),
+        pending.retarget_clip.as_deref(),
+    );
 
     if let Some(visual) = pending
         .visual_model_path

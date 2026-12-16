@@ -661,6 +661,8 @@ mod tests {
                 "name": "Hero",
                 "category": "character",
                 "model": "[Player]",
+                "retarget_source_model_id": null,
+                "retarget_clip": null,
                 "position": [1.0, 2.0, 3.0],
                 "rotation": [0.0, 0.0, 0.0, 1.0],
                 "scale": [1.0, 1.0, 1.0],
@@ -690,6 +692,22 @@ mod tests {
             serde_json::to_value(&decoded).expect("decoded json"),
             serde_json::to_value(&payload).expect("payload json")
         );
+    }
+
+    #[test]
+    fn save_payload_requires_retarget_keys_on_entities() {
+        // Formato nuevo: ambas claves de retarget siempre presentes
+        // (`null` sin retarget); si falta alguna, el payload se rechaza.
+        let mut value = serde_json::to_value(sample_save_payload()).expect("payload json");
+        value["entities"][0]["retarget_source_model_id"] = serde_json::Value::Null;
+        value["entities"][0]["retarget_clip"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<SaveSceneSnapshotPayload>(value.clone()).is_ok());
+
+        value["entities"][0]
+            .as_object_mut()
+            .expect("entidad es objeto")
+            .remove("retarget_clip");
+        assert!(serde_json::from_value::<SaveSceneSnapshotPayload>(value).is_err());
     }
 
     #[test]
