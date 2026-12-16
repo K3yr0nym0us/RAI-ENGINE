@@ -184,12 +184,64 @@ pub struct HudEditorState {
     pub z_drafts: HashMap<u32, NumberDraft>,
 }
 
-/// Lista de elementos del motor para la pantalla que se está editando.
+/// Lista de elementos del motor para la pantalla que se está editando
+/// (última emisión recibida; los consumidores de la pantalla en edición
+/// la leen directamente).
 #[derive(Debug, Clone, Default)]
 pub struct HudElements {
     pub scope: String,
     pub screen_id: String,
     pub items: Vec<HudElement>,
+}
+
+/// Caché de listas del motor por pantalla (`(scope, screen_id)`): cada
+/// emisión reemplaza SOLO el slot de su pantalla (la lista del motor es
+/// autoritativa por pantalla, sin fusionar). Así, emitir la lista de un
+/// menú en edición no expulsa la de la pantalla Player activa, que es la
+/// que leen los subs «Belt»/«Life» del sidebar.
+pub type HudElementsByScreen = HashMap<(String, String), HudElements>;
+
+/// Guarda una emisión en su slot por pantalla. Sin scope/screen_id no hay
+/// clave fiable (la última emisión sigue en `hud_elements` para los
+/// consumidores de la pantalla en edición, que toleran el vacío).
+pub fn store_hud_elements(by_screen: &mut HudElementsByScreen, elements: &HudElements) {
+    if elements.scope.is_empty() || elements.screen_id.is_empty() {
+        return;
+    }
+    by_screen.insert(
+        (elements.scope.clone(), elements.screen_id.clone()),
+        elements.clone(),
+    );
+}
+
+/// Entrada de la pantalla Player activa para «Belt»/«Life»: la última
+/// emisión si es justo esa pantalla; si no, su slot en la caché por
+/// pantalla (p. ej. mientras se edita un menú). `None` si la activa aún
+/// no tiene lista (caption honesto de mismatch en el sidebar).
+pub fn resolve_active_player_hud_elements<'a>(
+    ui_screens: &crate::editor::ui_screens::UiScreenLists,
+    latest: &'a HudElements,
+    by_screen: &'a HudElementsByScreen,
+) -> Option<&'a HudElements> {
+    let active_id = ui_screens
+        .player
+        .iter()
+        .find(|screen| screen.active)
+        .map(|screen| screen.id.as_str())?;
+    if latest.scope == "player" && latest.screen_id == active_id {
+        return Some(latest);
+    }
+    by_screen.get(&(String::from("player"), active_id.to_string()))
+}
+
+/// Atajo sobre el estado de la app: lista cacheada de la pantalla Player
+/// activa (ver [`resolve_active_player_hud_elements`]).
+pub fn active_player_hud_elements(app: &EditorApp) -> Option<&HudElements> {
+    resolve_active_player_hud_elements(
+        &app.ui_screens,
+        &app.hud_elements,
+        &app.hud_elements_by_screen,
+    )
 }
 
 fn number(value: Option<&Value>) -> u32 {
@@ -934,6 +986,10 @@ pub fn end_edit(app: &mut EditorApp) {
         "active": false,
     }));
     app.send_engine(json!({ "cmd": "set_player_ui_object_draw", "active": false }));
+    // La caché puede guardar la pantalla recién editada (un menú o una
+    // pantalla de jugador no activa): se repide la lista de la activa
+    // para que los subs «Life»/«Belt» vuelvan a listar sin recargar.
+    app.request_active_hud_elements_list();
 }
 
 /// `true` cuando el motor está en edición HUD: ESPEJO del flag del motor
@@ -994,7 +1050,10 @@ pub fn close_window(app: &mut EditorApp) {
 /// Resuelve el alta pendiente contra la lista del motor (por frame, FUERA de
 /// la ventana nativa: es lo que permite que el slot la cree en absoluto).
 ///
-/// - Con mini ya fijada o sin pendiente: nada.
+/// - Con mini fijada: solo poda si su elemento ya no está en la lista
+///   del motor para esta pantalla (borrado por otra vía que su propia
+///   mini): limpia `mini_element`/`open_cards` y el slot nativo destruye
+///   la ventana en el mismo frame. Lista de otra pantalla: no poda.
 /// - Con id nuevo en lista (> techo al crear): fija `mini_element` e inserta
 ///   su tarjeta en `open_cards` (mismo comportamiento que tenía la ventana).
 /// - Objeto cuyo dibujo terminó sin alta en lista (cancelado): limpia el
@@ -1004,13 +1063,19 @@ pub fn close_window(app: &mut EditorApp) {
 /// (`EditorWindow::sync_element_config_window`, que corre en el redraw y en
 /// `request_editor_redraw` antes de calcular `wants`).
 pub fn resolve_creation(app: &mut EditorApp) {
-    if app.hud_editor.mini_element.is_some() {
+    if let Some((kind, id)) = app.hud_editor.mini_element {
+        if let Some(elements) = screen_elements_for_resolve(app)
+            && !elements.iter().any(|e| e.kind == kind && e.id == id)
+        {
+            app.hud_editor.mini_element = None;
+            app.hud_editor.open_cards.remove(&(kind, id));
+        }
         return;
     }
     let Some((kind, ceiling)) = app.hud_editor.pending_creation else {
         return;
     };
-    let elements = screen_elements_for_resolve(app);
+    let elements = screen_elements_for_resolve(app).unwrap_or_default();
     let new_id = elements
         .iter()
         .filter(|e| e.kind == kind)
@@ -1031,7 +1096,10 @@ pub fn resolve_creation(app: &mut EditorApp) {
     }
 }
 
-fn screen_elements_for_resolve(app: &EditorApp) -> Vec<HudElement> {
+/// Lista del motor para la pantalla en edición, o `None` si la caché es de
+/// otra pantalla: la poda de la mini solo actúa con lista autoritativa (una
+/// lista vacía de ESTA pantalla sí poda; una de otra, nunca).
+fn screen_elements_for_resolve(app: &EditorApp) -> Option<Vec<HudElement>> {
     let editor_scope = if app.hud_editor.scope == "menu" {
         "menu"
     } else {
@@ -1042,9 +1110,9 @@ fn screen_elements_for_resolve(app: &EditorApp) -> Vec<HudElement> {
         && (app.hud_elements.screen_id.is_empty()
             || app.hud_elements.screen_id == app.hud_editor.screen_id);
     if matches_screen {
-        app.hud_elements.items.clone()
+        Some(app.hud_elements.items.clone())
     } else {
-        Vec::new()
+        None
     }
 }
 
@@ -1407,6 +1475,34 @@ mod tests {
     }
 
     #[test]
+    fn resolve_creation_prunes_a_mini_whose_element_left_the_list() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        begin_edit(&mut app, "player", "hud-main");
+        app.hud_editor.mini_element = Some((HudElementKind::Button, 4));
+        app.hud_editor
+            .open_cards
+            .insert((HudElementKind::Button, 4));
+
+        // Lista autoritativa de ESTA pantalla sin el elemento (borrado por
+        // otra vía): la mini se poda sin leer ids colgantes.
+        app.hud_elements.scope = "player".to_owned();
+        app.hud_elements.screen_id = "hud-main".to_owned();
+        app.hud_elements.items.clear();
+        resolve_creation(&mut app);
+        assert_eq!(app.hud_editor.mini_element, None);
+        assert!(app.hud_editor.open_cards.is_empty());
+
+        // Lista de OTRA pantalla: no es autoritativa, la mini se conserva.
+        app.hud_editor.mini_element = Some((HudElementKind::Button, 4));
+        app.hud_elements.screen_id = "hud-other".to_owned();
+        resolve_creation(&mut app);
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((HudElementKind::Button, 4))
+        );
+    }
+
+    #[test]
     fn engine_edit_mirror_survives_window_close_and_falls_on_end_edit_and_resets() {
         let mut app = EditorApp::new(crate::editor::cli::Cli::default());
         assert!(!app.hud_editor.engine_edit_active);
@@ -1429,6 +1525,43 @@ mod tests {
         assert!(app.hud_editor.engine_edit_active);
         app.handle_engine_event(&json!({ "event": "stopped" }));
         assert!(!app.hud_editor.engine_edit_active);
+    }
+
+    #[test]
+    fn end_edit_reprobes_the_active_hud_list() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        let active_id = app
+            .ui_screens
+            .player
+            .iter()
+            .find(|screen| screen.active)
+            .expect("la app siembra una pantalla HUD activa")
+            .id
+            .clone();
+
+        // Edición de un menú: la caché de elementos queda con esa
+        // pantalla, que no es la activa de jugador de los subs.
+        begin_edit(
+            &mut app,
+            "menu",
+            rai_engine_core::editor_defaults::player_ui::DEFAULT_3D_MENU_SCREEN_ID,
+        );
+        app.pending_engine.borrow_mut().clear();
+
+        end_edit(&mut app);
+
+        // Al salir se repide la lista de la pantalla activa (probe).
+        assert!(!app.hud_editor.engine_edit_active);
+        let pending = app.pending_engine.borrow();
+        assert!(
+            pending.iter().any(|cmd| {
+                cmd["cmd"] == "set_player_ui_edit_mode"
+                    && cmd["active"] == true
+                    && cmd["scope"] == "player"
+                    && cmd["screen_id"] == active_id
+            }),
+            "pending: {pending:?}"
+        );
     }
 
     #[test]

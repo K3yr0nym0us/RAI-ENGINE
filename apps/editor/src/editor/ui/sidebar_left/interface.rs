@@ -7,6 +7,7 @@ pub(super) fn ui_body(
     locale: Locale,
     actions: &mut Vec<LeftAction>,
     hud_elements: &crate::editor::hud_editor::HudElements,
+    hud_elements_by_screen: &crate::editor::hud_editor::HudElementsByScreen,
 ) {
     sub(
         ui,
@@ -72,6 +73,16 @@ pub(super) fn ui_body(
         .find(|screen| screen.active)
         .map(|screen| screen.id.clone());
 
+    // Belt/Life leen la lista CACHEADA de la pantalla Player activa (no
+    // la última emisión): editar otra pantalla (menú) emite su lista y
+    // sobrescribe `hud_elements`, pero no este slot; sin slot para la
+    // activa se conserva el caption de mismatch honesto.
+    let active_hud_elements = crate::editor::hud_editor::resolve_active_player_hud_elements(
+        ui_screens,
+        hud_elements,
+        hud_elements_by_screen,
+    );
+
     // Cinturón de la pantalla Player UI activa: alta de plantilla y UNA
     // sola fila para todo el cinturón (nombre + editar + eliminar), como
     // «Life»; editar abre la primera casilla y eliminar borra el grupo.
@@ -95,10 +106,7 @@ pub(super) fn ui_body(
             }
             ui.add_space(2.0);
 
-            let list_matches_active = active_screen_id.is_some()
-                && hud_elements.scope == "player"
-                && Some(hud_elements.screen_id.as_str()) == active_screen_id.as_deref();
-            if !list_matches_active {
+            let Some(active_elements) = active_hud_elements else {
                 if active_screen_id.is_some() {
                     widgets::caption(
                         ui,
@@ -109,13 +117,13 @@ pub(super) fn ui_body(
                     );
                 }
                 return;
-            }
-            let has_belt = hud_elements.items.iter().any(|element| {
+            };
+            let has_belt = active_elements.items.iter().any(|element| {
                 element.kind == crate::editor::hud_editor::HudElementKind::Button
                     && is_belt_slot_key(&element.key)
             });
             if has_belt {
-                belt_row(ui, &hud_elements.items, locale, actions);
+                belt_row(ui, &active_elements.items, locale, actions);
             } else {
                 widgets::caption(ui, crate::editor::i18n::tr(locale, "No belt yet"));
             }
@@ -193,10 +201,7 @@ pub(super) fn ui_body(
             }
             ui.add_space(2.0);
 
-            let list_matches_active = active_screen_id.is_some()
-                && hud_elements.scope == "player"
-                && Some(hud_elements.screen_id.as_str()) == active_screen_id.as_deref();
-            if !list_matches_active {
+            let Some(active_elements) = active_hud_elements else {
                 if active_screen_id.is_some() {
                     widgets::caption(
                         ui,
@@ -207,9 +212,9 @@ pub(super) fn ui_body(
                     );
                 }
                 return;
-            }
+            };
             let mut any = false;
-            for element in &hud_elements.items {
+            for element in &active_elements.items {
                 if element.kind != crate::editor::hud_editor::HudElementKind::LifeBar {
                     continue;
                 }

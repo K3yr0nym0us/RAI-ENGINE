@@ -202,6 +202,40 @@ fn plugins_manual_width_decision(
     last_requested.is_some_and(|requested| (inner_width - requested).abs() > 2.0)
 }
 
+/// ¿Redimensionable a mano (bordes)? La grande de HUD/«agregar elementos»
+/// NO: tamaño fijo al abrir (`HUD_WIDTH`×`HUD_HEIGHT`, con scroll interno si
+/// el contenido no cabe); su ajuste por contenido medido sigue pidiendo
+/// tamaño por frame, pero en Windows una ventana no redimensionable lo
+/// ignora y conserva el inicial. La mini de propiedades sí lo conserva.
+fn native_window_resizable(kind: NativeModal) -> bool {
+    matches!(
+        kind,
+        NativeModal::SceneVisualScript
+            | NativeModal::InteractionTooltip
+            | NativeModal::EntityProperties
+            | NativeModal::ElementConfig
+            | NativeModal::UiScreenScript
+            | NativeModal::Plugins
+            | NativeModal::Profiler
+            | NativeModal::TextureUpscale
+            | NativeModal::TextureUpscaleReview
+            | NativeModal::TextureUpscaleProgress
+    )
+}
+
+/// Botones de título habilitados. La grande de HUD va sin MAXIMIZE (sin
+/// caja de maximizar ni doble-clic en el título que maximice), igual que el
+/// progreso de texturas; el selector de modelos solo conserva la X.
+fn native_window_buttons(kind: NativeModal) -> WindowButtons {
+    match kind {
+        NativeModal::ModelPicker => WindowButtons::CLOSE,
+        NativeModal::HudEditor | NativeModal::TextureUpscaleProgress => {
+            WindowButtons::CLOSE | WindowButtons::MINIMIZE
+        }
+        _ => WindowButtons::all(),
+    }
+}
+
 fn uses_dynamic_size(kind: NativeModal) -> bool {
     matches!(
         kind,
@@ -411,23 +445,11 @@ impl ModalWindow {
         } else {
             width.min(max_initial_width).max(320.0)
         };
-        // Propiedades, HUD y Plugins también deben poder crecer/encoger: con
-        // `resizable=false` Windows ignora `request_inner_size` y deja el
-        // tamaño inicial fijo.
-        let resizable = matches!(
-            kind,
-            NativeModal::SceneVisualScript
-                | NativeModal::InteractionTooltip
-                | NativeModal::EntityProperties
-                | NativeModal::HudEditor
-                | NativeModal::ElementConfig
-                | NativeModal::UiScreenScript
-                | NativeModal::Plugins
-                | NativeModal::Profiler
-                | NativeModal::TextureUpscale
-                | NativeModal::TextureUpscaleReview
-                | NativeModal::TextureUpscaleProgress
-        );
+        // Las dinámicas (propiedades, mini HUD, Plugins…) deben poder
+        // crecer/encoger a mano: con `resizable=false` Windows ignora
+        // `request_inner_size` y deja el tamaño inicial fijo. La grande de
+        // HUD es la excepción a propósito (ver `native_window_resizable`).
+        let resizable = native_window_resizable(kind);
         let (min_width, min_height) = match kind {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_MIN_WIDTH, VISUAL_SCRIPT_MIN_HEIGHT),
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, MIN_INNER_HEIGHT),
@@ -461,14 +483,9 @@ impl ModalWindow {
             .with_resizable(resizable)
             // El selector solo tiene botón de cerrar: ni minimizar ni maximizar.
             // El progreso se ajusta a su contenido cada frame: sin maximizar
-            // para no pelear con el ajuste.
-            .with_enabled_buttons(match kind {
-                NativeModal::ModelPicker => WindowButtons::CLOSE,
-                NativeModal::TextureUpscaleProgress => {
-                    WindowButtons::CLOSE | WindowButtons::MINIMIZE
-                }
-                _ => WindowButtons::all(),
-            })
+            // para no pelear con el ajuste. La grande de HUD: sin maximizar
+            // (ver `native_window_buttons`).
+            .with_enabled_buttons(native_window_buttons(kind))
             // Estas ventanas acompañan al viewport: nunca deben quedar detrás
             // de la ventana nativa del motor (p. ej. para elegir huesos clickeando
             // en la escena con la modal de sockets abierta).
@@ -1087,6 +1104,25 @@ mod tests {
         let (resized_width, _) =
             dynamic_content_size(&app, NativeModal::HudEditor, HUD_WIDTH, 510.0);
         assert_eq!(resized_width, 510.0);
+    }
+
+    #[test]
+    fn hud_editor_window_is_fixed_size_without_maximize() {
+        // La grande de «agregar elementos»: ni redimensionable ni
+        // maximizable (sin caja de maximizar), pero cerrable/minimizable.
+        assert!(!native_window_resizable(NativeModal::HudEditor));
+        let buttons = native_window_buttons(NativeModal::HudEditor);
+        assert!(buttons.contains(WindowButtons::CLOSE));
+        assert!(buttons.contains(WindowButtons::MINIMIZE));
+        assert!(!buttons.contains(WindowButtons::MAXIMIZE));
+
+        // La mini de propiedades conserva su resize manual y el selector
+        // de modelos sigue solo con la X.
+        assert!(native_window_resizable(NativeModal::ElementConfig));
+        assert_eq!(
+            native_window_buttons(NativeModal::ModelPicker),
+            WindowButtons::CLOSE
+        );
     }
 
     #[test]

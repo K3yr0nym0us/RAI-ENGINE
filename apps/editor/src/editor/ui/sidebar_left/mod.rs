@@ -403,6 +403,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     );
     let ui_screens = app.ui_screens.clone();
     let hud_elements = app.hud_elements.clone();
+    let hud_elements_by_screen = app.hud_elements_by_screen.clone();
     let quick_build_active = app.quick_build_active.clone();
     let controls = app.player_controls.clone();
     let mut actions = Vec::new();
@@ -510,7 +511,15 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                         crate::editor::i18n::tr(locale, "User interface"),
                         enabled,
                         |ui, state| {
-                            ui_body(ui, state, &ui_screens, locale, &mut actions, &hud_elements)
+                            ui_body(
+                                ui,
+                                state,
+                                &ui_screens,
+                                locale,
+                                &mut actions,
+                                &hud_elements,
+                                &hud_elements_by_screen,
+                            )
                         },
                     );
                     section(
@@ -948,17 +957,18 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             // Techo de id para que la mini-modal se abra solo con la barra
             // recién creada (mismo flujo que el alta desde la modal HUD).
-            let ceiling =
-                if app.hud_elements.scope == "player" && app.hud_elements.screen_id == screen_id {
-                    app.hud_elements
+            // La lista cacheada de la activa (no la última emisión, que
+            // puede ser de un menú en edición): techo correcto en ambos casos.
+            let ceiling = crate::editor::hud_editor::active_player_hud_elements(app)
+                .filter(|elements| elements.screen_id == screen_id)
+                .and_then(|elements| {
+                    elements
                         .items
                         .iter()
                         .filter(|e| e.kind == crate::editor::hud_editor::HudElementKind::LifeBar)
                         .map(|e| e.id)
                         .max()
-                } else {
-                    None
-                };
+                });
             app.hud_editor.pending_creation =
                 Some((crate::editor::hud_editor::HudElementKind::LifeBar, ceiling));
             app.send_engine(json!({ "cmd": "add_player_ui_life_bar" }));
@@ -970,6 +980,16 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             );
         }
         LeftAction::RemoveLifeBar(id) => {
+            // El motor solo borra dentro de la pantalla en edición: si la
+            // fila listada es la de la activa pero se está editando otra
+            // (menú), se entra primero en la suya (como `EditLifeBar`).
+            let listed = crate::editor::hud_editor::active_player_hud_elements(app).cloned();
+            if let Some(elements) = &listed
+                && (!app.hud_editor.open || app.hud_editor.screen_id != elements.screen_id)
+            {
+                let screen_id = elements.screen_id.clone();
+                crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
+            }
             app.send_engine(json!({ "cmd": "remove_player_ui_life_bar", "id": id }));
         }
         LeftAction::EditLifeBar(id) => {
@@ -978,11 +998,14 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // HUD de la pantalla listada si no se está editando esa. No hay
             // comando de selección al motor para ningún tipo HUD: pulsar la
             // barra en el viewport la selecciona (y muestra su gizmo).
-            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
-                let screen_id = app.hud_elements.screen_id.clone();
-                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
-                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
-                }
+            // La pantalla listada es la Player activa CACHEADA: con un
+            // menú en edición la última emisión es suya, no la de la barra.
+            let listed = crate::editor::hud_editor::active_player_hud_elements(app).cloned();
+            if let Some(elements) = &listed
+                && (!app.hud_editor.open || app.hud_editor.screen_id != elements.screen_id)
+            {
+                let screen_id = elements.screen_id.clone();
+                crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             }
             let kind = crate::editor::hud_editor::HudElementKind::LifeBar;
             app.hud_editor.mini_element = Some((kind, id));
@@ -991,18 +1014,24 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::RemoveBelt => {
             // El motor solo borra dentro del contexto de edición
             // (`player_ui_screen_key`): sin edición abierta en la pantalla
-            // listada se entra primero (como en `EditBelt`).
-            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
-                let screen_id = app.hud_elements.screen_id.clone();
-                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
-                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
-                }
+            // listada se entra primero (como en `EditBelt`). La pantalla
+            // listada es la Player activa cacheada, no la última emisión
+            // (que puede ser de un menú en edición).
+            let listed = crate::editor::hud_editor::active_player_hud_elements(app).cloned();
+            if let Some(elements) = &listed
+                && (!app.hud_editor.open || app.hud_editor.screen_id != elements.screen_id)
+            {
+                let screen_id = elements.screen_id.clone();
+                crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             }
             // Un comando por elemento (casillas y textos-número); cada
             // borrado apila SU snapshot de undo en el motor: deshacer el
             // cinturón entero son tantos Ctrl+Z como elementos borrados
             // (sin snapshot único de lote en el contrato actual).
-            let removals = belt_removal_ids(&app.hud_elements.items);
+            let removals = listed
+                .as_ref()
+                .map(|elements| belt_removal_ids(&elements.items))
+                .unwrap_or_default();
             for (kind, id) in removals {
                 if kind == crate::editor::hud_editor::HudElementKind::Button {
                     app.send_engine(json!({ "cmd": "remove_player_ui_button", "id": id }));
@@ -1019,14 +1048,19 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::EditBelt => {
             // Como `EditLifeBar` pero para el cinturón como grupo: entra
             // en edición HUD de la pantalla listada si hace falta y abre
-            // la mini-modal de su primera casilla `belt_*`.
-            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
-                let screen_id = app.hud_elements.screen_id.clone();
-                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
-                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
-                }
+            // la mini-modal de su primera casilla `belt_*` (de la lista
+            // cacheada de la activa, no de la última emisión).
+            let listed = crate::editor::hud_editor::active_player_hud_elements(app).cloned();
+            if let Some(elements) = &listed
+                && (!app.hud_editor.open || app.hud_editor.screen_id != elements.screen_id)
+            {
+                let screen_id = elements.screen_id.clone();
+                crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             }
-            if let Some(id) = belt_first_slot_id(&app.hud_elements.items) {
+            if let Some(id) = listed
+                .as_ref()
+                .and_then(|elements| belt_first_slot_id(&elements.items))
+            {
                 let kind = crate::editor::hud_editor::HudElementKind::Button;
                 app.hud_editor.mini_element = Some((kind, id));
                 app.hud_editor.open_cards.insert((kind, id));
@@ -1037,21 +1071,25 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // del contexto de edición; se entra primero si hace falta. Cada
             // elemento apila su snapshot de undo en el motor (sin lote único
             // en el contrato actual, igual que `RemoveBelt`).
-            if app.hud_elements.scope == "player" && !app.hud_elements.screen_id.is_empty() {
-                let screen_id = app.hud_elements.screen_id.clone();
-                if !app.hud_editor.open || app.hud_editor.screen_id != screen_id {
-                    crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
-                }
+            let listed = crate::editor::hud_editor::active_player_hud_elements(app).cloned();
+            if let Some(elements) = &listed
+                && (!app.hud_editor.open || app.hud_editor.screen_id != elements.screen_id)
+            {
+                let screen_id = elements.screen_id.clone();
+                crate::editor::hud_editor::begin_edit(app, "player", &screen_id);
             }
-            let items = belt_removal_ids(&app.hud_elements.items);
+            let items = listed
+                .as_ref()
+                .map(|elements| belt_removal_ids(&elements.items))
+                .unwrap_or_default();
             for (kind, id) in items {
-                let Some(element) = app
-                    .hud_elements
-                    .items
-                    .iter()
-                    .find(|e| e.kind == kind && e.id == id)
-                    .cloned()
-                else {
+                let Some(element) = listed.as_ref().and_then(|elements| {
+                    elements
+                        .items
+                        .iter()
+                        .find(|e| e.kind == kind && e.id == id)
+                        .cloned()
+                }) else {
                     continue;
                 };
                 if kind == crate::editor::hud_editor::HudElementKind::Button {
@@ -1122,6 +1160,9 @@ fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 "cmd": "set_active_player_ui_screen",
                 "screen_id": screen_id,
             }));
+            // La caché guardaba la pantalla activa anterior: sin repedir
+            // su lista, los subs «Life»/«Belt» dejan de listar (mismatch).
+            app.request_active_hud_elements_list();
         }
         LeftAction::ImportAsset(kind) => import_asset(app, kind),
         LeftAction::OpenCreateEntity => {
@@ -1295,6 +1336,38 @@ fn footer(ui: &mut egui::Ui, locale: Locale, actions: &mut Vec<LeftAction>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn activating_a_screen_reprobes_its_hud_list() {
+        let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+        app.ui_screens
+            .player
+            .push(crate::editor::ui_screens::UiScreenEntry {
+                id: "hud-2".to_string(),
+                name: "HUD 2".to_string(),
+                active: false,
+                enabled: true,
+                script_rhai: String::new(),
+                open_key: String::new(),
+            });
+
+        apply_action(
+            &mut app,
+            LeftAction::SetActiveUiScreen(Some("hud-2".to_string())),
+        );
+
+        // Tras activar, la lista de la nueva pantalla se repide (probe):
+        // sin él, la caché sigue con la anterior y «Life»/«Belt» no listan.
+        let pending = app.pending_engine.borrow();
+        assert!(
+            pending.iter().any(|cmd| {
+                cmd["cmd"] == "set_player_ui_edit_mode"
+                    && cmd["active"] == true
+                    && cmd["screen_id"] == "hud-2"
+            }),
+            "pending: {pending:?}"
+        );
+    }
 
     #[test]
     fn section_toggles_open_and_closed() {

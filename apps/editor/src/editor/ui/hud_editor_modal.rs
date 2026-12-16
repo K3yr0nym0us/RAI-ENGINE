@@ -1288,8 +1288,9 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
     ui.add_space(4.0);
 }
 
-/// Botón de la zona única de alta: ejecuta el alta de siempre (payload,
-/// pendiente y cierre de la modal grande) en `on_add`.
+/// Botón de la zona única de alta: ejecuta el alta de siempre (payload y
+/// pendiente) en `on_add`, SIN cerrar la modal grande: con la grilla
+/// visible la grande solo se cierra por su X (o al salir de la edición).
 fn creation_button(
     ui: &mut egui::Ui,
     app: &mut EditorApp,
@@ -1820,9 +1821,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 ui.add_space(12.0);
 
                 // Zona única de alta: pulsar un tipo crea el elemento
-                // (mismo comando de siempre), cierra esta modal y lo deja
-                // en el viewport para colocarlo; su configuración continúa
-                // en la mini-modal flotante. Esta ventana ya no lista los
+                // (mismo comando de siempre) y esta modal PERMANECE abierta
+                // (se pueden crear varios seguidos, también tras colocarlos
+                // en el viewport); su configuración continúa en la
+                // mini-modal flotante. Esta ventana ya no lista los
                 // elementos creados (se configuran desde la mini).
                 ui_kit::caption(ui, tr(locale, "Add element"));
                 ui.add_space(4.0);

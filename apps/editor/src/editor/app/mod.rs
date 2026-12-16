@@ -130,8 +130,12 @@ pub struct EditorApp {
     pub assistant: crate::editor::assistant::AssistantState,
     /// Estado de la ventana nativa del editor de HUD.
     pub hud_editor: crate::editor::hud_editor::HudEditorState,
-    /// Elementos del HUD que envía el motor.
+    /// Elementos del HUD que envía el motor (última emisión).
     pub hud_elements: crate::editor::hud_editor::HudElements,
+    /// Última lista del motor por pantalla (`(scope, screen_id)`): los
+    /// subs «Belt»/«Life» leen de aquí la de la pantalla Player activa,
+    /// para que editar otra pantalla (p. ej. un menú) no los vacíe.
+    pub hud_elements_by_screen: crate::editor::hud_editor::HudElementsByScreen,
     /// Alto real del contenido de la ventana de definición de tooltip
     /// (recto del Frame en su `show_in_window`; sistema dinámico).
     pub tooltip_content_height: f32,
@@ -351,6 +355,7 @@ impl EditorApp {
             assistant: crate::editor::assistant::AssistantState::default(),
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),
+            hud_elements_by_screen: std::collections::HashMap::default(),
             tooltip_content_height: 0.0,
             assets: AssetLists::default(),
             ui_screens,

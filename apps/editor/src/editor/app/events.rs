@@ -243,6 +243,23 @@ fn control_summary(player: &Value, is_3d: bool) -> Option<ControlSummary> {
     })
 }
 
+/// Tipo de elemento HUD desde el `element_kind` de los eventos del motor
+/// (clic derecho y cambio de selección comparten el mismo vocabulario).
+fn hud_element_kind(kind: Option<&str>) -> Option<crate::editor::hud_editor::HudElementKind> {
+    match kind {
+        Some("text") => Some(crate::editor::hud_editor::HudElementKind::Text),
+        Some("button") => Some(crate::editor::hud_editor::HudElementKind::Button),
+        Some("image") => Some(crate::editor::hud_editor::HudElementKind::Image),
+        Some("object") => Some(crate::editor::hud_editor::HudElementKind::Object),
+        Some("text_input") => Some(crate::editor::hud_editor::HudElementKind::TextInput),
+        Some("range") => Some(crate::editor::hud_editor::HudElementKind::Range),
+        Some("select") => Some(crate::editor::hud_editor::HudElementKind::Select),
+        Some("radio") => Some(crate::editor::hud_editor::HudElementKind::Radio),
+        Some("life_bar") => Some(crate::editor::hud_editor::HudElementKind::LifeBar),
+        _ => None,
+    }
+}
+
 /// Texto del hint flotante sobre el viewport mientras se coloca una entidad.
 fn placement_hint_text(locale: crate::editor::cli::Locale) -> &'static str {
     crate::editor::i18n::tr(
@@ -270,12 +287,13 @@ fn hud_probe_screen_id(
 }
 
 impl EditorApp {
-    /// Pobla la caché de elementos HUD (`hud_elements`, la que leen los
-    /// subs «Life»/«Belt») sin dejar la edición abierta: reusa el comando
+    /// Pobla la caché de elementos HUD (slot de la pantalla activa en
+    /// `hud_elements_by_screen`, la que leen los subs «Life»/«Belt»)
+    /// sin dejar la edición abierta: reusa el comando
     /// que emite la lista en `begin_edit` (`set_player_ui_edit_mode`),
     /// entrando y saliendo en la misma cola. No toca el estado del editor
     /// HUD (`open`, borradores…): eso sigue siendo solo de `begin_edit`.
-    fn request_active_hud_elements_list(&mut self) {
+    pub(crate) fn request_active_hud_elements_list(&mut self) {
         let Some(screen_id) =
             hud_probe_screen_id(&self.ui_screens, &self.hud_editor, self.preview_playing)
         else {
@@ -307,16 +325,15 @@ impl EditorApp {
             self.worldgen.apply_event(name, event);
         }
         if name == "player_ui_text_boxes_list" {
-            self.hud_elements = crate::editor::hud_editor::HudElements::from_event(event);
-        }
-        // Al cargar el proyecto (arranque de plantilla o `.save` ya
-        // cargado, con sus defaults garantizados por el motor), los subs
-        // «Life»/«Belt» deben listar la pantalla activa sin editarla.
-        if matches!(
-            name,
-            "ready" | "project_loaded_3d" | "project_loaded_2d" | "project_load_3d_complete"
-        ) {
-            self.request_active_hud_elements_list();
+            let elements = crate::editor::hud_editor::HudElements::from_event(event);
+            // Además de la última emisión (pantalla en edición), la lista
+            // queda en el slot de SU pantalla: editar un menú ya no
+            // expulsa la de la Player activa que leen «Belt»/«Life».
+            crate::editor::hud_editor::store_hud_elements(
+                &mut self.hud_elements_by_screen,
+                &elements,
+            );
+            self.hud_elements = elements;
         }
 
         match name {
@@ -807,20 +824,7 @@ impl EditorApp {
                 // Clic derecho sobre un elemento HUD en edición: abre su
                 // mini-modal (la misma del flujo de alta). Sin cambiar la
                 // selección del motor; si ya había otra mini, cambia a esta.
-                let kind = match event.get("element_kind").and_then(Value::as_str) {
-                    Some("text") => Some(crate::editor::hud_editor::HudElementKind::Text),
-                    Some("button") => Some(crate::editor::hud_editor::HudElementKind::Button),
-                    Some("image") => Some(crate::editor::hud_editor::HudElementKind::Image),
-                    Some("object") => Some(crate::editor::hud_editor::HudElementKind::Object),
-                    Some("text_input") => {
-                        Some(crate::editor::hud_editor::HudElementKind::TextInput)
-                    }
-                    Some("range") => Some(crate::editor::hud_editor::HudElementKind::Range),
-                    Some("select") => Some(crate::editor::hud_editor::HudElementKind::Select),
-                    Some("radio") => Some(crate::editor::hud_editor::HudElementKind::Radio),
-                    Some("life_bar") => Some(crate::editor::hud_editor::HudElementKind::LifeBar),
-                    _ => None,
-                };
+                let kind = hud_element_kind(event.get("element_kind").and_then(Value::as_str));
                 if let (Some(kind), Some(id)) = (
                     kind,
                     event.get("id").and_then(Value::as_u64).map(|v| v as u32),
@@ -829,6 +833,26 @@ impl EditorApp {
                     // ninguna de las dos; la mini cambia a este elemento.
                     self.hud_editor.mini_element = Some((kind, id));
                     self.hud_editor.open_cards.insert((kind, id));
+                }
+            }
+            "player_ui_element_selected" => {
+                // Clic izquierdo: la selección única del motor cambió a otro
+                // elemento. La mini se ABRE solo con clic derecho (o alta),
+                // pero si ya está abierta su contenido sigue al elemento con
+                // foco: cambia el objetivo sin cerrar/reabrir la ventana y
+                // sin tocar la grande (un cambio de foco nunca la cierra).
+                // Sin mini abierta este evento no abre nada. Deseleccionar
+                // (clic en vacío) no emite evento: la mini conserva el
+                // último elemento, igual que un clic derecho en vacío.
+                if self.hud_editor.mini_element.is_some() {
+                    let kind = hud_element_kind(event.get("element_kind").and_then(Value::as_str));
+                    if let (Some(kind), Some(id)) = (
+                        kind,
+                        event.get("id").and_then(Value::as_u64).map(|v| v as u32),
+                    ) {
+                        self.hud_editor.mini_element = Some((kind, id));
+                        self.hud_editor.open_cards.insert((kind, id));
+                    }
                 }
             }
             "player_ui_object_added" | "player_ui_object_draw_ended" => {
@@ -907,12 +931,38 @@ impl EditorApp {
                 );
             }
             "player_ui_active_screen_changed" => {
-                self.left_sidebar.active_ui_screen = event
+                let screen_id = event
                     .get("screen_id")
                     .and_then(Value::as_str)
                     .map(str::to_string);
+                // El motor confirma el cambio de pantalla activa (acción
+                // del editor o script Rhai): el catálogo del editor la
+                // espeja y la caché de elementos se repide para la nueva
+                // activa, o los subs «Life»/«Belt» quedan listando la
+                // pantalla anterior (mismatch permanente).
+                for screen in &mut self.ui_screens.player {
+                    screen.active = screen_id.as_deref() == Some(screen.id.as_str());
+                }
+                self.left_sidebar.active_ui_screen = screen_id;
+                self.request_active_hud_elements_list();
             }
             _ => {}
+        }
+
+        // Al cargar el proyecto (arranque de plantilla o `.save` ya
+        // cargado, con sus defaults garantizados por el motor) o al
+        // cambiar de escena, los subs «Life»/«Belt» deben listar la
+        // pantalla activa sin editarla. Tras el match: sus brazos apagan
+        // el espejo de edición HUD, y el probe debe verlo ya apagado.
+        if matches!(
+            name,
+            "ready"
+                | "project_loaded_3d"
+                | "project_loaded_2d"
+                | "project_load_3d_complete"
+                | "editor_scene_switched"
+        ) {
+            self.request_active_hud_elements_list();
         }
     }
 
@@ -1151,6 +1201,47 @@ mod tests {
     }
 
     #[test]
+    fn left_click_selection_only_retargets_an_open_mini_modal() {
+        let mut app = EditorApp::new(Cli::default());
+        app.hud_editor.open = true;
+
+        // Sin mini abierta: el foco por clic izquierdo NO la abre (la
+        // apertura sigue siendo el clic derecho) y la grande no se toca.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_selected",
+            "element_kind": "button",
+            "id": 7,
+        }));
+        assert_eq!(app.hud_editor.mini_element, None);
+        assert!(app.hud_editor.open);
+
+        // Mini abierta por clic derecho: el clic izquierdo en otro elemento
+        // cambia su contenido en vivo, sin cerrar ni reabrir la grande.
+        app.hud_editor.mini_element = Some((crate::editor::hud_editor::HudElementKind::Button, 7));
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_selected",
+            "element_kind": "range",
+            "id": 3,
+        }));
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((crate::editor::hud_editor::HudElementKind::Range, 3))
+        );
+        assert!(app.hud_editor.open);
+
+        // Tipo desconocido: sin cambios.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_element_selected",
+            "element_kind": "nope",
+            "id": 1,
+        }));
+        assert_eq!(
+            app.hud_editor.mini_element,
+            Some((crate::editor::hud_editor::HudElementKind::Range, 3))
+        );
+    }
+
+    #[test]
     fn project_load_probes_hud_list_without_entering_edit() {
         let mut app = EditorApp::new(Cli::default());
         let active_id = app
@@ -1264,6 +1355,258 @@ mod tests {
         }
         app.handle_engine_event(&json!({ "event": "project_loaded_2d" }));
         assert!(app.pending_engine.borrow().is_empty());
+    }
+
+    #[test]
+    fn project_load_probes_after_the_edit_mirror_resets() {
+        let mut app = EditorApp::new(Cli::default());
+        let active_id = app
+            .ui_screens
+            .player
+            .iter()
+            .find(|screen| screen.active)
+            .expect("la app siembra una pantalla HUD activa")
+            .id
+            .clone();
+
+        // Editando HUD al llegar la carga: el brazo apaga el espejo y el
+        // probe posterior al match sí pide la lista de la activa.
+        app.hud_editor.engine_edit_active = true;
+        app.handle_engine_event(&json!({ "event": "project_loaded_3d" }));
+
+        assert!(!app.hud_editor.engine_edit_active);
+        let pending = app.pending_engine.borrow();
+        assert!(
+            pending.iter().any(|cmd| {
+                cmd["cmd"] == "set_player_ui_edit_mode"
+                    && cmd["active"] == true
+                    && cmd["screen_id"] == active_id
+            }),
+            "pending: {pending:?}"
+        );
+    }
+
+    #[test]
+    fn active_screen_changed_reprobes_the_new_active_screen() {
+        let mut app = EditorApp::new(Cli::default());
+        app.ui_screens
+            .player
+            .push(crate::editor::ui_screens::UiScreenEntry {
+                id: "hud-2".to_string(),
+                name: "HUD 2".to_string(),
+                active: false,
+                enabled: true,
+                script_rhai: String::new(),
+                open_key: String::new(),
+            });
+
+        app.handle_engine_event(&json!({
+            "event": "player_ui_active_screen_changed",
+            "screen_id": "hud-2",
+        }));
+
+        // Catálogo espejado y probe entrar/salir para la nueva activa:
+        // sin él, la caché sigue con la pantalla anterior y los subs
+        // «Life»/«Belt» dejan de listar.
+        assert!(
+            app.ui_screens
+                .player
+                .iter()
+                .find(|screen| screen.id == "hud-2")
+                .expect("pantalla 2")
+                .active
+        );
+        let pending = app.pending_engine.borrow();
+        assert_eq!(pending.len(), 2);
+        assert_eq!(pending[0]["cmd"], "set_player_ui_edit_mode");
+        assert_eq!(pending[0]["active"], true);
+        assert_eq!(pending[0]["screen_id"], "hud-2");
+        assert_eq!(pending[1]["active"], false);
+    }
+
+    #[test]
+    fn menu_list_emission_keeps_active_player_belt_and_life_cached() {
+        let mut app = EditorApp::new(Cli::default());
+        let active_id = app
+            .ui_screens
+            .player
+            .iter()
+            .find(|screen| screen.active)
+            .expect("la app siembra una pantalla HUD activa")
+            .id
+            .clone();
+        let menu_list = |app: &mut EditorApp| {
+            app.handle_engine_event(&json!({
+                "event": "player_ui_text_boxes_list",
+                "scope": "menu",
+                "screen_id": "menu-main",
+                "buttons": [{
+                    "id": 30,
+                    "key": "menu_btn",
+                    "text": {"kind": "literal", "value": "Menu"},
+                    "shape_type": "rect",
+                    "round": 4.0,
+                    "background_color": [0.1, 0.1, 0.1, 0.9],
+                    "transparency_background": 1.0,
+                    "text_color": [1.0, 1.0, 1.0, 1.0],
+                    "transparency_text": 1.0,
+                    "font_size": 20.0,
+                    "padding_x": 8.0,
+                    "padding_y": 8.0,
+                    "border_color": [0.5, 0.5, 0.5, 1.0],
+                    "border_weight": 1.0,
+                    "z_index": 0,
+                    "locked": false
+                }],
+            }));
+        };
+
+        // Solo lista de menú: la activa aún no tiene slot (caption honesto).
+        menu_list(&mut app);
+        assert_eq!(app.hud_elements.scope, "menu");
+        assert!(crate::editor::hud_editor::active_player_hud_elements(&app).is_none());
+
+        // Lista de la Player activa con cinturón + barra de vida.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_text_boxes_list",
+            "scope": "player",
+            "screen_id": active_id,
+            "buttons": [{
+                "id": 20,
+                "key": "belt_1",
+                "text": {"kind": "literal", "value": ""},
+                "shape_type": "rect",
+                "round": 4.0,
+                "background_color": [0.1, 0.1, 0.1, 0.9],
+                "transparency_background": 1.0,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "font_size": 20.0,
+                "padding_x": 8.0,
+                "padding_y": 8.0,
+                "border_color": [0.5, 0.5, 0.5, 1.0],
+                "border_weight": 1.0,
+                "z_index": 0,
+                "locked": false
+            }],
+            "life_bars": [{
+                "id": 12,
+                "key": "life_bar",
+                "fill_color": [0.2, 0.8, 0.2, 1.0],
+                "round": 4.0,
+                "background_color": [0.1, 0.1, 0.1, 0.9],
+                "transparency_background": 1.0,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "border_color": [0.5, 0.5, 0.5, 1.0],
+                "border_weight": 1.0,
+                "font_size": 20.0,
+                "max_health": 100.0,
+                "current_health": 100.0,
+                "transparency_fill": 1.0,
+                "z_index": 0,
+                "locked": false
+            }],
+        }));
+
+        // Editar el menú emite SU lista y sobrescribe la última emisión…
+        menu_list(&mut app);
+        assert_eq!(app.hud_elements.scope, "menu");
+        assert_eq!(app.hud_elements.screen_id, "menu-main");
+
+        // …pero el slot de la Player activa sigue listando cinturón y vida.
+        let resolved = crate::editor::hud_editor::active_player_hud_elements(&app)
+            .expect("el menú en edición no expulsa la lista de la activa");
+        assert_eq!(resolved.screen_id, active_id);
+        assert!(resolved.items.iter().any(|e| e.kind
+            == crate::editor::hud_editor::HudElementKind::Button
+            && e.key == "belt_1"));
+        assert!(resolved.items.iter().any(|e| {
+            e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == 12
+        }));
+    }
+
+    #[test]
+    fn active_screen_switch_resolves_the_new_screens_cached_list() {
+        let mut app = EditorApp::new(Cli::default());
+        let first_id = app
+            .ui_screens
+            .player
+            .iter()
+            .find(|screen| screen.active)
+            .expect("la app siembra una pantalla HUD activa")
+            .id
+            .clone();
+        app.ui_screens
+            .player
+            .push(crate::editor::ui_screens::UiScreenEntry {
+                id: "hud-2".to_string(),
+                name: "HUD 2".to_string(),
+                active: false,
+                enabled: true,
+                script_rhai: String::new(),
+                open_key: String::new(),
+            });
+        let life_list = |app: &mut EditorApp, screen_id: &str, id: u32| {
+            app.handle_engine_event(&json!({
+                "event": "player_ui_text_boxes_list",
+                "scope": "player",
+                "screen_id": screen_id,
+                "life_bars": [{
+                    "id": id,
+                    "key": "life_bar",
+                    "fill_color": [0.2, 0.8, 0.2, 1.0],
+                    "round": 4.0,
+                    "background_color": [0.1, 0.1, 0.1, 0.9],
+                    "transparency_background": 1.0,
+                    "text_color": [1.0, 1.0, 1.0, 1.0],
+                    "transparency_text": 1.0,
+                    "border_color": [0.5, 0.5, 0.5, 1.0],
+                    "border_weight": 1.0,
+                    "font_size": 20.0,
+                    "max_health": 100.0,
+                    "current_health": 100.0,
+                    "transparency_fill": 1.0,
+                    "z_index": 0,
+                    "locked": false
+                }],
+            }));
+        };
+        life_list(&mut app, &first_id, 12);
+        life_list(&mut app, "hud-2", 99);
+
+        // Con hud-2 aún inactiva, la resolución sigue siendo la primera.
+        let resolved = crate::editor::hud_editor::active_player_hud_elements(&app)
+            .expect("lista de la primera pantalla activa");
+        assert_eq!(resolved.screen_id, first_id);
+
+        // El motor confirma el cambio de activa: resuelve la SEGUNDA
+        // pantalla desde su slot (antes de que llegue el probe).
+        app.handle_engine_event(&json!({
+            "event": "player_ui_active_screen_changed",
+            "screen_id": "hud-2",
+        }));
+        let resolved = crate::editor::hud_editor::active_player_hud_elements(&app)
+            .expect("lista cacheada de la nueva activa");
+        assert_eq!(resolved.screen_id, "hud-2");
+        assert!(resolved.items.iter().any(|e| {
+            e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == 99
+        }));
+        assert!(!resolved.items.iter().any(|e| {
+            e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == 12
+        }));
+
+        // Volver a la primera restaura SU slot, sin emisión nueva.
+        app.handle_engine_event(&json!({
+            "event": "player_ui_active_screen_changed",
+            "screen_id": first_id,
+        }));
+        let resolved = crate::editor::hud_editor::active_player_hud_elements(&app)
+            .expect("slot de la primera pantalla conservado");
+        assert_eq!(resolved.screen_id, first_id);
+        assert!(resolved.items.iter().any(|e| {
+            e.kind == crate::editor::hud_editor::HudElementKind::LifeBar && e.id == 12
+        }));
     }
 
     #[test]

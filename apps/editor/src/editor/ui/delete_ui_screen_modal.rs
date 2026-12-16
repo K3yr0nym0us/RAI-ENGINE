@@ -67,6 +67,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             };
             list.retain(|screen| screen.id != id);
         }
+        // Su slot en la caché por pantalla muere con ella (la resolución
+        // de «Belt»/«Life» tampoco la volvería a encontrar ya activa).
+        app.hud_elements_by_screen
+            .remove(&(scope.clone(), id.clone()));
         if scope == "player" {
             app.sync_player_ui_screens();
             if !app.ui_screens.player.iter().any(|screen| screen.active) {
