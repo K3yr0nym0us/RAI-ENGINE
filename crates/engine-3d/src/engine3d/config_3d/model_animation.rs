@@ -240,6 +240,36 @@ pub struct ActiveModelClip {
     pub finished: bool,
 }
 
+impl ActiveModelClip {
+    /// El clip controla la pose mientras está reproduciéndose y no ha terminado.
+    pub fn is_playing(&self) -> bool {
+        self.playing && !self.finished
+    }
+}
+
+/// Un `engine.play_animation(id, name)` por script (p. ej. en `update`/`on_keep`
+/// cada frame) no debe reiniciar el clip 3D activo con el mismo nombre: si no,
+/// `time_s` vuelve a 0 cada tick y la pose se queda en el primer sample (a
+/// menudo la bind/T-pose) sin llegar nunca a terminar.
+pub(crate) fn model_clip_play_is_noop(active: Option<&ActiveModelClip>, name: &str) -> bool {
+    active.is_some_and(|clip| clip.is_playing() && clip.clip_name == name)
+}
+
+/// Avanza el tiempo de un clip activo. Devuelve `(nuevo_tiempo, terminado)`;
+/// el bucle reinicia por módulo y un clip no-loop termina al llegar al final.
+fn advance_model_clip_time(time_s: f32, dt: f32, duration_s: f32, loop_: bool) -> (f32, bool) {
+    let mut new_time = time_s + dt;
+    if new_time >= duration_s {
+        if loop_ {
+            new_time %= duration_s.max(1e-6);
+        } else {
+            new_time = duration_s;
+            return (new_time, true);
+        }
+    }
+    (new_time, false)
+}
+
 pub struct GpuSkinnedMeshEntry {
     pub mesh: SkinnedMesh,
     /// Palette de matrices de joint (actualizada por `FrameRenderer` desde `FrameInput`).
@@ -1169,7 +1199,7 @@ impl State {
 
             let (active_clip_name, time_s, loop_) = {
                 let active = match self.active_model_clips.get(&id) {
-                    Some(a) if a.playing && !a.finished => a,
+                    Some(a) if a.is_playing() => a,
                     _ => {
                         // Pose bind estática: basta con subirla una vez por enlace. Recalcular
                         // toda la paleta de joints cada frame (MAX_JOINTS por pieza) duplicaba
@@ -1219,14 +1249,9 @@ impl State {
             let clip_name = active_clip_name;
             let prev_time = time_s;
 
-            let mut new_time = time_s + dt;
-            if new_time >= duration_s {
-                if loop_ {
-                    new_time %= duration_s.max(1e-6);
-                } else {
-                    new_time = duration_s;
-                    finished_ids.push(id);
-                }
+            let (new_time, finished) = advance_model_clip_time(time_s, dt, duration_s, loop_);
+            if finished {
+                finished_ids.push(id);
             }
 
             if let Some(active) = self.active_model_clips.get_mut(&id) {
@@ -5024,5 +5049,90 @@ mod humanoid_retarget_tests {
             (hips_translation - hips_bind).length() > 0.1,
             "root translation must survive too: {hips_translation:?} vs bind {hips_bind:?}"
         );
+    }
+
+    #[test]
+    fn active_model_clip_drives_pose_and_finish_returns_to_bind() {
+        let (mut source, target) = selected_test_rigs();
+        let key = |time: f32, rotation: Quat| AnimKeyframe {
+            time,
+            translation: None,
+            rotation: Some([rotation.x, rotation.y, rotation.z, rotation.w]),
+            scale: None,
+        };
+        // Like many authored clips (e.g. "Walking"), its first frame is the
+        // bind/T-pose; only advancing time moves the pose away from it.
+        let clip = AnimationClip {
+            name: "walk".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![AnimChannel {
+                joint_index: UPPER_ARM_L,
+                property: AnimProperty::Rotation,
+                keyframes: vec![
+                    key(0.0, Quat::IDENTITY),
+                    key(1.0, Quat::from_axis_angle(Vec3::X, FRAC_PI_2)),
+                ],
+            }],
+        };
+        source.clips = vec![clip];
+        let source = Arc::new(source);
+        let binding = test_binding(Some(Arc::clone(&source)));
+        let bind = asset_joint_globals_with_clip(&target, None, 0.0);
+
+        let pose_at_start = asset_joint_globals_with_clip_selected(
+            binding.primary_source_asset(),
+            Some(&source.clips[0]),
+            0.0,
+            &target,
+        );
+        assert_matrices_close(&pose_at_start, &bind);
+
+        let mut active = ActiveModelClip {
+            clip_name: "walk".to_string(),
+            time_s: 0.0,
+            loop_: false,
+            playing: true,
+            finished: false,
+        };
+        // A script calling play_animation("walk") every tick must not restart
+        // the clip at t=0 while it is already playing.
+        assert!(model_clip_play_is_noop(Some(&active), "walk"));
+        assert!(!model_clip_play_is_noop(Some(&active), "other"));
+        assert!(!model_clip_play_is_noop(None, "walk"));
+
+        let (mid_time, finished) =
+            advance_model_clip_time(active.time_s, 0.5, source.clips[0].duration_s, active.loop_);
+        assert!(!finished);
+        active.time_s = mid_time;
+        let pose_mid = asset_joint_globals_with_clip_selected(
+            binding.primary_source_asset(),
+            Some(&source.clips[0]),
+            active.time_s,
+            &target,
+        );
+        assert!(
+            pose_mid[UPPER_ARM_L] != bind[UPPER_ARM_L],
+            "the active clip must control the pose once time advances"
+        );
+
+        let (end_time, finished) =
+            advance_model_clip_time(active.time_s, 0.5, source.clips[0].duration_s, active.loop_);
+        assert!(finished && (end_time - 1.0).abs() < 1e-6);
+        active.time_s = end_time;
+        active.playing = false;
+        active.finished = true;
+        assert!(!active.is_playing());
+        assert!(!model_clip_play_is_noop(Some(&active), "walk"));
+
+        // Once finished, update_skinned_animations falls back to the bind pose
+        // (clip None) instead of keeping the last animated pose.
+        let restored = asset_joint_globals_with_clip_selected(
+            binding.primary_source_asset(),
+            None,
+            0.0,
+            &target,
+        );
+        assert_matrices_close(&restored, &bind);
     }
 }

@@ -357,8 +357,11 @@ impl State {
                     let already_active = self
                         .active_animations
                         .get(&id)
-                        .map(|a| a.animation_name == name)
-                        .unwrap_or(false);
+                        .is_some_and(|a| a.animation_name == name)
+                        || crate::engine3d::config_3d::model_animation::model_clip_play_is_noop(
+                            self.active_model_clips.get(&id),
+                            &name,
+                        );
                     if !already_active {
                         self.handle_command(EngineCommand::Common(
                             EngineCommandCommon::PlayAnimation {
