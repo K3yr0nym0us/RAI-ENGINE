@@ -313,21 +313,33 @@ pub fn classify_joint_name(name: &str) -> Option<HumanoidBone> {
 
     let mut core = stripped;
     loop {
-        let trimmed = core.trim_end_matches(|c: char| c.is_ascii_digit());
+        let mut changed = false;
+        // Trim trailing export/duplicate digits one at a time so numbered
+        // suffixes keep their base meaning: `mixamorig:Spine2_04` ->
+        // `spine204` -> `spine2` = Chest (bulk digit trimming collapsed it
+        // to `spine`, dropping the upper-chest bone of Sketchfab/FBX rigs).
+        while core.len() > 1 && core.ends_with(|c: char| c.is_ascii_digit()) {
+            core = &core[..core.len() - 1];
+            changed = true;
+            if let Some(bone) = lookup_alias(core) {
+                return Some(bone);
+            }
+        }
         let trimmed = JOINT_SUFFIXES
             .iter()
-            .find_map(|suffix| trimmed.strip_suffix(suffix))
+            .find_map(|suffix| core.strip_suffix(suffix))
             .filter(|rest| !rest.is_empty())
-            .unwrap_or(trimmed);
-        if trimmed.len() == core.len() {
+            .unwrap_or(core);
+        if trimmed.len() != core.len() {
+            core = trimmed;
+            changed = true;
+            if let Some(bone) = lookup_alias(core) {
+                return Some(bone);
+            }
+        }
+        if !changed {
             break;
         }
-        core = trimmed;
-    }
-    if core.len() != stripped.len()
-        && let Some(bone) = lookup_alias(core)
-    {
-        return Some(bone);
     }
     None
 }
@@ -539,6 +551,50 @@ mod tests {
         assert_eq!(map.get(HumanoidBone::Hips), Some(0));
         assert_eq!(map.get(HumanoidBone::Spine), Some(1));
         assert_eq!(map.get(HumanoidBone::Chest), Some(4));
+    }
+
+    #[test]
+    fn sketchfab_suffixed_mixamo_names_keep_spine2_as_chest() {
+        // su_vgdc-style export: each node gets a numeric suffix that can
+        // contain spine digits (`Spine2_04` -> normalized `spine204`). The
+        // numeric suffix must be peeled from the right and preserve the
+        // underlying `Spine2` = Chest mapping; `Spine1_03` duplicates Spine
+        // (first occurrence `Spine_02` wins).
+        let map = HumanoidMap::resolve_joint_names(&[
+            "mixamorig:Hips_01".to_string(),
+            "mixamorig:Spine_02".to_string(),
+            "mixamorig:Spine1_03".to_string(),
+            "mixamorig:Spine2_04".to_string(),
+            "mixamorig:Neck_05".to_string(),
+            "mixamorig:Head_06".to_string(),
+            "mixamorig:LeftShoulder_08".to_string(),
+            "mixamorig:RightShoulder_032".to_string(),
+            "mixamorig:LeftArm_09".to_string(),
+            "mixamorig:RightArm_033".to_string(),
+            "mixamorig:LeftForeArm_010".to_string(),
+            "mixamorig:RightForeArm_034".to_string(),
+            "mixamorig:LeftHand_011".to_string(),
+            "mixamorig:RightHand_035".to_string(),
+            "mixamorig:LeftUpLeg_055".to_string(),
+            "mixamorig:RightUpLeg_060".to_string(),
+            "mixamorig:LeftLeg_056".to_string(),
+            "mixamorig:RightLeg_061".to_string(),
+            "mixamorig:LeftFoot_057".to_string(),
+            "mixamorig:RightFoot_062".to_string(),
+            "mixamorig:LeftToeBase_058".to_string(),
+            "mixamorig:RightToeBase_063".to_string(),
+        ]);
+        assert_eq!(map.get(HumanoidBone::Hips), Some(0));
+        assert_eq!(map.get(HumanoidBone::Spine), Some(1));
+        assert_eq!(map.get(HumanoidBone::Chest), Some(3));
+        assert_eq!(map.get(HumanoidBone::Neck), Some(4));
+        assert_eq!(map.get(HumanoidBone::Head), Some(5));
+        assert_eq!(map.get(HumanoidBone::UpperArmL), Some(8));
+        assert_eq!(map.get(HumanoidBone::LowerArmL), Some(10));
+        assert_eq!(map.get(HumanoidBone::HandR), Some(13));
+        assert_eq!(map.get(HumanoidBone::ToesR), Some(21));
+        assert_eq!(map.resolved_count(), HumanoidBone::COUNT);
+        assert!(map.is_retargetable());
     }
 
     #[test]
