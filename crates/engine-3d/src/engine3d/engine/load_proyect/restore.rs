@@ -139,6 +139,8 @@ pub fn build_generic_pending_restore(
         entity_category: entity_library_category(&entity.category),
         retarget_source_model_id: entity.retarget_source_model_id.clone(),
         retarget_clip: entity.retarget_clip.clone(),
+        retarget_clips: entity.retarget_clips.clone(),
+        retarget_model_wide_source_model_id: entity.retarget_model_wide_source_model_id.clone(),
         visual_model_path: visual,
         interactable: entity.interactable.clone(),
         saved_entity_id: entity.id,
@@ -176,6 +178,8 @@ pub fn build_player_pending_restore_from_entity(entity: &SavedEntity3D) -> Pendi
         entity_category: None,
         retarget_source_model_id: entity.retarget_source_model_id.clone(),
         retarget_clip: entity.retarget_clip.clone(),
+        retarget_clips: entity.retarget_clips.clone(),
+        retarget_model_wide_source_model_id: entity.retarget_model_wide_source_model_id.clone(),
         visual_model_path: visual,
         interactable: entity.interactable.clone(),
         saved_entity_id: entity.id,
@@ -282,6 +286,8 @@ pub fn apply_full_entity_restore(
         id,
         pending.retarget_source_model_id.as_deref(),
         pending.retarget_clip.as_deref(),
+        &pending.retarget_clips,
+        pending.retarget_model_wide_source_model_id.as_deref(),
     );
 
     if let Some(visual) = pending

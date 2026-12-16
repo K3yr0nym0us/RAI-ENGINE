@@ -128,63 +128,86 @@ pub fn build_entity_3d_snapshot(
         if list.is_empty() { None } else { Some(list) }
     };
 
-    // Fuente de retarget humanoid persistida: clave durable del modelo
-    // origen + único clip enviado. El clip solo-en-origen enviado viaja
-    // como entrada embebida sin frames (igual que los clips propios del
-    // asset) para que la lista de animaciones del destino sobreviva al
-    // guardado sin depender de que la fuente siga resoluble en el próximo
-    // arranque; con transferencia model-wide legacy viajan todos los
-    // solo-en-origen de la fuente, como antes.
-    let (retarget_source_model_id, retarget_clip) = match state.model_animation_bindings.get(&id) {
-        Some(binding) if binding.source_model_id.is_some() || binding.retarget_clip.is_some() => (
-            binding.source_model_id.clone(),
-            binding.retarget_clip.clone(),
-        ),
-        _ => match state.retarget_source_by_entity.get(&id) {
-            Some((key, clip)) => (Some(key.clone()), clip.clone()),
-            None => (None, None),
-        },
+    // Retarget humanoid persistido: lista acumulada de (clip, fuente
+    // durable) más una posible fuente model-wide legacy. Las claves
+    // singulares `retarget_source_model_id`/`retarget_clip` se emiten con
+    // el último envío (o la fuente model-wide) para compatibilidad con
+    // saves de clip único; la lista nueva manda al cargar. Los clips
+    // solo-en-origen viajan como entradas embebidas sin frames (igual que
+    // los propios del asset) para que la lista de animaciones del destino
+    // sobreviva al guardado sin depender de la fuente en el próximo
+    // arranque.
+    let retarget_state = state.entity_retarget_state(id);
+    let retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource> = retarget_state
+        .clips
+        .iter()
+        .filter(|entry| !entry.clip.trim().is_empty() && !entry.source_model_id.trim().is_empty())
+        .cloned()
+        .collect();
+    let retarget_model_wide = retarget_state
+        .model_wide
+        .clone()
+        .filter(|key| !key.trim().is_empty());
+    let (retarget_source_model_id, retarget_clip) = if let Some(last) = retarget_clips.last() {
+        (Some(last.source_model_id.clone()), Some(last.clip.clone()))
+    } else if let Some(key) = retarget_model_wide.clone() {
+        (Some(key), None)
+    } else {
+        (None, None)
     };
-    let retarget_source_model_id = retarget_source_model_id.filter(|key| !key.trim().is_empty());
-    let retarget_clip = retarget_clip.filter(|name| !name.trim().is_empty());
-    if let Some(source_key) = retarget_source_model_id.as_deref()
-        && let Some(binding) = state.model_animation_bindings.get(&id)
+    if let Some(binding) = state.model_animation_bindings.get(&id)
         && let Some(target_asset) = state.get_model_asset_for_entity(&binding.asset_path, id)
-        && let Some(source_asset) = state.cached_retarget_source_asset(source_key)
-        && crate::engine3d::config_3d::model_animation::can_retarget(&source_asset, &target_asset)
     {
-        let list = animations.get_or_insert_default();
-        for clip in &source_asset.clips {
-            if let Some(sent) = retarget_clip.as_deref()
-                && sent != clip.name
-            {
-                continue;
-            }
-            if list.iter().any(|own| own.name == clip.name) {
-                continue;
-            }
-            list.push(SaveAnimationSnapshot {
-                name: clip.name.clone(),
-                fps: clip.fps.round().max(1.0) as u32,
-                loop_: true,
-                is_default: None,
-                facing_right: None,
-                logical_w: 1,
-                logical_h: 1,
-                audio_path: None,
-                frames: vec![],
-                scripts: vec![],
-                is_cancelable: None,
-                embedded_in_model: Some(true),
-                root_motion: state
-                    .root_motion_by_clip
-                    .get(&id)
-                    .and_then(|by_name| by_name.get(&clip.name))
-                    .copied()
-                    .filter(|&enabled| enabled),
-            });
+        let mut transfers: Vec<(String, Option<String>)> = Vec::new();
+        if let Some(key) = retarget_model_wide.as_deref() {
+            transfers.push((key.to_string(), None));
         }
-        if list.is_empty() {
+        for entry in &retarget_clips {
+            transfers.push((entry.source_model_id.clone(), Some(entry.clip.clone())));
+        }
+        for (source_key, clip_filter) in transfers {
+            let Some(source_asset) = state.cached_retarget_source_asset(&source_key) else {
+                continue;
+            };
+            if !crate::engine3d::config_3d::model_animation::can_retarget(
+                &source_asset,
+                &target_asset,
+            ) {
+                continue;
+            }
+            let list = animations.get_or_insert_default();
+            for clip in &source_asset.clips {
+                if let Some(sent) = clip_filter.as_deref()
+                    && sent != clip.name
+                {
+                    continue;
+                }
+                if list.iter().any(|own| own.name == clip.name) {
+                    continue;
+                }
+                list.push(SaveAnimationSnapshot {
+                    name: clip.name.clone(),
+                    fps: clip.fps.round().max(1.0) as u32,
+                    loop_: true,
+                    is_default: None,
+                    facing_right: None,
+                    logical_w: 1,
+                    logical_h: 1,
+                    audio_path: None,
+                    frames: vec![],
+                    scripts: vec![],
+                    is_cancelable: None,
+                    embedded_in_model: Some(true),
+                    root_motion: state
+                        .root_motion_by_clip
+                        .get(&id)
+                        .and_then(|by_name| by_name.get(&clip.name))
+                        .copied()
+                        .filter(|&enabled| enabled),
+                });
+            }
+        }
+        if animations.as_ref().is_some_and(|list| list.is_empty()) {
             animations = None;
         }
     }
@@ -261,6 +284,8 @@ pub fn build_entity_3d_snapshot(
         model_id,
         retarget_source_model_id,
         retarget_clip,
+        retarget_clips,
+        retarget_model_wide_source_model_id: retarget_model_wide,
         position: t.position.to_array(),
         rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
         scale: t.scale.to_array(),

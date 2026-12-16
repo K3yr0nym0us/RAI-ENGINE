@@ -14,8 +14,92 @@ use crate::engine3d::config_3d::model_asset::{
 use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::ModelClipInfoEvent;
-use crate::engine3d::ipc::{EngineEvent, send_event};
+use crate::engine3d::ipc::{EngineEvent, RetargetClipSource, send_event};
 use crate::engine3d::mesh::{SkinnedMesh, SkinnedVertex, upload_skinned};
+
+/// Model-wide legacy retarget binding (old saves / internal callers that
+/// send no clip): retargets every clip of `source_model_id`.
+#[derive(Clone)]
+pub struct RetargetModelWideBinding {
+    pub source_model_id: String,
+    /// Resolved rig; `None` until `model_assets` has the source asset.
+    pub source_asset: Option<Arc<ModelAsset>>,
+}
+
+/// One clip retargeted from `source_model_id` onto this entity's rig.
+#[derive(Clone)]
+pub struct RetargetClipBinding {
+    pub clip: String,
+    pub source_model_id: String,
+    /// Resolved rig; `None` until `model_assets` has the source asset.
+    pub source_asset: Option<Arc<ModelAsset>>,
+}
+
+/// Session/persisted retarget configuration of an entity: accumulated
+/// per-clip transfers plus an optional legacy model-wide source.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EntityRetarget {
+    pub model_wide: Option<String>,
+    pub clips: Vec<RetargetClipSource>,
+}
+
+impl EntityRetarget {
+    /// Builds the entity's retarget state from saved fields. The
+    /// accumulated list wins when present; otherwise falls back to the
+    /// legacy single pair (`retarget_clip = null` = model-wide).
+    pub fn from_saved(
+        source_key: Option<&str>,
+        retarget_clip: Option<&str>,
+        retarget_clips: &[RetargetClipSource],
+        model_wide_source: Option<&str>,
+    ) -> Self {
+        let mut state = Self::default();
+        for entry in retarget_clips {
+            let source = entry.source_model_id.trim();
+            let clip = entry.clip.trim();
+            if !source.is_empty() && !clip.is_empty() {
+                state.upsert_clip(source, clip);
+            }
+        }
+        if let Some(key) = model_wide_source
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+        {
+            state.model_wide = Some(key.to_string());
+        }
+        if let Some(key) = source_key.map(str::trim).filter(|key| !key.is_empty()) {
+            match retarget_clip.map(str::trim).filter(|clip| !clip.is_empty()) {
+                Some(clip) => {
+                    if state.clips.is_empty() {
+                        state.upsert_clip(key, clip);
+                    }
+                }
+                // `retarget_clip = null` is the legacy model-wide source;
+                // it composes with an accumulated per-clip list (old
+                // model-wide save that later received a clip send).
+                None => state.model_wide = Some(key.to_string()),
+            }
+        }
+        state
+    }
+
+    /// Adds a clip transfer; sending the same clip name again replaces its
+    /// source instead of duplicating it, while preserving all other clips.
+    pub fn upsert_clip(&mut self, source_model_id: &str, clip: &str) {
+        if let Some(existing) = self.clips.iter_mut().find(|entry| entry.clip == clip) {
+            existing.source_model_id = source_model_id.to_string();
+        } else {
+            self.clips.push(RetargetClipSource {
+                clip: clip.to_string(),
+                source_model_id: source_model_id.to_string(),
+            });
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.model_wide.is_none() && self.clips.is_empty()
+    }
+}
 
 #[derive(Clone)]
 pub struct ModelAnimationBinding {
@@ -30,45 +114,108 @@ pub struct ModelAnimationBinding {
     pub part_normal_tex_layers: Vec<crate::engine3d::texture::TextureLayer>,
     /// Primera pieza; compat con `MeshComponent.tex_idx`.
     pub tex_layer: crate::engine3d::texture::TextureLayer,
-    /// Durable retarget source key (`model_id` when the source model is in
-    /// the library registry, otherwise its normalized model path), as sent
-    /// by the editor (`set_retarget_source`) or restored from the save
-    /// manifest. `None` is the exact legacy path. Persisted on the entity
-    /// snapshot (`retarget_source_model_id`) so the binding survives a
-    /// reload and does not depend on the source *entity* still existing.
-    pub source_model_id: Option<String>,
-    /// The ONE clip sent from the source (`set_retarget_source`'s
-    /// `clip_name`): retargeting applies only when the played clip name
-    /// equals this. `None` is model-wide retargeting — kept only for
-    /// backward compatibility (old saves and internal callers that send
-    /// no clip); the editor confirm flow always sends `Some`. Persisted
-    /// alongside `source_model_id` (`retarget_clip`).
-    pub retarget_clip: Option<String>,
-    /// Resolved rig whose clips are retargeted onto this asset's rig
-    /// (humanoid retargeting); `None` is the exact legacy path. When set
-    /// (and both rigs pass the retarget gate and the clip restriction in
-    /// `retarget_clip` allows it), playback takes the clip with the same
-    /// name from this source asset — see `effective_clip` /
-    /// `effective_clip_by_name`; this also covers the sent clip name when
-    /// it exists only in the source asset. Same `Arc<ModelAsset>` handle stored in
-    /// `State::model_assets` — cloning it is a refcount bump, no extra
-    /// loading. Lazily (re)resolved from `source_model_id` against
-    /// `model_assets` (see `resolve_binding_retarget_source`): when the
-    /// source entry is reloaded under a new `Arc`, the binding swaps to it
-    /// instead of keeping the stale rig, and a source that loads after this
-    /// binding (scene order) fills the cache on a later frame. A source
-    /// that cannot be resolved at all leaves the exact legacy playback.
-    pub source_asset: Option<Arc<ModelAsset>>,
+    /// Durable model-wide retarget source (legacy `retarget_clip = null`):
+    /// retargets every clip of that source. `None` is the exact legacy path.
+    pub retarget_model_wide: Option<RetargetModelWideBinding>,
+    /// Accumulated per-clip retarget transfers (`set_retarget_source`
+    /// commands and restored saves). Each entry retargets only its named
+    /// clip from its own source; later sends add entries (or replace the
+    /// source of the same clip name), preserving previous sends.
+    pub retarget_clips: Vec<RetargetClipBinding>,
 }
 
 impl ModelAnimationBinding {
-    /// Whether retargeting from `source_asset` may drive a playback of
-    /// `clip_name`: always for model-wide bindings (`retarget_clip` is
-    /// `None`, legacy compatibility), otherwise only for the sent clip.
+    /// Whether any retarget (per-clip or legacy model-wide) is configured.
+    pub fn has_retarget(&self) -> bool {
+        self.retarget_model_wide.is_some() || !self.retarget_clips.is_empty()
+    }
+
+    /// Source selection that applies to `clip_name`: the per-clip entry's
+    /// resolved asset with its clip restriction (`Some(clip_name)`), else the
+    /// legacy model-wide asset with no restriction, else `(None, None)`.
+    pub fn retarget_for_clip<'a>(
+        &'a self,
+        clip_name: &str,
+    ) -> (Option<&'a ModelAsset>, Option<&'a str>) {
+        if let Some(entry) = self
+            .retarget_clips
+            .iter()
+            .find(|entry| entry.clip == clip_name)
+        {
+            return (entry.source_asset.as_deref(), Some(entry.clip.as_str()));
+        }
+        if let Some(wide) = &self.retarget_model_wide {
+            return (wide.source_asset.as_deref(), None);
+        }
+        (None, None)
+    }
+
+    /// Every resolved `(source asset, clip restriction)` pair for merging
+    /// clip lists: model-wide first (unrestricted), then each per-clip entry.
+    pub fn retarget_pairs(&self) -> Vec<(&ModelAsset, Option<&str>)> {
+        let mut pairs = Vec::new();
+        if let Some(wide) = &self.retarget_model_wide
+            && let Some(asset) = wide.source_asset.as_deref()
+        {
+            pairs.push((asset, None));
+        }
+        for entry in &self.retarget_clips {
+            if let Some(asset) = entry.source_asset.as_deref() {
+                pairs.push((asset, Some(entry.clip.as_str())));
+            }
+        }
+        pairs
+    }
+
+    pub fn retarget_source_model_ids(&self) -> impl Iterator<Item = &str> {
+        self.retarget_model_wide
+            .iter()
+            .map(|wide| wide.source_model_id.as_str())
+            .chain(
+                self.retarget_clips
+                    .iter()
+                    .map(|entry| entry.source_model_id.as_str()),
+            )
+    }
+
+    /// First resolved source rig (model-wide, else first per-clip entry).
+    pub fn primary_source_asset(&self) -> Option<&ModelAsset> {
+        self.retarget_model_wide
+            .as_ref()
+            .and_then(|wide| wide.source_asset.as_deref())
+            .or_else(|| {
+                self.retarget_clips
+                    .iter()
+                    .find_map(|entry| entry.source_asset.as_deref())
+            })
+    }
+
+    /// Pure persisted/session view of the binding's retarget configuration.
+    pub fn retarget_state(&self) -> EntityRetarget {
+        EntityRetarget {
+            model_wide: self
+                .retarget_model_wide
+                .as_ref()
+                .map(|wide| wide.source_model_id.clone()),
+            clips: self
+                .retarget_clips
+                .iter()
+                .map(|entry| RetargetClipSource {
+                    clip: entry.clip.clone(),
+                    source_model_id: entry.source_model_id.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Whether retargeting may drive a playback of `clip_name`: always for
+    /// model-wide bindings, otherwise only for a registered clip name.
     pub fn retarget_applies_to(&self, clip_name: &str) -> bool {
-        self.retarget_clip
-            .as_deref()
-            .is_none_or(|sent| sent == clip_name)
+        self.retarget_model_wide.is_some()
+            || self
+                .retarget_clips
+                .iter()
+                .any(|entry| entry.clip == clip_name)
     }
 }
 
@@ -200,6 +347,30 @@ fn merge_source_clip_infos(
             fps: clip.fps,
             root_motion: root_motion_of(&clip.name),
         });
+    }
+    merged
+}
+
+/// Union of the target's own clip list with every accumulated retarget
+/// transfer on `binding`: each per-clip entry contributes only its sent
+/// source-only clip name, and a legacy model-wide binding contributes all
+/// source-only clips. Target rows are preserved in order; source-only
+/// clips are appended once.
+fn merge_retarget_clip_infos(
+    target_clips: &[ModelClipInfoEvent],
+    binding: &ModelAnimationBinding,
+    target_asset: &ModelAsset,
+    root_motion_of: impl Fn(&str) -> bool,
+) -> Vec<ModelClipInfoEvent> {
+    let mut merged = target_clips.to_vec();
+    for (source_asset, retarget_clip) in binding.retarget_pairs() {
+        merged = merge_source_clip_infos(
+            &merged,
+            Some(source_asset),
+            target_asset,
+            retarget_clip,
+            &root_motion_of,
+        );
     }
     merged
 }
@@ -417,34 +588,40 @@ impl State {
         let fallback_layer = self.fallback_layer;
         let parts_len = part_gpu_indices.len();
 
-        // Retarget source durable: sobrevive al re-bind (reemplazo de modelo
-        // y restore diferido del jugador). Manda el mapa restaurado por el
-        // load (`retarget_source_by_entity`, tupla clave+clip enviado); si
-        // no hay entrada de sesión, se conserva la del binding anterior de
-        // esta misma entidad (fuente y clip como pareja). Una tupla de
-        // sesión con clip `None` es explícitamente model-wide: no se
-        // resucita el clip del binding anterior.
+        // Retarget durable: sobrevive al re-bind (reemplazo de modelo y
+        // restore diferido del jugador). Manda el estado de sesión
+        // (`retarget_source_by_entity`, que acumula todos los envíos); si no
+        // hay entrada de sesión, se conserva el del binding anterior de esta
+        // misma entidad (lista + fuente model-wide legacy).
         let session_retarget = self.retarget_source_by_entity.get(&id).cloned();
-        let source_model_id = session_retarget
-            .as_ref()
-            .map(|(key, _clip)| key.clone())
-            .or_else(|| {
-                self.model_animation_bindings
-                    .get(&id)
-                    .and_then(|prev| prev.source_model_id.clone())
-            })
-            .filter(|key| !key.trim().is_empty());
-        let retarget_clip = match &session_retarget {
-            Some((_key, clip)) => clip.clone(),
+        let retarget_state = match session_retarget {
+            Some(state) => state,
             None => self
                 .model_animation_bindings
                 .get(&id)
-                .and_then(|prev| prev.retarget_clip.clone()),
-        }
-        .filter(|name| !name.trim().is_empty());
-        let source_asset = source_model_id
-            .as_deref()
-            .and_then(|key| self.cached_retarget_source_asset(key));
+                .map(ModelAnimationBinding::retarget_state)
+                .unwrap_or_default(),
+        };
+        let model_wide_source = retarget_state
+            .model_wide
+            .clone()
+            .filter(|key| !key.trim().is_empty());
+        let retarget_model_wide = model_wide_source.map(|key| RetargetModelWideBinding {
+            source_asset: self.cached_retarget_source_asset(&key),
+            source_model_id: key,
+        });
+        let retarget_clips: Vec<RetargetClipBinding> = retarget_state
+            .clips
+            .iter()
+            .filter(|entry| {
+                !entry.clip.trim().is_empty() && !entry.source_model_id.trim().is_empty()
+            })
+            .map(|entry| RetargetClipBinding {
+                clip: entry.clip.clone(),
+                source_model_id: entry.source_model_id.clone(),
+                source_asset: self.cached_retarget_source_asset(&entry.source_model_id),
+            })
+            .collect();
 
         let binding = ModelAnimationBinding {
             // Clave canónica: es la que usa `model_assets`. Guardar la ruta cruda
@@ -459,9 +636,8 @@ impl State {
             part_emissive_tex_layers: vec![u32::MAX; parts_len],
             part_normal_tex_layers: vec![u32::MAX; parts_len],
             tex_layer: fallback_layer,
-            source_model_id,
-            retarget_clip,
-            source_asset,
+            retarget_model_wide,
+            retarget_clips,
         };
         log::info!(
             "[model_anim] binding de {asset_key}: parts={} clips={}",
@@ -473,23 +649,17 @@ impl State {
             self, id, path,
         );
 
-        // La lista emitida incluye el clip solo-en-origen enviado cuando el
-        // gate de retarget pasa para el par ya resuelto (unión acotada al
-        // clip; el homónimo se queda con la fila del target, que
-        // reproducirá retargeteado solo si es el enviado).
-        let clips = merge_source_clip_infos(
-            &clips,
-            binding.source_asset.as_deref(),
-            &asset,
-            binding.retarget_clip.as_deref(),
-            |name| {
-                self.root_motion_by_clip
-                    .get(&id)
-                    .and_then(|by_name| by_name.get(name))
-                    .copied()
-                    .unwrap_or(false)
-            },
-        );
+        // La lista emitida incluye los clips solo-en-origen de todos los
+        // envíos acumulados cuando el gate de retarget pasa para cada par
+        // (el homónimo se queda con la fila del target, que reproducirá
+        // retargeteado solo si está registrado como enviado).
+        let clips = merge_retarget_clip_infos(&clips, &binding, &asset, |name| {
+            self.root_motion_by_clip
+                .get(&id)
+                .and_then(|by_name| by_name.get(name))
+                .copied()
+                .unwrap_or(false)
+        });
         send_event(&EngineEvent::ModelClipsReady {
             id,
             path: path.to_string(),
@@ -499,8 +669,7 @@ impl State {
             id,
             &binding.part_gpu_indices,
             &asset,
-            binding.source_asset.as_deref(),
-            binding.retarget_clip.as_deref(),
+            &binding,
             None,
             0.0,
         );
@@ -553,15 +722,9 @@ impl State {
                     })
                     .collect()
             };
-        let clip_meta = match (target_asset, binding.source_asset.as_deref()) {
-            (Some(target), Some(source)) => merge_source_clip_infos(
-                &clip_meta,
-                Some(source),
-                &target,
-                binding.retarget_clip.as_deref(),
-                root_motion_of,
-            ),
-            _ => clip_meta,
+        let clip_meta = match target_asset {
+            Some(target) => merge_retarget_clip_infos(&clip_meta, binding, &target, root_motion_of),
+            None => clip_meta,
         };
         if clip_meta.is_empty() {
             return;
@@ -618,36 +781,150 @@ impl State {
         None
     }
 
-    /// Refresca la caché `Arc` del binding desde su `source_model_id` cuando
-    /// difiere de la entrada viva de `model_assets` (asset recargado o
-    /// cargado después que el binding). Devuelve `true` si cambió la caché.
-    /// Sin disco: para el tick.
+    /// Refresca la caché `Arc` de cada fuente de retarget del binding desde
+    /// su `source_model_id` cuando difiere de la entrada viva de
+    /// `model_assets` (asset recargado o cargado después que el binding).
+    /// Devuelve `true` si cambió la caché. Sin disco: para el tick.
     pub fn resolve_binding_retarget_source(&mut self, id: EntityId) -> bool {
-        let Some(binding) = self.model_animation_bindings.get(&id) else {
+        let Some(binding) = self.model_animation_bindings.get(&id).cloned() else {
             return false;
         };
-        let Some(key) = binding.source_model_id.clone() else {
-            return false;
-        };
-        let Some(current) = self.cached_retarget_source_asset(&key) else {
-            return false;
-        };
-        let stale = binding
-            .source_asset
-            .as_ref()
-            .is_none_or(|cached| !Arc::ptr_eq(cached, &current));
-        if stale && let Some(binding) = self.model_animation_bindings.get_mut(&id) {
-            binding.source_asset = Some(current);
+        let mut keys: Vec<String> = binding
+            .retarget_source_model_ids()
+            .map(str::to_string)
+            .collect();
+        keys.sort();
+        keys.dedup();
+        let mut updates: Vec<(String, Arc<ModelAsset>)> = Vec::new();
+        for key in keys {
+            let Some(current) = self.cached_retarget_source_asset(&key) else {
+                continue;
+            };
+            let stale = binding.retarget_model_wide.as_ref().is_some_and(|wide| {
+                wide.source_model_id == key
+                    && wide
+                        .source_asset
+                        .as_ref()
+                        .is_none_or(|asset| !Arc::ptr_eq(asset, &current))
+            }) || binding.retarget_clips.iter().any(|entry| {
+                entry.source_model_id == key
+                    && entry
+                        .source_asset
+                        .as_ref()
+                        .is_none_or(|asset| !Arc::ptr_eq(asset, &current))
+            });
+            if stale {
+                updates.push((key, current));
+            }
         }
-        stale
+        if updates.is_empty() {
+            return false;
+        }
+        if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+            for (key, asset) in updates {
+                if let Some(wide) = binding
+                    .retarget_model_wide
+                    .as_mut()
+                    .filter(|wide| wide.source_model_id == key)
+                {
+                    wide.source_asset = Some(Arc::clone(&asset));
+                }
+                for entry in binding
+                    .retarget_clips
+                    .iter_mut()
+                    .filter(|entry| entry.source_model_id == key)
+                {
+                    entry.source_asset = Some(Arc::clone(&asset));
+                }
+            }
+        }
+        true
     }
 
-    /// Fija la fuente de retarget de una entidad (comando del editor y
-    /// restore de `.save`). Persiste la clave en el mapa de sesión
-    /// (`retarget_source_by_entity`, leído por `finish_model_animation_binding`)
-    /// y en el binding vivo si existe. Con `validate = true` exige binding
-    /// skinned y gate de retarget (camino del comando); el restore solo
-    /// registra la clave y resuelve lo que haya en caché, sin fallar la
+    /// Current retarget configuration of an entity (session map first, then
+    /// the live binding as fallback).
+    fn current_entity_retarget(&self, id: EntityId) -> EntityRetarget {
+        if let Some(state) = self.retarget_source_by_entity.get(&id) {
+            return state.clone();
+        }
+        self.model_animation_bindings
+            .get(&id)
+            .map(ModelAnimationBinding::retarget_state)
+            .unwrap_or_default()
+    }
+
+    /// Mirrors `state` into the live binding of `id` (if any), resolving
+    /// every source key from `model_assets` plus an optional freshly
+    /// resolved `(key, asset)` override from the validated command path.
+    fn apply_retarget_state_to_binding(
+        &mut self,
+        id: EntityId,
+        state: &EntityRetarget,
+        resolved: Option<(&str, Arc<ModelAsset>)>,
+    ) {
+        let Some(binding) = self.model_animation_bindings.get(&id).cloned() else {
+            return;
+        };
+        let mut assets: HashMap<String, Arc<ModelAsset>> = HashMap::new();
+        if let Some(wide) = &binding.retarget_model_wide
+            && let Some(asset) = &wide.source_asset
+        {
+            assets.insert(wide.source_model_id.clone(), Arc::clone(asset));
+        }
+        for entry in &binding.retarget_clips {
+            if let Some(asset) = &entry.source_asset {
+                assets
+                    .entry(entry.source_model_id.clone())
+                    .or_insert_with(|| Arc::clone(asset));
+            }
+        }
+        if let Some((key, asset)) = resolved {
+            assets.insert(key.to_string(), asset);
+        }
+        let mut keys: Vec<String> = state.model_wide.iter().cloned().collect();
+        keys.extend(
+            state
+                .clips
+                .iter()
+                .map(|entry| entry.source_model_id.clone()),
+        );
+        keys.sort();
+        keys.dedup();
+        for key in keys {
+            if !assets.contains_key(&key)
+                && let Some(asset) = self.cached_retarget_source_asset(&key)
+            {
+                assets.insert(key, asset);
+            }
+        }
+        let retarget_model_wide = state
+            .model_wide
+            .as_ref()
+            .map(|key| RetargetModelWideBinding {
+                source_model_id: key.clone(),
+                source_asset: assets.get(key).cloned(),
+            });
+        let retarget_clips = state
+            .clips
+            .iter()
+            .map(|entry| RetargetClipBinding {
+                clip: entry.clip.clone(),
+                source_model_id: entry.source_model_id.clone(),
+                source_asset: assets.get(&entry.source_model_id).cloned(),
+            })
+            .collect();
+        if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
+            binding.retarget_model_wide = retarget_model_wide;
+            binding.retarget_clips = retarget_clips;
+        }
+    }
+
+    /// Fija/añade una fuente de retarget en una entidad (comando del editor
+    /// y restore de `.save`). Cada envío con `retarget_clip = Some(clip)`
+    /// añade (o actualiza por nombre) una entrada acumulada, preservando los
+    /// envíos anteriores; `None` fija la fuente model-wide legacy. Con
+    /// `validate = true` exige binding skinned y gate de retarget (camino
+    /// del comando); el restore registra el estado completo sin fallar la
     /// carga si la fuente aún no está disponible.
     ///
     /// Errores del camino validado (códigos estables para el editor):
@@ -667,6 +944,7 @@ impl State {
             .map(str::trim)
             .filter(|name| !name.is_empty())
             .map(str::to_string);
+        let mut resolved_asset: Option<Arc<ModelAsset>> = None;
         if validate {
             if self.world.get::<Transform>(id).is_none() {
                 return Err("entity_not_found".to_string());
@@ -684,50 +962,63 @@ impl State {
             if !can_retarget(&source_asset, &target_asset) {
                 return Err("incompatible_rigs".to_string());
             }
-            self.retarget_source_by_entity
-                .insert(id, (key.clone(), retarget_clip.clone()));
-            if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
-                binding.source_model_id = Some(key.clone());
-                binding.retarget_clip = retarget_clip;
-                binding.source_asset = Some(source_asset);
-            }
-            return Ok(key);
+            resolved_asset = Some(source_asset);
         }
-        self.retarget_source_by_entity
-            .insert(id, (key.clone(), retarget_clip.clone()));
-        let resolved = self.cached_retarget_source_asset(&key);
-        if let Some(binding) = self.model_animation_bindings.get_mut(&id) {
-            binding.source_model_id = Some(key.clone());
-            binding.retarget_clip = retarget_clip;
-            if resolved.is_some() {
-                binding.source_asset = resolved;
-            }
+        let mut state = self.current_entity_retarget(id);
+        match retarget_clip.as_deref() {
+            Some(clip) => state.upsert_clip(&key, clip),
+            None => state.model_wide = Some(key.clone()),
         }
+        self.retarget_source_by_entity.insert(id, state.clone());
+        let resolved = resolved_asset.map(|asset| (key.as_str(), asset));
+        self.apply_retarget_state_to_binding(id, &state, resolved);
         Ok(key)
     }
 
-    /// Aplica la fuente persistida tras un restore: registra la clave (para
-    /// que el binding que se cierre después la recoja) y, si el binding ya
-    /// existe y la fuente resolvió en caché, re-emite la lista de clips con
-    /// la unión. Nunca falla: sin fuente resoluble la entidad carga legacy.
+    /// Aplica el estado de retarget persistido tras un restore: registra la
+    /// lista acumulada (o la pareja legacy de clip único) para que el
+    /// binding que se cierre después la recoja y, si el binding ya existe y
+    /// alguna fuente resolvió en caché, re-emite la lista de clips con la
+    /// unión. Nunca falla: sin fuente resoluble la entidad carga legacy.
     pub fn apply_retarget_source_from_restore(
         &mut self,
         id: EntityId,
         source_key: Option<&str>,
         retarget_clip: Option<&str>,
+        retarget_clips: &[RetargetClipSource],
+        model_wide_source: Option<&str>,
     ) {
-        let Some(source_key) = source_key.filter(|key| !key.trim().is_empty()) else {
+        let state = EntityRetarget::from_saved(
+            source_key,
+            retarget_clip,
+            retarget_clips,
+            model_wide_source,
+        );
+        if state.is_empty() {
             return;
-        };
-        let _ = self.set_entity_retarget_source(id, source_key, retarget_clip, false);
-        if self.model_animation_bindings.contains_key(&id)
-            && self
-                .model_animation_bindings
-                .get(&id)
-                .and_then(|binding| binding.source_asset.as_ref())
-                .is_some()
+        }
+        self.retarget_source_by_entity.insert(id, state.clone());
+        self.apply_retarget_state_to_binding(id, &state, None);
+        if self
+            .model_animation_bindings
+            .get(&id)
+            .is_some_and(|binding| !binding.retarget_pairs().is_empty())
         {
             self.resend_model_clips_ready(id);
+        }
+    }
+
+    /// Effective retarget state for saving: the live binding when it carries
+    /// retarget configuration, else the session state (mirrors the old
+    /// snapshot fallback for deferred swaps/restores).
+    pub fn entity_retarget_state(&self, id: EntityId) -> EntityRetarget {
+        match self.model_animation_bindings.get(&id) {
+            Some(binding) if binding.has_retarget() => binding.retarget_state(),
+            _ => self
+                .retarget_source_by_entity
+                .get(&id)
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -745,16 +1036,28 @@ impl State {
         // sigue sin resolver y hay clave persistida, un intento con disco
         // calienta el `.raiasset` importado (acción puntual del usuario).
         self.resolve_binding_retarget_source(id);
-        let binding = match self.model_animation_bindings.get(&id) {
-            Some(b) => b.clone(),
-            None => return,
-        };
-        if binding.source_asset.is_none()
-            && let Some(key) = binding.source_model_id.clone()
-            && let Some(source) = self.resolve_retarget_source_asset(&key, true)
-            && let Some(binding) = self.model_animation_bindings.get_mut(&id)
-        {
-            binding.source_asset = Some(source);
+        let mut source_keys: Vec<String> = self
+            .model_animation_bindings
+            .get(&id)
+            .map(|binding| {
+                binding
+                    .retarget_source_model_ids()
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        source_keys.sort();
+        source_keys.dedup();
+        let mut warmed = false;
+        for key in source_keys {
+            if self.cached_retarget_source_asset(&key).is_none()
+                && self.resolve_retarget_source_asset(&key, true).is_some()
+            {
+                warmed = true;
+            }
+        }
+        if warmed {
+            self.resolve_binding_retarget_source(id);
         }
         let binding = match self.model_animation_bindings.get(&id) {
             Some(b) => b.clone(),
@@ -771,15 +1074,11 @@ impl State {
         // transferencia por clip, un nombre solo-en-origen no enviado no
         // resuelve). Sin fuente o con gate fallido y sin clip del target:
         // comportamiento histórico exacto (aviso y no suena).
-        let playable = effective_clip_by_name(
-            binding.source_asset.as_deref(),
-            binding.retarget_clip.as_deref(),
-            &asset,
-            name,
-        )
-        .is_some_and(|effective| {
-            effective.source.is_some() || asset.clips.iter().any(|c| c.name == name)
-        });
+        let (source_asset, retarget_clip) = binding.retarget_for_clip(name);
+        let playable = effective_clip_by_name(source_asset, retarget_clip, &asset, name)
+            .is_some_and(|effective| {
+                effective.source.is_some() || asset.clips.iter().any(|c| c.name == name)
+            });
         if !playable {
             log::warn!("[model_anim] clip '{name}' no encontrado para entidad {id}");
             return;
@@ -857,16 +1156,12 @@ impl State {
             if self.resolve_binding_retarget_source(id) {
                 self.resend_model_clips_ready(id);
             }
-            let (asset_path, part_gpu_indices, source_asset, retarget_clip) =
-                match self.model_animation_bindings.get(&id) {
-                    Some(binding) => (
-                        binding.asset_path.clone(),
-                        binding.part_gpu_indices.clone(),
-                        binding.source_asset.clone(),
-                        binding.retarget_clip.clone(),
-                    ),
-                    None => continue,
-                };
+            let binding = match self.model_animation_bindings.get(&id) {
+                Some(binding) => binding.clone(),
+                None => continue,
+            };
+            let asset_path = binding.asset_path.clone();
+            let part_gpu_indices = binding.part_gpu_indices.clone();
             let asset = match self.get_model_asset_for_entity(&asset_path, id) {
                 Some(a) => a,
                 None => continue,
@@ -888,8 +1183,7 @@ impl State {
                                 id,
                                 &part_gpu_indices,
                                 &asset,
-                                source_asset.as_deref(),
-                                retarget_clip.as_deref(),
+                                &binding,
                                 None,
                                 0.0,
                             );
@@ -914,12 +1208,10 @@ impl State {
             // `source: None` — the exact pre-3b selection, untouched, and
             // `None` when neither asset holds the name under a passing
             // path (bind pose rewrite, as before).
-            let Some(effective) = effective_clip_by_name(
-                source_asset.as_deref(),
-                retarget_clip.as_deref(),
-                &asset,
-                &active_clip_name,
-            ) else {
+            let (source_asset, retarget_clip) = binding.retarget_for_clip(&active_clip_name);
+            let Some(effective) =
+                effective_clip_by_name(source_asset, retarget_clip, &asset, &active_clip_name)
+            else {
                 continue;
             };
             let clip = effective.clip;
@@ -957,8 +1249,8 @@ impl State {
                     self,
                     id,
                     &asset,
-                    source_asset.as_deref(),
-                    retarget_clip.as_deref(),
+                    source_asset,
+                    retarget_clip,
                     &clip_name,
                     prev_time,
                     dt,
@@ -977,8 +1269,7 @@ impl State {
                 id,
                 &part_gpu_indices,
                 &asset,
-                source_asset.as_deref(),
-                retarget_clip.as_deref(),
+                &binding,
                 Some(&clip_name),
                 new_time,
             );
@@ -999,8 +1290,7 @@ impl State {
         entity_id: EntityId,
         part_gpu_indices: &[usize],
         asset: &ModelAsset,
-        source_asset: Option<&ModelAsset>,
-        retarget_clip: Option<&str>,
+        binding: &ModelAnimationBinding,
         clip: Option<&AnimationClip>,
         time_s: f32,
     ) {
@@ -1008,8 +1298,7 @@ impl State {
             entity_id,
             part_gpu_indices,
             asset,
-            source_asset,
-            retarget_clip,
+            binding,
             clip.map(|clip| clip.name.as_str()),
             time_s,
         );
@@ -1020,8 +1309,7 @@ impl State {
         entity_id: EntityId,
         part_gpu_indices: &[usize],
         asset: &ModelAsset,
-        source_asset: Option<&ModelAsset>,
-        retarget_clip: Option<&str>,
+        binding: &ModelAnimationBinding,
         clip_name: Option<&str>,
         time_s: f32,
     ) {
@@ -1040,6 +1328,7 @@ impl State {
             // this rig, falling back to the legacy target root — computed
             // from the real target clip — when the source root has no
             // mapped counterpart (see `lock_root_planar_translation_selected`).
+            let (source_asset, retarget_clip) = binding.retarget_for_clip(clip_name);
             if let Some(effective) =
                 effective_clip_by_name(source_asset, retarget_clip, asset, clip_name)
             {
@@ -1132,15 +1421,12 @@ impl State {
         clip: Option<&AnimationClip>,
         time_s: f32,
     ) -> Vec<Mat4> {
-        let (source_asset, retarget_clip) = match self.model_animation_bindings.get(&entity_id) {
-            Some(binding) => (
-                binding.source_asset.as_deref(),
-                binding.retarget_clip.as_deref(),
-            ),
-            None => (None, None),
-        };
+        let binding = self.model_animation_bindings.get(&entity_id);
         match clip {
             Some(target_clip) => {
+                let (source_asset, retarget_clip) = binding
+                    .map(|binding| binding.retarget_for_clip(&target_clip.name))
+                    .unwrap_or((None, None));
                 let effective = effective_clip(source_asset, retarget_clip, asset, target_clip);
                 asset_joint_globals_with_clip_selected(
                     effective.source,
@@ -1155,30 +1441,29 @@ impl State {
                 // reproducción. Se resuelve por nombre desde el estado
                 // activo y, solo si el gate lo retargetea, se sigue la pose
                 // del GPU; en cualquier otro caso, bind pose como hasta ahora.
-                let active_source_only = self
+                let active = self
                     .active_model_clips
                     .get(&entity_id)
                     .filter(|active| active.playing && !active.finished)
-                    .and_then(|active| {
-                        effective_clip_by_name(
-                            source_asset,
-                            retarget_clip,
-                            asset,
-                            &active.clip_name,
-                        )
+                    .cloned();
+                let active_source_only = active.and_then(|active| {
+                    let (source_asset, retarget_clip) = binding
+                        .map(|binding| binding.retarget_for_clip(&active.clip_name))
+                        .unwrap_or((None, None));
+                    effective_clip_by_name(source_asset, retarget_clip, asset, &active.clip_name)
                         .filter(|effective| effective.source.is_some())
-                        .map(|effective| (effective.clip, active.time_s))
-                    });
+                        .map(|effective| (effective.source, effective.clip, active.time_s))
+                });
                 match active_source_only {
-                    Some((clip, active_time)) => asset_joint_globals_with_clip_selected(
-                        source_asset,
-                        Some(clip),
-                        active_time,
-                        asset,
-                    ),
-                    None => {
-                        asset_joint_globals_with_clip_selected(source_asset, None, time_s, asset)
+                    Some((source_asset, clip, active_time)) => {
+                        asset_joint_globals_with_clip_selected(
+                            source_asset,
+                            Some(clip),
+                            active_time,
+                            asset,
+                        )
                     }
+                    None => asset_joint_globals_with_clip_selected(None, None, time_s, asset),
                 }
             }
         }
@@ -1209,19 +1494,15 @@ impl State {
         }
         let binding = self.model_animation_bindings.get(&id)?;
         let asset = self.get_model_asset_for_entity(&binding.asset_path, id)?;
-        let source_asset = binding.source_asset.clone();
+        let (source_asset, retarget_clip) = binding.retarget_for_clip(&active.clip_name);
 
         // Phase 3b: under an active retarget the source clip (by name,
         // homonymous or source-only) governs the duration and the root
         // delta is measured on the retargeted target pose at the mapped
         // root joint; otherwise this is the exact legacy target-clip
         // delta. Entity scale/rotation are applied below exactly as before.
-        let effective = effective_clip_by_name(
-            source_asset.as_deref(),
-            binding.retarget_clip.as_deref(),
-            &asset,
-            &active.clip_name,
-        )?;
+        let effective =
+            effective_clip_by_name(source_asset, retarget_clip, &asset, &active.clip_name)?;
         let clip_duration_s = effective.clip.duration_s;
 
         let from = active.time_s.min(clip_duration_s);
@@ -1235,8 +1516,8 @@ impl State {
             to = clip_duration_s;
         }
         let (local_delta, local_rot) = root_motion_delta_selected_by_name(
-            source_asset.as_deref(),
-            binding.retarget_clip.as_deref(),
+            source_asset,
+            retarget_clip,
             &asset,
             &active.clip_name,
             from,
@@ -2885,9 +3166,11 @@ mod humanoid_retarget_tests {
             part_emissive_tex_layers: Vec::new(),
             part_normal_tex_layers: Vec::new(),
             tex_layer: u32::MAX,
-            source_model_id: None,
-            retarget_clip: None,
-            source_asset,
+            retarget_model_wide: source_asset.map(|asset| RetargetModelWideBinding {
+                source_model_id: "test_source".to_string(),
+                source_asset: Some(asset),
+            }),
+            retarget_clips: Vec::new(),
         }
     }
 
@@ -2931,7 +3214,7 @@ mod humanoid_retarget_tests {
         apply_clip_to_locals(&clip, 0.0, &mut expected_locals);
         let mut selected_locals = target.bind_local.clone();
         assert!(!apply_clip_to_locals_selected(
-            binding.source_asset.as_deref(),
+            binding.primary_source_asset(),
             &clip,
             &target,
             0.0,
@@ -2941,7 +3224,7 @@ mod humanoid_retarget_tests {
 
         assert_eq!(
             asset_joint_globals_with_clip_selected(
-                binding.source_asset.as_deref(),
+                binding.primary_source_asset(),
                 Some(&clip),
                 0.0,
                 &target,
@@ -3054,7 +3337,7 @@ mod humanoid_retarget_tests {
         let (source, target) = selected_test_rigs();
         let clip = selected_test_clip();
         let binding = test_binding(Some(Arc::new(source)));
-        let source = binding.source_asset.as_deref().expect("source asset");
+        let source = binding.primary_source_asset().expect("source asset");
 
         let mut expected_locals = target.bind_local.clone();
         assert!(apply_clip_to_locals_retargeted(
@@ -3066,7 +3349,7 @@ mod humanoid_retarget_tests {
         ));
         let mut selected_locals = target.bind_local.clone();
         assert!(apply_clip_to_locals_selected(
-            binding.source_asset.as_deref(),
+            binding.primary_source_asset(),
             &clip,
             &target,
             0.0,
@@ -3102,7 +3385,7 @@ mod humanoid_retarget_tests {
         apply_clip_to_locals(&clip, 0.0, &mut expected_locals);
         let mut selected_locals = target.bind_local.clone();
         assert!(!apply_clip_to_locals_selected(
-            binding.source_asset.as_deref(),
+            binding.primary_source_asset(),
             &clip,
             &target,
             0.0,
@@ -3111,7 +3394,7 @@ mod humanoid_retarget_tests {
         assert_eq!(selected_locals, expected_locals);
         assert_eq!(
             asset_joint_globals_with_clip_selected(
-                binding.source_asset.as_deref(),
+                binding.primary_source_asset(),
                 Some(&clip),
                 0.0,
                 &target,
@@ -3125,7 +3408,7 @@ mod humanoid_retarget_tests {
         let ibm_binding = test_binding(Some(Arc::new(ibm_source)));
         let mut ibm_locals = target.bind_local.clone();
         assert!(!apply_clip_to_locals_selected(
-            ibm_binding.source_asset.as_deref(),
+            ibm_binding.primary_source_asset(),
             &clip,
             &target,
             0.0,
@@ -3141,7 +3424,7 @@ mod humanoid_retarget_tests {
         let target_clip = &target.clips[0];
         let binding = test_binding(None);
 
-        let effective = effective_clip(binding.source_asset.as_deref(), None, &target, target_clip);
+        let effective = effective_clip(binding.primary_source_asset(), None, &target, target_clip);
         assert!(effective.source.is_none());
         assert!(std::ptr::eq(effective.clip, target_clip));
 
@@ -3204,10 +3487,10 @@ mod humanoid_retarget_tests {
         source.clips = vec![source_clip];
         target.clips = vec![target_clip_obj];
         let binding = test_binding(Some(Arc::new(source)));
-        let source_ref = binding.source_asset.as_deref().expect("source asset");
+        let source_ref = binding.primary_source_asset().expect("source asset");
         let target_clip = &target.clips[0];
 
-        let effective = effective_clip(binding.source_asset.as_deref(), None, &target, target_clip);
+        let effective = effective_clip(binding.primary_source_asset(), None, &target, target_clip);
         assert!(effective.source.is_some());
         assert!(std::ptr::eq(effective.clip, &source_ref.clips[0]));
 
@@ -3275,7 +3558,7 @@ mod humanoid_retarget_tests {
         let binding = test_binding(Some(Arc::new(source)));
         let target_clip = &target.clips[0];
 
-        let effective = effective_clip(binding.source_asset.as_deref(), None, &target, target_clip);
+        let effective = effective_clip(binding.primary_source_asset(), None, &target, target_clip);
         assert!(effective.source.is_none());
         assert!(std::ptr::eq(effective.clip, target_clip));
 
@@ -3301,7 +3584,7 @@ mod humanoid_retarget_tests {
         );
         assert_eq!(
             root_motion_delta_selected(
-                binding.source_asset.as_deref(),
+                binding.primary_source_asset(),
                 None,
                 &target,
                 target_clip,
@@ -3317,7 +3600,7 @@ mod humanoid_retarget_tests {
         ibm_source.bind_pose_from_ibm = true;
         let ibm_binding = test_binding(Some(Arc::new(ibm_source)));
         let ibm_effective = effective_clip(
-            ibm_binding.source_asset.as_deref(),
+            ibm_binding.primary_source_asset(),
             None,
             &target,
             target_clip,
@@ -3332,11 +3615,11 @@ mod humanoid_retarget_tests {
         source.clips = vec![selected_test_clip()];
         target.clips = Vec::new();
         let binding = test_binding(Some(Arc::new(source)));
-        let source_ref = binding.source_asset.as_deref().expect("source asset");
+        let source_ref = binding.primary_source_asset().expect("source asset");
 
         assert!(can_retarget(source_ref, &target));
         let effective =
-            effective_clip_by_name(binding.source_asset.as_deref(), None, &target, "wave")
+            effective_clip_by_name(binding.primary_source_asset(), None, &target, "wave")
                 .expect("source-only clip resolves under the gate");
         assert!(effective.source.is_some());
         assert!(effective.target_clip.is_none());
@@ -3431,12 +3714,17 @@ mod humanoid_retarget_tests {
         };
         source.clips = vec![named("wave", 1.0), named("run", 2.0), named("jump", 3.0)];
         target.clips = vec![named("run", 4.0), named("idle", 5.0)];
-        let mut binding = test_binding(Some(Arc::new(source)));
-        binding.retarget_clip = Some("wave".to_string());
+        let source_asset = Arc::new(source);
+        let mut binding = test_binding(None);
+        binding.retarget_clips = vec![RetargetClipBinding {
+            clip: "wave".to_string(),
+            source_model_id: "test_source".to_string(),
+            source_asset: Some(Arc::clone(&source_asset)),
+        }];
         assert!(binding.retarget_applies_to("wave"));
         assert!(!binding.retarget_applies_to("run"));
-        let source_ref = binding.source_asset.as_deref().expect("source asset");
-        let sent = binding.retarget_clip.as_deref();
+        let source_ref = binding.primary_source_asset().expect("source asset");
+        let (_, sent) = binding.retarget_for_clip("wave");
 
         // Sent clip: retargeted from the source (source-only here).
         let wave = effective_clip_by_name(Some(source_ref), sent, &target, "wave")
@@ -3490,6 +3778,123 @@ mod humanoid_retarget_tests {
             merge_source_clip_infos(&target_infos, Some(source_ref), &target, None, |_| false);
         let names_wide: Vec<&str> = merged_wide.iter().map(|clip| clip.name.as_str()).collect();
         assert_eq!(names_wide, vec!["run", "idle", "wave", "jump"]);
+    }
+
+    #[test]
+    fn entity_retarget_from_saved_prefers_clip_list_and_falls_back_to_legacy_pair() {
+        let list = vec![
+            RetargetClipSource {
+                clip: "wave".to_string(),
+                source_model_id: "model_hero".to_string(),
+            },
+            RetargetClipSource {
+                clip: "jump".to_string(),
+                source_model_id: "model_other".to_string(),
+            },
+        ];
+        let state = EntityRetarget::from_saved(Some("model_legacy"), Some("run"), &list, None);
+        assert_eq!(state.model_wide, None);
+        assert_eq!(state.clips, list);
+
+        // Saves de clip único (sin lista): la pareja singular se convierte
+        // en una entrada por clip.
+        let single = EntityRetarget::from_saved(Some("model_hero"), Some("wave"), &[], None);
+        assert_eq!(single.model_wide, None);
+        assert_eq!(
+            single.clips,
+            vec![RetargetClipSource {
+                clip: "wave".to_string(),
+                source_model_id: "model_hero".to_string(),
+            }]
+        );
+
+        // `retarget_clip = null` es la fuente model-wide legacy.
+        let wide = EntityRetarget::from_saved(Some("model_hero"), None, &[], None);
+        assert_eq!(wide.model_wide.as_deref(), Some("model_hero"));
+        assert!(wide.clips.is_empty());
+
+        // Model-wide legacy + lista acumulada conviven (save antiguo que
+        // después recibió un envío por clip); la clave explícita conserva
+        // la fuente model-wide aunque la pareja singular apunte al último
+        // envío.
+        let wide_plus_list =
+            EntityRetarget::from_saved(Some("model_other"), Some("run"), &list, Some("model_hero"));
+        assert_eq!(wide_plus_list.model_wide.as_deref(), Some("model_hero"));
+        assert_eq!(wide_plus_list.clips, list);
+
+        let none = EntityRetarget::from_saved(None, None, &[], None);
+        assert!(none.is_empty());
+    }
+
+    #[test]
+    fn accumulated_per_clip_transfers_keep_previous_sends() {
+        // Sending "wave" then "jump" to the same target accumulates both
+        // entries: the second send must not replace the first one, the
+        // target's own clips stay untouched, and unsent source clips never
+        // enter the list.
+        let (mut source, mut target) = selected_test_rigs();
+        let named = |name: &str, duration_s: f32| AnimationClip {
+            name: name.to_string(),
+            duration_s,
+            fps: 30.0,
+            channels: vec![rotation_channel(
+                UPPER_ARM_L,
+                Quat::from_axis_angle(Vec3::X, FRAC_PI_2),
+            )],
+        };
+        source.clips = vec![named("wave", 1.0), named("run", 2.0), named("jump", 3.0)];
+        target.clips = vec![named("idle", 5.0)];
+        let source_asset = Arc::new(source);
+        let target_infos: Vec<ModelClipInfoEvent> = target
+            .clips
+            .iter()
+            .map(|c| ModelClipInfoEvent {
+                name: c.name.clone(),
+                duration_s: c.duration_s,
+                fps: c.fps,
+                root_motion: false,
+            })
+            .collect();
+
+        let mut state = EntityRetarget::default();
+        state.upsert_clip("source_model", "wave");
+        state.upsert_clip("source_model", "jump");
+        // Re-sending the same clip replaces its source instead of duplicating.
+        state.upsert_clip("other_model", "wave");
+        assert_eq!(state.clips.len(), 2);
+        assert_eq!(state.clips[0].source_model_id, "other_model");
+        state.upsert_clip("source_model", "wave");
+
+        let mut binding = test_binding(None);
+        binding.retarget_clips = state
+            .clips
+            .iter()
+            .map(|entry| RetargetClipBinding {
+                clip: entry.clip.clone(),
+                source_model_id: entry.source_model_id.clone(),
+                source_asset: Some(Arc::clone(&source_asset)),
+            })
+            .collect();
+        let source_ref = binding.primary_source_asset().expect("source asset");
+        for name in ["wave", "jump"] {
+            let (selected_source, restriction) = binding.retarget_for_clip(name);
+            assert!(std::ptr::eq(selected_source.expect("source"), source_ref));
+            assert_eq!(restriction, Some(name));
+            let effective = effective_clip_by_name(selected_source, restriction, &target, name)
+                .expect("sent source-only clip resolves");
+            assert!(effective.source.is_some());
+            assert!(effective.target_clip.is_none());
+        }
+        let (idle_source, idle_restriction) = binding.retarget_for_clip("idle");
+        assert!(idle_source.is_none());
+        assert!(idle_restriction.is_none());
+
+        let merged =
+            merge_retarget_clip_infos(&target_infos, &binding, &target, |name| name == "jump");
+        let names: Vec<&str> = merged.iter().map(|clip| clip.name.as_str()).collect();
+        assert_eq!(names, vec!["idle", "wave", "jump"]);
+        assert!(!merged[1].root_motion);
+        assert!(merged[2].root_motion);
     }
 
     #[test]

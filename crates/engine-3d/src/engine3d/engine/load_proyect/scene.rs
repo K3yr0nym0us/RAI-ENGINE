@@ -153,6 +153,8 @@ pub fn restore_player_from_manifest(
         id,
         pending.retarget_source_model_id.as_deref(),
         pending.retarget_clip.as_deref(),
+        &pending.retarget_clips,
+        pending.retarget_model_wide_source_model_id.as_deref(),
     );
 
     let mut visual_deferred = false;

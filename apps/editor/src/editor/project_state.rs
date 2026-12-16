@@ -150,6 +150,13 @@ fn entity_meta_from_manifest(manifest: &Value) -> BTreeMap<String, Value> {
                     ("visualGraph", "visualGraph"),
                     ("visualScriptRhai", "visualScriptRhai"),
                     ("interactable", "interactable"),
+                    ("retarget_source_model_id", "retarget_source_model_id"),
+                    ("retarget_clip", "retarget_clip"),
+                    ("retarget_clips", "retarget_clips"),
+                    (
+                        "retarget_model_wide_source_model_id",
+                        "retarget_model_wide_source_model_id",
+                    ),
                 ] {
                     if let Some(value) = entity.get(source)
                         && !value.is_null()
@@ -327,6 +334,36 @@ mod tests {
         assert!(meta["7"]["controlBindings"]["keyboard_mouse"]["W"].is_object());
         assert_eq!(meta["9"]["blueprintId"], json!("bp_1"));
         assert_eq!(meta["9"]["scripts"][0]["name"], json!("ai"));
+    }
+
+    #[test]
+    fn derives_retarget_meta_from_manifest_entities() {
+        let manifest = json!({
+            "type": "3D",
+            "i18n": { "defaultLanguage": "es", "fallbackLanguage": "en" },
+            "scenes": [{
+                "id": 1,
+                "entities": [{
+                    "id": 9, "name": "Hero", "category": "character", "model": "hero.glb",
+                    "retarget_source_model_id": "model_male_base_mesh",
+                    "retarget_clip": "jump",
+                    "retarget_clips": [
+                        { "clip": "wave", "source_model_id": "model_male_base_mesh" },
+                        { "clip": "jump", "source_model_id": "model_male_base_mesh" }
+                    ]
+                }]
+            }]
+        });
+        let meta = entity_meta_from_manifest(&manifest);
+        assert_eq!(
+            meta["9"]["retarget_source_model_id"],
+            json!("model_male_base_mesh")
+        );
+        assert_eq!(meta["9"]["retarget_clip"], json!("jump"));
+        assert_eq!(
+            meta["9"]["retarget_clips"].as_array().map(Vec::len),
+            Some(2)
+        );
     }
 
     #[test]

@@ -699,21 +699,7 @@ impl EditorApp {
                         } else {
                             clip_name.to_string()
                         };
-                        if let Some(obj) = meta.as_object_mut() {
-                            obj.insert(
-                                "retarget_source_model_id".to_string(),
-                                json!(source_model_id),
-                            );
-                            // Transferencia por clip: se persiste el único
-                            // clip enviado junto a la fuente. Sin nombre
-                            // (resultado legacy) se retira cualquier clip
-                            // anterior para no restringir de más.
-                            if clip_label.is_empty() {
-                                obj.remove("retarget_clip");
-                            } else {
-                                obj.insert("retarget_clip".to_string(), json!(clip_label));
-                            }
-                        }
+                        record_retarget_send_meta(meta, source_model_id, &clip_label);
                         self.push_log(
                             format!(
                                 "[Animación] «{clip_label}» enviada a «{target_label}» (retarget humanoid)"
@@ -1073,6 +1059,65 @@ fn send_animation_play_state_query(app: &EditorApp, entity_id: u64) {
         "cmd": "query_entity_animation_play_state",
         "entity_id": entity_id,
     }));
+}
+
+/// Persiste en el meta de la entidad destino un envío de animación exitoso:
+/// actualiza las claves singulares con el último envío y ACUMULA la pareja
+/// (clip, fuente) en `retarget_clips` (añade, o reemplaza la fuente si el
+/// mismo clip se reenvía, preservando los envíos anteriores). Sin nombre de
+/// clip (resultado legacy model-wide) retira la lista para no restringir de
+/// más.
+fn record_retarget_send_meta(meta: &mut Value, source_model_id: &str, clip_name: &str) {
+    let Some(obj) = meta.as_object_mut() else {
+        return;
+    };
+    let prev_source = obj
+        .get("retarget_source_model_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|source| !source.is_empty())
+        .map(str::to_string);
+    let prev_clip = obj
+        .get("retarget_clip")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|clip| !clip.is_empty())
+        .map(str::to_string);
+    if clip_name.is_empty() {
+        obj.insert(
+            "retarget_source_model_id".to_string(),
+            json!(source_model_id),
+        );
+        obj.remove("retarget_clip");
+        obj.remove("retarget_clips");
+        return;
+    }
+    let mut entries: Vec<Value> = obj
+        .get("retarget_clips")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    // Saves de clip único (sin `retarget_clips`): sembrar la entrada previa
+    // desde la pareja singular antes de añadir el envío nuevo.
+    if entries.is_empty()
+        && let (Some(clip), Some(source)) = (prev_clip, prev_source)
+    {
+        entries.push(json!({ "clip": clip, "source_model_id": source }));
+    }
+    if let Some(existing) = entries
+        .iter_mut()
+        .find(|entry| entry.get("clip").and_then(Value::as_str) == Some(clip_name))
+    {
+        *existing = json!({ "clip": clip_name, "source_model_id": source_model_id });
+    } else {
+        entries.push(json!({ "clip": clip_name, "source_model_id": source_model_id }));
+    }
+    obj.insert(
+        "retarget_source_model_id".to_string(),
+        json!(source_model_id),
+    );
+    obj.insert("retarget_clip".to_string(), json!(clip_name));
+    obj.insert("retarget_clips".to_string(), Value::Array(entries));
 }
 
 /// Asignación de `playing_animation_name` desde un evento de estado del
@@ -1763,6 +1808,40 @@ mod tests {
         app.entity_properties.particle_draft = None;
         app.handle_engine_event(&json!({ "event": "emitter_picked", "id": 999 }));
         assert!(app.entity_properties.particle_draft.is_none());
+    }
+
+    #[test]
+    fn record_retarget_send_meta_accumulates_clips_and_preserves_previous_sends() {
+        let mut meta = json!({});
+        record_retarget_send_meta(&mut meta, "model_hero", "wave");
+        record_retarget_send_meta(&mut meta, "model_hero", "jump");
+        assert_eq!(meta["retarget_source_model_id"], json!("model_hero"));
+        assert_eq!(meta["retarget_clip"], json!("jump"));
+        let clips = meta["retarget_clips"].as_array().expect("lista acumulada");
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0]["clip"], json!("wave"));
+        assert_eq!(clips[1]["clip"], json!("jump"));
+
+        // Reenviar el mismo clip actualiza su fuente sin duplicarlo.
+        record_retarget_send_meta(&mut meta, "model_other", "wave");
+        let clips = meta["retarget_clips"].as_array().expect("lista acumulada");
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0]["source_model_id"], json!("model_other"));
+        assert_eq!(clips[1]["clip"], json!("jump"));
+
+        // Save de clip único sin lista: el envío nuevo conserva la entrada
+        // singular previa.
+        let mut legacy = json!({
+            "retarget_source_model_id": "model_old",
+            "retarget_clip": "run",
+        });
+        record_retarget_send_meta(&mut legacy, "model_hero", "wave");
+        let clips = legacy["retarget_clips"]
+            .as_array()
+            .expect("lista acumulada");
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0]["clip"], json!("run"));
+        assert_eq!(clips[1]["clip"], json!("wave"));
     }
 
     #[test]

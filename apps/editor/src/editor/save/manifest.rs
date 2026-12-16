@@ -541,7 +541,7 @@ fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
             Value::String(source.to_string()),
         );
     }
-    // Único clip enviado (transferencia por clip): manda el meta del
+    // Clip del último envío (transferencia por clip): manda el meta del
     // editor; sin meta se conserva el que traiga el snapshot del motor.
     if let Some(clip) = meta
         .get("retarget_clip")
@@ -549,6 +549,25 @@ fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
         .filter(|value| !value.trim().is_empty())
     {
         obj.insert("retarget_clip".into(), Value::String(clip.to_string()));
+    }
+    // Lista acumulada de transfers por clip: manda la del meta del editor
+    // cuando existe; si no, se conserva la del snapshot del motor.
+    if let Some(clips) = meta
+        .get("retarget_clips")
+        .and_then(Value::as_array)
+        .filter(|list| !list.is_empty())
+    {
+        obj.insert("retarget_clips".into(), Value::Array(clips.clone()));
+    }
+    if let Some(source) = meta
+        .get("retarget_model_wide_source_model_id")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+    {
+        obj.insert(
+            "retarget_model_wide_source_model_id".into(),
+            Value::String(source.to_string()),
+        );
     }
     if let Some(source) = meta
         .get("visualScriptRhai")
@@ -1521,6 +1540,36 @@ mod tests {
             manifest["scenes"][0]["entities"][0]["retarget_clip"],
             json!("wave")
         );
+    }
+
+    #[test]
+    fn manifest_keeps_accumulated_retarget_clips_from_editor_meta() {
+        let mut project = state();
+        project
+            .entity_meta
+            .get_mut("7")
+            .expect("meta de la entidad 7")
+            .as_object_mut()
+            .expect("meta es objeto")
+            .insert(
+                "retarget_clips".into(),
+                json!([
+                    { "clip": "wave", "source_model_id": "model_male_base_mesh" },
+                    { "clip": "jump", "source_model_id": "model_male_base_mesh" }
+                ]),
+            );
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &engine_scene(),
+            state: &project,
+            project_type: "3D",
+            game_style: "third-person",
+        });
+        let clips = manifest["scenes"][0]["entities"][0]["retarget_clips"]
+            .as_array()
+            .expect("retarget_clips en manifest");
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0]["clip"], json!("wave"));
+        assert_eq!(clips[1]["clip"], json!("jump"));
     }
 
     #[test]

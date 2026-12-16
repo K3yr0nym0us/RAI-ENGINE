@@ -249,11 +249,20 @@ pub struct SavedEntity3D {
     /// no deserializa (sin compatibilidad con saves viejos).
     #[serde(deserialize_with = "crate::engine3d::ipc::deserialize_present_option_string")]
     pub retarget_source_model_id: Option<String>,
-    /// Único clip enviado desde la fuente. Clave obligatoria en el
+    /// Clip del último envío desde la fuente. Clave obligatoria en el
     /// formato guardado (`null` = model-wide); un payload sin la clave
     /// no deserializa.
     #[serde(deserialize_with = "crate::engine3d::ipc::deserialize_present_option_string")]
     pub retarget_clip: Option<String>,
+    /// Lista acumulada de clips transferidos por retarget (clave nueva y
+    /// opcional: los saves de clip único sin ella cargan la pareja
+    /// `retarget_source_model_id`/`retarget_clip`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retarget_clips: Vec<RetargetClipSource>,
+    /// Fuente model-wide legacy conservada cuando convive con una lista
+    /// acumulada (opcional; ausente en el formato de clip único).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget_model_wide_source_model_id: Option<String>,
     pub position: [f32; 3],
     #[serde(default)]
     pub rotation: Option<[f32; 4]>,
@@ -393,6 +402,8 @@ pub struct PendingRestore {
     pub entity_category: Option<String>,
     pub retarget_source_model_id: Option<String>,
     pub retarget_clip: Option<String>,
+    pub retarget_clips: Vec<RetargetClipSource>,
+    pub retarget_model_wide_source_model_id: Option<String>,
     pub visual_model_path: Option<String>,
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
@@ -441,6 +452,28 @@ mod tests {
             serde_json::Value::Null
         );
         assert_eq!(serialized["retarget_clip"], serde_json::Value::Null);
+        // La lista acumulada es opcional: los saves de clip único cargan con
+        // la lista vacía y la pareja singular sigue siendo la fuente.
+        assert!(without.retarget_clips.is_empty());
+        assert!(serialized.get("retarget_clips").is_none());
+
+        let with_list: SavedEntity3D = serde_json::from_str(&entity_json(
+            r#","retarget_source_model_id":"model_hero","retarget_clip":"jump","retarget_clips":[{"clip":"wave","source_model_id":"model_hero"},{"clip":"jump","source_model_id":"model_hero"}]"#,
+        ))
+        .expect("entity with accumulated retarget clips");
+        assert_eq!(
+            with_list.retarget_clips,
+            vec![
+                RetargetClipSource {
+                    clip: "wave".to_string(),
+                    source_model_id: "model_hero".to_string(),
+                },
+                RetargetClipSource {
+                    clip: "jump".to_string(),
+                    source_model_id: "model_hero".to_string(),
+                },
+            ]
+        );
     }
 
     #[test]

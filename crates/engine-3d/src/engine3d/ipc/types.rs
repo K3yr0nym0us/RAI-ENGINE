@@ -273,6 +273,16 @@ fn default_texture_lod_preview_tier() -> String {
     "low".to_string()
 }
 
+/// Un clip transferido por retarget humanoid desde otro modelo. La lista
+/// `retarget_clips` acumula todos los envíos de una entidad; las claves
+/// singulares `retarget_source_model_id`/`retarget_clip` se conservan con
+/// el último envío para compatibilidad con saves de clip único.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetargetClipSource {
+    pub clip: String,
+    pub source_model_id: String,
+}
+
 /// Deserializa un `Option<String>` cuya clave es obligatoria: debe venir
 /// siempre presente (valor o `null`). Sin esto, serde trataría la clave
 /// ausente de un campo `Option` como `None` implícito, reintroduciendo
@@ -302,12 +312,21 @@ pub struct SaveEntity3DSnapshot {
     /// retarget); un payload sin la clave no deserializa.
     #[serde(deserialize_with = "deserialize_present_option_string")]
     pub retarget_source_model_id: Option<String>,
-    /// Único clip enviado desde la fuente (`set_retarget_source`): solo
-    /// ese nombre se reproduce retargeteado. Clave obligatoria en el
-    /// formato guardado (`null` = model-wide); un payload sin la clave
-    /// no deserializa.
+    /// Clip del último envío desde la fuente (`set_retarget_source`): solo
+    /// ese nombre se reproduce retargeteado en el formato de clip único.
+    /// Clave obligatoria en el formato guardado (`null` = model-wide); un
+    /// payload sin la clave no deserializa.
     #[serde(deserialize_with = "deserialize_present_option_string")]
     pub retarget_clip: Option<String>,
+    /// Lista acumulada de clips transferidos por retarget (clave nueva y
+    /// opcional: los saves de clip único sin ella cargan la pareja
+    /// `retarget_source_model_id`/`retarget_clip`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retarget_clips: Vec<RetargetClipSource>,
+    /// Fuente model-wide legacy conservada cuando convive con una lista
+    /// acumulada (opcional; ausente en el formato de clip único).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget_model_wide_source_model_id: Option<String>,
     pub position: [f32; 3],
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
