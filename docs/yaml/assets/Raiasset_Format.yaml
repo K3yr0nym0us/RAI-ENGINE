@@ -217,6 +217,22 @@ raiasset:
     ready: Todos los tiers en disco.
     failed: Error visible; el trabajo en cola se descarta y el selector se libera.
 
+decode_bounds:
+  chunk_lz4: |
+    `MAX_DECOMPRESSED_CHUNK_BYTES = 64 MiB` (`crates/core/src/assets/raiasset.rs`). El prefijo
+    u32 LE de cada chunk comprimido nunca se confía: debe ser no cero, `<=` el tope y `<=
+    payload_len * 255 + 64` (cota de expansión máxima LZ4). Se descomprime con
+    `lz4_flex::decompress_into` en un buffer del tamaño validado y se exige que el escrito sea
+    exactamente el declarado.
+  offsets: |
+    Offsets y tamaños del directorio (`read_raiasset`, `chunk_data`) se convierten con
+    `usize::try_from` y se suman con `checked_add`; cualquier desbordamiento o rango fuera del
+    archivo devuelve `std::io::ErrorKind::InvalidData`, sin wrap ni pánico.
+  image_decoders: |
+    Todos los decodificadores de imágenes de assets/modelos usan `assets::image_decode`
+    (`decode_limits`): `MAX_IMAGE_SIDE = 16_384` px por lado y `MAX_IMAGE_ALLOC_BYTES = 512 MiB`
+    de `max_alloc` (FBX/glTF, HUD/Sprite/UI del jugador y capas de terreno).
+
 tier_bake:
   # Un `.raiasset` por (modelo, tier), no uno con la cadena completa.
   naming: "<model_id>_t<lado>.raiasset  (p. ej. model_x_t1024.raiasset)"

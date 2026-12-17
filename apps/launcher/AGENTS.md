@@ -38,6 +38,11 @@
 - The footer is the single `i18n::FOOTER_TEXT` constant (`Rust · Vulkan · Ash · AI`).
 - The launcher repaints continuously at 30 FPS for the 3D cube; input animations temporarily run at 60 FPS.
 
+## Environment / Lifetimes
+- Never mutate process env at runtime; only exception is Linux display vars (`WAYLAND_DISPLAY`, `GDK_BACKEND`, `GTK_THEME`, `_GTK_THEME_VARIANT`) in `apps/launcher/src/main.rs` before GTK/winit init, with safety comment and after `VelopackApp::run`. Read startup values via `rai_engine_core::startup_config`; tests use `configure_scoped` + mutex.
+- `VelopackApp::build().run()` stays the first statement of `main()`; applying an update still happens only after window/swapchain/Vulkan drops.
+- `LauncherWindow.window: Arc<Window>` must stay the LAST field; `GpuBuffer`/`GpuImage` retire via `SharedGpu` (no direct in-flight `destroy_*`); no safe fn/`Drop` hides a precondition that enables UB; document `unsafe` invariants.
+
 ## Quality
 - Usa `CARGO_TARGET_DIR=target-ci` para checks/tests; `target-debug` para desarrollo.
 - `cargo fmt --manifest-path Cargo.toml --all`

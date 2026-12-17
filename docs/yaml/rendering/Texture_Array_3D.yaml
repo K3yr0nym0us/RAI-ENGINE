@@ -36,8 +36,8 @@
 #   - docs/yaml/editor/Entity_Textures.yaml (tier global de texturas)
 #   - docs/yaml/engine/Engine_Runtime_Foundation.yaml
 
-version: 3
-updated: 2026-12-12
+version: 4
+updated: 2026-12-17
 status: implementado
 
 principle:
@@ -289,6 +289,13 @@ tier_hot_apply:
     array (p. ej. principal→intermedio al subir a Ultra) la mueve con capa nueva y
     `swap_texture_layer`. Nunca recomprime hacia arriba: un asset viejo sin la
     cadena nativa se sirve del array estándar (≤1K) hasta re-importar.
+    Seguridad de subidas: `pack*`, `reupload*`, `reset` y `blit_layer_tile` llaman a
+    `wait_before_work_image_write`: si `staged` es `None`, `work_image()` es la imagen
+    enlazada/muestreada y la subida one-shot espera `device_wait_idle` antes de escribir
+    (la barrera del CB no sincroniza con submits previos). Con `staged` presente la
+    imagen nueva aún no está muestreada y las subidas siguen sin espera.
+    `FrameRenderer::rebind_texture_arrays` espera `device_wait_idle` antes de reescribir
+    los descriptors de todos los slots; el rebind del atlas HUD hace lo mismo.
   contested_by_a_bake: |
     Un cambio de tier pedido mientras el motor hornea tiers de un modelo **no se aplica**: se
     encola en `TierBakeTracker` y se aplica al llegar el último `Finished`, cuando ya no queda
@@ -311,9 +318,12 @@ tier_hot_apply:
        imagen del tier anterior**. El repack sube las capas del tier sobre la imagen nueva
        (`work_image()`); al cerrarse el job, `activate_staged` deja en blanco únicamente las capas
        que el job no cubrió (texturas embebidas del glTF, sin clave `{modelo}::matN`) y hace el
-       swap en un frame. La imagen sustituida se libera 3 frames después (`tick_retired`), cuando
-       ninguna cola en vuelo puede seguir leyéndola. `image()` sigue devolviendo la enlazada, así
-       que los descriptores no se tocan.
+       swap en un frame. La imagen sustituida se conserva 3 frames en `retired`
+       (`RETIRED_FRAMES`), envejecida por `tick_retired` (`tick_texture_array_retirement`); al
+       soltarla, su `GpuImage` Drop es diferido en la cola global de `SharedGpu`
+       (`crates/vulkan/src/gpu/retire.rs`), igual que el de las imágenes descartadas por
+       `resize_side`/`ensure_capacity`. `image()` sigue devolviendo la enlazada, así que los
+       descriptores no se tocan.
   during_the_swap: |
     Se ven las texturas del tier anterior, a su resolución anterior, hasta que el repack termina;
     entonces se enlaza el array nuevo de golpe. Sin destellos blancos ni contenido de dos tiers
@@ -384,21 +394,29 @@ growth:
   trigger: next_layer >= max_layers y max_layers < MAX_LAYERS
   capacities: [32, 64, 128, 256]
   algorithm: |
-    1. `unsafe { gpu.device().device_wait_idle() }` para que ningun frame en vuelo muestre la vista vieja.
-    2. `create_image_layers` con la nueva capacidad, mismo extent, formato, mips y flags de uso
+    1. `create_image_layers` con la nueva capacidad, mismo extent, formato, mips y flags de uso
        (SAMPLED | TRANSFER_DST | TRANSFER_SRC).
-    3. `copy_image_layers(src, dst, bound_packed_layers, mips)`: un `vk::ImageCopy` por nivel de mip
+    2. `copy_image_layers(src, dst, bound_packed_layers, mips)`: un `vk::ImageCopy` por nivel de mip
        con `layer_count` = capas empaquetadas de la imagen **enlazada**, barreras
        GENERAL->GENERAL de MEMORY_WRITE/READ a TRANSFER_READ/WRITE y despues a SHADER_READ. Copia
        100% en GPU; no se re-suben pixeles desde CPU.
+    3. Sin `device_wait_idle` explícito: `copy_image_layers` envía la copia a la misma cola (en
+       orden) y espera su fence, así que el trabajo anterior ya terminó cuando se destruye la
+       imagen vieja. Las copias read-only de `ensure_capacity` y `resize_side` confían en que el
+       `Drop` de `GpuImage` es diferido en la cola de retiro de `SharedGpu`
+       (`crates/vulkan/src/gpu/retire.rs`), nunca una destrucción inmediata.
     4. Si hay un cambio de lado pendiente, la imagen `staged` se recrea igual con la capacidad
        nueva y se copian las `next_layer` capas que el repack ya le subió: un array que crece a
        mitad de un cambio de tier no pierde lo subido.
-    5. `mem::replace` de la imagen, actualizacion de `max_layers` y `drop` de la imagen retirada.
+    5. `mem::replace` de la imagen, actualizacion de `max_layers` y `drop` de la imagen retirada
+       (retiro diferido; las imágenes sustituidas del swap de tier además se envejecen con
+       `tick_retired`).
     6. Se reintenta la subida de la capa que disparo el crecimiento.
   invariants:
     - 'Capacidades potencias de 2: nunca multiplos de 6, evitan que `create_image_layers` elija una vista CUBE_ARRAY en vez de TYPE_2D_ARRAY.'
     - 'Copia 1:1 sin compactacion: `tex_idx`, `tex_layers`, `part_tex_layers` y el atlas de splats siguen apuntando a la misma capa.'
+    - '`new_sized` limita `initial_layers` a `1..=MAX_LAYERS` (32 por defecto, 256 tope duro).'
+    - '`blit_layer_tile` valida rango del tile y bytes (`tile_data_fits`, aritmética checked: exige cubrir `w*h*4` sin desbordar).'
     - '`reset()` resetea `next_layer = 1` (la capa 0 queda reservada al fallback blanco) y conserva la capacidad ya alcanzada.'
     - 'En 256 se mantiene el comportamiento anterior: log de error y `fallback_layer()`; el evento `TextureArrayExhausted` sigue disparandose en el mismo limite.'
     - 'El fallback del array 4K no es una capa válida: `pack_mip_chain_layer` lo detecta y cae al array estándar en vez de etiquetar `0x8000_0000`.'

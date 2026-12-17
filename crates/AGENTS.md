@@ -14,10 +14,13 @@
 ## Rust Rules
 - **Target separation (required):** debug builds use `target-debug` (default in `.cargo/config.toml`), release uses `target-release`, and checks/tests/CI use `target-ci`. Never compile into `target`.
 - **Vulkan/Ash only**. Single `VkInstance`/`VkDevice`/swapchain per window (`SharedGpu::new`).
-- `unsafe` only when necessary and justified (sync/barriers/lifetimes).
+- `unsafe` only when necessary and justified (sync/barriers/lifetimes); document invariants (`# Safety`/comment). No safe fn/`Drop` may hide a precondition that lets safe code cause UB.
 - No `wgpu`, OpenGL, DX12, WebGL, fallback, or dynamic backend.
 - GLSL shaders in `shaders/` (`2d/`, `raster/`, `rt/`, `bvh/`), compiled to SPIR-V via `glslc`; verify pipeline/build when changed.
-- Rhai `engine.*` API: check `docs/yaml/scripting/RHAI_API.yaml` before exposing new functions.
+- Rhai `engine.*` API: check `docs/yaml/scripting/RHAI_API.yaml` before exposing new functions; keep Rhai limits and `raiasset` LZ4 cap (`64 MiB`, `decompress_into`).
+- **FFI:** validate pointers/arithmetic/caps before raw slices; keep libraries alive while fn pointers/handles/workers use them; join/quiesce before `world_free`/unload; no unwinding across `extern "C"` (`catch_unwind`); plugin callbacks are synchronous during the call; free outputs exactly once via guard; `PluginStr` bounded/copied immediately.
+- **GPU lifetimes:** `GpuBuffer`/`GpuImage` retire via `SharedGpu` (never direct `destroy_*` in-flight); raw handles explicit wait/retirement; `FRAMES_IN_FLIGHT = 2` needs per-slot buffers/descriptors, CPU-write sync and idle waits on rare transitions; caches bounded; `window: Arc<Window>` last field in GPU-owning structs.
+- **Environment:** no runtime `std::env::set_var`/`remove_var`; use `rai_engine_core::startup_config` before engine threads; tests use `configure_scoped` + mutex. Only Linux display vars in `apps/launcher/src/main.rs` before GTK/winit init (safety comment).
 
 ## Rust Quality (required before finishing)
 After any Rust change in the affected area, always run `cargo fmt` first, then the checks/tests **of the crate(s) you touched**. Do not skip fmt.
@@ -32,6 +35,8 @@ cargo audit --file Cargo.lock
 ```
 
 A change in a shared crate (`rai-engine-core`, `rai-engine-vulkan`, `rai-plugin-api`) also covers the crates that depend on it.
+
+FFI/Vulkan/lifetime changes require targeted tests for pure helpers, debug validation layer when runnable, `cargo clippy -D warnings` and `cargo audit`; no `#[allow]` hides warnings; Miri for pure CPU unsafe when feasible. Behavior-equivalent rewrites need no legacy compatibility shim, but preserve tests and contracts.
 
 **Full gate — large changes only:** `--workspace` check/clippy/test plus `bash scripts/rust-feature-suite.sh` (compiles the 2D / 3D / editor / launcher / worldgen binaries). Required when a change touches binaries, cargo features or the shader pipeline, and before packaging or a release. Never as the per-change loop: the suite takes long and blocks the work.
 No unjustified `#[allow(...)]`; no ignored warnings; no weakened config.

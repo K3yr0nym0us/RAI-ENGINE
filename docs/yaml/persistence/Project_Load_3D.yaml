@@ -10,8 +10,8 @@
 #   - docs/yaml/persistence/Escenes_Model_3D.yaml
 #   - docs/yaml/rendering/Model_LOD_3D.yaml
 
-version: 2
-updated: 2026-11-26
+version: 3
+updated: 2026-12-17
 
 principle: |
   Abrir un .save 3D no debe bloquear el arranque del motor ni precargar toda la
@@ -20,17 +20,24 @@ principle: |
   los modelos requeridos por entidades de la escena activa y el jugador play character.
 
 entry_point:
-  file: crates/engine-3d/src/engine3d/engine/load_proyect.rs
+  file: crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs
   function: apply_loaded_proyect_3d
 
 startup:
-  env: RAI_3D_START_FROM_SAVE
+  start_from_save: |
+    `rai_engine_core::startup_config::start_from_save()`: el host instala explícitamente
+    `StartupConfig` antes de lanzar los hilos del motor. `RAI_3D_START_FROM_SAVE` queda solo
+    como fallback legacy de lectura para lanzamientos externos; sin mutación de entorno en
+    runtime.
+  extract_dir: |
+    `resolve_loaded_paths` y la carga usan `startup_config::extract_dir()` (configuración
+    explícita primero, fallback legacy de solo lectura; sin `set_var`/`remove_var`).
   ready: Motor emite ready tras escena vacía; burst continúa en segundo plano
   overlay: El editor nativo muestra loader hasta project_load_3d_complete
 
 phases:
   1_resolve_paths:
-    action: resolve_loaded_paths (relativas bajo extract_dir)
+    action: resolve_loaded_paths (relativas bajo extract_dir de startup_config)
   2_world_and_stores:
     action: |
       mundo, iluminación, LoadSound/Font/HudImage, imported_model_registry.
@@ -107,7 +114,7 @@ spawn_character:
   ui: modal y acordeón Entidades reconocen personaje (no Object_*)
 
 key_files:
-  - crates/engine-3d/src/engine3d/engine/load_proyect.rs
+  - crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs
   - crates/engine-3d/src/engine3d/config_3d/static_model_cache.rs
   - crates/engine-3d/src/engine3d/config_3d/gltf_texture_load.rs
   - apps/editor/src/editor/save_open.rs

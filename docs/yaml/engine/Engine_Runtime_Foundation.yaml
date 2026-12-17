@@ -7,10 +7,11 @@
 #   - docs/yaml/engine/IPC_Protocol.yaml (resize, comandos de escena)
 #   - docs/I18N_AND_TEXT.md (locale del editor vs i18n del proyecto)
 #   - docs/yaml/engine/Engine_Context.yaml (reportBounds)
+#   - docs/RUST_QUALITY.md (reglas extendidas de calidad/memoria)
 #   - AGENTS.md
 
-version: 2
-updated: 2026-11-26
+version: 3
+updated: 2026-12-17
 
 editor_window:
   principle: |
@@ -94,6 +95,26 @@ game_build_intro:
     - rai_engine_editor / yarn dev / yarn start
     - instalador Velopack (scripts/build-dist.ps1 / scripts/build-dist.sh)
     - splash propio del proyecto .save
+
+startup_config:
+  api: |
+    `rai_engine_core::startup_config` expone `StartupConfig { extract_dir, save_path,
+    start_from_save, build_dir }` tras un `RwLock`. El editor y los hosts instalan la
+    configuración explícita (`configure`) antes de lanzar los hilos del motor; las variables
+    de entorno legacy (`RAI_PROJECT_EXTRACT_DIR`, `RAI_PROJECT_SAVE_PATH`,
+    `RAI_3D_START_FROM_SAVE`, `RAI_BUILD_DIR`) se leen solo como fallback de lanzamientos
+    externos. No hay `std::env::set_var`/`remove_var` en runtime; en tests se usa
+    `configure_scoped` con un mutex. Única excepción: las variables de display/backend de
+    Linux (`WAYLAND_DISPLAY`, `GDK_BACKEND`, `GTK_THEME`, `_GTK_THEME_VARIANT`) en
+    `apps/launcher/src/main.rs` antes de inicializar GTK/winit.
+lifetimes:
+  window_last: |
+    `window: Arc<Window>` es el ÚLTIMO campo de `EditorWindow`, de los `State` 2D/3D, de
+    `LauncherWindow` y de `ModalWindow`: los campos caen en orden de declaración, así la
+    ventana nativa sobrevive a la surface/swapchain/device Vulkan y al resto de recursos GPU.
+    El teardown Vulkan espera `device_wait_idle`; `GpuBuffer`/`GpuImage` liberan sus handles de
+    forma diferida en la cola de retiro de `SharedGpu`. Reglas extendidas en
+    `docs/RUST_QUALITY.md`.
 
 do_not:
   - Reintroducir overlay, tracker Win32, set_bounds o proceso 2D legacy

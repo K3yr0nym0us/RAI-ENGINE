@@ -1,8 +1,8 @@
 # RAI-ENGINE — Modelo de plugins opcionales
 # Referencia para IAs y contribuidores.
 
-version: 4
-updated: 2026-11-24
+version: 5
+updated: 2026-12-17
 
 summary: |
   Plugins opcionales se instalan bajo demanda desde el pie del sidebar (Plugins).
@@ -45,6 +45,35 @@ catalog:
       copia `rai_worldgen.dll` (Windows) o `librai_worldgen.so` (Linux) a install_dir
       junto con `terrain/`. La publicación on-demand Linux queda
       pendiente hasta disponer de artefacto y SHA-256 verificados.
+
+ffi_contract:
+  principle: |
+    El host trata a los plugins como bibliotecas nativas no confiables y valida el FFI
+    (descriptores, punteros no nulos/alineados, aritmética checked y topes) antes de formar
+    slices; ningún pánico puede cruzar `extern "C"` (exports y callbacks usan `catch_unwind`
+    y códigos de estado) y ninguna salida FFI se libera más de una vez.
+  descriptors: |
+    `PluginStr` (id/name/version) se valida no nulo, no vacío, <= `MAX_PLUGIN_STRING_BYTES`
+    (4096), sin desbordamiento de dirección (`checked_add`) y UTF-8 válido; el host copia los
+    strings a memoria propia al cargar el plugin.
+  texture_upscale: |
+    El callback `progress` debe invocarse de forma síncrona antes de que `upscale` retorne:
+    el host guarda el estado boxeado por la duración de la llamada (`CallbackState`), captura
+    pánicos del callback con `catch_unwind` y refleja la cancelación. `UpscaleOutput` se libera
+    exactamente una vez mediante guard RAII (`OwnedUpscaleOutput`) si `data` es no nulo, tanto
+    en éxito como en error/validación; dimensiones y longitud se comprueban (`width*height*4`,
+    cota `isize::MAX`).
+  worldgen: |
+    `WorldgenFfi` valida punteros no nulos/alineados y topes: `MAX_CHUNK_VERTICES = 524288`,
+    `MAX_CHUNK_INDICES = 2097152` (múltiplo de 3), `MAX_TEXTURE_DIM = 1024` /
+    `MAX_TEXTURE_BYTES = 4 MiB` con `len == dim² * 4`, y `MAX_SCATTER_PLACEMENTS = 200_000`.
+    Las salidas se liberan con guards RAII (`MeshBuffersGuard`, `ChunkTexturesGuard`,
+    `NewWorldGuard`, guard de scatter). No hay mutación de entorno: la configuración de
+    arranque usa `rai_engine_core::startup_config`.
+  workers_and_unload: |
+    El worker se une/quiescea antes de `world_free` o de descargar la DLL; la biblioteca sigue
+    viva mientras cualquier fn pointer, handle o worker pueda usarla. Un plugin bloqueado
+    puede bloquear cancel/drop de forma segura, nunca provocar use-after-free.
 
 persistence:
   path: "{userData}/plugins/state.json"

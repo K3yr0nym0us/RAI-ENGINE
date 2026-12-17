@@ -12,8 +12,8 @@
 #   - docs/yaml/rendering/Reflections_3D.yaml
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
-version: 6
-updated: 2026-11-23
+version: 7
+updated: 2026-12-17
 
 principle:
   owner: motor_3d
@@ -44,8 +44,15 @@ principle:
     RGBA16F, RG16F) rellenan descriptores de ranuras apagadas.
     `vkCmdCopyImage` no puede copiar entre distinto número de muestras
     (VUID-vkCmdCopyImage-srcImage-00136): de ahí que el fondo sea un quad y no una copia.
-    Tras un resize, `Targets::recreate` destruye el G-buffer MSAA y hay que volver a
-    crearlo (`ensure_ms`), porque `ensure_msaa` sale por early-return si el nivel no cambia.
+    `Targets::recreate` (resize) espera `device_wait_idle` antes de reemplazar los targets;
+    luego `record()` llama a `ensure_ms` para recrear el G-buffer MSAA, porque `ensure_msaa`
+    sale por early-return si el nivel de muestras no cambia. `ensure_ms` sale por early-return
+    cuando samples y máscara ya coinciden, y espera `device_wait_idle` antes de reemplazar o
+    soltar `ms`/`probe_ms` (cambio de samples/máscara o apagado). `ensure_msaa` espera idle
+    antes de cambiar samples; `warm_gbuffer_pipes` rellena y poda de la caché `(mask, samples)`
+    las entradas obsoletas. `ensure_gbuffer_mask` espera idle, reescribe descriptores y suelta
+    las imágenes retiradas. Los `Drop` de `GpuImage` son diferidos en la cola de retiro de
+    `SharedGpu`.
 
 graphics_tiers:
   - id: low
@@ -67,10 +74,11 @@ commands:
   set_msaa_tier:
     params: { tier: low | medium | high | ultra }
     effect: |
-      Recorta el nivel al soporte del adaptador (`clamp_sample_count`), crea/suelta las
-      copias MS de los adjuntos activos (`Targets::ensure_ms`) y rellena la caché de
-      pipelines `(máscara, samples)` (forward, blend, skinned, sky si N>1). Si el nivel
-      efectivo baja del pedido, se registra un `log::warn!` con el motivo.
+      Recorta el nivel al soporte del adaptador (`clamp_sample_count`), espera
+      `device_wait_idle` si cambian las muestras, crea/suelta las copias MS de los adjuntos
+      activos (`Targets::ensure_ms`) y rellena/poda la caché de pipelines `(máscara, samples)`
+      (forward, blend, skinned, sky si N>1). Si el nivel efectivo baja del pedido, se registra
+      un `log::warn!` con el motivo.
 
 events:
   msaa_tier_changed:

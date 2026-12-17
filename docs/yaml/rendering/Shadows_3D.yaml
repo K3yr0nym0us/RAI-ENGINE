@@ -10,8 +10,8 @@
 #   - docs/yaml/rendering/Reflections_3D.yaml
 #   - docs/yaml/engine/IPC_Protocol.yaml
 
-version: 9
-updated: 2026-11-24
+version: 10
+updated: 2026-12-17
 
 principle:
   owner: motor_3d
@@ -116,7 +116,8 @@ commands:
       Cambia el número de cascadas y el lado real de cada capa (o salta el pase con Off).
       `FrameRenderer` detecta el cambio en `record()`, espera a la GPU (`device_wait_idle`),
       reasigna el array, reescribe los descriptors de todos los slots y recién entonces suelta
-      el `GpuImage` viejo. El mismo cambio reasigna el volumen 3D antes del sim de partículas
+      el `GpuImage` viejo (cuyo `Drop` es diferido en la cola de retiro de `SharedGpu`).
+      El mismo cambio reasigna el volumen 3D antes del sim de partículas
       (ver `live_tier_recreate`). El log muestra "[sombras] Nivel de sombras: X -> Y (N cascadas,
       L px/cascada, x1.00|x1.45)".
 
@@ -189,27 +190,42 @@ live_tier_recreate:
     `VkImageView` destruido que un `VkDescriptorSet` seguía usando, y a partir de ahí
     cada `vkCmdBind*` / `Dispatch` / `Draw` del mismo buffer.
   cause: |
-    `record()` corre DESPUÉS de `begin_frame` (el command buffer ya está en recording).
-    `GpuImage` Drop destruye el `VkImageView` al instante. El editor pone
-    `RAI_VK_SYNC_FRAMES=0` durante la carga, así `begin_frame` solo espera el fence de
-    ESTE slot: el otro frame en vuelo y el set de escena siguen referenciando la vista
-    vieja. El comentario que decía que `begin_frame` deja la GPU ociosa era falso en el
-    editor. El mismo tier reasigna el volumen 3D (`VolumetricState::ensure`); si eso
-    ocurre DESPUÉS del sim de partículas, el CB ya enlazó sets con las vistas 3D viejas
-    y queda inválido el resto del frame.
+    Síntoma histórico: `record()` corre DESPUÉS de `begin_frame` (el command buffer ya está
+    en recording), y antes `GpuImage::Drop` destruía el `VkImageView` al instante; con
+    `begin_frame` esperando solo el fence de ESTE slot, el otro frame en vuelo y el set de
+    escena seguían referenciando la vista vieja. Hoy `GpuBuffer`/`GpuImage` `Drop` es
+    diferido en la cola de retiro de `SharedGpu` (`crates/vulkan/src/gpu/retire.rs`), que
+    drena tras los límites de frame o tras `device_wait_idle`. El mismo tier reasigna el
+    volumen 3D (`VolumetricState::ensure`); si eso ocurre DESPUÉS del sim de partículas, el
+    CB ya enlazó sets con las vistas 3D viejas y queda inválido el resto del frame.
   contract: |
-    1. `device_wait_idle` antes de soltar recursos que el otro slot en vuelo puede estar
-       muestreando.
-    2. `Targets::recreate_shadow` crea el mapa nuevo y DEVUELVE el `GpuImage` viejo.
-    3. `rewrite_target_descriptors` apunta los sets de todos los slots al view nuevo.
-    4. Recién entonces se suelta la imagen vieja.
-    5. `VolumetricState::ensure` devuelve el estado viejo; se reescriben las vistas de
+    1. `GpuBuffer`/`GpuImage` `Drop` retira sus handles a la cola global de `SharedGpu`
+       (`crates/vulkan/src/gpu/retire.rs`); nunca se destruyen al instante mientras otro
+       slot en vuelo pueda estar muestreándolos.
+    2. Transiciones raras (`Targets::recreate`, `resize_rt`, `resize_ssr`, `ensure_ms`,
+       `ensure_msaa`, `rewrite_target_descriptors`, `rebind_texture_arrays` y el rebind
+       del atlas HUD) esperan `device_wait_idle` antes de reemplazar imágenes/descripciones
+       o de reescribir descriptores de todos los slots.
+    3. `Targets::recreate_shadow` conserva el protocolo antiguo: crea el mapa nuevo y
+       DEVUELVE el `GpuImage` viejo.
+    4. `record()` espera `device_wait_idle` antes de cambiar el tier de sombras, llama a
+       `recreate_shadow`, `rewrite_target_descriptors` apunta los sets de todos los slots
+       al view nuevo y recién entonces suelta la imagen vieja. En el resize, tras
+       `Targets::recreate` se llama a `ensure_ms` (porque `ensure_msaa` sale por
+       early-return si el nivel de muestras no cambia).
+    5. `rewrite_target_descriptors` espera idle antes de reescribir sets de escena,
+       sonda, sky, volumen y partículas de todos los slots.
+    6. `VolumetricState::ensure` devuelve el estado viejo; se reescriben las vistas de
        partículas/escena y se suelta después; todo esto ANTES de `particle_pool.sim`.
+    7. `warm_gbuffer_pipes` poda de la caché de pipelines `(mask, samples)` las entradas
+       obsoletas tras esperar la GPU.
   files:
     - crates/engine-3d/src/engine3d/vulkan/frame/mod.rs
     - crates/engine-3d/src/engine3d/vulkan/frame/targets.rs
     - crates/engine-3d/src/engine3d/vulkan/frame/volumetric.rs
-    - apps/editor/src/editor/host.rs
+    - crates/vulkan/src/gpu/retire.rs
+    - crates/vulkan/src/gpu/memory.rs
+    - crates/vulkan/src/gpu/mod.rs
 
 camera_dependent_caster_culling:
   status: implementado

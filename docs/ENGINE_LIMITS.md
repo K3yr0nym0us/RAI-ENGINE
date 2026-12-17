@@ -5,9 +5,26 @@ abierto**: si alguna vuelve a molestar, aquí está el porqué y qué costaría 
 
 Relacionado con: `docs/yaml/assets/Raiasset_Format.yaml` (horneado por tier),
 `docs/yaml/rendering/Texture_Array_3D.yaml` (arrays de texturas),
+`docs/yaml/plugins/Plugins_Model.yaml` (contrato FFI de plugins),
 `docs/RUST_QUALITY.md` (calidad y alcance de la verificación).
 
 ## Límites aceptados
+
+### Decodificación de entradas y límites de seguridad
+
+- **`.raiasset` LZ4:** `MAX_DECOMPRESSED_CHUNK_BYTES = 64 MiB`; el prefijo u32 del chunk
+  comprimido debe ser no nulo, `<=` el tope y `<= payload_len * 255 + 64`; se descomprime
+  con `lz4_flex::decompress_into` al tamaño exacto. Offsets/tamaños usan `usize::try_from` y
+  `checked_add`; un rango inválido devuelve `InvalidData` sin wrap ni pánico.
+- **Imágenes:** `assets::image_decode` aplica `MAX_IMAGE_SIDE = 16_384` px por lado y
+  `MAX_IMAGE_ALLOC_BYTES = 512 MiB` de `max_alloc` en decodificadores FBX/glTF, HUD/UI,
+  sprites/fondos y terreno.
+- **Rhai:** `SCRIPT_MAX_OPERATIONS = 250_000`, `SCRIPT_MAX_STRING_BYTES = 1 MiB`,
+  `SCRIPT_MAX_ARRAY_LEN = 100_000`, `SCRIPT_MAX_MAP_ENTRIES = 10_000` y
+  `SCRIPT_MAX_CALL_LEVELS = 64` (`crates/core/src/scripting/script_engine.rs`).
+- **Plugins:** descriptors `PluginStr` <= 4096 bytes; worldgen acepta como máximo 524 288
+  vértices, 2 097 152 índices, texturas 1024×1024 / 4 MiB y 200 000 instancias de scatter;
+  las salidas se validan y liberan con guards RAII (detalle en `Plugins_Model.yaml`).
 
 ### Hornear con el tier ya en Ultra no ahorra nada
 
