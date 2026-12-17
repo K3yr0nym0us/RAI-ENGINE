@@ -593,6 +593,7 @@ impl SharedGpu {
                 one_shot_lock: Mutex::new(()),
                 frames: Mutex::new(frames),
                 frame_slot: AtomicUsize::new(0),
+                retire: Mutex::new(RetirementQueue::new()),
                 accel,
                 rt_pipeline,
                 rt_props,

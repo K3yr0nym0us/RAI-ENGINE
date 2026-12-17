@@ -199,6 +199,7 @@ impl SharedGpu {
                 .device_wait_idle()
                 .map_err(|error| vk_error("esperar la GPU antes de recrear el swapchain", error))?;
         }
+        self.flush_retired_after_idle();
         let mut swapchain = self
             .inner
             .swapchain
@@ -238,8 +239,9 @@ impl SharedGpu {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         let frame = &mut frames[slot];
+        let serialised = serialise_frames();
         unsafe {
-            if serialise_frames() {
+            if serialised {
                 // Diagnóstico: se espera a que la GPU quede ociosa antes de grabar. Así el
                 // frame anterior no puede estar usando los targets/descriptores compartidos
                 // que este frame reescribe. Desactivado por defecto; actívalo con `RAI_VK_SYNC_FRAMES=1`.
@@ -262,6 +264,10 @@ impl SharedGpu {
                 }
             }
         }
+        if serialised {
+            self.flush_retired_after_idle();
+        }
+        self.note_frame_boundary(MAIN_STREAM, slot);
         let swapchain = self
             .inner
             .swapchain
@@ -359,11 +365,15 @@ impl SharedGpu {
             .queue
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        unsafe {
+        self.note_frame_submitted(MAIN_STREAM, frame.slot);
+        let submitted = unsafe {
             self.inner
                 .device
                 .queue_submit(*queue, &[submit], sync.fence)
-                .map_err(|error| FrameAcquire::Fail(vk_error("enviar el frame", error)))?;
+        };
+        if let Err(error) = submitted {
+            self.note_frame_submit_failed(MAIN_STREAM, frame.slot);
+            return Err(FrameAcquire::Fail(vk_error("enviar el frame", error)));
         }
         let indices = [frame.image_index];
         let swapchains = [swapchain.handle];
@@ -391,6 +401,7 @@ impl SharedGpu {
                     FrameAcquire::Fail(vk_error("esperar a la GPU (presentado)", error))
                 })?;
             }
+            self.flush_retired_after_idle();
         }
         result
     }

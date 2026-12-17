@@ -99,6 +99,8 @@ struct GpuInner {
     one_shot_command: vk::CommandBuffer,
     frames: Mutex<[FrameSync; FRAMES_IN_FLIGHT]>,
     frame_slot: AtomicUsize,
+    /// Recursos cuyo handle se soltó mientras podían seguir referenciados por frames en vuelo.
+    retire: Mutex<RetirementQueue<RetiredResource>>,
     accel: Option<ash::khr::acceleration_structure::Device>,
     rt_pipeline: Option<ash::khr::ray_tracing_pipeline::Device>,
     rt_props: Option<RtProperties>,
@@ -114,6 +116,12 @@ impl Drop for GpuInner {
         // FFI: destruir hijos antes que el device, y el device antes que la instance.
         unsafe {
             let _ = self.device.device_wait_idle();
+            let retired = self
+                .retire
+                .get_mut()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .drain_after_idle();
+            destroy_retired_resources(&self.device, &self.allocator, retired);
             {
                 let frames = self
                     .frames
@@ -196,6 +204,7 @@ mod context;
 mod frame;
 mod memory;
 mod present;
+mod retire;
 mod swapchain;
 mod sync;
 
@@ -204,6 +213,9 @@ pub use self::frame::{FrameAcquire, FrameTarget};
 use self::memory::pick_sample_count;
 pub use self::memory::{GpuBuffer, GpuImage};
 pub use self::present::PresentTarget;
+use self::retire::{
+    FrameStreamId, MAIN_STREAM, RetiredResource, RetirementQueue, destroy_retired_resources,
+};
 use self::swapchain::SwapchainState;
 pub use self::sync::{
     BarrierScope, access_flags2, buffer_memory_barrier2, image_memory_barrier2,
@@ -275,6 +287,78 @@ impl SharedGpu {
     /// Recursos del submit síncrono: `one_shot_lock` garantiza que solo un hilo los use a la vez.
     pub(super) fn one_shot_resources(&self) -> (vk::Fence, vk::CommandBuffer) {
         (self.inner.one_shot_fence, self.inner.one_shot_command)
+    }
+
+    /// Enqueues a dropped resource for destruction at a safe frame boundary.
+    pub(super) fn retire_resource(&self, resource: RetiredResource) {
+        self.inner
+            .retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .retire(resource);
+    }
+
+    /// Registers a secondary frame stream (`PresentTarget`).
+    pub(super) fn register_frame_stream(&self) -> FrameStreamId {
+        self.inner
+            .retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .register_stream()
+    }
+
+    pub(super) fn unregister_frame_stream(&self, stream: FrameStreamId) {
+        self.inner
+            .retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .unregister_stream(stream);
+    }
+
+    /// Marks a frame slot as submitted before `queue_submit`, so a concurrent
+    /// resource drop cannot miss the in-flight work.
+    pub(super) fn note_frame_submitted(&self, stream: FrameStreamId, slot: usize) {
+        self.inner
+            .retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .note_submitted(stream, slot);
+    }
+
+    pub(super) fn note_frame_submit_failed(&self, stream: FrameStreamId, slot: usize) {
+        self.inner
+            .retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .note_submit_failed(stream, slot);
+    }
+
+    /// Records a completed frame-boundary wait and destroys any retired
+    /// resources whose streams have all advanced `FRAMES_IN_FLIGHT` boundaries.
+    pub(super) fn note_frame_boundary(&self, stream: FrameStreamId, slot: usize) {
+        let ready = {
+            let mut retire = self
+                .inner
+                .retire
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            retire.note_frame_boundary(stream, slot);
+            retire.take_ready()
+        };
+        destroy_retired_resources(&self.inner.device, &self.inner.allocator, ready);
+    }
+
+    /// Drains retired resources after a successful `device_wait_idle`.
+    pub(super) fn flush_retired_after_idle(&self) {
+        let ready = {
+            let mut retire = self
+                .inner
+                .retire
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            retire.drain_after_idle()
+        };
+        destroy_retired_resources(&self.inner.device, &self.inner.allocator, ready);
     }
 
     /// Soporte de multiview: si es `false`, la captura de sondas usa seis pases.

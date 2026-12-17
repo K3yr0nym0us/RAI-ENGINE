@@ -15,7 +15,7 @@ use winit::window::Window;
 use super::super::error::{VulkanError, vk_error};
 use super::frame::{FrameSync, create_frames};
 use super::swapchain::{SwapchainState, create_swapchain};
-use super::{FRAMES_IN_FLIGHT, FrameAcquire, FrameTarget, SharedGpu};
+use super::{FRAMES_IN_FLIGHT, FrameAcquire, FrameStreamId, FrameTarget, SharedGpu};
 
 /// Tiempo máximo para el fence / `acquire` de una ventana extra. `u64::MAX` bloquea el
 /// event loop entero (editor + motor) si DWM no completa el present de una surface
@@ -31,6 +31,8 @@ pub struct PresentTarget {
     frames: Mutex<[FrameSync; FRAMES_IN_FLIGHT]>,
     command_pool: vk::CommandPool,
     frame_slot: AtomicUsize,
+    /// Secondary frame stream in the shared retirement clock.
+    stream: FrameStreamId,
 }
 
 impl PresentTarget {
@@ -91,6 +93,7 @@ impl PresentTarget {
         }
         .map_err(|error| vk_error("crear el command pool de la ventana secundaria", error))?;
         let frames = unsafe { create_frames(gpu.device(), command_pool)? };
+        let stream = gpu.register_frame_stream();
 
         Ok(Self {
             gpu,
@@ -101,6 +104,7 @@ impl PresentTarget {
             frames: Mutex::new(frames),
             command_pool,
             frame_slot: AtomicUsize::new(0),
+            stream,
         })
     }
 
@@ -128,6 +132,7 @@ impl PresentTarget {
                 vk_error("esperar la GPU antes de recrear el swapchain extra", error)
             })?;
         }
+        self.gpu.flush_retired_after_idle();
         let mut swapchain = self
             .swapchain
             .lock()
@@ -180,6 +185,7 @@ impl PresentTarget {
                 }
             }
         }
+        self.gpu.note_frame_boundary(self.stream, slot);
         let swapchain = self
             .swapchain
             .lock()
@@ -269,11 +275,15 @@ impl PresentTarget {
             .command_buffers(&command_buffers)
             .signal_semaphores(&signal_semaphores);
         let queue = self.gpu.lock_queue();
-        unsafe {
+        self.gpu.note_frame_submitted(self.stream, frame.slot);
+        let submitted = unsafe {
             self.gpu
                 .device()
                 .queue_submit(*queue, &[submit], sync.fence)
-                .map_err(|error| FrameAcquire::Fail(vk_error("enviar el frame extra", error)))?;
+        };
+        if let Err(error) = submitted {
+            self.gpu.note_frame_submit_failed(self.stream, frame.slot);
+            return Err(FrameAcquire::Fail(vk_error("enviar el frame extra", error)));
         }
         let indices = [frame.image_index];
         let swapchains = [swapchain.handle];
@@ -297,8 +307,10 @@ impl PresentTarget {
 
 impl Drop for PresentTarget {
     fn drop(&mut self) {
+        if unsafe { self.gpu.device().device_wait_idle().is_ok() } {
+            self.gpu.flush_retired_after_idle();
+        }
         unsafe {
-            let _ = self.gpu.device().device_wait_idle();
             let frames = self
                 .frames
                 .get_mut()
@@ -324,5 +336,6 @@ impl Drop for PresentTarget {
                 .destroy_swapchain(swapchain.handle, None);
             self.surface_loader.destroy_surface(self.surface, None);
         }
+        self.gpu.unregister_frame_stream(self.stream);
     }
 }

@@ -10,20 +10,10 @@ pub struct GpuBuffer {
 
 impl Drop for GpuBuffer {
     fn drop(&mut self) {
-        unsafe {
-            self.gpu.inner.device.destroy_buffer(self.buffer, None);
-        }
-        if let Some(allocation) = self.allocation.take() {
-            let mut allocator = self
-                .gpu
-                .inner
-                .allocator
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            if let Err(error) = allocator.free(allocation) {
-                log::error!("[vulkan] no se pudo liberar un buffer: {error}");
-            }
-        }
+        self.gpu.retire_resource(RetiredResource::Buffer {
+            buffer: self.buffer,
+            allocation: self.allocation.take(),
+        });
     }
 }
 
@@ -105,24 +95,12 @@ impl GpuImage {
 
 impl Drop for GpuImage {
     fn drop(&mut self) {
-        unsafe {
-            for view in self.layer_views.drain(..) {
-                self.gpu.inner.device.destroy_image_view(view, None);
-            }
-            self.gpu.inner.device.destroy_image_view(self.view, None);
-            self.gpu.inner.device.destroy_image(self.image, None);
-        }
-        if let Some(allocation) = self.allocation.take() {
-            let mut allocator = self
-                .gpu
-                .inner
-                .allocator
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            if let Err(error) = allocator.free(allocation) {
-                log::error!("[vulkan] no se pudo liberar una imagen: {error}");
-            }
-        }
+        self.gpu.retire_resource(RetiredResource::Image {
+            image: self.image,
+            view: self.view,
+            layer_views: std::mem::take(&mut self.layer_views),
+            allocation: self.allocation.take(),
+        });
     }
 }
 
