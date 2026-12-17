@@ -296,13 +296,119 @@ impl State {
         )
     }
 
+    /// Reuses a retired (placeholder) static mesh slot or appends a new one,
+    /// keeping every live mesh index stable.
+    pub(crate) fn install_static_model_mesh(&mut self, mesh: crate::engine3d::mesh::Mesh) -> usize {
+        if let Some(slot) = self
+            .meshes
+            .iter()
+            .position(static_model_mesh_slot_is_retired)
+        {
+            self.meshes[slot] = mesh;
+            slot
+        } else {
+            let slot = self.meshes.len();
+            self.meshes.push(mesh);
+            slot
+        }
+    }
+
+    fn static_model_mesh_has_live_owner(&self, mesh_idx: usize) -> bool {
+        let in_world = self
+            .world
+            .query::<MeshComponent>()
+            .any(|(_, component)| component.mesh_idx == mesh_idx)
+            || self
+                .world
+                .query::<StaticModelParts>()
+                .any(|(_, parts)| parts.parts.iter().any(|part| part.mesh_idx == mesh_idx));
+        in_world
+            || self
+                .static_model_cache
+                .values()
+                .any(|parts| parts.iter().any(|part| part.mesh_idx == mesh_idx))
+    }
+
+    fn retire_static_model_mesh(&mut self, mesh_idx: usize) {
+        let Some(mesh) = self.meshes.get(mesh_idx) else {
+            return;
+        };
+        if static_model_mesh_slot_is_retired(mesh) {
+            return;
+        }
+        let mut placeholder = crate::engine3d::mesh::upload(
+            &self.vulkan,
+            &[crate::engine3d::mesh::Vertex {
+                position: [0.0, 0.0, 0.0],
+                normal: [0.0, 1.0, 0.0],
+                uv: [0.0, 0.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
+            }; 3],
+            &[0, 0, 0],
+            "model-mesh-released",
+            None,
+        );
+        placeholder.index_count = 0;
+        placeholder.rt_positions = Vec::new();
+        placeholder.rt_uvs = Vec::new();
+        placeholder.rt_indices = Vec::new();
+        self.meshes[mesh_idx] = placeholder;
+    }
+
+    /// Releases the GPU/CPU payload of cached model meshes no live ECS entity
+    /// or cache entry references. Indices stay stable and retired slots are
+    /// reused by [`Self::install_static_model_mesh`].
+    pub fn release_cached_model_parts(&mut self, parts: &[CachedStaticModelPart]) {
+        let roots: Vec<usize> = parts.iter().map(|part| part.mesh_idx).collect();
+        self.release_cached_model_meshes(roots);
+    }
+
+    pub fn release_cached_model_meshes(&mut self, roots: impl IntoIterator<Item = usize>) {
+        let roots: Vec<usize> = roots.into_iter().collect();
+        if roots.is_empty() {
+            return;
+        }
+        let plan = plan_model_mesh_release(
+            roots,
+            &self.mesh_lod_variants,
+            self.meshes.len(),
+            |mesh_idx| self.static_model_mesh_has_live_owner(mesh_idx),
+        );
+        for root in plan.lod_entries_to_forget {
+            self.mesh_lod_variants.remove(&root);
+        }
+        for mesh_idx in plan.mesh_indices_to_retire {
+            self.retire_static_model_mesh(mesh_idx);
+        }
+    }
+
+    fn drop_pending_gpu_preload_jobs(&mut self, paths: &[&str]) {
+        let mut dropped_roots = Vec::new();
+        self.model_preload_gpu_queue.retain(|pending| {
+            let drop = paths.iter().any(|path| pending.path == *path);
+            if drop {
+                dropped_roots.extend(pending.uploaded.iter().map(|part| part.mesh_idx));
+                dropped_roots.extend(pending.pending_part_mesh_idx);
+            }
+            !drop
+        });
+        self.release_cached_model_meshes(dropped_roots);
+    }
+
     pub fn invalidate_static_model_cache(&mut self, path: &str) {
         let key = self.model_cache_key(path);
-        self.static_model_cache.remove(&key);
-        self.static_model_cache
-            .remove(&play_character_cache_key(&key));
+        let play_key = play_character_cache_key(&key);
+        let mut removed_parts = Vec::new();
+        if let Some(parts) = self.static_model_cache.remove(&key) {
+            removed_parts.extend(parts);
+        }
+        if let Some(parts) = self.static_model_cache.remove(&play_key) {
+            removed_parts.extend(parts);
+        }
+        self.release_cached_model_parts(&removed_parts);
         self.model_collision_bounds.remove(&key);
         self.model_assets.remove(&key);
+        self.model_assets.remove(&play_key);
         self.release_model_preload_inflight(&key);
         if let Some(source) = self.imported_model_registry.get(&key) {
             let source_key = self.model_path_key(&source.source_path);
@@ -340,6 +446,8 @@ impl State {
         if let Some(ref id) = model_id {
             self.imported_model_registry.remove(id);
             self.invalidate_static_model_cache(id);
+            let play_id = play_character_cache_key(id);
+            self.drop_pending_gpu_preload_jobs(&[id.as_str(), play_id.as_str()]);
             // Sin rastro de alcance por escena ni override global.
             self.model_scene_ids.remove(id);
             self.globalized_models.remove(id);
@@ -353,8 +461,9 @@ impl State {
 
         for store_key in store_keys {
             self.invalidate_static_model_cache(&store_key);
+            let play_key = play_character_cache_key(&store_key);
+            self.drop_pending_gpu_preload_jobs(&[store_key.as_str(), play_key.as_str()]);
             self.model_store.remove(&store_key);
-            self.model_preload_gpu_queue.retain(|p| p.path != store_key);
             self.drop_pending_load_models_for_path(&store_key);
         }
 
@@ -386,5 +495,124 @@ impl State {
         // el `.raiasset` y reemite `models_list` sin `scene_id`.
         self.warm_scene_model(&model_id);
         true
+    }
+}
+
+fn static_model_mesh_slot_is_retired(mesh: &crate::engine3d::mesh::Mesh) -> bool {
+    const PLACEHOLDER_VERTEX_BYTES: u64 =
+        3 * std::mem::size_of::<crate::engine3d::mesh::GpuVertex>() as u64;
+    const PLACEHOLDER_INDEX_BYTES: u64 = 3 * std::mem::size_of::<u32>() as u64;
+    mesh.index_count == 0
+        && mesh.rt_positions.is_empty()
+        && mesh.rt_uvs.is_empty()
+        && mesh.rt_indices.is_empty()
+        && mesh.rt_index_buffer.is_none()
+        && mesh.vertex_buffer.size == PLACEHOLDER_VERTEX_BYTES
+        && mesh.index_buffer.size == PLACEHOLDER_INDEX_BYTES
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ModelMeshReleasePlan {
+    lod_entries_to_forget: Vec<usize>,
+    mesh_indices_to_retire: Vec<usize>,
+}
+
+/// Pure release planning for cached static model meshes: keeps every root (and
+/// its LOD variants) that still has a live ECS/cache owner, and skips LOD
+/// variants referenced by a live LOD base outside the released set.
+fn plan_model_mesh_release(
+    roots: impl IntoIterator<Item = usize>,
+    lod_variants: &HashMap<usize, [Option<usize>; 2]>,
+    mesh_count: usize,
+    mut has_live_owner: impl FnMut(usize) -> bool,
+) -> ModelMeshReleasePlan {
+    let mut roots: Vec<usize> = roots.into_iter().collect();
+    roots.sort_unstable();
+    roots.dedup();
+    let root_set: std::collections::HashSet<usize> = roots.iter().copied().collect();
+    let external_lod_refs: std::collections::HashSet<usize> = lod_variants
+        .iter()
+        .filter(|(base, _)| !root_set.contains(base))
+        .flat_map(|(&base, variants)| {
+            std::iter::once(base).chain(variants.iter().filter_map(|variant| *variant))
+        })
+        .collect();
+    let mut plan = ModelMeshReleasePlan::default();
+    for &root in &roots {
+        if root >= mesh_count || external_lod_refs.contains(&root) || has_live_owner(root) {
+            continue;
+        }
+        plan.lod_entries_to_forget.push(root);
+        plan.mesh_indices_to_retire.push(root);
+        if let Some(variants) = lod_variants.get(&root) {
+            for variant in variants.iter().flatten().copied() {
+                if variant < mesh_count
+                    && !external_lod_refs.contains(&variant)
+                    && !has_live_owner(variant)
+                {
+                    plan.mesh_indices_to_retire.push(variant);
+                }
+            }
+        }
+    }
+    plan.lod_entries_to_forget.sort_unstable();
+    plan.lod_entries_to_forget.dedup();
+    plan.mesh_indices_to_retire.sort_unstable();
+    plan.mesh_indices_to_retire.dedup();
+    plan
+}
+
+#[cfg(test)]
+mod static_model_mesh_release_tests {
+    use super::{ModelMeshReleasePlan, plan_model_mesh_release};
+    use std::collections::{HashMap, HashSet};
+
+    fn variants(entries: &[(usize, [Option<usize>; 2])]) -> HashMap<usize, [Option<usize>; 2]> {
+        entries.iter().copied().collect()
+    }
+
+    #[test]
+    fn unreferenced_model_mesh_releases_root_and_lod_variants() {
+        let lod = variants(&[(10, [Some(11), Some(12)])]);
+        let live: HashSet<usize> = HashSet::new();
+        let plan = plan_model_mesh_release([10], &lod, 20, |idx| live.contains(&idx));
+        assert_eq!(
+            plan,
+            ModelMeshReleasePlan {
+                lod_entries_to_forget: vec![10],
+                mesh_indices_to_retire: vec![10, 11, 12],
+            }
+        );
+    }
+
+    #[test]
+    fn live_entity_keeps_model_mesh_and_its_lod_variants() {
+        let lod = variants(&[(10, [Some(11), Some(12)])]);
+        let live: HashSet<usize> = [10].into_iter().collect();
+        let plan = plan_model_mesh_release([10], &lod, 20, |idx| live.contains(&idx));
+        assert_eq!(plan, ModelMeshReleasePlan::default());
+    }
+
+    #[test]
+    fn lod_owned_by_another_live_base_is_kept_while_root_is_freed() {
+        let lod = variants(&[(10, [Some(11), Some(12)]), (5, [Some(11), None])]);
+        let live: HashSet<usize> = HashSet::new();
+        let plan = plan_model_mesh_release([10], &lod, 20, |idx| live.contains(&idx));
+        assert_eq!(
+            plan,
+            ModelMeshReleasePlan {
+                lod_entries_to_forget: vec![10],
+                mesh_indices_to_retire: vec![10, 12],
+            }
+        );
+    }
+
+    #[test]
+    fn duplicate_roots_are_released_once() {
+        let lod = variants(&[(10, [Some(11), None])]);
+        let live: HashSet<usize> = HashSet::new();
+        let plan = plan_model_mesh_release([10, 10, 10], &lod, 20, |idx| live.contains(&idx));
+        assert_eq!(plan.mesh_indices_to_retire, vec![10, 11]);
+        assert_eq!(plan.lod_entries_to_forget, vec![10]);
     }
 }

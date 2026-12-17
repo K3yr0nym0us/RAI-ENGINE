@@ -51,13 +51,22 @@ pub fn log_load_step(total: Instant, step: &mut Instant, message: &str) {
 pub fn free_scene_model_gpu(state: &mut State, model_id: &str) {
     use crate::engine3d::config_3d::static_model_cache::play_character_cache_key;
 
-    let freed_static = state.static_model_cache.remove(model_id).is_some();
+    let play_key = play_character_cache_key(model_id);
+    let mut removed_parts = Vec::new();
+    let mut freed_static = false;
+    if let Some(parts) = state.static_model_cache.remove(model_id) {
+        freed_static = true;
+        removed_parts.extend(parts);
+    }
+    if let Some(parts) = state.static_model_cache.remove(&play_key) {
+        freed_static = true;
+        removed_parts.extend(parts);
+    }
+    state.release_cached_model_parts(&removed_parts);
     let freed_asset = state.model_assets.remove(model_id).is_some();
-    let freed_play = state
-        .model_assets
-        .remove(&play_character_cache_key(model_id))
-        .is_some();
+    let freed_play = state.model_assets.remove(&play_key).is_some();
     state.raiasset_material_tex.remove(model_id);
+    state.prune_unreferenced_skinned_gpu_meshes();
     if freed_static || freed_asset || freed_play {
         log::info!(
             "[load-pack] liberado modelo de escena {model_id} (static={freed_static}, asset={freed_asset}, play={freed_play})"
@@ -492,7 +501,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
         "Sonidos y fondos registrados",
     );
     if let Some(resources) = &project.resources {
-        let extract_dir = std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default();
+        let extract_dir = rai_engine_core::startup_config::extract_dir().unwrap_or_default();
         let extract_path = std::path::Path::new(extract_dir.as_str());
         // Recursos por escena: liberar GPU de modelos de otras escenas antes de
         // registrar los de la escena activa (docs Save_Proyect_Model.yaml).

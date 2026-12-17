@@ -60,6 +60,7 @@ impl State {
         self.physics = PhysicsWorld::new();
         self.world.clear();
         self.meshes.clear();
+        self.mesh_lod_variants.clear();
         self.tex_layers.clear();
         self.tex_layer_albedo.clear();
         self.editor_box_mesh_idx = None;
@@ -77,6 +78,7 @@ impl State {
         self.model_preload_gpu_queue.clear();
         self.pending_load_models.clear();
         self.pending_entity_model_replaces.clear();
+        self.pending_play_character_swap = None;
         let _ = self.texture_array.reset(&self.vulkan);
         if let Some(array) = self.model_texture_array.as_mut() {
             let _ = array.reset(&self.vulkan);
@@ -119,6 +121,7 @@ impl State {
         self.active_animations.clear();
         self.default_animation_by_entity.clear();
         self.model_animation_bindings.clear();
+        self.release_all_skinned_gpu_meshes();
         self.active_model_clips.clear();
         self.model_clip_defaults.clear();
         self.root_motion_by_clip.clear();
@@ -688,10 +691,12 @@ impl State {
         self.world.clear();
         self.pending_load_models.clear();
         self.pending_entity_model_replaces.clear();
+        self.pending_play_character_swap = None;
         self.animations.clear();
         self.active_animations.clear();
         self.default_animation_by_entity.clear();
         self.model_animation_bindings.clear();
+        self.release_all_skinned_gpu_meshes();
         self.active_model_clips.clear();
         self.model_clip_defaults.clear();
         self.root_motion_by_clip.clear();
@@ -825,7 +830,7 @@ impl State {
             layer
         } else {
             let path = Self::resolve_engine_assets_dir()?.join("Brick_Wall_BaseColor.jpg");
-            let img = image::open(&path).ok()?.to_rgba8();
+            let img = crate::engine3d::assets::image_decode::decode_image_file(&path)?.to_rgba8();
             let (w, h) = img.dimensions();
             let layer = self
                 .texture_array
@@ -855,7 +860,7 @@ impl State {
             layer
         } else {
             let path = Self::resolve_engine_assets_dir()?.join("FootBall_BaseColor.jpg");
-            let img = image::open(&path).ok()?.to_rgba8();
+            let img = crate::engine3d::assets::image_decode::decode_image_file(&path)?.to_rgba8();
             let (w, h) = img.dimensions();
             let layer = self
                 .texture_array

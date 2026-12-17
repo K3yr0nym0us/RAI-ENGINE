@@ -118,15 +118,14 @@ impl State {
         part_index: usize,
         label: &str,
     ) -> usize {
-        let mesh_idx = self.meshes.len();
-        self.meshes.push(crate::engine3d::mesh::upload(
+        let mesh = crate::engine3d::mesh::upload(
             &self.vulkan,
             &part.vertices,
             &part.indices,
             &format!("{label}-{part_index}"),
             None,
-        ));
-        mesh_idx
+        );
+        self.install_static_model_mesh(mesh)
     }
 
     /// Sube la malla LOD0 y sus variantes LOD1/LOD2 (si la parte las merece),
@@ -160,14 +159,14 @@ impl State {
                     (decimated.0.as_slice(), decimated.1.as_slice())
                 }
             };
-            let lod_mesh_idx = self.meshes.len();
-            self.meshes.push(crate::engine3d::mesh::upload(
+            let lod_mesh = crate::engine3d::mesh::upload(
                 &self.vulkan,
                 vertices,
                 indices,
                 &format!("{label}-{part_index}-lod{level}"),
                 None,
-            ));
+            );
+            let lod_mesh_idx = self.install_static_model_mesh(lod_mesh);
             variants[level - 1] = Some(lod_mesh_idx);
         }
         self.register_mesh_lod_variants(mesh_idx, variants[0], variants[1]);

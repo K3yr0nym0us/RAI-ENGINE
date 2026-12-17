@@ -793,6 +793,9 @@ impl State {
                     let Some(entry) = self.skinned_gpu_meshes.get(gpu_idx) else {
                         continue;
                     };
+                    let Some(mesh) = entry.mesh.as_ref() else {
+                        continue;
+                    };
                     pieces.push(SkinnedPiece {
                         gpu_idx,
                         inst: skinned,
@@ -802,9 +805,9 @@ impl State {
                         needs_shadow,
                         asset: binding.asset_path.clone(),
                         part,
-                        verts: entry.mesh.vertex_buffer.size
+                        verts: mesh.vertex_buffer.size
                             / std::mem::size_of::<crate::engine3d::mesh::GpuSkinnedVertex>() as u64,
-                        indices: entry.mesh.index_count,
+                        indices: mesh.index_count,
                     });
                 }
             }
@@ -921,10 +924,13 @@ impl State {
             let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
                 continue;
             };
+            let Some(mesh) = entry.mesh.as_ref() else {
+                continue;
+            };
             skinned_batches.push(SkinnedBatch {
-                vertex: &entry.mesh.vertex_buffer,
-                index: &entry.mesh.index_buffer,
-                index_count: entry.mesh.index_count,
+                vertex: &mesh.vertex_buffer,
+                index: &mesh.index_buffer,
+                index_count: mesh.index_count,
                 instances: &skinned_arena[meta.offset..meta.offset + meta.len],
                 instance_count: meta.count,
                 palettes: &palettes_store[meta.pal_slot],
@@ -936,10 +942,13 @@ impl State {
             let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
                 continue;
             };
+            let Some(mesh) = entry.mesh.as_ref() else {
+                continue;
+            };
             skinned_transparent_batches.push(SkinnedBatch {
-                vertex: &entry.mesh.vertex_buffer,
-                index: &entry.mesh.index_buffer,
-                index_count: entry.mesh.index_count,
+                vertex: &mesh.vertex_buffer,
+                index: &mesh.index_buffer,
+                index_count: mesh.index_count,
                 instances: &skinned_arena[meta.offset..meta.offset + meta.len],
                 instance_count: meta.count,
                 palettes: &palettes_store[meta.pal_slot],
@@ -951,10 +960,13 @@ impl State {
             let Some(entry) = self.skinned_gpu_meshes.get(meta.rep) else {
                 continue;
             };
+            let Some(mesh) = entry.mesh.as_ref() else {
+                continue;
+            };
             shadow_skinned_batches.push(SkinnedBatch {
-                vertex: &entry.mesh.vertex_buffer,
-                index: &entry.mesh.index_buffer,
-                index_count: entry.mesh.index_count,
+                vertex: &mesh.vertex_buffer,
+                index: &mesh.index_buffer,
+                index_count: mesh.index_count,
                 instances: &shadow_arena[meta.offset..meta.offset + meta.len],
                 instance_count: meta.count,
                 palettes: &palettes_store[meta.pal_slot],
@@ -1327,11 +1339,14 @@ impl State {
             let Some(entry) = self.skinned_gpu_meshes.get(instance.gpu_mesh_idx) else {
                 continue;
             };
+            let Some(mesh) = entry.mesh.as_ref() else {
+                continue;
+            };
             let Some(buffer) = self.rt_skinned_vertices.get(&instance.gpu_mesh_idx) else {
                 continue;
             };
             if instance.vertex_count == 0
-                || entry.mesh.index_count < 3
+                || mesh.index_count < 3
                 || buffer.size < u64::from(instance.vertex_count) * 12
             {
                 continue;
@@ -1339,10 +1354,10 @@ impl State {
             rt.push(RtBatch {
                 key: (instance.gpu_mesh_idx as u64) | (1 << 63),
                 vertex: buffer,
-                index: &entry.mesh.index_buffer,
+                index: &mesh.index_buffer,
                 vertex_stride: 12,
                 vertex_count: instance.vertex_count,
-                index_count: entry.mesh.index_count,
+                index_count: mesh.index_count,
                 transform: instance.transform,
                 rebuild: self.rt_skinned_rebuild,
                 material_slot: skinned_base + instance.material_slot as usize,

@@ -415,10 +415,19 @@ pub struct PendingModelAnimationUpload {
     pub asset: Arc<ModelAsset>,
     pub asset_key: String,
     pub clips: Vec<ModelClipInfoEvent>,
-    /// Índices en `skinned_gpu_meshes`, una entrada por pieza subida.
-    pub part_gpu_indices: Vec<usize>,
+    /// GPU meshes uploaded so far, in part order. They live here until the
+    /// binding is closed: if the upload is discarded (aborted player swap,
+    /// removed entity), dropping the upload releases its GPU buffers instead
+    /// of leaving orphan entries in `State::skinned_gpu_meshes`.
+    pub uploaded_parts: Vec<UploadedSkinnedPart>,
     /// Piezas ya subidas a GPU.
     pub uploaded: usize,
+}
+
+/// Pieza skinned subida y todavía pendiente de entrar en un binding vivo.
+pub struct UploadedSkinnedPart {
+    pub mesh: SkinnedMesh,
+    pub joint_count: usize,
 }
 
 /// Previous clip crossfading out while a newly requested clip fades in.
@@ -487,7 +496,9 @@ fn advance_model_clip_time(time_s: f32, dt: f32, duration_s: f32, loop_: bool) -
 }
 
 pub struct GpuSkinnedMeshEntry {
-    pub mesh: SkinnedMesh,
+    /// `None` when this stable slot is free (unbound binding, despawned
+    /// entity): other live entries keep their indices and the slot is reused.
+    pub mesh: Option<SkinnedMesh>,
     /// Palette de matrices de joint (actualizada por `FrameRenderer` desde `FrameInput`).
     /// El respaldo guarda `MAX_JOINTS` entradas (la cola queda identidad),
     /// pero los batches solo suben/muestrean el prefijo usado: ver
@@ -501,6 +512,18 @@ pub struct GpuSkinnedMeshEntry {
 }
 
 impl GpuSkinnedMeshEntry {
+    pub fn is_live(&self) -> bool {
+        self.mesh.is_some()
+    }
+
+    /// Releases the GPU mesh and its palette allocation while keeping the slot
+    /// index stable for reuse.
+    pub fn release(&mut self) {
+        self.mesh = None;
+        self.joint_palette = Vec::new();
+        self.joint_count = 0;
+    }
+
     /// Prefijo de la paleta que leen los shaders skinned
     /// (`palette[joint_base + joint]` con `joint` del atributo de vértice).
     /// Todo joint referenciado por un vértice está por debajo de
@@ -509,6 +532,13 @@ impl GpuSkinnedMeshEntry {
     pub fn palette_slice(&self) -> &[[[f32; 4]; 4]] {
         clamp_palette_slice(&self.joint_palette, self.joint_count)
     }
+}
+
+fn select_skinned_gpu_slot(entries: &[GpuSkinnedMeshEntry]) -> usize {
+    entries
+        .iter()
+        .position(|entry| !entry.is_live())
+        .unwrap_or(entries.len())
 }
 
 fn clamp_palette_slice(palette: &[[[f32; 4]; 4]], joint_count: usize) -> &[[[f32; 4]; 4]] {
@@ -786,7 +816,7 @@ impl State {
             asset,
             asset_key,
             clips,
-            part_gpu_indices: Vec::with_capacity(parts_len),
+            uploaded_parts: Vec::with_capacity(parts_len),
             uploaded: 0,
         })
     }
@@ -811,13 +841,10 @@ impl State {
                 &part.mesh.indices,
                 &mesh_label,
             );
-            let gpu_idx = self.skinned_gpu_meshes.len();
-            self.skinned_gpu_meshes.push(GpuSkinnedMeshEntry {
+            upload.uploaded_parts.push(UploadedSkinnedPart {
                 mesh: gpu_mesh,
-                joint_palette: vec![Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
                 joint_count: authored_joint_count(&part.mesh.vertices),
             });
-            upload.part_gpu_indices.push(gpu_idx);
             upload.uploaded += 1;
         }
     }
@@ -833,11 +860,10 @@ impl State {
             asset,
             asset_key,
             clips,
-            part_gpu_indices,
+            uploaded_parts,
             ..
         } = upload;
         let fallback_layer = self.fallback_layer;
-        let parts_len = part_gpu_indices.len();
 
         // Retarget durable: sobrevive al re-bind (reemplazo de modelo y
         // restore diferido del jugador). Manda el estado de sesión
@@ -873,6 +899,28 @@ impl State {
                 source_asset: self.cached_retarget_source_asset(&entry.source_model_id),
             })
             .collect();
+
+        // Any previous binding for this entity is replaced: free its GPU
+        // meshes (stable slots) before storing the newly uploaded parts.
+        if let Some(old_binding) = self.model_animation_bindings.remove(&id) {
+            self.release_skinned_gpu_indices(&old_binding.part_gpu_indices);
+        }
+        let mut part_gpu_indices = Vec::with_capacity(uploaded_parts.len());
+        for part in uploaded_parts {
+            let gpu_idx = select_skinned_gpu_slot(&self.skinned_gpu_meshes);
+            let entry = GpuSkinnedMeshEntry {
+                mesh: Some(part.mesh),
+                joint_palette: vec![Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
+                joint_count: part.joint_count,
+            };
+            if gpu_idx < self.skinned_gpu_meshes.len() {
+                self.skinned_gpu_meshes[gpu_idx] = entry;
+            } else {
+                self.skinned_gpu_meshes.push(entry);
+            }
+            part_gpu_indices.push(gpu_idx);
+        }
+        let parts_len = part_gpu_indices.len();
 
         let binding = ModelAnimationBinding {
             // Clave canónica: es la que usa `model_assets`. Guardar la ruta cruda
@@ -1434,11 +1482,57 @@ impl State {
     }
 
     pub fn unbind_model_animations(&mut self, id: EntityId) {
-        self.model_animation_bindings.remove(&id);
+        if let Some(binding) = self.model_animation_bindings.remove(&id) {
+            self.release_skinned_gpu_indices(&binding.part_gpu_indices);
+        }
         self.active_model_clips.remove(&id);
         self.model_clip_defaults.remove(&id);
         self.root_motion_by_clip.remove(&id);
         self.bind_pose_uploaded.remove(&id);
+    }
+
+    fn release_skinned_gpu_indices(&mut self, indices: &[usize]) {
+        for &gpu_idx in indices {
+            if let Some(entry) = self.skinned_gpu_meshes.get_mut(gpu_idx) {
+                entry.release();
+            }
+            self.rt_skinned_vertices.remove(&gpu_idx);
+        }
+        self.rt_skinned_instances
+            .retain(|instance| !indices.contains(&instance.gpu_mesh_idx));
+    }
+
+    /// Releases every skinned GPU mesh and RT buffer (full scene reset/load clear).
+    pub fn release_all_skinned_gpu_meshes(&mut self) {
+        for entry in &mut self.skinned_gpu_meshes {
+            entry.release();
+        }
+        self.skinned_gpu_meshes.clear();
+        self.rt_skinned_vertices.clear();
+        self.rt_skinned_instances.clear();
+        self.rt_skinned_triangles.clear();
+        self.rt_skinned_materials.clear();
+    }
+
+    /// Releases skinned GPU meshes no live binding owns and prunes stale RT buffers.
+    pub fn prune_unreferenced_skinned_gpu_meshes(&mut self) {
+        let mut live_slots = std::collections::HashSet::new();
+        for binding in self.model_animation_bindings.values() {
+            live_slots.extend(binding.part_gpu_indices.iter().copied());
+        }
+        for (gpu_idx, entry) in self.skinned_gpu_meshes.iter_mut().enumerate() {
+            if !live_slots.contains(&gpu_idx) && entry.is_live() {
+                entry.release();
+            }
+        }
+        let skinned_gpu_meshes = &self.skinned_gpu_meshes;
+        self.rt_skinned_vertices.retain(|gpu_idx, _| {
+            skinned_gpu_meshes
+                .get(*gpu_idx)
+                .is_some_and(GpuSkinnedMeshEntry::is_live)
+        });
+        self.rt_skinned_instances
+            .retain(|instance| live_slots.contains(&instance.gpu_mesh_idx));
     }
 
     pub fn play_model_clip(&mut self, id: EntityId, name: &str, loop_: bool) {
@@ -1604,6 +1698,13 @@ impl State {
 
         let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
         for id in ids {
+            // Despawn paths that clear the ECS directly (e.g. worldgen
+            // placements) must not keep a binding or its GPU meshes alive.
+            if self.world.get::<Transform>(id).is_none() {
+                self.retarget_source_by_entity.remove(&id);
+                self.unbind_model_animations(id);
+                continue;
+            }
             // Fuente de retarget cargada/recargada tras el binding: refresco
             // barato (solo `model_assets`, sin disco) y, si la caché cambió,
             // la lista de clips se re-emite con la unión ya disponible.
@@ -1887,7 +1988,9 @@ impl State {
             };
             let inv_mesh = part.mesh_bind_world.inverse();
             let gltf_skin = !asset.joint_gltf_nodes.is_empty();
-            if let Some(entry) = self.skinned_gpu_meshes.get_mut(gpu_idx) {
+            if let Some(entry) = self.skinned_gpu_meshes.get_mut(gpu_idx)
+                && entry.is_live()
+            {
                 // Reuse the entry's palette allocation (created identity-filled
                 // with MAX_JOINTS entries; its joint count is fixed by the
                 // asset) instead of two fresh 512-matrix allocations per part.
@@ -7314,5 +7417,41 @@ mod humanoid_retarget_tests {
             }
         }
         assert!(checked > 0, "no GLB characters under {}", dir.display());
+    }
+}
+
+#[cfg(test)]
+mod skinned_gpu_slot_tests {
+    use super::{GpuSkinnedMeshEntry, MAX_JOINTS, select_skinned_gpu_slot};
+
+    fn released_entry() -> GpuSkinnedMeshEntry {
+        GpuSkinnedMeshEntry {
+            mesh: None,
+            joint_palette: Vec::new(),
+            joint_count: 0,
+        }
+    }
+
+    #[test]
+    fn releasing_a_skinned_entry_frees_its_palette_and_stays_reusable() {
+        let mut entry = GpuSkinnedMeshEntry {
+            mesh: None,
+            joint_palette: vec![glam::Mat4::IDENTITY.to_cols_array_2d(); MAX_JOINTS],
+            joint_count: 4,
+        };
+        assert_eq!(entry.palette_slice().len(), 4);
+        entry.release();
+        assert!(!entry.is_live());
+        assert!(entry.joint_palette.is_empty());
+        assert_eq!(entry.joint_palette.capacity(), 0);
+        assert_eq!(entry.joint_count, 0);
+        assert!(entry.palette_slice().is_empty());
+    }
+
+    #[test]
+    fn freed_skinned_slots_are_reused_before_growing_the_vec() {
+        assert_eq!(select_skinned_gpu_slot(&[]), 0);
+        let entries = vec![released_entry(), released_entry()];
+        assert_eq!(select_skinned_gpu_slot(&entries), 0);
     }
 }

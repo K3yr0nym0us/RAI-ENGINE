@@ -56,7 +56,7 @@ pub fn collect_skinned_trace_targets(
             if state
                 .skinned_gpu_meshes
                 .get(gpu_mesh_idx)
-                .is_some_and(|entry| !entry.joint_palette.is_empty())
+                .is_some_and(|entry| entry.is_live() && !entry.joint_palette.is_empty())
             {
                 out.push(SkinnedTraceTarget {
                     entity_id: id,
@@ -125,6 +125,9 @@ pub fn build_skinned_trace(
         ) else {
             continue;
         };
+        if !entry.is_live() {
+            continue;
+        }
         if triangles.len() >= SKINNED_TRACE_MAX_TRIANGLES {
             return (triangles, materials);
         }
@@ -200,6 +203,9 @@ pub fn refresh_skinned_rt_geometry(state: &mut State, targets: &[SkinnedTraceTar
         ) else {
             continue;
         };
+        if !entry.is_live() {
+            continue;
+        }
         let palette: Vec<Mat4> = entry
             .joint_palette
             .iter()
@@ -252,6 +258,18 @@ pub fn refresh_skinned_rt_geometry(state: &mut State, targets: &[SkinnedTraceTar
                     continue;
                 }
             }
+        } else {
+            // El buffer existente se comparte entre los dos slots en vuelo: el otro frame
+            // todavía puede estar trazando reflexiones hardware-RT con estas mismas
+            // posiciones. Sobrescribir la memoria mapeada desde CPU mientras la GPU la lee
+            // provoca una carrera de datos/tearing, así que se espera a que la GPU termine.
+            // Un buffer recién creado en la rama anterior nunca se ha enviado y no lo necesita.
+            if let Err(error) = unsafe { state.vulkan.device().device_wait_idle() } {
+                log::warn!(
+                    "[reflexiones] device_wait_idle falló antes de reescribir la pose de la pieza skinned {gpu_mesh_idx}: {error}"
+                );
+                continue;
+            }
         }
         let Some(buffer) = state.rt_skinned_vertices.get_mut(&gpu_mesh_idx) else {
             continue;
@@ -275,5 +293,13 @@ pub fn refresh_skinned_rt_geometry(state: &mut State, targets: &[SkinnedTraceTar
         refreshed = true;
     }
     state.rt_skinned_instances = instances;
+    // Drop RT pose buffers whose skinned slot was released (unbind/reset) so
+    // repeated model swaps do not leave orphan GPU buffers behind.
+    let skinned_gpu_meshes = &state.skinned_gpu_meshes;
+    state.rt_skinned_vertices.retain(|gpu_idx, _| {
+        skinned_gpu_meshes
+            .get(*gpu_idx)
+            .is_some_and(|entry| entry.is_live() && !entry.joint_palette.is_empty())
+    });
     refreshed
 }

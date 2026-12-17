@@ -104,8 +104,22 @@ impl State {
             EngineCommand::Common(EngineCommandCommon::ReloadAsset { path }) => {
                 log::info!("[IPC] ReloadAsset: {}", path);
                 let key = self.model_path_key(&path);
-                if self.static_model_cache.remove(&key).is_some() {
+                let play_key =
+                    crate::engine3d::config_3d::static_model_cache::play_character_cache_key(&key);
+                if self.static_model_cache.contains_key(&key)
+                    || self.static_model_cache.contains_key(&play_key)
+                {
+                    let mut removed_parts = Vec::new();
+                    if let Some(parts) = self.static_model_cache.remove(&key) {
+                        removed_parts.extend(parts);
+                    }
+                    if let Some(parts) = self.static_model_cache.remove(&play_key) {
+                        removed_parts.extend(parts);
+                    }
+                    self.release_cached_model_parts(&removed_parts);
                     self.model_assets.remove(&key);
+                    self.model_assets.remove(&play_key);
+                    self.model_collision_bounds.remove(&key);
                     crate::engine3d::config_3d::model_asset::invalidate_gltf_import_cache(
                         std::path::Path::new(&key),
                     );
@@ -124,8 +138,10 @@ impl State {
                         match ImageReader::new(std::io::Cursor::new(&bytes))
                             .with_guessed_format()
                             .map_err(|e| e.to_string())
-                            .and_then(|r| r.decode().map_err(|e| e.to_string()))
-                        {
+                            .and_then(|mut r| {
+                                r.limits(crate::engine3d::assets::image_decode::decode_limits());
+                                r.decode().map_err(|e| e.to_string())
+                            }) {
                             Ok(img) => {
                                 let img = img.to_rgba8();
                                 let (w, h) = img.dimensions();
