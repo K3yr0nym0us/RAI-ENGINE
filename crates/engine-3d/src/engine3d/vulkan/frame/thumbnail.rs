@@ -31,6 +31,7 @@ pub struct ThumbnailPass {
     color: Vec<GpuImage>,
     depth: GpuImage,
     scene_ubo: GpuBuffer,
+    pool: vk::DescriptorPool,
     scene_set: vk::DescriptorSet,
     instances: GpuBuffer,
     readback: GpuBuffer,
@@ -42,9 +43,11 @@ pub struct ThumbnailPass {
 
 impl Drop for ThumbnailPass {
     fn drop(&mut self) {
-        // El `FrameRenderer::drop` ya dejó el device idle antes de soltar sus campos.
+        // `FrameRenderer::drop` waits for device idle and drops the thumbnail before
+        // destroying the pool; `ensure_thumbnail` only replaces it with no work in flight.
         let device = self.gpu.device();
         unsafe {
+            let _ = device.free_descriptor_sets(self.pool, &[self.scene_set]);
             device.destroy_fence(self.fence, None);
             device.destroy_command_pool(self.command_pool, None);
         }
@@ -101,32 +104,51 @@ impl ThumbnailPass {
             )
         }
         .map_err(|error| vk_error("crear el pool de comandos de miniaturas", error))?;
-        let command = unsafe {
+        let command = match unsafe {
             device.allocate_command_buffers(
                 &vk::CommandBufferAllocateInfo::default()
                     .command_pool(command_pool)
                     .level(vk::CommandBufferLevel::PRIMARY)
                     .command_buffer_count(1),
             )
-        }
-        .map_err(|error| vk_error("reservar el command buffer de miniaturas", error))?[0];
-        let fence = unsafe { device.create_fence(&vk::FenceCreateInfo::default(), None) }
-            .map_err(|error| vk_error("crear el fence de miniaturas", error))?;
+        } {
+            Ok(buffers) => buffers[0],
+            Err(error) => {
+                unsafe { device.destroy_command_pool(command_pool, None) };
+                return Err(vk_error("reservar el command buffer de miniaturas", error));
+            }
+        };
+        let fence = match unsafe { device.create_fence(&vk::FenceCreateInfo::default(), None) } {
+            Ok(fence) => fence,
+            Err(error) => {
+                unsafe { device.destroy_command_pool(command_pool, None) };
+                return Err(vk_error("crear el fence de miniaturas", error));
+            }
+        };
         let set_layouts = [renderer.set_layouts.scene];
-        let scene_set = unsafe {
+        let scene_set = match unsafe {
             device.allocate_descriptor_sets(
                 &vk::DescriptorSetAllocateInfo::default()
                     .descriptor_pool(renderer.pool)
                     .set_layouts(&set_layouts),
             )
-        }
-        .map_err(|error| vk_error("reservar el set de escena de miniaturas", error))?[0];
+        } {
+            Ok(sets) => sets[0],
+            Err(error) => {
+                unsafe {
+                    device.destroy_fence(fence, None);
+                    device.destroy_command_pool(command_pool, None);
+                }
+                return Err(vk_error("reservar el set de escena de miniaturas", error));
+            }
+        };
         Ok(Self {
             gpu: gpu.clone(),
             size,
             color,
             depth,
             scene_ubo,
+            pool: renderer.pool,
             scene_set,
             instances,
             readback,
@@ -206,6 +228,25 @@ impl FrameRenderer {
             .thumbnail
             .take()
             .expect("la miniatura se acaba de asegurar");
+        let result = self.record_thumbnail_commands(&mut thumbnail, scene, batches, maps_in_mid);
+        if result.is_ok() {
+            thumbnail.in_flight = Some(ThumbnailJob {
+                model_id,
+                request_id,
+            });
+        }
+        // If recording/submission fails, the pass returns to the renderer with no work in flight.
+        self.thumbnail = Some(thumbnail);
+        result
+    }
+
+    fn record_thumbnail_commands(
+        &mut self,
+        thumbnail: &mut ThumbnailPass,
+        scene: &[u8],
+        batches: &[MeshBatch<'_>],
+        maps_in_mid: bool,
+    ) -> Result<(), VulkanError> {
         let device = self.gpu.device().clone();
         thumbnail.scene_ubo.write(0, scene)?;
 
@@ -229,7 +270,7 @@ impl FrameRenderer {
             )?;
         }
         thumbnail.instances.write(0, &bytes)?;
-        write_thumbnail_scene_set(self, &thumbnail)?;
+        write_thumbnail_scene_set(self, thumbnail)?;
 
         unsafe {
             device
@@ -377,11 +418,6 @@ impl FrameRenderer {
                 )
                 .map_err(|error| vk_error("enviar la miniatura a la GPU", error))?;
         }
-        thumbnail.in_flight = Some(ThumbnailJob {
-            model_id,
-            request_id,
-        });
-        self.thumbnail = Some(thumbnail);
         Ok(())
     }
 

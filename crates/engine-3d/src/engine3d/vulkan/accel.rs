@@ -67,7 +67,13 @@ impl Drop for Accel {
         if self.handle != vk::AccelerationStructureKHR::null()
             && let Some(accel) = self.gpu.accel()
         {
-            unsafe { accel.destroy_acceleration_structure(self.handle, None) };
+            // The other in-flight frame slot may still reference this AS (TLAS or BLAS).
+            // Wait for submitted work before destroying the handle and releasing its storage.
+            // Recording the current command buffer is unaffected: only submitted work is waited.
+            unsafe {
+                let _ = self.gpu.device().device_wait_idle();
+                accel.destroy_acceleration_structure(self.handle, None);
+            }
         }
         // `twin` se destruye solo: su Drop libera su propio handle y scratch.
     }
@@ -212,15 +218,11 @@ pub fn record_blas(
         "blas-scratch",
     )?;
     if op == BlasOp::Build && !storage_fits {
-        if has_accel {
-            unsafe { loader.destroy_acceleration_structure(state.handle, None) };
-        }
-        state.handle = vk::AccelerationStructureKHR::null();
+        // Build the new storage/AS first so a failure leaves the previous one intact.
         let storage =
             gpu.create_buffer(storage_needed, as_usage(), MemoryLocation::GpuOnly, "blas")?;
         let storage_buffer = storage.buffer;
-        state.storage = Some(storage);
-        state.handle = unsafe {
+        let handle = unsafe {
             loader.create_acceleration_structure(
                 &vk::AccelerationStructureCreateInfoKHR::default()
                     .buffer(storage_buffer)
@@ -230,12 +232,23 @@ pub fn record_blas(
             )
         }
         .map_err(|error| vk_error("crear el BLAS", error))?;
-        state.address = unsafe {
+        let address = unsafe {
             loader.get_acceleration_structure_device_address(
                 &vk::AccelerationStructureDeviceAddressInfoKHR::default()
-                    .acceleration_structure(state.handle),
+                    .acceleration_structure(handle),
             )
         };
+        if has_accel {
+            // The previous BLAS may still be referenced by the other frame slot's pending
+            // TLAS build or ray tracing. Wait before destroying its handle and storage.
+            unsafe {
+                let _ = gpu.device().device_wait_idle();
+                loader.destroy_acceleration_structure(state.handle, None);
+            }
+        }
+        state.storage = Some(storage);
+        state.handle = handle;
+        state.address = address;
     }
     let scratch_address = state
         .scratch
@@ -361,6 +374,8 @@ impl TlasSlot {
     }
 
     pub fn invalidate(&mut self) {
+        // Dropping `Accel` waits for the device to idle before destroying its handle,
+        // so the other in-flight frame slot can still be tracing the previous TLAS here.
         self.accel = None;
         self.topology = 0;
         self.instance_count = 0;
@@ -387,33 +402,27 @@ fn tlas_flags(fast_trace: bool) -> vk::BuildAccelerationStructureFlagsKHR {
     quality | vk::BuildAccelerationStructureFlagsKHR::ALLOW_UPDATE
 }
 
+/// Size of `VkAccelerationStructureInstanceKHR` (Vulkan spec layout, no implicit padding).
+const TLAS_INSTANCE_SIZE: usize = 64;
+
 fn pack_instances(instances: &[TlasInstance]) -> Vec<u8> {
     if instances.is_empty() {
-        return vec![0u8; 64];
+        return vec![0u8; TLAS_INSTANCE_SIZE];
     }
-    let packed: Vec<vk::AccelerationStructureInstanceKHR> = instances
-        .iter()
-        .map(|instance| vk::AccelerationStructureInstanceKHR {
-            transform: vk::TransformMatrixKHR {
-                matrix: instance.transform,
-            },
-            instance_custom_index_and_mask: vk::Packed24_8::new(instance.custom_index, 0xff),
-            instance_shader_binding_table_record_offset_and_flags: vk::Packed24_8::new(
-                0,
-                vk::GeometryInstanceFlagsKHR::FORCE_OPAQUE.as_raw() as u8,
-            ),
-            acceleration_structure_reference: vk::AccelerationStructureReferenceKHR {
-                device_handle: instance.blas_address,
-            },
-        })
-        .collect();
-    unsafe {
-        std::slice::from_raw_parts(
-            packed.as_ptr().cast::<u8>(),
-            std::mem::size_of_val(packed.as_slice()),
-        )
-        .to_vec()
+    // Serialize fields explicitly instead of reinterpreting the Ash struct as raw bytes:
+    // this avoids relying on struct padding/layout and stays sound with initialized bytes.
+    let flags = vk::GeometryInstanceFlagsKHR::FORCE_OPAQUE.as_raw() as u8;
+    let mut out = Vec::with_capacity(instances.len() * TLAS_INSTANCE_SIZE);
+    for instance in instances {
+        out.extend_from_slice(bytemuck::cast_slice::<f32, u8>(&instance.transform));
+        let custom_index_and_mask =
+            (instance.custom_index & 0x00ff_ffff) | (u32::from(0xffu8) << 24);
+        out.extend_from_slice(&custom_index_and_mask.to_ne_bytes());
+        let record_offset_and_flags = u32::from(flags) << 24;
+        out.extend_from_slice(&record_offset_and_flags.to_ne_bytes());
+        out.extend_from_slice(&instance.blas_address.to_ne_bytes());
     }
+    out
 }
 
 fn grow_gpu_buffer(
@@ -535,7 +544,8 @@ pub fn record_tlas(
         .address;
 
     if op == TlasOp::Build && !storage_fits {
-        slot.accel = None;
+        // Build the replacement first; replacing `slot.accel` drops the previous Accel,
+        // whose Drop waits for the GPU before destroying its handle.
         let storage =
             gpu.create_buffer(storage_needed, as_usage(), MemoryLocation::GpuOnly, "tlas")?;
         let handle = unsafe {
@@ -632,9 +642,10 @@ fn device_address_mut(address: u64) -> vk::DeviceOrHostAddressKHR {
 #[cfg(test)]
 mod tests {
     use super::{
-        BlasInput, BlasOp, TlasInstance, TlasOp, align_scratch, blas_op, blas_signature, tlas_op,
-        tlas_topology,
+        BlasInput, BlasOp, TLAS_INSTANCE_SIZE, TlasInstance, TlasOp, TlasSlot, align_scratch,
+        blas_op, blas_signature, pack_instances, tlas_op, tlas_topology,
     };
+    use ash::vk;
 
     fn blas_in(vertex: u64, index: u64, stride: u64, triangles: u32) -> BlasInput {
         BlasInput {
@@ -741,5 +752,55 @@ mod tests {
         assert_eq!(align_scratch(100, 256), 256);
         assert_eq!(align_scratch(256, 256), 256);
         assert_eq!(align_scratch(257, 256), 512);
+    }
+
+    #[test]
+    fn pack_instances_matches_vulkan_instance_layout() {
+        let sources = [
+            inst(0x1122_3344_5566_7788, 0x12ab_cdef, 3.0),
+            inst(9, 7, -2.0),
+        ];
+        let bytes = pack_instances(&sources);
+        assert_eq!(bytes.len(), 2 * TLAS_INSTANCE_SIZE);
+        assert_eq!(
+            TLAS_INSTANCE_SIZE,
+            std::mem::size_of::<vk::AccelerationStructureInstanceKHR>()
+        );
+        let mask_flags = u32::from(vk::GeometryInstanceFlagsKHR::FORCE_OPAQUE.as_raw() as u8) << 24;
+        let chunks = bytes.as_chunks::<TLAS_INSTANCE_SIZE>().0;
+        assert_eq!(chunks.len(), 2);
+        for (chunk, source) in chunks.iter().zip(sources) {
+            let transform: Vec<f32> = chunk[..48]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|word| f32::from_ne_bytes(*word))
+                .collect();
+            assert_eq!(transform.as_slice(), &source.transform);
+            let custom = u32::from_ne_bytes(chunk[48..52].try_into().unwrap());
+            assert_eq!(
+                custom,
+                (source.custom_index & 0x00ff_ffff) | (0xffu32 << 24)
+            );
+            let flags = u32::from_ne_bytes(chunk[52..56].try_into().unwrap());
+            assert_eq!(flags, mask_flags);
+            let address = u64::from_ne_bytes(chunk[56..64].try_into().unwrap());
+            assert_eq!(address, source.blas_address);
+        }
+    }
+
+    #[test]
+    fn pack_instances_empty_is_one_zeroed_instance() {
+        let bytes = pack_instances(&[]);
+        assert_eq!(bytes.len(), TLAS_INSTANCE_SIZE);
+        assert!(bytes.iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn empty_tlas_slot_has_no_handle() {
+        let mut slot = TlasSlot::new();
+        assert!(slot.handle().is_none());
+        slot.invalidate();
+        assert!(slot.handle().is_none());
     }
 }

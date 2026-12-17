@@ -85,7 +85,18 @@ impl FrameRenderer {
         // y ahí salía como facetas planas sin textura tapando el cielo. El
         // cielo es la misma función analítica en ambos modos (sky_bg.frag).
         if input.raytracing && self.gpu.hw_rt() {
+            self.rt_active = true;
             self.rebuild_tlas(slot, input, cmd)?;
+        } else if self.rt_active {
+            // RT was turned off (or the adapter/mode changed). Release the TLAS slots and
+            // cached BLAS once, never per disabled frame. Replacing the TlasSlot drops its
+            // Accel (which waits for device idle before destroying the handle), instance
+            // and scratch buffers; GpuBuffer drops are already deferred safely.
+            self.rt_active = false;
+            for tlas in &mut self.tlas {
+                *tlas = TlasSlot::new();
+            }
+            self.blas_cache.clear();
         }
         self.draw_sky_background(slot, input, device, cmd)?;
         Ok(())
@@ -143,7 +154,9 @@ impl FrameRenderer {
         let tlas_slot = slot.min(FRAMES - 1);
         if self.blas_fast_trace != fast_trace {
             // La firma del BLAS incluye `fast_trace`: cada slot lo reconstruirá con los
-            // nuevos flags. El TLAS se invalida para reconstruirse también.
+            // nuevos flags. El TLAS se invalida para reconstruirse también. Cada
+            // `TlasSlot::invalidate` destroys its AS only after `Accel::Drop` waits for
+            // device idle, so the other in-flight frame slot is no longer tracing it.
             for tlas in &mut self.tlas {
                 tlas.invalidate();
             }
@@ -154,17 +167,36 @@ impl FrameRenderer {
         let mut materials = Vec::with_capacity(input.rt.len());
         let stride = std::mem::size_of::<RtMaterialGpu>();
         let mut force_build = false;
+        self.rt_cache_frame = self.rt_cache_frame.wrapping_add(1);
+        let cache_frame = self.rt_cache_frame;
         for batch in input.rt.iter() {
             if batch.index_count >= 3 {
                 let is_new = !self.blas_cache.contains_key(&batch.key);
+                let geometry = BlasGeometry {
+                    vertex_address: batch.vertex.address,
+                    index_address: batch.index.address,
+                    vertex_stride: batch.vertex_stride,
+                    vertex_count: batch.vertex_count,
+                    index_count: batch.index_count,
+                };
                 let gpu = &self.gpu;
-                let blas = self
+                let entry = self
                     .blas_cache
                     .entry(batch.key)
-                    .or_insert_with(|| accel::Accel::empty(gpu));
+                    .or_insert_with(|| BlasCacheEntry::new(gpu, geometry));
+                // A reused key (e.g. a removed mesh slot) points at unrelated geometry:
+                // replace the stale Accel instead of trusting record_blas's signature,
+                // which does not cover `vertex_count`/`max_vertex`. The old Accel's Drop
+                // waits for device idle, and force_build makes the TLAS pick up the new
+                // BLAS address.
+                let geometry_changed = entry.geometry != geometry;
+                if geometry_changed {
+                    *entry = BlasCacheEntry::new(gpu, geometry);
+                }
+                entry.last_seen = cache_frame;
                 accel::record_blas(
                     &self.gpu,
-                    blas,
+                    &mut entry.accel,
                     &BlasInput {
                         vertex_address: batch.vertex.address,
                         index_address: batch.index.address,
@@ -177,11 +209,12 @@ impl FrameRenderer {
                     tlas_slot,
                     cmd,
                 )?;
-                if is_new || batch.rebuild {
+                if is_new || geometry_changed || batch.rebuild {
                     force_build = true;
                 }
             }
-            if let Some(blas) = self.blas_cache.get(&batch.key) {
+            if let Some(entry) = self.blas_cache.get(&batch.key) {
+                let blas = &entry.accel;
                 instances.push(TlasInstance {
                     blas_address: blas.address_for(tlas_slot),
                     transform: batch.transform,
@@ -200,15 +233,27 @@ impl FrameRenderer {
                 }
             }
         }
-        Self::grow_host(&self.gpu, &mut self.geos, geos.len() as u64, "rt-geos")?;
+        // Evict BLAS entries that have gone BLAS_CACHE_MAX_AGE_FRAMES RT frames without a
+        // TLAS reference (entity despawn, model swap, scene change...). Accel::Drop waits
+        // for device idle before releasing the handle and GpuBuffer drops are deferred, so
+        // the sibling in-flight frame is safe.
+        self.blas_cache.retain(|_, entry| {
+            !blas_cache_entry_stale(entry.last_seen, cache_frame, BLAS_CACHE_MAX_AGE_FRAMES)
+        });
         Self::grow_host(
             &self.gpu,
-            &mut self.materials,
+            &mut self.geos[tlas_slot],
+            geos.len() as u64,
+            "rt-geos",
+        )?;
+        Self::grow_host(
+            &self.gpu,
+            &mut self.materials[tlas_slot],
             materials.len() as u64,
             "rt-materials",
         )?;
-        self.geos.write(0, &geos)?;
-        self.materials.write(0, &materials)?;
+        self.geos[tlas_slot].write(0, &geos)?;
+        self.materials[tlas_slot].write(0, &materials)?;
         accel::record_tlas(
             &self.gpu,
             &mut self.tlas[tlas_slot],
@@ -255,7 +300,7 @@ impl FrameRenderer {
         write_uniform(device, set, 0, ubo)?;
         write_storage_image(device, set, 1, target)?;
         write_acceleration(device, set, 2, tlas_handle)?;
-        write_storage(device, set, 3, &self.materials)?;
+        write_storage(device, set, 3, &self.materials[slot])?;
         let depth_image = self.targets.depth.image;
         transition_depth(
             device,
@@ -280,7 +325,7 @@ impl FrameRenderer {
             self.samplers[2],
             vk::ImageLayout::GENERAL,
         )?;
-        write_storage(device, set, 6, &self.geos)?;
+        write_storage(device, set, 6, &self.geos[slot])?;
         write_combined(
             device,
             set,
@@ -356,31 +401,31 @@ impl FrameRenderer {
         ubo.write(0, &uniform)?;
         Self::grow_host(
             &self.gpu,
-            &mut self.nodes,
+            &mut self.nodes[slot],
             input.bvh_nodes.len() as u64,
             "bvh-nodes",
         )?;
         Self::grow_host(
             &self.gpu,
-            &mut self.tris,
+            &mut self.tris[slot],
             input.bvh_tris.len() as u64,
             "bvh-tris",
         )?;
         Self::grow_host(
             &self.gpu,
-            &mut self.materials,
+            &mut self.materials[slot],
             input.materials.len() as u64,
             "rt-materials",
         )?;
-        self.nodes.write(0, input.bvh_nodes)?;
-        self.tris.write(0, input.bvh_tris)?;
-        self.materials.write(0, input.materials)?;
+        self.nodes[slot].write(0, input.bvh_nodes)?;
+        self.tris[slot].write(0, input.bvh_tris)?;
+        self.materials[slot].write(0, input.materials)?;
         // Un set distinto por uso (fondo vs reflejos): ver el comentario de `DescriptorSets::bvh`.
         let set = self.sets.bvh[slot][mode as usize % 2];
         write_uniform(device, set, 0, ubo)?;
-        write_storage(device, set, 1, &self.nodes)?;
-        write_storage(device, set, 2, &self.tris)?;
-        write_storage(device, set, 3, &self.materials)?;
+        write_storage(device, set, 1, &self.nodes[slot])?;
+        write_storage(device, set, 2, &self.tris[slot])?;
+        write_storage(device, set, 3, &self.materials[slot])?;
         write_storage_image(device, set, 4, target)?;
         // El descriptor declara el layout: hay que dejar la imagen en READ_ONLY antes de enlazarla.
         let depth_image = self.targets.depth.image;

@@ -1661,6 +1661,18 @@ impl crate::engine3d::engine::State {
         tex_idx
     }
 
+    /// Espera a que la GPU termine los frames en vuelo antes de reescribir en el
+    /// sitio la malla dinámica del agua. Los VBO/IBO son `CpuToGpu` mapeados y
+    /// el frame anterior puede seguir dibujándolos; se llama solo cuando la
+    /// geometría cambia de verdad (tick, edición o frame de animación).
+    fn wait_water_gpu_idle(&self) {
+        if let Err(error) = unsafe { self.vulkan.device().device_wait_idle() } {
+            log::error!(
+                "[water] no se pudo esperar a la GPU antes de actualizar la malla: {error}"
+            );
+        }
+    }
+
     /// Sube la geometría resultante y la deja dibujándose como entidad estática.
     fn water_sync_mesh(&mut self, alpha: f32) {
         // LOD global por distancia: el ojo es el mismo que usa el render
@@ -1673,10 +1685,19 @@ impl crate::engine3d::engine::State {
                 .build_mesh(&self.water.floor_cache, alpha, lod_step);
         self.water
             .record_mesh_stats(vertices.len(), indices.len(), lod_step);
-        let mesh_idx = if let Some(index) = self.water.mesh_idx {
+        let mesh_idx = if let Some(index) = self
+            .water
+            .mesh_idx
+            .filter(|&index| index < self.meshes.len())
+        {
             // Durante la animación esto ocurre cada frame: reutilizar los
             // buffers evita crear/destruir memoria Vulkan 60 veces por segundo.
+            // Antes de reescribirlos en el sitio hay que drenar la GPU: el frame
+            // anterior puede seguir leyendo la misma memoria mapeada.
+            self.wait_water_gpu_idle();
             if !self.meshes[index].update_dynamic(&vertices, &indices) {
+                // El drop del buffer viejo está diferido en `SharedGpu` (GPU-RETIRE);
+                // el nuevo se escribe entero antes de exponerlo en `meshes`.
                 self.meshes[index] = crate::engine3d::mesh::upload_dynamic(
                     &self.vulkan,
                     &vertices,

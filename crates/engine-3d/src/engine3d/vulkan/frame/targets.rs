@@ -308,45 +308,60 @@ impl Targets {
         let mut probe_face_depth_views = Vec::with_capacity(layers as usize);
         let mut probe_slot_views = Vec::with_capacity(slots as usize);
         let mut probe_slot_depth_views = Vec::with_capacity(slots as usize);
-        for layer in 0..layers {
-            probe_face_views.push(probe_view(
-                gpu,
-                probe.image,
-                COLOR,
-                vk::ImageAspectFlags::COLOR,
-                layer,
-                1,
-                "probe-face",
-            )?);
-            probe_face_depth_views.push(probe_view(
-                gpu,
-                probe_depth.image,
-                DEPTH,
-                vk::ImageAspectFlags::DEPTH,
-                layer,
-                1,
-                "probe-face-depth",
-            )?);
-        }
-        for slot in 0..slots {
-            probe_slot_views.push(probe_view(
-                gpu,
-                probe.image,
-                COLOR,
-                vk::ImageAspectFlags::COLOR,
-                slot * 6,
-                6,
-                "probe-slot",
-            )?);
-            probe_slot_depth_views.push(probe_view(
-                gpu,
-                probe_depth.image,
-                DEPTH,
-                vk::ImageAspectFlags::DEPTH,
-                slot * 6,
-                6,
-                "probe-slot-depth",
-            )?);
+        let views = (|| -> Result<(), VulkanError> {
+            for layer in 0..layers {
+                probe_face_views.push(probe_view(
+                    gpu,
+                    probe.image,
+                    COLOR,
+                    vk::ImageAspectFlags::COLOR,
+                    layer,
+                    1,
+                    "probe-face",
+                )?);
+                probe_face_depth_views.push(probe_view(
+                    gpu,
+                    probe_depth.image,
+                    DEPTH,
+                    vk::ImageAspectFlags::DEPTH,
+                    layer,
+                    1,
+                    "probe-face-depth",
+                )?);
+            }
+            for slot in 0..slots {
+                probe_slot_views.push(probe_view(
+                    gpu,
+                    probe.image,
+                    COLOR,
+                    vk::ImageAspectFlags::COLOR,
+                    slot * 6,
+                    6,
+                    "probe-slot",
+                )?);
+                probe_slot_depth_views.push(probe_view(
+                    gpu,
+                    probe_depth.image,
+                    DEPTH,
+                    vk::ImageAspectFlags::DEPTH,
+                    slot * 6,
+                    6,
+                    "probe-slot-depth",
+                )?);
+            }
+            Ok(())
+        })();
+        if let Err(error) = views {
+            let device = gpu.device();
+            for view in probe_face_views
+                .iter()
+                .chain(probe_face_depth_views.iter())
+                .chain(probe_slot_views.iter())
+                .chain(probe_slot_depth_views.iter())
+            {
+                unsafe { device.destroy_image_view(*view, None) };
+            }
+            return Err(error);
         }
         Ok(Self {
             gpu: gpu.clone(),
@@ -478,10 +493,41 @@ impl Targets {
         mask: GbufferMask,
     ) -> Result<(), VulkanError> {
         if samples <= 1 {
+            if self.ms.is_none() && self.probe_ms.is_none() {
+                return Ok(());
+            }
+            unsafe {
+                gpu.device().device_wait_idle().map_err(|error| {
+                    vk_error(
+                        "esperar a la GPU antes de liberar el G-buffer multisampleado",
+                        error,
+                    )
+                })?;
+            }
             // Soltar las imágenes liberadas por `Drop` de `GpuImage`.
             self.ms = None;
             self.probe_ms = None;
             return Ok(());
+        }
+        if let (Some(ms), Some(probe_ms)) = (self.ms.as_ref(), self.probe_ms.as_ref())
+            && ms.samples == samples
+            && probe_ms.samples == samples
+            && ms.normal.is_some() == mask.contains(GbufferMask::NORMAL)
+            && ms.albedo.is_some() == mask.contains(GbufferMask::ALBEDO)
+            && ms.world.is_some() == mask.contains(GbufferMask::WORLD)
+            && ms.velocity.is_some() == mask.contains(GbufferMask::VELOCITY)
+        {
+            return Ok(());
+        }
+        if self.ms.is_some() || self.probe_ms.is_some() {
+            unsafe {
+                gpu.device().device_wait_idle().map_err(|error| {
+                    vk_error(
+                        "esperar a la GPU antes de recrear el G-buffer multisampleado",
+                        error,
+                    )
+                })?;
+            }
         }
         let ms_samples = sample_flags(samples);
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
@@ -585,7 +631,15 @@ impl Targets {
         extent: vk::Extent2D,
         mask: GbufferMask,
     ) -> Result<(), VulkanError> {
-        *self = Self::new(gpu, extent, mask)?;
+        // The other in-flight slot (and any pending thumbnail) may still be using the old
+        // images/descriptors: wait for the GPU before retiring them.
+        unsafe {
+            gpu.device().device_wait_idle().map_err(|error| {
+                vk_error("esperar a la GPU antes de recrear los targets", error)
+            })?;
+        }
+        let next = Self::new(gpu, extent, mask)?;
+        *self = next;
         Ok(())
     }
 
@@ -605,6 +659,11 @@ impl Targets {
     pub fn resize_rt(&mut self, gpu: &SharedGpu, extent: vk::Extent2D) -> Result<(), VulkanError> {
         if self.reflection.extent == extent {
             return Ok(());
+        }
+        unsafe {
+            gpu.device().device_wait_idle().map_err(|error| {
+                vk_error("esperar a la GPU antes de reasignar el target RT", error)
+            })?;
         }
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::SAMPLED
@@ -626,6 +685,11 @@ impl Targets {
         if self.ssr.extent == extent {
             return Ok(());
         }
+        unsafe {
+            gpu.device().device_wait_idle().map_err(|error| {
+                vk_error("esperar a la GPU antes de reasignar el target SSR", error)
+            })?;
+        }
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::SAMPLED
             | vk::ImageUsageFlags::STORAGE
@@ -638,6 +702,16 @@ impl Targets {
 
 impl FrameRenderer {
     pub fn rewrite_target_descriptors(&mut self) -> Result<(), VulkanError> {
+        // Rewrites descriptor sets of ALL slots (scene, probe, sky, volume and particles):
+        // no pending command buffer (other slot or a thumbnail) may still be using them.
+        unsafe {
+            self.gpu.device().device_wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de reescribir los descriptores de targets",
+                    error,
+                )
+            })?;
+        }
         let device = self.gpu.device();
         for slot in 0..FRAMES {
             // binding 1 = `sampler2DArrayShadow`: la vista del array (TYPE_2D_ARRAY, 4 capas)
@@ -691,6 +765,15 @@ impl FrameRenderer {
     pub fn ensure_msaa(&mut self, requested: u32, device: &ash::Device) -> Result<(), VulkanError> {
         let wanted = self.gpu.max_gbuffer_samples(requested).clamp(1, 8);
         if wanted != self.msaa_samples {
+            // Changing samples replaces images and pipelines used by the other in-flight slot.
+            unsafe {
+                device.device_wait_idle().map_err(|error| {
+                    vk_error(
+                        "esperar a la GPU antes de cambiar el MSAA del G-buffer",
+                        error,
+                    )
+                })?;
+            }
             self.targets
                 .ensure_ms(&self.gpu, wanted, self.gbuffer_mask)?;
             self.msaa_samples = wanted;
@@ -753,7 +836,30 @@ impl FrameRenderer {
             self.ensure_gbuffer_pipes(device, GbufferMask::color_only(), self.msaa_samples)?;
             self.ensure_gbuffer_pipes(device, self.gbuffer_mask, self.msaa_samples)?;
         }
+        self.prune_gbuffer_pipes(device);
         Ok(())
+    }
+
+    /// Destroys pipelines for masks/sample counts that are no longer active. The caller must
+    /// have waited for the GPU (mask or MSAA change): in-flight frames may still use the old
+    /// pipelines.
+    fn prune_gbuffer_pipes(&mut self, device: &ash::Device) {
+        let mut active = vec![(GbufferMask::color_only(), 1), (self.gbuffer_mask, 1)];
+        if self.msaa_samples > 1 {
+            active.push((GbufferMask::color_only(), self.msaa_samples));
+            active.push((self.gbuffer_mask, self.msaa_samples));
+        }
+        let stale: Vec<(GbufferMask, u32)> = self
+            .gbuffer_pipe_cache
+            .keys()
+            .copied()
+            .filter(|key| !active.contains(key))
+            .collect();
+        for key in stale {
+            if let Some(set) = self.gbuffer_pipe_cache.remove(&key) {
+                set.destroy(device);
+            }
+        }
     }
 
     fn ensure_gbuffer_pipes(

@@ -693,10 +693,12 @@ mod tests {
             std::mem::size_of::<PresentPush>(),
             PRESENT_PUSH_BYTES as usize
         );
-        let mut filters = CameraFilters::default();
-        filters.pixelated = true;
-        filters.pixel_scale = 99.0;
-        filters.border_color = [0.25, 0.5, 0.75, 1.0];
+        let filters = CameraFilters {
+            pixelated: true,
+            pixel_scale: 99.0,
+            border_color: [0.25, 0.5, 0.75, 1.0],
+            ..CameraFilters::default()
+        };
         let push = present_push(
             filters,
             vk::Extent2D {

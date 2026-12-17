@@ -312,6 +312,8 @@ impl EguiTextureSync {
 impl Drop for EguiTextureSync {
     fn drop(&mut self) {
         let device = self.gpu.device();
+        // Defensive: wait for the GPU before releasing images, buffers and sets.
+        let _ = unsafe { device.device_wait_idle() };
         self.live.clear();
         self.pending = [const { Vec::new() }; FRAMES_IN_FLIGHT];
         unsafe {

@@ -494,15 +494,34 @@ pub fn refresh_lines(
     if buffer.content_hash == key {
         return;
     }
-    write_lines(gpu, buffer, &build());
-    buffer.content_hash = key;
+    if write_lines(gpu, buffer, &build()) {
+        buffer.content_hash = key;
+    }
+}
+
+/// Espera a la GPU antes de reescribir o sustituir un buffer de gizmo compartido
+/// por los frames en vuelo. La memoria mapeada del buffer puede seguir siendo
+/// leída por el otro slot, así que no se toca hasta que el device está ocioso.
+fn wait_gizmo_gpu_idle(gpu: &SharedGpu) -> bool {
+    match unsafe { gpu.device().device_wait_idle() } {
+        Ok(()) => true,
+        Err(error) => {
+            log::error!(
+                "[gizmo] no se pudo esperar a la GPU antes de reescribir el buffer: {error}"
+            );
+            false
+        }
+    }
 }
 
 /// Escribe vértices en un `GizmoBuffer` reutilizable (line-list).
 ///
 /// Solo reasigna cuando el buffer actual es demasiado pequeño; en el caso normal
 /// reutiliza la memoria mapeada y evita una asignación Vulkan por frame.
-pub fn write_lines(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVertex]) {
+/// Devuelve `false` si la GPU no pudo quedar ociosa o falló crear/escribir el
+/// buffer; en ese caso no se actualiza `vertex_count`/`lines` salvo para dejar
+/// de dibujar si la escritura pudo quedar a medias.
+pub fn write_lines(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVertex]) -> bool {
     let empty = [0u8; std::mem::size_of::<GizmoVertex>()];
     let data: &[u8] = if verts.is_empty() {
         &empty
@@ -512,8 +531,8 @@ pub fn write_lines(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVert
     if buffer.vertex_buffer.size < data.len() as u64 {
         // El overlay lo leen los dos slots en vuelo: antes de reasignar hay que esperar a la
         // GPU para no destruir un buffer que el frame hermano todavía está consumiendo.
-        unsafe {
-            let _ = gpu.device().device_wait_idle();
+        if !wait_gizmo_gpu_idle(gpu) {
+            return false;
         }
         buffer.vertex_buffer = match gpu.create_buffer_with_data(
             data,
@@ -524,20 +543,31 @@ pub fn write_lines(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVert
             Ok(buffer) => buffer,
             Err(error) => {
                 log::error!("[gizmo] no se pudo recrear el buffer de líneas: {error}");
-                return;
+                return false;
             }
         };
-    } else if let Err(error) = buffer.vertex_buffer.write(0, data) {
-        log::error!("[gizmo] no se pudo actualizar el buffer de líneas: {error}");
-        return;
+    } else {
+        // Rama de reutilización: se escribe en la misma memoria mapeada que el
+        // otro frame en vuelo puede estar leyendo, así que también espera.
+        if !wait_gizmo_gpu_idle(gpu) {
+            return false;
+        }
+        if let Err(error) = buffer.vertex_buffer.write(0, data) {
+            log::error!("[gizmo] no se pudo actualizar el buffer de líneas: {error}");
+            // La escritura pudo dejar contenido nuevo parcial: no dibujar con
+            // el conteo anterior.
+            buffer.vertex_count = 0;
+            return false;
+        }
     }
     buffer.vertex_count = verts.len() as u32;
     buffer.lines = true;
+    true
 }
 
 /// Escribe vértices en un `GizmoBuffer` reutilizable (triangle-list). Lo usa
 /// el resaltado de hover: un disco relleno en vez de un anillo de líneas.
-pub fn write_triangles(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVertex]) {
+pub fn write_triangles(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[GizmoVertex]) -> bool {
     let empty = [0u8; std::mem::size_of::<GizmoVertex>()];
     let data: &[u8] = if verts.is_empty() {
         &empty
@@ -546,8 +576,8 @@ pub fn write_triangles(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[Gizmo
     };
     if buffer.vertex_buffer.size < data.len() as u64 {
         // Mismo motivo que en `write_lines`: el buffer es compartido por los frames en vuelo.
-        unsafe {
-            let _ = gpu.device().device_wait_idle();
+        if !wait_gizmo_gpu_idle(gpu) {
+            return false;
         }
         buffer.vertex_buffer = match gpu.create_buffer_with_data(
             data,
@@ -558,15 +588,24 @@ pub fn write_triangles(gpu: &SharedGpu, buffer: &mut GizmoBuffer, verts: &[Gizmo
             Ok(buffer) => buffer,
             Err(error) => {
                 log::error!("[gizmo] no se pudo recrear el buffer de triángulos: {error}");
-                return;
+                return false;
             }
         };
-    } else if let Err(error) = buffer.vertex_buffer.write(0, data) {
-        log::error!("[gizmo] no se pudo actualizar el buffer de triángulos: {error}");
-        return;
+    } else {
+        // La rama de reutilización escribe la misma memoria mapeada del frame
+        // hermano: espera a la GPU antes de tocarla.
+        if !wait_gizmo_gpu_idle(gpu) {
+            return false;
+        }
+        if let Err(error) = buffer.vertex_buffer.write(0, data) {
+            log::error!("[gizmo] no se pudo actualizar el buffer de triángulos: {error}");
+            buffer.vertex_count = 0;
+            return false;
+        }
     }
     buffer.vertex_count = verts.len() as u32;
     buffer.lines = false;
+    true
 }
 
 #[cfg(test)]

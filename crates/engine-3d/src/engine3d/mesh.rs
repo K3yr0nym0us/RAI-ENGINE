@@ -495,6 +495,12 @@ impl Mesh {
 
     /// Reescribe una malla creada con `upload_dynamic`. Devuelve `false` si los
     /// datos ya no caben en la capacidad reservada (el llamador debe recrearla).
+    ///
+    /// Los buffers son memoria `CpuToGpu` mapeada y se reescriben en el sitio:
+    /// el llamador debe asegurarse de que la GPU está ociosa (`device_wait_idle`)
+    /// antes de llamar si un frame anterior puede seguir dibujándolos. En el
+    /// agua lo hace `water_sync_mesh`; `upload_dynamic` solo escribe buffers
+    /// nuevos que ningún submit ha visto todavía.
     pub fn update_dynamic(&mut self, vertices: &[Vertex], indices: &[u32]) -> bool {
         self.gpu_vertices.clear();
         self.gpu_vertices

@@ -403,6 +403,9 @@ impl TextureArray {
         format: vk::Format,
     ) -> Result<Self, VulkanError> {
         let started = std::time::Instant::now();
+        // La capacidad inicial es también el tope de capas de la imagen y de los
+        // descriptores: nunca puede quedar en 0 ni por encima del máximo del shader.
+        let initial_layers = initial_layers.clamp(1, Self::MAX_LAYERS);
         let (extent, mip_levels) = array_geometry_for(size, format);
         let image = gpu.create_image_layers(
             extent,
@@ -497,6 +500,26 @@ impl TextureArray {
         self.staged
             .as_ref()
             .map_or(self.image.mips, |image| image.mips)
+    }
+
+    /// Espera a la GPU antes de que una subida one-shot escriba en la imagen de
+    /// trabajo cuando esa imagen es la enlazada a los descriptores.
+    ///
+    /// Con `staged` presente, `work_image()` es la imagen nueva del cambio de
+    /// lado y ningún frame la muestrea todavía: escribirla no necesita espera.
+    /// Sin `staged`, la subida modifica la imagen que los frames ya enviados
+    /// pueden estar muestreando; la barrera del command buffer one-shot no
+    /// sincroniza con esos submits anteriores, así que hay que drenar la GPU.
+    fn wait_before_work_image_write(&self, gpu: &SharedGpu) -> Result<(), VulkanError> {
+        if self.staged.is_some() {
+            return Ok(());
+        }
+        unsafe { gpu.device().device_wait_idle() }.map_err(|error| {
+            crate::engine3d::vulkan::error::vk_error(
+                "esperar la GPU antes de escribir el array de texturas",
+                error,
+            )
+        })
     }
 
     /// `true` mientras haya una imagen nueva pendiente de enlazar: las
@@ -703,6 +726,8 @@ impl TextureArray {
             // El fallback de un array de bloques se rellena con los bloques ya
             // codificados: `upload_layer` comprimiría un RGBA 4K en CPU y eso
             // costaba segundos al crear el array de modelos en Ultra.
+            // `reset` escribe en la capa 0 de la imagen enlazada: espera antes.
+            self.wait_before_work_image_write(gpu)?;
             let chain = white_block_chain(self.block_format(), self.width, self.image.mips);
             let regions: Vec<(u32, u32, &[u8])> = chain
                 .iter()
@@ -786,6 +811,7 @@ impl TextureArray {
         let base = resize_rgba_vec_to_layer(rgba, w, h, self.width, self.height);
         // Subida del mip y cadena de mips en un solo submit (antes eran dos y
         // el repack del tier esperaba dos veces por textura).
+        self.wait_before_work_image_write(gpu)?;
         gpu.upload_rgba_mips_and_chain(
             self.work_image(),
             layer,
@@ -825,6 +851,7 @@ impl TextureArray {
         if let TextureChainSource::Encoded(chain) = source
             && let Some(regions) = self.encoded_regions(chain)
         {
+            self.wait_before_work_image_write(gpu)?;
             gpu.upload_block_mips(self.work_image(), layer, &regions)?;
             self.mark_staged_uploaded(layer);
             return Ok(());
@@ -864,6 +891,13 @@ impl TextureArray {
                 self.width, self.height
             )));
         }
+        if !tile_data_fits(rgba.len(), w, h) {
+            return Err(VulkanError::new(format!(
+                "datos RGBA insuficientes para el tile {w}×{h} ({} bytes)",
+                rgba.len()
+            )));
+        }
+        self.wait_before_work_image_write(gpu)?;
         gpu.upload_rgba_layer_region(self.work_image(), 0, layer, x, y, w, h, rgba)
     }
 
@@ -875,6 +909,7 @@ impl TextureArray {
         let Some(layer) = self.allocate_layer(gpu)? else {
             return Ok(Self::fallback_layer());
         };
+        self.wait_before_work_image_write(gpu)?;
         if self.is_compressed() {
             // Los formatos de bloque no admiten blits de mips: la cadena se genera
             // en CPU y se sube entera, terminando en 4×4 (ver `array_geometry_for`).
@@ -935,6 +970,7 @@ impl TextureArray {
         let Some(layer) = self.allocate_layer(gpu)? else {
             return Ok(Some(Self::fallback_layer()));
         };
+        self.wait_before_work_image_write(gpu)?;
         gpu.upload_block_mips(self.work_image(), layer, &regions)?;
         self.next_layer += 1;
         self.mark_staged_uploaded(layer);
@@ -1089,6 +1125,7 @@ impl TextureArray {
         rgba: &[u8],
         layer: TextureLayer,
     ) -> Result<(), VulkanError> {
+        self.wait_before_work_image_write(gpu)?;
         if self.is_compressed() {
             let encoded = self.encode_chain_for_array(&[rgba.to_vec()]);
             let regions: Vec<(u32, u32, &[u8])> = encoded
@@ -1373,6 +1410,21 @@ fn staged_layers_to_fill(
     (1..next_layer)
         .filter(|layer| !uploaded.contains(layer) && live.contains(layer))
         .collect()
+}
+
+/// `true` si `rgba_len` cubre los `w×h` texels RGBA que copia un tile, sin
+/// desbordar el producto en dimensiones patológicas.
+fn tile_data_fits(rgba_len: usize, w: u32, h: u32) -> bool {
+    if w == 0 || h == 0 {
+        return false;
+    }
+    let Some(needed) = (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|texels| texels.checked_mul(4))
+    else {
+        return false;
+    };
+    rgba_len >= needed
 }
 
 fn resize_rgba_vec_to_layer(rgba: Vec<u8>, w: u32, h: u32, tw: u32, th: u32) -> Vec<u8> {
@@ -2336,5 +2388,16 @@ mod tests {
                 .iter()
                 .all(|&(from, _)| from < packed && from < max_layers)
         );
+    }
+
+    #[test]
+    fn tile_data_validation_rejects_short_and_overflowing_buffers() {
+        assert!(tile_data_fits(4 * 4 * 4, 4, 4));
+        assert!(tile_data_fits(4 * 4 * 4 + 1, 4, 4));
+        assert!(!tile_data_fits(4 * 4 * 4 - 1, 4, 4));
+        assert!(!tile_data_fits(0, 0, 0));
+        // El producto en `usize` (y aun en `u64`) no debe desbordar ni aceptar
+        // un buffer corto para dimensiones enormes.
+        assert!(!tile_data_fits(usize::MAX, u32::MAX, u32::MAX));
     }
 }

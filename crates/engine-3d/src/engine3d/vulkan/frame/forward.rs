@@ -221,13 +221,10 @@ impl FrameRenderer {
         if buffer.size >= size {
             return Ok(());
         }
-        // Los buffers de geometría RT/BVH (`geos`, `nodes`, `tris`, `materials`) son
-        // compartidos por los dos slots en vuelo: el frame hermano puede seguir leyendo el
-        // buffer anterior cuando este crece. Se espera a la GPU antes de soltarlo, igual que
-        // hace `ParticlePool::ensure`; el crecimiento es un evento raro.
-        unsafe {
-            let _ = gpu.device().device_wait_idle();
-        }
+        // Every host-uploaded buffer (`instances`, `joints`, `geos`, `materials`, `nodes`,
+        // `tris`) is per-slot, and `begin_frame` already waited for this slot's previous
+        // fence, so replacing only this slot's buffer cannot race the sibling in-flight
+        // frame. GpuBuffer's Drop is deferred safely for the retired allocation.
         *buffer = host_buffer(gpu, size.next_power_of_two(), name)?;
         Ok(())
     }

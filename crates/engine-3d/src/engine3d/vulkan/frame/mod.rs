@@ -17,6 +17,10 @@ use super::select::align_up;
 use crate::engine3d::vulkan::gpu::{FrameTarget, GpuBuffer, GpuImage, SharedGpu};
 
 const FRAMES: usize = 2;
+/// A cached BLAS is kept alive for this many RT frames after its last TLAS use before
+/// being evicted. 120 frames (~2 s at 60 Hz) avoids thrashing when off-screen meshes are
+/// culled while still releasing storage of removed/reused meshes and swept scenes.
+const BLAS_CACHE_MAX_AGE_FRAMES: u32 = 120;
 /// Máximo de pasadas extra de denoise (tier Ultra = 4 pasadas en total → 3 extra).
 const MAX_EXTRA_DENOISE_PASSES: usize = 3;
 /// Push vec4 compartido por composite, denoise y TAA.
@@ -75,6 +79,12 @@ fn supersampled_extent(extent: vk::Extent2D, scale: f32, max_dimension: u32) -> 
         width: (extent.width as f32 * scale).round().max(1.0) as u32,
         height: (extent.height as f32 * scale).round().max(1.0) as u32,
     }
+}
+
+/// A BLAS cache entry is stale once it has gone `max_age` full RT frames without being
+/// referenced. Wrapping subtraction keeps the clock valid across u32 wrap-around.
+fn blas_cache_entry_stale(last_seen: u32, current: u32, max_age: u32) -> bool {
+    current.wrapping_sub(last_seen) > max_age
 }
 
 fn spv(name: &str) -> &'static [u8] {
@@ -330,6 +340,35 @@ pub struct FrameInput<'a> {
     pub volumetric_blend: f32,
 }
 
+/// Geometry identity of a cached BLAS. `accel::record_blas`'s internal signature omits
+/// `vertex_count` (its `max_vertex` bound), so a key reused for a different mesh with a
+/// coincidentally equal buffer address/shape needs an explicit invalidation here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct BlasGeometry {
+    vertex_address: u64,
+    index_address: u64,
+    vertex_stride: u64,
+    vertex_count: u32,
+    index_count: u32,
+}
+
+/// Cached BLAS plus the frame it was last referenced by the TLAS builder.
+struct BlasCacheEntry {
+    accel: Accel,
+    geometry: BlasGeometry,
+    last_seen: u32,
+}
+
+impl BlasCacheEntry {
+    fn new(gpu: &SharedGpu, geometry: BlasGeometry) -> Self {
+        Self {
+            accel: Accel::empty(gpu),
+            geometry,
+            last_seen: 0,
+        }
+    }
+}
+
 pub struct FrameRenderer {
     gpu: SharedGpu,
     targets: Targets,
@@ -360,10 +399,12 @@ pub struct FrameRenderer {
     bvh_ubo_bg: [GpuBuffer; FRAMES],
     instances: [GpuBuffer; FRAMES],
     joints: [GpuBuffer; FRAMES],
-    materials: GpuBuffer,
-    geos: GpuBuffer,
-    nodes: GpuBuffer,
-    tris: GpuBuffer,
+    /// Per-slot storage buffers for HW RT/BVH: the sibling in-flight frame may still be
+    /// tracing its own snapshot while this slot uploads the next one.
+    materials: [GpuBuffer; FRAMES],
+    geos: [GpuBuffer; FRAMES],
+    nodes: [GpuBuffer; FRAMES],
+    tris: [GpuBuffer; FRAMES],
     /// Mantiene vivo el buffer del SBT (su `Drop` libera la memoria).
     #[allow(dead_code)]
     sbt: Option<GpuBuffer>,
@@ -391,7 +432,13 @@ pub struct FrameRenderer {
     sky_bg_layout: vk::PipelineLayout,
     sbt_stride: u32,
     sbt_address: u64,
-    blas_cache: HashMap<u64, Accel>,
+    blas_cache: HashMap<u64, BlasCacheEntry>,
+    /// Monotonic counter of hardware-RT rebuild_tlas calls (wrapping u32), used as the
+    /// BLAS cache clock for last-seen eviction.
+    rt_cache_frame: u32,
+    /// Whether the last recorded frame had hardware RT enabled. Used to release TLAS/BLAS
+    /// storage once on the RT on/off transition without waiting on every disabled frame.
+    rt_active: bool,
     /// Un TLAS por slot en vuelo: el fence del slot ya esperó, así se puede UPDATE in-place.
     tlas: [TlasSlot; FRAMES],
     history_slot: usize,
@@ -531,6 +578,8 @@ impl Drop for FrameRenderer {
         let device = self.gpu.device();
         unsafe {
             let _ = device.device_wait_idle();
+            // The thumbnail frees its descriptor set from the pool: drop it before the pool.
+            drop(self.thumbnail.take());
             let cache = std::mem::take(&mut self.gbuffer_pipe_cache);
             for pipes in cache.into_values() {
                 pipes.destroy(device);
@@ -718,10 +767,22 @@ impl FrameRenderer {
             host_buffer(gpu, 4096, "joints-0")?,
             host_buffer(gpu, 4096, "joints-1")?,
         ];
-        let materials = host_buffer(gpu, 64 * 1024, "rt-materials")?;
-        let geos = host_buffer(gpu, 64 * 1024, "rt-geos")?;
-        let nodes = host_buffer(gpu, 1024 * 1024, "bvh-nodes")?;
-        let tris = host_buffer(gpu, 1024 * 1024, "bvh-tris")?;
+        let materials = [
+            host_buffer(gpu, 64 * 1024, "rt-materials-0")?,
+            host_buffer(gpu, 64 * 1024, "rt-materials-1")?,
+        ];
+        let geos = [
+            host_buffer(gpu, 64 * 1024, "rt-geos-0")?,
+            host_buffer(gpu, 64 * 1024, "rt-geos-1")?,
+        ];
+        let nodes = [
+            host_buffer(gpu, 1024 * 1024, "bvh-nodes-0")?,
+            host_buffer(gpu, 1024 * 1024, "bvh-nodes-1")?,
+        ];
+        let tris = [
+            host_buffer(gpu, 1024 * 1024, "bvh-tris-0")?,
+            host_buffer(gpu, 1024 * 1024, "bvh-tris-1")?,
+        ];
         for slot in 0..FRAMES {
             write_uniform(device, sets.scene[slot], 0, &scene_ubo[slot])?;
             write_uniform(device, sets.scene[slot], 4, &probe_faces_ubo[slot])?;
@@ -1275,6 +1336,8 @@ impl FrameRenderer {
             sbt_stride,
             sbt_address,
             blas_cache: HashMap::new(),
+            rt_cache_frame: 0,
+            rt_active: false,
             tlas: [TlasSlot::new(), TlasSlot::new()],
             history_slot: 0,
             taa_frame: 0,
@@ -1460,7 +1523,13 @@ impl FrameRenderer {
         if let Some(atlas) = input.hud_atlas
             && self.hud_image != atlas.image
         {
-            // Igual que el álbum de texturas: el atlas nuevo se enlaza en todos los slots.
+            // Same as the texture album: the new atlas is bound in all slots. No pending frame
+            // from the other slot may still be using the previous set.
+            unsafe {
+                self.gpu.device().device_wait_idle().map_err(|error| {
+                    vk_error("esperar a la GPU antes de reenlazar el atlas HUD", error)
+                })?;
+            }
             for index in 0..FRAMES {
                 write_combined(
                     self.gpu.device(),
@@ -1688,6 +1757,16 @@ impl FrameRenderer {
             mid_normal_maps.map(|image| image.view),
         );
         let device = self.gpu.device();
+        // Descriptor sets of ALL slots are rewritten: wait for in-flight frames to finish
+        // (and any pending thumbnail, which uses slot 0's sets).
+        unsafe {
+            device.device_wait_idle().map_err(|error| {
+                vk_error(
+                    "esperar a la GPU antes de reenlazar los arrays de texturas",
+                    error,
+                )
+            })?;
+        }
         for slot in 0..FRAMES {
             // b0 del set de albedo: array estándar.
             write_combined(
@@ -1892,5 +1971,16 @@ mod tests {
         assert_eq!(bindings.normal, 3);
         assert_eq!(bindings.mid_model, 4, "el intermedio va al set intermedio");
         assert_eq!(bindings.mid_normal, 5);
+    }
+
+    #[test]
+    fn blas_cache_eviction_uses_age_and_wraps_cleanly() {
+        // A fresh entry survives; an entry older than max_age is evicted.
+        assert!(!blas_cache_entry_stale(10, 10, 120));
+        assert!(!blas_cache_entry_stale(10, 10 + 120, 120));
+        assert!(blas_cache_entry_stale(10, 10 + 121, 120));
+        // The u32 frame clock wraps without evicting entries seen one frame ago.
+        assert!(!blas_cache_entry_stale(u32::MAX, 0, 120));
+        assert!(blas_cache_entry_stale(u32::MAX - 1, 120, 120));
     }
 }

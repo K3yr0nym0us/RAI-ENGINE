@@ -311,6 +311,7 @@ pub fn create_sets(
     let pool = unsafe {
         device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
+                .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET)
                 .max_sets(128)
                 .pool_sizes(&[
                     vk::DescriptorPoolSize {
