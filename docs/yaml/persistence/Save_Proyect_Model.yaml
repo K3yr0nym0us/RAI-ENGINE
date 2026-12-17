@@ -440,7 +440,7 @@ compliance:
     - "Models 3D: .raiasset en imported/, model_id en entidades, carga lazy al abrir .save."
     - "Manifiesto raíz sin version/language; i18n obligatorio con catálogos JSON empaquetados."
     - "Catálogos copiados a i18n/ con nombres seguros/únicos y catalogPaths relativo."
-    - "Import pipeline: bake atómico, importer_version 2 del .raiasset con skeleton + anim clips."
+    - "Import pipeline: bake atómico, importer_version 17 (actual) del .raiasset con skeleton + anim clips."
     - "Contenedor .raisave (RAIS, versión 1): índice de entradas, alineación 8 B, LZ4 por tipo (modelos stored); el .save ZIP anterior se importa una vez al abrir."
   notes:
     - "frames de animación y algunos assets de entidad se empaquetan desde sus referencias porque no son fila en Resources."

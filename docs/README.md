@@ -63,7 +63,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [Raiasset_Format.yaml](./yaml/assets/Raiasset_Format.yaml) | `.raiasset` / RTEX v1; `importer_version` es del asset, no del manifiesto ni del proyecto |
+| [Raiasset_Format.yaml](./yaml/assets/Raiasset_Format.yaml) | `.raiasset` / RTEX v2 (lector acepta v1..v2); `importer_version` es del asset, no del manifiesto ni del proyecto |
 
 ---
 

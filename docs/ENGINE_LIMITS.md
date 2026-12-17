@@ -107,7 +107,7 @@ Mixamo de 65 nodos ajustado a la malla (52 huesos canónicos `HumanoidBone`: 21
 articulaciones base, `Spine1` y 30 articulaciones de dedos; más 13 marcadores de
 fin; los marcadores van en
 `skin.joints` sin pesos; bind pose = pose de la malla, sin clips propios). El precocido
-(`player_demo_model.raiasset`, importador v16) trae piezas skinned + esqueleto, así
+(`player_demo_model.raiasset`, importador v17) trae piezas skinned + esqueleto, así
 que el jugador por defecto pasa la puerta de retarget y puede recibir animaciones
 enviadas desde otros personajes. Los clips siguen viviendo en los modelos que los
 aportan; este solo aporta el rig. Se registra como cualquier modelo importado

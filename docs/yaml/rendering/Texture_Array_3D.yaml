@@ -162,7 +162,7 @@ canonical_model_loading_path:
   importer_version_policy: |
     Cualquier cambio en la semántica de los bytes horneados (codificación,
     espacio de color, orden de canales) exige subir `RAI_IMPORTER_VERSION`
-    (hoy 13) en el mismo cambio; ver `editor_contract.importer_version_policy`
+    (hoy 17) en el mismo cambio; ver `editor_contract.importer_version_policy`
     en Raiasset_Format.yaml. Sin el bump, la huella reutiliza bytes viejos con
     semántica nueva y el error vuelve en silencio (lección v12->v13).
   anti_patterns:
