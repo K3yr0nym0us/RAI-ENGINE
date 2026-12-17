@@ -8,8 +8,8 @@
 #   - docs/yaml/editor/Entity_Textures.yaml
 #   - docs/yaml/editor/Editor_Native_Shell.yaml
 
-version: 4
-updated: 2026-12-06
+version: 5
+updated: 2026-12-16
 
 principle: |
   La modal es una ventana winit nativa independiente (NativeModal::EntityProperties).
@@ -41,7 +41,13 @@ state_EntityPropertiesState:
     - isScenario / isCharacter / isEnvironment / isPlayer
     - isEditorCamera / isCollider / isExecutionArea / isProjectile
   drafts: nombre, posición/rotación/escala en texto, projectile, dureza
-  animations: nombre, loop, embedded_in_model, frame_count, root_motion
+  animations: nombre, loop, embedded_in_model, frame_count, root_motion, origen retarget (modelo/fuente ausente/pendiente)
+  retarget_actions: |
+    Las filas recibidas por retarget (clips solo-en-origen) muestran su modelo
+    fuente y no ofrecen Enviar; tienen acción para quitar el envío con
+    confirmación (`remove_retarget_source`). La cabecera de la lista ofrece
+    quitar todas las transferencias de la entidad. La modal de envío avisa si
+    el destino ya tiene el clip enviado o un clip propio homónimo.
   dialogs: confirmación, selector de modelo y submodales nativos
   convert_blueprint: |
     "Convertir en Blueprint" guarda un `ConvertBlueprintDraft` y abre la ventana
@@ -71,12 +77,15 @@ commands:
   - set_transform
   - set_physics / set_animation / set_animation_root_motion / load_script
   - set_projectile_config / set_entity_hardness
+  - set_retarget_source / remove_retarget_source
   - remove_entity
 
 persistence:
   entity_meta: fuente de verdad en Rust; el manifest la inyecta al guardar
   scripts: se escriben en entity_meta[id].scripts y se envían con load_script
   root_motion: entity_meta[id].animations[n].root_motion (checkbox solo en clips 3D embebidos)
+  retarget: entity_meta[id].retarget_clips / retarget_source_model_id / retarget_clip / retarget_model_wide_source_model_id
+  retarget_cleanup: al recibir entity_removed se archiva y retira entity_meta[id] y se limpian borradores/pendings; al recibir entity_restored (undo/redo) se recupera el meta archivado y se reaplican las claves retarget del evento
   blueprint: entity_meta[id].blueprintId / blueprintSource / blueprintOverrides
   inheritance: ver docs/yaml/gameplay/Blueprints_Model_3D.yaml (herencia viva)
 

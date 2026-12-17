@@ -11,8 +11,8 @@
 #   - docs/yaml/engine/IPC_Protocol.yaml
 #   - docs/yaml/persistence/Save_Proyect_Model.yaml    (frames[], audio_path)
 
-version: 2
-updated: 2026-11-21
+version: 3
+updated: 2026-12-17
 
 principle:
   storage: |
@@ -87,7 +87,63 @@ gltf_clips:
     payload:
       id: entity_id
       path: model_path
-      clips: [{ name, duration_s, fps }]
+      clips: [{ name, duration_s, fps, root_motion }]
+  retarget_humanoid:
+    description: |
+      Transferencia de animación entre personajes 3D (retarget humanoid). El editor
+      envía clips de un modelo origen a una entidad destino; los envíos se acumulan
+      por clip (mismo clip reenviado reemplaza su origen). El nombre del clip es el
+      nombre efectivo en destino (filtro/alias no soportado: si el destino tiene un
+      clip propio homónimo, el editor avisa antes de enviar).
+    editor_source_gate: |
+      El botón «Enviar a otro personaje» solo aparece en filas embebidas del modelo
+      propio de la entidad cuando el modelo es de categoría `character`, y no aparece
+      en filas recibidas por retarget (solo-en-origen).
+    accumulated_sends: |
+      ModelAnimationBinding guarda una lista de pares (clip, source_model_id) y un
+      source model-wide legacy opcional. El motor emite `model_clips_ready` con la
+      unión de clips propios + solo-en-origen cuando la fuente resuelve; si aún no
+      resolvió, el editor conserva en estado degradado las filas de retarget
+      guardadas en `entity_meta` hasta que el motor reemita la lista.
+    editor_feedback: |
+      La modal de envío consulta `project_state.entity_meta` del destino para avisar
+      si ese clip ya fue enviado (y desde qué modelo) o si el destino tiene un clip
+      propio homónimo. Los errores del motor (`incompatible_rigs`, `target_not_skinned`,
+      `source_unavailable`, `entity_not_found`, `clip_not_found`) se muestran
+      localizados en los 6 catálogos de UI.
+    removal: |
+      Las filas procedentes de retarget muestran su origen (modelo fuente o aviso si
+      falta de la biblioteca) y una acción para quitar ese envío; también hay una
+      acción para quitar todos los envíos retarget de la entidad. Al confirmar se
+      envía `remove_retarget_source` y, al recibir éxito, el editor actualiza su
+      `entity_meta` escribiendo claves explícitas (`null` / lista vacía) para que el
+      guardado no resucite el valor del snapshot del motor.
+    humanoid_bones: |
+      `HumanoidBone` define 52 huesos canónicos: 21 articulaciones base del cuerpo
+      (Hips, cadena de columna, cuello, cabeza, hombros, brazos, manos, piernas, pies
+      y dedos del pie) + `Spine1` + 30 huesos de dedos (5 dedos x 3 falanges x 2
+      manos). `REQUIRED_FOR_RETARGET` exige 10 huesos de locomoción/brazos (Hips,
+      Head, UpperArm/LowerArm L/R, UpperLeg/LowerLeg L/R); cuello, hombros, manos,
+      pies, dedos del pie, `Spine`/`Spine1`/`Chest` y dedos son opcionales (si faltan
+      quedan en bind pose). Alias reconocidos: prefijos Mixamo (`mixamorig:`,
+      `mixamorig1:`), FBX `Bip01`/`BN_` y nombres sin separador (p. ej. `Spine2` ->
+      `Chest`). `HumanoidMap` expone `resolved_count`, `resolved_bones`,
+      `missing_bones` y `missing_required`; `RetargetDiagnostics` (gate_passed,
+      rejection_reason, mapped_bones, height_ratio, mirrored, alignment,
+      source/target resolved/missing, bind_pose_from_ibm) resume el gate para logs y
+      tests data-driven. Postura de bind: si el rig FBX/glTF guarda la pose de nodo
+      en postura posada, se usa la bind real reconstruida de la inverse bind matrix
+      (`bind_pose_from_ibm`).
+    retarget_alignment: |
+      Retarget en espacio de mundo por delta: frame/yaw alignment, compensación de
+      espejo L/R sin robar `Toes` cuando hay `Foot*`, lock planar del hueso raíz
+      cuando el clip no es root motion y ratio de escala relativo a la altura de los
+      rigs (invariante a offsets de origen). Las rotaciones de raíz del clip se
+      aplican al jugador; el clip de origen se muestrea por nombre retargeteado.
+    retarget_plan_cache: |
+      `RetargetPlan` (mapeos, bind globals, ratio de altura, alineación) se memoiza
+      por par de assets (`instance_id` de `ModelAsset`) y se reutiliza entre frames
+      del mismo clip; no se reconstruye por tick.
   save_shape:
     name: clip name del GLB
     fps: from clip
@@ -131,12 +187,60 @@ commands:
     description: Vuelve al sprite estático de la entidad
   stop_animation:
     effect: Detiene activa; puede disparar fallback a default
+  set_retarget_source:
+    description: Registra o actualiza (upsert por clip) un envío de retarget humanoid a una entidad destino
+    params: { target_id: u32, source_model_id: string, clip_name?: string, clip_root_motion?: bool }
+    validation: |
+      Valida entidad destino, modelo skinned y gate humanoid. Si el clip no existe
+      en la fuente devuelve `clip_not_found` sin modificar estado.
+    side_effects: |
+      Acumula/actualiza el par (clip, source_model_id) en el binding del destino,
+      aplica root_motion del clip si procede, emite `animation_retarget_result` y
+      reemite `model_clips_ready`.
+  remove_retarget_source:
+    description: Quita un envío retarget concreto o todos los envíos de la entidad destino
+    params: { target_id: u32, source_model_id?: string, clip_name?: string|null }
+    semantics: |
+      `clip_name` ausente/null elimina todos los envíos retarget de la entidad
+      (incluida la fuente model-wide legacy). Al éxito elimina la entrada del binding
+      y reemite `model_clips_ready`; responde por `animation_retarget_result`.
+  retarget_state_cleanup: |
+    El motor limpia el estado de retarget al borrar la entidad, cambiar de escena o
+    cargar proyecto. El editor archiva y retira `entity_meta[id]` al recibir
+    `entity_removed` (para que un EntityId reutilizado no herede retarget) y poda
+    metadata huérfana tras el snapshot de mundo; también limpia borradores/pending
+    y el archivo de undo en cambios de escena/proyecto. Al deshacer/rehacer un
+    borrado el motor restaura el estado en `EntityUndoSnapshot` y emite
+    `entity_restored` con las claves `retarget_*`; el editor recupera el meta
+    archivado y reaplica esas claves (test roundtrip en ambos lados).
 
 events:
-  model_clips_ready: Catálogo clips GLTF tras cargar modelo
+  model_clips_ready: Catálogo clips GLTF tras cargar modelo (incluye root_motion)
   animation_logical_resolved: Tamaño lógico normalizado (sprite)
   animation_finished: Fin de animación no-loop (editor await sendAsync)
   entity_model_replaced: Re-bind clips o limpiar animaciones
+  animation_retarget_result:
+    description: Resultado de `set_retarget_source` o `remove_retarget_source`
+    fields: { target_id: u32, source_model_id: string, clip_name: string, success: bool, reason?: string }
+    reason_codes: [entity_not_found, target_not_skinned, source_unavailable, incompatible_rigs, clip_not_found]
+    note: |
+      En `remove_retarget_source` con `clip_name` null/ausente el motor quita todos
+      los envíos, reemite `model_clips_ready` sin los clips solo-en-origen y
+      responde `success: true` con `clip_name: ""` (cadena vacía); `reason` se
+      omite en éxito. En fallo `success: false` y `reason` es el código estable
+      (`clip_not_found` si el clip pedido no existe en la fuente, sin mutar estado).
+    editor_handling: |
+      El editor correlaciona el resultado con el borrador abierto comparando
+      target_id + clip_name + source_model_id (resultados tardíos de un envío
+      anterior no cierran ni marcan error en un borrador nuevo) y con la cola de
+      quitas pendientes para distinguir removals de sends (un pending con
+      clip_name None casa con el evento de `clip_name` vacío).
+  entity_restored:
+    description: Undo/redo reinsertó una entidad (incluye su estado de retarget)
+    fields: { target_id: u32, retarget_source_model_id?, retarget_clip?, retarget_clips?, retarget_model_wide_source_model_id? }
+    editor_handling: |
+      Recupera el `entity_meta` archivado al recibir `entity_removed` y reaplica
+      las claves de retarget del evento (null/lista vacía si no hay retarget).
 
 # ---------------------------------------------------------------------------
 # UI del editor
@@ -159,6 +263,14 @@ ui:
     label_es: «Esta animación controla el movimiento»
     visible_solo_si: is_3d && embedded_in_model
     persistencia: entityMeta[id].animations[n].root_motion
+  retarget_list_rows:
+    origin: |
+      Las filas con envío retarget muestran icono de origen y tooltip con el modelo
+      fuente; si la fuente falta en la biblioteca se marca con aviso visual, y si
+      está pendiente de resolución se conserva la fila con icono de espera.
+    actions: Quitar envío (fila) / Quitar todas las transferencias (cabecera de la lista)
+    confirm: Confirmación propia antes de enviar `remove_retarget_source`
+    no_send_on_received: Las filas retargeteadas recibidas no ofrecen botón Enviar
   pivot_edit:
     ipc: set_pivot_edit_mode / cancel_pivot_edit_mode
     event: pivot_selected
@@ -215,21 +327,63 @@ persistence:
       - Campos sprite completos (frames, logical_w/h, audio_path, scripts, …)
       - embedded_in_model: true para clips GLTF (sin frames)
       - root_motion: true solo en los clips marcados por el usuario (default false)
+    retarget:
+      keys:
+        - "`retarget_clips`: lista acumulada [{ clip, source_model_id }] (opcional; vacía se omite del manifest)"
+        - "`retarget_source_model_id` / `retarget_clip`: par singular del último envío (presentes en el manifest; `null` = sin retarget / model-wide)"
+        - "`retarget_model_wide_source_model_id`: fuente model-wide legacy opcional"
+      schema_decision: |
+        Schema tolerante (manifest-safe): las claves de retarget son opcionales al
+        cargar (`serde(default)`: ausente = null) y el motor las omite al serializar
+        cuando están vacías. El editor normaliza entidades 3D para que el manifest
+        siempre sea cargable: si el snapshot no trae el par singular escribe `null`;
+        las claves opcionales vacías se omiten. Las claves del meta del editor son
+        autoritativas por PRESENCIA: un `null` o lista vacía escrita al quitar un
+        envío sobrescribe/borra el valor del snapshot del motor.
+      legacy_cleanup: |
+        Al recibir `entity_removed` el editor archiva `entity_meta[id]` (para undo),
+        lo retira del estado vivo, limpia borradores de envío y pendings de quita;
+        tras el snapshot de mundo poda ids huérfanos que ya no existen en ninguna
+        escena. En cambio de escena/carga de proyecto limpia borradores transitorios
+        y el archivo de undo.
+      undo_redo: |
+        `EntityUndoSnapshot` incluye el `EntityRetarget` de la entidad; al
+        deshacer/rehacer el borrado el motor lo reaplica (mismo camino que restore)
+        y emite `entity_restored` con las claves de retarget. El editor recupera el
+        meta archivado y reaplica esas claves, de modo que scripts/animaciones y
+        transferencias sobreviven al undo sin heredarse por ids reutilizados.
   blueprint:
     reference: docs/yaml/gameplay/Blueprints_Model_3D.yaml
     animations: heredadas por instancias; set_animation en carga
+    retarget: |
+      `convert_to_blueprint` copia las claves `retarget_*` al blueprint; la
+      colocación rápida las reenvía en `preview_blueprint` y las instancias nuevas
+      las heredan en su `entity_meta`. El motor las acepta en
+      `BlueprintPlacementMeta` (`retarget_source_model_id`, `retarget_clip`,
+      `retarget_clips`, `retarget_model_wide_source_model_id`), las fusiona desde
+      `register_blueprint` si faltan en el preview y las aplica a la instancia al
+      colocar (`apply_retarget_source_from_restore`), por lo que se guardan y
+      retargetean igual que en la entidad original.
   audio:
     rule: audio_path referencia sounds[]; no duplicar archivo en animación
 
 rhai:
   2d_primary:
     - engine.play_animation(id, name)
+    - engine.play_animation_restart(id, name)
+    - engine.play_animation_loop(id, name, loop)
+    - engine.play_animation_ex(id, name, loop, restart)
+    - engine.play_animation_blend(id, name, loop, restart, blend)
     - engine.set_default_animation(id, name)
     - engine.stop_animation(id)
   3d_note: |
-    play_animation invoca clip GLTF si la entidad tiene binding. Con root_motion
-    desactivado el jugador se mueve solo por play_controller (cápsula + WASD);
-    con el flag activo el hueso raíz también mueve y gira al jugador.
+    play_animation invoca clip GLTF si la entidad tiene binding y es idempotente:
+    si ese clip ya se reproduce no reinicia el tiempo (un update/on_keep que lo
+    llama cada tick no congela la animación). Las variantes `play_animation_restart`,
+    `play_animation_loop`, `play_animation_ex` y `play_animation_blend` permiten
+    controlar loop/restart y crossfade (ver docs/yaml/scripting/RHAI_API.yaml).
+    Con root_motion desactivado el jugador se mueve solo por play_controller
+    (cápsula + WASD); con el flag activo el hueso raíz también mueve y gira al jugador.
   root_motion:
     status: implementado
     ui_label_es: "Esta animación controla el movimiento"
@@ -262,3 +416,6 @@ do_not:
   - Asumir que AnimationsPanel en 3D permite crear hojas sprite (solo clips embebidos o 2D)
   - Interrumpir animación con is_cancelable=false desde otro PlayAnimation
   - Olvidar set_default_animation tras editar lista de animaciones en UI
+  - Reescribir un envío borrado desde el snapshot del motor (las claves del meta son autoritativas por presencia)
+  - Ofrecer el botón Enviar en filas de clips recibidos por retarget
+  - Rechazar manifests cuyo par `retarget_source_model_id`/`retarget_clip` esté ausente o sea null (schema tolerante)

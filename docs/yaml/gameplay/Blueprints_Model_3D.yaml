@@ -110,11 +110,17 @@ create:
     steps:
       - Copia categoría/modelo reales desde `entity_selected` (no solo entity_meta)
       - Copia transform viva del inspector (scl_draft/rot_draft), física, scripts,
-        animaciones y control bindings
+        animaciones, control bindings y claves `retarget_*` (envío humanoid);
+        la colocación rápida las reenvía en `preview_blueprint` y las instancias
+        nuevas las heredan en `entity_meta`
       - blueprint.sourceEntityId = id; entityMeta[id].blueprintSource = true
       - entityMeta[id].blueprintId = nuevo id
   motor:
     - register_blueprint IPC opcional para el registro de colocación
+    - BlueprintPlacementMeta acepta `retarget_source_model_id`, `retarget_clip`,
+      `retarget_clips` y `retarget_model_wide_source_model_id` (fusionados desde
+      el registro si faltan en el preview) y la instancia colocada los aplica con
+      `apply_retarget_source_from_restore`, persistiéndolos en su snapshot
   restrictions:
     - Instancias de blueprint: isFromBlueprint; "Reemplazar modelo" deshabilitado en instancia
     - Player [Player]: no se convierte en blueprint desde el mismo flujo de entidad jugador

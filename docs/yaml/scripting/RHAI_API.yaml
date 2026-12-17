@@ -2,7 +2,7 @@
 # Referencia para IAs y contribuidores. Noviembre 2026.
 
 version: 2
-updated: 2026-11-26
+updated: 2026-12-17
 
 summary: |
   Guía breve para escribir scripts en entidades. El motor 2D y el 3D comparten la misma forma
@@ -98,7 +98,28 @@ common_api:
       - function: engine.set_scale(id, sx, sy)
         description: Cambia escala.
       - function: engine.play_animation(id, name)
-        description: Reproduce animación por nombre; el motor espeja según la última dirección horizontal.
+        description: |
+          Reproduce animación por nombre; el motor espeja según la última dirección horizontal.
+          En 3D reproduce el clip GLTF del binding (en loop) y es idempotente: si ese clip ya
+          está reproduciéndose no reinicia el tiempo (un update/on_keep que lo llama cada tick
+          no congela la animación).
+      - function: engine.play_animation_restart(id, name)
+        description: |
+          Reinicia desde el tiempo 0 aunque el clip ya esté activo (3D: clip GLTF en loop;
+          2D: sprite activo con reinicio de frames). Útil para one-shots repetidos.
+      - function: engine.play_animation_loop(id, name, loop)
+        description: |
+          Como play_animation pero con `loop` explícito (true = bucle, false = termina al final).
+          No reinicia si el mismo clip sigue activo. En 2D el parámetro loop se aplica al sprite.
+      - function: engine.play_animation_ex(id, name, loop, restart)
+        description: |
+          Control explícito de `loop` y `restart` para clips 3D/sprite; `restart = true`
+          vuelve a empezar aunque el clip esté activo, `restart = false` es idempotente.
+      - function: engine.play_animation_blend(id, name, loop, restart, blend)
+        description: |
+          Como `play_animation_ex` más crossfade de `blend` segundos desde el clip anterior
+          distinto (interpolación de rotación/traslación/escala; bloquea root motion mientras dura).
+          En 2D el blend se ignora (mismo comportamiento que play_animation_ex).
       - function: engine.set_default_animation(id, name)
         description: Animación por defecto al parar.
       - function: engine.stop_animation(id)
