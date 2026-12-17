@@ -8014,6 +8014,116 @@
       "template": {
         "text": "ゲームパッケージングプロセスを開始"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The animation clip was not found on the source character."
+      },
+      "source": "The animation clip was not found on the source character.",
+      "template": {
+        "text": "ソースキャラクターにそのアニメーションクリップが見つかりませんでした。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Already sent from {model}. Sending again will replace the source."
+      },
+      "source": "Already sent from {model}. Sending again will replace the source.",
+      "template": {
+        "text": "{model} から送信済みです。再送すると送信元が置き換わります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The destination already has its own clip with this name: it will play with the transferred animation."
+      },
+      "source": "The destination already has its own clip with this name: it will play with the transferred animation.",
+      "template": {
+        "text": "送信先には同じ名前の独自クリップがあります。転送されたアニメーションで再生されます。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove all transferred animations"
+      },
+      "source": "Remove all transferred animations",
+      "template": {
+        "text": "転送されたアニメーションをすべて削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove all transferred animations from this entity?"
+      },
+      "source": "Remove all transferred animations from this entity?",
+      "template": {
+        "text": "このエンティティから転送されたアニメーションをすべて削除しますか？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove transferred animation"
+      },
+      "source": "Remove transferred animation",
+      "template": {
+        "text": "転送されたアニメーションを削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove transferred animation '{clip}' from this entity?"
+      },
+      "source": "Remove transferred animation '{clip}' from this entity?",
+      "template": {
+        "text": "このエンティティから転送されたアニメーション「{clip}」を削除しますか？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, remove"
+      },
+      "source": "Yes, remove",
+      "template": {
+        "text": "はい、削除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transferred from {model}"
+      },
+      "source": "Transferred from {model}",
+      "template": {
+        "text": "{model} から転送"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Source model not found in the library: the clip will stay unavailable until the model is restored."
+      },
+      "source": "Source model not found in the library: the clip will stay unavailable until the model is restored.",
+      "template": {
+        "text": "モデルライブラリにソースモデルが見つかりません。モデルを復元するまでこのクリップは利用できません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waiting for the source model to load. The clip will be available when it is ready."
+      },
+      "source": "Waiting for the source model to load. The clip will be available when it is ready.",
+      "template": {
+        "text": "ソースモデルの読み込みを待っています。準備ができ次第クリップが利用可能になります。"
+      }
     }
   ]
 }

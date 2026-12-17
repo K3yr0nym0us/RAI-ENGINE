@@ -8014,6 +8014,116 @@
       "template": {
         "text": "SPIELPAKETIERUNGSPROZESS STARTEN"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The animation clip was not found on the source character."
+      },
+      "source": "The animation clip was not found on the source character.",
+      "template": {
+        "text": "Der Animationsclip wurde beim Quellcharakter nicht gefunden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Already sent from {model}. Sending again will replace the source."
+      },
+      "source": "Already sent from {model}. Sending again will replace the source.",
+      "template": {
+        "text": "Bereits von {model} gesendet. Erneutes Senden ersetzt die Quelle."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The destination already has its own clip with this name: it will play with the transferred animation."
+      },
+      "source": "The destination already has its own clip with this name: it will play with the transferred animation.",
+      "template": {
+        "text": "Das Ziel hat bereits einen eigenen Clip mit diesem Namen: Er wird mit der übertragenen Animation abgespielt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove all transferred animations"
+      },
+      "source": "Remove all transferred animations",
+      "template": {
+        "text": "Alle übertragenen Animationen entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove all transferred animations from this entity?"
+      },
+      "source": "Remove all transferred animations from this entity?",
+      "template": {
+        "text": "Alle übertragenen Animationen von dieser Entität entfernen?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove transferred animation"
+      },
+      "source": "Remove transferred animation",
+      "template": {
+        "text": "Übertragene Animation entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove transferred animation '{clip}' from this entity?"
+      },
+      "source": "Remove transferred animation '{clip}' from this entity?",
+      "template": {
+        "text": "Übertragene Animation '{clip}' von dieser Entität entfernen?"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, remove"
+      },
+      "source": "Yes, remove",
+      "template": {
+        "text": "Ja, entfernen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transferred from {model}"
+      },
+      "source": "Transferred from {model}",
+      "template": {
+        "text": "Übertragen von {model}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Source model not found in the library: the clip will stay unavailable until the model is restored."
+      },
+      "source": "Source model not found in the library: the clip will stay unavailable until the model is restored.",
+      "template": {
+        "text": "Das Quellmodell ist nicht in der Modellbibliothek: Der Clip bleibt nicht verfügbar, bis das Modell wiederhergestellt ist."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waiting for the source model to load. The clip will be available when it is ready."
+      },
+      "source": "Waiting for the source model to load. The clip will be available when it is ready.",
+      "template": {
+        "text": "Warten auf das Laden des Quellmodells. Der Clip ist verfügbar, sobald es bereit ist."
+      }
     }
   ]
 }

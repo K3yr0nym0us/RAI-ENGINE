@@ -8014,6 +8014,116 @@
       "template": {
         "text": "启动游戏打包过程"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The animation clip was not found on the source character."
+      },
+      "source": "The animation clip was not found on the source character.",
+      "template": {
+        "text": "在源角色上未找到该动画片段。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Already sent from {model}. Sending again will replace the source."
+      },
+      "source": "Already sent from {model}. Sending again will replace the source.",
+      "template": {
+        "text": "已从 {model} 发送。再次发送将替换来源。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The destination already has its own clip with this name: it will play with the transferred animation."
+      },
+      "source": "The destination already has its own clip with this name: it will play with the transferred animation.",
+      "template": {
+        "text": "目标已有一个同名的自有片段：它将使用传输的动画播放。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove all transferred animations"
+      },
+      "source": "Remove all transferred animations",
+      "template": {
+        "text": "移除所有已传输的动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove all transferred animations from this entity?"
+      },
+      "source": "Remove all transferred animations from this entity?",
+      "template": {
+        "text": "要移除此实体的所有已传输动画吗？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove transferred animation"
+      },
+      "source": "Remove transferred animation",
+      "template": {
+        "text": "移除已传输的动画"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Remove transferred animation '{clip}' from this entity?"
+      },
+      "source": "Remove transferred animation '{clip}' from this entity?",
+      "template": {
+        "text": "要从此实体移除已传输的动画「{clip}」吗？"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Yes, remove"
+      },
+      "source": "Yes, remove",
+      "template": {
+        "text": "是，移除"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Transferred from {model}"
+      },
+      "source": "Transferred from {model}",
+      "template": {
+        "text": "传输自 {model}"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Source model not found in the library: the clip will stay unavailable until the model is restored."
+      },
+      "source": "Source model not found in the library: the clip will stay unavailable until the model is restored.",
+      "template": {
+        "text": "模型库中缺少源模型：在恢复该模型之前此片段将不可用。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Waiting for the source model to load. The clip will be available when it is ready."
+      },
+      "source": "Waiting for the source model to load. The clip will be available when it is ready.",
+      "template": {
+        "text": "正在等待源模型加载。就绪后该片段将可用。"
+      }
     }
   ]
 }
