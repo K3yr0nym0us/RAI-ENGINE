@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 
+use crate::editor::assets::AssetEntry;
 use crate::editor::ui::sidebar_right::particles::EmitterRow;
 
 /// Pestaña activa del inspector ( mismo orden que `PropertiesTab` en React ).
@@ -29,6 +30,12 @@ pub(crate) enum ConfirmAction {
     RemoveMultiple(Vec<u64>),
     DeleteAnimation(usize),
     DeleteScript(String),
+    RemoveRetargetClip {
+        entity_id: u64,
+        clip_name: String,
+        source_model_id: String,
+    },
+    RemoveAllRetarget,
 }
 
 /// Entidad pendiente de convertir en blueprint desde su ventana nativa de
@@ -111,6 +118,26 @@ pub(crate) struct PropAnimation {
     pub frame_count: usize,
     /// El clip mueve al personaje según el hueso raíz (root motion).
     pub root_motion: bool,
+    /// Source model reference when the clip was received by retarget.
+    pub retarget_source_model_id: Option<String>,
+    /// Friendly library name of the retarget source (if still present).
+    pub retarget_source_name: Option<String>,
+    /// The retarget source model is not available in the live library.
+    pub retarget_source_missing: bool,
+    /// Saved retarget row kept optimistically until the engine resolves it.
+    pub retarget_pending: bool,
+}
+
+impl PropAnimation {
+    /// A received retarget clip belongs to the source-only transfer and must
+    /// not be re-sent as if it were an own clip of this entity.
+    pub(crate) fn is_retargeted(&self) -> bool {
+        self.retarget_source_model_id.is_some()
+    }
+
+    pub(crate) fn can_send(&self, is_3d: bool, source_is_character: bool) -> bool {
+        is_3d && source_is_character && self.embedded_in_model && !self.is_retargeted()
+    }
 }
 
 /// Nombre corto para la UI: los stacks de DCC/rigs de terceros llegan como
@@ -457,7 +484,10 @@ impl EntityPropertiesState {
             scale: e.scale,
             physics_enabled: e.physics_enabled,
             physics_type: e.physics_type.clone(),
-            animations: meta.as_ref().map(animations_from).unwrap_or_default(),
+            animations: meta
+                .as_ref()
+                .map(|meta| animations_from(meta, &app.assets.models))
+                .unwrap_or_default(),
         });
 
         let meta = meta.unwrap_or(Value::Null);
@@ -643,8 +673,10 @@ fn is_projectile_name(name: &str) -> bool {
     rest.is_empty() || (rest.starts_with('_') && rest[1..].chars().all(|c| c.is_ascii_digit()))
 }
 
-fn animations_from(meta: &Value) -> Vec<PropAnimation> {
-    meta.get("animations")
+fn animations_from(meta: &Value, models: &[AssetEntry]) -> Vec<PropAnimation> {
+    let retarget_entries = crate::editor::retarget::entries(meta);
+    let mut animations: Vec<PropAnimation> = meta
+        .get("animations")
         .and_then(Value::as_array)
         .map(|list| {
             list.iter()
@@ -668,10 +700,42 @@ fn animations_from(meta: &Value) -> Vec<PropAnimation> {
                         .get("root_motion")
                         .and_then(Value::as_bool)
                         .unwrap_or(false),
+                    retarget_pending: a
+                        .get("retarget_pending")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                    ..Default::default()
                 })
                 .collect()
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // Keep saved retarget rows visible even if the engine has not emitted
+    // them yet (loading/fallback warm-up).
+    for entry in &retarget_entries {
+        if !animations.iter().any(|anim| anim.name == entry.clip) {
+            animations.push(PropAnimation {
+                name: entry.clip.clone(),
+                loop_: true,
+                embedded_in_model: true,
+                retarget_pending: true,
+                ..Default::default()
+            });
+        }
+    }
+    for anim in &mut animations {
+        let Some(entry) = retarget_entries
+            .iter()
+            .find(|entry| entry.clip == anim.name)
+        else {
+            continue;
+        };
+        anim.retarget_source_model_id = Some(entry.source_model_id.clone());
+        anim.retarget_source_name =
+            crate::editor::retarget::source_display_name(models, &entry.source_model_id);
+        anim.retarget_source_missing =
+            crate::editor::retarget::source_is_missing(models, &entry.source_model_id);
+    }
+    animations
 }
 
 /// Animación en preview según el meta guardado (semilla al cambiar de
@@ -780,5 +844,72 @@ mod tests {
         assert_eq!(cfg.lifetime_s, 3.0);
         assert_eq!(cfg.muzzle_socket, "muzzle");
         assert!(cfg.align_to_velocity);
+    }
+
+    fn character_model(id: &str, name: &str) -> AssetEntry {
+        AssetEntry {
+            name: name.to_string(),
+            path: format!("C:/models/{name}.glb"),
+            model_id: Some(id.to_string()),
+            asset: None,
+            category: Some("character".to_string()),
+            state: Some("ready".to_string()),
+            scene_id: None,
+        }
+    }
+
+    #[test]
+    fn animations_from_keeps_saved_retarget_rows_and_marks_origin() {
+        let models = vec![character_model("model_hero", "Hero")];
+        let meta = json!({
+            "retarget_source_model_id": "model_hero",
+            "retarget_clip": "Wave",
+            "retarget_clips": [
+                { "clip": "Wave", "source_model_id": "model_hero" },
+                { "clip": "Lost", "source_model_id": "model_missing" }
+            ],
+            "animations": [
+                { "name": "Idle", "embedded_in_model": true, "frames": [] }
+            ]
+        });
+        let animations = animations_from(&meta, &models);
+        assert_eq!(animations.len(), 3);
+        let idle = &animations[0];
+        assert!(!idle.is_retargeted());
+        let wave = animations
+            .iter()
+            .find(|anim| anim.name == "Wave")
+            .expect("fila retargeteada");
+        assert!(wave.is_retargeted());
+        assert_eq!(wave.retarget_source_name.as_deref(), Some("Hero"));
+        assert!(!wave.retarget_source_missing);
+        assert!(wave.retarget_pending);
+        let lost = animations
+            .iter()
+            .find(|anim| anim.name == "Lost")
+            .expect("fila retarget con fuente ausente");
+        assert!(lost.retarget_source_missing);
+        assert_eq!(
+            lost.retarget_source_model_id.as_deref(),
+            Some("model_missing")
+        );
+    }
+
+    #[test]
+    fn retargeted_clips_are_not_offered_for_sending() {
+        let own = PropAnimation {
+            embedded_in_model: true,
+            ..Default::default()
+        };
+        assert!(own.can_send(true, true));
+        let received = PropAnimation {
+            embedded_in_model: true,
+            retarget_source_model_id: Some("model_hero".to_string()),
+            ..Default::default()
+        };
+        assert!(received.is_retargeted());
+        assert!(!received.can_send(true, true));
+        assert!(!own.can_send(false, true));
+        assert!(!own.can_send(true, false));
     }
 }

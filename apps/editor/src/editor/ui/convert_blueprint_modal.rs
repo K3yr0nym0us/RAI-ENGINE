@@ -147,6 +147,7 @@ fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprintDraft) {
     if let Some(controls) = meta.get("controlBindings") {
         blueprint["control_bindings"] = controls.clone();
     }
+    crate::editor::retarget::copy_retarget_keys(&meta, &mut blueprint);
     app.project_state.blueprints.push(blueprint);
     // Las entidades creadas en la sesión pueden no tener meta todavía: sin
     // insertarla, el `blueprintId` se perdía y la conversión no surtía efecto.
@@ -413,6 +414,39 @@ mod tests {
         let rotation = blueprint["rotation"].as_array().expect("rotación");
         let y = rotation[1].as_f64().expect("y");
         assert!((y - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn conversion_preserves_retarget_keys_in_blueprint() {
+        let mut app = EditorApp::new(Cli::default());
+        app.project_state.entity_meta.insert(
+            "42".to_string(),
+            json!({
+                "kind": "character",
+                "path": "model_hero",
+                "retarget_source_model_id": "model_source",
+                "retarget_clip": "wave",
+                "retarget_clips": [
+                    { "clip": "wave", "source_model_id": "model_source" }
+                ],
+                "retarget_model_wide_source_model_id": "model_wide"
+            }),
+        );
+        let draft = ConvertBlueprintDraft {
+            entity_id: 42,
+            entity_name: "Hero".to_string(),
+        };
+
+        convert_to_blueprint(&mut app, &draft);
+
+        let blueprint = &app.project_state.blueprints[0];
+        assert_eq!(blueprint["retarget_source_model_id"], json!("model_source"));
+        assert_eq!(blueprint["retarget_clip"], json!("wave"));
+        assert_eq!(blueprint["retarget_clips"][0]["clip"], json!("wave"));
+        assert_eq!(
+            blueprint["retarget_model_wide_source_model_id"],
+            json!("model_wide")
+        );
     }
 
     #[test]

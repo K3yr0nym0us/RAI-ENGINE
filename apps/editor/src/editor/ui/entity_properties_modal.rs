@@ -324,6 +324,29 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         }
     }
 
+    for command in &commands {
+        if command.get("cmd").and_then(Value::as_str) != Some("remove_retarget_source") {
+            continue;
+        }
+        let Some(target_id) = command.get("target_id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let clip_name = command
+            .get("clip_name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|clip| !clip.is_empty())
+            .map(str::to_string);
+        let pending = crate::editor::retarget::PendingRetargetRemoval {
+            target_id,
+            clip_name,
+        };
+        app.pending_retarget_removals.retain(|existing| {
+            !(existing.target_id == pending.target_id && existing.clip_name == pending.clip_name)
+        });
+        app.pending_retarget_removals.push(pending);
+    }
+
     for command in commands {
         app.send_engine(command);
     }
@@ -1470,7 +1493,13 @@ const ANIMATION_LIST_MAX_HEIGHT: f32 = 300.0;
 /// en 2D, editar/papelera, más sus huecos: un hueco por transición
 /// nombre→grupo y entre acciones). El nombre es lo único que se encoge;
 /// ningún elemento puede salirse del recto interior del frame.
-fn animation_row_name_width(available: f32, has_check: bool, has_send: bool, is_3d: bool) -> f32 {
+fn animation_row_name_width(
+    available: f32,
+    has_check: bool,
+    has_send: bool,
+    has_remove: bool,
+    is_3d: bool,
+) -> f32 {
     let mut actions = 2.0 * ANIMATION_ROW_BUTTON;
     let mut gaps = 2.0;
     if !is_3d {
@@ -1482,6 +1511,10 @@ fn animation_row_name_width(available: f32, has_check: bool, has_send: bool, is_
         gaps += 1.0;
     }
     if has_send {
+        actions += ANIMATION_ROW_BUTTON;
+        gaps += 1.0;
+    }
+    if has_remove {
         actions += ANIMATION_ROW_BUTTON;
         gaps += 1.0;
     }
@@ -1555,6 +1588,32 @@ fn animations_tab(
             return;
         }
     }
+    if is_3d && animations.iter().any(|anim| anim.is_retargeted()) {
+        let label = format!(
+            "{} {}",
+            icons::LINK_BREAK,
+            t(locale, "Remove all transferred animations")
+        );
+        if outline_button(
+            ui,
+            "",
+            &label,
+            theme::DANGER,
+            true,
+            Some(ui.available_width()),
+        ) {
+            state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
+                title: t(locale, "Confirm action"),
+                message: t(
+                    locale,
+                    "Remove all transferred animations from this entity?",
+                ),
+                confirm_label: t(locale, "Yes, remove"),
+                action: ConfirmAction::RemoveAllRetarget,
+            });
+        }
+        ui.add_space(6.0);
+    }
     // Lista acotada: la modal no crece con el número de clips; dentro scrollea.
     egui::ScrollArea::vertical()
         .max_height(ANIMATION_LIST_MAX_HEIGHT)
@@ -1589,7 +1648,8 @@ fn animations_tab(
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = ANIMATION_ROW_GAP;
                         let has_check = is_3d && anim.embedded_in_model;
-                        let has_send = source_is_character && anim.embedded_in_model;
+                        let has_send = anim.can_send(is_3d, source_is_character);
+                        let has_remove = is_3d && anim.is_retargeted();
                         let copy_text = animation_copy_text(&anim.name);
                         let display = crate::editor::entity_properties::animation_clip_display_name(
                             &anim.name,
@@ -1598,8 +1658,57 @@ fn animations_tab(
                             ui.available_width(),
                             has_check,
                             has_send,
+                            has_remove,
                             is_3d,
                         );
+                        let display_text = if anim.is_retargeted() {
+                            let origin_icon = if anim.retarget_source_missing {
+                                icons::WARNING
+                            } else if anim.retarget_pending {
+                                icons::HOURGLASS
+                            } else {
+                                icons::LINK
+                            };
+                            format!("{origin_icon} {display}")
+                        } else {
+                            display.to_string()
+                        };
+                        let name_text = if anim.retarget_source_missing {
+                            RichText::new(display_text)
+                                .size(12.0)
+                                .color(theme::WARNING)
+                        } else if anim.retarget_pending {
+                            RichText::new(display_text)
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED)
+                        } else {
+                            body(&display_text, 12.0)
+                        };
+                        let mut hover = anim.name.clone();
+                        if let Some(source) = anim.retarget_source_model_id.as_deref() {
+                            let model_label = anim
+                                .retarget_source_name
+                                .clone()
+                                .unwrap_or_else(|| source.to_string());
+                            hover.push('\n');
+                            hover.push_str(
+                                &t(locale, "Transferred from {model}")
+                                    .replace("{model}", &model_label),
+                            );
+                            if anim.retarget_source_missing {
+                                hover.push('\n');
+                                hover.push_str(&t(
+                                    locale,
+                                    "Source model not found in the library: the clip will stay unavailable until the model is restored.",
+                                ));
+                            } else if anim.retarget_pending {
+                                hover.push('\n');
+                                hover.push_str(&t(
+                                    locale,
+                                    "Waiting for the source model to load. The clip will be available when it is ready.",
+                                ));
+                            }
+                        }
                         // main_align=Min: el recto asignado al label nace en el
                         // borde izquierdo de su recto (el layout LTR por defecto
                         // centra el recto dentro del add_sized: texto centrado).
@@ -1609,7 +1718,7 @@ fn animations_tab(
                                 .with_main_align(egui::Align::Min),
                             |ui| {
                                 ui.add(
-                                    egui::Label::new(body(display, 12.0))
+                                    egui::Label::new(name_text)
                                         .halign(egui::Align::Min)
                                         .truncate()
                                         .sense(Sense::hover()),
@@ -1617,7 +1726,7 @@ fn animations_tab(
                             },
                         )
                         .response
-                        .on_hover_text(&anim.name);
+                        .on_hover_text(&hover);
                         // Grupo de acciones alineado a la derecha (mismo
                         // mecanismo RTL que las filas de tooltips): en
                         // right_to_left lo primero añadido cae más a la
@@ -1739,6 +1848,40 @@ fn animations_tab(
                                     clip_root_motion: anim.root_motion,
                                     phase: AnimationSendPhase::PickTarget,
                                 });
+                            }
+                            // Quitar transferencia retargeteada: en RTL se añade
+                            // después de enviar y antes del check, así que cae
+                            // entre ambos en visual (check, quitar, enviar, copiar, play).
+                            if has_remove
+                                && widgets::icon_action_with_glyph_size(
+                                    ui,
+                                    icons::LINK_BREAK,
+                                    ANIMATION_ROW_BUTTON,
+                                    ANIMATION_ROW_ICON_GLYPH,
+                                    theme::WARNING,
+                                    &t(locale, "Remove transferred animation"),
+                                )
+                            {
+                                let source = anim
+                                    .retarget_source_model_id
+                                    .clone()
+                                    .unwrap_or_default();
+                                state.confirm = Some(
+                                    crate::editor::entity_properties::ConfirmDialog {
+                                        title: t(locale, "Confirm action"),
+                                        message: t(
+                                            locale,
+                                            "Remove transferred animation '{clip}' from this entity?",
+                                        )
+                                        .replace("{clip}", &anim.name),
+                                        confirm_label: t(locale, "Yes, remove"),
+                                        action: ConfirmAction::RemoveRetargetClip {
+                                            entity_id: id,
+                                            clip_name: anim.name.clone(),
+                                            source_model_id: source,
+                                        },
+                                    },
+                                );
                             }
                             // Check de root-motion: último añadido en RTL, primero
                             // del grupo a la izquierda (check, enviar, copiar, play).
@@ -2865,6 +3008,35 @@ fn confirm_dialog(
                     meta["scripts"] = json!(remaining);
                 }
             }
+            ConfirmAction::RemoveRetargetClip {
+                entity_id,
+                clip_name,
+                source_model_id,
+            } => {
+                commands.push(crate::editor::retarget::remove_command(
+                    entity_id,
+                    &source_model_id,
+                    Some(&clip_name),
+                ));
+            }
+            ConfirmAction::RemoveAllRetarget => {
+                let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
+                let source = app
+                    .project_state
+                    .entity_meta_for(id)
+                    .and_then(|meta| {
+                        meta.get("retarget_source_model_id")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                            .or_else(|| {
+                                crate::editor::retarget::entries(meta)
+                                    .first()
+                                    .map(|entry| entry.source_model_id.clone())
+                            })
+                    })
+                    .unwrap_or_default();
+                commands.push(crate::editor::retarget::remove_command(id, &source, None));
+            }
         }
     }
     if confirmed || close {
@@ -3102,15 +3274,39 @@ mod tests {
     #[test]
     fn animation_row_name_width_reserves_every_action() {
         // 3D con check: copiar 26 + play 26 + check 22 + 3 huecos de 6 = 92.
-        assert_eq!(animation_row_name_width(300.0, true, false, true), 208.0);
+        assert_eq!(
+            animation_row_name_width(300.0, true, false, false, true),
+            208.0
+        );
         // 3D sin check (no embebida): 52 + 2 huecos = 64.
-        assert_eq!(animation_row_name_width(300.0, false, false, true), 236.0);
+        assert_eq!(
+            animation_row_name_width(300.0, false, false, false, true),
+            236.0
+        );
         // 2D: copiar+play+editar+papelera = 104 + 4 huecos = 128.
-        assert_eq!(animation_row_name_width(300.0, false, false, false), 172.0);
+        assert_eq!(
+            animation_row_name_width(300.0, false, false, false, false),
+            172.0
+        );
         // Estrecho: el nombre es lo único que se encoge (a 0, sin negativo).
-        assert_eq!(animation_row_name_width(50.0, true, false, true), 0.0);
+        assert_eq!(
+            animation_row_name_width(50.0, true, false, false, true),
+            0.0
+        );
         // Con botón de envío (personaje): 26 más y un hueco más que con check.
-        assert_eq!(animation_row_name_width(300.0, true, true, true), 176.0);
+        assert_eq!(
+            animation_row_name_width(300.0, true, true, false, true),
+            176.0
+        );
+        // Con botón de quitar transferencia: 26 más y un hueco más.
+        assert_eq!(
+            animation_row_name_width(300.0, true, false, true, true),
+            176.0
+        );
+        assert_eq!(
+            animation_row_name_width(300.0, true, true, true, true),
+            144.0
+        );
     }
 
     #[test]

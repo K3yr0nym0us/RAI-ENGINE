@@ -104,6 +104,30 @@ pub(crate) fn ensure_instance_meta(app: &mut EditorApp, id: u64, blueprint_id: &
     if let Some(controls) = blueprint.get("control_bindings") {
         fill_missing(&mut entry["controlBindings"], controls.clone());
     }
+    copy_retarget_keys_if_missing(&blueprint, entry);
+}
+
+/// Copies retarget keys from a blueprint into an instance meta when the
+/// instance does not already have them (new quick-build instance).
+fn copy_retarget_keys_if_missing(blueprint: &Value, entry: &mut Value) {
+    let Some(blueprint_obj) = blueprint.as_object() else {
+        return;
+    };
+    let Some(entry_obj) = entry.as_object_mut() else {
+        return;
+    };
+    for key in [
+        crate::editor::retarget::RETARGET_SOURCE_KEY,
+        crate::editor::retarget::RETARGET_CLIP_KEY,
+        crate::editor::retarget::RETARGET_CLIPS_KEY,
+        crate::editor::retarget::RETARGET_MODEL_WIDE_KEY,
+    ] {
+        if !entry_obj.contains_key(key)
+            && let Some(value) = blueprint_obj.get(key)
+        {
+            entry_obj.insert(key.to_string(), value.clone());
+        }
+    }
 }
 
 fn fill_missing(target: &mut Value, value: Value) {
@@ -770,6 +794,22 @@ mod tests {
             tooltip_id: None,
             interactable_enabled: false,
         }
+    }
+
+    #[test]
+    fn instance_meta_copies_retarget_keys_from_blueprint() {
+        let mut app = app_with_blueprint();
+        app.project_state.blueprints[0]["retarget_source_model_id"] = json!("model_source");
+        app.project_state.blueprints[0]["retarget_clip"] = json!("wave");
+        app.project_state.blueprints[0]["retarget_clips"] =
+            json!([{ "clip": "wave", "source_model_id": "model_source" }]);
+
+        ensure_instance_meta(&mut app, 9, "bp_tree");
+
+        let meta = app.project_state.entity_meta_for(9).expect("meta nueva");
+        assert_eq!(meta["retarget_source_model_id"], json!("model_source"));
+        assert_eq!(meta["retarget_clip"], json!("wave"));
+        assert_eq!(meta["retarget_clips"][0]["clip"], json!("wave"));
     }
 
     #[test]

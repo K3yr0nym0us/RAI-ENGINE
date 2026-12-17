@@ -21,6 +21,7 @@ pub(crate) mod plugins;
 mod process;
 mod project_state;
 mod render;
+pub(crate) mod retarget;
 mod save;
 mod save_open;
 mod scenes;

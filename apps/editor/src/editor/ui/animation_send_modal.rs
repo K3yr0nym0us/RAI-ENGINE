@@ -138,6 +138,76 @@ fn current_scene_entity_ids(app: &EditorApp) -> Option<HashSet<u64>> {
     (!ids.is_empty()).then_some(ids)
 }
 
+/// Feedback shown for a candidate destination in the send modal.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct SendTargetFeedback {
+    pub already_sent_source: Option<String>,
+    pub already_sent_model: Option<String>,
+    pub own_clip_homonym: bool,
+}
+
+impl SendTargetFeedback {
+    pub(crate) fn already_sent_text(&self, locale: Locale) -> Option<String> {
+        self.already_sent_model.as_ref().map(|model| {
+            tr(
+                locale,
+                "Already sent from {model}. Sending again will replace the source.",
+            )
+            .replace("{model}", model)
+        })
+    }
+
+    pub(crate) fn homonym_text(&self, locale: Locale) -> Option<String> {
+        self.own_clip_homonym.then(|| {
+            tr(
+                locale,
+                "The destination already has its own clip with this name: it will play with the transferred animation.",
+            )
+            .to_string()
+        })
+    }
+}
+
+/// Destination metadata feedback for sending `clip_name`: whether the clip is
+/// already transferred to that entity (and from which model) and whether the
+/// destination has its own homonym clip.
+pub(crate) fn send_target_feedback(
+    meta: Option<&Value>,
+    clip_name: &str,
+    models: &[AssetEntry],
+) -> SendTargetFeedback {
+    let Some(meta) = meta else {
+        return SendTargetFeedback::default();
+    };
+    let already_sent_source = crate::editor::retarget::source_for_clip(meta, clip_name);
+    let already_sent_model = already_sent_source.as_ref().map(|source| {
+        crate::editor::retarget::source_display_name(models, source)
+            .unwrap_or_else(|| source.clone())
+    });
+    let clip_name = clip_name.trim();
+    // A row that is already a transferred clip is reported by `already_sent`;
+    // only an own row without a retarget entry counts as a homonym warning.
+    let own_clip_homonym = already_sent_source.is_none()
+        && meta
+            .get("animations")
+            .and_then(Value::as_array)
+            .is_some_and(|list| {
+                list.iter().any(|anim| {
+                    anim.get("name").and_then(Value::as_str) == Some(clip_name)
+                        && anim
+                            .get("embedded_in_model")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
+                        && anim.get("retarget_pending").and_then(Value::as_bool) != Some(true)
+                })
+            });
+    SendTargetFeedback {
+        already_sent_source,
+        already_sent_model,
+        own_clip_homonym,
+    }
+}
+
 /// Texto iError del gate/validación del motor, por código estable.
 fn retarget_error_text(locale: Locale, reason_code: &str) -> String {
     match reason_code {
@@ -155,6 +225,11 @@ fn retarget_error_text(locale: Locale, reason_code: &str) -> String {
         "entity_not_found" => {
             tr(locale, "The selected entity is no longer in the scene.").to_string()
         }
+        "clip_not_found" => tr(
+            locale,
+            "The animation clip was not found on the source character.",
+        )
+        .to_string(),
         _ => tr(locale, "The animation could not be sent.").to_string(),
     }
 }
@@ -165,6 +240,8 @@ fn retarget_error_text(locale: Locale, reason_code: &str) -> String {
 fn target_card(
     ui: &mut egui::Ui,
     target: &AnimationSendTarget,
+    feedback: &SendTargetFeedback,
+    locale: Locale,
     thumbnails: &mut crate::editor::model_thumbnails::ModelThumbnailCache,
 ) -> bool {
     let (rect, response) =
@@ -233,8 +310,32 @@ fn target_card(
         theme::TEXT_MUTED,
     );
 
+    if feedback.already_sent_source.is_some() || feedback.own_clip_homonym {
+        let (icon, color) = if feedback.own_clip_homonym {
+            (icons::WARNING, theme::WARNING)
+        } else {
+            (icons::CHECK, theme::SUCCESS)
+        };
+        painter.text(
+            egui::pos2(rect.max.x - 8.0, rect.min.y + 8.0),
+            egui::Align2::RIGHT_TOP,
+            icon,
+            egui::FontId::proportional(11.0),
+            color,
+        );
+    }
+
     let clicked = response.clicked();
-    let _ = response.on_hover_text(format!("{}\n{}", target.entity_name, target.model_name));
+    let mut hover = format!("{}\n{}", target.entity_name, target.model_name);
+    if let Some(note) = feedback.already_sent_text(locale) {
+        hover.push('\n');
+        hover.push_str(&note);
+    }
+    if let Some(note) = feedback.homonym_text(locale) {
+        hover.push('\n');
+        hover.push_str(&note);
+    }
+    let _ = response.on_hover_text(hover);
     clicked
 }
 
@@ -269,6 +370,28 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         )
     } else {
         Vec::new()
+    };
+    let target_feedbacks: Vec<SendTargetFeedback> = if picking {
+        targets
+            .iter()
+            .map(|target| {
+                send_target_feedback(
+                    app.project_state.entity_meta_for(target.entity_id),
+                    &draft.clip_name,
+                    &app.assets.models,
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let confirm_feedback = match &draft.phase {
+        AnimationSendPhase::Confirm { target } => Some(send_target_feedback(
+            app.project_state.entity_meta_for(target.entity_id),
+            &draft.clip_name,
+            &app.assets.models,
+        )),
+        _ => None,
     };
     if picking {
         // Miniaturas perezosas de los modelos destino (misma caché `pump`
@@ -339,8 +462,17 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                         } else {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                                for target in &targets {
-                                    if target_card(ui, target, &mut app.model_thumbnails) {
+                                let no_feedback = SendTargetFeedback::default();
+                                for (index, target) in targets.iter().enumerate() {
+                                    let feedback =
+                                        target_feedbacks.get(index).unwrap_or(&no_feedback);
+                                    if target_card(
+                                        ui,
+                                        target,
+                                        feedback,
+                                        locale,
+                                        &mut app.model_thumbnails,
+                                    ) {
                                         picked = Some(target.clone());
                                     }
                                 }
@@ -377,6 +509,16 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                     ui,
                     &tr(locale, "Character model: {model}").replace("{model}", &target.model_name),
                 );
+                if let Some(feedback) = confirm_feedback.as_ref() {
+                    if let Some(note) = feedback.already_sent_text(locale) {
+                        ui.add_space(6.0);
+                        ui_kit::note(ui, &note);
+                    }
+                    if let Some(note) = feedback.homonym_text(locale) {
+                        ui.add_space(6.0);
+                        ui_kit::note(ui, &note);
+                    }
+                }
                 ui.add_space(10.0);
                 ui.separator();
                 ui.add_space(8.0);
@@ -553,6 +695,69 @@ mod tests {
         let incompatible = retarget_error_text(locale, "incompatible_rigs");
         assert!(incompatible.contains("humanoids"), "{incompatible}");
         assert!(retarget_error_text(locale, "target_not_skinned").contains("skinned"));
+        assert!(retarget_error_text(locale, "clip_not_found").contains("clip"));
         assert!(!retarget_error_text(locale, "unknown_code").is_empty());
+    }
+
+    #[test]
+    fn send_feedback_reports_already_sent_model_and_homonym() {
+        let locale = Locale::all()
+            .find(|locale| locale.as_str() == "en")
+            .expect("english catalog");
+        let models = vec![
+            model("hero", Some("character")),
+            model("sidekick", Some("character")),
+        ];
+        let meta = json!({
+            "retarget_source_model_id": "model_hero",
+            "retarget_clip": "Wave",
+            "retarget_clips": [
+                { "clip": "Wave", "source_model_id": "model_hero" }
+            ],
+            "animations": [
+                { "name": "Idle", "embedded_in_model": true },
+                { "name": "Wave", "embedded_in_model": true }
+            ]
+        });
+        let feedback = send_target_feedback(Some(&meta), "Wave", &models);
+        assert_eq!(feedback.already_sent_source.as_deref(), Some("model_hero"));
+        assert_eq!(feedback.already_sent_model.as_deref(), Some("hero"));
+        assert!(!feedback.own_clip_homonym);
+        let already = feedback.already_sent_text(locale).expect("already note");
+        assert!(already.contains("hero"), "{already}");
+
+        // Destination own clip with the same name and no retarget entry yet.
+        let homolog = json!({
+            "animations": [
+                { "name": "Wave", "embedded_in_model": true }
+            ]
+        });
+        let feedback = send_target_feedback(Some(&homolog), "Wave", &models);
+        assert!(feedback.own_clip_homonym);
+        assert!(feedback.already_sent_text(locale).is_none());
+        assert!(feedback.homonym_text(locale).is_some());
+
+        // Unknown source reference falls back to the raw key.
+        let unknown = json!({
+            "retarget_clips": [
+                { "clip": "Wave", "source_model_id": "model_gone" }
+            ],
+            "animations": []
+        });
+        let feedback = send_target_feedback(Some(&unknown), "Wave", &models);
+        assert_eq!(feedback.already_sent_model.as_deref(), Some("model_gone"));
+        assert!(!feedback.own_clip_homonym);
+
+        // A synthetic pending row is not an own clip of the destination.
+        let pending = json!({
+            "retarget_clips": [
+                { "clip": "Wave", "source_model_id": "model_hero" }
+            ],
+            "animations": [
+                { "name": "Wave", "embedded_in_model": true, "retarget_pending": true }
+            ]
+        });
+        let feedback = send_target_feedback(Some(&pending), "Wave", &models);
+        assert!(!feedback.own_clip_homonym);
     }
 }

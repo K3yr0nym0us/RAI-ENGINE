@@ -294,6 +294,9 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
             preview_blueprint["root_motion_animations"] = json!(root_motion);
         }
     }
+    // Preserve retarget transfers of the template; the engine applies them
+    // to the newly placed entity when it builds the instance.
+    crate::editor::retarget::copy_retarget_keys(blueprint, &mut preview_blueprint);
     let mut command = json!({
         "cmd": "set_active_tool",
         "tool": "quick_build_place",
@@ -587,6 +590,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             meta[target] = value.clone();
                         }
                     }
+                    crate::editor::retarget::copy_retarget_keys(bp, meta);
                     if let Some(object) = meta.as_object_mut() {
                         object.remove("blueprintId");
                         object.remove("blueprintOverrides");
@@ -672,6 +676,11 @@ mod tests {
                 { "name": "Idle", "is_default": true, "root_motion": false },
                 { "name": "Walk", "is_default": false, "root_motion": true }
             ],
+            "retarget_source_model_id": "model_source",
+            "retarget_clip": "Wave",
+            "retarget_clips": [
+                { "clip": "Wave", "source_model_id": "model_source" }
+            ],
         });
 
         let command = placement_command(&app, &blueprint);
@@ -692,6 +701,14 @@ mod tests {
         assert_eq!(
             command["preview_blueprint"]["root_motion_animations"],
             json!(["Walk"])
+        );
+        assert_eq!(
+            command["preview_blueprint"]["retarget_source_model_id"],
+            json!("model_source")
+        );
+        assert_eq!(
+            command["preview_blueprint"]["retarget_clips"][0]["clip"],
+            json!("Wave")
         );
     }
 }

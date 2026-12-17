@@ -457,35 +457,51 @@ fn build_world(world: Option<&Value>) -> Value {
     Value::Object(out)
 }
 
-/// Claves de retarget obligatorias en entidades 3D del manifiesto (sin
-/// compatibilidad con saves viejos): si tras fusionar snapshot+meta falta
-/// alguna, se deja ausente a propósito —nunca se fabrica un `null` en
-/// silencio— y la carga del motor la rechaza como campo requerido
-/// ausente. En 2D no aplica (su esquema no lleva retarget).
-fn require_retarget_keys(entity: &Value, is_3d: bool) {
+/// Normaliza las claves de retarget de una entidad 3D para que el manifiesto
+/// sea siempre cargable: el schema del motor admite el par singular como
+/// `null` (sin retarget) y las claves opcionales ausentes cuando están vacías.
+/// Si el snapshot no traía el par singular se escribe `null` en vez de dejar
+/// la clave ausente. En 2D no aplica (su esquema no lleva retarget).
+fn normalize_retarget_keys(entity: &mut Value, is_3d: bool) {
     if !is_3d {
         return;
     }
-    let missing = entity.as_object().is_some_and(|obj| {
-        !obj.contains_key("retarget_source_model_id") || !obj.contains_key("retarget_clip")
-    });
-    if missing {
-        log::error!(
-            "[save] entidad sin claves de retarget obligatorias \
-             (retarget_source_model_id/retarget_clip); faltan en el snapshot \
-             del motor y el manifiesto será rechazado al cargar"
-        );
+    let Some(obj) = entity.as_object_mut() else {
+        return;
+    };
+    for key in ["retarget_source_model_id", "retarget_clip"] {
+        let valid = obj
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty());
+        if !valid {
+            obj.insert(key.to_string(), Value::Null);
+        }
+    }
+    let clips_valid = obj
+        .get("retarget_clips")
+        .and_then(Value::as_array)
+        .is_some_and(|list| !list.is_empty());
+    if !clips_valid {
+        obj.remove("retarget_clips");
+    }
+    let wide_valid = obj
+        .get("retarget_model_wide_source_model_id")
+        .and_then(Value::as_str)
+        .is_some_and(|value| !value.trim().is_empty());
+    if !wide_valid {
+        obj.remove("retarget_model_wide_source_model_id");
     }
 }
 
 fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
     let mut entity = normalize_engine_entity(raw);
     let Some(id) = entity.get("id").and_then(Value::as_u64) else {
-        require_retarget_keys(&entity, is_3d);
+        normalize_retarget_keys(&mut entity, is_3d);
         return entity;
     };
     let Some(meta) = state.entity_meta_for(id) else {
-        require_retarget_keys(&entity, is_3d);
+        normalize_retarget_keys(&mut entity, is_3d);
         return entity;
     };
 
@@ -502,7 +518,7 @@ fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
     let animations = merge_animation_editor_meta(engine_animations, meta_animations);
 
     let Some(obj) = entity.as_object_mut() else {
-        require_retarget_keys(&entity, is_3d);
+        normalize_retarget_keys(&mut entity, is_3d);
         return entity;
     };
     if let Some(animations) = animations {
@@ -527,47 +543,47 @@ fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
     if let Some(graph) = meta.get("visualGraph").filter(|value| !value.is_null()) {
         obj.insert("visualGraph".into(), graph.clone());
     }
-    // Fuente de retarget humanoid: manda la clave del meta del editor (la
-    // fija el resultado del comando al confirmar el envío); sin meta, se
-    // conserva la que traiga el snapshot del motor en el propio entity
-    // (obligatoria en el formato nuevo: el snapshot siempre la emite).
-    if let Some(source) = meta
-        .get("retarget_source_model_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.trim().is_empty())
-    {
-        obj.insert(
-            "retarget_source_model_id".into(),
-            Value::String(source.to_string()),
-        );
+    // Retarget: la PRESENCIA de la clave en el meta del editor es
+    // autoritativa. Un `null` / lista vacía borra el valor que traiga el
+    // snapshot del motor (semántica de limpieza explícita al quitar un
+    // envío); si la clave no está en el meta se conserva la del snapshot.
+    for key in ["retarget_source_model_id", "retarget_clip"] {
+        if meta.get(key).is_some() {
+            let value = meta
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|value| Value::String(value.to_string()))
+                .unwrap_or(Value::Null);
+            obj.insert(key.into(), value);
+        }
     }
-    // Clip del último envío (transferencia por clip): manda el meta del
-    // editor; sin meta se conserva el que traiga el snapshot del motor.
-    if let Some(clip) = meta
-        .get("retarget_clip")
-        .and_then(Value::as_str)
-        .filter(|value| !value.trim().is_empty())
-    {
-        obj.insert("retarget_clip".into(), Value::String(clip.to_string()));
+    if meta.get("retarget_clips").is_some() {
+        if let Some(clips) = meta
+            .get("retarget_clips")
+            .and_then(Value::as_array)
+            .filter(|list| !list.is_empty())
+        {
+            obj.insert("retarget_clips".into(), Value::Array(clips.clone()));
+        } else {
+            obj.remove("retarget_clips");
+        }
     }
-    // Lista acumulada de transfers por clip: manda la del meta del editor
-    // cuando existe; si no, se conserva la del snapshot del motor.
-    if let Some(clips) = meta
-        .get("retarget_clips")
-        .and_then(Value::as_array)
-        .filter(|list| !list.is_empty())
-    {
-        obj.insert("retarget_clips".into(), Value::Array(clips.clone()));
-    }
-    if let Some(source) = meta
-        .get("retarget_model_wide_source_model_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.trim().is_empty())
-    {
-        obj.insert(
-            "retarget_model_wide_source_model_id".into(),
-            Value::String(source.to_string()),
-        );
+    if meta.get("retarget_model_wide_source_model_id").is_some() {
+        if let Some(source) = meta
+            .get("retarget_model_wide_source_model_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            obj.insert(
+                "retarget_model_wide_source_model_id".into(),
+                Value::String(source.to_string()),
+            );
+        } else {
+            obj.remove("retarget_model_wide_source_model_id");
+        }
     }
     if let Some(source) = meta
         .get("visualScriptRhai")
@@ -597,7 +613,7 @@ fn map_engine_entity(raw: &Value, state: &ProjectState, is_3d: bool) -> Value {
         obj.insert("blueprintSource".into(), Value::Bool(true));
     }
 
-    require_retarget_keys(&entity, is_3d);
+    normalize_retarget_keys(&mut entity, is_3d);
     entity
 }
 
@@ -1594,10 +1610,9 @@ mod tests {
     }
 
     #[test]
-    fn manifest_never_fabricates_missing_retarget_keys() {
-        // Sin compatibilidad: si el snapshot del motor no trae las claves
-        // obligatorias, el manifiesto tampoco las inventa (quedan
-        // ausentes y la carga del motor las rechaza como requeridas).
+    fn manifest_normalizes_missing_retarget_keys_to_null() {
+        // Si el snapshot no trae el par singular, el manifiesto escribe
+        // `null` (clave presente y carga válida en el schema del motor).
         let mut scene = engine_scene();
         scene["entities"][0]
             .as_object_mut()
@@ -1614,8 +1629,41 @@ mod tests {
             game_style: "third-person",
         });
         let entity = &manifest["scenes"][0]["entities"][0];
-        assert!(entity.get("retarget_source_model_id").is_none());
-        assert!(entity.get("retarget_clip").is_none());
+        assert_eq!(entity.get("retarget_source_model_id"), Some(&Value::Null));
+        assert_eq!(entity.get("retarget_clip"), Some(&Value::Null));
+    }
+
+    #[test]
+    fn manifest_explicit_retarget_removal_overrides_engine_snapshot() {
+        let mut scene = engine_scene();
+        scene["entities"][0]["retarget_source_model_id"] = json!("model_hero");
+        scene["entities"][0]["retarget_clip"] = json!("wave");
+        scene["entities"][0]["retarget_clips"] = json!([
+            { "clip": "wave", "source_model_id": "model_hero" }
+        ]);
+        scene["entities"][0]["retarget_model_wide_source_model_id"] = json!("model_hero");
+        let mut project = state();
+        let meta = project
+            .entity_meta
+            .get_mut("7")
+            .expect("meta de la entidad 7")
+            .as_object_mut()
+            .expect("meta es objeto");
+        meta.insert("retarget_source_model_id".into(), Value::Null);
+        meta.insert("retarget_clip".into(), Value::Null);
+        meta.insert("retarget_clips".into(), json!([]));
+        meta.insert("retarget_model_wide_source_model_id".into(), Value::Null);
+        let manifest = build_manifest(&ManifestInput {
+            engine_scene: &scene,
+            state: &project,
+            project_type: "3D",
+            game_style: "third-person",
+        });
+        let entity = &manifest["scenes"][0]["entities"][0];
+        assert_eq!(entity["retarget_source_model_id"], Value::Null);
+        assert_eq!(entity["retarget_clip"], Value::Null);
+        assert!(entity.get("retarget_clips").is_none());
+        assert!(entity.get("retarget_model_wide_source_model_id").is_none());
     }
 
     #[test]

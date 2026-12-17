@@ -117,6 +117,11 @@ pub struct EditorApp {
     pub socket_config: SocketConfigState,
     /// Estado de la ventana nativa de propiedades de entidad.
     pub entity_properties: crate::editor::entity_properties::EntityPropertiesState,
+    /// Pending `remove_retarget_source` requests waiting for the engine result.
+    pub pending_retarget_removals: Vec<crate::editor::retarget::PendingRetargetRemoval>,
+    /// `entity_meta` archived on `entity_removed`, restored if the engine emits
+    /// `entity_restored` (undo/redo of an entity deletion).
+    pub removed_entity_meta: std::collections::HashMap<u64, Value>,
     /// Estado de la ventana nativa de configuración de controles.
     pub control_bindings: crate::editor::control_bindings::ControlBindingsState,
     /// Estado de la ventana nativa del generador de mundo.
@@ -348,6 +353,8 @@ impl EditorApp {
             scenes: SceneList::default(),
             socket_config: SocketConfigState::default(),
             entity_properties: crate::editor::entity_properties::EntityPropertiesState::default(),
+            pending_retarget_removals: Vec::new(),
+            removed_entity_meta: std::collections::HashMap::new(),
             control_bindings: crate::editor::control_bindings::ControlBindingsState::default(),
             worldgen: crate::editor::worldgen::WorldGenState::default(),
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),
