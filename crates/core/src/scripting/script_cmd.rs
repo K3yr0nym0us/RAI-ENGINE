@@ -20,6 +20,15 @@ pub enum ScriptCmd {
         id: u32,
         name: String,
     },
+    /// `engine.play_animation_ex/blend`: explicit loop/restart and optional
+    /// crossfade duration (seconds) for 3D model clips; 2D ignores extras.
+    PlayAnimationWithOptions {
+        id: u32,
+        name: String,
+        loop_: bool,
+        restart: bool,
+        blend_s: f32,
+    },
     /// Reproduce la siguiente animación disponible de una entidad, en ciclo.
     PlayNextAnimation {
         id: u32,

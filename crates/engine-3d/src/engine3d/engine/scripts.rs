@@ -372,6 +372,27 @@ impl State {
                         ));
                     }
                 }
+                ScriptCmd::PlayAnimationWithOptions {
+                    id,
+                    name,
+                    loop_,
+                    restart,
+                    blend_s,
+                } => {
+                    if self.model_animation_bindings.contains_key(&id) {
+                        self.play_model_clip_with_options(id, &name, loop_, restart, blend_s);
+                    } else {
+                        let already_active = self
+                            .active_animations
+                            .get(&id)
+                            .is_some_and(|a| a.animation_name == name);
+                        if restart || !already_active {
+                            self.handle_command(EngineCommand::Common(
+                                EngineCommandCommon::PlayAnimation { id, name, loop_ },
+                            ));
+                        }
+                    }
+                }
                 ScriptCmd::SetDefaultAnimation { id, name } => {
                     self.handle_command(EngineCommand::Common(
                         EngineCommandCommon::SetDefaultAnimation { id, name },

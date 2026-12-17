@@ -541,6 +541,47 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     });
 
     let c = ctx.clone();
+    engine.register_fn(
+        "__engine_play_animation_opts",
+        move |id: i64, name: String, loop_: bool, restart: bool| {
+            c.push(ScriptCmd::PlayAnimationWithOptions {
+                id: id as u32,
+                name,
+                loop_,
+                restart,
+                blend_s: 0.0,
+            });
+        },
+    );
+
+    let c = ctx.clone();
+    engine.register_fn(
+        "__engine_play_animation_blend",
+        move |id: i64, name: String, loop_: bool, restart: bool, blend: f64| {
+            c.push(ScriptCmd::PlayAnimationWithOptions {
+                id: id as u32,
+                name,
+                loop_,
+                restart,
+                blend_s: (blend as f32).max(0.0),
+            });
+        },
+    );
+    let c = ctx.clone();
+    engine.register_fn(
+        "__engine_play_animation_blend",
+        move |id: i64, name: String, loop_: bool, restart: bool, blend: INT| {
+            c.push(ScriptCmd::PlayAnimationWithOptions {
+                id: id as u32,
+                name,
+                loop_,
+                restart,
+                blend_s: (blend as f32).max(0.0),
+            });
+        },
+    );
+
+    let c = ctx.clone();
     engine.register_fn("__engine_play_next_animation", move |id: i64| {
         c.push(ScriptCmd::PlayNextAnimation { id: id as u32 });
     });
@@ -1101,6 +1142,10 @@ let engine = #{
     translate: |id, dx, dy| { __engine_translate(id, dx, dy); },
     set_scale: |id, sx, sy| { __engine_set_scale(id, sx, sy); },
     play_animation: |id, name| { __engine_play_animation(id, name); },
+    play_animation_restart: |id, name| { __engine_play_animation_opts(id, name, true, true); },
+    play_animation_loop: |id, name, loop_| { __engine_play_animation_opts(id, name, loop_, false); },
+    play_animation_ex: |id, name, loop_, restart| { __engine_play_animation_opts(id, name, loop_, restart); },
+    play_animation_blend: |id, name, loop_, restart, blend| { __engine_play_animation_blend(id, name, loop_, restart, blend); },
     set_default_animation: |id, name| { __engine_set_default_animation(id, name); },
     stop_animation: |id| { __engine_stop_animation(id); },
     set_physics: |id, enabled, body_type| { __engine_set_physics(id, enabled, body_type); },
@@ -1140,6 +1185,10 @@ let engine = #{
     translate: |id, dx, dy| { __engine_translate(id, dx, dy); },
     set_scale: |id, sx, sy| { __engine_set_scale(id, sx, sy); },
     play_animation: |id, name| { __engine_play_animation(id, name); },
+    play_animation_restart: |id, name| { __engine_play_animation_opts(id, name, true, true); },
+    play_animation_loop: |id, name, loop_| { __engine_play_animation_opts(id, name, loop_, false); },
+    play_animation_ex: |id, name, loop_, restart| { __engine_play_animation_opts(id, name, loop_, restart); },
+    play_animation_blend: |id, name, loop_, restart, blend| { __engine_play_animation_blend(id, name, loop_, restart, blend); },
     play_next_animation: |id| { __engine_play_next_animation(id); },
     set_default_animation: |id, name| { __engine_set_default_animation(id, name); },
     stop_animation: |id| { __engine_stop_animation(id); },
@@ -1480,8 +1529,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 38usize),
-            (ScriptEngineProfile::Engine3d, 68usize),
+            (ScriptEngineProfile::Engine2d, 42usize),
+            (ScriptEngineProfile::Engine3d, 72usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

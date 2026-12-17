@@ -2170,4 +2170,52 @@ fn on_interact(target, actor) {
                 .unwrap_or_else(|e| panic!("compile {}: {e}", path.display()));
         }
     }
+
+    #[test]
+    fn play_animation_options_expose_loop_restart_and_blend() {
+        use crate::scripting::ScriptCmd;
+        let source = r#"fn update(entity, dt) {
+    engine.play_animation(entity.id, "Run");
+    engine.play_animation_loop(entity.id, "Idle", false);
+    engine.play_animation_ex(entity.id, "Jump", false, true);
+    engine.play_animation_blend(entity.id, "Walk", true, true, 0.2);
+}"#;
+        let mut se = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        se.attach_script(1, "test_entity", source).expect("attach");
+        let cmds = se.tick(0.016, &HashMap::new(), None);
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCmd::PlayAnimation { id: 1, name } if name == "Run"
+        )));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCmd::PlayAnimationWithOptions {
+                id: 1,
+                name,
+                loop_: false,
+                restart: false,
+                blend_s,
+            } if name == "Idle" && *blend_s == 0.0
+        )));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCmd::PlayAnimationWithOptions {
+                id: 1,
+                name,
+                loop_: false,
+                restart: true,
+                ..
+            } if name == "Jump"
+        )));
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            ScriptCmd::PlayAnimationWithOptions {
+                id: 1,
+                name,
+                loop_: true,
+                restart: true,
+                blend_s,
+            } if name == "Walk" && (*blend_s - 0.2).abs() < 1e-5
+        )));
+    }
 }

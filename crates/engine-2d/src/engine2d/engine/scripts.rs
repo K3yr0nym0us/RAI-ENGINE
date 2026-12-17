@@ -376,6 +376,24 @@ impl State {
                         ));
                     }
                 }
+                ScriptCmd::PlayAnimationWithOptions {
+                    id,
+                    name,
+                    loop_,
+                    restart,
+                    blend_s: _,
+                } => {
+                    let already_active = self
+                        .active_animations
+                        .get(&id)
+                        .map(|a| a.animation_name == name)
+                        .unwrap_or(false);
+                    if restart || !already_active {
+                        self.handle_command(EngineCommand::Common(
+                            EngineCommandCommon::PlayAnimation { id, name, loop_ },
+                        ));
+                    }
+                }
                 ScriptCmd::PlayNextAnimation { id } => {
                     // API genérica: cicla las animaciones (de sprites) de la entidad.
                     let mut names: Vec<String> = self
