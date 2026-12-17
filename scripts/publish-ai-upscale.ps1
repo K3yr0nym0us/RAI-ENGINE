@@ -3,7 +3,7 @@
 # Ensambla el ZIP que espera el catálogo del editor:
 #   plugin.json + rai_ai_upscale.dll
 #   + real-esrgan/realesrgan-ncnn-vulkan.exe (+ vcomp140.dll)
-#   + real-esrgan/models/realesrgan-x4plus{,-anime}.{param,bin}
+#   + real-esrgan/models/realesr-animevideov3-x2.{param,bin}
 #   + real-esrgan/licenses/*
 #
 # El binario y los modelos NO se commitean: se descargan del portable
@@ -35,8 +35,7 @@ $UpstreamUrl = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.
 $UpstreamSha256 = "ABC02804E17982A3BE33675E4D471E91EA374E65B70167ABC09E31ACB412802D"
 $UpstreamSize = 45474481
 $ModelsToBundle = @(
-    "realesrgan-x4plus.param", "realesrgan-x4plus.bin",
-    "realesrgan-x4plus-anime.param", "realesrgan-x4plus-anime.bin"
+    "realesr-animevideov3-x2.param", "realesr-animevideov3-x2.bin"
 )
 
 $engineDir = Join-Path $PSScriptRoot ".."
@@ -115,7 +114,7 @@ $manifest = [ordered]@{
     api_version  = 1
     capabilities = @("texture-upscale")
     library      = "rai_ai_upscale.dll"
-    description  = "AI texture upscale plugin for RAI-ENGINE (bundled Real-ESRGAN ncnn-Vulkan, models realesrgan-x4plus / -anime)."
+    description  = "AI texture upscale plugin for RAI-ENGINE (bundled Real-ESRGAN ncnn-Vulkan, native x2 model realesr-animevideov3)."
 } | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText(
     (Join-Path $stage "plugin.json"),

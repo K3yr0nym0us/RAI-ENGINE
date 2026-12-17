@@ -5,12 +5,13 @@
 //! from the detected VRAM, and gets neural-enhanced RGBA8 pixels back.
 //!
 //! **Backend:** the bundled `real-esrgan-ncnn-vulkan` binary (upstream
-//! <https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan>, models
-//! `realesrgan-x4plus` / `realesrgan-x4plus-anime`) is invoked as a
-//! subprocess over temporary PNG files. The plugin resolves the bundle
-//! from its own DLL directory (`real-esrgan/`), so the v1 ABI needs no host
-//! changes. A missing binary or model fails the job with a clear message —
-//! there is no classic-filter fallback.
+//! <https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan>, native ×2 model
+//! `realesr-animevideov3`) is invoked as a subprocess over temporary PNG
+//! files. It writes the next texture tier directly instead of generating
+//! ×4 and downsampling. The plugin resolves the bundle from its own DLL
+//! directory (`real-esrgan/`), so the v1 ABI needs no host changes. A
+//! missing binary or model fails the job with a clear message — there is
+//! no classic-filter fallback.
 //!
 //! - [`processor`]: bundle resolution + subprocess invocation (scale
 //!   mapping per tier, VRAM tile budget → `-t`, kill-on-cancel, timeout).

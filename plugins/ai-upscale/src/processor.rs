@@ -14,16 +14,14 @@
 //! layout), then the DLL directory itself, and finally the
 //! `RAI_REAL_ESRGAN_DIR` override (dev/manual testing).
 //!
-//! Scale mapping: the CLI always runs at the model's native ×4
-//! (`-s 4`); the processor then resizes the native output to the exact
-//! requested size with a Triangle filter. Passing `-s 2`/`-s 3`/`-s 1`
-//! instead is broken in the bundled binary: empirically (synthetic
-//! gradient+corner markers, square and non-square inputs, tiles
-//! 0/256/512) its sub-native scales *crop* the top-left
-//! `w*scale`-sized region of the ×4 output instead of downsampling it,
-//! discarding the rest of every tile, while `-s 4` is exact at every
-//! aspect ratio. The editor's fit-to-tier step then sees exact-size
-//! pixels and passes them through.
+//! Scale mapping: the bundled model is native ×2 (`realesr-animevideov3`
+//! with files `realesr-animevideov3-x2.{param,bin}`), and the CLI runs it
+//! with `-s 2`. Editor tiers grow ×2 (512 → 1024 → 2048 → 4096), so the
+//! CLI produces the requested next tier directly; `fit_to_dst` only fits
+//! non-standard requests whose target differs from 2× the source and is a
+//! byte-exact no-op for standard next-tier requests. (The old x4plus
+//! bundle had to run at `-s 4`: its sub-native scales crop the top-left
+//! region of the ×4 output instead of downsampling it.)
 //!
 //! Progress is phase-based, not per-tile: 10 = input prepared, 50 = neural
 //! inference running on the GPU (unknown duration), 100 = output read.
@@ -41,10 +39,9 @@ use rai_plugin_api::texture_upscale::{Status, UpscaleParams, validate_request};
 /// Backend name reported through the ABI `backend_name` slot.
 pub const BACKEND_NAME: &str = "Real-ESRGAN ncnn-Vulkan (bundle)";
 
-/// Preferred model (photo/general textures).
-const MODEL_PHOTO: &str = "realesrgan-x4plus";
-/// Anime-tuned alternative shipped in the bundle.
-const MODEL_ANIME: &str = "realesrgan-x4plus-anime";
+/// Native ×2 model shipped in the bundle. The CLI appends `-x{scale}` to
+/// this base name and loads `realesr-animevideov3-x2.{param,bin}`.
+const MODEL_X2: &str = "realesr-animevideov3";
 
 /// Hard timeout for one subprocess invocation.
 const INFERENCE_TIMEOUT: Duration = Duration::from_secs(900);
@@ -105,14 +102,14 @@ pub fn retry_tile_sequence(tile_side: u32) -> Vec<u32> {
     sequence
 }
 
-/// Native output scale of the bundled model: the only CLI scale that is
-/// correct (see the module docs — `-s < 4` crops instead of downsampling).
-pub const MODEL_NATIVE_SCALE: u32 = 4;
+/// Native output scale of the bundled model. It matches the editor's ×2
+/// tier progression, so the CLI writes the next tier directly.
+pub const MODEL_NATIVE_SCALE: u32 = 2;
 
-/// Fits native-scale CLI output to the exact requested size (no-op when
-/// the native output already matches, i.e. a ×4 request). The requested
-/// size preserves the source aspect (editor tiers), so this is a uniform
-/// resample, never a stretch.
+/// Fits native-scale CLI output to the exact requested size when they
+/// differ (byte-exact passthrough when the native ×2 output already
+/// matches the requested tier). The requested size preserves the source
+/// aspect (editor tiers), so this is a uniform resample, never a stretch.
 fn fit_to_dst(
     pixels: &[u8],
     width: u32,
@@ -311,28 +308,16 @@ fn finish(bundle: Bundle) -> Result<Bundle, String> {
     Ok(bundle)
 }
 
-/// Picks the model name: env override first, then the photo model, then the
-/// anime model. Errors when neither shipped model is present.
+/// Returns the bundled native ×2 model base name when its files exist.
+/// The CLI resolves `realesr-animevideov3` at `-s 2` to
+/// `realesr-animevideov3-x2.{param,bin}`.
 pub fn choose_model(models_dir: &Path) -> Result<String, String> {
-    if let Ok(wanted) = std::env::var("RAI_REAL_ESRGAN_MODEL")
-        && !wanted.trim().is_empty()
-    {
-        let wanted = wanted.trim().to_string();
-        if models_dir.join(format!("{wanted}.param")).is_file() {
-            return Ok(wanted);
-        }
-        return Err(format!(
-            "el modelo Real-ESRGAN «{wanted}» no está en {}",
-            models_dir.display()
-        ));
-    }
-    for candidate in [MODEL_PHOTO, MODEL_ANIME] {
-        if models_dir.join(format!("{candidate}.param")).is_file() {
-            return Ok(candidate.to_string());
-        }
+    let param = format!("{MODEL_X2}-x{MODEL_NATIVE_SCALE}.param");
+    if models_dir.join(&param).is_file() {
+        return Ok(MODEL_X2.to_string());
     }
     Err(format!(
-        "no hay modelos Real-ESRGAN en {} (se esperaba {MODEL_PHOTO}.param)",
+        "no hay modelo Real-ESRGAN x{MODEL_NATIVE_SCALE} en {} (se esperaba {param})",
         models_dir.display()
     ))
 }
@@ -368,11 +353,19 @@ pub fn build_args(
 
 static WORK_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+/// Encodes the CLI input as RGB (no alpha channel). The bundled
+/// `realesr-animevideov3` x2 model produces an all-zero image when given a
+/// 4-channel RGBA PNG (including fully opaque textures), while RGB input
+/// works. Alpha is restored over the enhanced output by [`restore_alpha`].
 fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, ProcError> {
-    let buffer = image::ImageBuffer::from_raw(width, height, rgba.to_vec())
+    let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
+    for pixel in rgba.as_chunks::<4>().0 {
+        rgb.extend_from_slice(&pixel[..3]);
+    }
+    let buffer = image::ImageBuffer::from_raw(width, height, rgb)
         .ok_or_else(|| ProcError::Failed("los píxeles no coinciden con las dimensiones".into()))?;
     let mut out = Vec::new();
-    image::DynamicImage::ImageRgba8(buffer)
+    image::DynamicImage::ImageRgb8(buffer)
         .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
         .map_err(|error| {
             ProcError::Failed(format!("no se pudo codificar la entrada PNG: {error}"))
@@ -380,18 +373,68 @@ fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, ProcError
     Ok(out)
 }
 
-fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), ProcError> {
+/// Decodes the CLI's RGB PNG output to RGBA (alpha 255) and reports
+/// whether every raw output byte was zero (the backend's failed-allocation
+/// shape before alpha is restored).
+fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32, bool), ProcError> {
     let image = image::load_from_memory(bytes).map_err(|error| {
         ProcError::Failed(format!("no se pudo leer la salida del modelo: {error}"))
     })?;
+    let all_zero = image.as_bytes().iter().all(|&byte| byte == 0);
     let (w, h) = (image.width(), image.height());
-    Ok((image.to_rgba8().into_raw(), w, h))
+    Ok((image.to_rgba8().into_raw(), w, h, all_zero))
+}
+
+/// Replaces the (opaque) output alpha with the source alpha scaled to the
+/// final output dimensions, matching the CLI's separate alpha upscale.
+fn restore_alpha(
+    output_rgba: &mut [u8],
+    out_width: u32,
+    out_height: u32,
+    src_rgba: &[u8],
+    src_width: u32,
+    src_height: u32,
+) -> Result<(), ProcError> {
+    let expected_out = (out_width as usize)
+        .checked_mul(out_height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| ProcError::Failed("dimensiones de salida inválidas".into()))?;
+    if output_rgba.len() != expected_out {
+        return Err(ProcError::Failed(
+            "los píxeles de salida no coinciden con sus dimensiones".into(),
+        ));
+    }
+    let alpha: Vec<u8> = src_rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| pixel[3])
+        .collect();
+    let buffer = image::GrayImage::from_raw(src_width, src_height, alpha).ok_or_else(|| {
+        ProcError::Failed("el alfa de origen no coincide con sus dimensiones".into())
+    })?;
+    let scaled = image::imageops::resize(
+        &buffer,
+        out_width,
+        out_height,
+        image::imageops::FilterType::Triangle,
+    );
+    for (pixel, &alpha) in output_rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(scaled.as_raw().iter())
+    {
+        pixel[3] = alpha;
+    }
+    Ok(())
 }
 
 /// Runs the bundled Real-ESRGAN binary over one texture.
 ///
-/// Returns the enhanced pixels fitted to the exact requested dimensions
-/// (the CLI runs at native ×4 and the result is resampled here).
+/// Returns the enhanced pixels at the exact requested dimensions (the CLI
+/// runs at native ×2, so standard next-tier requests match directly and
+/// are returned without resampling).
 ///
 /// # Errors
 /// `Failed` carries a user-facing message (missing runtime, CLI exit code
@@ -485,6 +528,11 @@ fn run_cli(
         params.src_width,
         params.src_height,
     ));
+    let source_pixels = src.as_chunks::<4>().0;
+    let source_has_rgb = source_pixels
+        .iter()
+        .any(|pixel| pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0);
+    let source_has_alpha = source_pixels.iter().any(|pixel| pixel[3] != 0);
     let mut zero_output: Option<(u32, u32)> = None;
     for tile in &tiles {
         let _ = std::fs::remove_file(output);
@@ -560,14 +608,25 @@ fn run_cli(
         let bytes = std::fs::read(output).map_err(|error| {
             ProcError::Failed(format!("Real-ESRGAN no produjo salida: {error}"))
         })?;
-        let (pixels, width, height) = decode_png(&bytes)?;
-        if pixels_are_all_transparent_black(&pixels) {
+        let (pixels, width, height, output_is_zero) = decode_png(&bytes)?;
+        // A legitimately all-black opaque source stays valid; any zero
+        // output for a non-black or fully transparent source is the ncnn
+        // allocation failure shape and triggers the smaller-tile retry.
+        if output_is_zero && (source_has_rgb || !source_has_alpha) {
             zero_output = Some((width, height));
             continue;
         }
-        // Native ×4 output → exact requested size (uniform resample: the
-        // requested size preserves the source aspect).
-        let fitted = fit_to_dst(&pixels, width, height, params.dst_width, params.dst_height)?;
+        // Native ×2 output matches standard next-tier requests and passes
+        // through byte-for-byte; fit_to_dst only handles non-standard sizes.
+        let mut fitted = fit_to_dst(&pixels, width, height, params.dst_width, params.dst_height)?;
+        restore_alpha(
+            &mut fitted,
+            params.dst_width,
+            params.dst_height,
+            src,
+            params.src_width,
+            params.src_height,
+        )?;
         return Ok((fitted, params.dst_width, params.dst_height));
     }
     let (width, height) = zero_output.unwrap_or_default();
@@ -633,21 +692,75 @@ mod tests {
 
     #[test]
     fn cli_runs_at_native_model_scale() {
-        // The bundled binary crops (instead of downsampling) its x4 output
-        // for -s < 4, so every request runs at the native scale and the
-        // exact tier size is fitted in Rust afterwards (`fit_to_dst`).
-        assert_eq!(MODEL_NATIVE_SCALE, 4);
+        // The bundled x2 model writes the next ×2 tier directly; the
+        // processor no longer generates a ×4 image and downsamples it.
+        assert_eq!(MODEL_NATIVE_SCALE, 2);
+    }
+
+    #[test]
+    fn choose_model_requires_the_x2_model_file() {
+        let base = std::env::temp_dir().join(format!("rai_tu_choose_{}", std::process::id()));
+        let models = base.join("models");
+        std::fs::create_dir_all(&models).expect("models");
+        std::fs::write(models.join(format!("{MODEL_X2}.param")), b"fake").expect("param");
+        let missing = choose_model(&models).expect_err("base-only model must be rejected");
+        assert!(
+            missing.contains(&format!("{MODEL_X2}-x2.param")),
+            "{missing}"
+        );
+        std::fs::write(models.join(format!("{MODEL_X2}-x2.param")), b"fake").expect("x2 param");
+        assert_eq!(choose_model(&models).expect("x2 model"), MODEL_X2);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn encode_decode_round_trip_preserves_non_square_pixels() {
         // 3x2 (w != h): a width/height swap in encode or decode would
-        // scramble the distinct per-pixel values asserted here.
-        let src: Vec<u8> = (0u8..24).collect();
+        // scramble the distinct per-pixel values asserted here. The CLI
+        // input is RGB (alpha 255), so the decoded RGBA matches this source.
+        let mut src = Vec::with_capacity(3 * 2 * 4);
+        for r in 0u8..6 {
+            src.extend_from_slice(&[r.wrapping_mul(7), r.wrapping_mul(13), 200, 255]);
+        }
         let png = encode_png(&src, 3, 2).expect("encode");
-        let (pixels, w, h) = decode_png(&png).expect("decode");
+        assert_eq!(png[25], 2, "CLI input must be RGB (color type 2), not RGBA");
+        let (pixels, w, h, all_zero) = decode_png(&png).expect("decode");
         assert_eq!((w, h), (3, 2));
+        assert!(!all_zero);
         assert_eq!(pixels, src);
+    }
+
+    #[test]
+    fn restore_alpha_scales_source_alpha_to_output() {
+        // 2x2 source alpha quadrants; output is scaled to 4x4 with opaque
+        // placeholder alpha replaced by the resized source alpha.
+        let src = [
+            [10u8, 20, 30, 0],
+            [10, 20, 30, 255],
+            [10, 20, 30, 128],
+            [10, 20, 30, 255],
+        ]
+        .concat();
+        let mut out = [1u8, 2, 3, 255].repeat(16);
+        restore_alpha(&mut out, 4, 4, &src, 2, 2).expect("restore alpha");
+        assert!(
+            out.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel[..3] == [1, 2, 3])
+        );
+        assert!(
+            out[3] < 64,
+            "top-left keeps mostly transparent alpha: {:?}",
+            out[3]
+        );
+        assert!(out[15] > 192, "bottom-right stays opaque: {:?}", out[15]);
+
+        // Exact dimensions copy the alpha per pixel.
+        let mut exact = [1u8, 2, 3, 255].repeat(4);
+        restore_alpha(&mut exact, 2, 2, &src, 2, 2).expect("exact alpha");
+        let alphas: Vec<u8> = exact.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
+        assert_eq!(alphas, vec![0, 255, 128, 255]);
     }
 
     #[test]
@@ -742,12 +855,12 @@ mod tests {
             MODEL_NATIVE_SCALE,
             256,
             Path::new("models"),
-            MODEL_PHOTO,
+            MODEL_X2,
         );
         let joined = args.join(" ");
-        assert!(joined.contains("-s 4"), "{joined}");
+        assert!(joined.contains("-s 2"), "{joined}");
         assert!(joined.contains("-t 256"), "{joined}");
-        assert!(joined.contains(&format!("-n {MODEL_PHOTO}")), "{joined}");
+        assert!(joined.contains(&format!("-n {MODEL_X2}")), "{joined}");
         assert!(joined.contains("-f png"), "{joined}");
         assert!(
             !args.iter().any(|a| a == "-g"),
@@ -841,7 +954,11 @@ mod tests {
             let bundle_dir = base.join("bundle");
             let models = bundle_dir.join("models");
             std::fs::create_dir_all(&models).expect("models");
-            std::fs::write(models.join("realesrgan-x4plus.param"), b"fake").expect("param");
+            std::fs::write(
+                models.join(format!("{MODEL_X2}-x{MODEL_NATIVE_SCALE}.param")),
+                b"fake",
+            )
+            .expect("param");
             let exe = bundle_dir.join("realesrgan-ncnn-vulkan");
             std::fs::write(
                 &exe,
@@ -853,9 +970,8 @@ mod tests {
             unsafe { std::env::set_var("RAI_REAL_ESRGAN_DIR", &bundle_dir) };
             let (pixels, w, h) =
                 upscale_rgba(&src, &params, &|_| {}, &|| false).expect("fake upscale");
-            // The fake CLI echoes the 4x4 input (native-scale output), so
-            // the processor fits it to the requested 8x8; the uniform
-            // color survives the Triangle resample unchanged.
+            // The fake CLI echoes the 4x4 input, so the processor fits it
+            // to the requested 8x8; the uniform color survives unchanged.
             assert_eq!((w, h), (8, 8));
             assert_eq!(pixels, [200u8, 40, 90, 255].repeat(64));
         }

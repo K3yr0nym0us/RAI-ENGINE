@@ -1404,9 +1404,9 @@ fn execute_job(spec: &JobSpec, event_tx: &Sender<WorkerEvent>) -> Result<(), Job
             return Err(JobFailure::Failed(error));
         }
     };
-    // The neural backend may overshoot the requested tier (native x4 for a
-    // x2 tier): fit its output to the exact tier size. This resize is only
-    // a fit-to-tier step; the enhancement itself is the model's.
+    // The bundled x2 model writes the next tier directly; fit only when a
+    // backend returns a different size (e.g. an older/other implementation).
+    // This resize is only a fit-to-tier step; the enhancement is the model's.
     let pixels = fit_to_tier(
         &enhanced.pixels,
         enhanced.width,

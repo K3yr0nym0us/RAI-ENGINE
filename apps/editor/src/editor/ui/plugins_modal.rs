@@ -645,7 +645,7 @@ fn texture_upscale_info_tooltip(locale: Locale) -> String {
         .to_string(),
         tr(
             locale,
-            "AI: Real-ESRGAN (ncnn-Vulkan) on your GPU via Vulkan. Included models: realesrgan-x4plus (photo) and realesrgan-x4plus-anime.",
+            "AI: Real-ESRGAN (ncnn-Vulkan) on your GPU via Vulkan. Included native ×2 model: realesr-animevideov3.",
         )
         .to_string(),
         format!(
@@ -908,7 +908,7 @@ mod tests {
         let tooltip = texture_upscale_info_tooltip(Locale::parse("en"));
         // What it does + which AI it is.
         assert!(tooltip.contains("Real-ESRGAN (ncnn-Vulkan)"), "{tooltip}");
-        assert!(tooltip.contains("realesrgan-x4plus"), "{tooltip}");
+        assert!(tooltip.contains("realesr-animevideov3"), "{tooltip}");
         // Measured from the real v1.1.0 ZIP: 41 966 848 B download,
         // 49 978 470 B installed (decimal MB, same basis as the badge).
         assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_DOWNLOAD_BYTES), "~42 MB");

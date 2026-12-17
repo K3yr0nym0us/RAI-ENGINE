@@ -468,10 +468,8 @@ const REAL_ESRGAN_PORTABLE =
         exe: 'realesrgan-ncnn-vulkan',
       }
 const REAL_ESRGAN_MODELS = [
-  'realesrgan-x4plus.param',
-  'realesrgan-x4plus.bin',
-  'realesrgan-x4plus-anime.param',
-  'realesrgan-x4plus-anime.bin',
+  'realesr-animevideov3-x2.param',
+  'realesr-animevideov3-x2.bin',
 ]
 
 async function seedRealEsrganBundle() {
@@ -481,7 +479,7 @@ async function seedRealEsrganBundle() {
   }
   const destDir = path.join(userDataDir(), 'plugins', TEXTURE_UPSCALE_ID, 'real-esrgan')
   const exeDest = path.join(destDir, REAL_ESRGAN_PORTABLE.exe)
-  const modelDest = path.join(destDir, 'models', 'realesrgan-x4plus.bin')
+  const modelDest = path.join(destDir, 'models', 'realesr-animevideov3-x2.bin')
   if (existsSync(exeDest) && existsSync(modelDest)) {
     console.log('==> Real-ESRGAN (bundle) ya sembrado, sin descarga')
     return

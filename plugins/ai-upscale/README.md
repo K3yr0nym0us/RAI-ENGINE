@@ -20,11 +20,11 @@ con los modelos del portable oficial de
 
 Upstream no publica checksums: los SHA de arriba se calcularon sobre las
 descargas oficiales de GitHub en el momento del pin y el script de
-publicación los verifica en cada ensamblado. Modelos incluidos en el
-paquete: **`realesrgan-x4plus`** (foto/general, por defecto) y
-**`realesrgan-x4plus-anime`** (anime; se elige con
-`RAI_REAL_ESRGAN_MODEL`). Los `realesr-animevideov3` del portable quedan
-fuera para acotar el tamaño (~48 MB de paquete).
+publicación los verifica en cada ensamblado. Modelo incluido en el
+paquete: **`realesr-animevideov3-x2`** (`realesr-animevideov3` a escala
+nativa ×2), para generar directamente el siguiente tier ×2 sin producir
+un ×4 intermedio ni reducirlo después. Los modelos ×4 del portable quedan
+fuera para acotar el tamaño del paquete.
 
 **Licencias** (incluidas en `real-esrgan/licenses/` del paquete):
 Real-ESRGAN, BSD-3-Clause; ncnn, BSD-3-Clause; wrapper
@@ -33,17 +33,20 @@ Real-ESRGAN-ncnn-vulkan, MIT.
 ### Invocación
 
 ```
-realesrgan-ncnn-vulkan.exe -i input.png -o output.png -s <2|3|4> -t <tile> \
-    -m <models> -n realesrgan-x4plus -f png
+realesrgan-ncnn-vulkan.exe -i input.png -o output.png -s 2 -t <tile> \
+    -m <models> -n realesr-animevideov3 -f png
 ```
 
 - El plugin escribe un PNG temporal con la textura decodificada, lanza el
   binario y lee su PNG de salida. **Sin binario/modelos el job falla con un
   mensaje claro** («falta el runtime Real-ESRGAN…»): no hay fallback clásico.
-- **Escala por tier**: nuestros tiers crecen ×2; `realesrgan-x4plus` es ×4
-  nativo y el CLI acepta `-s 2/3/4`, así que un tier ×2 pide `-s 2`, ×4 pide
-  `-s 4` (la escala se elige redondeando el ratio destino/origen, 1..4). Si
-  la salida sobrepasa el tier exacto, el editor la ajusta a ese tamaño.
+- **Escala por tier**: nuestros tiers crecen ×2 y `realesr-animevideov3` es
+  un modelo ×2 nativo (`realesr-animevideov3-x2.{param,bin}`), así que el
+  CLI corre siempre a `-s 2` y escribe directamente el siguiente tier
+  (512 → 1024 → 2048 → 4096) sin generar un ×4 para luego reducirlo. Si una
+  petición no estándar pidiera un tamaño distinto de 2× el origen, el
+  plugin ajusta la salida a ese tamaño; los tiers estándar pasan sin
+  reescalado.
 - **Tile/VRAM**: el presupuesto que el host deriva de la VRAM detectada
   (256 px en 4 GB, 512 gama media, 1024 gama alta) se pasa tal cual a `-t`.
   GPU: se omite `-g`; el binario elige su GPU Vulkan por defecto

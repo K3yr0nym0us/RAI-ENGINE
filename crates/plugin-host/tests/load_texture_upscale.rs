@@ -70,11 +70,11 @@ fn texture_upscale_plugin_loads_and_reports_the_real_backend() {
         eprintln!("bundled Real-ESRGAN binary not present; skipping the upscale round-trip");
         return;
     }
-    // 64x64 -> 256x256 request (x4) over the real bundled binary when present.
+    // 64x64 -> 128x128 next-tier request over the real bundled x2 binary.
     let mut src = Vec::new();
     for y in 0..64u32 {
         for x in 0..64u32 {
-            src.extend_from_slice(&[(x * 4) as u8, (y * 4) as u8, 120, 255]);
+            src.extend_from_slice(&[(x * 4) as u8, (y * 4) as u8, 120, 128]);
         }
     }
     let cancel = AtomicBool::new(false);
@@ -84,8 +84,8 @@ fn texture_upscale_plugin_loads_and_reports_the_real_backend() {
                 rgba: &src,
                 src_width: 64,
                 src_height: 64,
-                dst_width: 256,
-                dst_height: 256,
+                dst_width: 128,
+                dst_height: 128,
                 tile_side: 256,
                 sharpen_x100: 0,
             },
@@ -93,10 +93,15 @@ fn texture_upscale_plugin_loads_and_reports_the_real_backend() {
             &|_| {},
         )
         .expect("upscale over the bundled binary must succeed");
+    assert_eq!((out.width, out.height), (128, 128));
     assert_eq!(out.pixels.len(), (out.width * out.height * 4) as usize);
     assert!(
-        out.width >= 64 && out.height >= 64,
-        "output must not shrink"
+        out.pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[3] == 128),
+        "source alpha must be scaled and restored onto the RGB model output"
     );
     assert!(
         !out.pixels.iter().all(|b| *b == out.pixels[0]),
