@@ -209,13 +209,7 @@ pub fn pack_hud_texture_cached(
         return Some(*packed);
     }
     let bytes = std::fs::read(path).ok()?;
-    use image::ImageReader;
-    let img = ImageReader::new(std::io::Cursor::new(&bytes))
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?
-        .to_rgba8();
+    let img = crate::engine3d::assets::image_decode::decode_image_bytes(&bytes)?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return None;

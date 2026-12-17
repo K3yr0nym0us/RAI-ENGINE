@@ -29,6 +29,14 @@ pub const RAI_IMPORTER_VERSION: u16 = 17;
 
 pub const ASSET_HEADER_SIZE: usize = 128;
 pub const CHUNK_ENTRY_SIZE: usize = 32;
+/// Tope estricto del tamaño descomprimido de un chunk `.raiasset`.
+/// Los chunks LZ4 son mallas, esqueletos, clips y metadatos; las texturas
+/// grandes van sin comprimir. 64 MiB cubre de sobra los assets reales (el chunk
+/// comprimido más grande del repo ronda 0,5 MiB) y evita que un prefijo LZ4
+/// corrupto reserve memoria arbitraria antes de descomprimir.
+pub const MAX_DECOMPRESSED_CHUNK_BYTES: usize = 64 * 1024 * 1024;
+/// Prefijo `u32` LE con el tamaño sin comprimir que añade `compress_prepend_size`.
+const LZ4_SIZE_PREFIX_BYTES: usize = 4;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -730,7 +738,15 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
     };
 
     let dir_start = ASSET_HEADER_SIZE;
-    let dir_end = dir_start + chunk_count * CHUNK_ENTRY_SIZE;
+    let dir_end = chunk_count
+        .checked_mul(CHUNK_ENTRY_SIZE)
+        .and_then(|size| dir_start.checked_add(size))
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "tabla de chunks fuera de rango",
+            )
+        })?;
     if bytes.len() < dir_end {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -789,19 +805,65 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
         if !entry.compressed {
             continue;
         }
-        let start = entry.offset as usize;
-        let end = start.checked_add(entry.size as usize).ok_or_else(|| {
+        let start = usize::try_from(entry.offset).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
+        let size = usize::try_from(entry.size).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
+        let end = start.checked_add(size).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
         })?;
         let packed = bytes.get(start..end).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
         })?;
-        let raw = lz4_flex::decompress_size_prepended(packed).map_err(|error| {
+        // Never trust the prepended u32: `decompress_size_prepended` would
+        // allocate it verbatim (up to 4 GiB). Validate it against the strict
+        // cap and the LZ4 maximum compression ratio (~255:1) first, then
+        // decompress into a buffer sized by the validated value.
+        let expected = packed
+            .get(..LZ4_SIZE_PREFIX_BYTES)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u32::from_le_bytes)
+            .and_then(|size| usize::try_from(size).ok())
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk LZ4 sin tamaño")
+            })?;
+        if expected == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "chunk LZ4 con tamaño cero",
+            ));
+        }
+        if expected > MAX_DECOMPRESSED_CHUNK_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "chunk LZ4 de {expected} bytes supera el tope de {MAX_DECOMPRESSED_CHUNK_BYTES}"
+                ),
+            ));
+        }
+        let payload = &packed[LZ4_SIZE_PREFIX_BYTES..];
+        let max_expansion = (payload.len() as u128) * 255 + 64;
+        if expected as u128 > max_expansion {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "chunk LZ4 declara un tamaño imposible para su bloque",
+            ));
+        }
+        let mut raw = vec![0u8; expected];
+        let written = lz4_flex::decompress_into(payload, &mut raw).map_err(|error| {
             std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!("chunk LZ4 corrupto: {error}"),
             )
         })?;
+        if written != expected {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "chunk LZ4 descomprime a un tamaño distinto del declarado",
+            ));
+        }
         decompressed.insert(entry.offset, raw);
     }
 
@@ -824,8 +886,15 @@ impl RaiassetFile {
                     std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk comprimido ausente")
                 });
         }
-        let start = entry.offset as usize;
-        let end = start + entry.size as usize;
+        let start = usize::try_from(entry.offset).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
+        let size = usize::try_from(entry.size).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
+        let end = start.checked_add(size).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
+        })?;
         self.raw_bytes.get(start..end).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, "chunk fuera de rango")
         })
@@ -1059,5 +1128,94 @@ mod tests {
         assert_eq!(m.normal_scale, 1.75);
         assert_eq!(m.alpha_mode, 0, "sin sufijo v14: OPAQUE");
         assert_eq!(m.alpha_cutoff, 0.5);
+    }
+
+    fn compressed_vertex_input(count: usize) -> BakeInput {
+        let vertex = StaticMeshVertex {
+            position: [0.5, 1.0, -2.0],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.25, 0.75],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+        };
+        BakeInput {
+            category: 2,
+            source_ext: SourceExt::Glb,
+            source_size: 1,
+            source_mtime_secs: 1,
+            source_sha256: None,
+            bake_tier: 0,
+            textures: Vec::new(),
+            materials: Vec::new(),
+            editor_parts: vec![BakeMeshPart {
+                part_index: 0,
+                material_index: 0,
+                forward_xz: [0.0, 1.0],
+                local_bounds: ([0.0; 3], [1.0; 3]),
+                vertices: vec![vertex; count],
+                indices: vec![0; count],
+                lods: [None, None],
+            }],
+            play_parts: None,
+            skinned_parts: None,
+            skeleton: None,
+            clips: vec![],
+        }
+    }
+
+    #[test]
+    fn malicious_lz4_prepended_size_is_rejected_without_allocating() {
+        let mut buf = Vec::new();
+        write_raiasset(&mut buf, &compressed_vertex_input(256)).unwrap();
+        let file = read_raiasset(buf.clone()).unwrap();
+        let entry = file.chunks_of_type(ChunkType::MeshEditorVert)[0];
+        assert!(entry.compressed, "el chunk de vértices debería comprimirse");
+        let offset = usize::try_from(entry.offset).unwrap();
+
+        let oversized = u32::try_from(MAX_DECOMPRESSED_CHUNK_BYTES + 1).unwrap();
+        let under_cap_but_impossible = u32::try_from(MAX_DECOMPRESSED_CHUNK_BYTES - 1).unwrap();
+        for malicious in [0u32, u32::MAX, oversized, under_cap_but_impossible] {
+            let mut corrupted = buf.clone();
+            corrupted[offset..offset + 4].copy_from_slice(&malicious.to_le_bytes());
+            let error =
+                read_raiasset(corrupted).expect_err("malicious prepended size must be rejected");
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidData, "{error}");
+            assert!(error.to_string().contains("LZ4"), "{error}");
+        }
+    }
+
+    #[test]
+    fn malformed_chunk_bounds_are_rejected_as_invalid_data() {
+        let mut buf = Vec::new();
+        write_raiasset(&mut buf, &compressed_vertex_input(256)).unwrap();
+        let file = read_raiasset(buf.clone()).unwrap();
+        let index = file
+            .chunks
+            .iter()
+            .position(|chunk| chunk.chunk_type == ChunkType::MeshEditorVert)
+            .expect("vertex chunk present");
+        let dir_entry = ASSET_HEADER_SIZE + index * CHUNK_ENTRY_SIZE;
+
+        for (offset, size) in [(u64::MAX, 8u64), (16, u64::MAX), (buf.len() as u64 - 2, 8)] {
+            let mut corrupted = buf.clone();
+            corrupted[dir_entry + 16..dir_entry + 24].copy_from_slice(&offset.to_le_bytes());
+            corrupted[dir_entry + 24..dir_entry + 32].copy_from_slice(&size.to_le_bytes());
+            let error =
+                read_raiasset(corrupted).expect_err("overflowing chunk bounds must be rejected");
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidData, "{error}");
+        }
+
+        for (offset, size) in [(u64::MAX, 8u64), (16, u64::MAX), (buf.len() as u64 + 1, 1)] {
+            let entry = ChunkEntry {
+                chunk_type: ChunkType::MeshEditorVert,
+                chunk_index: 0,
+                compressed: false,
+                offset,
+                size,
+            };
+            let error = file
+                .chunk_data(&entry)
+                .expect_err("out-of-range chunk_data must be rejected");
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidData, "{error}");
+        }
     }
 }

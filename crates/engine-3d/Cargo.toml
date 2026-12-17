@@ -33,6 +33,7 @@ log.workspace = true
 gltf.workspace = true
 ufbx.workspace = true
 image.workspace = true
+base64.workspace = true
 bevy_mikktspace.workspace = true
 meshopt.workspace = true
 intel_tex_2.workspace = true

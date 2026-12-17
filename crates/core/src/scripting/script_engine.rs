@@ -17,6 +17,15 @@ use super::script_cmd::ScriptCmd;
 
 pub type ScriptResult<T> = Result<T, String>;
 
+/// Límites de recursos por invocación de script Rhai. Protegen contra bucles
+/// infinitos y asignaciones sin cota, con margen de sobra para scripts de
+/// gameplay/UI normales.
+const SCRIPT_MAX_OPERATIONS: u64 = 250_000;
+const SCRIPT_MAX_STRING_BYTES: usize = 1024 * 1024;
+const SCRIPT_MAX_ARRAY_LEN: usize = 100_000;
+const SCRIPT_MAX_MAP_ENTRIES: usize = 10_000;
+const SCRIPT_MAX_CALL_LEVELS: usize = 64;
+
 struct AttachedScript {
     path: String,
     user_source: String,
@@ -46,6 +55,11 @@ impl ScriptEngine {
         // Los scripts de UI/menú pueden encadenar varios `if/else`; el límite
         // por defecto de Rhai (32/16) es demasiado bajo para menús reales.
         engine.set_max_expr_depths(64, 64);
+        engine.set_max_operations(SCRIPT_MAX_OPERATIONS);
+        engine.set_max_string_size(SCRIPT_MAX_STRING_BYTES);
+        engine.set_max_array_size(SCRIPT_MAX_ARRAY_LEN);
+        engine.set_max_map_size(SCRIPT_MAX_MAP_ENTRIES);
+        engine.set_max_call_levels(SCRIPT_MAX_CALL_LEVELS);
         register_native_api(&mut engine, &api_ctx);
         Ok(Self {
             engine,
@@ -2217,5 +2231,36 @@ fn on_interact(target, actor) {
                 blend_s,
             } if name == "Walk" && (*blend_s - 0.2).abs() < 1e-5
         )));
+    }
+
+    #[test]
+    fn script_limits_terminate_infinite_loop_and_unbounded_allocation() {
+        let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+        assert_eq!(engine.engine.max_operations(), SCRIPT_MAX_OPERATIONS);
+        assert_eq!(engine.engine.max_string_size(), SCRIPT_MAX_STRING_BYTES);
+        assert_eq!(engine.engine.max_array_size(), SCRIPT_MAX_ARRAY_LEN);
+        assert_eq!(engine.engine.max_map_size(), SCRIPT_MAX_MAP_ENTRIES);
+        assert_eq!(engine.engine.max_call_levels(), SCRIPT_MAX_CALL_LEVELS);
+
+        let loop_error = engine
+            .eval_console_snippet("while true {}")
+            .expect_err("infinite loop must be terminated");
+        assert!(loop_error.contains("Too many operations"), "{loop_error}");
+
+        let string_error = engine
+            .eval_console_snippet(r#"let s = "x"; while true { s = s + s; }"#)
+            .expect_err("unbounded string growth must be rejected");
+        assert!(
+            string_error.contains("too large") || string_error.contains("Too many operations"),
+            "{string_error}"
+        );
+
+        let array_error = engine
+            .eval_console_snippet("let a = []; while true { a.push(a.len()); }")
+            .expect_err("unbounded array growth must be rejected");
+        assert!(
+            array_error.contains("too large") || array_error.contains("Too many operations"),
+            "{array_error}"
+        );
     }
 }

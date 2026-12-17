@@ -614,11 +614,7 @@ impl EguiHud {
             Ok(bytes) => bytes,
             Err(_) => return fail(self),
         };
-        use image::ImageReader;
-        let img = match ImageReader::new(std::io::Cursor::new(&bytes))
-            .with_guessed_format()
-            .ok()
-            .and_then(|reader| reader.decode().ok())
+        let img = match crate::engine3d::assets::image_decode::decode_image_bytes(&bytes)
             .map(|img| img.to_rgba8())
         {
             Some(img) => img,

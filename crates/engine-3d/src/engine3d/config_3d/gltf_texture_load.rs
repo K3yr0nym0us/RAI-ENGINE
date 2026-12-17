@@ -2,22 +2,23 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Cursor, Seek};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
 use gltf::image::Source;
-use image::ImageReader;
+use image::{DynamicImage, GenericImageView, ImageReader};
 use rayon::prelude::*;
+
+use crate::engine3d::assets::image_decode;
 
 /// Dimensiones leyendo solo la cabecera a través del decoder de `image` (sin decodificar píxeles).
 ///
 /// `with_guessed_format` detecta el formato por magic bytes, así que cubre PNG/JPEG/WebP y
 /// cualquier formato añadido a la crate. Devuelve `None` si el formato no se reconoce.
 fn dimensions_via_image_reader<R: BufRead + Seek>(reader: R) -> Option<(u32, u32)> {
-    let (w, h) = ImageReader::new(reader)
-        .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()?;
+    let mut reader = ImageReader::new(reader).with_guessed_format().ok()?;
+    reader.limits(image_decode::decode_limits());
+    let (w, h) = reader.into_dimensions().ok()?;
     (w > 0 && h > 0).then_some((w, h))
 }
 
@@ -321,6 +322,52 @@ pub fn pick_smallest_embedded_for_material(
         .or_else(|| mat_indices.iter().copied().next())
 }
 
+fn decode_gltf_image_uri(uri: &str, base: Option<&Path>) -> Option<DynamicImage> {
+    if let Some(rest) = uri.strip_prefix("data:") {
+        let (_, encoded) = rest.split_once(";base64,")?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .ok()?;
+        return image_decode::decode_image_bytes(&bytes);
+    }
+    if uri.contains(':') && !uri.starts_with("file:") {
+        return None;
+    }
+    let path = if let Some(rest) = uri
+        .strip_prefix("file://")
+        .or_else(|| uri.strip_prefix("file:"))
+    {
+        PathBuf::from(rest)
+    } else {
+        base?.join(uri.strip_prefix('/').unwrap_or(uri))
+    };
+    image_decode::decode_image_file(&path)
+}
+
+fn gltf_data_from_dynamic(image: DynamicImage) -> Option<gltf::image::Data> {
+    use gltf::image::Format;
+    let (width, height) = image.dimensions();
+    let format = match &image {
+        DynamicImage::ImageLuma8(_) => Format::R8,
+        DynamicImage::ImageLumaA8(_) => Format::R8G8,
+        DynamicImage::ImageRgb8(_) => Format::R8G8B8,
+        DynamicImage::ImageRgba8(_) => Format::R8G8B8A8,
+        DynamicImage::ImageLuma16(_) => Format::R16,
+        DynamicImage::ImageLumaA16(_) => Format::R16G16,
+        DynamicImage::ImageRgb16(_) => Format::R16G16B16,
+        DynamicImage::ImageRgba16(_) => Format::R16G16B16A16,
+        DynamicImage::ImageRgb32F(_) => Format::R32G32B32FLOAT,
+        DynamicImage::ImageRgba32F(_) => Format::R32G32B32A32FLOAT,
+        _ => return None,
+    };
+    Some(gltf::image::Data {
+        pixels: image.into_bytes(),
+        format,
+        width,
+        height,
+    })
+}
+
 pub fn decode_gltf_image_at_index(
     doc: &gltf::Document,
     buffers: &[gltf::buffer::Data],
@@ -331,8 +378,25 @@ pub fn decode_gltf_image_at_index(
         .images()
         .nth(index)
         .ok_or_else(|| format!("imagen glTF índice {index} inexistente"))?;
-    gltf::image::Data::from_source(image.source(), base, buffers)
-        .map_err(|e| format!("error decodificando imagen {index}: {e}"))
+    let decoded = match image.source() {
+        Source::View { view, .. } => {
+            let parent = buffers
+                .get(view.buffer().index())
+                .map(|data| data.0.as_slice())
+                .ok_or_else(|| format!("imagen glTF índice {index} sin buffer"))?;
+            let begin = view.offset();
+            let end = begin
+                .checked_add(view.length())
+                .ok_or_else(|| format!("imagen glTF índice {index} fuera de rango"))?;
+            let bytes = parent
+                .get(begin..end)
+                .ok_or_else(|| format!("imagen glTF índice {index} fuera de rango"))?;
+            image_decode::decode_image_bytes(bytes)
+        }
+        Source::Uri { uri, .. } => decode_gltf_image_uri(uri, base),
+    }
+    .ok_or_else(|| format!("error decodificando imagen {index}: formato inválido o límites"))?;
+    gltf_data_from_dynamic(decoded).ok_or_else(|| format!("formato de imagen {index} no soportado"))
 }
 
 /// Decodifica la variante embebida más pequeña del `baseColor` de cada material.

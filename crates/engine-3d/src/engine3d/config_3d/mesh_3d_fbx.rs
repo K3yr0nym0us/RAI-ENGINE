@@ -14,20 +14,20 @@ fn white_pixel() -> (Vec<u8>, u32, u32) {
 }
 
 fn decode_image_bytes(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
-    let img = image::load_from_memory(bytes).ok()?;
+    let img = crate::engine3d::assets::image_decode::decode_image_bytes(bytes)?;
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width(), rgba.height());
     Some((rgba.into_raw(), w, h))
 }
 
 fn load_image_path(path: &Path) -> (Vec<u8>, u32, u32) {
-    match image::open(path) {
-        Ok(img) => {
+    match crate::engine3d::assets::image_decode::decode_image_file(path) {
+        Some(img) => {
             let rgba = img.to_rgba8();
             let (w, h) = (rgba.width(), rgba.height());
             (rgba.into_raw(), w, h)
         }
-        Err(_) => white_pixel(),
+        None => white_pixel(),
     }
 }
 

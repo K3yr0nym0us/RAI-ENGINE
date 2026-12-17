@@ -3,6 +3,7 @@
 pub mod bake;
 pub mod bcn;
 pub mod bundled;
+pub mod image_decode;
 pub mod import;
 pub mod load;
 pub mod model_asset_blob;

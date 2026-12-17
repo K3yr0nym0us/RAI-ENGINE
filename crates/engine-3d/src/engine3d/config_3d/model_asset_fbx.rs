@@ -638,7 +638,8 @@ fn fbx_texture_rgba(mesh: &ufbx::Mesh, fbx_dir: &Path) -> (Vec<u8>, u32, u32) {
         && let Some(tex) = fbx_material_texture(mat)
     {
         if !tex.content.is_empty()
-            && let Ok(img) = image::load_from_memory(&tex.content)
+            && let Some(img) =
+                crate::engine3d::assets::image_decode::decode_image_bytes(&tex.content)
         {
             let rgba = img.to_rgba8();
             let w = rgba.width();
@@ -660,7 +661,8 @@ fn fbx_texture_rgba(mesh: &ufbx::Mesh, fbx_dir: &Path) -> (Vec<u8>, u32, u32) {
                 fbx_dir.join(path)
             };
             if resolved.is_file()
-                && let Ok(img) = image::open(&resolved)
+                && let Some(img) =
+                    crate::engine3d::assets::image_decode::decode_image_file(&resolved)
             {
                 let rgba = img.to_rgba8();
                 let w = rgba.width();
