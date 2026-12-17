@@ -4,6 +4,7 @@
 //! `wg_chunk_textures` mientras este worker está en un job. Un `generation`
 //! nuevo invalida el job; el worker termina la llamada FFI en curso y sale.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -20,6 +21,59 @@ use crate::engine3d::mesh::Vertex;
 
 /// Tope de mallas CPU en vuelo: el worker se bloquea si el tick no drena.
 pub const WORKER_RESULT_BOUND: usize = 8;
+
+/// Upper bounds for plugin-provided mesh buffers. Legitimate plugin chunks use
+/// a padded 34^3 grid at LOD 0 (at most ~157k vertex slots) and at most 15
+/// indices per cell (~540k indices); these caps keep ample headroom while
+/// rejecting corrupt counts before any `from_raw_parts`.
+const MAX_CHUNK_VERTICES: usize = 1 << 19;
+const MAX_CHUNK_INDICES: usize = 1 << 21;
+
+/// Plugin splat/albedo textures are at most `SPLAT_DIM = 64` texels per side at
+/// LOD 0; 1024 is a generous hard cap over `len == dim * dim * 4` bytes.
+const MAX_TEXTURE_DIM: u32 = 1024;
+const MAX_TEXTURE_BYTES: usize = 4 * 1024 * 1024;
+
+struct MeshBuffersGuard {
+    ffi: WorldgenFfi,
+    buffers: WgMeshBuffers,
+}
+
+impl Drop for MeshBuffersGuard {
+    fn drop(&mut self) {
+        // # Seguridad: el struct proviene de esta misma biblioteca y se libera una sola vez.
+        unsafe { (self.ffi.free_mesh_buffers)(&self.buffers) };
+    }
+}
+
+struct ChunkTexturesGuard {
+    ffi: WorldgenFfi,
+    buffers: WgChunkTextures,
+}
+
+impl Drop for ChunkTexturesGuard {
+    fn drop(&mut self) {
+        // # Seguridad: el struct proviene de esta misma biblioteca y se libera una sola vez.
+        unsafe { (self.ffi.free_chunk_textures)(&self.buffers) };
+    }
+}
+
+/// Frees a newly created plugin world handle if the job unwinds or cancels
+/// before the handle is delivered to the engine.
+struct NewWorldGuard {
+    ffi: WorldgenFfi,
+    handle: *mut std::ffi::c_void,
+    armed: bool,
+}
+
+impl Drop for NewWorldGuard {
+    fn drop(&mut self) {
+        if self.armed && !self.handle.is_null() {
+            // # Seguridad: handle recién creado por esta misma FFI.
+            unsafe { (self.ffi.world_free)(self.handle) };
+        }
+    }
+}
 
 /// Punteros ABI copiados. Válidos mientras viva la `WorldgenLibrary` del engine.
 #[derive(Clone, Copy)]
@@ -131,7 +185,7 @@ fn worker_loop(
     while let Ok(job) = job_rx.recv() {
         match job {
             WorldgenJob::Shutdown => break,
-            WorldgenJob::Run(job) => run_job(&live, &msg_tx, *job),
+            WorldgenJob::Run(job) => run_job(&live, &msg_tx, job),
         }
     }
 }
@@ -139,45 +193,68 @@ fn worker_loop(
 fn run_job(
     live: &AtomicU64,
     msg_tx: &mpsc::SyncSender<WorldgenWorkerMsg>,
-    mut job: WorldgenRunJob,
+    job: Box<WorldgenRunJob>,
+) {
+    let generation = job.generation;
+    let result = catch_unwind(AssertUnwindSafe(move || {
+        run_job_inner(live, msg_tx, *job);
+    }));
+    if let Err(payload) = result {
+        let _ = msg_tx.send(WorldgenWorkerMsg::Failed {
+            generation,
+            message: format!("panic en rai-worldgen: {}", panic_message(&payload)),
+        });
+    }
+}
+
+fn run_job_inner(
+    live: &AtomicU64,
+    msg_tx: &mpsc::SyncSender<WorldgenWorkerMsg>,
+    job: WorldgenRunJob,
 ) {
     let generation = job.generation;
     let ffi = job.ffi;
     let origin = Vec3::from_array(job.origin);
     let mut handle = job.handle as *mut std::ffi::c_void;
     let mut pending = job.pending;
+    let mut create_json = job.create_json;
     if !still_current(live, generation) {
         let _ = msg_tx.send(WorldgenWorkerMsg::Cancelled { generation });
         return;
     }
 
-    if let Some(json) = job.create_json.take() {
+    if let Some(json) = create_json.take() {
         // # Seguridad: buffer de solo lectura de json.len() bytes.
-        handle = unsafe { (ffi.world_create)(json.as_ptr(), json.len()) };
-        if handle.is_null() {
+        let created = unsafe { (ffi.world_create)(json.as_ptr(), json.len()) };
+        if created.is_null() {
             let _ = msg_tx.send(WorldgenWorkerMsg::Failed {
                 generation,
                 message: last_error_text(ffi, std::ptr::null()),
             });
             return;
         }
+        let mut guard = NewWorldGuard {
+            ffi,
+            handle: created,
+            armed: true,
+        };
         if !still_current(live, generation) {
-            // # Seguridad: handle recién creado por esta misma FFI; el engine no lo vio.
-            unsafe { (ffi.world_free)(handle) };
             let _ = msg_tx.send(WorldgenWorkerMsg::Cancelled { generation });
             return;
         }
         if msg_tx
             .send(WorldgenWorkerMsg::WorldCreated {
                 generation,
-                handle: handle as usize,
+                handle: created as usize,
             })
             .is_err()
         {
-            // # Seguridad: el engine no recibió el handle; hay que liberarlo aquí.
-            unsafe { (ffi.world_free)(handle) };
             return;
         }
+        // The engine now owns the handle (even if the generation is stale, it
+        // defers `world_free` until this job sends its terminal message).
+        guard.armed = false;
+        handle = created;
     } else if handle.is_null() {
         let _ = msg_tx.send(WorldgenWorkerMsg::Failed {
             generation,
@@ -258,6 +335,16 @@ fn run_job(
         let _ = msg_tx.send(WorldgenWorkerMsg::Finished { generation });
     } else {
         let _ = msg_tx.send(WorldgenWorkerMsg::Cancelled { generation });
+    }
+}
+
+fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = panic.downcast_ref::<&str>() {
+        (*message).to_string()
+    } else if let Some(message) = panic.downcast_ref::<String>() {
+        message.clone()
+    } else {
+        "panic desconocido".to_string()
     }
 }
 
@@ -362,24 +449,28 @@ fn mesh_chunk_cpu(
     splat_cache: &mut ColumnSplatCache,
 ) -> Result<PendingCpuChunk, String> {
     let (cx, cy, cz) = key;
-    let mut buffers = WgMeshBuffers::empty();
+    let mut buffers = MeshBuffersGuard {
+        ffi,
+        buffers: WgMeshBuffers::empty(),
+    };
     // # Seguridad: handle vivo de esta generación; out es un struct del ABI.
-    let status = unsafe { (ffi.mesh_chunk)(handle, cx, cy, cz, lod, &mut buffers) };
+    let status = unsafe { (ffi.mesh_chunk)(handle, cx, cy, cz, lod, &mut buffers.buffers) };
     if status != Status::Ok as i32 {
         return Err(format!(
             "wg_mesh_chunk({cx}, {cy}, {cz}) = {status:?}: {}",
             last_error_text(ffi, handle)
         ));
     }
-    let vertices = copy_vertices(&buffers);
-    let indices = copy_indices(&buffers);
-    // # Seguridad: buffers de esta misma llamada.
-    unsafe { (ffi.free_mesh_buffers)(&buffers) };
+    let vertices = copy_vertices(&buffers.buffers)?;
+    let indices = copy_indices(&buffers.buffers)?;
+    // Free before making any other plugin call; Drop owns the single free on
+    // error/panic paths too.
+    drop(buffers);
 
     let splat = match splat_cache.entry((cx, cz)) {
         std::collections::hash_map::Entry::Occupied(entry) => entry.get().clone(),
         std::collections::hash_map::Entry::Vacant(entry) => {
-            let pixels = copy_column_splat(ffi, handle, cx, cz);
+            let pixels = copy_column_splat(ffi, handle, cx, cz)?;
             entry.insert(pixels.clone());
             pixels
         }
@@ -393,32 +484,83 @@ fn mesh_chunk_cpu(
     })
 }
 
-fn copy_vertices(buffers: &WgMeshBuffers) -> Vec<Vertex> {
-    if buffers.vertex_count == 0 {
-        return Vec::new();
-    }
-    // # Seguridad: punteros de wg_mesh_chunk, vertex_count elementos.
-    unsafe {
-        let positions = std::slice::from_raw_parts(buffers.positions, buffers.vertex_count * 3);
-        let normals = std::slice::from_raw_parts(buffers.normals, buffers.vertex_count * 3);
-        let uvs = std::slice::from_raw_parts(buffers.uvs, buffers.vertex_count * 2);
-        (0..buffers.vertex_count)
-            .map(|i| Vertex {
-                position: [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]],
-                normal: [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]],
-                uv: [uvs[i * 2], uvs[i * 2 + 1]],
-                tangent: [1.0, 0.0, 0.0, 1.0],
-            })
-            .collect()
-    }
+fn aligned_to<T>(ptr: *const T) -> bool {
+    (ptr as usize).is_multiple_of(std::mem::align_of::<T>())
 }
 
-fn copy_indices(buffers: &WgMeshBuffers) -> Vec<u32> {
-    if buffers.index_count == 0 {
-        return Vec::new();
+fn copy_vertices(buffers: &WgMeshBuffers) -> Result<Vec<Vertex>, String> {
+    let count = buffers.vertex_count;
+    if count == 0 {
+        return Ok(Vec::new());
     }
-    // # Seguridad: ver copy_vertices.
-    unsafe { std::slice::from_raw_parts(buffers.indices, buffers.index_count) }.to_vec()
+    if count > MAX_CHUNK_VERTICES {
+        return Err(format!(
+            "wg_mesh_chunk: vertex_count={count} supera el máximo {MAX_CHUNK_VERTICES}"
+        ));
+    }
+    let pos_len = count
+        .checked_mul(3)
+        .ok_or_else(|| format!("wg_mesh_chunk: vertex_count={count} desborda"))?;
+    let uv_len = count
+        .checked_mul(2)
+        .ok_or_else(|| format!("wg_mesh_chunk: vertex_count={count} desborda"))?;
+    if buffers.positions.is_null() || buffers.normals.is_null() || buffers.uvs.is_null() {
+        return Err(format!(
+            "wg_mesh_chunk: punteros nulos con vertex_count={count}"
+        ));
+    }
+    if !aligned_to(buffers.positions) || !aligned_to(buffers.normals) || !aligned_to(buffers.uvs) {
+        return Err(format!(
+            "wg_mesh_chunk: punteros desalineados con vertex_count={count}"
+        ));
+    }
+    // # Seguridad: punteros no nulos/alneados y longitudes comprobadas.
+    let (positions, normals, uvs) = unsafe {
+        (
+            std::slice::from_raw_parts(buffers.positions, pos_len),
+            std::slice::from_raw_parts(buffers.normals, pos_len),
+            std::slice::from_raw_parts(buffers.uvs, uv_len),
+        )
+    };
+    let mut vertices = Vec::with_capacity(count);
+    for i in 0..count {
+        vertices.push(Vertex {
+            position: [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]],
+            normal: [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]],
+            uv: [uvs[i * 2], uvs[i * 2 + 1]],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+        });
+    }
+    Ok(vertices)
+}
+
+fn copy_indices(buffers: &WgMeshBuffers) -> Result<Vec<u32>, String> {
+    let count = buffers.index_count;
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    if count > MAX_CHUNK_INDICES {
+        return Err(format!(
+            "wg_mesh_chunk: index_count={count} supera el máximo {MAX_CHUNK_INDICES}"
+        ));
+    }
+    if !count.is_multiple_of(3) {
+        return Err(format!(
+            "wg_mesh_chunk: index_count={count} no es múltiplo de 3"
+        ));
+    }
+    if buffers.indices.is_null() {
+        return Err(format!(
+            "wg_mesh_chunk: puntero de índices nulo con index_count={count}"
+        ));
+    }
+    if !aligned_to(buffers.indices) {
+        return Err(format!(
+            "wg_mesh_chunk: puntero de índices desalineado con index_count={count}"
+        ));
+    }
+    // # Seguridad: puntero no nulo/alneado y longitud acotada.
+    Ok(unsafe { std::slice::from_raw_parts(buffers.indices, count) }.to_vec())
 }
 
 fn copy_column_splat(
@@ -426,34 +568,66 @@ fn copy_column_splat(
     handle: *mut std::ffi::c_void,
     cx: i32,
     cz: i32,
-) -> Option<(Vec<u8>, u32)> {
-    let mut buffers = WgChunkTextures::empty();
-    // # Seguridad: handle vivo; struct del ABI.
-    let status = unsafe { (ffi.chunk_textures)(handle, cx, cz, 0, &mut buffers) };
-    let source_ptr = if !buffers.splat.is_null() {
-        buffers.splat
-    } else {
-        buffers.albedo
+) -> Result<Option<(Vec<u8>, u32)>, String> {
+    let mut guard = ChunkTexturesGuard {
+        ffi,
+        buffers: WgChunkTextures::empty(),
     };
-    if status == Status::Ok as i32 && !source_ptr.is_null() {
-        // # Seguridad: len bytes del contrato; se copian antes de liberar.
-        let pixels = unsafe { std::slice::from_raw_parts(source_ptr, buffers.len) }.to_vec();
-        let dim = buffers.dim;
-        unsafe { (ffi.free_chunk_textures)(&buffers) };
-        Some((pixels, dim))
-    } else {
-        if !buffers.albedo.is_null() || !buffers.splat.is_null() {
-            unsafe { (ffi.free_chunk_textures)(&buffers) };
-        }
-        None
+    // # Seguridad: handle vivo; struct del ABI.
+    let status = unsafe { (ffi.chunk_textures)(handle, cx, cz, 0, &mut guard.buffers) };
+    if status != Status::Ok as i32 {
+        return Ok(None);
     }
+    let splat_nonnull = !guard.buffers.splat.is_null();
+    let albedo_nonnull = !guard.buffers.albedo.is_null();
+    if !splat_nonnull && !albedo_nonnull {
+        if guard.buffers.len == 0 && guard.buffers.dim == 0 {
+            return Ok(None);
+        }
+        return Err(format!(
+            "wg_chunk_textures({cx}, {cz}): punteros nulos con len={} dim={}",
+            guard.buffers.len, guard.buffers.dim
+        ));
+    }
+    let dim = guard.buffers.dim;
+    if dim == 0 {
+        return Err(format!(
+            "wg_chunk_textures({cx}, {cz}): dim=0 con texturas no nulas"
+        ));
+    }
+    if dim > MAX_TEXTURE_DIM {
+        return Err(format!(
+            "wg_chunk_textures({cx}, {cz}): dim={dim} supera el máximo {MAX_TEXTURE_DIM}"
+        ));
+    }
+    let side = dim as usize;
+    let expected = side
+        .checked_mul(side)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| format!("wg_chunk_textures({cx}, {cz}): dim={dim} desborda"))?;
+    if guard.buffers.len > MAX_TEXTURE_BYTES || guard.buffers.len != expected {
+        return Err(format!(
+            "wg_chunk_textures({cx}, {cz}): len={} != dim*dim*4={expected} (dim={dim})",
+            guard.buffers.len
+        ));
+    }
+    let source_ptr = if splat_nonnull {
+        guard.buffers.splat
+    } else {
+        guard.buffers.albedo
+    };
+    // # Seguridad: puntero no nulo (u8 siempre alineado) y len==dim²*4 acotado.
+    let pixels = unsafe { std::slice::from_raw_parts(source_ptr, guard.buffers.len) }.to_vec();
+    drop(guard);
+    Ok(Some((pixels, dim)))
 }
 
 fn last_error_text(ffi: WorldgenFfi, world: *const std::ffi::c_void) -> String {
     let mut buffer = [0u8; 512];
     // # Seguridad: buffer local; firma del contrato.
     let n = unsafe { (ffi.last_error)(world, buffer.as_mut_ptr(), buffer.len()) };
-    std::str::from_utf8(&buffer[..n.min(buffer.len() - 1)])
+    let len = n.min(buffer.len().saturating_sub(1));
+    std::str::from_utf8(&buffer[..len])
         .unwrap_or("error del plugin ilegible")
         .trim_end_matches('\0')
         .to_string()
@@ -505,5 +679,42 @@ mod tests {
         assert_eq!(next_scan_column(&mut scan), None);
         let (completed, total) = scan_progress(&scan);
         assert_eq!((completed, total), (2, 2));
+    }
+
+    #[test]
+    fn copy_vertices_validates_pointers_and_caps() {
+        let mut buffers = WgMeshBuffers::empty();
+        buffers.vertex_count = 1;
+        assert!(copy_vertices(&buffers).is_err());
+        buffers.vertex_count = MAX_CHUNK_VERTICES + 1;
+        assert!(copy_vertices(&buffers).is_err());
+
+        let mut positions = [1.0f32, 2.0, 3.0];
+        let mut normals = [0.0f32, 1.0, 0.0];
+        let mut uvs = [0.0f32, 1.0];
+        buffers.vertex_count = 1;
+        buffers.positions = positions.as_mut_ptr();
+        buffers.normals = normals.as_mut_ptr();
+        buffers.uvs = uvs.as_mut_ptr();
+        let vertices = copy_vertices(&buffers).expect("valid vertex buffer");
+        assert_eq!(vertices.len(), 1);
+        assert_eq!(vertices[0].position, [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn copy_indices_validates_caps_and_triangle_multiple() {
+        let mut indices = [0u32, 1, 2];
+        let mut buffers = WgMeshBuffers::empty();
+        buffers.indices = indices.as_mut_ptr();
+        buffers.index_count = 3;
+        assert_eq!(copy_indices(&buffers).expect("valid indices").len(), 3);
+
+        buffers.index_count = 2;
+        assert!(copy_indices(&buffers).is_err());
+        buffers.index_count = MAX_CHUNK_INDICES + 3;
+        assert!(copy_indices(&buffers).is_err());
+        buffers.index_count = 3;
+        buffers.indices = std::ptr::null_mut();
+        assert!(copy_indices(&buffers).is_err());
     }
 }

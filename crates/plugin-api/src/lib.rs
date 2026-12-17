@@ -52,6 +52,9 @@ pub enum PluginStatus {
     Unsupported = 4,
 }
 
+/// Upper bound for descriptor strings accepted from a plugin.
+pub const MAX_PLUGIN_STRING_BYTES: usize = 4096;
+
 /// UTF-8 string owned by the plugin and valid while the library is loaded.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -72,16 +75,24 @@ impl PluginStr {
 
     /// Reads the string as UTF-8.
     ///
+    /// Returns `None` for a null pointer, an empty string, a length above
+    /// [`MAX_PLUGIN_STRING_BYTES`], an overflowing address range or invalid
+    /// UTF-8.
+    ///
     /// # Safety
     ///
-    /// `ptr` and `len` must describe a valid byte range that stays alive for
-    /// the lifetime of the loaded plugin.
+    /// `ptr` and `len` must describe a readable byte range owned by the loaded
+    /// plugin that stays alive for the lifetime of the library. The returned
+    /// `'static` borrow is only valid while the plugin library remains loaded;
+    /// the host copies descriptor strings immediately after loading.
     #[must_use]
     pub unsafe fn as_str(&self) -> Option<&'static str> {
-        if self.ptr.is_null() || self.len == 0 {
+        if self.ptr.is_null() || self.len == 0 || self.len > MAX_PLUGIN_STRING_BYTES {
             return None;
         }
-        // # Safety: caller guarantees the range belongs to the loaded plugin.
+        (self.ptr as usize).checked_add(self.len)?;
+        // # Safety: caller guarantees the range belongs to the loaded plugin;
+        // null/empty, length and address-overflow checks keep the request sane.
         let bytes = unsafe { std::slice::from_raw_parts(self.ptr, self.len) };
         std::str::from_utf8(bytes).ok()
     }
@@ -152,3 +163,32 @@ pub type PluginEntryFn = unsafe extern "C" fn(*mut PluginDescriptorV1) -> i32;
 pub type WorldHandle = *mut c_void;
 /// Read-only opaque world handle.
 pub type WorldHandleConst = *const c_void;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_str_rejects_invalid_descriptor_strings() {
+        let null = PluginStr {
+            ptr: std::ptr::null(),
+            len: 0,
+        };
+        assert!(unsafe { null.as_str() }.is_none());
+
+        let empty = PluginStr::from_bytes(b"");
+        assert!(unsafe { empty.as_str() }.is_none());
+
+        let oversized = PluginStr {
+            ptr: b"x".as_ptr(),
+            len: MAX_PLUGIN_STRING_BYTES + 1,
+        };
+        assert!(unsafe { oversized.as_str() }.is_none());
+
+        let invalid_utf8 = PluginStr::from_bytes(&[0xff, 0xfe]);
+        assert!(unsafe { invalid_utf8.as_str() }.is_none());
+
+        let valid = PluginStr::from_bytes(b"texture-upscale");
+        assert_eq!(unsafe { valid.as_str() }, Some("texture-upscale"));
+    }
+}

@@ -75,7 +75,9 @@ pub struct UpscaleParams {
     pub tile_side: u32,
     /// Unsharp-mask strength x100 (0 = off). Backends may ignore it.
     pub sharpen_x100: i32,
-    /// Optional progress callback (percent by processed output rows).
+    /// Optional progress callback (percent by processed output rows). Must be
+    /// invoked synchronously before `upscale` returns; the host owns
+    /// `progress_userdata` only for the duration of that call.
     pub progress: Option<ProgressFn>,
     /// Opaque pointer forwarded to `progress`.
     pub progress_userdata: *mut c_void,
@@ -140,7 +142,9 @@ pub struct TextureUpscaleApiV1 {
     /// the result into `out`.
     pub upscale:
         unsafe extern "C" fn(*const u8, usize, *const UpscaleParams, *mut UpscaleOutput) -> i32,
-    /// Frees an output produced by `upscale` (single allocator rule).
+    /// Frees an output produced by `upscale` (single allocator rule). The host
+    /// calls it exactly once for every output whose `data` is non-null,
+    /// including outputs left behind by a failed `upscale` call.
     pub free_output: unsafe extern "C" fn(*const UpscaleOutput),
     /// Copies the last error as UTF-8 into `buffer`; returns bytes written.
     pub last_error: unsafe extern "C" fn(*mut u8, usize) -> usize,

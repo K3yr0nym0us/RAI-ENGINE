@@ -66,11 +66,12 @@ impl SplatAtlas {
 
 /// Handle opaco del mundo en la DLL.
 ///
-/// `unsafe impl Send` justificado: el handle se usa en el hilo del engine o, durante
-/// Generating, en el worker `rai-worldgen`. Nunca en ambos a la vez: un job nuevo
-/// invalida el anterior y el engine espera `Cancelled`/`Finished` antes de
-/// `world_free` / scatter. `wg_world_create` corre en el worker. El `Library`
-/// vive en [`WorldgenState`].
+/// `unsafe impl Send` justified: the handle is used on the engine thread or,
+/// while Generating, on the `rai-worldgen` worker. Never both at once: a new
+/// job invalidates the previous one and the engine waits for its terminal
+/// message (`Cancelled`/`Finished`/`Failed`) before `world_free` / scatter.
+/// `wg_world_create` runs on the worker. The `Library` lives in
+/// [`WorldgenState`] and must outlive every handle it created.
 pub struct WgWorldHandle(pub *mut std::ffi::c_void);
 // # Seguridad: el contrato del plugin no permite usos concurrentes del handle.
 unsafe impl Send for WgWorldHandle {}
@@ -261,6 +262,10 @@ pub struct WorldgenState {
     pub library: Option<WorldgenLibrary>,
     /// Handle del mundo en la DLL (creado con la config aplicada).
     pub world: Option<WgWorldHandle>,
+    /// Handles that must be freed only once the worker is quiescent (stale
+    /// `WorldCreated` messages or a replaced handle). Freed after the worker
+    /// sends its terminal message or is joined in `Drop`.
+    pub retired_worlds: Vec<WgWorldHandle>,
     /// Config JSON camelCase (se aplica cuando la biblioteca esté disponible).
     pub config_json: Option<String>,
     /// Estado de alto nivel.
@@ -342,6 +347,7 @@ impl Default for WorldgenState {
             last_error: None,
             library: None,
             world: None,
+            retired_worlds: Vec::new(),
             config_json: None,
             status: WorldgenStatus::MissingLibrary,
             pending: Vec::new(),
@@ -381,27 +387,49 @@ impl Default for WorldgenState {
 
 impl Drop for WorldgenState {
     fn drop(&mut self) {
+        // Invalidate the live job and queue shutdown. Drain the result channel
+        // until the worker disconnects (it exits after finishing the current
+        // job and consuming `Shutdown`), collecting any handle the worker
+        // created via `WorldCreated` so it is freed after the join.
+        self.generation_id = self.generation_id.wrapping_add(1);
         self.live_generation
-            .fetch_add(1, std::sync::atomic::Ordering::Release);
+            .store(self.generation_id, std::sync::atomic::Ordering::Release);
         if let Some(tx) = self.job_tx.take() {
             let _ = tx.send(WorldgenJob::Shutdown);
         }
+        let mut retired = std::mem::take(&mut self.retired_worlds);
         if let Some(rx) = self.result_rx.take() {
-            while rx
-                .recv_timeout(std::time::Duration::from_millis(50))
-                .is_ok()
-            {}
+            while let Ok(msg) = rx.recv() {
+                if let WorldgenWorkerMsg::WorldCreated { handle, .. } = msg {
+                    let ptr = handle as *mut std::ffi::c_void;
+                    if !ptr.is_null() {
+                        retired.push(WgWorldHandle(ptr));
+                    }
+                }
+            }
         }
+        // If the plugin is truly stuck inside an FFI call forever, this join
+        // waits forever on purpose: freeing the handle or dropping the DLL
+        // while the worker is inside it would be a use-after-free.
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-        // El campo `library` se destruye después de este cuerpo. Liberar el
-        // handle aquí evita descargar la DLL con el mundo todavía vivo.
-        if let Some(handle) = self.world.take()
-            && let Some(library) = self.library.as_ref()
-        {
-            // # Seguridad: handle creado por esta misma biblioteca, una sola vez.
-            unsafe { (library.world_free)(handle.0) };
+        // The `library` field is destroyed after this body. Free every retired
+        // handle and the active handle now that the worker can no longer call
+        // into the DLL, before the library itself is unloaded.
+        if let Some(library) = self.library.as_ref() {
+            for handle in retired {
+                if !handle.0.is_null() {
+                    // # Seguridad: handle creado por esta biblioteca, una sola vez y con el worker ya unido.
+                    unsafe { (library.world_free)(handle.0) };
+                }
+            }
+            if let Some(handle) = self.world.take()
+                && !handle.0.is_null()
+            {
+                // # Seguridad: handle activo creado por esta biblioteca; el worker ya terminó.
+                unsafe { (library.world_free)(handle.0) };
+            }
         }
     }
 }

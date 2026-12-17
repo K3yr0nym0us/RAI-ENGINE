@@ -26,7 +26,6 @@ pub use types::CHUNKS_PER_FRAME;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
 
 use glam::Vec3;
 use serde::Deserialize;
@@ -45,6 +44,25 @@ use crate::engine3d::config_3d::worldgen::worker::{
 use crate::engine3d::ecs::{MeshComponent, MeshLocalAabb, NonSelectable, SurfacePbr, Transform};
 use crate::engine3d::ipc::{EngineEvent, send_event};
 use crate::engine3d::{MAX_WORLD_HEIGHT_3D, MIN_WORLD_HEIGHT_3D};
+
+/// Hard cap for scatter placements accepted from the plugin. The plugin itself
+/// clamps `max_instances` to `MAX_SCATTER_INSTANCES = 200_000`.
+const MAX_SCATTER_PLACEMENTS: usize = 200_000;
+
+/// Frees the scatter output exactly once when the call scope ends, including
+/// error and validation-failure paths.
+struct ScatterBufferGuard {
+    free_scatter:
+        unsafe extern "C" fn(*const crate::engine3d::config_3d::worldgen::abi::WgScatterPlacements),
+    out: crate::engine3d::config_3d::worldgen::abi::WgScatterPlacements,
+}
+
+impl Drop for ScatterBufferGuard {
+    fn drop(&mut self) {
+        // # Seguridad: `out` proviene de esta biblioteca; se libera una sola vez.
+        unsafe { (self.free_scatter)(&self.out) };
+    }
+}
 
 /// Campos mínimos de `WorldGenConfig` que el engine necesita para planificar la
 /// rejilla de chunks (el resto de la config solo lo interpreta la DLL).
@@ -560,29 +578,66 @@ impl super::super::engine::State {
             });
             return;
         };
-        let Some(handle) = self.worldgen.world.as_ref() else {
+        let Some(world_ptr) = self.worldgen.world.as_ref().map(|handle| handle.0) else {
             send_event(&EngineEvent::WorldGenError {
                 message: "world_gen_scatter sin config aplicada".to_string(),
             });
             return;
         };
-        let mut out = crate::engine3d::config_3d::worldgen::abi::WgScatterPlacements::empty();
+        let mut guard = ScatterBufferGuard {
+            free_scatter: library.free_scatter,
+            out: crate::engine3d::config_3d::worldgen::abi::WgScatterPlacements::empty(),
+        };
         // # Seguridad: handle válido y buffers del contrato ABI.
-        let status =
-            unsafe { (library.scatter)(handle.0, rules_json.as_ptr(), rules_json.len(), &mut out) };
+        let status = unsafe {
+            (library.scatter)(
+                world_ptr,
+                rules_json.as_ptr(),
+                rules_json.len(),
+                &mut guard.out,
+            )
+        };
         if status != crate::engine3d::config_3d::worldgen::abi::Status::Ok as i32 {
             let message = format!(
                 "wg_scatter({blueprint_id}) = {status:?}: {}",
-                library.last_error_text(handle.0)
+                library.last_error_text(world_ptr)
+            );
+            // `guard` frees any non-null data allocated before the error.
+            self.worldgen.last_error = Some(message.clone());
+            send_event(&EngineEvent::WorldGenError { message });
+            return;
+        }
+        let len = guard.out.len;
+        let bytes_ok = len
+            .checked_mul(std::mem::size_of::<
+                crate::engine3d::config_3d::worldgen::abi::WgPlacement,
+            >())
+            .is_some();
+        if len > MAX_SCATTER_PLACEMENTS || (len > 0 && guard.out.data.is_null()) || !bytes_ok {
+            let message = format!(
+                "wg_scatter({blueprint_id}): buffer inválido (len={len}, data nulo={})",
+                guard.out.data.is_null()
             );
             self.worldgen.last_error = Some(message.clone());
             send_event(&EngineEvent::WorldGenError { message });
             return;
         }
-        // # Seguridad: se copia antes de liberar (allocator único).
-        let placements: Vec<crate::engine3d::config_3d::worldgen::abi::WgPlacement> =
-            unsafe { std::slice::from_raw_parts(out.data, out.len) }.to_vec();
-        unsafe { (library.free_scatter)(&out) };
+        // # Seguridad: puntero no nulo, alineado y len acotado/comprobado; se copia antes de liberar.
+        let placements: Vec<crate::engine3d::config_3d::worldgen::abi::WgPlacement> = if len == 0 {
+            Vec::new()
+        } else if !(guard.out.data as usize).is_multiple_of(std::mem::align_of::<
+            crate::engine3d::config_3d::worldgen::abi::WgPlacement,
+        >()) {
+            let message =
+                format!("wg_scatter({blueprint_id}): buffer con alineación inválida (len={len})");
+            self.worldgen.last_error = Some(message.clone());
+            send_event(&EngineEvent::WorldGenError { message });
+            return;
+        } else {
+            unsafe { std::slice::from_raw_parts(guard.out.data, len) }.to_vec()
+        };
+        // Free exactly once before mutating engine state.
+        drop(guard);
         // El préstamo de `library` termina aquí; a partir de este punto se
         // puede mutar `self` para colocar las entidades.
 
@@ -848,8 +903,18 @@ impl super::super::engine::State {
     }
 
     fn worldgen_ensure_worker(&mut self) {
-        if self.worldgen.job_tx.is_some() {
+        let worker_finished = self
+            .worldgen
+            .worker
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished);
+        if self.worldgen.job_tx.is_some() && !worker_finished {
             return;
+        }
+        if self.worldgen.job_tx.is_some() || self.worldgen.worker.is_some() {
+            self.worldgen_reap_dead_worker();
+            self.worldgen.inflight = None;
+            self.worldgen_free_retired_worlds();
         }
         let live = Arc::clone(&self.worldgen.live_generation);
         let (job_tx, result_rx, join) = spawn_worldgen_worker(live);
@@ -858,9 +923,45 @@ impl super::super::engine::State {
         self.worldgen.worker = Some(join);
     }
 
+    /// Drops the worker channels and joins a thread that has already ended (or
+    /// whose result channel is disconnected). Never call while the thread may
+    /// still execute plugin FFI unless the join is the intended wait.
+    fn worldgen_reap_dead_worker(&mut self) {
+        self.worldgen.job_tx = None;
+        if let Some(worker) = self.worldgen.worker.take() {
+            let _ = worker.join();
+        }
+        if let Some(rx) = self.worldgen.result_rx.take() {
+            while let Ok(msg) = rx.try_recv() {
+                if let WorldgenWorkerMsg::WorldCreated { handle, .. } = msg {
+                    let ptr = handle as *mut std::ffi::c_void;
+                    if !ptr.is_null() {
+                        self.worldgen.retired_worlds.push(WgWorldHandle(ptr));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Frees retired handles. The worker must already be quiescent (terminal
+    /// message received, dead/joined, or idle with no inflight job).
+    fn worldgen_free_retired_worlds(&mut self) {
+        let retired = std::mem::take(&mut self.worldgen.retired_worlds);
+        let Some(library) = self.worldgen.library.as_ref() else {
+            return;
+        };
+        for handle in retired {
+            if !handle.0.is_null() {
+                // # Seguridad: handle de esta biblioteca; worker ya en reposo.
+                unsafe { (library.world_free)(handle.0) };
+            }
+        }
+    }
+
     fn worldgen_cancel_worker(&mut self) {
         let Some(old) = self.worldgen.inflight else {
             self.worldgen.gpu_queue.clear();
+            self.worldgen_free_retired_worlds();
             return;
         };
         self.worldgen.generation_id = self.worldgen.generation_id.wrapping_add(1);
@@ -868,13 +969,33 @@ impl super::super::engine::State {
             .live_generation
             .store(self.worldgen.generation_id, Ordering::Release);
         self.worldgen.gpu_queue.clear();
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while self.worldgen.inflight == Some(old) && Instant::now() < deadline {
-            if !self.worldgen_try_recv_worker() {
-                std::thread::yield_now();
+        // Wait for the worker's terminal message (`Cancelled`/`Finished`/
+        // `Failed`) before the caller frees the world or unloads the DLL. A
+        // plugin that hangs forever blocks here safely instead of causing a
+        // use-after-free; draining the bounded result channel unblocks the
+        // worker's progress/chunk sends.
+        while self.worldgen.inflight == Some(old) {
+            let received = match self.worldgen.result_rx.as_ref() {
+                Some(rx) => rx.recv(),
+                None => {
+                    self.worldgen_reap_dead_worker();
+                    self.worldgen.inflight = None;
+                    break;
+                }
+            };
+            match received {
+                Ok(msg) => self.worldgen_handle_worker_msg(msg),
+                Err(_) => {
+                    // Disconnected: the worker thread has exited (or panicked);
+                    // joining it guarantees no plugin call can still run.
+                    self.worldgen_reap_dead_worker();
+                    self.worldgen.inflight = None;
+                    break;
+                }
             }
         }
         self.worldgen.gpu_queue.clear();
+        self.worldgen_free_retired_worlds();
     }
 
     fn worldgen_dispatch_generation(&mut self) {
@@ -916,6 +1037,8 @@ impl super::super::engine::State {
             && tx.send(job).is_err()
         {
             self.worldgen.inflight = None;
+            self.worldgen_reap_dead_worker();
+            self.worldgen_free_retired_worlds();
             self.worldgen_set_status(WorldgenStatus::LibraryError);
             send_event(&EngineEvent::WorldGenError {
                 message: "hilo rai-worldgen cerrado".into(),
@@ -928,30 +1051,54 @@ impl super::super::engine::State {
     }
 
     fn worldgen_try_recv_worker(&mut self) -> bool {
-        let msg = {
-            let Some(rx) = self.worldgen.result_rx.as_ref() else {
+        let msg = match self.worldgen.result_rx.as_ref().map(|rx| rx.try_recv()) {
+            Some(Ok(msg)) => msg,
+            Some(Err(std::sync::mpsc::TryRecvError::Empty)) | None => return false,
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                self.worldgen_handle_worker_disconnected();
                 return false;
-            };
-            match rx.try_recv() {
-                Ok(msg) => msg,
-                Err(_) => return false,
             }
         };
+        self.worldgen_handle_worker_msg(msg);
+        true
+    }
+
+    fn worldgen_handle_worker_disconnected(&mut self) {
+        let had_inflight = self.worldgen.inflight.take();
+        self.worldgen_reap_dead_worker();
+        if let Some(generation) = had_inflight
+            && generation == self.worldgen.generation_id
+        {
+            self.worldgen.gpu_queue.clear();
+            self.worldgen.replace_ground = false;
+            let message = "el hilo rai-worldgen terminó inesperadamente".to_string();
+            self.worldgen.last_error = Some(message.clone());
+            self.worldgen_set_status(WorldgenStatus::LibraryError);
+            send_event(&EngineEvent::WorldGenError { message });
+        }
+        // Worker joined: it can no longer use any handle.
+        self.worldgen_free_retired_worlds();
+    }
+
+    fn worldgen_handle_worker_msg(&mut self, msg: WorldgenWorkerMsg) {
         let live = self.worldgen.generation_id;
         match msg {
             WorldgenWorkerMsg::WorldCreated { generation, handle } => {
                 let ptr = handle as *mut std::ffi::c_void;
+                if ptr.is_null() {
+                    return;
+                }
                 if generation == live {
-                    if let Some(old) = self.worldgen.world.take()
-                        && let Some(library) = self.worldgen.library.as_ref()
-                    {
-                        // # Seguridad: handle previo de esta misma biblioteca.
-                        unsafe { (library.world_free)(old.0) };
+                    if let Some(old) = self.worldgen.world.replace(WgWorldHandle(ptr)) {
+                        // Free the replaced handle only after the worker is
+                        // quiescent; the current job does not use it, but this
+                        // keeps every `world_free` behind a terminal message.
+                        self.worldgen.retired_worlds.push(old);
                     }
-                    self.worldgen.world = Some(WgWorldHandle(ptr));
-                } else if let Some(library) = self.worldgen.library.as_ref() {
-                    // # Seguridad: job obsoleto; el worker ya no posee el handle.
-                    unsafe { (library.world_free)(ptr) };
+                } else {
+                    // Stale generation: the worker may still be using this
+                    // handle until it sends its terminal message.
+                    self.worldgen.retired_worlds.push(WgWorldHandle(ptr));
                 }
             }
             WorldgenWorkerMsg::ScanProgress {
@@ -1000,7 +1147,6 @@ impl super::super::engine::State {
             }
             _ => {}
         }
-        true
     }
 
     /// Tras meshear: si una cueva queda bajo y = 0, baja el piso de la caja;
@@ -1059,11 +1205,15 @@ impl super::super::engine::State {
 
     /// Libera el handle con la biblioteca que lo creó. No suelta la DLL.
     fn worldgen_release_world(&mut self) {
+        // Cancel and wait for the worker's terminal message first: this is the
+        // only point where the engine may call `world_free` safely.
         self.worldgen_cancel_worker();
+        self.worldgen_free_retired_worlds();
         if let Some(handle) = self.worldgen.world.take()
+            && !handle.0.is_null()
             && let Some(library) = self.worldgen.library.as_ref()
         {
-            // # Seguridad: handle creado por esta DLL; no se reutiliza.
+            // # Seguridad: handle creado por esta DLL; worker en reposo y se libera una vez.
             unsafe { (library.world_free)(handle.0) };
         }
     }
@@ -1921,8 +2071,13 @@ fn decode_terrain_layer(
     cap: u32,
     side: u32,
 ) -> Result<Vec<Vec<u8>>, String> {
-    let image = image::open(path)
-        .map_err(|error| format!("no se pudo abrir {}: {error}", path.display()))?;
+    let image =
+        crate::engine3d::assets::image_decode::decode_image_file(path).ok_or_else(|| {
+            format!(
+                "no se pudo abrir {}: imagen inválida o fuera de los límites de decodificación",
+                path.display()
+            )
+        })?;
     let rgba = image.to_rgba8();
     let (width, height) = rgba.dimensions();
     let (clamped, clamped_w, clamped_h) =

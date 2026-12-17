@@ -1,6 +1,7 @@
 //! Texture-upscale plugin loading through the generic plugin descriptor.
 
 use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -41,6 +42,7 @@ pub struct UpscaleRequest<'a> {
 /// ABI promises.
 struct CallbackState<'a> {
     cancelled: AtomicU32,
+    callback_failed: AtomicBool,
     caller_cancelled: &'a AtomicBool,
     on_progress: &'a (dyn Fn(u32) + Sync),
 }
@@ -49,14 +51,55 @@ unsafe extern "C" fn progress_callback(userdata: *mut c_void, percent: u32) {
     if userdata.is_null() {
         return;
     }
-    // # Safety: the host owns the state for the duration of the call and the
-    // userdata pointer is forwarded verbatim from `UpscaleParams`.
+    // # Safety: the host owns the boxed state for the whole synchronous
+    // `upscale` call and forwards this pointer verbatim in `UpscaleParams`.
+    // Plugins must only invoke the callback before returning from `upscale`;
+    // invoking it later would outlive the box and violate the ABI contract.
     let state = unsafe { &*userdata.cast::<CallbackState<'_>>() };
-    state.cancelled.store(
-        u32::from(state.caller_cancelled.load(Ordering::Relaxed)),
-        Ordering::Relaxed,
-    );
-    (state.on_progress)(percent.min(100));
+    if state.callback_failed.load(Ordering::Relaxed) {
+        state.cancelled.store(1, Ordering::Relaxed);
+        return;
+    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        state.cancelled.store(
+            u32::from(state.caller_cancelled.load(Ordering::Relaxed)),
+            Ordering::Relaxed,
+        );
+        (state.on_progress)(percent.min(100));
+    }));
+    if result.is_err() {
+        // Never let a host panic unwind across the C ABI boundary: stop the
+        // work at the next tile boundary and skip further callbacks.
+        state.callback_failed.store(true, Ordering::Relaxed);
+        state.cancelled.store(1, Ordering::Relaxed);
+    }
+}
+
+/// Drop guard owning a plugin-allocated output for the duration of the call.
+/// Frees the output exactly once on every exit path (validation errors, plugin
+/// failures and success) when the plugin actually populated a buffer.
+struct OwnedUpscaleOutput {
+    free_output: unsafe extern "C" fn(*const UpscaleOutput),
+    output: UpscaleOutput,
+}
+
+impl OwnedUpscaleOutput {
+    fn new(free_output: unsafe extern "C" fn(*const UpscaleOutput)) -> Self {
+        Self {
+            free_output,
+            output: UpscaleOutput::empty(),
+        }
+    }
+}
+
+impl Drop for OwnedUpscaleOutput {
+    fn drop(&mut self) {
+        if !self.output.data.is_null() {
+            // # Safety: `upscale` wrote this output and the plugin ABI requires
+            // the host to free plugin-owned buffers through `free_output`.
+            unsafe { (self.free_output)(&self.output) };
+        }
+    }
 }
 
 /// A loaded texture-upscale plugin with its copied function table.
@@ -97,9 +140,7 @@ impl LoadedTextureUpscale {
         let mut buffer = [0u8; 128];
         // # Safety: the plugin writes into a local fixed-size buffer.
         let written = unsafe { (self.api.backend_name)(buffer.as_mut_ptr(), buffer.len()) };
-        let text = std::str::from_utf8(&buffer[..written.min(buffer.len() - 1)])
-            .unwrap_or("unknown")
-            .trim_end_matches('\0');
+        let text = plugin_text(&buffer, written).unwrap_or("unknown");
         if text.is_empty() {
             "unknown".to_string()
         } else {
@@ -113,9 +154,8 @@ impl LoadedTextureUpscale {
         let mut buffer = [0u8; 512];
         // # Safety: the plugin writes into a local fixed-size buffer.
         let written = unsafe { (self.api.last_error)(buffer.as_mut_ptr(), buffer.len()) };
-        std::str::from_utf8(&buffer[..written.min(buffer.len() - 1)])
+        plugin_text(&buffer, written)
             .unwrap_or("unreadable plugin error")
-            .trim_end_matches('\0')
             .to_string()
     }
 
@@ -148,20 +188,29 @@ impl LoadedTextureUpscale {
         texture_upscale::validate_request(request.rgba.len(), &params)
             .map_err(|why| format!("invalid upscale request: {why}"))?;
 
-        let state = CallbackState {
+        // Box the state so the plugin-visible pointers stay stable for the
+        // duration of the call and are released only after it returns.
+        let state = Box::new(CallbackState {
             cancelled: AtomicU32::new(u32::from(cancelled.load(Ordering::Relaxed))),
+            callback_failed: AtomicBool::new(false),
             caller_cancelled: cancelled,
             on_progress,
-        };
+        });
         let mut params = params;
-        params.progress_userdata = std::ptr::addr_of!(state).cast_mut().cast::<c_void>();
-        params.cancelled = std::ptr::addr_of!(state.cancelled).cast::<u32>();
+        params.progress_userdata = std::ptr::from_ref(&*state).cast_mut().cast::<c_void>();
+        params.cancelled = std::ptr::from_ref(&state.cancelled).cast::<u32>();
 
-        let mut out = UpscaleOutput::empty();
+        let mut guard = OwnedUpscaleOutput::new(self.api.free_output);
         // # Safety: `params` describes `request.rgba` (validated above) and
-        // both stay alive for the call; `out` is writable contract memory.
+        // both stay alive for the call; `guard.output` is writable contract
+        // memory and the guard frees any plugin allocation on every path.
         let status = unsafe {
-            (self.api.upscale)(request.rgba.as_ptr(), request.rgba.len(), &params, &mut out)
+            (self.api.upscale)(
+                request.rgba.as_ptr(),
+                request.rgba.len(),
+                &params,
+                &mut guard.output,
+            )
         };
         if status != 0 {
             let name = status_name(status);
@@ -172,32 +221,62 @@ impl LoadedTextureUpscale {
                 format!("texture-upscale plugin failed: {name}: {detail}")
             });
         }
-        self.copy_output(&out)
+        Self::copy_output(&guard.output)
     }
 
-    /// Copies a plugin output buffer and frees it through the plugin table
-    /// (single-allocator rule), validating the reported shape first.
-    fn copy_output(&self, out: &UpscaleOutput) -> Result<UpscalePixels, String> {
+    /// Copies a plugin output buffer, validating the reported shape first.
+    /// The caller's [`OwnedUpscaleOutput`] guard frees the plugin buffer
+    /// exactly once after this returns (success or error).
+    fn copy_output(out: &UpscaleOutput) -> Result<UpscalePixels, String> {
         if out.data.is_null() || out.width == 0 || out.height == 0 {
             return Err("texture-upscale plugin returned an empty output".to_string());
         }
-        let expected = (u64::from(out.width) * u64::from(out.height) * 4) as usize;
+        let expected = expected_output_len(out.width, out.height).ok_or_else(|| {
+            format!(
+                "texture-upscale plugin returned oversized dimensions {width}x{height}",
+                width = out.width,
+                height = out.height
+            )
+        })?;
         if out.len != expected {
             return Err(format!(
                 "texture-upscale plugin returned {len} bytes, expected {expected}",
                 len = out.len
             ));
         }
-        // # Safety: the plugin promises `len` valid bytes at `data` until freed.
+        // # Safety: the plugin promises `len` valid bytes at `data` until freed;
+        // `expected_output_len` guarantees `len <= isize::MAX`.
         let pixels = unsafe { std::slice::from_raw_parts(out.data, out.len) }.to_vec();
-        // # Safety: `out` came from this plugin's `upscale` call above.
-        unsafe { (self.api.free_output)(out) };
         Ok(UpscalePixels {
             pixels,
             width: out.width,
             height: out.height,
         })
     }
+}
+
+/// Computes the expected RGBA8 byte length with checked arithmetic. Returns
+/// `None` when the dimensions overflow or exceed the slice size limit.
+fn expected_output_len(width: u32, height: u32) -> Option<usize> {
+    let bytes = u64::from(width)
+        .checked_mul(u64::from(height))?
+        .checked_mul(4)?;
+    let len = usize::try_from(bytes).ok()?;
+    if isize::try_from(len).is_err() {
+        return None;
+    }
+    Some(len)
+}
+
+/// Decodes the NUL-terminated UTF-8 text a plugin wrote into a fixed buffer,
+/// clamping the reported length to the buffer and stopping at the first NUL.
+fn plugin_text(buffer: &[u8], written: usize) -> Option<&str> {
+    let bytes = &buffer[..written.min(buffer.len())];
+    let end = bytes
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(bytes.len());
+    std::str::from_utf8(&bytes[..end]).ok()
 }
 
 fn status_name(code: i32) -> &'static str {
@@ -209,5 +288,69 @@ fn status_name(code: i32) -> &'static str {
         4 => "InternalPanic",
         5 => "OutOfMemory",
         _ => "UnknownStatus",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use super::*;
+
+    static FREE_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "C" fn count_free(_out: *const UpscaleOutput) {
+        FREE_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn progress_callback_swallows_host_panics_and_requests_cancel() {
+        let caller_cancelled = AtomicBool::new(false);
+        let state = Box::new(CallbackState {
+            cancelled: AtomicU32::new(0),
+            callback_failed: AtomicBool::new(false),
+            caller_cancelled: &caller_cancelled,
+            on_progress: &|_| panic!("progress handler failed"),
+        });
+        let userdata = std::ptr::from_ref(&*state).cast_mut().cast::<c_void>();
+        // # Safety: `userdata` points to the live boxed state above.
+        unsafe { progress_callback(userdata, 50) };
+        assert_eq!(state.cancelled.load(Ordering::Relaxed), 1);
+        assert!(state.callback_failed.load(Ordering::Relaxed));
+        // Later callbacks keep the cancel flag raised and skip the handler.
+        // # Safety: `userdata` still points to the live boxed state.
+        unsafe { progress_callback(userdata, 75) };
+        assert_eq!(state.cancelled.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn owned_output_frees_only_non_null_outputs_once() {
+        FREE_CALLS.store(0, Ordering::Relaxed);
+        drop(OwnedUpscaleOutput::new(count_free));
+        assert_eq!(FREE_CALLS.load(Ordering::Relaxed), 0);
+
+        {
+            let mut guard = OwnedUpscaleOutput::new(count_free);
+            guard.output = UpscaleOutput {
+                data: std::ptr::NonNull::<u8>::dangling().as_ptr(),
+                len: 4,
+                width: 1,
+                height: 1,
+            };
+        }
+        assert_eq!(FREE_CALLS.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn output_length_and_plugin_text_validate_bounds() {
+        assert_eq!(expected_output_len(2, 3), Some(24));
+        assert_eq!(expected_output_len(u32::MAX, u32::MAX), None);
+        assert_eq!(expected_output_len(0, 4), Some(0));
+
+        let buffer = *b"ok\0stale";
+        assert_eq!(plugin_text(&buffer, 2), Some("ok"));
+        assert_eq!(plugin_text(&buffer, 6), Some("ok"));
+        assert_eq!(plugin_text(&buffer, usize::MAX), Some("ok"));
+        assert_eq!(plugin_text(&buffer[..2], 2), Some("ok"));
     }
 }
