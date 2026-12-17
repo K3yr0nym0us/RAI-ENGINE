@@ -154,9 +154,9 @@ pub fn resolve_project_root(path: &str, expected_engine: &str) -> PathBuf {
 /// Raíz de build buscada al arrancar: `RAI_BUILD_DIR` (lo fija `--build-dir`)
 /// o la carpeta del ejecutable. Solo devuelve raíz si el payload valida.
 pub fn built_game_root(expected_engine: &str) -> Option<PathBuf> {
-    let candidate = match std::env::var("RAI_BUILD_DIR") {
-        Ok(value) if !value.trim().is_empty() => PathBuf::from(value),
-        _ => std::env::current_exe().ok()?.parent()?.to_path_buf(),
+    let candidate = match rai_engine_core::startup_config::build_dir() {
+        Some(value) => value,
+        None => std::env::current_exe().ok()?.parent()?.to_path_buf(),
     };
     resolve_build_payload_dir(&candidate, expected_engine)?;
     let root = if candidate.is_file() {

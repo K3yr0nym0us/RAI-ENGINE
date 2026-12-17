@@ -221,7 +221,6 @@ fn app_window_icon() -> Option<winit::window::Icon> {
 }
 
 struct EditorWindow {
-    window: Arc<Window>,
     /// Motor in-process (solo proyectos 3D o 2D). Se declara antes que `gpu` para que sus
     /// recursos Vulkan se liberen antes del device compartido.
     engine: Option<InProcessEngine>,
@@ -262,6 +261,9 @@ struct EditorWindow {
     /// sin edición HUD el ESC se reenvía siempre, abierto o cerrado); se
     /// conserva como espejo del estado del menú del motor.
     play_ui_menu_open: bool,
+    /// Kept last: fields drop in declaration order, so the native window must
+    /// outlive the embedded engine `State` and its GPU/surface teardown.
+    window: Arc<Window>,
 }
 
 /// Clase de evento a efectos del gate de reenvío al motor (sin winit: el
@@ -438,7 +440,6 @@ impl EditorWindow {
             crate::editor::texture_upscale::vram_mb_from_gpu(&gpu.shared_gpu());
 
         Ok(Self {
-            window,
             engine: None,
             gpu,
             egui_ctx,
@@ -456,6 +457,7 @@ impl EditorWindow {
             element_config_window: None,
             particle_placement_active: false,
             play_ui_menu_open: false,
+            window,
         })
     }
 
@@ -474,16 +476,17 @@ impl EditorWindow {
     /// `load_progress` del motor en vivo. Al terminar llega `UserEvent::EngineReady`.
     fn spawn_engine3d_loader(&mut self, proxy: EventLoopProxy<UserEvent>) -> Result<(), String> {
         let cli = self.app.cli.clone();
-        // El cargador de proyectos lee estas variables, igual que el proceso standalone.
-        if let Some(save_path) = &cli.save_path {
-            unsafe {
-                std::env::set_var("RAI_PROJECT_SAVE_PATH", save_path);
-                std::env::set_var("RAI_3D_START_FROM_SAVE", "1");
-            }
-        }
-        if let Some(extract_dir) = &cli.extract_dir {
-            unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", extract_dir) };
-        }
+        // Explicit in-process startup config replaces process env mutation and is
+        // installed before the engine threads spawn.
+        let from_save = cli.save_path.is_some();
+        rai_engine_core::startup_config::configure(
+            rai_engine_core::startup_config::StartupConfig {
+                extract_dir: cli.extract_dir.clone(),
+                save_path: cli.save_path.clone(),
+                start_from_save: from_save,
+                build_dir: None,
+            },
+        );
 
         // El sink debe existir antes de construir el estado: la carga inicial ya emite eventos.
         let (sink_tx, sink_rx) = mpsc::channel::<String>();
@@ -517,9 +520,6 @@ impl EditorWindow {
                 match result {
                     Ok(mut state) => {
                         state.embedded = true;
-                        let from_save = std::env::var("RAI_3D_START_FROM_SAVE")
-                            .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-                            .unwrap_or(false);
                         if from_save {
                             state.setup_empty_3d();
                             rai_engine_3d::ipc::send_event(
@@ -545,12 +545,14 @@ impl EditorWindow {
     /// Lanza la construcción del motor 2D en un hilo aparte sobre el `SharedGpu` del editor.
     fn spawn_engine2d_loader(&mut self, proxy: EventLoopProxy<UserEvent>) -> Result<(), String> {
         let cli = self.app.cli.clone();
-        if let Some(save_path) = &cli.save_path {
-            unsafe { std::env::set_var("RAI_PROJECT_SAVE_PATH", save_path) };
-        }
-        if let Some(extract_dir) = &cli.extract_dir {
-            unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", extract_dir) };
-        }
+        rai_engine_core::startup_config::configure(
+            rai_engine_core::startup_config::StartupConfig {
+                extract_dir: cli.extract_dir.clone(),
+                save_path: cli.save_path.clone(),
+                start_from_save: cli.save_path.is_some(),
+                build_dir: None,
+            },
+        );
 
         let (sink_tx, sink_rx) = mpsc::channel::<String>();
         rai_engine_2d::ipc::install_event_sink(sink_tx);
@@ -916,7 +918,6 @@ impl EditorWindow {
             return Ok(());
         }
         let EditorWindow {
-            window,
             engine,
             gpu,
             egui_ctx,
@@ -934,6 +935,7 @@ impl EditorWindow {
             element_config_window: _,
             particle_placement_active: _,
             play_ui_menu_open: _,
+            window,
         } = self;
 
         // Puffin is off by default: sync capturing with the toggle and

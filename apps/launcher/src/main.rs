@@ -15,8 +15,12 @@ fn main() {
 /// Force X11/XWayland before winit or rfd initialize libwayland/GTK.
 #[cfg(target_os = "linux")]
 fn configure_linux_display_env() {
-    // SAFETY: runs at the very start of the process, before any thread or
-    // GTK/winit initialization, so no other thread reads the environment.
+    // SAFETY: `VelopackApp::run` runs synchronously on the main thread before
+    // this call and never spawns threads on a normal startup (an applied
+    // update restarts or exits the process before returning). No thread exists
+    // yet and winit/GTK/rfd initialize only after this function; GTK has no
+    // Rust configuration API for backend/theme, so the process environment
+    // must be set before libwayland/GTK read it to keep X11 forcing working.
     unsafe {
         std::env::set_var("WAYLAND_DISPLAY", "");
         std::env::set_var("GDK_BACKEND", "x11");

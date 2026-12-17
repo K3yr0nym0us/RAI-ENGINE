@@ -120,7 +120,7 @@ macro_rules! player_ui_hud_undo_impl {
                 };
                 self.redo_stack.clear();
                 self.undo_stack
-                    .push($undo_action::RestorePlayerUiHud { snapshot });
+                    .push($undo_action::RestorePlayerUiHud { snapshot: Box::new(snapshot) });
                 $( self.$on_push(); )?
             }
 

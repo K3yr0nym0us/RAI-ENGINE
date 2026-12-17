@@ -17,6 +17,7 @@ pub mod projectile_hardness;
 pub mod save_container;
 pub mod save_format;
 pub mod scripting;
+pub mod startup_config;
 pub mod surface;
 pub mod terraform;
 pub mod text;

@@ -1835,9 +1835,7 @@ impl ApplicationHandler<EngineCommand> for App {
 
         match pollster::block_on(crate::engine3d::engine::State::new(Arc::clone(&window))) {
             Ok(mut state) => {
-                let from_save = std::env::var("RAI_3D_START_FROM_SAVE")
-                    .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                    .unwrap_or(false);
+                let from_save = rai_engine_core::startup_config::start_from_save();
                 // Build de juego: si hay `build.json` junto al ejecutable, su
                 // payload manda sobre la escena de arranque.
                 let built_game = state.try_load_built_game();
@@ -1968,9 +1966,7 @@ pub fn run() {
             arg.strip_prefix("--build-dir=").map(str::to_string)
         };
         if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
-            // SAFETY: se fija antes de crear el event loop y el hilo IPC; ningún
-            // otro hilo lee el entorno todavía.
-            unsafe { std::env::set_var("RAI_BUILD_DIR", value) };
+            rai_engine_core::startup_config::set_build_dir(Some(std::path::PathBuf::from(value)));
         }
     }
 

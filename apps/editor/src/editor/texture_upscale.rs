@@ -2196,6 +2196,15 @@ fn preview_to_color_image(preview: &PreviewData) -> egui::ColorImage {
 mod tests {
     use super::*;
 
+    /// Serializes tests that override the process-wide startup extract dir.
+    static STARTUP_CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn lock_startup_config_test() -> std::sync::MutexGuard<'static, ()> {
+        STARTUP_CONFIG_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn png_of(width: u32, height: u32, px: [u8; 4]) -> Vec<u8> {
         let mut rgba = Vec::new();
         for _ in 0..width * height {
@@ -2610,16 +2619,16 @@ mod tests {
         });
 
         // The anchored copy resolves through the engine imported-models dir.
-        let previous_extract = std::env::var("RAI_PROJECT_EXTRACT_DIR").ok();
-        // SAFETY: this test owns the variable for its duration; restored below.
-        unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", &extract) };
+        let _extract_lock = lock_startup_config_test();
+        let _restore_config = rai_engine_core::startup_config::configure_scoped(
+            rai_engine_core::startup_config::StartupConfig {
+                extract_dir: Some(extract.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+        );
         state
             .start_accept_pack(9)
             .expect("accept starts in the background");
-        match &previous_extract {
-            Some(value) => unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", value) },
-            None => unsafe { std::env::remove_var("RAI_PROJECT_EXTRACT_DIR") },
-        }
         // Starting returns immediately: the accept is in flight (only
         // `poll` drains outcomes, and it has not run), the source is
         // untouched at this instant, and neither a double-start nor a
@@ -2734,16 +2743,16 @@ mod tests {
             items: vec![review_item(0, temp_png.clone())],
         });
 
-        let previous_extract = std::env::var("RAI_PROJECT_EXTRACT_DIR").ok();
-        // SAFETY: this test owns the variable for its duration; restored below.
-        unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", &extract) };
+        let _extract_lock = lock_startup_config_test();
+        let _restore_config = rai_engine_core::startup_config::configure_scoped(
+            rai_engine_core::startup_config::StartupConfig {
+                extract_dir: Some(extract.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+        );
         state
             .start_accept_pack(20)
             .expect("accept starts in the background");
-        match &previous_extract {
-            Some(value) => unsafe { std::env::set_var("RAI_PROJECT_EXTRACT_DIR", value) },
-            None => unsafe { std::env::remove_var("RAI_PROJECT_EXTRACT_DIR") },
-        }
         // In flight until the worker outcome lands in `poll`.
         assert_eq!(state.accepting_pack, Some(20));
         wait_for_accept(&mut state, 20);

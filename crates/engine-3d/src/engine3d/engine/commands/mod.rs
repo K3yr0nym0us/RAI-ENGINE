@@ -161,10 +161,11 @@ impl State {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
                 {
-                    self.redo_stack
-                        .push(UndoAction::RestorePlayerUiHud { snapshot: current });
+                    self.redo_stack.push(UndoAction::RestorePlayerUiHud {
+                        snapshot: Box::new(current),
+                    });
                 }
-                self.restore_player_ui_hud_undo_snapshot(snapshot);
+                self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
             UndoAction::RemoveEntitySocket { entity_id, socket } => {
                 self.redo_stack.push(UndoAction::RestoreEntitySocket {
@@ -317,10 +318,11 @@ impl State {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
                 {
-                    self.undo_stack
-                        .push(UndoAction::RestorePlayerUiHud { snapshot: current });
+                    self.undo_stack.push(UndoAction::RestorePlayerUiHud {
+                        snapshot: Box::new(current),
+                    });
                 }
-                self.restore_player_ui_hud_undo_snapshot(snapshot);
+                self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
             UndoAction::RemoveEntitySocket { .. } => {}
             UndoAction::RestoreEntitySocket { entity_id, socket } => {

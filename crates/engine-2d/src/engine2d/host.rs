@@ -1048,9 +1048,7 @@ pub fn run() {
             arg.strip_prefix("--build-dir=").map(str::to_string)
         };
         if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
-            // SAFETY: se fija antes de crear el event loop y el hilo IPC; ningún
-            // otro hilo lee el entorno todavía.
-            unsafe { std::env::set_var("RAI_BUILD_DIR", value) };
+            rai_engine_core::startup_config::set_build_dir(Some(std::path::PathBuf::from(value)));
         }
     }
 

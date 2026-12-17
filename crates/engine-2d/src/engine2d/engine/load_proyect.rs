@@ -275,7 +275,7 @@ impl State {
     /// Carga proyecto 2D desde la carpeta ya extraída por el editor (manifest + assets).
     pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
-            std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default()
+            rai_engine_core::startup_config::extract_dir().unwrap_or_default()
         } else {
             extract_path.to_string()
         };
@@ -334,7 +334,9 @@ impl State {
     /// hay build; en el editor in-process no actúa porque allí el proyecto
     /// llega por `RAI_PROJECT_EXTRACT_DIR` y lo carga el host del editor.
     pub fn try_load_built_game(&mut self) -> bool {
-        if std::env::var("RAI_PROJECT_EXTRACT_DIR").is_ok_and(|value| !value.trim().is_empty()) {
+        if rai_engine_core::startup_config::extract_dir()
+            .is_some_and(|value| !value.trim().is_empty())
+        {
             return false;
         }
         let Some(root) = built_game_root("2D") else {
@@ -428,9 +430,9 @@ fn resolve_project_root(path: &str, expected_engine: &str) -> PathBuf {
 /// Raíz de build buscada al arrancar: `RAI_BUILD_DIR` (lo fija `--build-dir`)
 /// o la carpeta del ejecutable. Solo devuelve raíz si el payload valida.
 fn built_game_root(expected_engine: &str) -> Option<PathBuf> {
-    let candidate = match std::env::var("RAI_BUILD_DIR") {
-        Ok(value) if !value.trim().is_empty() => PathBuf::from(value),
-        _ => std::env::current_exe().ok()?.parent()?.to_path_buf(),
+    let candidate = match rai_engine_core::startup_config::build_dir() {
+        Some(value) => value,
+        None => std::env::current_exe().ok()?.parent()?.to_path_buf(),
     };
     resolve_build_payload_dir(&candidate, expected_engine)?;
     let root = if candidate.is_file() {

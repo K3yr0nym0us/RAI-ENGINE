@@ -327,12 +327,14 @@ impl ApplicationHandler<UserEvent> for LauncherApplication {
 }
 
 struct LauncherWindow {
-    window: Arc<Window>,
     gpu: LauncherGpu,
     egui_ctx: egui::Context,
     egui_state: egui_winit::State,
     logo: egui::TextureHandle,
     locale: Locale,
+    /// Kept last: fields drop in declaration order, so the native window must
+    /// outlive `gpu` (swapchain/surface/device) teardown.
+    window: Arc<Window>,
 }
 
 impl LauncherWindow {

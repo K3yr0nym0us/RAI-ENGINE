@@ -33,7 +33,7 @@ pub enum UndoAction {
         snapshot: EntityUndoSnapshot,
     },
     RestorePlayerUiHud {
-        snapshot: crate::engine2d::config_2d::player_ui::hud_undo::PlayerUiHudUndoSnapshot,
+        snapshot: Box<crate::engine2d::config_2d::player_ui::hud_undo::PlayerUiHudUndoSnapshot>,
     },
 }
 

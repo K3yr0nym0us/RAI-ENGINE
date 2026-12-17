@@ -33,7 +33,7 @@ pub enum UndoAction {
     },
     /// Deshacer cambios en el HUD de la pantalla UI en edición (texto, botones, imágenes, objetos, dibujo).
     RestorePlayerUiHud {
-        snapshot: crate::engine3d::config_3d::player_ui::hud_undo::PlayerUiHudUndoSnapshot,
+        snapshot: Box<crate::engine3d::config_3d::player_ui::hud_undo::PlayerUiHudUndoSnapshot>,
     },
     /// Deshacer creación de socket: eliminar el socket creado.
     RemoveEntitySocket {

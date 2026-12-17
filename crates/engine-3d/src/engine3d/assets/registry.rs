@@ -175,9 +175,7 @@ pub fn normalize_source_key(path: &str) -> String {
 }
 
 pub fn imported_models_dir() -> PathBuf {
-    std::env::var("RAI_PROJECT_EXTRACT_DIR")
-        .ok()
-        .filter(|s| !s.is_empty())
+    rai_engine_core::startup_config::extract_dir()
         .map(PathBuf::from)
         .map(|p| p.join("imported").join("models"))
         .unwrap_or_else(|| {
@@ -513,9 +511,7 @@ pub fn resolve_manifest_asset_path(asset: &str, extract_dir: &Path, model_id: &s
 }
 
 pub fn source_models_dir() -> PathBuf {
-    std::env::var("RAI_PROJECT_EXTRACT_DIR")
-        .ok()
-        .filter(|s| !s.is_empty())
+    rai_engine_core::startup_config::extract_dir()
         .map(PathBuf::from)
         .map(|p| p.join("source").join("models"))
         .unwrap_or_else(|| {
@@ -527,12 +523,7 @@ pub fn source_models_dir() -> PathBuf {
 
 /// Copia el archivo fuente a `source/models/` (solo sesión de editor con extract dir).
 pub fn mirror_source_file(source_path: &Path) -> Option<PathBuf> {
-    let extract = std::env::var("RAI_PROJECT_EXTRACT_DIR")
-        .ok()
-        .filter(|s| !s.is_empty())?;
-    if extract.is_empty() {
-        return None;
-    }
+    rai_engine_core::startup_config::extract_dir()?;
     let dir = source_models_dir();
     std::fs::create_dir_all(&dir).ok()?;
     let name = source_path.file_name()?.to_os_string();

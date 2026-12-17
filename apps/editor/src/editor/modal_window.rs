@@ -336,11 +336,10 @@ pub(crate) fn tooltip_slot_kind(
 }
 
 pub(crate) struct ModalWindow {
-    window: Arc<Window>,
-    present: PresentTarget,
     egui_renderer: Option<Renderer<DefaultAllocator>>,
     textures: EguiTextureSync,
     pending_texture_ops: Vec<PendingTextureOp>,
+    present: PresentTarget,
     egui_ctx: egui::Context,
     egui_state: egui_winit::State,
     clear: vk::ClearValue,
@@ -365,6 +364,9 @@ pub(crate) struct ModalWindow {
     locale: Locale,
     /// `WindowEvent::Occluded`: DWM no va a completar un present FIFO de esta surface.
     occluded: bool,
+    /// Kept last: fields drop in declaration order, so the native window must
+    /// outlive `present` (swapchain/surface) and the other Vulkan resources.
+    window: Arc<Window>,
 }
 
 impl ModalWindow {

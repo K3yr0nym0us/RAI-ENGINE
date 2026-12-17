@@ -50,7 +50,6 @@ use crate::i18n::I18nRuntime;
 use crate::engine2d::ecs::EntityId;
 
 pub struct State {
-    pub window: Arc<Window>,
     pub size: PhysicalSize<u32>,
     /// El motor se hospeda en el editor (swapchain compartido): ignora resize/bounds.
     pub embedded: bool,
@@ -310,6 +309,9 @@ pub struct State {
     pub save_registry: EntitySaveRegistry,
     /// Suprime logs de plantilla/setup durante `import_scene` (carga .save o cambio de escena).
     pub suppress_scene_setup_logs: bool,
+    /// Kept last: fields drop in declaration order, so the native window must
+    /// outlive `vulkan2d`, the atlas and every other GPU/render resource.
+    pub window: Arc<Window>,
 }
 
 impl State {
@@ -474,10 +476,11 @@ impl State {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
                 {
-                    self.redo_stack
-                        .push(UndoAction::RestorePlayerUiHud { snapshot: current });
+                    self.redo_stack.push(UndoAction::RestorePlayerUiHud {
+                        snapshot: Box::new(current),
+                    });
                 }
-                self.restore_player_ui_hud_undo_snapshot(snapshot);
+                self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
         }
         self.is_applying_undo = false;
@@ -562,10 +565,11 @@ impl State {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
                 {
-                    self.undo_stack
-                        .push(UndoAction::RestorePlayerUiHud { snapshot: current });
+                    self.undo_stack.push(UndoAction::RestorePlayerUiHud {
+                        snapshot: Box::new(current),
+                    });
                 }
-                self.restore_player_ui_hud_undo_snapshot(snapshot);
+                self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
         }
         self.is_applying_undo = false;

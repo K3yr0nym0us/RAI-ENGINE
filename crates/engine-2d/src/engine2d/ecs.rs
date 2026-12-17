@@ -313,26 +313,6 @@ impl World {
             .into_iter()
     }
 
-    #[allow(dead_code)]
-    pub fn query_mut<T: 'static>(&mut self) -> impl Iterator<Item = (EntityId, &mut T)> {
-        self.storages
-            .get_mut(&TypeId::of::<T>())
-            .and_then(|s| s.as_any_mut().downcast_mut::<ComponentStorage<T>>())
-            .map(|cs| {
-                // Safety: collect necesario porque el borrow de self.storages no puede durar
-                let ptrs: Vec<(EntityId, *mut T)> = cs
-                    .index_map
-                    .iter()
-                    .copied()
-                    .zip(cs.data.iter_mut().map(|c| c as *mut T))
-                    .collect();
-                ptrs
-            })
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(id, ptr)| (id, unsafe { &mut *ptr }))
-    }
-
     /// Nombre de una entidad (None si no tiene NameComponent).
     pub fn name(&self, entity: EntityId) -> Option<&str> {
         self.get::<NameComponent>(entity).map(|n| n.name.as_str())

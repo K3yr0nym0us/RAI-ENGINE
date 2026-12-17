@@ -60,7 +60,7 @@ impl State {
     /// Carga proyecto 3D desde la carpeta ya extraída por el editor (manifest + assets).
     pub fn load_proyect_from_save_path(&mut self, extract_path: &str) {
         let path = if extract_path.trim().is_empty() {
-            std::env::var("RAI_PROJECT_EXTRACT_DIR").unwrap_or_default()
+            rai_engine_core::startup_config::extract_dir().unwrap_or_default()
         } else {
             extract_path.to_string()
         };
@@ -110,7 +110,9 @@ impl State {
     /// editor. Devuelve `false` sin tocar nada si no hay build; en el editor
     /// in-process no actúa porque allí manda `RAI_PROJECT_EXTRACT_DIR`.
     pub fn try_load_built_game(&mut self) -> bool {
-        if std::env::var("RAI_PROJECT_EXTRACT_DIR").is_ok_and(|value| !value.trim().is_empty()) {
+        if rai_engine_core::startup_config::extract_dir()
+            .is_some_and(|value| !value.trim().is_empty())
+        {
             return false;
         }
         let Some(root) = manifest::built_game_root("3D") else {

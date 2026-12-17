@@ -33,7 +33,6 @@ enum ChainPackMode {
 }
 
 pub struct State {
-    pub window: Arc<Window>,
     /// Contexto Ash (Vulkan) del motor 3D. Es dueño del swapchain y presenta el frame.
     pub vulkan: crate::engine3d::vulkan::SharedGpu,
     /// Renderizador de frame en Ash (sombras, forward, TAA, SSR, reflejos RT/BVH, gizmo, HUD).
@@ -658,6 +657,9 @@ pub struct State {
     /// Entidades con la pose bind ya subida a `skinned_gpu_meshes`. Evita recalcular
     /// toda la paleta de joints cada frame cuando no hay clip ni física de huesos.
     pub bind_pose_uploaded: std::collections::HashSet<u32>,
+    /// Kept last: fields drop in declaration order, so the native window must
+    /// outlive every Vulkan object that may touch its surface/device.
+    pub window: Arc<Window>,
 }
 
 /// Resolución realmente subida: si el array de bloques no pudo crearse y la capa
