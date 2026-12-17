@@ -39,24 +39,60 @@ pub fn gltf_scene_global_for_joint(
     world
 }
 
+/// World matrix of every joint in `joint_gltf_nodes`. Builds the
+/// node→joint index once and memoizes node world matrices, avoiding the old
+/// O(J²) repeated chain walks.
 pub fn compute_gltf_joint_worlds(
     joint_gltf_nodes: &[usize],
     joint_locals: &[Mat4],
     scene_parents: &HashMap<usize, usize>,
     bind_node_local: &HashMap<usize, Mat4>,
 ) -> Vec<Mat4> {
-    joint_gltf_nodes
+    if joint_gltf_nodes.is_empty() {
+        return Vec::new();
+    }
+    let node_to_joint: HashMap<usize, usize> = joint_gltf_nodes
         .iter()
-        .map(|&node_ix| {
-            gltf_scene_global_for_joint(
-                node_ix,
-                joint_locals,
-                joint_gltf_nodes,
-                scene_parents,
-                bind_node_local,
-            )
-        })
-        .collect()
+        .enumerate()
+        .map(|(ji, &node)| (node, ji))
+        .collect();
+    let mut world_cache: HashMap<usize, Mat4> = HashMap::with_capacity(joint_gltf_nodes.len());
+    let mut result = Vec::with_capacity(joint_gltf_nodes.len());
+    for &node_ix in joint_gltf_nodes {
+        if let Some(&world) = world_cache.get(&node_ix) {
+            result.push(world);
+            continue;
+        }
+        let mut chain: Vec<usize> = Vec::new();
+        let mut cur = node_ix;
+        let mut guard = 0usize;
+        while !world_cache.contains_key(&cur) {
+            guard += 1;
+            if guard > 512 {
+                break;
+            }
+            chain.push(cur);
+            let Some(&parent) = scene_parents.get(&cur) else {
+                break;
+            };
+            if chain.contains(&parent) {
+                break;
+            }
+            cur = parent;
+        }
+        let mut world = world_cache.get(&cur).copied().unwrap_or(Mat4::IDENTITY);
+        for &idx in chain.iter().rev() {
+            let local = if let Some(&ji) = node_to_joint.get(&idx) {
+                joint_locals.get(ji).copied().unwrap_or(Mat4::IDENTITY)
+            } else {
+                bind_node_local.get(&idx).copied().unwrap_or(Mat4::IDENTITY)
+            };
+            world *= local;
+            world_cache.insert(idx, world);
+        }
+        result.push(world_cache.get(&node_ix).copied().unwrap_or(Mat4::IDENTITY));
+    }
+    result
 }
 
 pub fn gltf_skin_joint_node_indices(skin: &gltf::Skin) -> Vec<usize> {
@@ -1371,5 +1407,41 @@ mod tests {
     #[ignore = "usa dev/3D Models/GLB/Characters/fsb_operator.glb, que no está en todos los entornos"]
     fn unified_skeleton_joint_order_is_stable_across_parses_fsb_operator() {
         assert_stable_across_parses("dev/3D Models/GLB/Characters/fsb_operator.glb");
+    }
+
+    #[test]
+    fn compute_gltf_joint_worlds_matches_per_joint_walk() {
+        // Non-joint intermediate node (10) between joints, plus a separate
+        // chain, exercising memoization across siblings.
+        let joints = vec![0usize, 1, 2, 4];
+        let locals = vec![
+            Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0)),
+            Mat4::from_rotation_y(0.3),
+            Mat4::from_translation(Vec3::new(0.1, -0.2, 0.3)),
+            Mat4::from_rotation_x(-0.2),
+        ];
+        let parents: HashMap<usize, usize> = [(0, 10), (1, 0), (2, 1), (4, 3), (3, 2)]
+            .into_iter()
+            .collect();
+        let bind_locals: HashMap<usize, Mat4> = [
+            (10, Mat4::from_scale(Vec3::new(0.5, 0.5, 0.5))),
+            (3, Mat4::from_rotation_z(0.4)),
+        ]
+        .into_iter()
+        .collect();
+        let indexed = compute_gltf_joint_worlds(&joints, &locals, &parents, &bind_locals);
+        let walked: Vec<Mat4> = joints
+            .iter()
+            .map(|&node| {
+                gltf_scene_global_for_joint(node, &locals, &joints, &parents, &bind_locals)
+            })
+            .collect();
+        assert_eq!(indexed.len(), walked.len());
+        for (i, (a, b)) in indexed.iter().zip(walked.iter()).enumerate() {
+            let (ac, bc) = (a.to_cols_array(), b.to_cols_array());
+            for k in 0..16 {
+                assert!((ac[k] - bc[k]).abs() < 1e-6, "joint {i} elem {k}");
+            }
+        }
     }
 }

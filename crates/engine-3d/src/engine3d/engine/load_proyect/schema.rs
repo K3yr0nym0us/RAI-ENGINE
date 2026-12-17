@@ -244,23 +244,20 @@ pub struct SavedEntity3D {
     pub model: String,
     #[serde(default)]
     pub model_id: Option<String>,
-    /// Fuente de retarget humanoid persistida. Clave obligatoria en el
-    /// formato guardado (`null` = sin retarget); un payload sin la clave
-    /// no deserializa (sin compatibilidad con saves viejos).
-    #[serde(deserialize_with = "crate::engine3d::ipc::deserialize_present_option_string")]
+    /// Fuente de retarget humanoid persistida (`model_id` o ruta normalizada).
+    /// Manifest-safe: las claves de retarget son opcionales y tolerantes
+    /// (`ausente` = `null`) para que un manifest sin ellas nunca quede
+    /// irrecuperable; el motor las omite al serializar cuando están vacías.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_source_model_id: Option<String>,
-    /// Clip del último envío desde la fuente. Clave obligatoria en el
-    /// formato guardado (`null` = model-wide); un payload sin la clave
-    /// no deserializa.
-    #[serde(deserialize_with = "crate::engine3d::ipc::deserialize_present_option_string")]
+    /// Clip del último envío desde la fuente (`None` = model-wide legacy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_clip: Option<String>,
-    /// Lista acumulada de clips transferidos por retarget (clave nueva y
-    /// opcional: los saves de clip único sin ella cargan la pareja
-    /// `retarget_source_model_id`/`retarget_clip`).
+    /// Lista acumulada de clips transferidos por retarget. Tolerante a
+    /// ausencia (`default`) y omitida si está vacía.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retarget_clips: Vec<RetargetClipSource>,
-    /// Fuente model-wide legacy conservada cuando convive con una lista
-    /// acumulada (opcional; ausente en el formato de clip único).
+    /// Fuente model-wide conservada cuando convive con una lista acumulada.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_model_wide_source_model_id: Option<String>,
     pub position: [f32; 3],
@@ -437,25 +434,28 @@ mod tests {
         );
         assert_eq!(with_source.retarget_clip.as_deref(), Some("wave"));
 
-        // Sin retarget: ambas claves presentes con `null` (formato nuevo).
-        let without: SavedEntity3D = serde_json::from_str(&entity_json(
+        // Sin retarget: claves ausentes o `null` son equivalentes (manifest-safe).
+        for extra in [
+            "",
             r#","retarget_source_model_id":null,"retarget_clip":null"#,
-        ))
-        .expect("entity with null retarget keys");
-        assert_eq!(without.retarget_source_model_id, None);
-        assert_eq!(without.retarget_clip, None);
+        ] {
+            let without: SavedEntity3D =
+                serde_json::from_str(&entity_json(extra)).expect("entity without retarget keys");
+            assert_eq!(without.retarget_source_model_id, None);
+            assert_eq!(without.retarget_clip, None);
+            assert!(without.retarget_clips.is_empty());
 
-        // La serialización siempre emite ambas claves, incluso en `null`.
-        let serialized = serde_json::to_value(&without).expect("serialize entity");
-        assert_eq!(
-            serialized["retarget_source_model_id"],
-            serde_json::Value::Null
-        );
-        assert_eq!(serialized["retarget_clip"], serde_json::Value::Null);
-        // La lista acumulada es opcional: los saves de clip único cargan con
-        // la lista vacía y la pareja singular sigue siendo la fuente.
-        assert!(without.retarget_clips.is_empty());
-        assert!(serialized.get("retarget_clips").is_none());
+            // La serialización omite las claves retarget vacías: un manifest
+            // nunca arrastra basura ni se vuelve irrecoverable por ellas.
+            let serialized = serde_json::to_value(&without).expect("serialize entity");
+            assert!(serialized.get("retarget_source_model_id").is_none());
+            assert!(serialized.get("retarget_clip").is_none());
+            assert!(serialized.get("retarget_clips").is_none());
+            let roundtrip: SavedEntity3D =
+                serde_json::from_value(serialized).expect("deserialize serialized entity");
+            assert_eq!(roundtrip.retarget_source_model_id, None);
+            assert_eq!(roundtrip.retarget_clip, None);
+        }
 
         let with_list: SavedEntity3D = serde_json::from_str(&entity_json(
             r#","retarget_source_model_id":"model_hero","retarget_clip":"jump","retarget_clips":[{"clip":"wave","source_model_id":"model_hero"},{"clip":"jump","source_model_id":"model_hero"}]"#,
@@ -477,19 +477,29 @@ mod tests {
     }
 
     #[test]
-    fn saved_entity_without_retarget_keys_is_rejected() {
-        // Sin compatibilidad con saves viejos: falta cualquier clave de
-        // retarget ⇒ error de deserialización (rechazo al cargar).
+    fn saved_entity_without_retarget_keys_is_tolerated() {
+        // Manifest-safe: que falte cualquier clave de retarget nunca invalida
+        // la entidad; las claves parciales se interpretan como retarget.
         for extra in [
             "",
             r#","retarget_source_model_id":null"#,
             r#","retarget_clip":null"#,
             r#","retarget_source_model_id":"model_male_base_mesh""#,
+            r#","retarget_clip":"wave""#,
         ] {
             assert!(
-                serde_json::from_str::<SavedEntity3D>(&entity_json(extra)).is_err(),
-                "payload sin ambas claves de retarget debe rechazarse: {extra:?}"
+                serde_json::from_str::<SavedEntity3D>(&entity_json(extra)).is_ok(),
+                "payload sin claves de retarget no debe romper la carga: {extra:?}"
             );
         }
+        let partial: SavedEntity3D = serde_json::from_str(&entity_json(
+            r#","retarget_source_model_id":"model_male_base_mesh""#,
+        ))
+        .expect("partial retarget source");
+        assert_eq!(
+            partial.retarget_source_model_id.as_deref(),
+            Some("model_male_base_mesh")
+        );
+        assert_eq!(partial.retarget_clip, None);
     }
 }

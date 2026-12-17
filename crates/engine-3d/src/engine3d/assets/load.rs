@@ -663,6 +663,7 @@ mod skinned_load_tests {
             weights: [1.0, 0.0, 0.0, 0.0],
         };
         ModelAsset {
+            instance_id: crate::engine3d::config_3d::model_asset::next_model_asset_id(),
             path: "test".to_string(),
             joint_parents: vec![None],
             inverse_bind: vec![[[0.0; 4]; 4]],

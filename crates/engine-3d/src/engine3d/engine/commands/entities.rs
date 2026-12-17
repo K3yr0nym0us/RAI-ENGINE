@@ -417,6 +417,7 @@ impl State {
                     .retain(|(trigger_id, actor_id)| *trigger_id != id && *actor_id != id);
                 self.entity_facing_right.remove(&id);
                 self.default_animation_by_entity.remove(&id);
+                self.retarget_source_by_entity.remove(&id);
                 self.unbind_model_animations(id);
                 self.animations.remove(&id);
                 self.active_animations.remove(&id);
@@ -582,6 +583,10 @@ impl State {
                                             animations: None,
                                             default_animation: None,
                                             root_motion_animations: None,
+                                            retarget_source_model_id: None,
+                                            retarget_clip: None,
+                                            retarget_clips: Vec::new(),
+                                            retarget_model_wide_source_model_id: None,
                                         }
                                     });
                                 let scale = preview_scale

@@ -181,6 +181,37 @@ impl State {
                     }
                 }
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
+                target_id,
+                source_model_id,
+                clip_name,
+            }) => {
+                let normalized_clip = clip_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_string);
+                match self.remove_entity_retarget_source(target_id, normalized_clip.as_deref()) {
+                    Ok(removed_source) => {
+                        send_event(&EngineEvent::AnimationRetargetResult {
+                            target_id,
+                            source_model_id: removed_source.or(source_model_id).unwrap_or_default(),
+                            clip_name: normalized_clip.unwrap_or_default(),
+                            success: true,
+                            reason: None,
+                        });
+                    }
+                    Err(reason) => {
+                        send_event(&EngineEvent::AnimationRetargetResult {
+                            target_id,
+                            source_model_id: source_model_id.unwrap_or_default(),
+                            clip_name: normalized_clip.unwrap_or_default(),
+                            success: false,
+                            reason: Some(reason),
+                        });
+                    }
+                }
+            }
             EngineCommand::Common(EngineCommandCommon::RemoveAnimation { id, name }) => {
                 log::info!("[IPC] RemoveAnimation: entity_id={}, name='{}'", id, name);
 

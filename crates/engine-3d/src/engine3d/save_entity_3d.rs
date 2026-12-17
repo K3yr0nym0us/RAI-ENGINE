@@ -100,28 +100,39 @@ pub fn build_entity_3d_snapshot(
             list = asset
                 .clips
                 .iter()
-                .map(|c| SaveAnimationSnapshot {
-                    name: c.name.clone(),
-                    fps: c.fps.round() as u32,
-                    loop_: true,
-                    is_default: default_name
-                        .map(|d| d == &c.name)
-                        .filter(|&b| b)
-                        .map(|_| true),
-                    facing_right: None,
-                    logical_w: 1,
-                    logical_h: 1,
-                    audio_path: None,
-                    frames: vec![],
-                    scripts: vec![],
-                    is_cancelable: None,
-                    embedded_in_model: Some(true),
-                    root_motion: state
-                        .root_motion_by_clip
-                        .get(&id)
-                        .and_then(|by_name| by_name.get(&c.name))
-                        .copied()
-                        .filter(|&enabled| enabled),
+                .map(|c| {
+                    // A homonym retargeted from a source plays the source clip;
+                    // persist its effective fps (source-only clips already use
+                    // their own source fps below).
+                    let effective_fps = binding
+                        .retarget_for_clip(&c.name)
+                        .0
+                        .and_then(|source| source.clips.iter().find(|sc| sc.name == c.name))
+                        .map(|sc| sc.fps.round().max(1.0) as u32)
+                        .unwrap_or_else(|| c.fps.round() as u32);
+                    SaveAnimationSnapshot {
+                        name: c.name.clone(),
+                        fps: effective_fps,
+                        loop_: true,
+                        is_default: default_name
+                            .map(|d| d == &c.name)
+                            .filter(|&b| b)
+                            .map(|_| true),
+                        facing_right: None,
+                        logical_w: 1,
+                        logical_h: 1,
+                        audio_path: None,
+                        frames: vec![],
+                        scripts: vec![],
+                        is_cancelable: None,
+                        embedded_in_model: Some(true),
+                        root_motion: state
+                            .root_motion_by_clip
+                            .get(&id)
+                            .and_then(|by_name| by_name.get(&c.name))
+                            .copied()
+                            .filter(|&enabled| enabled),
+                    }
                 })
                 .collect();
         }

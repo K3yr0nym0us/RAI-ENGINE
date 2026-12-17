@@ -584,6 +584,7 @@ pub fn finish_gltf_model(
     }
 
     Some(ModelAsset {
+        instance_id: super::next_model_asset_id(),
         path,
         joint_parents: vec![None; joint_count],
         inverse_bind: default_ibm,

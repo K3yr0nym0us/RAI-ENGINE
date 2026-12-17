@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use glam::{Mat4, Quat, Vec3};
 
@@ -99,6 +99,28 @@ impl EntityRetarget {
     pub fn is_empty(&self) -> bool {
         self.model_wide.is_none() && self.clips.is_empty()
     }
+
+    /// Removes one clip transfer (`Some(clip)`) or every transfer (`None`/
+    /// empty). Returns the removed source key, if any.
+    pub fn remove_transfer(&mut self, clip: Option<&str>) -> Option<String> {
+        let clip = clip.map(str::trim).filter(|name| !name.is_empty());
+        match clip {
+            Some(clip) => {
+                let index = self.clips.iter().position(|entry| entry.clip == clip)?;
+                Some(self.clips.remove(index).source_model_id)
+            }
+            None => {
+                let source = self
+                    .clips
+                    .first()
+                    .map(|entry| entry.source_model_id.clone())
+                    .or_else(|| self.model_wide.clone());
+                self.clips.clear();
+                self.model_wide = None;
+                source
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -141,9 +163,12 @@ impl ModelAnimationBinding {
             .retarget_clips
             .iter()
             .find(|entry| entry.clip == clip_name)
+            && let Some(asset) = entry.source_asset.as_deref()
         {
-            return (entry.source_asset.as_deref(), Some(entry.clip.as_str()));
+            return (Some(asset), Some(entry.clip.as_str()));
         }
+        // An unresolved per-clip entry (source asset not in memory yet) must
+        // not mask a resolved model-wide fallback source.
         if let Some(wide) = &self.retarget_model_wide {
             return (wide.source_asset.as_deref(), None);
         }
@@ -219,6 +244,171 @@ impl ModelAnimationBinding {
     }
 }
 
+/// Finished async CPU load of a retarget source asset.
+pub struct RetargetSourceLoadResult {
+    pub key: String,
+    pub asset: Option<Arc<ModelAsset>>,
+}
+
+/// Unique non-empty retarget source keys referenced by `state`, in stable
+/// order (model-wide first, then per-clip sends).
+fn retarget_sources_to_warmup(state: &EntityRetarget) -> Vec<String> {
+    let mut keys: Vec<String> = state.model_wide.iter().cloned().collect();
+    keys.extend(
+        state
+            .clips
+            .iter()
+            .map(|entry| entry.source_model_id.clone()),
+    );
+    keys.retain(|key| !key.trim().is_empty());
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// Spawns the CPU-only worker that loads a retarget source `.raiasset` and
+/// reports it through the engine channel (never blocks the engine thread).
+fn spawn_retarget_source_load(
+    tx: std::sync::mpsc::Sender<RetargetSourceLoadResult>,
+    key: String,
+    path: std::path::PathBuf,
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name("retarget-source-load".into())
+        .spawn(move || {
+            let asset = load_retarget_source_asset(&path);
+            let _ = tx.send(RetargetSourceLoadResult { key, asset });
+        })
+}
+
+/// Loads just the skinned `ModelAsset` from an imported `.raiasset` (CPU
+/// only, used by the async retarget-source warm-up worker).
+fn load_retarget_source_asset(path: &Path) -> Option<Arc<ModelAsset>> {
+    crate::engine3d::assets::load::load_raiasset_cpu(path)
+        .ok()
+        .and_then(|loaded| loaded.anim_asset)
+}
+
+/// Clears retarget configuration from a live binding; returns whether it had
+/// any retarget configured (used to decide whether clip metadata changed).
+fn reset_binding_retarget(binding: &mut ModelAnimationBinding) -> bool {
+    let had = binding.has_retarget();
+    binding.retarget_model_wide = None;
+    binding.retarget_clips.clear();
+    had
+}
+
+/// Validates a requested retarget clip name before mutating any entity state:
+/// `None`/empty is model-wide; otherwise the clip must exist in the source
+/// asset (`clip_not_found` error code).
+fn validate_retarget_clip(source_asset: &ModelAsset, clip: Option<&str>) -> Result<(), String> {
+    let Some(clip) = clip.map(str::trim).filter(|name| !name.is_empty()) else {
+        return Ok(());
+    };
+    if source_asset.clips.iter().any(|c| c.name == clip) {
+        Ok(())
+    } else {
+        Err("clip_not_found".to_string())
+    }
+}
+
+/// Merged clip name list for cycling: target's own clips in order plus every
+/// retarget-allowed source-only clip (homonyms keep their target position).
+fn merged_model_clip_names(asset: &ModelAsset, binding: &ModelAnimationBinding) -> Vec<String> {
+    let mut names: Vec<String> = asset.clips.iter().map(|c| c.name.clone()).collect();
+    for (source_asset, retarget_clip) in binding.retarget_pairs() {
+        if !can_retarget(source_asset, asset) {
+            continue;
+        }
+        for clip in &source_asset.clips {
+            if let Some(sent) = retarget_clip
+                && sent != clip.name
+            {
+                continue;
+            }
+            if !names.iter().any(|name| name == &clip.name) {
+                names.push(clip.name.clone());
+            }
+        }
+    }
+    names
+}
+
+/// Lightweight per-tick snapshot of a binding's retarget lookup: avoids
+/// cloning the full `ModelAnimationBinding` (texture layer vectors, part
+/// indices) every frame while preserving the same precedence.
+#[derive(Clone, Default)]
+pub(crate) struct PoseRetargetLookup {
+    wide: Option<Arc<ModelAsset>>,
+    clips: Vec<(String, Option<Arc<ModelAsset>>)>,
+}
+
+impl PoseRetargetLookup {
+    fn from_binding(binding: &ModelAnimationBinding) -> Self {
+        if !binding.has_retarget() {
+            return Self::default();
+        }
+        Self {
+            wide: binding
+                .retarget_model_wide
+                .as_ref()
+                .and_then(|wide| wide.source_asset.clone()),
+            clips: binding
+                .retarget_clips
+                .iter()
+                .map(|entry| (entry.clip.clone(), entry.source_asset.clone()))
+                .collect(),
+        }
+    }
+
+    fn for_clip<'a>(&'a self, clip_name: &str) -> (Option<&'a ModelAsset>, Option<&'a str>) {
+        if let Some((clip, Some(asset))) = self
+            .clips
+            .iter()
+            .find(|(clip, source)| clip == clip_name && source.is_some())
+        {
+            return (Some(asset.as_ref()), Some(clip.as_str()));
+        }
+        if let Some(wide) = self.wide.as_deref() {
+            return (Some(wide), None);
+        }
+        (None, None)
+    }
+}
+
+/// Interpolates two local-matrix poses (per-joint TRS slerp/lerp).
+fn blend_local_poses(from: &[Mat4], to: &[Mat4], weight: f32) -> Vec<Mat4> {
+    let w = weight.clamp(0.0, 1.0);
+    from.iter()
+        .zip(to.iter())
+        .map(|(a, b)| {
+            if w >= 1.0 {
+                return *b;
+            }
+            if w <= 0.0 {
+                return *a;
+            }
+            let (sa, ra, ta) = a.to_scale_rotation_translation();
+            let (sb, rb, tb) = b.to_scale_rotation_translation();
+            let scale = sa.lerp(sb, w);
+            let rotation = ra.slerp(rb, w).normalize();
+            let translation = ta.lerp(tb, w);
+            if rotation.is_finite() && translation.is_finite() && scale.is_finite() {
+                Mat4::from_scale_rotation_translation(scale, rotation, translation)
+            } else {
+                *b
+            }
+        })
+        .collect()
+}
+
+/// Previous-clip pose requested while a crossfade is in progress.
+struct BlendPose<'a> {
+    clip_name: &'a str,
+    time_s: f32,
+    weight: f32,
+}
+
 /// Asset ya resuelto con las piezas pendientes de subir: permite repartir los
 /// buffers skinned entre varios frames sin tocar el binding vivo de la entidad.
 pub struct PendingModelAnimationUpload {
@@ -231,6 +421,16 @@ pub struct PendingModelAnimationUpload {
     pub uploaded: usize,
 }
 
+/// Previous clip crossfading out while a newly requested clip fades in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipBlendState {
+    pub clip_name: String,
+    pub time_s: f32,
+    pub loop_: bool,
+    pub elapsed_s: f32,
+    pub duration_s: f32,
+}
+
 #[derive(Clone)]
 pub struct ActiveModelClip {
     pub clip_name: String,
@@ -238,12 +438,28 @@ pub struct ActiveModelClip {
     pub loop_: bool,
     pub playing: bool,
     pub finished: bool,
+    pub blend_from: Option<ClipBlendState>,
 }
 
 impl ActiveModelClip {
     /// El clip controla la pose mientras está reproduciéndose y no ha terminado.
     pub fn is_playing(&self) -> bool {
         self.playing && !self.finished
+    }
+
+    /// True while a crossfade from the previous clip is in progress.
+    pub fn blending(&self) -> bool {
+        self.blend_from.is_some()
+    }
+
+    /// Blend weight of the incoming clip in `[0, 1]` (1 when not blending).
+    pub fn blend_weight(&self) -> f32 {
+        match &self.blend_from {
+            Some(blend) if blend.duration_s > 1e-6 => {
+                (blend.elapsed_s / blend.duration_s).clamp(0.0, 1.0)
+            }
+            _ => 1.0,
+        }
     }
 }
 
@@ -368,7 +584,12 @@ fn merge_source_clip_infos(
         {
             continue;
         }
-        if merged.iter().any(|own| own.name == clip.name) {
+        if let Some(own) = merged.iter_mut().find(|own| own.name == clip.name) {
+            // Homonym retargeted from the source: the effective metadata
+            // (duration/fps) is the source clip that actually plays.
+            own.duration_s = clip.duration_s;
+            own.fps = clip.fps;
+            own.root_motion = root_motion_of(&clip.name);
             continue;
         }
         merged.push(ModelClipInfoEvent {
@@ -787,6 +1008,69 @@ impl State {
         self.model_assets.get(&play_key).map(Arc::clone)
     }
 
+    /// Spawns non-blocking CPU `.raiasset` loads for every retarget source of
+    /// `state` that is not yet in `model_assets` (restore path: the source
+    /// entity may no longer exist, only its durable model key). Results land
+    /// in `model_assets` and `poll_retarget_source_loads` triggers
+    /// `model_clips_ready` re-emission.
+    fn request_retarget_sources_warmup(&mut self, state: &EntityRetarget) {
+        for source_key in retarget_sources_to_warmup(state) {
+            if self.cached_retarget_source_asset(&source_key).is_some() {
+                continue;
+            }
+            let key = self.model_cache_key(&source_key);
+            if self.retarget_source_loads_inflight.contains(&key) {
+                continue;
+            }
+            let Some(path) = self.retarget_source_raiasset_path(&key) else {
+                continue;
+            };
+            let tx = self.retarget_source_load_tx.clone();
+            self.retarget_source_loads_inflight.insert(key.clone());
+            if spawn_retarget_source_load(tx, key.clone(), path).is_err() {
+                self.retarget_source_loads_inflight.remove(&key);
+            }
+        }
+    }
+
+    /// Drains finished async retarget-source loads (non-blocking), registers
+    /// the loaded assets and refreshes bindings/clip lists that reference
+    /// them (`model_clips_ready` includes source-only clips again).
+    pub fn poll_retarget_source_loads(&mut self) -> bool {
+        let mut arrived: Vec<RetargetSourceLoadResult> = Vec::new();
+        while let Ok(result) = self.retarget_source_load_rx.try_recv() {
+            arrived.push(result);
+        }
+        if arrived.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for result in arrived {
+            self.retarget_source_loads_inflight.remove(&result.key);
+            if let Some(asset) = result.asset {
+                self.model_assets.insert(result.key, Arc::clone(&asset));
+                changed = true;
+            }
+        }
+        if !changed {
+            return false;
+        }
+        let ids: Vec<EntityId> = self.model_animation_bindings.keys().copied().collect();
+        let mut any_refreshed = false;
+        for id in ids {
+            if self
+                .model_animation_bindings
+                .get(&id)
+                .is_some_and(ModelAnimationBinding::has_retarget)
+                && self.resolve_binding_retarget_source(id)
+            {
+                self.resend_model_clips_ready(id);
+                any_refreshed = true;
+            }
+        }
+        any_refreshed
+    }
+
     /// Como [`Self::cached_retarget_source_asset`] pero, si falta y la clave
     /// es un `model_id` del registro, intenta calentar el `ModelAsset`
     /// skinned desde su `.raiasset` importado (misma ruta que usa la carga
@@ -959,7 +1243,7 @@ impl State {
     ///
     /// Errores del camino validado (códigos estables para el editor):
     /// `entity_not_found`, `target_not_skinned`, `source_unavailable`,
-    /// `incompatible_rigs`.
+    /// `clip_not_found`, `incompatible_rigs`. No state is modified on error.
     pub fn set_entity_retarget_source(
         &mut self,
         id: EntityId,
@@ -985,11 +1269,21 @@ impl State {
             let Some(source_asset) = self.resolve_retarget_source_asset(&key, true) else {
                 return Err("source_unavailable".to_string());
             };
+            validate_retarget_clip(&source_asset, retarget_clip.as_deref())?;
             let Some(target_asset) = self.get_model_asset_for_entity(&binding.asset_path, id)
             else {
                 return Err("target_not_skinned".to_string());
             };
             if !can_retarget(&source_asset, &target_asset) {
+                let diag = retarget_diagnostics(&source_asset, &target_asset);
+                log::warn!(
+                    "[retarget] rigs incompatibles para entidad {id}: {:?} (fuente {} huesos, target {} huesos, faltan origen {:?}, faltan destino {:?})",
+                    diag.rejection_reason,
+                    diag.source_missing_required.len(),
+                    diag.target_missing_required.len(),
+                    diag.source_missing_required,
+                    diag.target_missing_required,
+                );
                 return Err("incompatible_rigs".to_string());
             }
             resolved_asset = Some(source_asset);
@@ -1005,11 +1299,89 @@ impl State {
         Ok(key)
     }
 
+    /// Removes one retarget transfer (`clip_name = Some(clip)`) or every
+    /// retarget transfer (`None`/empty) from `id`, updates session + live
+    /// binding, and returns the removed source key (if any) for the IPC
+    /// result. Re-emits `model_clips_ready` without the removed source-only
+    /// clips.
+    pub fn remove_entity_retarget_source(
+        &mut self,
+        id: EntityId,
+        clip_name: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        if self.world.get::<Transform>(id).is_none() {
+            return Err("entity_not_found".to_string());
+        }
+        let clip_name = clip_name.map(str::trim).filter(|name| !name.is_empty());
+        let mut state = self.entity_retarget_state(id);
+        if state.is_empty()
+            && !self.retarget_source_by_entity.contains_key(&id)
+            && !self.model_animation_bindings.contains_key(&id)
+        {
+            return Ok(None);
+        }
+        let removed_source = state.remove_transfer(clip_name);
+        if state.is_empty() {
+            self.retarget_source_by_entity.remove(&id);
+        } else {
+            self.retarget_source_by_entity.insert(id, state.clone());
+        }
+        self.apply_retarget_state_to_binding(id, &state, None);
+        let target_asset = self
+            .model_animation_bindings
+            .get(&id)
+            .and_then(|binding| self.get_model_asset_for_entity(&binding.asset_path, id));
+        match clip_name {
+            Some(clip) => {
+                // Drop a stale root-motion flag for the removed source-only clip
+                // (target's own clip flags for homonyms are preserved).
+                let target_has_clip = target_asset
+                    .as_deref()
+                    .is_some_and(|asset| asset.clips.iter().any(|c| c.name == clip));
+                if !target_has_clip && let Some(by_name) = self.root_motion_by_clip.get_mut(&id) {
+                    by_name.remove(clip);
+                    if by_name.is_empty() {
+                        self.root_motion_by_clip.remove(&id);
+                    }
+                }
+                if !target_has_clip && self.model_clip_defaults.get(&id).is_some_and(|d| d == clip)
+                {
+                    self.model_clip_defaults.remove(&id);
+                }
+            }
+            None => {
+                // Removing every transfer: prune root-motion flags and default
+                // clip that only belonged to removed source-only clips.
+                if let Some(asset) = target_asset.as_deref() {
+                    let target_names: std::collections::HashSet<&str> =
+                        asset.clips.iter().map(|c| c.name.as_str()).collect();
+                    if let Some(by_name) = self.root_motion_by_clip.get_mut(&id) {
+                        by_name.retain(|name, _| target_names.contains(name.as_str()));
+                        if by_name.is_empty() {
+                            self.root_motion_by_clip.remove(&id);
+                        }
+                    }
+                    if self
+                        .model_clip_defaults
+                        .get(&id)
+                        .is_some_and(|d| !target_names.contains(d.as_str()))
+                    {
+                        self.model_clip_defaults.remove(&id);
+                    }
+                }
+            }
+        }
+        self.resend_model_clips_ready(id);
+        Ok(removed_source)
+    }
+
     /// Aplica el estado de retarget persistido tras un restore: registra la
     /// lista acumulada (o la pareja legacy de clip único) para que el
     /// binding que se cierre después la recoja y, si el binding ya existe y
     /// alguna fuente resolvió en caché, re-emite la lista de clips con la
-    /// unión. Nunca falla: sin fuente resoluble la entidad carga legacy.
+    /// unión. Un estado guardado vacío limpia cualquier retarget/estado stale
+    /// de la entidad. Las fuentes aún no cargadas se calientan de forma
+    /// asíncrona desde disco (sin bloquear el hilo del motor).
     pub fn apply_retarget_source_from_restore(
         &mut self,
         id: EntityId,
@@ -1025,6 +1397,14 @@ impl State {
             model_wide_source,
         );
         if state.is_empty() {
+            self.retarget_source_by_entity.remove(&id);
+            let had_retarget = self
+                .model_animation_bindings
+                .get_mut(&id)
+                .is_some_and(reset_binding_retarget);
+            if had_retarget {
+                self.resend_model_clips_ready(id);
+            }
             return;
         }
         self.retarget_source_by_entity.insert(id, state.clone());
@@ -1036,6 +1416,7 @@ impl State {
         {
             self.resend_model_clips_ready(id);
         }
+        self.request_retarget_sources_warmup(&state);
     }
 
     /// Effective retarget state for saving: the live binding when it carries
@@ -1061,59 +1442,100 @@ impl State {
     }
 
     pub fn play_model_clip(&mut self, id: EntityId, name: &str, loop_: bool) {
+        self.play_model_clip_with_options(id, name, loop_, true, 0.0);
+    }
+
+    /// Plays `name`; with `restart = false` a still-playing clip with that
+    /// name is a no-op (idempotent scripted `play_animation`), and with
+    /// `blend_s > 0` a crossfade from the previous different clip is started
+    /// (slerp rotation + lerp translation/scale; root motion blocked while
+    /// blending).
+    pub fn play_model_clip_with_options(
+        &mut self,
+        id: EntityId,
+        name: &str,
+        loop_: bool,
+        restart: bool,
+        blend_s: f32,
+    ) {
+        if !restart && model_clip_play_is_noop(self.active_model_clips.get(&id), name) {
+            return;
+        }
         // La fuente de retarget puede haber cargado después del binding (o
         // haberse recargado): se refresca la caché antes de validar. Si
         // sigue sin resolver y hay clave persistida, un intento con disco
         // calienta el `.raiasset` importado (acción puntual del usuario).
-        self.resolve_binding_retarget_source(id);
-        let mut source_keys: Vec<String> = self
+        if self
             .model_animation_bindings
             .get(&id)
-            .map(|binding| {
-                binding
-                    .retarget_source_model_ids()
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-        source_keys.sort();
-        source_keys.dedup();
-        let mut warmed = false;
-        for key in source_keys {
-            if self.cached_retarget_source_asset(&key).is_none()
-                && self.resolve_retarget_source_asset(&key, true).is_some()
-            {
-                warmed = true;
+            .is_some_and(ModelAnimationBinding::has_retarget)
+        {
+            self.resolve_binding_retarget_source(id);
+            let mut source_keys: Vec<String> = self
+                .model_animation_bindings
+                .get(&id)
+                .map(|binding| {
+                    binding
+                        .retarget_source_model_ids()
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            source_keys.sort();
+            source_keys.dedup();
+            let mut warmed = false;
+            for key in source_keys {
+                if self.cached_retarget_source_asset(&key).is_none()
+                    && self.resolve_retarget_source_asset(&key, true).is_some()
+                {
+                    warmed = true;
+                }
+            }
+            if warmed {
+                self.resolve_binding_retarget_source(id);
             }
         }
-        if warmed {
-            self.resolve_binding_retarget_source(id);
-        }
-        let binding = match self.model_animation_bindings.get(&id) {
-            Some(b) => b.clone(),
-            None => return,
+        let (asset_path, playable) = {
+            let Some(binding) = self.model_animation_bindings.get(&id) else {
+                return;
+            };
+            let Some(asset) = self.get_model_asset_for_entity(&binding.asset_path, id) else {
+                return;
+            };
+            // Válido si el clip existe en el target (legacy u homónimo
+            // retargeteado cuando es el enviado) o solo en la fuente con el
+            // gate superado y siendo el clip enviado (`effective_clip_by_name`
+            // devuelve `source: Some` únicamente en ese camino; con
+            // transferencia por clip, un nombre solo-en-origen no enviado no
+            // resuelve). Sin fuente o con gate fallido y sin clip del target:
+            // comportamiento histórico exacto (aviso y no suena).
+            let (source_asset, retarget_clip) = binding.retarget_for_clip(name);
+            let playable = effective_clip_by_name(source_asset, retarget_clip, &asset, name)
+                .is_some_and(|effective| {
+                    effective.source.is_some() || asset.clips.iter().any(|c| c.name == name)
+                });
+            (binding.asset_path.clone(), playable)
         };
-        let asset = match self.get_model_asset_for_entity(&binding.asset_path, id) {
-            Some(a) => a,
-            None => return,
-        };
-        // Válido si el clip existe en el target (legacy u homónimo
-        // retargeteado cuando es el enviado) o solo en la fuente con el
-        // gate superado y siendo el clip enviado (`effective_clip_by_name`
-        // devuelve `source: Some` únicamente en ese camino; con
-        // transferencia por clip, un nombre solo-en-origen no enviado no
-        // resuelve). Sin fuente o con gate fallido y sin clip del target:
-        // comportamiento histórico exacto (aviso y no suena).
-        let (source_asset, retarget_clip) = binding.retarget_for_clip(name);
-        let playable = effective_clip_by_name(source_asset, retarget_clip, &asset, name)
-            .is_some_and(|effective| {
-                effective.source.is_some() || asset.clips.iter().any(|c| c.name == name)
-            });
+        let _ = asset_path;
         if !playable {
             log::warn!("[model_anim] clip '{name}' no encontrado para entidad {id}");
             return;
         }
 
+        let blend_from = if blend_s > 1e-4 {
+            self.active_model_clips
+                .get(&id)
+                .filter(|active| active.is_playing() && active.clip_name != name)
+                .map(|active| ClipBlendState {
+                    clip_name: active.clip_name.clone(),
+                    time_s: active.time_s,
+                    loop_: active.loop_,
+                    elapsed_s: 0.0,
+                    duration_s: blend_s,
+                })
+        } else {
+            None
+        };
         self.active_model_clips.insert(
             id,
             ActiveModelClip {
@@ -1122,24 +1544,25 @@ impl State {
                 loop_,
                 playing: true,
                 finished: false,
+                blend_from,
             },
         );
         self.emit_entity_animation_play_state(id);
     }
 
     /// Reproduce la siguiente animación del modelo enlazado a una entidad; al
-    /// llegar a la última vuelve a la primera. Sirve para cualquier entidad con
-    /// malla skinned, no solo para la demo.
+    /// llegar a la última vuelve a la primera. Recorre la lista fusionada
+    /// (clips propios + solo-en-origen de los retargets resueltos). Sirve
+    /// para cualquier entidad con malla skinned, no solo para la demo.
     pub fn play_next_model_clip(&mut self, id: EntityId) {
-        let binding = match self.model_animation_bindings.get(&id) {
-            Some(b) => b.clone(),
-            None => return,
+        let Some(binding) = self.model_animation_bindings.get(&id) else {
+            return;
         };
-        let asset = match self.get_model_asset_for_entity(&binding.asset_path, id) {
-            Some(a) => a,
-            None => return,
+        let Some(asset) = self.get_model_asset_for_entity(&binding.asset_path, id) else {
+            return;
         };
-        if asset.clips.is_empty() {
+        let names = merged_model_clip_names(&asset, binding);
+        if names.is_empty() {
             return;
         }
         let current = self
@@ -1147,10 +1570,10 @@ impl State {
             .get(&id)
             .map(|a| a.clip_name.as_str());
         let next = current
-            .and_then(|name| asset.clips.iter().position(|c| c.name == name))
-            .map(|i| (i + 1) % asset.clips.len())
+            .and_then(|name| names.iter().position(|n| n == name))
+            .map(|i| (i + 1) % names.len())
             .unwrap_or(0);
-        let name = asset.clips[next].name.clone();
+        let name = names[next].clone();
         self.play_model_clip(id, &name, false);
     }
 
@@ -1175,6 +1598,7 @@ impl State {
     pub fn update_skinned_animations(&mut self) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/skinned_animations");
+        self.poll_retarget_source_loads();
         let dt = self.delta_time;
         let mut finished_ids: Vec<EntityId> = Vec::new();
 
@@ -1183,79 +1607,110 @@ impl State {
             // Fuente de retarget cargada/recargada tras el binding: refresco
             // barato (solo `model_assets`, sin disco) y, si la caché cambió,
             // la lista de clips se re-emite con la unión ya disponible.
-            if self.resolve_binding_retarget_source(id) {
+            if self
+                .model_animation_bindings
+                .get(&id)
+                .is_some_and(ModelAnimationBinding::has_retarget)
+                && self.resolve_binding_retarget_source(id)
+            {
                 self.resend_model_clips_ready(id);
             }
-            let binding = match self.model_animation_bindings.get(&id) {
-                Some(binding) => binding.clone(),
-                None => continue,
-            };
-            let asset_path = binding.asset_path.clone();
-            let part_gpu_indices = binding.part_gpu_indices.clone();
+            let (asset_path, part_gpu_indices, lookup) =
+                match self.model_animation_bindings.get(&id) {
+                    Some(binding) => (
+                        binding.asset_path.clone(),
+                        binding.part_gpu_indices.clone(),
+                        PoseRetargetLookup::from_binding(binding),
+                    ),
+                    None => continue,
+                };
             let asset = match self.get_model_asset_for_entity(&asset_path, id) {
                 Some(a) => a,
                 None => continue,
             };
 
-            let (active_clip_name, time_s, loop_) = {
-                let active = match self.active_model_clips.get(&id) {
-                    Some(a) if a.is_playing() => a,
-                    _ => {
-                        // Pose bind estática: basta con subirla una vez por enlace. Recalcular
-                        // toda la paleta de joints cada frame (MAX_JOINTS por pieza) duplicaba
-                        // el frame time del editor aunque no hubiera animación en curso.
-                        let bone_physics = self
-                            .entity_bone_physics
-                            .get(&id)
-                            .is_some_and(|entries| !entries.is_empty());
-                        if bone_physics || !self.bind_pose_uploaded.contains(&id) {
-                            self.write_joint_matrices_all_parts(
-                                id,
-                                &part_gpu_indices,
-                                &asset,
-                                &binding,
-                                None,
-                                0.0,
-                            );
-                            if !bone_physics {
-                                self.bind_pose_uploaded.insert(id);
-                            }
-                        }
-                        continue;
+            let active_snapshot = self
+                .active_model_clips
+                .get(&id)
+                .filter(|active| active.is_playing())
+                .cloned();
+            let Some(active_snapshot) = active_snapshot else {
+                // Pose bind estática: basta con subirla una vez por enlace. Recalcular
+                // toda la paleta de joints cada frame (MAX_JOINTS por pieza) duplicaba
+                // el frame time del editor aunque no hubiera animación en curso.
+                let bone_physics = self
+                    .entity_bone_physics
+                    .get(&id)
+                    .is_some_and(|entries| !entries.is_empty());
+                if bone_physics || !self.bind_pose_uploaded.contains(&id) {
+                    self.write_joint_matrices_pose(
+                        id,
+                        &part_gpu_indices,
+                        &asset,
+                        &lookup,
+                        None,
+                        0.0,
+                        false,
+                        None,
+                    );
+                    if !bone_physics {
+                        self.bind_pose_uploaded.insert(id);
                     }
-                };
-                (active.clip_name.clone(), active.time_s, active.loop_)
+                }
+                continue;
             };
             // Con un clip activo la pose cambia cada frame; al volver a bind hay que reescribirla.
             self.bind_pose_uploaded.remove(&id);
-            // Phase 3b clip selection by name: under an active retarget
-            // (source present + retargetable maps + no IBM on either rig
-            // + the played name is the sent clip) the clip that plays is
-            // the source clip of the same name — homonymous or
-            // source-only — and its duration governs time
-            // advancement/loop/finish below. In every other case
-            // `effective_clip_by_name` returns the target clip with
-            // `source: None` — the exact pre-3b selection, untouched, and
-            // `None` when neither asset holds the name under a passing
-            // path (bind pose rewrite, as before).
-            let (source_asset, retarget_clip) = binding.retarget_for_clip(&active_clip_name);
+
+            let clip_name = active_snapshot.clip_name.clone();
+            let time_s = active_snapshot.time_s;
+            let loop_ = active_snapshot.loop_;
+            let (source_asset, retarget_clip) = lookup.for_clip(&clip_name);
             let Some(effective) =
-                effective_clip_by_name(source_asset, retarget_clip, &asset, &active_clip_name)
+                effective_clip_by_name(source_asset, retarget_clip, &asset, &clip_name)
             else {
                 continue;
             };
-            let clip = effective.clip;
-            let duration_s = clip.duration_s;
-            let clip_name = active_clip_name;
+            let duration_s = effective.clip.duration_s;
             let prev_time = time_s;
-
             let (new_time, finished) = advance_model_clip_time(time_s, dt, duration_s, loop_);
             if finished {
                 finished_ids.push(id);
             }
 
+            let was_blending = active_snapshot.blend_from.is_some();
+            let mut updated_blend = active_snapshot.blend_from.clone();
+            let mut blend_render: Option<(String, f32, f32)> = None;
+            if let Some(blend) = updated_blend.as_mut() {
+                let (prev_source, prev_restriction) = lookup.for_clip(&blend.clip_name);
+                let prev_effective =
+                    effective_clip_by_name(prev_source, prev_restriction, &asset, &blend.clip_name);
+                match prev_effective {
+                    Some(prev_effective) => {
+                        let (prev_new_time, _) = advance_model_clip_time(
+                            blend.time_s,
+                            dt,
+                            prev_effective.clip.duration_s,
+                            blend.loop_,
+                        );
+                        blend.time_s = prev_new_time;
+                        blend.elapsed_s += dt;
+                        if blend.elapsed_s >= blend.duration_s {
+                            updated_blend = None;
+                        } else {
+                            blend_render = Some((
+                                blend.clip_name.clone(),
+                                blend.time_s,
+                                (blend.elapsed_s / blend.duration_s).clamp(0.0, 1.0),
+                            ));
+                        }
+                    }
+                    None => updated_blend = None,
+                }
+            }
             if let Some(active) = self.active_model_clips.get_mut(&id) {
                 active.time_s = new_time;
+                active.blend_from = updated_blend;
             }
 
             let root_motion = self
@@ -1264,12 +1719,11 @@ impl State {
                 .and_then(|by_name| by_name.get(&clip_name))
                 .copied()
                 .unwrap_or(false);
+            // Root motion is blocked while a crossfade is in progress.
+            let root_motion_active = root_motion && !was_blending;
             let player_driven =
                 self.is_play_controller_active() && self.play_character_entity == Some(id);
-            if root_motion && !player_driven {
-                // Root motion resolves inside: source-space root joint
-                // mapped onto the target rig when retargeting, exact
-                // legacy target root motion otherwise.
+            if root_motion_active && !player_driven {
                 apply_clip_root_motion_to_entity(
                     self,
                     id,
@@ -1283,20 +1737,20 @@ impl State {
                 );
             }
 
-            // Pass the clip *name* (target-side selection), never the
-            // already-effective pair: `write_..._by_name` re-resolves
-            // through `effective_clip_by_name` internally, and feeding it
-            // the source clip would overwrite `EffectiveClip::target_clip`
-            // with a source-space clip, decoupling the unmapped-root lock
-            // fallback from the legacy target delta (which is computed
-            // from the real target clip inside the root-motion helpers).
-            self.write_joint_matrices_all_parts_by_name(
+            let blend_pose = blend_render.as_ref().map(|(name, time, weight)| BlendPose {
+                clip_name: name.as_str(),
+                time_s: *time,
+                weight: *weight,
+            });
+            self.write_joint_matrices_pose(
                 id,
                 &part_gpu_indices,
                 &asset,
-                &binding,
+                &lookup,
                 Some(&clip_name),
                 new_time,
+                root_motion_active,
+                blend_pose,
             );
         }
 
@@ -1319,24 +1773,30 @@ impl State {
         clip: Option<&AnimationClip>,
         time_s: f32,
     ) {
-        self.write_joint_matrices_all_parts_by_name(
+        let lookup = PoseRetargetLookup::from_binding(binding);
+        self.write_joint_matrices_pose(
             entity_id,
             part_gpu_indices,
             asset,
-            binding,
+            &lookup,
             clip.map(|clip| clip.name.as_str()),
             time_s,
+            false,
+            None,
         );
     }
 
-    fn write_joint_matrices_all_parts_by_name(
+    #[allow(clippy::too_many_arguments)]
+    fn write_joint_matrices_pose(
         &mut self,
         entity_id: EntityId,
         part_gpu_indices: &[usize],
         asset: &ModelAsset,
-        binding: &ModelAnimationBinding,
+        lookup: &PoseRetargetLookup,
         clip_name: Option<&str>,
         time_s: f32,
+        strip_root_yaw: bool,
+        blend: Option<BlendPose<'_>>,
     ) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/write_joint_matrices");
@@ -1353,18 +1813,45 @@ impl State {
             // this rig, falling back to the legacy target root — computed
             // from the real target clip — when the source root has no
             // mapped counterpart (see `lock_root_planar_translation_selected`).
-            let (source_asset, retarget_clip) = binding.retarget_for_clip(clip_name);
+            let (source_asset, retarget_clip) = lookup.for_clip(clip_name);
             if let Some(effective) =
                 effective_clip_by_name(source_asset, retarget_clip, asset, clip_name)
             {
-                apply_clip_to_locals_selected(
+                apply_clip_to_locals_selected_with_options(
                     effective.source,
                     effective.clip,
                     asset,
                     time_s,
                     &mut local_transforms,
+                    strip_root_yaw,
                 );
                 lock_root_planar_translation_selected(&mut local_transforms, asset, &effective);
+                if let Some(blend) = blend {
+                    let (prev_source, prev_restriction) = lookup.for_clip(blend.clip_name);
+                    if let Some(prev_effective) = effective_clip_by_name(
+                        prev_source,
+                        prev_restriction,
+                        asset,
+                        blend.clip_name,
+                    ) {
+                        let mut prev_locals = asset.bind_local[..joint_count].to_vec();
+                        apply_clip_to_locals_selected_with_options(
+                            prev_effective.source,
+                            prev_effective.clip,
+                            asset,
+                            blend.time_s,
+                            &mut prev_locals,
+                            strip_root_yaw,
+                        );
+                        lock_root_planar_translation_selected(
+                            &mut prev_locals,
+                            asset,
+                            &prev_effective,
+                        );
+                        local_transforms =
+                            blend_local_poses(&prev_locals, &local_transforms, blend.weight);
+                    }
+                }
             }
         }
 
@@ -1494,11 +1981,13 @@ impl State {
         }
     }
 
-    /// Delta del hueso raíz del clip activo del jugador, ya en espacio de mundo.
+    /// Delta del hueso raíz del clip activo del jugador.
     ///
-    /// Se calcula entre `time_s` (instante renderizado el frame anterior) y
-    /// `time_s + dt` (instante que renderizará este frame), así que el render y
-    /// el controlador consumen exactamente el mismo tramo de la animación.
+    /// La traslación se devuelve en espacio de mundo (escalada y rotada por el
+    /// transform actual de la entidad); la rotación es el delta local ya
+    /// reducido a yaw, para componerlo una sola vez con la rotación actual
+    /// (`t.rotation * root_rotation`) sin doble giro. Se calcula entre `time_s`
+    /// y `time_s + dt`, sumando a través del wrap de loop.
     pub fn root_motion_delta_for_player(&self, dt: f32) -> Option<(Vec3, Quat)> {
         if dt <= 0.0 {
             return None;
@@ -1506,6 +1995,9 @@ impl State {
         let id = self.play_character_entity?;
         let active = self.active_model_clips.get(&id)?;
         if !active.playing || active.finished {
+            return None;
+        }
+        if active.blending() {
             return None;
         }
         if !self
@@ -1520,33 +2012,18 @@ impl State {
         let binding = self.model_animation_bindings.get(&id)?;
         let asset = self.get_model_asset_for_entity(&binding.asset_path, id)?;
         let (source_asset, retarget_clip) = binding.retarget_for_clip(&active.clip_name);
-
-        // Phase 3b: under an active retarget the source clip (by name,
-        // homonymous or source-only) governs the duration and the root
-        // delta is measured on the retargeted target pose at the mapped
-        // root joint; otherwise this is the exact legacy target-clip
-        // delta. Entity scale/rotation are applied below exactly as before.
         let effective =
             effective_clip_by_name(source_asset, retarget_clip, &asset, &active.clip_name)?;
         let clip_duration_s = effective.clip.duration_s;
-
-        let from = active.time_s.min(clip_duration_s);
-        let mut to = from + dt;
-        if to > clip_duration_s {
-            if active.loop_ {
-                // El último keyframe vuelve al primero: no hay salto real. Evitar
-                // un delta negativo enorme en el frame de costura del bucle.
-                return None;
-            }
-            to = clip_duration_s;
-        }
-        let (local_delta, local_rot) = root_motion_delta_selected_by_name(
+        let (local_delta, local_rot) = root_motion_delta_over_interval(
             source_asset,
             retarget_clip,
             &asset,
             &active.clip_name,
-            from,
-            to,
+            active.time_s,
+            dt,
+            clip_duration_s,
+            active.loop_,
         )?;
 
         let t = self.world.get::<Transform>(id)?;
@@ -1555,7 +2032,7 @@ impl State {
             local_delta.y * t.scale.y,
             local_delta.z * t.scale.z,
         );
-        Some((t.rotation * scaled, (t.rotation * local_rot).normalize()))
+        Some((t.rotation * scaled, extract_yaw_quat(local_rot)))
     }
 }
 
@@ -1574,111 +2051,67 @@ pub fn asset_joint_globals_with_clip(
 
 /// Left/right counterpart of a humanoid bone (center bones are unchanged).
 fn mirror_humanoid_bone(bone: HumanoidBone) -> HumanoidBone {
+    use HumanoidBone::*;
     match bone {
-        HumanoidBone::ShoulderL => HumanoidBone::ShoulderR,
-        HumanoidBone::ShoulderR => HumanoidBone::ShoulderL,
-        HumanoidBone::UpperArmL => HumanoidBone::UpperArmR,
-        HumanoidBone::UpperArmR => HumanoidBone::UpperArmL,
-        HumanoidBone::LowerArmL => HumanoidBone::LowerArmR,
-        HumanoidBone::LowerArmR => HumanoidBone::LowerArmL,
-        HumanoidBone::HandL => HumanoidBone::HandR,
-        HumanoidBone::HandR => HumanoidBone::HandL,
-        HumanoidBone::UpperLegL => HumanoidBone::UpperLegR,
-        HumanoidBone::UpperLegR => HumanoidBone::UpperLegL,
-        HumanoidBone::LowerLegL => HumanoidBone::LowerLegR,
-        HumanoidBone::LowerLegR => HumanoidBone::LowerLegL,
-        HumanoidBone::FootL => HumanoidBone::FootR,
-        HumanoidBone::FootR => HumanoidBone::FootL,
-        HumanoidBone::ToesL => HumanoidBone::ToesR,
-        HumanoidBone::ToesR => HumanoidBone::ToesL,
-        HumanoidBone::Hips
-        | HumanoidBone::Spine
-        | HumanoidBone::Chest
-        | HumanoidBone::Neck
-        | HumanoidBone::Head => bone,
+        ShoulderL => ShoulderR,
+        ShoulderR => ShoulderL,
+        UpperArmL => UpperArmR,
+        UpperArmR => UpperArmL,
+        LowerArmL => LowerArmR,
+        LowerArmR => LowerArmL,
+        HandL => HandR,
+        HandR => HandL,
+        UpperLegL => UpperLegR,
+        UpperLegR => UpperLegL,
+        LowerLegL => LowerLegR,
+        LowerLegR => LowerLegL,
+        FootL => FootR,
+        FootR => FootL,
+        ToesL => ToesR,
+        ToesR => ToesL,
+        Thumb1L => Thumb1R,
+        Thumb2L => Thumb2R,
+        Thumb3L => Thumb3R,
+        Index1L => Index1R,
+        Index2L => Index2R,
+        Index3L => Index3R,
+        Middle1L => Middle1R,
+        Middle2L => Middle2R,
+        Middle3L => Middle3R,
+        Ring1L => Ring1R,
+        Ring2L => Ring2R,
+        Ring3L => Ring3R,
+        Pinky1L => Pinky1R,
+        Pinky2L => Pinky2R,
+        Pinky3L => Pinky3R,
+        Thumb1R => Thumb1L,
+        Thumb2R => Thumb2L,
+        Thumb3R => Thumb3L,
+        Index1R => Index1L,
+        Index2R => Index2L,
+        Index3R => Index3L,
+        Middle1R => Middle1L,
+        Middle2R => Middle2L,
+        Middle3R => Middle3L,
+        Ring1R => Ring1L,
+        Ring2R => Ring2L,
+        Ring3R => Ring3L,
+        Pinky1R => Pinky1L,
+        Pinky2R => Pinky2L,
+        Pinky3R => Pinky3L,
+        Hips | Spine | Spine1 | Chest | Neck | Head => bone,
     }
 }
 
-/// True when the two humanoid bind skeletons are mirrored left↔right
-/// (opposite lateral handedness across the same up/forward axes). Some
-/// source/target rigs disagree on which X side is "Left" for a +Z-facing
-/// character; applying identical world-space limb deltas to a mirrored rest
-/// skeleton rotates lateral motion in the wrong direction (arms crossing the
-/// body, legs folding inward), so the caller cross-maps L/R bones instead.
-fn retarget_skeleton_mirrored(
-    source_asset: &ModelAsset,
-    source_map: &HumanoidMap,
-    source_bind_globals: &[Mat4],
-    source_height: f32,
-    target_asset: &ModelAsset,
-    target_map: &HumanoidMap,
-    target_bind_globals: &[Mat4],
-    target_height: f32,
-) -> bool {
-    let bind_pos = |asset: &ModelAsset,
-                    map: &HumanoidMap,
-                    globals: &[Mat4],
-                    height: f32,
-                    bone: HumanoidBone|
-     -> Option<Vec3> {
-        let joint = map.get(bone)?;
-        let global = globals.get(joint)?;
-        Some(retarget_bind_world_position(
-            asset,
-            joint,
-            global.transform_point3(Vec3::ZERO),
-            height,
-        ))
-    };
-    let lateral = |asset, map, globals, height| -> Option<Vec3> {
-        Some(
-            bind_pos(asset, map, globals, height, HumanoidBone::UpperArmL)?
-                - bind_pos(asset, map, globals, height, HumanoidBone::UpperArmR)?,
-        )
-    };
-    let up = |asset, map, globals, height| -> Option<Vec3> {
-        Some(
-            bind_pos(asset, map, globals, height, HumanoidBone::Head)?
-                - bind_pos(asset, map, globals, height, HumanoidBone::Hips)?,
-        )
-    };
-    let forward = |asset, map, globals, height| -> Option<Vec3> {
-        Some(
-            bind_pos(asset, map, globals, height, HumanoidBone::ToesL)?
-                - bind_pos(asset, map, globals, height, HumanoidBone::FootL)?
-                + bind_pos(asset, map, globals, height, HumanoidBone::ToesR)?
-                - bind_pos(asset, map, globals, height, HumanoidBone::FootR)?,
-        )
-    };
-    let (Some(lat_s), Some(up_s), Some(fwd_s)) = (
-        lateral(source_asset, source_map, source_bind_globals, source_height),
-        up(source_asset, source_map, source_bind_globals, source_height),
-        forward(source_asset, source_map, source_bind_globals, source_height),
-    ) else {
-        return false;
-    };
-    let (Some(lat_t), Some(up_t), Some(fwd_t)) = (
-        lateral(target_asset, target_map, target_bind_globals, target_height),
-        up(target_asset, target_map, target_bind_globals, target_height),
-        forward(target_asset, target_map, target_bind_globals, target_height),
-    ) else {
-        return false;
-    };
-    let eps = 1e-8;
-    if lat_s.length_squared() < eps || lat_t.length_squared() < eps {
-        return false;
-    }
-    let triple_s = up_s.cross(fwd_s).dot(lat_s);
-    let triple_t = up_t.cross(fwd_t).dot(lat_t);
-    if triple_s.abs() > eps && triple_t.abs() > eps {
-        triple_s * triple_t < 0.0
-    } else {
-        lat_s.dot(lat_t) < 0.0
-            && up_s.dot(up_t) > 0.0
-            && fwd_s.length_squared() > eps
-            && fwd_t.length_squared() > eps
-            && fwd_s.dot(fwd_t) > 0.0
-    }
+/// Whether the asset's retarget bind pose comes from its inverse bind
+/// matrices (`bind_pose_from_ibm` with a populated unified IBM table) rather
+/// than from node-rest hierarchy locals.
+fn retarget_uses_ibm_bind(asset: &ModelAsset, joint_count: usize) -> bool {
+    asset.bind_pose_from_ibm
+        && !asset.inverse_bind.is_empty()
+        && asset.inverse_bind.len() >= joint_count
+        && (joint_count == 0
+            || model_asset::mat4_from_ibm_inverse(&asset.inverse_bind[0]).is_some())
 }
 
 /// World rotation of a joint in the skin's bind pose for retargeting.
@@ -1688,7 +2121,7 @@ fn retarget_skeleton_mirrored(
 /// as their node-rest transforms while the skin is bound to a neutral T/A
 /// pose. Retargeting against the node-rest pose then treats the stance as the
 /// bind pose and folds it twice into every delta, twisting limbs into a
-/// deformed pose. `part.inverse_bind` has the mesh-node transform baked in
+/// deformed pose. `inverse_bind` has the mesh-node transform baked in
 /// (`M_mesh * IBM^-1`), so its rotation is the bind-pose joint rotation in
 /// world space, consistent across parts (translation can differ per mesh
 /// local origin; rotations are shared). Flat/FBX assets and synthetic rigs
@@ -1735,38 +2168,262 @@ fn retarget_bind_world_position(
     let Some(bind_world) = model_asset::mat4_from_ibm_inverse(ibm) else {
         return node_bind_position;
     };
+    let _ = (model_height, node_bind_position);
     let position = bind_world.transform_point3(Vec3::ZERO);
-    if position.is_finite()
-        && (position - node_bind_position).length() <= (model_height.abs() * 0.5).max(1e-3)
-    {
+    if position.is_finite() {
         position
     } else {
         node_bind_position
     }
 }
 
-/// Y of the `Head` joint in the skin's bind pose, in the asset's
-/// (pre-normalize) model space. Used only as a height ratio between two rigs,
-/// so the absolute space cancels out as long as both assets share the loader
-/// convention.
-fn humanoid_bind_height_y(asset: &ModelAsset, map: &HumanoidMap) -> Option<f32> {
-    let head = map.get(HumanoidBone::Head)?;
-    let joint_count = asset.joint_parents.len().min(MAX_JOINTS);
-    let globals = asset_joint_globals_with_locals(asset, &asset.bind_local[..joint_count]);
-    let (_, _, translation) = globals.get(head)?.to_scale_rotation_translation();
-    let height = translation.y.abs().max(1.0);
-    let position = retarget_bind_world_position(asset, head, translation, height);
-    position.y.is_finite().then_some(position.y)
+/// Bind-pose joint globals with IBM support: `bind_pose_from_ibm` rigs take
+/// `inverse(IBM)` as the true bind world pose (their `bind_local` nodes carry
+/// TRS ≈ identity), while all other rigs use the scene hierarchy.
+fn retarget_bind_globals(asset: &ModelAsset, joint_count: usize) -> Vec<Mat4> {
+    if retarget_uses_ibm_bind(asset, joint_count) {
+        let n = joint_count
+            .min(asset.inverse_bind.len())
+            .min(asset.bind_local.len());
+        gltf_bind_globals_from_ibm(
+            &asset.inverse_bind,
+            &asset.bind_local[..n],
+            &asset.bind_local[..n],
+        )
+    } else {
+        asset_joint_globals_with_locals(asset, &asset.bind_local[..joint_count])
+    }
 }
 
-/// Shared retarget gate: both maps must resolve every required bone,
-/// neither rig may be `bind_pose_from_ibm`, the source bind array must cover
-/// every source joint, and every resolved bone must fall inside its rig's
-/// local arrays (`target_locals_len` on the target side). Extracted from
+/// Animated joint globals with IBM support: for `bind_pose_from_ibm` rigs the
+/// same `gltf_bind_globals_from_ibm` formula the renderer uses, else the
+/// hierarchy globals.
+fn retarget_asset_globals(asset: &ModelAsset, locals: &[Mat4]) -> Vec<Mat4> {
+    if retarget_uses_ibm_bind(asset, locals.len()) {
+        gltf_bind_globals_from_ibm(&asset.inverse_bind, &asset.bind_local, locals)
+    } else {
+        asset_joint_globals_with_locals(asset, locals)
+    }
+}
+
+fn retarget_bind_rotation_for(asset: &ModelAsset, joint: usize, bind_global: Mat4) -> Quat {
+    let (_, node_rot, _) = bind_global.to_scale_rotation_translation();
+    if asset.bind_pose_from_ibm {
+        return node_rot.normalize();
+    }
+    retarget_bind_world_rotation(asset, joint, node_rot)
+}
+
+fn retarget_bind_position_for(
+    asset: &ModelAsset,
+    joint: usize,
+    bind_global: Mat4,
+    height_hint: f32,
+) -> Vec3 {
+    let node_pos = bind_global.transform_point3(Vec3::ZERO);
+    if asset.bind_pose_from_ibm {
+        return node_pos;
+    }
+    retarget_bind_world_position(asset, joint, node_pos, height_hint)
+}
+
+/// Bind-pose up/forward axes in world space. Forward prefers the toes
+/// (`Toes - Foot`), then the asset's XZ facing metadata, then a lateral/up
+/// derived direction; the up axis falls back to +Y when the skeleton has no
+/// usable head→hips span.
+fn bind_frame_axes(
+    asset: &ModelAsset,
+    _map: &HumanoidMap,
+    bind_pos: &impl Fn(HumanoidBone) -> Option<Vec3>,
+) -> Option<(Vec3, Vec3)> {
+    let up = match (bind_pos(HumanoidBone::Head), bind_pos(HumanoidBone::Hips)) {
+        (Some(head), Some(hips)) => {
+            let v = head - hips;
+            if v.length_squared() > 1e-8 {
+                v.normalize()
+            } else {
+                Vec3::Y
+            }
+        }
+        _ => Vec3::Y,
+    };
+
+    let mut forward = Vec3::ZERO;
+    if let (Some(toes_l), Some(foot_l), Some(toes_r), Some(foot_r)) = (
+        bind_pos(HumanoidBone::ToesL),
+        bind_pos(HumanoidBone::FootL),
+        bind_pos(HumanoidBone::ToesR),
+        bind_pos(HumanoidBone::FootR),
+    ) {
+        forward = (toes_l - foot_l) + (toes_r - foot_r);
+    }
+    if forward.length_squared() <= 1e-8 {
+        let meta = asset.facing_forward_xz;
+        if meta.length_squared() > 1e-8 {
+            forward = Vec3::new(meta.x, 0.0, meta.y);
+        }
+    }
+    if forward.length_squared() <= 1e-8 {
+        // Derived fallback: lateral (arm or leg span) crossed with up.
+        let lateral = match (
+            bind_pos(HumanoidBone::UpperArmL),
+            bind_pos(HumanoidBone::UpperArmR),
+        ) {
+            (Some(l), Some(r)) if (l - r).length_squared() > 1e-8 => Some(l - r),
+            _ => match (
+                bind_pos(HumanoidBone::UpperLegL),
+                bind_pos(HumanoidBone::UpperLegR),
+            ) {
+                (Some(l), Some(r)) if (l - r).length_squared() > 1e-8 => Some(l - r),
+                _ => None,
+            },
+        };
+        if let Some(lateral) = lateral {
+            forward = lateral.cross(up);
+        }
+    }
+    let forward = forward - up * up.dot(forward);
+    if forward.length_squared() <= 1e-8 {
+        return None;
+    }
+    Some((up, forward.normalize()))
+}
+
+fn axes_rotation(up: Vec3, forward: Vec3) -> Quat {
+    let right = up.cross(forward).normalize();
+    Quat::from_mat3(&glam::Mat3::from_cols(right, up, forward)).normalize()
+}
+
+/// True when the two humanoid bind skeletons are mirrored left↔right
+/// (opposite lateral handedness across the same up/forward axes). Some
+/// source/target rigs disagree on which X side is "Left" for a +Z-facing
+/// character; applying identical world-space limb deltas to a mirrored rest
+/// skeleton rotates lateral motion in the wrong direction (arms crossing the
+/// body, legs folding inward), so the caller cross-maps L/R bones instead.
+fn retarget_skeleton_mirrored(
+    source_asset: &ModelAsset,
+    source_map: &HumanoidMap,
+    source_bind_pos: &impl Fn(HumanoidBone) -> Option<Vec3>,
+    target_asset: &ModelAsset,
+    target_map: &HumanoidMap,
+    target_bind_pos: &impl Fn(HumanoidBone) -> Option<Vec3>,
+) -> bool {
+    let lateral =
+        |map: &HumanoidMap, bind_pos: &dyn Fn(HumanoidBone) -> Option<Vec3>| -> Option<Vec3> {
+            let _ = map;
+            Some(bind_pos(HumanoidBone::UpperArmL)? - bind_pos(HumanoidBone::UpperArmR)?)
+        };
+    let up = |bind_pos: &dyn Fn(HumanoidBone) -> Option<Vec3>| -> Option<Vec3> {
+        Some(bind_pos(HumanoidBone::Head)? - bind_pos(HumanoidBone::Hips)?)
+    };
+    let forward = |asset: &ModelAsset,
+                   map: &HumanoidMap,
+                   bind_pos: &dyn Fn(HumanoidBone) -> Option<Vec3>|
+     -> Option<Vec3> {
+        let toes = (
+            bind_pos(HumanoidBone::ToesL),
+            bind_pos(HumanoidBone::FootL),
+            bind_pos(HumanoidBone::ToesR),
+            bind_pos(HumanoidBone::FootR),
+        );
+        if let (Some(tl), Some(fl), Some(tr), Some(fr)) = toes {
+            let v = (tl - fl) + (tr - fr);
+            if v.length_squared() > 1e-8 {
+                return Some(v);
+            }
+        }
+        // Fingers/feet/toes are optional: fall back to the asset's facing
+        // metadata and then to a lateral/up derived direction.
+        let meta = asset.facing_forward_xz;
+        if meta.length_squared() > 1e-8 {
+            return Some(Vec3::new(meta.x, 0.0, meta.y));
+        }
+        let lat = match (
+            bind_pos(HumanoidBone::UpperArmL),
+            bind_pos(HumanoidBone::UpperArmR),
+        ) {
+            (Some(l), Some(r)) => l - r,
+            _ => {
+                let l = bind_pos(HumanoidBone::UpperLegL)?;
+                let r = bind_pos(HumanoidBone::UpperLegR)?;
+                l - r
+            }
+        };
+        let u = up(bind_pos)?;
+        let _ = map;
+        Some(lat.cross(u))
+    };
+    let source_pos = |bone: HumanoidBone| source_bind_pos(bone);
+    let target_pos = |bone: HumanoidBone| target_bind_pos(bone);
+    let (Some(lat_s), Some(up_s), Some(fwd_s)) = (
+        lateral(source_map, &source_pos),
+        up(&source_pos),
+        forward(source_asset, source_map, &source_pos),
+    ) else {
+        return false;
+    };
+    let (Some(lat_t), Some(up_t), Some(fwd_t)) = (
+        lateral(target_map, &target_pos),
+        up(&target_pos),
+        forward(target_asset, target_map, &target_pos),
+    ) else {
+        return false;
+    };
+    let eps = 1e-8;
+    if lat_s.length_squared() < eps || lat_t.length_squared() < eps {
+        return false;
+    }
+    let triple_s = up_s.cross(fwd_s).dot(lat_s);
+    let triple_t = up_t.cross(fwd_t).dot(lat_t);
+    if triple_s.abs() > eps && triple_t.abs() > eps {
+        triple_s * triple_t < 0.0
+    } else {
+        lat_s.dot(lat_t) < 0.0
+            && up_s.dot(up_t) > 0.0
+            && fwd_s.length_squared() > eps
+            && fwd_t.length_squared() > eps
+            && fwd_s.dot(fwd_t) > 0.0
+    }
+}
+
+/// Relative humanoid bind height in Y: `Head.y - min(FootL.y, FootR.y)` with
+/// a Hips fallback when feet are absent. Relative to the skeleton itself, so
+/// displaced model origins cancel out and only proportions matter.
+fn humanoid_bind_height_y(
+    asset: &ModelAsset,
+    map: &HumanoidMap,
+    bind_globals: &[Mat4],
+    bind_pos: &impl Fn(HumanoidBone) -> Option<Vec3>,
+) -> Option<f32> {
+    let _ = (asset, bind_globals);
+    let head = bind_pos(HumanoidBone::Head)?.y;
+    let foot_min = [bind_pos(HumanoidBone::FootL), bind_pos(HumanoidBone::FootR)]
+        .into_iter()
+        .flatten()
+        .map(|p| p.y)
+        .fold(f32::INFINITY, f32::min);
+    let base = if foot_min.is_finite() {
+        foot_min
+    } else {
+        bind_pos(HumanoidBone::Hips)?.y
+    };
+    let height = head - base;
+    if height.is_finite() && height.abs() > 1e-4 {
+        Some(height.abs())
+    } else {
+        let _ = map;
+        None
+    }
+}
+
+/// Shared retarget gate: both maps must resolve every required bone, the
+/// source bind array must cover every source joint, and every resolved bone
+/// must fall inside its rig's local arrays (`target_locals_len` on the target
+/// side). `bind_pose_from_ibm` rigs are supported: their bind pose is read
+/// from the inverse bind matrices. Extracted from
 /// [`apply_clip_to_locals_retargeted`] so clip selection
 /// ([`effective_clip`]) runs under exactly the same validity conditions as
-/// the retarget application itself — a clip is only ever taken from the
-/// source when the retargeted application would actually run.
+/// the retarget application itself.
 fn retarget_gate(
     source_map: &HumanoidMap,
     target_map: &HumanoidMap,
@@ -1774,31 +2431,68 @@ fn retarget_gate(
     target_asset: &ModelAsset,
     target_locals_len: usize,
 ) -> bool {
+    retarget_gate_reason(
+        source_map,
+        target_map,
+        source_asset,
+        target_asset,
+        target_locals_len,
+    )
+    .is_none()
+}
+
+/// Returns the stable incompatibility code when the retarget gate fails.
+fn retarget_gate_reason(
+    source_map: &HumanoidMap,
+    target_map: &HumanoidMap,
+    source_asset: &ModelAsset,
+    target_asset: &ModelAsset,
+    target_locals_len: usize,
+) -> Option<String> {
+    if !source_map.is_retargetable() {
+        return Some("source_not_retargetable".to_string());
+    }
+    if !target_map.is_retargetable() {
+        return Some("target_not_retargetable".to_string());
+    }
     let source_count = source_asset.joint_parents.len().min(MAX_JOINTS);
-    source_map.is_retargetable()
-        && target_map.is_retargetable()
-        && !source_asset.bind_pose_from_ibm
-        && !target_asset.bind_pose_from_ibm
-        && source_asset.bind_local.len() >= source_count
-        && HumanoidBone::ALL.iter().all(|bone| {
-            match (source_map.get(*bone), target_map.get(*bone)) {
-                (Some(source_joint), Some(target_joint)) => {
-                    source_joint < source_count
-                        && source_joint < source_asset.bind_local.len()
-                        && target_joint < target_locals_len
-                        && target_joint < target_asset.bind_local.len()
-                }
-                _ => true,
+    if source_asset.bind_local.len() < source_count {
+        return Some("source_bind_out_of_bounds".to_string());
+    }
+    if source_asset.bind_pose_from_ibm
+        && !source_asset.inverse_bind.is_empty()
+        && source_asset.inverse_bind.len() < source_count
+    {
+        return Some("source_ibm_out_of_bounds".to_string());
+    }
+    let target_asset_count = target_asset.joint_parents.len().min(MAX_JOINTS);
+    if target_asset.bind_pose_from_ibm
+        && !target_asset.inverse_bind.is_empty()
+        && target_asset.inverse_bind.len() < target_asset_count
+    {
+        return Some("target_ibm_out_of_bounds".to_string());
+    }
+    for bone in HumanoidBone::ALL {
+        if let (Some(source_joint), Some(target_joint)) =
+            (source_map.get(bone), target_map.get(bone))
+        {
+            if source_joint >= source_count || source_joint >= source_asset.bind_local.len() {
+                return Some("source_joint_out_of_bounds".to_string());
             }
-        })
+            if target_joint >= target_locals_len || target_joint >= target_asset.bind_local.len() {
+                return Some("target_joint_out_of_bounds".to_string());
+            }
+        }
+    }
+    None
 }
 
 /// Veredicto puro del gate de retarget para un par de rigs: `true` cuando
-/// ambos mapas humanoides son retargeteables, ninguno es
-/// `bind_pose_from_ibm` y los joints resueltos caen dentro de los arrays del
-/// target (misma condición que [`retarget_gate`] con el largo local real del
-/// target). Lo reutilizan el comando de envío del editor, el merge de clips
-/// y la validación de reproducción; no resuelve claves ni toca `State`.
+/// ambos mapas humanoides son retargeteables y los joints resueltos caen
+/// dentro de los arrays del target (misma condición que [`retarget_gate`] con
+/// el largo local real del target). Lo reutilizan el comando de envío del
+/// editor, el merge de clips y la validación de reproducción; no resuelve
+/// claves ni toca `State`.
 pub fn can_retarget(source_asset: &ModelAsset, target_asset: &ModelAsset) -> bool {
     let source_map = HumanoidMap::resolve_asset(source_asset);
     let target_map = HumanoidMap::resolve_asset(target_asset);
@@ -1810,6 +2504,376 @@ pub fn can_retarget(source_asset: &ModelAsset, target_asset: &ModelAsset) -> boo
         target_asset,
         target_locals_len,
     )
+}
+
+/// Diagnostics of a retarget pair (bones resolved/missing, gate verdict and
+/// stable rejection reason, IBM bind flags, mirrored L/R mapping, alignment
+/// yaw and height ratio). Public for logs and ignored data-driven tests.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RetargetDiagnostics {
+    pub gate_passed: bool,
+    pub rejection_reason: Option<String>,
+    pub source_resolved: Vec<HumanoidBone>,
+    pub source_missing: Vec<HumanoidBone>,
+    pub source_missing_required: Vec<HumanoidBone>,
+    pub target_resolved: Vec<HumanoidBone>,
+    pub target_missing: Vec<HumanoidBone>,
+    pub target_missing_required: Vec<HumanoidBone>,
+    pub source_bind_pose_from_ibm: bool,
+    pub target_bind_pose_from_ibm: bool,
+    pub mirrored: bool,
+    pub height_ratio: f32,
+    pub alignment: Quat,
+    pub mapped_bones: usize,
+}
+
+pub fn retarget_diagnostics(
+    source_asset: &ModelAsset,
+    target_asset: &ModelAsset,
+) -> RetargetDiagnostics {
+    let source_map = HumanoidMap::resolve_asset(source_asset);
+    let target_map = HumanoidMap::resolve_asset(target_asset);
+    let target_locals_len = target_asset.joint_parents.len().min(MAX_JOINTS);
+    let reason = retarget_gate_reason(
+        &source_map,
+        &target_map,
+        source_asset,
+        target_asset,
+        target_locals_len,
+    );
+    let plan = build_retarget_plan(
+        source_asset,
+        target_asset,
+        target_locals_len,
+        source_map,
+        target_map,
+        reason.clone(),
+    );
+    RetargetDiagnostics {
+        gate_passed: plan.valid,
+        rejection_reason: reason,
+        source_resolved: source_map.resolved_bones(),
+        source_missing: source_map.missing_bones(),
+        source_missing_required: source_map.missing_required(),
+        target_resolved: target_map.resolved_bones(),
+        target_missing: target_map.missing_bones(),
+        target_missing_required: target_map.missing_required(),
+        source_bind_pose_from_ibm: source_asset.bind_pose_from_ibm,
+        target_bind_pose_from_ibm: target_asset.bind_pose_from_ibm,
+        mirrored: plan.mirrored,
+        height_ratio: plan.height_ratio,
+        alignment: plan.alignment,
+        mapped_bones: plan.links.len(),
+    }
+}
+
+struct RetargetBoneLink {
+    bone: HumanoidBone,
+    source_joint: usize,
+    source_bind_rot: Quat,
+    target_bind_rot: Quat,
+}
+
+struct RetargetPlan {
+    valid: bool,
+    source_count: usize,
+    target_count: usize,
+    source_ibm: bool,
+    target_ibm: bool,
+    mirrored: bool,
+    alignment: Quat,
+    height_ratio: f32,
+    links: Vec<RetargetBoneLink>,
+    /// Target joint index -> canonical bone (for the target top-down pass).
+    target_bone: Vec<Option<HumanoidBone>>,
+    /// Target joint index -> index into `links`.
+    link_of_target: Vec<Option<usize>>,
+    hips_source_joint: Option<usize>,
+    hips_target_joint: Option<usize>,
+    hips_source_bind_pos: Vec3,
+    hips_target_bind_pos: Vec3,
+    parents: Vec<Option<usize>>,
+    between: Vec<Mat4>,
+    prefix: Vec<Mat4>,
+    order: Vec<usize>,
+    source_bind_globals: Vec<Mat4>,
+    target_bind_globals: Vec<Mat4>,
+}
+
+impl RetargetPlan {
+    fn empty() -> Self {
+        Self {
+            valid: false,
+            source_count: 0,
+            target_count: 0,
+            source_ibm: false,
+            target_ibm: false,
+            mirrored: false,
+            alignment: Quat::IDENTITY,
+            height_ratio: 1.0,
+            links: Vec::new(),
+            target_bone: Vec::new(),
+            link_of_target: Vec::new(),
+            hips_source_joint: None,
+            hips_target_joint: None,
+            hips_source_bind_pos: Vec3::ZERO,
+            hips_target_bind_pos: Vec3::ZERO,
+            parents: Vec::new(),
+            between: Vec::new(),
+            prefix: Vec::new(),
+            order: Vec::new(),
+            source_bind_globals: Vec::new(),
+            target_bind_globals: Vec::new(),
+        }
+    }
+}
+
+fn build_retarget_plan(
+    source_asset: &ModelAsset,
+    target_asset: &ModelAsset,
+    target_locals_len: usize,
+    source_map: HumanoidMap,
+    target_map: HumanoidMap,
+    rejection: Option<String>,
+) -> RetargetPlan {
+    let mut plan = RetargetPlan::empty();
+    let source_count = source_asset.joint_parents.len().min(MAX_JOINTS);
+    let mut target_count = target_asset
+        .joint_parents
+        .len()
+        .min(MAX_JOINTS)
+        .min(target_locals_len)
+        .min(target_asset.bind_local.len());
+    if !target_asset.joint_gltf_nodes.is_empty() {
+        target_count = target_count.min(target_asset.joint_gltf_nodes.len());
+    }
+    plan.source_count = source_count;
+    plan.target_count = target_count;
+    if rejection.is_some() {
+        return plan;
+    }
+    plan.source_ibm = retarget_uses_ibm_bind(source_asset, source_count);
+    plan.target_ibm = retarget_uses_ibm_bind(target_asset, target_count);
+    plan.valid = true;
+    let (parents, between, prefix, depths) = target_joint_hierarchy(target_asset, target_count);
+    let mut order: Vec<usize> = (0..target_count).collect();
+    order.sort_by_key(|&ji| depths[ji]);
+    plan.parents = parents;
+    plan.between = between;
+    plan.prefix = prefix;
+    plan.order = order;
+    plan.target_bone = vec![None; target_count];
+    plan.link_of_target = vec![None; target_count];
+
+    let source_bind_globals = retarget_bind_globals(source_asset, source_count);
+    let target_bind_globals = retarget_bind_globals(target_asset, target_count);
+    plan.source_bind_globals = source_bind_globals.clone();
+    plan.target_bind_globals = target_bind_globals.clone();
+    let height_hint = |globals: &[Mat4], map: &HumanoidMap| -> f32 {
+        map.get(HumanoidBone::Head)
+            .and_then(|head| globals.get(head))
+            .map(|g| g.transform_point3(Vec3::ZERO).y.abs().max(1.0))
+            .unwrap_or(1.0)
+    };
+    let source_hint = height_hint(&source_bind_globals, &source_map);
+    let target_hint = height_hint(&target_bind_globals, &target_map);
+    let source_pos_for = |bone: HumanoidBone| -> Option<Vec3> {
+        let joint = source_map.get(bone)?;
+        let global = *source_bind_globals.get(joint)?;
+        let _ = (source_asset, joint, source_hint);
+        Some(retarget_bind_position_for(
+            source_asset,
+            joint,
+            global,
+            source_hint,
+        ))
+    };
+    let target_pos_for = |bone: HumanoidBone| -> Option<Vec3> {
+        let joint = target_map.get(bone)?;
+        let global = *target_bind_globals.get(joint)?;
+        Some(retarget_bind_position_for(
+            target_asset,
+            joint,
+            global,
+            target_hint,
+        ))
+    };
+    plan.mirrored = retarget_skeleton_mirrored(
+        source_asset,
+        &source_map,
+        &source_pos_for,
+        target_asset,
+        &target_map,
+        &target_pos_for,
+    );
+    let source_axes = bind_frame_axes(source_asset, &source_map, &source_pos_for);
+    let target_axes = bind_frame_axes(target_asset, &target_map, &target_pos_for);
+    plan.alignment = match (source_axes, target_axes) {
+        (Some((up_s, fwd_s)), Some((up_t, fwd_t))) => {
+            let q_s = axes_rotation(up_s, fwd_s);
+            let q_t = axes_rotation(up_t, fwd_t);
+            (q_t * q_s.inverse()).normalize()
+        }
+        _ => Quat::IDENTITY,
+    };
+    plan.height_ratio = match (
+        humanoid_bind_height_y(
+            source_asset,
+            &source_map,
+            &source_bind_globals,
+            &source_pos_for,
+        ),
+        humanoid_bind_height_y(
+            target_asset,
+            &target_map,
+            &target_bind_globals,
+            &target_pos_for,
+        ),
+    ) {
+        (Some(source_h), Some(target_h))
+            if source_h > 1e-6
+                && target_h > 1e-6
+                && source_h.is_finite()
+                && target_h.is_finite() =>
+        {
+            target_h / source_h
+        }
+        _ => 1.0,
+    };
+
+    for bone in HumanoidBone::ALL {
+        let source_bone = if plan.mirrored {
+            mirror_humanoid_bone(bone)
+        } else {
+            bone
+        };
+        let (Some(source_joint), Some(target_joint)) =
+            (source_map.get(source_bone), target_map.get(bone))
+        else {
+            continue;
+        };
+        if source_joint >= source_count
+            || source_joint >= source_bind_globals.len()
+            || target_joint >= target_count
+            || target_joint >= target_bind_globals.len()
+        {
+            continue;
+        }
+        let source_bind_rot = retarget_bind_rotation_for(
+            source_asset,
+            source_joint,
+            source_bind_globals[source_joint],
+        );
+        let target_bind_rot = retarget_bind_rotation_for(
+            target_asset,
+            target_joint,
+            target_bind_globals[target_joint],
+        );
+        let link_index = plan.links.len();
+        plan.links.push(RetargetBoneLink {
+            bone,
+            source_joint,
+            source_bind_rot,
+            target_bind_rot,
+        });
+        plan.target_bone[target_joint] = Some(bone);
+        plan.link_of_target[target_joint] = Some(link_index);
+    }
+    if let (Some(source_hips), Some(target_hips), Some(src_pos), Some(tgt_pos)) = (
+        source_map.get(HumanoidBone::Hips),
+        target_map.get(HumanoidBone::Hips),
+        source_pos_for(HumanoidBone::Hips),
+        target_pos_for(HumanoidBone::Hips),
+    ) && target_hips < target_count
+        && source_hips < source_count
+    {
+        plan.hips_source_joint = Some(source_hips);
+        plan.hips_target_joint = Some(target_hips);
+        plan.hips_source_bind_pos = src_pos;
+        plan.hips_target_bind_pos = tgt_pos;
+    }
+    plan
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct RetargetPlanKey {
+    source_id: u64,
+    target_id: u64,
+    target_locals_len: usize,
+}
+
+struct RetargetPlanCache {
+    entries: HashMap<RetargetPlanKey, Arc<RetargetPlan>>,
+    order: std::collections::VecDeque<RetargetPlanKey>,
+}
+
+impl RetargetPlanCache {
+    const MAX_ENTRIES: usize = 64;
+
+    fn get(&mut self, key: &RetargetPlanKey) -> Option<Arc<RetargetPlan>> {
+        self.entries.get(key).cloned()
+    }
+
+    fn insert(&mut self, key: RetargetPlanKey, plan: Arc<RetargetPlan>) {
+        if !self.entries.contains_key(&key) {
+            while self.entries.len() >= Self::MAX_ENTRIES {
+                let Some(oldest) = self.order.pop_front() else {
+                    break;
+                };
+                self.entries.remove(&oldest);
+            }
+            self.order.push_back(key);
+        }
+        self.entries.insert(key, plan);
+    }
+}
+
+fn retarget_plan_cache() -> &'static Mutex<RetargetPlanCache> {
+    static CACHE: OnceLock<Mutex<RetargetPlanCache>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        Mutex::new(RetargetPlanCache {
+            entries: HashMap::new(),
+            order: std::collections::VecDeque::new(),
+        })
+    })
+}
+
+fn cached_retarget_plan(
+    source_asset: &ModelAsset,
+    target_asset: &ModelAsset,
+    target_locals_len: usize,
+) -> Arc<RetargetPlan> {
+    let key = RetargetPlanKey {
+        source_id: source_asset.instance_id,
+        target_id: target_asset.instance_id,
+        target_locals_len,
+    };
+    if let Ok(mut cache) = retarget_plan_cache().lock()
+        && let Some(plan) = cache.get(&key)
+    {
+        return plan;
+    }
+    let source_map = HumanoidMap::resolve_asset(source_asset);
+    let target_map = HumanoidMap::resolve_asset(target_asset);
+    let rejection = retarget_gate_reason(
+        &source_map,
+        &target_map,
+        source_asset,
+        target_asset,
+        target_locals_len,
+    );
+    let plan = Arc::new(build_retarget_plan(
+        source_asset,
+        target_asset,
+        target_locals_len,
+        source_map,
+        target_map,
+        rejection,
+    ));
+    if let Ok(mut cache) = retarget_plan_cache().lock() {
+        cache.insert(key, Arc::clone(&plan));
+    }
+    plan
 }
 
 /// Effective parent decomposition of a target rig for world→local
@@ -1920,41 +2984,30 @@ fn target_joint_hierarchy(
 /// ([`asset_joint_globals_with_locals`] on bind and animated locals),
 ///
 /// `delta_rot = anim_source_world_rot * bind_source_world_rot^-1`
-/// `target_world_rot = delta_rot * bind_target_world_rot`
+/// `aligned_delta = A * delta_rot * A^-1`
+/// `target_world_rot = aligned_delta * bind_target_world_rot`
 ///
-/// i.e. the exact world-frame rotation the source bone underwent from its
-/// bind pose is premultiplied onto the target bone's bind world rotation.
-/// Converting that desired world rotation back to a local requires the
-/// parent's animated world (computed top-down, see
-/// `target_joint_hierarchy`), so a parent whose bind rotation differs
-/// between rigs is compensated in every descendant instead of accumulating
-/// down the chain (pinned by the hierarchy retarget tests). Consequences:
-/// animation equal to the source bind yields exactly the target bind pose
-/// (`delta = I`), and retargeting a rig onto itself yields exactly the
-/// original animation's world rotations (hence its locals, hierarchy
-/// included).
+/// `A` maps the source bind frame (up/forward axes from the bind skeleton)
+/// onto the target bind frame, so a target armature/rig rotated PI or ±90°
+/// receives the delta in its own frame. The same `A` rotates the Hips
+/// translation delta. Bind pose rotations/positions come from the inverse
+/// bind matrices for `bind_pose_from_ibm` rigs and from the skin IBM when
+/// available (or the node-rest hierarchy otherwise). A cached `RetargetPlan`
+/// per asset pair holds maps, bind rotations, hierarchy, mirror flag,
+/// alignment and relative height ratio.
 ///
 /// Decomposing keeps the target's bind translation (bone length/offset)
 /// and bind scale for every bone except `Hips`, whose animated translation
-/// is re-based on the target bind and scaled by the bind-height ratio
-/// (`target_height_y / source_height_y`, head joint) so stride/bob match
-/// the target's proportions. That ratio is measured on globals (the full
-/// scene chain via `asset_joint_globals_with_locals`) and then applied to
-/// a **local** `Hips` translation delta, and it is taken from the Y axis
-/// only: it assumes both rigs share the same scene convention and scale
-/// (Y-up); on a Z-up rig the head Y is not a height, the guarded ratio
-/// falls back to 1.0. When animation equals source bind, the result is
-/// exactly the target bind pose; when source and target are the same rig,
-/// the result is exactly the original animation.
+/// is re-based on the target bind and scaled by the relative bind-height
+/// ratio (`(Head - min Foot).y` target / source; origin shifts cancel out).
+/// `REQUIRED_FOR_RETARGET` only demands core bones: `Spine` (Chest covers
+/// torso), `Foot*`, `Spine1`, fingers and other optional bones absent on a
+/// side stay in the target bind pose.
 ///
-/// Fallback: if either rig lacks a required humanoid bone
-/// (`HumanoidBone::REQUIRED_FOR_RETARGET`), a resolved joint falls outside
-/// the local arrays, or either rig is `bind_pose_from_ibm` (there
-/// `bind_local` nodes have TRS ≈ identity and the true bind globals come
-/// from the inverse bind matrices, so `bind_local` is not the bind pose
-/// and a local delta would be meaningless), this behaves exactly like the
-/// legacy path (`apply_clip_to_locals` on the target locals) and returns
-/// `false`.
+/// Fallback: if either rig lacks a required humanoid bone, a resolved joint
+/// falls outside the local arrays, or the gate rejects the pair, this behaves
+/// exactly like the legacy path (`apply_clip_to_locals` on the target locals)
+/// and returns `false`.
 ///
 /// Wiring note: the live GPU path (`write_joint_matrices_all_parts`) and
 /// [`asset_joint_globals_with_clip_selected`] route through
@@ -1993,169 +3046,126 @@ pub fn apply_clip_to_locals_retargeted(
     time_s: f32,
     target_locals: &mut [Mat4],
 ) -> bool {
-    let source_map = HumanoidMap::resolve_asset(source_asset);
-    let target_map = HumanoidMap::resolve_asset(target_asset);
-    let source_count = source_asset.joint_parents.len().min(MAX_JOINTS);
-    let valid = retarget_gate(
-        &source_map,
-        &target_map,
+    apply_clip_to_locals_retargeted_with_options(
         source_asset,
+        clip,
         target_asset,
-        target_locals.len(),
-    );
-    if !valid {
+        time_s,
+        target_locals,
+        false,
+    )
+}
+
+/// Retarget with an optional root-yaw strip used by root-motion playback:
+/// the yaw of the source locomotion root is removed from the pose so the
+/// entity transform carries it instead of rotating the mesh twice.
+pub fn apply_clip_to_locals_retargeted_with_options(
+    source_asset: &ModelAsset,
+    clip: &AnimationClip,
+    target_asset: &ModelAsset,
+    time_s: f32,
+    target_locals: &mut [Mat4],
+    strip_root_yaw: bool,
+) -> bool {
+    let plan = cached_retarget_plan(source_asset, target_asset, target_locals.len());
+    if !plan.valid || plan.target_count == 0 {
         apply_clip_to_locals(clip, time_s, target_locals);
         return false;
     }
-
+    let source_count = plan.source_count;
+    let target_count = plan.target_count;
     let mut source_locals = source_asset.bind_local[..source_count].to_vec();
     apply_clip_to_locals(clip, time_s, &mut source_locals);
+    let source_anim_globals = retarget_asset_globals(source_asset, &source_locals);
 
-    let height_ratio = match (
-        humanoid_bind_height_y(source_asset, &source_map),
-        humanoid_bind_height_y(target_asset, &target_map),
-    ) {
-        (Some(source_y), Some(target_y))
-            if source_y > 1e-6
-                && target_y > 1e-6
-                && source_y.is_finite()
-                && target_y.is_finite() =>
-        {
-            target_y / source_y
-        }
-        _ => 1.0,
+    let yaw_inverse = if strip_root_yaw {
+        root_yaw_strip(source_asset, clip, &source_anim_globals, &plan)
+    } else {
+        Quat::IDENTITY
     };
 
-    // World-space delta pass over the full scene chains (see fn docs).
-    // Globals come from `asset_joint_globals_with_locals`, so glTF scene
-    // ancestors and flat prefixes are applied exactly as the render path
-    // applies them; the gate already excluded `bind_pose_from_ibm` rigs,
-    // whose `bind_local` is not the bind pose.
-    let mut target_count = target_asset
-        .joint_parents
-        .len()
-        .min(MAX_JOINTS)
-        .min(target_locals.len())
-        .min(target_asset.bind_local.len());
-    if !target_asset.joint_gltf_nodes.is_empty() {
-        target_count = target_count.min(target_asset.joint_gltf_nodes.len());
+    let mut desired_world: [Option<Quat>; HumanoidBone::COUNT] = [None; HumanoidBone::COUNT];
+    for link in &plan.links {
+        let (_, source_anim_rot, _) =
+            source_anim_globals[link.source_joint].to_scale_rotation_translation();
+        let delta = source_anim_rot * link.source_bind_rot.inverse();
+        // Align source bind frame (up/forward) onto the target bind frame:
+        // `A * delta * A^-1`, so a target armature/rig rotated PI or ±90°
+        // receives the delta in its own frame.
+        let aligned = plan.alignment * delta * plan.alignment.inverse();
+        desired_world[link.bone.index()] =
+            Some((yaw_inverse * aligned * link.target_bind_rot).normalize());
     }
-    let mappable_in_range =
-        HumanoidBone::ALL.iter().all(
-            |bone| match (source_map.get(*bone), target_map.get(*bone)) {
-                (Some(_), Some(target_joint)) => target_joint < target_count,
-                _ => true,
-            },
-        );
-    if !mappable_in_range {
-        apply_clip_to_locals(clip, time_s, target_locals);
-        return false;
-    }
-    let source_bind_globals =
-        asset_joint_globals_with_locals(source_asset, &source_asset.bind_local[..source_count]);
-    let source_anim_globals = asset_joint_globals_with_locals(source_asset, &source_locals);
-    let target_bind_globals =
-        asset_joint_globals_with_locals(target_asset, &target_asset.bind_local[..target_count]);
 
-    // Root translation in world space so source armature rotations/scales
-    // (e.g. FBX→glTF `Su` X-90° hierarchy) map onto the target's parent
-    // frame instead of copying source-local axes verbatim.
-    let source_head_height = source_map
-        .get(HumanoidBone::Head)
-        .and_then(|head| source_bind_globals.get(head))
-        .map(|global| global.transform_point3(Vec3::ZERO).y.abs().max(1.0))
-        .unwrap_or(1.0);
-    let target_head_height = target_map
-        .get(HumanoidBone::Head)
-        .and_then(|head| target_bind_globals.get(head))
-        .map(|global| global.transform_point3(Vec3::ZERO).y.abs().max(1.0))
-        .unwrap_or(1.0);
-    let mirrored = retarget_skeleton_mirrored(
-        source_asset,
-        &source_map,
-        &source_bind_globals,
-        source_head_height,
-        target_asset,
-        &target_map,
-        &target_bind_globals,
-        target_head_height,
-    );
-    let hips_world_delta = match (
-        source_map.get(HumanoidBone::Hips),
-        target_map.get(HumanoidBone::Hips),
-    ) {
-        (Some(source_hips), Some(target_hips)) => {
-            let source_bind_pos = retarget_bind_world_position(
-                source_asset,
-                source_hips,
-                source_bind_globals[source_hips].transform_point3(Vec3::ZERO),
-                source_head_height,
-            );
-            let target_bind_pos = retarget_bind_world_position(
-                target_asset,
-                target_hips,
-                target_bind_globals[target_hips].transform_point3(Vec3::ZERO),
-                target_head_height,
-            );
-            Some((
-                source_bind_pos,
-                source_anim_globals[source_hips].transform_point3(Vec3::ZERO),
-                target_bind_pos,
-            ))
-        }
+    let hips_world_delta = match (plan.hips_source_joint, plan.hips_target_joint) {
+        (Some(source_hips), Some(_)) => Some((
+            plan.hips_source_bind_pos,
+            source_anim_globals[source_hips].transform_point3(Vec3::ZERO),
+            plan.hips_target_bind_pos,
+        )),
         _ => None,
     };
+    let hips_desired_world_pos = |target_bind: Vec3| -> Vec3 {
+        match hips_world_delta {
+            Some((source_bind, source_anim, _)) => {
+                target_bind + plan.alignment * ((source_anim - source_bind) * plan.height_ratio)
+            }
+            None => target_bind,
+        }
+    };
 
-    // Desired world rotation per canonical bone:
-    // `anim_source_world * bind_source_world^-1 * bind_target_world`.
-    let mut desired_world: [Option<Quat>; HumanoidBone::COUNT] = [None; HumanoidBone::COUNT];
-    let mut bone_of_joint: Vec<Option<HumanoidBone>> = vec![None; target_count];
-    for bone in HumanoidBone::ALL {
-        let source_bone = if mirrored {
-            mirror_humanoid_bone(bone)
-        } else {
-            bone
-        };
-        let (Some(source_joint), Some(target_joint)) =
-            (source_map.get(source_bone), target_map.get(bone))
-        else {
-            continue;
-        };
-        let (_, source_anim_rot, _) =
-            source_anim_globals[source_joint].to_scale_rotation_translation();
-        let (_, source_node_bind_rot, _) =
-            source_bind_globals[source_joint].to_scale_rotation_translation();
-        let (_, target_node_bind_rot, _) =
-            target_bind_globals[target_joint].to_scale_rotation_translation();
-        // Prefer the skin bind (inverse bind matrices) over the node-rest
-        // pose, which on FBX/Sketchfab rigs is an arbitrary stance rather
-        // than the T/A bind pose. See `retarget_bind_world_rotation`.
-        let source_bind_rot =
-            retarget_bind_world_rotation(source_asset, source_joint, source_node_bind_rot);
-        let target_bind_rot =
-            retarget_bind_world_rotation(target_asset, target_joint, target_node_bind_rot);
-        desired_world[bone.index()] =
-            Some((source_anim_rot * source_bind_rot.inverse() * target_bind_rot).normalize());
-        bone_of_joint[target_joint] = Some(bone);
+    if plan.target_ibm {
+        for &ji in &plan.order {
+            let Some(link_index) = plan.link_of_target[ji] else {
+                continue;
+            };
+            let link = &plan.links[link_index];
+            let bind_global = plan.target_bind_globals[ji];
+            let (bind_global_scale, _, bind_global_translation) =
+                bind_global.to_scale_rotation_translation();
+            let (source_scale, _, _) =
+                source_locals[link.source_joint].to_scale_rotation_translation();
+            let (bind_source_scale, _, _) =
+                source_asset.bind_local[link.source_joint].to_scale_rotation_translation();
+            let scale_component = |anim: f32, bind_source: f32, bind_target: f32| {
+                if bind_source.abs() > 1e-6 {
+                    bind_target * anim / bind_source
+                } else {
+                    bind_target
+                }
+            };
+            let global_scale = Vec3::new(
+                scale_component(source_scale.x, bind_source_scale.x, bind_global_scale.x),
+                scale_component(source_scale.y, bind_source_scale.y, bind_global_scale.y),
+                scale_component(source_scale.z, bind_source_scale.z, bind_global_scale.z),
+            );
+            let world_pos = if link.bone == HumanoidBone::Hips {
+                hips_desired_world_pos(bind_global_translation)
+            } else {
+                bind_global_translation
+            };
+            let desired_global = Mat4::from_scale_rotation_translation(
+                global_scale,
+                desired_world[link.bone.index()].expect("mapped bone"),
+                world_pos,
+            );
+            target_locals[ji] =
+                bind_global.inverse() * desired_global * target_asset.bind_local[ji];
+        }
+        return true;
     }
 
-    let (parents, between, prefix, depths) = target_joint_hierarchy(target_asset, target_count);
-    let mut order: Vec<usize> = (0..target_count).collect();
-    order.sort_by_key(|&ji| depths[ji]);
     let mut globals = vec![Mat4::IDENTITY; target_count];
-    for &ji in &order {
-        let eff_parent = match parents[ji] {
-            Some(parent) => globals[parent] * between[ji],
-            None => prefix[ji],
+    for &ji in &plan.order {
+        let eff_parent = match plan.parents[ji] {
+            Some(parent) => globals[parent] * plan.between[ji],
+            None => plan.prefix[ji],
         };
-        let local = match bone_of_joint[ji] {
-            Some(bone) => {
-                let source_bone = if mirrored {
-                    mirror_humanoid_bone(bone)
-                } else {
-                    bone
-                };
-                let source_joint = source_map.get(source_bone).expect("mapped bone");
+        let local = match plan.link_of_target[ji] {
+            Some(link_index) => {
+                let link = &plan.links[link_index];
+                let bone = link.bone;
+                let source_joint = link.source_joint;
                 let (source_scale, _, _) =
                     source_locals[source_joint].to_scale_rotation_translation();
                 let (bind_source_scale, _, _) =
@@ -2176,9 +3186,8 @@ pub fn apply_clip_to_locals_retargeted(
                 );
                 let translation = if bone == HumanoidBone::Hips {
                     match hips_world_delta {
-                        Some((source_bind, source_anim, target_bind)) => {
-                            let desired_world_pos =
-                                target_bind + (source_anim - source_bind) * height_ratio;
+                        Some((_, _, target_bind)) => {
+                            let desired_world_pos = hips_desired_world_pos(target_bind);
                             let local_pos =
                                 eff_parent.inverse().transform_point3(desired_world_pos);
                             if local_pos.is_finite() {
@@ -2204,6 +3213,49 @@ pub fn apply_clip_to_locals_retargeted(
         globals[ji] = eff_parent * local;
     }
     true
+}
+
+/// Yaw rotation of the source locomotion root relative to its bind pose,
+/// aligned to the target frame. Returns the inverse rotation to strip from
+/// every bone of the retargeted pose when root motion owns the turn.
+fn root_yaw_strip(
+    source_asset: &ModelAsset,
+    clip: &AnimationClip,
+    source_anim_globals: &[Mat4],
+    plan: &RetargetPlan,
+) -> Quat {
+    let Some(root) = root_joint_index(source_asset, clip) else {
+        return Quat::IDENTITY;
+    };
+    if root >= source_anim_globals.len() || root >= plan.source_bind_globals.len() {
+        return Quat::IDENTITY;
+    }
+    let (_, anim_rot, _) = source_anim_globals[root].to_scale_rotation_translation();
+    let (_, bind_rot, _) = plan.source_bind_globals[root].to_scale_rotation_translation();
+    if !anim_rot.is_finite() || !bind_rot.is_finite() {
+        return Quat::IDENTITY;
+    }
+    let delta = anim_rot * bind_rot.inverse();
+    let aligned = plan.alignment * delta * plan.alignment.inverse();
+    extract_yaw_quat(aligned).inverse()
+}
+
+/// Yaw component of a rotation around world +Y (full 3D rotations applied to
+/// the entity are reduced to their upright turning component).
+fn extract_yaw_quat(rotation: Quat) -> Quat {
+    if !rotation.is_finite() {
+        return Quat::IDENTITY;
+    }
+    let rotation = rotation.normalize();
+    let (axis, angle) = rotation.to_axis_angle();
+    if axis.y.abs() > 0.999 {
+        return Quat::from_rotation_y(if axis.y >= 0.0 { angle } else { -angle });
+    }
+    let forward = rotation * Vec3::Z;
+    if forward.x.abs() < 1e-8 && forward.z.abs() < 1e-8 {
+        return Quat::IDENTITY;
+    }
+    Quat::from_rotation_y(forward.x.atan2(forward.z))
 }
 
 /// Joint globals of `target_asset` playing `clip` authored on
@@ -2259,7 +3311,7 @@ struct EffectiveClip<'a> {
 ///
 /// Retargeted path — only when *every* condition holds: a source asset is
 /// present, [`retarget_gate`] passes for the pair (both maps retargetable,
-/// neither rig `bind_pose_from_ibm`, resolved joints in bounds), and the
+/// resolved joints in bounds, IBM binds supported), and the
 /// source asset holds a clip with the *same name* as `target_clip`. Then
 /// `clip` is that source clip and `source` is `Some(source_asset)`.
 ///
@@ -2331,16 +3383,9 @@ fn effective_clip_by_name<'a>(
     let target_clip = target_asset.clips.iter().find(|c| c.name == clip_name);
     let restriction_allows = retarget_clip.is_none_or(|sent| sent == clip_name);
     if restriction_allows && let Some(source) = source_asset {
-        let source_map = HumanoidMap::resolve_asset(source);
-        let target_map = HumanoidMap::resolve_asset(target_asset);
         let target_joint_count = target_asset.joint_parents.len().min(MAX_JOINTS);
-        if retarget_gate(
-            &source_map,
-            &target_map,
-            source,
-            target_asset,
-            target_joint_count,
-        ) && let Some(source_clip) = source.clips.iter().find(|c| c.name == clip_name)
+        if cached_retarget_plan(source, target_asset, target_joint_count).valid
+            && let Some(source_clip) = source.clips.iter().find(|c| c.name == clip_name)
         {
             return Some(EffectiveClip {
                 clip: source_clip,
@@ -2367,15 +3412,16 @@ fn effective_clip_by_name<'a>(
 /// through [`effective_clip`], which takes the homonymous source clip (or
 /// downgrades the binding source to `None` for an exact legacy playback,
 /// so no source clip is ever legacy-applied onto target locals). When a
-/// source is present but either rig is not retargetable or is
-/// `bind_pose_from_ibm`, [`apply_clip_to_locals_retargeted`] itself falls
-/// back to the exact legacy application and returns `false`, so every
-/// non-retarget case is bit-identical to the legacy path by construction.
+/// source is present but either rig is not retargetable,
+/// [`apply_clip_to_locals_retargeted`] itself falls back to the exact legacy
+/// application and returns `false`, so every non-retarget case is
+/// bit-identical to the legacy path by construction.
 /// Partial maps are intentional:
 /// `HumanoidMap::is_retargetable` (`model_asset/humanoid.rs`,
 /// `REQUIRED_FOR_RETARGET`) only requires the core bones — optional ones
 /// (`Chest`/`Neck`/`Shoulder*`/`Hand*`/`Toes*`) absent on either side simply
 /// stay in the target bind pose.
+#[cfg(test)]
 fn apply_clip_to_locals_selected(
     source_asset: Option<&ModelAsset>,
     clip: &AnimationClip,
@@ -2383,13 +3429,104 @@ fn apply_clip_to_locals_selected(
     time_s: f32,
     target_locals: &mut [Mat4],
 ) -> bool {
+    apply_clip_to_locals_selected_with_options(
+        source_asset,
+        clip,
+        target_asset,
+        time_s,
+        target_locals,
+        false,
+    )
+}
+
+fn apply_clip_to_locals_selected_with_options(
+    source_asset: Option<&ModelAsset>,
+    clip: &AnimationClip,
+    target_asset: &ModelAsset,
+    time_s: f32,
+    target_locals: &mut [Mat4],
+    strip_root_yaw: bool,
+) -> bool {
     match source_asset {
-        Some(source) => {
-            apply_clip_to_locals_retargeted(source, clip, target_asset, time_s, target_locals)
-        }
+        Some(source) => apply_clip_to_locals_retargeted_with_options(
+            source,
+            clip,
+            target_asset,
+            time_s,
+            target_locals,
+            strip_root_yaw,
+        ),
         None => {
             apply_clip_to_locals(clip, time_s, target_locals);
+            if strip_root_yaw {
+                strip_root_yaw_from_locals(target_asset, clip, target_locals);
+            }
             false
+        }
+    }
+}
+
+/// Legacy (non-retarget) counterpart of `root_yaw_strip`: removes the yaw of
+/// the clip's locomotion root from the target pose in world space, rotating
+/// every joint around the root position so the entity transform can own the
+/// turn without double rotation.
+fn strip_root_yaw_from_locals(asset: &ModelAsset, clip: &AnimationClip, locals: &mut [Mat4]) {
+    let joint_count = locals.len().min(asset.joint_parents.len()).min(MAX_JOINTS);
+    if joint_count == 0 {
+        return;
+    }
+    let Some(root) = root_joint_index(asset, clip) else {
+        return;
+    };
+    if root >= joint_count {
+        return;
+    }
+    let globals = retarget_asset_globals(asset, &locals[..joint_count]);
+    let bind_globals = retarget_bind_globals(asset, joint_count);
+    let (Some(anim_global), Some(bind_global)) =
+        (globals.get(root).copied(), bind_globals.get(root).copied())
+    else {
+        return;
+    };
+    let (_, anim_rot, _) = anim_global.to_scale_rotation_translation();
+    let (_, bind_rot, _) = bind_global.to_scale_rotation_translation();
+    if !anim_rot.is_finite() || !bind_rot.is_finite() {
+        return;
+    }
+    let yaw = extract_yaw_quat(anim_rot * bind_rot.inverse());
+    if yaw.angle_between(Quat::IDENTITY) < 1e-5 {
+        return;
+    }
+    let pivot = anim_global.transform_point3(Vec3::ZERO);
+    let pivot_rot = Mat4::from_translation(pivot)
+        * Mat4::from_quat(yaw.inverse())
+        * Mat4::from_translation(-pivot);
+    if retarget_uses_ibm_bind(asset, joint_count) {
+        for ji in 0..joint_count.min(globals.len()).min(bind_globals.len()) {
+            let desired = pivot_rot * globals[ji];
+            let local = bind_globals[ji].inverse() * desired * asset.bind_local[ji];
+            if local.is_finite() {
+                locals[ji] = local;
+            }
+        }
+        return;
+    }
+    let (parents, between, prefix, depths) = target_joint_hierarchy(asset, joint_count);
+    let mut order: Vec<usize> = (0..joint_count).collect();
+    order.sort_by_key(|&ji| depths[ji]);
+    let mut new_globals = vec![Mat4::IDENTITY; joint_count];
+    for &ji in &order {
+        let eff_parent = match parents[ji] {
+            Some(parent) => new_globals[parent] * between[ji],
+            None => prefix[ji],
+        };
+        let desired = pivot_rot * globals[ji];
+        let local = eff_parent.inverse() * desired;
+        if local.is_finite() {
+            locals[ji] = local;
+            new_globals[ji] = eff_parent * local;
+        } else {
+            new_globals[ji] = eff_parent * locals[ji];
         }
     }
 }
@@ -2566,21 +3703,27 @@ fn find_keyframe_pair(
     if keys.is_empty() {
         return None;
     }
-    if keys.len() == 1 {
+    if keys.len() == 1 || t <= keys[0].time {
         return Some((&keys[0], &keys[0], 0.0));
-    }
-    if t <= keys[0].time {
-        return Some((&keys[0], &keys[0], 0.0));
-    }
-    for w in keys.windows(2) {
-        if t >= w[0].time && t <= w[1].time {
-            let span = (w[1].time - w[0].time).max(1e-6);
-            let alpha = (t - w[0].time) / span;
-            return Some((&w[0], &w[1], alpha));
-        }
     }
     let last = keys.len() - 1;
-    Some((&keys[last], &keys[last], 0.0))
+    if t >= keys[last].time {
+        return Some((&keys[last], &keys[last], 0.0));
+    }
+    // Sorted keyframes: binary search for the segment containing `t`.
+    let upper = keys.partition_point(|key| key.time <= t);
+    let i = upper.saturating_sub(1).min(last);
+    if i >= last {
+        return Some((&keys[last], &keys[last], 0.0));
+    }
+    let a = &keys[i];
+    let b = &keys[i + 1];
+    if t == a.time || b.time <= a.time {
+        return Some((a, a, 0.0));
+    }
+    let span = (b.time - a.time).max(1e-6);
+    let alpha = ((t - a.time) / span).clamp(0.0, 1.0);
+    Some((a, b, alpha))
 }
 
 fn clip_has_translation(clip: &AnimationClip, joint: usize) -> bool {
@@ -2646,22 +3789,83 @@ fn root_joint_index(asset: &ModelAsset, clip: &AnimationClip) -> Option<usize> {
     best.map(|(_, _, _, ji)| ji)
 }
 
-/// Deja el XZ del hueso de locomoción en la pose bind: el clip no arrastra
-/// la malla. El check de root motion aplica ese XZ al transform de la entidad.
+/// Target hierarchy globals from the current locals (no IBM shortcut), used
+/// by the world-space root lock.
+fn target_hierarchy_globals(
+    asset: &ModelAsset,
+    locals: &[Mat4],
+) -> (Vec<Option<usize>>, Vec<Mat4>, Vec<Mat4>, Vec<Mat4>) {
+    let joint_count = locals.len().min(asset.joint_parents.len()).min(MAX_JOINTS);
+    let (parents, between, prefix, depths) = target_joint_hierarchy(asset, joint_count);
+    let mut order: Vec<usize> = (0..joint_count).collect();
+    order.sort_by_key(|&ji| depths[ji]);
+    let mut globals = vec![Mat4::IDENTITY; joint_count];
+    for &ji in &order {
+        let eff_parent = match parents[ji] {
+            Some(parent) => globals[parent] * between[ji],
+            None => prefix[ji],
+        };
+        globals[ji] = eff_parent * locals[ji];
+    }
+    (parents, between, prefix, globals)
+}
+
+/// Locks the joint's planar (world XZ) translation to its bind world XZ while
+/// preserving its world Y (vertical bob/jump). Done in world space through
+/// the target parent hierarchy so rigs under a rotated Armature/prefix
+/// (e.g. FBX `Su` X-90°) keep vertical motion vertical instead of locking the
+/// wrong local axes. The mesh stays in place; root motion applies the XZ
+/// displacement to the entity transform.
 fn lock_root_planar_translation(locals: &mut [Mat4], asset: &ModelAsset, joint: usize) {
-    let Some(local) = locals.get_mut(joint) else {
+    let joint_count = locals.len().min(asset.joint_parents.len()).min(MAX_JOINTS);
+    if joint >= local_count(locals, joint_count) {
+        return;
+    }
+    let Some(bind_local) = asset.bind_local.get(joint).copied() else {
         return;
     };
-    let Some(bind) = asset.bind_local.get(joint) else {
+    let target_count = joint_count.min(asset.bind_local.len());
+    if joint >= target_count {
+        return;
+    }
+    let bind_globals = retarget_bind_globals(asset, target_count);
+    let Some(bind_global) = bind_globals.get(joint).copied() else {
         return;
     };
-    let (scale, rotation, translation) = local.to_scale_rotation_translation();
-    let bind_t = bind.to_scale_rotation_translation().2;
-    *local = Mat4::from_scale_rotation_translation(
-        scale,
-        rotation,
-        Vec3::new(bind_t.x, translation.y, bind_t.z),
-    );
+    let bind_world = bind_global.transform_point3(Vec3::ZERO);
+    let uses_ibm = retarget_uses_ibm_bind(asset, target_count);
+    if uses_ibm {
+        let current_global = retarget_asset_globals(asset, locals)
+            .get(joint)
+            .copied()
+            .unwrap_or(bind_global);
+        let current_world = current_global.transform_point3(Vec3::ZERO);
+        let (scale, rotation, _) = current_global.to_scale_rotation_translation();
+        let desired_world = Vec3::new(bind_world.x, current_world.y, bind_world.z);
+        let desired_global = Mat4::from_scale_rotation_translation(scale, rotation, desired_world);
+        let local = bind_global.inverse() * desired_global * bind_local;
+        if local.is_finite() {
+            locals[joint] = local;
+        }
+        return;
+    }
+    let (parents, between, prefix, globals) = target_hierarchy_globals(asset, locals);
+    let eff_parent = match parents[joint] {
+        Some(parent) => globals[parent] * between[joint],
+        None => prefix[joint],
+    };
+    let current_world = globals[joint].transform_point3(Vec3::ZERO);
+    let desired_world = Vec3::new(bind_world.x, current_world.y, bind_world.z);
+    let desired_local = eff_parent.inverse().transform_point3(desired_world);
+    if !desired_local.is_finite() {
+        return;
+    }
+    let (scale, rotation, _) = locals[joint].to_scale_rotation_translation();
+    locals[joint] = Mat4::from_scale_rotation_translation(scale, rotation, desired_local);
+}
+
+fn local_count(locals: &[Mat4], joint_count: usize) -> usize {
+    locals.len().min(joint_count)
 }
 
 /// Target-rig index of the locomotion root of `source_clip`, resolved in
@@ -2679,6 +3883,51 @@ fn lock_root_planar_translation(locals: &mut [Mat4], asset: &ModelAsset, joint: 
 /// the target locals. Callers pair that `None` with the legacy target
 /// root lock/delta (see [`lock_root_planar_translation_selected`] and
 /// [`root_motion_delta_selected`]).
+fn is_joint_ancestor(asset: &ModelAsset, ancestor: usize, descendant: usize) -> bool {
+    if ancestor == descendant {
+        return true;
+    }
+    // Flat `joint_parents` chain.
+    let mut cur = descendant;
+    let mut guard = 0usize;
+    while let Some(parent) = asset.joint_parents.get(cur).copied().flatten() {
+        guard += 1;
+        if guard > asset.joint_parents.len().max(1) + 1 {
+            break;
+        }
+        if parent == ancestor {
+            return true;
+        }
+        if parent == cur {
+            break;
+        }
+        cur = parent;
+    }
+    // glTF scene chain through non-joint nodes.
+    let (Some(&anc_node), Some(&desc_node)) = (
+        asset.joint_gltf_nodes.get(ancestor),
+        asset.joint_gltf_nodes.get(descendant),
+    ) else {
+        return false;
+    };
+    let mut cur = desc_node;
+    let mut guard = 0usize;
+    while let Some(&parent) = asset.gltf_scene_parents.get(&cur) {
+        guard += 1;
+        if guard > 512 {
+            break;
+        }
+        if parent == anc_node {
+            return true;
+        }
+        if parent == cur {
+            break;
+        }
+        cur = parent;
+    }
+    false
+}
+
 fn mapped_target_root_joint(
     source_asset: &ModelAsset,
     source_clip: &AnimationClip,
@@ -2687,10 +3936,23 @@ fn mapped_target_root_joint(
     let source_root = root_joint_index(source_asset, source_clip)?;
     let source_map = HumanoidMap::resolve_asset(source_asset);
     let target_map = HumanoidMap::resolve_asset(target_asset);
-    let bone = HumanoidBone::ALL
+    let mut bone = HumanoidBone::ALL
         .iter()
-        .find(|bone| source_map.get(**bone) == Some(source_root))?;
-    let target_joint = target_map.get(*bone)?;
+        .copied()
+        .find(|bone| source_map.get(*bone) == Some(source_root));
+    // A non-canonical root/armature joint animated above Hips (e.g. `Root`
+    // on FBX rigs) has no canonical counterpart; its motion is carried
+    // through the retargeted Hips, so map it to the target Hips: the entity
+    // receives the translation and the lock pins Hips instead of losing the
+    // root motion entirely.
+    if bone.is_none()
+        && let Some(source_hips) = source_map.get(HumanoidBone::Hips)
+        && is_joint_ancestor(source_asset, source_root, source_hips)
+    {
+        bone = Some(HumanoidBone::Hips);
+    }
+    let bone = bone?;
+    let target_joint = target_map.get(bone)?;
     let target_joint_count = target_asset.joint_parents.len().min(MAX_JOINTS);
     (target_joint < target_joint_count && target_joint < target_asset.bind_local.len())
         .then_some(target_joint)
@@ -2721,6 +3983,92 @@ fn lock_root_planar_translation_selected(
     }
 }
 
+/// Composes root deltas (`acc` then `segment`): D_total = D_segment * D_acc.
+fn compose_root_delta(acc: Option<(Vec3, Quat)>, segment: (Vec3, Quat)) -> Option<(Vec3, Quat)> {
+    let (seg_t, seg_q) = segment;
+    let Some((acc_t, acc_q)) = acc else {
+        return Some((seg_t, seg_q));
+    };
+    let translation = seg_q * acc_t + seg_t;
+    let rotation = (seg_q * acc_q).normalize();
+    (translation.is_finite() && rotation.is_finite()).then_some((translation, rotation))
+}
+
+/// Root-motion delta over an interval `[from_t, from_t + dt]`, summing across
+/// the clip's loop wrap (including large `dt` spanning several loops). On a
+/// non-loop clip the interval clamps at the clip end. Returns `None` when
+/// there is no root joint/channel or the sample times are invalid.
+fn root_motion_delta_over_interval(
+    source_asset: Option<&ModelAsset>,
+    retarget_clip: Option<&str>,
+    target_asset: &ModelAsset,
+    clip_name: &str,
+    from_t: f32,
+    dt: f32,
+    duration_s: f32,
+    loop_: bool,
+) -> Option<(Vec3, Quat)> {
+    if dt <= 0.0 || !dt.is_finite() {
+        return None;
+    }
+    let duration_s = duration_s.max(1e-6);
+    let from = from_t.clamp(0.0, duration_s);
+    let from = if loop_ && from >= duration_s - 1e-9 {
+        0.0
+    } else {
+        from
+    };
+    if !loop_ {
+        let to = (from + dt).min(duration_s);
+        if to <= from {
+            return None;
+        }
+        return root_motion_delta_selected_by_name(
+            source_asset,
+            retarget_clip,
+            target_asset,
+            clip_name,
+            from,
+            to,
+        );
+    }
+    let mut acc: Option<(Vec3, Quat)> = None;
+    let mut t = from;
+    let mut remaining = dt;
+    let mut guard = 0usize;
+    while remaining > 1e-9 && guard < 512 {
+        guard += 1;
+        let step = remaining.min(duration_s - t).max(1e-9);
+        let to = (t + step).min(duration_s);
+        let seg = root_motion_delta_selected_by_name(
+            source_asset,
+            retarget_clip,
+            target_asset,
+            clip_name,
+            t,
+            to,
+        )?;
+        acc = compose_root_delta(acc, seg);
+        remaining -= step;
+        t = if to >= duration_s - 1e-9 { 0.0 } else { to };
+    }
+    if remaining > 1e-6 {
+        // Extremely large dt beyond the segment guard: finish one more partial
+        // clamp so the caller still gets a finite delta.
+        let to = remaining.min(duration_s);
+        let seg = root_motion_delta_selected_by_name(
+            source_asset,
+            retarget_clip,
+            target_asset,
+            clip_name,
+            0.0,
+            to,
+        )?;
+        acc = compose_root_delta(acc, seg);
+    }
+    acc
+}
+
 fn apply_clip_root_motion_to_entity(
     state: &mut State,
     id: EntityId,
@@ -2735,40 +4083,47 @@ fn apply_clip_root_motion_to_entity(
     if dt <= 0.0 {
         return;
     }
-    // Effective duration: the source clip's under an active retarget, the
-    // target clip's otherwise (exact legacy clamp). A name held by neither
-    // asset (or only by a source whose gate fails) has no root motion.
     let Some(effective) = effective_clip_by_name(source_asset, retarget_clip, asset, clip_name)
     else {
         return;
     };
     let duration_s = effective.clip.duration_s;
-    let from = from_t.min(duration_s);
-    let mut to = from + dt;
-    if to > duration_s {
-        if loop_ {
-            return;
-        }
-        to = duration_s;
-    }
-    let Some((delta, _)) =
-        root_motion_delta_selected_by_name(source_asset, retarget_clip, asset, clip_name, from, to)
-    else {
+    let Some((delta, rotation)) = root_motion_delta_over_interval(
+        source_asset,
+        retarget_clip,
+        asset,
+        clip_name,
+        from_t,
+        dt,
+        duration_s,
+        loop_,
+    ) else {
         return;
     };
-    let planar = Vec3::new(delta.x, 0.0, delta.z);
-    if planar.length_squared() <= 1e-10 {
-        return;
-    }
     let Some(transform) = state.world.get_mut::<Transform>(id) else {
         return;
     };
-    let scaled = Vec3::new(
-        planar.x * transform.scale.x,
-        0.0,
-        planar.z * transform.scale.z,
-    );
-    transform.position += transform.rotation * scaled;
+    apply_root_motion_to_transform(transform, delta, rotation);
+}
+
+/// Applies a root-motion delta to an entity transform exactly once: planar
+/// (XZ) translation in the entity's local frame, and the extracted yaw delta
+/// composed onto the rotation. Vertical component is ignored (physics/gravity
+/// owns Y for grounded characters).
+fn apply_root_motion_to_transform(transform: &mut Transform, delta: Vec3, rotation: Quat) {
+    let planar = Vec3::new(delta.x, 0.0, delta.z);
+    if planar.length_squared() > 1e-10 {
+        let scaled = Vec3::new(
+            planar.x * transform.scale.x,
+            0.0,
+            planar.z * transform.scale.z,
+        );
+        transform.position += transform.rotation * scaled;
+    }
+    let local_yaw = extract_yaw_quat(rotation);
+    if local_yaw != Quat::IDENTITY {
+        transform.rotation = (transform.rotation * local_yaw).normalize();
+    }
 }
 
 /// Matriz del joint raíz en el espacio normalizado del modelo (mismo `norm`
@@ -2782,7 +4137,7 @@ fn root_joint_matrix(
     let joint_count = asset.joint_parents.len().min(MAX_JOINTS);
     let mut locals = asset.bind_local[..joint_count].to_vec();
     apply_clip_to_locals(clip, time_s, &mut locals);
-    let globals = asset_joint_globals_with_locals(asset, &locals);
+    let globals = retarget_asset_globals(asset, &locals);
     let global = *globals.get(ji)?;
     let norm = asset.mesh_normalize;
     Some(norm * global * norm.inverse())
@@ -2827,7 +4182,7 @@ fn root_joint_matrix_retargeted(
     ) {
         return None;
     }
-    let globals = asset_joint_globals_with_locals(target_asset, &locals);
+    let globals = retarget_asset_globals(target_asset, &locals);
     let global = *globals.get(target_joint)?;
     let norm = target_asset.mesh_normalize;
     Some(norm * global * norm.inverse())
@@ -2838,8 +4193,8 @@ fn root_joint_matrix_retargeted(
 /// the locomotion root is resolved on the *source* asset/clip, mapped onto
 /// the target rig via [`mapped_target_root_joint`], and the delta is
 /// measured between the retargeted target poses at that joint. In every
-/// other case — no source, gate failure (non-retargetable map or either
-/// rig `bind_pose_from_ibm`), no homonymous source clip, or a source root
+/// other case — no source, gate failure (non-retargetable map), no
+/// homonymous source clip, or a source root
 /// with no mapped target counterpart — this is exactly the legacy
 /// [`root_motion_delta`] on the target asset/clip, paired with the legacy
 /// lock in [`lock_root_planar_translation_selected`].
@@ -2917,8 +4272,9 @@ pub mod root_motion_tests {
     use super::*;
     use std::collections::HashMap;
 
-    fn test_asset() -> ModelAsset {
+    pub(super) fn test_asset() -> ModelAsset {
         ModelAsset {
+            instance_id: model_asset::next_model_asset_id(),
             path: String::new(),
             joint_parents: vec![None],
             inverse_bind: vec![Mat4::IDENTITY.to_cols_array_2d()],
@@ -2936,7 +4292,7 @@ pub mod root_motion_tests {
         }
     }
 
-    fn translation_clip() -> AnimationClip {
+    pub(super) fn translation_clip() -> AnimationClip {
         AnimationClip {
             name: "walk".to_string(),
             duration_s: 1.0,
@@ -3040,6 +4396,7 @@ mod humanoid_retarget_tests {
     const SPINE: usize = 1;
     const HEAD: usize = 3;
     const UPPER_ARM_L: usize = 4;
+    const UPPER_ARM_R: usize = 5;
     const LOWER_ARM_L: usize = 6;
     const LOWER_LEG_L: usize = 10;
 
@@ -3083,6 +4440,7 @@ mod humanoid_retarget_tests {
 
     fn test_asset(names: &[&str], bind_local: Vec<Mat4>) -> ModelAsset {
         ModelAsset {
+            instance_id: model_asset::next_model_asset_id(),
             path: String::new(),
             joint_parents: vec![None; names.len()],
             inverse_bind: vec![Mat4::IDENTITY.to_cols_array_2d(); names.len()],
@@ -3311,24 +4669,25 @@ mod humanoid_retarget_tests {
     }
 
     #[test]
-    fn retarget_bind_pose_from_ibm_falls_back_to_legacy_behavior() {
+    fn retarget_bind_pose_from_ibm_uses_inverse_bind_bind_pose() {
         // IBM rigs carry TRS ≈ identity in bind_local; the true bind pose
-        // lives in the inverse bind matrices, so the local delta must not
-        // run even when both humanoid maps fully resolve.
-        let mut source_bind = vec![Mat4::IDENTITY; JOINTS];
-        source_bind[UPPER_ARM_L] = Mat4::from_translation(Vec3::new(0.25, 0.0, 0.0));
-        let mut source = test_asset(&source_names(), source_bind);
-        source.bind_pose_from_ibm = true;
-
-        let mut target_bind = vec![Mat4::IDENTITY; JOINTS];
-        target_bind[UPPER_ARM_L] = Mat4::from_rotation_translation(
+        // lives in the inverse bind matrices. Retarget derives both rigs'
+        // bind globals from IBM and transfers the world delta.
+        let source_bind_global = Mat4::from_rotation_translation(
             Quat::from_axis_angle(Vec3::Z, FRAC_PI_2),
-            Vec3::new(0.15, 0.0, 0.0),
+            Vec3::new(0.25, 0.0, 0.0),
         );
-        let mut target = test_asset(&target_names(), target_bind.clone());
+        let mut source = test_asset(&source_names(), vec![Mat4::IDENTITY; JOINTS]);
+        source.bind_pose_from_ibm = true;
+        source.inverse_bind[UPPER_ARM_L] = source_bind_global.inverse().to_cols_array_2d();
+
+        let mut target = test_asset(&target_names(), vec![Mat4::IDENTITY; JOINTS]);
         target.bind_pose_from_ibm = true;
-        assert!(HumanoidMap::resolve_asset(&source).is_retargetable());
-        assert!(HumanoidMap::resolve_asset(&target).is_retargetable());
+        assert!(can_retarget(&source, &target));
+        assert_eq!(
+            retarget_diagnostics(&source, &target).rejection_reason,
+            None
+        );
 
         let clip = AnimationClip {
             name: "wave".to_string(),
@@ -3340,17 +4699,24 @@ mod humanoid_retarget_tests {
             )],
         };
 
-        let mut expected = target_bind.clone();
-        apply_clip_to_locals(&clip, 0.0, &mut expected);
-        let mut actual = target_bind;
-        assert!(!apply_clip_to_locals_retargeted(
+        let mut actual = vec![Mat4::IDENTITY; JOINTS];
+        assert!(apply_clip_to_locals_retargeted(
             &source,
             &clip,
             &target,
             0.0,
             &mut actual
         ));
-        assert_matrices_close(&actual, &expected);
+        // Source animated global = bind * local (IBM formula); its world
+        // delta is `RotZ90 * RotX90 * RotZ90^-1`; target bind is identity.
+        let expected_rot = Quat::from_axis_angle(Vec3::Z, FRAC_PI_2)
+            * Quat::from_axis_angle(Vec3::X, FRAC_PI_2)
+            * Quat::from_axis_angle(Vec3::Z, -FRAC_PI_2);
+        let globals = retarget_asset_globals(&target, &actual);
+        let (_, got_rot, _) = globals[UPPER_ARM_L].to_scale_rotation_translation();
+        assert_vec_close(got_rot * Vec3::X, expected_rot * Vec3::X);
+        assert_vec_close(got_rot * Vec3::Z, expected_rot * Vec3::Z);
+        assert_ne!(actual[UPPER_ARM_L], Mat4::IDENTITY);
     }
 
     #[test]
@@ -3682,19 +5048,19 @@ mod humanoid_retarget_tests {
             asset_joint_globals_with_clip(&target, Some(&clip), 0.0)
         );
 
-        // An IBM source is gated to the same exact legacy fallback.
+        // An IBM-bind source now retargets using the IBM bind pose.
         let mut ibm_source = test_asset(&source_names(), vec![Mat4::IDENTITY; JOINTS]);
         ibm_source.bind_pose_from_ibm = true;
         let ibm_binding = test_binding(Some(Arc::new(ibm_source)));
         let mut ibm_locals = target.bind_local.clone();
-        assert!(!apply_clip_to_locals_selected(
+        assert!(apply_clip_to_locals_selected(
             ibm_binding.primary_source_asset(),
             &clip,
             &target,
             0.0,
             &mut ibm_locals,
         ));
-        assert_eq!(ibm_locals, expected_locals);
+        assert_ne!(ibm_locals, expected_locals);
     }
 
     #[test]
@@ -3874,7 +5240,8 @@ mod humanoid_retarget_tests {
             root_motion_delta(&target, target_clip, 0.0, 0.5)
         );
 
-        // An IBM source is gated out the same way even with a homonym present.
+        // An IBM-bind source is now retargeted (bind read from inverse bind
+        // matrices), so a homonym still resolves to the source clip.
         let (mut ibm_source, _unused) = selected_test_rigs();
         ibm_source.clips = vec![selected_test_clip()];
         ibm_source.bind_pose_from_ibm = true;
@@ -3885,8 +5252,7 @@ mod humanoid_retarget_tests {
             &target,
             target_clip,
         );
-        assert!(ibm_effective.source.is_none());
-        assert!(std::ptr::eq(ibm_effective.clip, target_clip));
+        assert!(ibm_effective.source.is_some());
     }
 
     #[test]
@@ -3933,8 +5299,11 @@ mod humanoid_retarget_tests {
         // Sin fuente: el nombre no existe en el target y no hay legado.
         assert!(effective_clip_by_name(None, None, &target, "wave").is_none());
 
-        // Gate fallido (IBM en origen): tampoco resuelve, ni como legado.
-        source.bind_pose_from_ibm = true;
+        // Gate fallido (origen sin huesos humanoides requeridos): tampoco
+        // resuelve, ni como legado.
+        source.joint_names = (0..source.joint_names.len())
+            .map(|i| format!("bone_{i}"))
+            .collect();
         assert!(!can_retarget(&source, &target));
         assert!(effective_clip_by_name(Some(&source), None, &target, "wave").is_none());
         assert!(
@@ -3965,8 +5334,9 @@ mod humanoid_retarget_tests {
         });
         let names: Vec<&str> = merged.iter().map(|clip| clip.name.as_str()).collect();
         assert_eq!(names, vec!["idle", "wave"]);
-        // El homónimo conserva la fila/tiempo del target.
-        assert_eq!(merged[0].duration_s, 2.0);
+        // El homónimo retargeteado publica la duración/fps efectivas del clip
+        // origen que realmente se reproduce (el del target quedaba obsoleto).
+        assert_eq!(merged[0].duration_s, 1.0);
         assert!(merged[1].root_motion);
 
         // Sin fuente resoluble, la lista queda intacta (legacy exacto).
@@ -4905,16 +6275,24 @@ mod humanoid_retarget_tests {
             0.0,
             &mut locals,
         ));
+        // The demo rest skeleton may be L/R-mirrored relative to the synthetic
+        // source (facing metadata differs); the animated source LeftArm maps
+        // to the mirrored target side (or same side when not mirrored).
+        let mirrored = retarget_diagnostics(&source, &target).mirrored;
+        let upper_bone = if mirrored {
+            HumanoidBone::UpperArmR
+        } else {
+            HumanoidBone::UpperArmL
+        };
         let upper = HumanoidMap::resolve_asset(&target)
-            .get(HumanoidBone::UpperArmL)
-            .expect("demo upper arm");
+            .get(upper_bone)
+            .expect("demo mapped upper arm");
         assert_ne!(
             locals[upper], target.bind_local[upper],
-            "demo UpperArmL local must differ from bind"
+            "demo mapped upper arm local must differ from bind"
         );
-        let globals = asset_joint_globals_with_locals(&target, &locals);
-        let bind_globals =
-            asset_joint_globals_with_locals(&target, &target.bind_local[..joint_count]);
+        let globals = retarget_asset_globals(&target, &locals[..joint_count]);
+        let bind_globals = retarget_asset_globals(&target, &target.bind_local[..joint_count]);
         assert_ne!(globals[upper], bind_globals[upper]);
     }
 
@@ -5094,6 +6472,7 @@ mod humanoid_retarget_tests {
             loop_: false,
             playing: true,
             finished: false,
+            blend_from: None,
         };
         // A script calling play_animation("walk") every tick must not restart
         // the clip at t=0 while it is already playing.
@@ -5134,5 +6513,806 @@ mod humanoid_retarget_tests {
             &target,
         );
         assert_matrices_close(&restored, &bind);
+    }
+
+    fn simple_rig(names: &[&str], bind_local: Vec<Mat4>) -> ModelAsset {
+        test_asset(names, bind_local)
+    }
+
+    fn rig_bind_local() -> Vec<Mat4> {
+        let mut bind = vec![Mat4::IDENTITY; JOINTS];
+        bind[HIPS] = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
+        bind[UPPER_ARM_L] = Mat4::from_translation(Vec3::new(0.25, 0.0, 0.0));
+        bind[LOWER_ARM_L] = Mat4::from_translation(Vec3::new(0.3, 0.0, 0.0));
+        bind[LOWER_LEG_L] = Mat4::from_translation(Vec3::new(0.0, -0.4, 0.0));
+        bind
+    }
+
+    #[test]
+    fn retarget_aligns_bind_frame_for_rotated_target_armature() {
+        for angle in [FRAC_PI_2, -FRAC_PI_2, PI] {
+            let bind = rig_bind_local();
+            let source = gltf_scene_rig(
+                &source_names(),
+                bind.clone(),
+                Mat4::IDENTITY,
+                Mat4::IDENTITY,
+            );
+            let mut plain_target = gltf_scene_rig(
+                &target_names(),
+                bind.clone(),
+                Mat4::IDENTITY,
+                Mat4::IDENTITY,
+            );
+            plain_target.facing_forward_xz = glam::Vec2::X;
+            let mut rotated_target = gltf_scene_rig(
+                &target_names(),
+                bind.clone(),
+                Mat4::from_rotation_y(angle),
+                Mat4::IDENTITY,
+            );
+            // Mesh facing metadata rotates with the armature node.
+            rotated_target.facing_forward_xz = glam::Vec2::new(angle.cos(), -angle.sin());
+
+            let clip = AnimationClip {
+                name: "wave".to_string(),
+                duration_s: 1.0,
+                fps: 30.0,
+                channels: vec![
+                    translation_channel(HIPS, [0.2, 1.1, -0.3]),
+                    rotation_channel(UPPER_ARM_L, Quat::from_axis_angle(Vec3::X, FRAC_PI_2)),
+                ],
+            };
+
+            let plain =
+                asset_joint_globals_with_clip_retargeted(&source, Some(&clip), 0.0, &plain_target);
+            let rotated = asset_joint_globals_with_clip_retargeted(
+                &source,
+                Some(&clip),
+                0.0,
+                &rotated_target,
+            );
+            let armature = Mat4::from_rotation_y(angle);
+            let expected: Vec<Mat4> = plain.iter().map(|global| armature * *global).collect();
+            assert_matrices_close(&rotated, &expected);
+            let diag = retarget_diagnostics(&source, &rotated_target);
+            assert!(
+                (diag.alignment.angle_between(Quat::from_rotation_y(angle))).abs() < 1e-4,
+                "angle {angle}: alignment {:?}",
+                diag.alignment
+            );
+        }
+    }
+
+    #[test]
+    fn retarget_mirror_detection_falls_back_without_toes() {
+        let mut source_bind = vec![Mat4::IDENTITY; JOINTS];
+        source_bind[HIPS] = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        source_bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
+        source_bind[UPPER_ARM_L] = Mat4::from_translation(Vec3::new(0.25, 1.4, 0.0));
+        source_bind[UPPER_ARM_R] = Mat4::from_translation(Vec3::new(-0.25, 1.4, 0.0));
+        let mut source = simple_rig(&source_names(), source_bind);
+        source.facing_forward_xz = glam::Vec2::new(0.0, 1.0);
+
+        let mut target_bind = source.bind_local.clone();
+        target_bind[UPPER_ARM_L] = Mat4::from_translation(Vec3::new(-0.25, 1.4, 0.0));
+        target_bind[UPPER_ARM_R] = Mat4::from_translation(Vec3::new(0.25, 1.4, 0.0));
+        let mut target = simple_rig(&target_names(), target_bind.clone());
+        target.facing_forward_xz = glam::Vec2::new(0.0, 1.0);
+        assert!(source_map_has_no_toes(&source));
+        assert!(retarget_diagnostics(&source, &target).mirrored);
+
+        let clip = AnimationClip {
+            name: "raise".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![rotation_channel(
+                UPPER_ARM_L,
+                Quat::from_axis_angle(Vec3::Z, FRAC_PI_4),
+            )],
+        };
+        let mut locals = target_bind;
+        assert!(apply_clip_to_locals_retargeted(
+            &source,
+            &clip,
+            &target,
+            0.0,
+            &mut locals
+        ));
+        // Source Left drives target Right under mirrored mapping.
+        assert_eq!(locals[UPPER_ARM_L], target.bind_local[UPPER_ARM_L]);
+        assert_ne!(locals[UPPER_ARM_R], target.bind_local[UPPER_ARM_R]);
+    }
+
+    fn source_map_has_no_toes(asset: &ModelAsset) -> bool {
+        let map = HumanoidMap::resolve_asset(asset);
+        map.get(HumanoidBone::ToesL).is_none() && map.get(HumanoidBone::ToesR).is_none()
+    }
+
+    #[test]
+    fn root_lock_is_world_space_on_rotated_x90_armature() {
+        let mut bind = vec![Mat4::IDENTITY; JOINTS];
+        bind[HIPS] = Mat4::from_translation(Vec3::new(0.0, 0.5, 0.0));
+        bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 1.3, 0.0));
+        let target = gltf_scene_rig(
+            &target_names(),
+            bind.clone(),
+            Mat4::from_rotation_x(-FRAC_PI_2),
+            Mat4::IDENTITY,
+        );
+        let bind_globals = asset_joint_globals_with_locals(&target, &bind);
+        let bind_world = bind_globals[HIPS].transform_point3(Vec3::ZERO);
+
+        let mut locals = bind.clone();
+        locals[HIPS] = Mat4::from_translation(Vec3::new(0.4, 0.9, -0.3));
+        let before_globals = asset_joint_globals_with_locals(&target, &locals);
+        let before_world = before_globals[HIPS].transform_point3(Vec3::ZERO);
+        lock_root_planar_translation(&mut locals, &target, HIPS);
+        let after_globals = asset_joint_globals_with_locals(&target, &locals);
+        let after_world = after_globals[HIPS].transform_point3(Vec3::ZERO);
+        assert!(
+            (after_world.x - bind_world.x).abs() < 1e-5,
+            "{after_world:?} vs {:?}",
+            bind_world
+        );
+        assert!(
+            (after_world.z - bind_world.z).abs() < 1e-5,
+            "{after_world:?} vs {:?}",
+            bind_world
+        );
+        assert!(
+            (after_world.y - before_world.y).abs() < 1e-5,
+            "{after_world:?} vs {before_world:?}"
+        );
+    }
+
+    #[test]
+    fn relaxed_gate_retargets_rig_without_spine_or_feet() {
+        let names = [
+            "Hips",
+            "Chest",
+            "Head",
+            "LeftUpperArm",
+            "RightUpperArm",
+            "LeftLowerArm",
+            "RightLowerArm",
+            "LeftUpperLeg",
+            "RightUpperLeg",
+            "LeftLowerLeg",
+            "RightLowerLeg",
+        ];
+        let mut bind = vec![Mat4::IDENTITY; names.len()];
+        bind[0] = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        bind[2] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
+        let source = simple_rig(&names, bind.clone());
+        let target = simple_rig(&names, bind.clone());
+        assert!(can_retarget(&source, &target));
+        assert_eq!(
+            retarget_diagnostics(&source, &target).rejection_reason,
+            None
+        );
+        let clip = AnimationClip {
+            name: "wave".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![rotation_channel(
+                1,
+                Quat::from_axis_angle(Vec3::X, FRAC_PI_2),
+            )],
+        };
+        let mut locals = bind.clone();
+        assert!(apply_clip_to_locals_retargeted(
+            &source,
+            &clip,
+            &target,
+            0.0,
+            &mut locals
+        ));
+        assert_ne!(locals[1], bind[1], "Chest covers torso without Spine");
+    }
+
+    #[test]
+    fn retarget_plan_cache_reuses_identical_plan_and_results() {
+        let (source, target) = selected_test_rigs();
+        let clip = selected_test_clip();
+        let plan_a = cached_retarget_plan(&source, &target, JOINTS);
+        let plan_b = cached_retarget_plan(&source, &target, JOINTS);
+        assert!(Arc::ptr_eq(&plan_a, &plan_b));
+        let mut first = target.bind_local.clone();
+        let mut second = target.bind_local.clone();
+        assert!(apply_clip_to_locals_retargeted(
+            &source, &clip, &target, 0.25, &mut first
+        ));
+        assert!(apply_clip_to_locals_retargeted(
+            &source,
+            &clip,
+            &target,
+            0.25,
+            &mut second
+        ));
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn keyframe_binary_search_matches_linear_scan() {
+        let keys: Vec<AnimKeyframe> = [0.0, 0.25, 0.5, 1.0]
+            .iter()
+            .map(|&time| AnimKeyframe {
+                time,
+                translation: Some([time, time * 2.0, -time]),
+                rotation: None,
+                scale: None,
+            })
+            .collect();
+        for t in [-0.1, 0.0, 0.1, 0.25, 0.4, 0.5, 0.75, 1.0, 1.5] {
+            let sample = sample_translation(&keys, t).expect("sampled");
+            let clamped = t.clamp(0.0, 1.0);
+            assert_vec_close(sample, Vec3::new(clamped, clamped * 2.0, -clamped));
+        }
+    }
+
+    #[test]
+    fn relative_height_ratio_is_origin_shift_invariant() {
+        let make_source = |shift: f32| {
+            let bind = rig_bind_local();
+            let mut asset = simple_rig(&source_names(), bind);
+            asset.joint_prefix_world =
+                vec![Mat4::from_translation(Vec3::new(0.0, shift, 0.0)); JOINTS];
+            asset
+        };
+        let (_, target) = selected_test_rigs();
+        let clip = AnimationClip {
+            name: "run".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![moving_translation_channel(
+                HIPS,
+                [0.0, 1.0, 0.0],
+                [0.2, 1.1, 0.0],
+            )],
+        };
+        let source_plain = make_source(0.0);
+        let source_shifted = make_source(50.0);
+        assert!(
+            (retarget_diagnostics(&source_plain, &target).height_ratio
+                - retarget_diagnostics(&source_shifted, &target).height_ratio)
+                .abs()
+                < 1e-5
+        );
+        let mut plain_locals = target.bind_local.clone();
+        let mut shifted_locals = target.bind_local.clone();
+        assert!(apply_clip_to_locals_retargeted(
+            &source_plain,
+            &clip,
+            &target,
+            0.5,
+            &mut plain_locals
+        ));
+        assert!(apply_clip_to_locals_retargeted(
+            &source_shifted,
+            &clip,
+            &target,
+            0.5,
+            &mut shifted_locals
+        ));
+        assert_matrices_close(&plain_locals, &shifted_locals);
+    }
+
+    #[test]
+    fn retarget_clip_validation_rejects_unknown_clip_without_body_change() {
+        let (mut source, _target) = selected_test_rigs();
+        source.clips = vec![selected_test_clip()];
+        assert_eq!(
+            validate_retarget_clip(&source, Some("missing")),
+            Err("clip_not_found".to_string())
+        );
+        assert_eq!(validate_retarget_clip(&source, Some("wave")), Ok(()));
+        assert_eq!(validate_retarget_clip(&source, None), Ok(()));
+        assert_eq!(validate_retarget_clip(&source, Some("  ")), Ok(()));
+    }
+
+    #[test]
+    fn unresolved_per_clip_entry_does_not_mask_resolved_model_wide_fallback() {
+        let (source, mut target) = selected_test_rigs();
+        target.clips = vec![selected_test_clip()];
+        let source_asset = Arc::new(source);
+        let mut binding = test_binding(Some(Arc::clone(&source_asset)));
+        binding.retarget_clips = vec![RetargetClipBinding {
+            clip: "wave".to_string(),
+            source_model_id: "missing_source".to_string(),
+            source_asset: None,
+        }];
+        let (selected, restriction) = binding.retarget_for_clip("wave");
+        assert!(
+            selected.is_some(),
+            "model-wide fallback must win when per-clip is unresolved"
+        );
+        assert_eq!(restriction, None);
+
+        let lookup = PoseRetargetLookup::from_binding(&binding);
+        let (lookup_source, lookup_restriction) = lookup.for_clip("wave");
+        assert!(lookup_source.is_some());
+        assert_eq!(lookup_restriction, None);
+    }
+
+    #[test]
+    fn merged_clip_names_include_source_only_and_metadata_uses_source_timing() {
+        let (mut source, mut target) = selected_test_rigs();
+        let named = |name: &str, duration_s: f32, fps: f32| AnimationClip {
+            name: name.to_string(),
+            duration_s,
+            fps,
+            channels: vec![rotation_channel(
+                UPPER_ARM_L,
+                Quat::from_axis_angle(Vec3::X, FRAC_PI_2),
+            )],
+        };
+        source.clips = vec![
+            named("wave", 1.5, 24.0),
+            named("run", 2.5, 24.0),
+            named("jump", 3.5, 24.0),
+        ];
+        target.clips = vec![named("run", 4.0, 30.0), named("idle", 5.0, 30.0)];
+        let source_asset = Arc::new(source);
+        let mut binding = test_binding(None);
+        binding.retarget_clips = vec![RetargetClipBinding {
+            clip: "wave".to_string(),
+            source_model_id: "test_source".to_string(),
+            source_asset: Some(Arc::clone(&source_asset)),
+        }];
+        assert_eq!(
+            merged_model_clip_names(&target, &binding),
+            vec!["run", "idle", "wave"]
+        );
+        let target_infos: Vec<ModelClipInfoEvent> = target
+            .clips
+            .iter()
+            .map(|c| ModelClipInfoEvent {
+                name: c.name.clone(),
+                duration_s: c.duration_s,
+                fps: c.fps,
+                root_motion: false,
+            })
+            .collect();
+        let merged = merge_retarget_clip_infos(&target_infos, &binding, &target, |_| false);
+        let run = merged.iter().find(|c| c.name == "run").expect("run row");
+        assert_eq!(run.duration_s, 4.0, "unsent homonym keeps target metadata");
+        let merged_wide =
+            merge_source_clip_infos(&target_infos, Some(&source_asset), &target, None, |_| false);
+        let run_wide = merged_wide
+            .iter()
+            .find(|c| c.name == "run")
+            .expect("run row");
+        assert_eq!(run_wide.duration_s, 2.5);
+        assert_eq!(run_wide.fps, 24.0);
+    }
+
+    #[test]
+    fn entity_retarget_remove_transfer_clears_clip_or_all() {
+        let mut state = EntityRetarget {
+            model_wide: Some("wide".to_string()),
+            clips: Vec::new(),
+        };
+        state.upsert_clip("hero", "wave");
+        state.upsert_clip("hero", "jump");
+        assert_eq!(
+            state.remove_transfer(Some("wave")),
+            Some("hero".to_string())
+        );
+        assert_eq!(state.clips.len(), 1);
+        assert_eq!(state.clips[0].clip, "jump");
+        assert_eq!(state.remove_transfer(Some("missing")), None);
+        assert_eq!(state.remove_transfer(None), Some("hero".to_string()));
+        assert!(state.is_empty());
+    }
+
+    #[test]
+    fn root_motion_delta_sums_across_loop_wrap_and_large_dt() {
+        let mut asset = root_motion_tests::test_asset();
+        asset.clips = vec![root_motion_tests::translation_clip()];
+        let clip = asset.clips[0].clone();
+        // clip: translation 0 -> 2 over 1s.
+        let (wrap_delta, _) =
+            root_motion_delta_over_interval(None, None, &asset, "walk", 0.9, 0.2, 1.0, true)
+                .expect("wrap delta");
+        assert!((wrap_delta.x - 0.4).abs() < 1e-4, "{wrap_delta:?}");
+        let (large_delta, _) =
+            root_motion_delta_over_interval(None, None, &asset, "walk", 0.0, 2.2, 1.0, true)
+                .expect("large dt delta");
+        assert!((large_delta.x - 4.4).abs() < 1e-3, "{large_delta:?}");
+        let _ = clip;
+    }
+
+    #[test]
+    fn noncanonical_root_above_hips_maps_to_hips_and_locks_planar() {
+        let mut source_names_ext: Vec<String> = vec!["Root".to_string()];
+        source_names_ext.extend(source_names().iter().map(|n| n.to_string()));
+        let refs: Vec<&str> = source_names_ext.iter().map(String::as_str).collect();
+        let source_joints = refs.len();
+        let mut source_bind = vec![Mat4::IDENTITY; source_joints];
+        let hips = 1;
+        let head = 4;
+        source_bind[hips] = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        source_bind[head] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
+        let mut source = simple_rig(&refs, source_bind);
+        source.joint_parents[hips] = Some(0);
+        source.clips = vec![AnimationClip {
+            name: "run".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![moving_translation_channel(
+                0,
+                [0.0, 0.0, 0.0],
+                [2.0, 0.0, 0.0],
+            )],
+        }];
+        let mut target_bind = vec![Mat4::IDENTITY; JOINTS];
+        target_bind[HIPS] = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        target_bind[HEAD] = Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
+        let target = simple_rig(&target_names(), target_bind.clone());
+        let clip = source.clips[0].clone();
+        assert_eq!(
+            mapped_target_root_joint(&source, &clip, &target),
+            Some(HIPS)
+        );
+        let (delta, _) =
+            root_motion_delta_selected_by_name(Some(&source), None, &target, "run", 0.0, 1.0)
+                .expect("root motion through mapped Hips");
+        assert!((delta.x - 2.0).abs() < 1e-4, "{delta:?}");
+
+        let effective = effective_clip_by_name(Some(&source), None, &target, "run")
+            .expect("source-only resolves");
+        let mut locals = target_bind.clone();
+        assert!(apply_clip_to_locals_selected(
+            effective.source,
+            effective.clip,
+            &target,
+            1.0,
+            &mut locals
+        ));
+        lock_root_planar_translation_selected(&mut locals, &target, &effective);
+        let (_, _, hips_t) = locals[HIPS].to_scale_rotation_translation();
+        assert_vec_close(hips_t, Vec3::new(0.0, 1.0, 0.0));
+    }
+
+    #[test]
+    fn root_rotation_is_stripped_from_pose_and_applied_once_to_entity() {
+        let (mut source, mut target) = selected_test_rigs();
+        let yaw = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
+        let key = |time: f32, rotation: Quat| AnimKeyframe {
+            time,
+            translation: None,
+            rotation: Some([rotation.x, rotation.y, rotation.z, rotation.w]),
+            scale: None,
+        };
+        let clip = AnimationClip {
+            name: "turn".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![AnimChannel {
+                joint_index: HIPS,
+                property: AnimProperty::Rotation,
+                keyframes: vec![key(0.0, Quat::IDENTITY), key(1.0, yaw)],
+            }],
+        };
+        source.clips = vec![clip.clone()];
+        target.clips = vec![clip.clone()];
+        let effective = effective_clip(Some(&source), None, &target, &clip);
+        let mut locals_plain = target.bind_local.clone();
+        assert!(apply_clip_to_locals_selected(
+            effective.source,
+            effective.clip,
+            &target,
+            1.0,
+            &mut locals_plain
+        ));
+        // Without stripping, the Hips world rotation includes the yaw.
+        let plain_globals = retarget_asset_globals(&target, &locals_plain);
+        let (_, plain_rot, _) = plain_globals[HIPS].to_scale_rotation_translation();
+        assert!(plain_rot.angle_between(yaw) < 1e-3);
+
+        let mut locals_stripped = target.bind_local.clone();
+        assert!(apply_clip_to_locals_selected_with_options(
+            effective.source,
+            effective.clip,
+            &target,
+            1.0,
+            &mut locals_stripped,
+            true
+        ));
+        let stripped_globals = retarget_asset_globals(&target, &locals_stripped);
+        let (_, stripped_rot, _) = stripped_globals[HIPS].to_scale_rotation_translation();
+        assert!(
+            stripped_rot.angle_between(Quat::IDENTITY) < 1e-3,
+            "root yaw must be removed from the pose: {stripped_rot:?}"
+        );
+        // Legacy (target-owned) clip path strips the yaw the same way.
+        let mut locals_legacy = target.bind_local.clone();
+        assert!(!apply_clip_to_locals_selected_with_options(
+            None,
+            &clip,
+            &target,
+            1.0,
+            &mut locals_legacy,
+            true,
+        ));
+        let legacy_globals = retarget_asset_globals(&target, &locals_legacy);
+        let (_, legacy_rot, _) = legacy_globals[HIPS].to_scale_rotation_translation();
+        assert!(legacy_rot.angle_between(Quat::IDENTITY) < 1e-3);
+
+        let (delta, rotation) =
+            root_motion_delta_selected_by_name(Some(&source), None, &target, "turn", 0.0, 1.0)
+                .expect("root delta");
+        assert!(delta.length() < 1e-4);
+        let extracted = extract_yaw_quat(rotation);
+        assert!(extracted.angle_between(yaw) < 1e-3);
+
+        let mut transform = Transform {
+            position: Vec3::new(1.0, 2.0, 3.0),
+            rotation: Quat::from_axis_angle(Vec3::Y, PI / 6.0),
+            scale: Vec3::ONE,
+        };
+        let start_rot = transform.rotation;
+        apply_root_motion_to_transform(&mut transform, Vec3::new(1.0, 0.0, 0.0), rotation);
+        let expected_rot = (start_rot * extracted).normalize();
+        assert!(transform.rotation.angle_between(expected_rot) < 1e-4);
+        let expected_pos = Vec3::new(1.0, 2.0, 3.0) + start_rot * Vec3::X;
+        assert_vec_close(transform.position, expected_pos);
+    }
+
+    #[test]
+    fn blending_interpolates_rotation_with_slerp_and_translation_with_lerp() {
+        let from = vec![Mat4::from_translation(Vec3::new(0.0, 0.0, 0.0))];
+        let to = vec![Mat4::from_rotation_translation(
+            Quat::from_axis_angle(Vec3::Y, FRAC_PI_2),
+            Vec3::new(2.0, 0.0, 0.0),
+        )];
+        let mid = blend_local_poses(&from, &to, 0.5);
+        let (_, rot, trans) = mid[0].to_scale_rotation_translation();
+        let expected_rot = Quat::from_axis_angle(Vec3::Y, FRAC_PI_4);
+        assert!(rot.angle_between(expected_rot) < 1e-4, "{rot:?}");
+        assert_vec_close(trans, Vec3::new(1.0, 0.0, 0.0));
+
+        let mut active = ActiveModelClip {
+            clip_name: "run".to_string(),
+            time_s: 0.0,
+            loop_: true,
+            playing: true,
+            finished: false,
+            blend_from: Some(ClipBlendState {
+                clip_name: "walk".to_string(),
+                time_s: 0.2,
+                loop_: true,
+                elapsed_s: 0.1,
+                duration_s: 0.2,
+            }),
+        };
+        assert!(active.blending());
+        assert!((active.blend_weight() - 0.5).abs() < 1e-5);
+        assert!(model_clip_play_is_noop(Some(&active), "run"));
+        active.blend_from = None;
+        assert!(!active.blending());
+        assert!((active.blend_weight() - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn spine1_and_fingers_retarget_onto_demo_player() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/Models/player_demo_model.raiasset");
+        let loaded =
+            crate::engine3d::assets::load::load_raiasset_cpu(&path).expect("demo raiasset loads");
+        let target = loaded.anim_asset.expect("demo anim asset");
+        let target_map = HumanoidMap::resolve_asset(&target);
+        assert!(target_map.get(HumanoidBone::Spine1).is_some());
+        assert!(target_map.get(HumanoidBone::Index1L).is_some());
+        assert!(target_map.get(HumanoidBone::Pinky3R).is_some());
+
+        let canonical_names: Vec<String> = HumanoidBone::ALL
+            .iter()
+            .map(|bone| bone.as_str().to_string())
+            .collect();
+        let refs: Vec<&str> = canonical_names.iter().map(String::as_str).collect();
+        let mut source_bind = vec![Mat4::IDENTITY; HumanoidBone::COUNT];
+        let bone_index = |bone: HumanoidBone| -> usize {
+            canonical_names
+                .iter()
+                .position(|name| name == bone.as_str())
+                .expect("canonical bone")
+        };
+        source_bind[bone_index(HumanoidBone::Hips)] =
+            Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        source_bind[bone_index(HumanoidBone::Head)] =
+            Mat4::from_translation(Vec3::new(0.0, 1.8, 0.0));
+        source_bind[bone_index(HumanoidBone::Spine1)] =
+            Mat4::from_translation(Vec3::new(0.0, 0.2, 0.0));
+        let source = simple_rig(&refs, source_bind);
+        // Mirror-aware: target maps an animated source Left bone to its own
+        // right side when the demo skeleton is mirrored.
+        let mirrored = retarget_diagnostics(&source, &target).mirrored;
+        let target_bone_for = |source_bone: HumanoidBone| {
+            if mirrored {
+                mirror_humanoid_bone(source_bone)
+            } else {
+                source_bone
+            }
+        };
+        let spine1_src = bone_index(HumanoidBone::Spine1);
+        let thumb_src = bone_index(HumanoidBone::Thumb1L);
+        let index_src = bone_index(HumanoidBone::Index2L);
+        let pinky_src = bone_index(HumanoidBone::Pinky3R);
+        let clip = AnimationClip {
+            name: "wave".to_string(),
+            duration_s: 1.0,
+            fps: 30.0,
+            channels: vec![
+                rotation_channel(spine1_src, Quat::from_axis_angle(Vec3::Z, FRAC_PI_4)),
+                rotation_channel(thumb_src, Quat::from_axis_angle(Vec3::X, FRAC_PI_4)),
+                rotation_channel(index_src, Quat::from_axis_angle(Vec3::Y, FRAC_PI_4)),
+                rotation_channel(pinky_src, Quat::from_axis_angle(Vec3::Z, FRAC_PI_4)),
+            ],
+        };
+        let joint_count = target.joint_parents.len().min(MAX_JOINTS);
+        let mut locals = target.bind_local[..joint_count].to_vec();
+        assert!(apply_clip_to_locals_retargeted(
+            &source,
+            &clip,
+            &target,
+            0.0,
+            &mut locals
+        ));
+        let checks = [
+            target_bone_for(HumanoidBone::Spine1),
+            target_bone_for(HumanoidBone::Thumb1L),
+            target_bone_for(HumanoidBone::Index2L),
+            target_bone_for(HumanoidBone::Pinky3R),
+        ];
+        for bone in checks {
+            let joint = target_map.get(bone).expect("target bone mapped");
+            assert_ne!(
+                locals[joint],
+                target.bind_local[joint],
+                "{} must change relative to bind",
+                bone.as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn empty_restore_resets_binding_retarget_and_async_loader_reads_animation_asset() {
+        let (source, _target) = selected_test_rigs();
+        let binary = test_binding(Some(Arc::new(source)));
+        let mut binding = binary.clone();
+        binding.retarget_clips = vec![RetargetClipBinding {
+            clip: "wave".to_string(),
+            source_model_id: "test_source".to_string(),
+            source_asset: None,
+        }];
+        assert!(reset_binding_retarget(&mut binding));
+        assert!(!binding.has_retarget());
+        assert!(!reset_binding_retarget(&mut binding));
+
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/Models/player_demo_model.raiasset");
+        let loaded = load_retarget_source_asset(&path).expect("demo raiasset anim asset");
+        assert!(loaded.joint_names.len() > 10);
+        assert!(!loaded.bind_local.is_empty());
+
+        let mut state = EntityRetarget {
+            model_wide: Some("wide".to_string()),
+            clips: Vec::new(),
+        };
+        state.upsert_clip("hero", "wave");
+        state.upsert_clip("wide", "idle");
+        assert_eq!(
+            retarget_sources_to_warmup(&state),
+            vec!["hero".to_string(), "wide".to_string()]
+        );
+
+        // The worker path used by restore reports the asset asynchronously
+        // through the channel without touching the engine thread.
+        let (tx, rx) = std::sync::mpsc::channel();
+        spawn_retarget_source_load(tx, "model_test".to_string(), path)
+            .expect("spawn retarget source load")
+            .join()
+            .expect("worker thread");
+        let result = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("async source result");
+        assert_eq!(result.key, "model_test");
+        assert!(result.asset.is_some());
+    }
+
+    #[test]
+    #[ignore = "data-driven: busca un GLB con bind_pose_from_ibm en dev/3D Models/GLB/Characters"]
+    fn ibm_bind_glb_retargets_onto_player_if_present() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/3D Models/GLB/Characters");
+        let target_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models/player_demo_model.glb");
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return;
+        };
+        let target = model_asset::load_model_asset(&target_path, None).expect("target glb loads");
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("glb") {
+                continue;
+            }
+            let Some(source) = model_asset::load_model_asset(&path, None) else {
+                continue;
+            };
+            if !source.bind_pose_from_ibm {
+                continue;
+            }
+            let diag = retarget_diagnostics(&source, &target);
+            if !diag.gate_passed || source.clips.is_empty() {
+                continue;
+            }
+            let clip = &source.clips[0];
+            let joint_count = target.joint_parents.len().min(MAX_JOINTS);
+            let mut locals = target.bind_local[..joint_count].to_vec();
+            assert!(
+                apply_clip_to_locals_retargeted(&source, clip, &target, 0.3, &mut locals),
+                "IBM GLB {} should retarget",
+                path.display()
+            );
+            assert!(
+                locals
+                    .iter()
+                    .zip(target.bind_local.iter())
+                    .any(|(a, b)| a != b),
+                "IBM GLB {} should change target pose",
+                path.display()
+            );
+            return;
+        }
+    }
+
+    #[test]
+    #[ignore = "data-driven: recorre dev/3D Models/GLB/Characters/*.glb (no disponible en CI)"]
+    fn retarget_diagnostics_data_driven_characters() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/3D Models/GLB/Characters");
+        let target_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models/player_demo_model.glb");
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return;
+        };
+        let target = model_asset::load_model_asset(&target_path, None).expect("target glb loads");
+        let mut checked = 0usize;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("glb") {
+                continue;
+            }
+            let Some(asset) = model_asset::load_model_asset(&path, None) else {
+                log::warn!("[retarget-diag] no se pudo cargar {}", path.display());
+                continue;
+            };
+            let diag = retarget_diagnostics(&asset, &target);
+            checked += 1;
+            log::info!(
+                "[retarget-diag] {}: gate={} reason={:?} source_resolved={} missing_req={:?} ibm={} mirrored={} ratio={:.3} alignment={:?}",
+                path.display(),
+                diag.gate_passed,
+                diag.rejection_reason,
+                diag.source_resolved.len(),
+                diag.source_missing_required
+                    .iter()
+                    .map(|b| b.as_str())
+                    .collect::<Vec<_>>(),
+                diag.source_bind_pose_from_ibm,
+                diag.mirrored,
+                diag.height_ratio,
+                diag.alignment,
+            );
+            assert_eq!(diag.gate_passed, diag.rejection_reason.is_none());
+            assert_eq!(diag.gate_passed, can_retarget(&asset, &target));
+            if diag.gate_passed {
+                assert!(diag.source_missing_required.is_empty());
+                assert!(diag.target_missing_required.is_empty());
+                assert!(diag.mapped_bones > 0);
+            }
+        }
+        assert!(checked > 0, "no GLB characters under {}", dir.display());
     }
 }

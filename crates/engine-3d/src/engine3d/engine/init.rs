@@ -128,6 +128,9 @@ impl State {
         let (model_preload_tx, model_preload_rx) =
             crate::engine3d::config_3d::static_model_cache::create_model_preload_channel();
         let (tier_bake_tx, tier_bake_rx) = crate::engine3d::assets::tier_bake::channel();
+        let (retarget_source_load_tx, retarget_source_load_rx) = std::sync::mpsc::channel::<
+            crate::engine3d::config_3d::model_animation::RetargetSourceLoadResult,
+        >();
         let i18n = I18nRuntime::new();
         let script_engine = ScriptEngine::new(ScriptEngineProfile::Engine3d)
             .expect("Error al inicializar el motor de scripting Rhai");
@@ -481,6 +484,9 @@ impl State {
             model_assets: std::collections::HashMap::new(),
             model_animation_bindings: std::collections::HashMap::new(),
             retarget_source_by_entity: std::collections::HashMap::new(),
+            retarget_source_load_tx,
+            retarget_source_load_rx,
+            retarget_source_loads_inflight: std::collections::HashSet::new(),
             active_model_clips: std::collections::HashMap::new(),
             model_clip_defaults: std::collections::HashMap::new(),
             root_motion_by_clip: std::collections::HashMap::new(),

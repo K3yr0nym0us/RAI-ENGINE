@@ -259,6 +259,7 @@ pub fn load_fbx_asset(path: &Path, normalize_to_extent: Option<f32>) -> Option<A
 
     let joint_count = skeleton.joint_parents.len();
     Some(Arc::new(ModelAsset {
+        instance_id: crate::engine3d::config_3d::model_asset::next_model_asset_id(),
         path: path.display().to_string(),
         joint_parents: skeleton.joint_parents,
         inverse_bind: skeleton.inverse_bind,

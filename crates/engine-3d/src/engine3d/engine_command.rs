@@ -316,6 +316,18 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         clip_root_motion: Option<bool>,
     },
+    /// Quita un clip transferido por retarget de la entidad destino, o todos
+    /// sus envíos retarget cuando `clip_name` es `None`/vacío. `source_model_id`
+    /// se acepta por simetría de identificación (opcional, no filtra: el clip
+    /// enviado es único por nombre en la entidad). Responde por
+    /// `animation_retarget_result`.
+    RemoveRetargetSource {
+        target_id: u32,
+        #[serde(default)]
+        source_model_id: Option<String>,
+        #[serde(default)]
+        clip_name: Option<String>,
+    },
     ListEntityBones {
         entity_id: u32,
     },
@@ -629,6 +641,40 @@ mod tests {
                 assert_eq!(clip_root_motion, Some(true));
             }
             other => panic!("expected Only3d SetRetargetSource, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserialize_remove_retarget_source_command() {
+        let json = r#"{"cmd":"remove_retarget_source","target_id":7,"clip_name":"wave"}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("remove_retarget_source IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
+                target_id,
+                source_model_id,
+                clip_name,
+            }) => {
+                assert_eq!(target_id, 7);
+                assert_eq!(source_model_id, None);
+                assert_eq!(clip_name.as_deref(), Some("wave"));
+            }
+            other => panic!("expected Only3d RemoveRetargetSource, got {other:?}"),
+        }
+
+        let all_json = r#"{"cmd":"remove_retarget_source","target_id":9,"source_model_id":"hero","clip_name":null}"#;
+        let all_cmd: EngineCommand =
+            serde_json::from_str(all_json).expect("remove all retarget IPC");
+        match all_cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveRetargetSource {
+                target_id,
+                source_model_id,
+                clip_name,
+            }) => {
+                assert_eq!(target_id, 9);
+                assert_eq!(source_model_id.as_deref(), Some("hero"));
+                assert_eq!(clip_name, None);
+            }
+            other => panic!("expected Only3d RemoveRetargetSource, got {other:?}"),
         }
     }
 

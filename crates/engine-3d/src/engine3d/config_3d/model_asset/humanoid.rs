@@ -1,14 +1,14 @@
 //! Canonical humanoid bone set and joint-name recognition for retargeting.
 //!
-//! The canonical set is deliberately small and stable (21 bones): the spine
-//! chain collapses to `Spine` + `Chest` (extra spine links in a source rig,
-//! e.g. Mixamo `Spine1` or Unreal `spine_02`, resolve to `Spine` duplicates
-//! and lose to the first occurrence), and there is no separate root or
-//! upper-chest bone (`UpperChest` aliases to `Chest`, `pelvis` aliases to
-//! `Hips`). Fingers, twist helpers and IK/pole bones are intentionally not
-//! part of the set: `classify_joint_name` rejects names containing
-//! `finger`, `thumb`, `middle`, `index`, `pinky` or `twist` so finger bones
-//! (e.g. `LeftHandMiddle1`) can never steal the `Hand` slot.
+//! The canonical set is 52 bones: the 21 core body bones (`Hips`, the spine
+//! chain `Spine`/`Spine1`/`Chest`, `Neck`, `Head`, shoulders, arms, hands,
+//! legs, feet, toes) plus the 30 optional finger bones (5 fingers × 3
+//! phalanges × 2 hands) and `Spine1`. Extra finger/twist/IK helper bones
+//! (`twist`, etc.) are rejected so they never steal canonical slots.
+//! Fingers and `Spine1` are optional: `REQUIRED_FOR_RETARGET` only demands
+//! the core locomotion and arm bones, and narrowed rigs without `Spine`,
+//! `Foot*` or fingers still retarget (missing optional bones stay in the
+//! target bind pose).
 
 use super::ModelAsset;
 
@@ -17,6 +17,7 @@ use super::ModelAsset;
 pub enum HumanoidBone {
     Hips,
     Spine,
+    Spine1,
     Chest,
     Neck,
     Head,
@@ -36,16 +37,47 @@ pub enum HumanoidBone {
     FootR,
     ToesL,
     ToesR,
+    Thumb1L,
+    Thumb2L,
+    Thumb3L,
+    Index1L,
+    Index2L,
+    Index3L,
+    Middle1L,
+    Middle2L,
+    Middle3L,
+    Ring1L,
+    Ring2L,
+    Ring3L,
+    Pinky1L,
+    Pinky2L,
+    Pinky3L,
+    Thumb1R,
+    Thumb2R,
+    Thumb3R,
+    Index1R,
+    Index2R,
+    Index3R,
+    Middle1R,
+    Middle2R,
+    Middle3R,
+    Ring1R,
+    Ring2R,
+    Ring3R,
+    Pinky1R,
+    Pinky2R,
+    Pinky3R,
 }
 
 impl HumanoidBone {
     /// Number of bones in the canonical set.
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 52;
 
     /// All canonical bones, in index order.
     pub const ALL: [HumanoidBone; Self::COUNT] = [
         HumanoidBone::Hips,
         HumanoidBone::Spine,
+        HumanoidBone::Spine1,
         HumanoidBone::Chest,
         HumanoidBone::Neck,
         HumanoidBone::Head,
@@ -65,14 +97,44 @@ impl HumanoidBone {
         HumanoidBone::FootR,
         HumanoidBone::ToesL,
         HumanoidBone::ToesR,
+        HumanoidBone::Thumb1L,
+        HumanoidBone::Thumb2L,
+        HumanoidBone::Thumb3L,
+        HumanoidBone::Index1L,
+        HumanoidBone::Index2L,
+        HumanoidBone::Index3L,
+        HumanoidBone::Middle1L,
+        HumanoidBone::Middle2L,
+        HumanoidBone::Middle3L,
+        HumanoidBone::Ring1L,
+        HumanoidBone::Ring2L,
+        HumanoidBone::Ring3L,
+        HumanoidBone::Pinky1L,
+        HumanoidBone::Pinky2L,
+        HumanoidBone::Pinky3L,
+        HumanoidBone::Thumb1R,
+        HumanoidBone::Thumb2R,
+        HumanoidBone::Thumb3R,
+        HumanoidBone::Index1R,
+        HumanoidBone::Index2R,
+        HumanoidBone::Index3R,
+        HumanoidBone::Middle1R,
+        HumanoidBone::Middle2R,
+        HumanoidBone::Middle3R,
+        HumanoidBone::Ring1R,
+        HumanoidBone::Ring2R,
+        HumanoidBone::Ring3R,
+        HumanoidBone::Pinky1R,
+        HumanoidBone::Pinky2R,
+        HumanoidBone::Pinky3R,
     ];
 
     /// Bones that must be resolved on both rigs before a retarget may run.
-    /// `Chest`, `Neck`, `Shoulder*`, `Hand*` and `Toes*` are optional: when
-    /// absent on either side they simply stay in the target bind pose.
-    pub const REQUIRED_FOR_RETARGET: [HumanoidBone; 13] = [
+    /// `Spine` (covered by `Chest` when absent), `Spine1`, `Chest`, `Neck`,
+    /// `Shoulder*`, `Hand*`, `Foot*`, `Toes*` and every finger are optional:
+    /// when absent on either side they simply stay in the target bind pose.
+    pub const REQUIRED_FOR_RETARGET: [HumanoidBone; 10] = [
         HumanoidBone::Hips,
-        HumanoidBone::Spine,
         HumanoidBone::Head,
         HumanoidBone::UpperArmL,
         HumanoidBone::UpperArmR,
@@ -82,35 +144,11 @@ impl HumanoidBone {
         HumanoidBone::UpperLegR,
         HumanoidBone::LowerLegL,
         HumanoidBone::LowerLegR,
-        HumanoidBone::FootL,
-        HumanoidBone::FootR,
     ];
 
     /// Stable index of this bone inside [`HumanoidMap::joints`].
     pub fn index(self) -> usize {
-        match self {
-            HumanoidBone::Hips => 0,
-            HumanoidBone::Spine => 1,
-            HumanoidBone::Chest => 2,
-            HumanoidBone::Neck => 3,
-            HumanoidBone::Head => 4,
-            HumanoidBone::ShoulderL => 5,
-            HumanoidBone::ShoulderR => 6,
-            HumanoidBone::UpperArmL => 7,
-            HumanoidBone::UpperArmR => 8,
-            HumanoidBone::LowerArmL => 9,
-            HumanoidBone::LowerArmR => 10,
-            HumanoidBone::HandL => 11,
-            HumanoidBone::HandR => 12,
-            HumanoidBone::UpperLegL => 13,
-            HumanoidBone::UpperLegR => 14,
-            HumanoidBone::LowerLegL => 15,
-            HumanoidBone::LowerLegR => 16,
-            HumanoidBone::FootL => 17,
-            HumanoidBone::FootR => 18,
-            HumanoidBone::ToesL => 19,
-            HumanoidBone::ToesR => 20,
-        }
+        self as usize
     }
 
     /// Human-readable canonical name (diagnostics only; joint recognition
@@ -119,6 +157,7 @@ impl HumanoidBone {
         match self {
             HumanoidBone::Hips => "Hips",
             HumanoidBone::Spine => "Spine",
+            HumanoidBone::Spine1 => "Spine1",
             HumanoidBone::Chest => "Chest",
             HumanoidBone::Neck => "Neck",
             HumanoidBone::Head => "Head",
@@ -138,17 +177,55 @@ impl HumanoidBone {
             HumanoidBone::FootR => "FootR",
             HumanoidBone::ToesL => "ToesL",
             HumanoidBone::ToesR => "ToesR",
+            HumanoidBone::Thumb1L => "Thumb1L",
+            HumanoidBone::Thumb2L => "Thumb2L",
+            HumanoidBone::Thumb3L => "Thumb3L",
+            HumanoidBone::Index1L => "Index1L",
+            HumanoidBone::Index2L => "Index2L",
+            HumanoidBone::Index3L => "Index3L",
+            HumanoidBone::Middle1L => "Middle1L",
+            HumanoidBone::Middle2L => "Middle2L",
+            HumanoidBone::Middle3L => "Middle3L",
+            HumanoidBone::Ring1L => "Ring1L",
+            HumanoidBone::Ring2L => "Ring2L",
+            HumanoidBone::Ring3L => "Ring3L",
+            HumanoidBone::Pinky1L => "Pinky1L",
+            HumanoidBone::Pinky2L => "Pinky2L",
+            HumanoidBone::Pinky3L => "Pinky3L",
+            HumanoidBone::Thumb1R => "Thumb1R",
+            HumanoidBone::Thumb2R => "Thumb2R",
+            HumanoidBone::Thumb3R => "Thumb3R",
+            HumanoidBone::Index1R => "Index1R",
+            HumanoidBone::Index2R => "Index2R",
+            HumanoidBone::Index3R => "Index3R",
+            HumanoidBone::Middle1R => "Middle1R",
+            HumanoidBone::Middle2R => "Middle2R",
+            HumanoidBone::Middle3R => "Middle3R",
+            HumanoidBone::Ring1R => "Ring1R",
+            HumanoidBone::Ring2R => "Ring2R",
+            HumanoidBone::Ring3R => "Ring3R",
+            HumanoidBone::Pinky1R => "Pinky1R",
+            HumanoidBone::Pinky2R => "Pinky2R",
+            HumanoidBone::Pinky3R => "Pinky3R",
         }
     }
 }
 
 /// Resolved joint index per canonical bone (`None` when the rig has no
 /// recognizable joint for that bone). The first joint in input order wins
-/// a slot, which is what makes numbered spine duplicates (`Spine1`,
-/// `spine_02`, `spine.001`, ...) harmless.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// a slot, which is what makes numbered spine duplicates (`Spine.001`,
+/// `Spine1`, ...) harmless.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HumanoidMap {
     pub joints: [Option<usize>; HumanoidBone::COUNT],
+}
+
+impl Default for HumanoidMap {
+    fn default() -> Self {
+        Self {
+            joints: [None; HumanoidBone::COUNT],
+        }
+    }
 }
 
 impl HumanoidMap {
@@ -162,12 +239,37 @@ impl HumanoidMap {
         self.joints.iter().filter(|j| j.is_some()).count()
     }
 
+    /// Canonical bones resolved on this rig.
+    pub fn resolved_bones(&self) -> Vec<HumanoidBone> {
+        HumanoidBone::ALL
+            .iter()
+            .copied()
+            .filter(|bone| self.get(*bone).is_some())
+            .collect()
+    }
+
+    /// Canonical bones missing on this rig.
+    pub fn missing_bones(&self) -> Vec<HumanoidBone> {
+        HumanoidBone::ALL
+            .iter()
+            .copied()
+            .filter(|bone| self.get(*bone).is_none())
+            .collect()
+    }
+
+    /// Required bones missing on this rig (empty when retargetable).
+    pub fn missing_required(&self) -> Vec<HumanoidBone> {
+        HumanoidBone::REQUIRED_FOR_RETARGET
+            .iter()
+            .copied()
+            .filter(|bone| self.get(*bone).is_none())
+            .collect()
+    }
+
     /// True when every bone in [`HumanoidBone::REQUIRED_FOR_RETARGET`] is
     /// resolved, i.e. this rig may take part in a retarget.
     pub fn is_retargetable(&self) -> bool {
-        HumanoidBone::REQUIRED_FOR_RETARGET
-            .iter()
-            .all(|bone| self.get(*bone).is_some())
+        self.missing_required().is_empty()
     }
 
     /// Resolve from the joint names of a rig, in joint order.
@@ -201,7 +303,9 @@ fn normalize_joint_name(name: &str) -> String {
 }
 
 /// Common rig prefixes (already normalized) stripped repeatedly, so
-/// `Armature:mixamorig:Hips` and `DEF-thigh.L` both reduce to the core.
+/// `Armature:mixamorig:Hips`, `Bip01 Pelvis` and `DEF-thigh.L` all reduce
+/// to the core. Leading digits after a prefix (`mixamorig1:Hips`,
+/// `Bip01 L UpperArm` -> `bip` + `01`) are stripped with it.
 const JOINT_PREFIXES: &[&str] = &[
     "mixamorig",
     "mixamo",
@@ -217,23 +321,126 @@ const JOINT_PREFIXES: &[&str] = &[
 /// resort, e.g. `HipsJoint` -> `hips`, `upperarml001` -> `upperarml`.
 const JOINT_SUFFIXES: &[&str] = &["joint", "jnt", "bone", "node", "piv"];
 
-/// Substrings that mark a joint as outside the canonical set. Keeps finger
-/// and twist bones from claiming `Hand`/`UpperArm` slots.
-const EXCLUDED_MARKERS: &[&str] = &["finger", "thumb", "middle", "index", "pinky", "twist"];
+/// Substrings that mark a helper joint outside the canonical set. Twist
+/// bones must never claim `UpperArm`/`LowerArm`/`UpperLeg` slots; fingers
+/// are now canonical and matched explicitly by the alias table.
+const EXCLUDED_MARKERS: &[&str] = &["twist"];
+
+/// Finger aliases for one side (`L`/`R`) over normalized names. Supports
+/// Mixamo (`lefthandthumb1`), Unreal (`thumb01l`), Rigify/Vision (`thumb01l`,
+/// `findex01l`, `thumb1l`), VRM (`lthumb1`), and `HandIndex1L` variants.
+fn lookup_finger_alias(normalized: &str, side: char) -> Option<HumanoidBone> {
+    if side == 'l' {
+        Some(match normalized {
+            "lefthandthumb1" | "lthumb1" | "thumb1l" | "thumb01l" | "handthumb1l" => {
+                HumanoidBone::Thumb1L
+            }
+            "lefthandthumb2" | "lthumb2" | "thumb2l" | "thumb02l" | "handthumb2l" => {
+                HumanoidBone::Thumb2L
+            }
+            "lefthandthumb3" | "lthumb3" | "thumb3l" | "thumb03l" | "handthumb3l" => {
+                HumanoidBone::Thumb3L
+            }
+            "lefthandindex1" | "lindex1" | "index1l" | "index01l" | "findex01l" | "handindex1l" => {
+                HumanoidBone::Index1L
+            }
+            "lefthandindex2" | "lindex2" | "index2l" | "index02l" | "findex02l" | "handindex2l" => {
+                HumanoidBone::Index2L
+            }
+            "lefthandindex3" | "lindex3" | "index3l" | "index03l" | "findex03l" | "handindex3l" => {
+                HumanoidBone::Index3L
+            }
+            "lefthandmiddle1" | "lmiddle1" | "middle1l" | "middle01l" | "fmiddle01l"
+            | "handmiddle1l" => HumanoidBone::Middle1L,
+            "lefthandmiddle2" | "lmiddle2" | "middle2l" | "middle02l" | "fmiddle02l"
+            | "handmiddle2l" => HumanoidBone::Middle2L,
+            "lefthandmiddle3" | "lmiddle3" | "middle3l" | "middle03l" | "fmiddle03l"
+            | "handmiddle3l" => HumanoidBone::Middle3L,
+            "lefthandring1" | "lring1" | "ring1l" | "ring01l" | "fring01l" | "handring1l" => {
+                HumanoidBone::Ring1L
+            }
+            "lefthandring2" | "lring2" | "ring2l" | "ring02l" | "fring02l" | "handring2l" => {
+                HumanoidBone::Ring2L
+            }
+            "lefthandring3" | "lring3" | "ring3l" | "ring03l" | "fring03l" | "handring3l" => {
+                HumanoidBone::Ring3L
+            }
+            "lefthandpinky1" | "lpinky1" | "pinky1l" | "pinky01l" | "fpinky01l" | "handpinky1l" => {
+                HumanoidBone::Pinky1L
+            }
+            "lefthandpinky2" | "lpinky2" | "pinky2l" | "pinky02l" | "fpinky02l" | "handpinky2l" => {
+                HumanoidBone::Pinky2L
+            }
+            "lefthandpinky3" | "lpinky3" | "pinky3l" | "pinky03l" | "fpinky03l" | "handpinky3l" => {
+                HumanoidBone::Pinky3L
+            }
+            _ => return None,
+        })
+    } else {
+        Some(match normalized {
+            "righthandthumb1" | "rthumb1" | "thumb1r" | "thumb01r" | "handthumb1r" => {
+                HumanoidBone::Thumb1R
+            }
+            "righthandthumb2" | "rthumb2" | "thumb2r" | "thumb02r" | "handthumb2r" => {
+                HumanoidBone::Thumb2R
+            }
+            "righthandthumb3" | "rthumb3" | "thumb3r" | "thumb03r" | "handthumb3r" => {
+                HumanoidBone::Thumb3R
+            }
+            "righthandindex1" | "rindex1" | "index1r" | "index01r" | "findex01r"
+            | "handindex1r" => HumanoidBone::Index1R,
+            "righthandindex2" | "rindex2" | "index2r" | "index02r" | "findex02r"
+            | "handindex2r" => HumanoidBone::Index2R,
+            "righthandindex3" | "rindex3" | "index3r" | "index03r" | "findex03r"
+            | "handindex3r" => HumanoidBone::Index3R,
+            "righthandmiddle1" | "rmiddle1" | "middle1r" | "middle01r" | "fmiddle01r"
+            | "handmiddle1r" => HumanoidBone::Middle1R,
+            "righthandmiddle2" | "rmiddle2" | "middle2r" | "middle02r" | "fmiddle02r"
+            | "handmiddle2r" => HumanoidBone::Middle2R,
+            "righthandmiddle3" | "rmiddle3" | "middle3r" | "middle03r" | "fmiddle03r"
+            | "handmiddle3r" => HumanoidBone::Middle3R,
+            "righthandring1" | "rring1" | "ring1r" | "ring01r" | "fring01r" | "handring1r" => {
+                HumanoidBone::Ring1R
+            }
+            "righthandring2" | "rring2" | "ring2r" | "ring02r" | "fring02r" | "handring2r" => {
+                HumanoidBone::Ring2R
+            }
+            "righthandring3" | "rring3" | "ring3r" | "ring03r" | "fring03r" | "handring3r" => {
+                HumanoidBone::Ring3R
+            }
+            "righthandpinky1" | "rpinky1" | "pinky1r" | "pinky01r" | "fpinky01r"
+            | "handpinky1r" => HumanoidBone::Pinky1R,
+            "righthandpinky2" | "rpinky2" | "pinky2r" | "pinky02r" | "fpinky02r"
+            | "handpinky2r" => HumanoidBone::Pinky2R,
+            "righthandpinky3" | "rpinky3" | "pinky3r" | "pinky03r" | "fpinky03r"
+            | "handpinky3r" => HumanoidBone::Pinky3R,
+            _ => return None,
+        })
+    }
+}
 
 /// Alias table over normalized names (`LeftUpperArm` -> `leftupperarm`,
 /// `L_UpperArm` -> `lupperarm`, `upperarm_l` -> `upperarml`, ...).
 /// Recognized families: Mixamo (`LeftArm` = upper arm, `LeftForeArm`,
-/// `LeftUpLeg`, `LeftLeg` = lower leg, `LeftToeBase`, `Spine2` = chest),
+/// `LeftUpLeg`, `LeftLeg` = lower leg, `LeftToeBase`, `Spine1`/`Spine2`),
 /// Blender Rigify deform bones (`DEF-forearm.L`, `DEF-shin.L`,
-/// `DEF-toe.L`, `DEF-clavicle.L`, `DEF-spine.003` = chest), VRM
-/// (`J_Bip_L_UpperArm`, `J_Bip_L_Toes`), Unreal Mannequin (`pelvis`,
-/// `spine_01`/`spine_03`, `clavicle_l`, `calf_l`, `ball_l`) and Unity-style
-/// humanoid names (`LeftUpperArm`, `LeftToes`, `UpperChest`).
+/// `DEF-toe.L`, `DEF-clavicle.L`, `DEF-spine.001` = Spine1,
+/// `DEF-spine.003` = chest, fingers `DEF-f_index.01.L`), VRM
+/// (`J_Bip_L_UpperArm`, `J_Bip_L_Toes`, `J_Bip_L_Thumb1`), Unreal
+/// Mannequin (`pelvis`, `spine_01`/`spine_02`/`spine_03`, `clavicle_l`,
+/// `calf_l`, `ball_l`, fingers `thumb_01_l`), Unity-style humanoid names
+/// (`LeftUpperArm`, `LeftToes`, `UpperChest`) and 3ds Max Biped
+/// (`Bip01 Pelvis`, `Bip01 L UpperArm`).
 fn lookup_alias(normalized: &str) -> Option<HumanoidBone> {
+    if let Some(bone) =
+        lookup_finger_alias(normalized, 'l').or_else(|| lookup_finger_alias(normalized, 'r'))
+    {
+        return Some(bone);
+    }
     Some(match normalized {
         "hips" | "pelvis" | "hip" => HumanoidBone::Hips,
-        "spine" | "spine1" | "spine01" | "spine001" | "spine02" => HumanoidBone::Spine,
+        "spine" | "spine01" => HumanoidBone::Spine,
+        "spine1" | "spine02" | "spine001" | "spine002" => HumanoidBone::Spine1,
         "chest" | "upperchest" | "thorax" | "spine2" | "spine3" | "spine03" | "spine003" => {
             HumanoidBone::Chest
         }
@@ -277,11 +484,12 @@ fn lookup_alias(normalized: &str) -> Option<HumanoidBone> {
 /// Classify one raw joint name into the canonical set.
 ///
 /// Matching runs in stages, most specific first: exact alias on the fully
-/// normalized name, then after stripping common rig prefixes, then after
-/// additionally stripping trailing digits and suffix words. Later stages
-/// only run when earlier ones missed, so numbered spine names keep their
-/// meaning (`spine2`/`spine03` = chest) instead of being digit-stripped
-/// down to `spine`.
+/// normalized name, then after stripping common rig prefixes (and any
+/// leading index digits the prefix carried, e.g. `mixamorig1`, `Bip01`),
+/// then after additionally stripping trailing digits and suffix words.
+/// Later stages only run when earlier ones missed, so numbered spine names
+/// keep their meaning (`spine2`/`spine03` = chest) instead of being
+/// digit-stripped down to `spine`.
 pub fn classify_joint_name(name: &str) -> Option<HumanoidBone> {
     let normalized = normalize_joint_name(name);
     if normalized.is_empty()
@@ -296,19 +504,33 @@ pub fn classify_joint_name(name: &str) -> Option<HumanoidBone> {
     }
 
     let mut stripped = normalized.as_str();
+    let mut stripped_mixamo = false;
     while let Some(prefix) = JOINT_PREFIXES.iter().find(|prefix| {
         stripped
             .strip_prefix(**prefix)
             .is_some_and(|rest| !rest.is_empty())
     }) {
+        if *prefix == "mixamorig" || *prefix == "mixamo" {
+            stripped_mixamo = true;
+        }
         stripped = stripped
             .strip_prefix(*prefix)
             .expect("prefix checked above");
+        stripped = stripped.trim_start_matches(|c: char| c.is_ascii_digit());
     }
-    if stripped.len() != normalized.len()
-        && let Some(bone) = lookup_alias(stripped)
-    {
-        return Some(bone);
+    if stripped.len() != normalized.len() {
+        // Sketchfab/FBX exports append numeric node suffixes to Mixamo names
+        // (`mixamorig:Spine_02`, `mixamorig:Spine1_03`): with a Mixamo
+        // prefix, `spine02` is the exported suffix of the lower `Spine`, not
+        // Unreal's `spine_02` (Spine1).
+        let alias_target = if stripped_mixamo && stripped == "spine02" {
+            Some(HumanoidBone::Spine)
+        } else {
+            lookup_alias(stripped)
+        };
+        if let Some(bone) = alias_target {
+            return Some(bone);
+        }
     }
 
     let mut core = stripped;
@@ -366,162 +588,201 @@ mod tests {
             map.is_retargetable(),
             "{family}: full rig must be retargetable"
         );
+        assert_eq!(map.resolved_count(), HumanoidBone::COUNT);
+    }
+
+    fn finger_names_mixamo(side: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for finger in ["Thumb", "Index", "Middle", "Ring", "Pinky"] {
+            for segment in 1..=3 {
+                out.push(format!("mixamorig:{side}Hand{finger}{segment}"));
+            }
+        }
+        out
+    }
+
+    fn core_names(mixamo: bool) -> Vec<String> {
+        let p = if mixamo { "mixamorig:" } else { "" };
+        let names = [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "LeftShoulder",
+            "RightShoulder",
+            "LeftArm",
+            "RightArm",
+            "LeftForeArm",
+            "RightForeArm",
+            "LeftHand",
+            "RightHand",
+            "LeftUpLeg",
+            "RightUpLeg",
+            "LeftLeg",
+            "RightLeg",
+            "LeftFoot",
+            "RightFoot",
+            "LeftToeBase",
+            "RightToeBase",
+        ];
+        let mut out: Vec<String> = names.iter().map(|n| format!("{p}{n}")).collect();
+        out.extend(finger_names_mixamo("Left"));
+        out.extend(finger_names_mixamo("Right"));
+        out
     }
 
     #[test]
     fn mixamo_names_resolve() {
-        assert_family_resolves_in_order(
-            "Mixamo",
-            &[
-                "mixamorig:Hips",
-                "mixamorig:Spine",
-                "mixamorig:Spine2",
-                "mixamorig:Neck",
-                "mixamorig:Head",
-                "mixamorig:LeftShoulder",
-                "mixamorig:RightShoulder",
-                "mixamorig:LeftArm",
-                "mixamorig:RightArm",
-                "mixamorig:LeftForeArm",
-                "mixamorig:RightForeArm",
-                "mixamorig:LeftHand",
-                "mixamorig:RightHand",
-                "mixamorig:LeftUpLeg",
-                "mixamorig:RightUpLeg",
-                "mixamorig:LeftLeg",
-                "mixamorig:RightLeg",
-                "mixamorig:LeftFoot",
-                "mixamorig:RightFoot",
-                "mixamorig:LeftToeBase",
-                "mixamorig:RightToeBase",
-            ],
-        );
+        let core = core_names(true);
+        let refs: Vec<&str> = core.iter().map(String::as_str).collect();
+        assert_family_resolves_in_order("Mixamo", &refs);
     }
 
     #[test]
     fn rigify_names_resolve() {
-        assert_family_resolves_in_order(
-            "Rigify",
-            &[
-                "DEF-hips",
-                "DEF-spine",
-                "DEF-spine.003",
-                "DEF-neck",
-                "DEF-head",
-                "DEF-clavicle.L",
-                "DEF-clavicle.R",
-                "DEF-upper_arm.L",
-                "DEF-upper_arm.R",
-                "DEF-forearm.L",
-                "DEF-forearm.R",
-                "DEF-hand.L",
-                "DEF-hand.R",
-                "DEF-thigh.L",
-                "DEF-thigh.R",
-                "DEF-shin.L",
-                "DEF-shin.R",
-                "DEF-foot.L",
-                "DEF-foot.R",
-                "DEF-toe.L",
-                "DEF-toe.R",
-            ],
-        );
-    }
-
-    #[test]
-    fn vrm_names_resolve() {
-        assert_family_resolves_in_order(
-            "VRM",
-            &[
-                "J_Bip_C_Hips",
-                "J_Bip_C_Spine",
-                "J_Bip_C_Chest",
-                "J_Bip_C_Neck",
-                "J_Bip_C_Head",
-                "J_Bip_L_Shoulder",
-                "J_Bip_R_Shoulder",
-                "J_Bip_L_UpperArm",
-                "J_Bip_R_UpperArm",
-                "J_Bip_L_LowerArm",
-                "J_Bip_R_LowerArm",
-                "J_Bip_L_Hand",
-                "J_Bip_R_Hand",
-                "J_Bip_L_UpperLeg",
-                "J_Bip_R_UpperLeg",
-                "J_Bip_L_LowerLeg",
-                "J_Bip_R_LowerLeg",
-                "J_Bip_L_Foot",
-                "J_Bip_R_Foot",
-                "J_Bip_L_Toes",
-                "J_Bip_R_Toes",
-            ],
-        );
+        let mut names: Vec<String> = [
+            "DEF-hips",
+            "DEF-spine",
+            "DEF-spine.001",
+            "DEF-spine.003",
+            "DEF-neck",
+            "DEF-head",
+            "DEF-clavicle.L",
+            "DEF-clavicle.R",
+            "DEF-upper_arm.L",
+            "DEF-upper_arm.R",
+            "DEF-forearm.L",
+            "DEF-forearm.R",
+            "DEF-hand.L",
+            "DEF-hand.R",
+            "DEF-thigh.L",
+            "DEF-thigh.R",
+            "DEF-shin.L",
+            "DEF-shin.R",
+            "DEF-foot.L",
+            "DEF-foot.R",
+            "DEF-toe.L",
+            "DEF-toe.R",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        for (side, suffix) in [("L", "L"), ("R", "R")] {
+            for finger in ["thumb", "f_index", "f_middle", "f_ring", "f_pinky"] {
+                for seg in ["01", "02", "03"] {
+                    names.push(format!("DEF-{finger}.{seg}.{suffix}"));
+                    let _ = side;
+                }
+            }
+        }
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        assert_family_resolves_in_order("Rigify", &refs);
     }
 
     #[test]
     fn unreal_mannequin_names_resolve() {
-        assert_family_resolves_in_order(
-            "Unreal",
-            &[
-                "pelvis",
-                "spine_01",
-                "spine_03",
-                "neck_01",
-                "head",
-                "clavicle_l",
-                "clavicle_r",
-                "upperarm_l",
-                "upperarm_r",
-                "lowerarm_l",
-                "lowerarm_r",
-                "hand_l",
-                "hand_r",
-                "thigh_l",
-                "thigh_r",
-                "calf_l",
-                "calf_r",
-                "foot_l",
-                "foot_r",
-                "ball_l",
-                "ball_r",
-            ],
-        );
+        let mut names: Vec<String> = [
+            "pelvis",
+            "spine_01",
+            "spine_02",
+            "spine_03",
+            "neck_01",
+            "head",
+            "clavicle_l",
+            "clavicle_r",
+            "upperarm_l",
+            "upperarm_r",
+            "lowerarm_l",
+            "lowerarm_r",
+            "hand_l",
+            "hand_r",
+            "thigh_l",
+            "thigh_r",
+            "calf_l",
+            "calf_r",
+            "foot_l",
+            "foot_r",
+            "ball_l",
+            "ball_r",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        for side in ["l", "r"] {
+            for finger in ["thumb", "index", "middle", "ring", "pinky"] {
+                for seg in ["01", "02", "03"] {
+                    names.push(format!("{finger}_{seg}_{side}"));
+                }
+            }
+        }
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        assert_family_resolves_in_order("Unreal", &refs);
     }
 
     #[test]
-    fn unity_names_resolve() {
-        assert_family_resolves_in_order(
-            "Unity",
-            &[
-                "Hips",
-                "Spine",
-                "Chest",
-                "Neck",
-                "Head",
-                "LeftShoulder",
-                "RightShoulder",
-                "LeftUpperArm",
-                "RightUpperArm",
-                "LeftLowerArm",
-                "RightLowerArm",
-                "LeftHand",
-                "RightHand",
-                "LeftUpperLeg",
-                "RightUpperLeg",
-                "LeftLowerLeg",
-                "RightLowerLeg",
-                "LeftFoot",
-                "RightFoot",
-                "LeftToes",
-                "RightToes",
-            ],
-        );
+    fn vrm_and_unity_core_names_resolve() {
+        let vrm = [
+            ("J_Bip_C_Hips", HumanoidBone::Hips),
+            ("J_Bip_C_Spine", HumanoidBone::Spine),
+            ("J_Bip_C_Chest", HumanoidBone::Chest),
+            ("J_Bip_C_Neck", HumanoidBone::Neck),
+            ("J_Bip_C_Head", HumanoidBone::Head),
+            ("J_Bip_L_Shoulder", HumanoidBone::ShoulderL),
+            ("J_Bip_R_Shoulder", HumanoidBone::ShoulderR),
+            ("J_Bip_L_UpperArm", HumanoidBone::UpperArmL),
+            ("J_Bip_R_UpperArm", HumanoidBone::UpperArmR),
+            ("J_Bip_L_LowerArm", HumanoidBone::LowerArmL),
+            ("J_Bip_R_LowerArm", HumanoidBone::LowerArmR),
+            ("J_Bip_L_Hand", HumanoidBone::HandL),
+            ("J_Bip_R_Hand", HumanoidBone::HandR),
+            ("J_Bip_L_UpperLeg", HumanoidBone::UpperLegL),
+            ("J_Bip_R_UpperLeg", HumanoidBone::UpperLegR),
+            ("J_Bip_L_LowerLeg", HumanoidBone::LowerLegL),
+            ("J_Bip_R_LowerLeg", HumanoidBone::LowerLegR),
+            ("J_Bip_L_Foot", HumanoidBone::FootL),
+            ("J_Bip_R_Foot", HumanoidBone::FootR),
+            ("J_Bip_L_Toes", HumanoidBone::ToesL),
+            ("J_Bip_R_Toes", HumanoidBone::ToesR),
+            ("J_Bip_L_Thumb1", HumanoidBone::Thumb1L),
+            ("J_Bip_R_Index3", HumanoidBone::Index3R),
+            ("J_Bip_L_Pinky2", HumanoidBone::Pinky2L),
+        ];
+        for (name, expected) in vrm {
+            assert_eq!(classify_joint_name(name), Some(expected), "{name}");
+        }
+
+        let unity = [
+            ("Hips", HumanoidBone::Hips),
+            ("Spine", HumanoidBone::Spine),
+            ("Chest", HumanoidBone::Chest),
+            ("Neck", HumanoidBone::Neck),
+            ("Head", HumanoidBone::Head),
+            ("LeftShoulder", HumanoidBone::ShoulderL),
+            ("RightShoulder", HumanoidBone::ShoulderR),
+            ("LeftUpperArm", HumanoidBone::UpperArmL),
+            ("RightUpperArm", HumanoidBone::UpperArmR),
+            ("LeftLowerArm", HumanoidBone::LowerArmL),
+            ("RightLowerArm", HumanoidBone::LowerArmR),
+            ("LeftHand", HumanoidBone::HandL),
+            ("RightHand", HumanoidBone::HandR),
+            ("LeftUpperLeg", HumanoidBone::UpperLegL),
+            ("RightUpperLeg", HumanoidBone::UpperLegR),
+            ("LeftLowerLeg", HumanoidBone::LowerLegL),
+            ("RightLowerLeg", HumanoidBone::LowerLegR),
+            ("LeftFoot", HumanoidBone::FootL),
+            ("RightFoot", HumanoidBone::FootR),
+            ("LeftToes", HumanoidBone::ToesL),
+            ("RightToes", HumanoidBone::ToesR),
+        ];
+        for (name, expected) in unity {
+            assert_eq!(classify_joint_name(name), Some(expected), "{name}");
+        }
     }
 
     #[test]
     fn numbered_spine_duplicates_keep_first_spine() {
-        // Unreal / Mixamo spine chains carry extra links between Spine and
-        // Chest; the first spine link wins `Spine`, `spine_03` is `Chest`.
         let map = HumanoidMap::resolve_joint_names(&[
             "pelvis".to_string(),
             "spine_01".to_string(),
@@ -532,6 +793,7 @@ mod tests {
         ]);
         assert_eq!(map.get(HumanoidBone::Hips), Some(0));
         assert_eq!(map.get(HumanoidBone::Spine), Some(1));
+        assert_eq!(map.get(HumanoidBone::Spine1), Some(2));
         assert_eq!(map.get(HumanoidBone::Chest), Some(3));
         assert_eq!(map.get(HumanoidBone::Neck), Some(4));
         assert_eq!(map.get(HumanoidBone::Head), Some(5));
@@ -539,8 +801,6 @@ mod tests {
 
     #[test]
     fn rigify_numbered_spine_links_keep_chest_on_third_link() {
-        // Rigify: DEF-spine.002 is a middle spine link and must not steal
-        // Chest from DEF-spine.003 one link above it.
         let map = HumanoidMap::resolve_joint_names(&[
             "DEF-hips".to_string(),
             "DEF-spine".to_string(),
@@ -550,6 +810,7 @@ mod tests {
         ]);
         assert_eq!(map.get(HumanoidBone::Hips), Some(0));
         assert_eq!(map.get(HumanoidBone::Spine), Some(1));
+        assert_eq!(map.get(HumanoidBone::Spine1), Some(2));
         assert_eq!(map.get(HumanoidBone::Chest), Some(4));
     }
 
@@ -558,8 +819,8 @@ mod tests {
         // su_vgdc-style export: each node gets a numeric suffix that can
         // contain spine digits (`Spine2_04` -> normalized `spine204`). The
         // numeric suffix must be peeled from the right and preserve the
-        // underlying `Spine2` = Chest mapping; `Spine1_03` duplicates Spine
-        // (first occurrence `Spine_02` wins).
+        // underlying `Spine2` = Chest mapping; `Spine_02` stays Spine and
+        // `Spine1_03` resolves Spine1 (first occurrence wins).
         let map = HumanoidMap::resolve_joint_names(&[
             "mixamorig:Hips_01".to_string(),
             "mixamorig:Spine_02".to_string(),
@@ -583,9 +844,12 @@ mod tests {
             "mixamorig:RightFoot_062".to_string(),
             "mixamorig:LeftToeBase_058".to_string(),
             "mixamorig:RightToeBase_063".to_string(),
+            "mixamorig:LeftHandThumb1_012".to_string(),
+            "mixamorig:RightHandPinky3_045".to_string(),
         ]);
         assert_eq!(map.get(HumanoidBone::Hips), Some(0));
         assert_eq!(map.get(HumanoidBone::Spine), Some(1));
+        assert_eq!(map.get(HumanoidBone::Spine1), Some(2));
         assert_eq!(map.get(HumanoidBone::Chest), Some(3));
         assert_eq!(map.get(HumanoidBone::Neck), Some(4));
         assert_eq!(map.get(HumanoidBone::Head), Some(5));
@@ -593,8 +857,32 @@ mod tests {
         assert_eq!(map.get(HumanoidBone::LowerArmL), Some(10));
         assert_eq!(map.get(HumanoidBone::HandR), Some(13));
         assert_eq!(map.get(HumanoidBone::ToesR), Some(21));
-        assert_eq!(map.resolved_count(), HumanoidBone::COUNT);
+        assert_eq!(map.get(HumanoidBone::Thumb1L), Some(22));
+        assert_eq!(map.get(HumanoidBone::Pinky3R), Some(23));
         assert!(map.is_retargetable());
+    }
+
+    #[test]
+    fn biped_and_numeric_prefix_aliases_resolve() {
+        let cases = [
+            ("Bip01 Pelvis", HumanoidBone::Hips),
+            ("Bip01 Spine", HumanoidBone::Spine),
+            ("Bip01 Spine1", HumanoidBone::Spine1),
+            ("Bip01 Spine2", HumanoidBone::Chest),
+            ("Bip01 L UpperArm", HumanoidBone::UpperArmL),
+            ("Bip01 R UpperArm", HumanoidBone::UpperArmR),
+            ("Bip01 L Forearm", HumanoidBone::LowerArmL),
+            ("Bip01 L Hand", HumanoidBone::HandL),
+            ("Bip01 L Thigh", HumanoidBone::UpperLegL),
+            ("Bip01 L Calf", HumanoidBone::LowerLegL),
+            ("Bip01 L Foot", HumanoidBone::FootL),
+            ("mixamorig1:Hips", HumanoidBone::Hips),
+            ("mixamorig1:LeftArm", HumanoidBone::UpperArmL),
+            ("mixamorig12:Spine2", HumanoidBone::Chest),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(classify_joint_name(name), Some(expected), "{name}");
+        }
     }
 
     #[test]
@@ -622,9 +910,33 @@ mod tests {
             "Hips".to_string(),
         ]);
         assert_eq!(map.get(HumanoidBone::HandL), Some(2));
+        assert_eq!(map.get(HumanoidBone::Middle1L), Some(0));
         assert_eq!(map.get(HumanoidBone::UpperArmL), None);
         assert_eq!(map.get(HumanoidBone::Hips), Some(3));
         assert!(!map.is_retargetable());
+    }
+
+    #[test]
+    fn relaxed_required_set_accepts_rig_without_spine_feet_or_fingers() {
+        let map = HumanoidMap::resolve_joint_names(&[
+            "Hips",
+            "Chest",
+            "Head",
+            "LeftUpperArm",
+            "RightUpperArm",
+            "LeftLowerArm",
+            "RightLowerArm",
+            "LeftUpperLeg",
+            "RightUpperLeg",
+            "LeftLowerLeg",
+            "RightLowerLeg",
+        ]);
+        assert_eq!(map.get(HumanoidBone::Spine), None);
+        assert_eq!(map.get(HumanoidBone::FootL), None);
+        assert!(map.is_retargetable());
+        assert!(map.missing_required().is_empty());
+        assert!(map.missing_bones().contains(&HumanoidBone::Spine));
+        assert!(map.missing_bones().contains(&HumanoidBone::FootL));
     }
 
     #[test]
@@ -636,6 +948,7 @@ mod tests {
         let count = names.len();
         let asset = ModelAsset {
             path: String::new(),
+            instance_id: 0,
             joint_parents: vec![None; count],
             inverse_bind: vec![glam::Mat4::IDENTITY.to_cols_array_2d(); count],
             bind_local: vec![glam::Mat4::IDENTITY; count],
@@ -653,6 +966,9 @@ mod tests {
         let map = HumanoidMap::resolve_asset(&asset);
         assert_eq!(map.resolved_count(), HumanoidBone::COUNT);
         assert_eq!(map.get(HumanoidBone::Hips), Some(0));
-        assert_eq!(map.get(HumanoidBone::ToesR), Some(HumanoidBone::COUNT - 1));
+        assert_eq!(
+            map.get(HumanoidBone::Pinky3R),
+            Some(HumanoidBone::COUNT - 1)
+        );
     }
 }

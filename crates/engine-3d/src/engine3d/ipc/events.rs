@@ -175,10 +175,13 @@ pub enum EngineEvent {
         path: String,
         clips: Vec<ModelClipInfoEvent>,
     },
-    /// Resultado de `set_retarget_source`: la entidad destino acepta (o no)
-    /// la fuente de retarget humanoid. `reason` es código estable en fallo
-    /// (`entity_not_found`, `target_not_skinned`, `source_unavailable`,
-    /// `incompatible_rigs`); en éxito, `None`.
+    /// Resultado de `set_retarget_source` / `remove_retarget_source`: la
+    /// entidad destino acepta (o no) la fuente de retarget humanoid, o quita
+    /// el envío. `reason` es código estable en fallo (`entity_not_found`,
+    /// `target_not_skinned`, `source_unavailable`, `clip_not_found`,
+    /// `incompatible_rigs`); en éxito, `None`. En `remove_retarget_source`
+    /// con `clip_name` vacío se quitan todos los envíos y `clip_name` llega
+    /// como cadena vacía.
     AnimationRetargetResult {
         target_id: u32,
         source_model_id: String,
@@ -186,6 +189,20 @@ pub enum EngineEvent {
         success: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+    },
+    /// Undo/redo restored an entity: carries the saved retarget state so the
+    /// editor can restore `entity_meta` (it drops metadata on `entity_removed`
+    /// so reused ids never inherit retarget).
+    EntityRestored {
+        target_id: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        retarget_source_model_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        retarget_clip: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        retarget_clips: Vec<RetargetClipSource>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        retarget_model_wide_source_model_id: Option<String>,
     },
     /// Progreso de carga de un GLB grande (hilo en segundo plano).
     ModelLoadProgress {
@@ -956,7 +973,7 @@ pub fn start_ipc_thread(proxy: EventLoopProxy<EngineCommand>) {
 mod tests {
     use serde_json::json;
 
-    use super::EngineEvent;
+    use super::{EngineEvent, RetargetClipSource};
 
     #[test]
     fn locale_changed_event_uses_active_and_formatting_locale_names() {
@@ -974,6 +991,75 @@ mod tests {
                 "activeLanguage": "ar",
                 "formattingLocale": "ar-EG",
                 "epoch": 9,
+            })
+        );
+    }
+
+    #[test]
+    fn retarget_result_event_matches_editor_contract() {
+        let remove_all = serde_json::to_value(EngineEvent::AnimationRetargetResult {
+            target_id: 9,
+            source_model_id: "model_hero".to_owned(),
+            clip_name: String::new(),
+            success: true,
+            reason: None,
+        })
+        .expect("AnimationRetargetResult serializa");
+        assert_eq!(
+            remove_all,
+            json!({
+                "event": "animation_retarget_result",
+                "target_id": 9,
+                "source_model_id": "model_hero",
+                "clip_name": "",
+                "success": true,
+            })
+        );
+
+        let failure = serde_json::to_value(EngineEvent::AnimationRetargetResult {
+            target_id: 9,
+            source_model_id: "model_hero".to_owned(),
+            clip_name: "wave".to_owned(),
+            success: false,
+            reason: Some("clip_not_found".to_owned()),
+        })
+        .expect("failure serializa");
+        assert_eq!(
+            failure,
+            json!({
+                "event": "animation_retarget_result",
+                "target_id": 9,
+                "source_model_id": "model_hero",
+                "clip_name": "wave",
+                "success": false,
+                "reason": "clip_not_found",
+            })
+        );
+    }
+
+    #[test]
+    fn entity_restored_event_carries_retarget_state() {
+        let value = serde_json::to_value(EngineEvent::EntityRestored {
+            target_id: 42,
+            retarget_source_model_id: Some("model_hero".to_owned()),
+            retarget_clip: Some("wave".to_owned()),
+            retarget_clips: vec![RetargetClipSource {
+                clip: "wave".to_owned(),
+                source_model_id: "model_hero".to_owned(),
+            }],
+            retarget_model_wide_source_model_id: None,
+        })
+        .expect("EntityRestored serializa");
+        assert_eq!(
+            value,
+            json!({
+                "event": "entity_restored",
+                "target_id": 42,
+                "retarget_source_model_id": "model_hero",
+                "retarget_clip": "wave",
+                "retarget_clips": [
+                    { "clip": "wave", "source_model_id": "model_hero" }
+                ],
             })
         );
     }

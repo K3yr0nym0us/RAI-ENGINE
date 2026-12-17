@@ -283,20 +283,6 @@ pub struct RetargetClipSource {
     pub source_model_id: String,
 }
 
-/// Deserializa un `Option<String>` cuya clave es obligatoria: debe venir
-/// siempre presente (valor o `null`). Sin esto, serde trataría la clave
-/// ausente de un campo `Option` como `None` implícito, reintroduciendo
-/// compatibilidad con saves viejos que no se quiere.
-pub(crate) fn deserialize_present_option_string<'de, D>(
-    deserializer: D,
-) -> Result<Option<String>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    use serde::Deserialize;
-    Option::<String>::deserialize(deserializer)
-}
-
 /// Entidad 3D — docs/yaml/gameplay/Entities_Model_3D.yaml (`common`).
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveEntity3DSnapshot {
@@ -308,23 +294,17 @@ pub struct SaveEntity3DSnapshot {
     pub model_id: Option<String>,
     /// Fuente de retarget humanoid persistida: clave durable (`model_id` o
     /// ruta normalizada) del modelo cuyos clips se retargetean a esta
-    /// entidad. Clave obligatoria en el formato guardado (`null` = sin
-    /// retarget); un payload sin la clave no deserializa.
-    #[serde(deserialize_with = "deserialize_present_option_string")]
+    /// entidad. Manifest-safe: todas las claves de retarget son opcionales
+    /// (`ausente` = `null`) y se omiten al serializar si están vacías.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_source_model_id: Option<String>,
-    /// Clip del último envío desde la fuente (`set_retarget_source`): solo
-    /// ese nombre se reproduce retargeteado en el formato de clip único.
-    /// Clave obligatoria en el formato guardado (`null` = model-wide); un
-    /// payload sin la clave no deserializa.
-    #[serde(deserialize_with = "deserialize_present_option_string")]
+    /// Clip del último envío desde la fuente (`set_retarget_source`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_clip: Option<String>,
-    /// Lista acumulada de clips transferidos por retarget (clave nueva y
-    /// opcional: los saves de clip único sin ella cargan la pareja
-    /// `retarget_source_model_id`/`retarget_clip`).
+    /// Lista acumulada de clips transferidos por retarget.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retarget_clips: Vec<RetargetClipSource>,
-    /// Fuente model-wide legacy conservada cuando convive con una lista
-    /// acumulada (opcional; ausente en el formato de clip único).
+    /// Fuente model-wide conservada cuando convive con una lista acumulada.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retarget_model_wide_source_model_id: Option<String>,
     pub position: [f32; 3],
@@ -1195,6 +1175,16 @@ pub struct BlueprintPlacementMeta {
     /// Clips 3D con root motion activado en la entidad original.
     #[serde(default)]
     pub root_motion_animations: Option<Vec<String>>,
+    /// Retarget humanoid heredado de la plantilla: mismo contrato que el
+    /// snapshot de entidad (`retarget_*`), aplicado a la instancia al colocar.
+    #[serde(default)]
+    pub retarget_source_model_id: Option<String>,
+    #[serde(default)]
+    pub retarget_clip: Option<String>,
+    #[serde(default)]
+    pub retarget_clips: Vec<RetargetClipSource>,
+    #[serde(default)]
+    pub retarget_model_wide_source_model_id: Option<String>,
 }
 
 fn merge_optional_field<T: Clone>(dst: &mut Option<T>, src: &Option<T>) {
@@ -1228,6 +1218,18 @@ pub fn enrich_blueprint_placement_meta(
         merge_optional_field(&mut meta.scale, &reg.scale);
         merge_optional_field(&mut meta.scripts, &reg.scripts);
         merge_optional_field(&mut meta.animations, &reg.animations);
+        merge_optional_field(
+            &mut meta.retarget_source_model_id,
+            &reg.retarget_source_model_id,
+        );
+        merge_optional_field(&mut meta.retarget_clip, &reg.retarget_clip);
+        if meta.retarget_clips.is_empty() {
+            meta.retarget_clips = reg.retarget_clips.clone();
+        }
+        merge_optional_field(
+            &mut meta.retarget_model_wide_source_model_id,
+            &reg.retarget_model_wide_source_model_id,
+        );
         if meta
             .template_name
             .as_deref()

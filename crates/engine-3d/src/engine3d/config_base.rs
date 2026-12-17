@@ -118,6 +118,14 @@ impl State {
         self.animations.clear();
         self.active_animations.clear();
         self.default_animation_by_entity.clear();
+        self.model_animation_bindings.clear();
+        self.active_model_clips.clear();
+        self.model_clip_defaults.clear();
+        self.root_motion_by_clip.clear();
+        self.bind_pose_uploaded.clear();
+        self.retarget_source_by_entity.clear();
+        self.retarget_source_loads_inflight.clear();
+        while self.retarget_source_load_rx.try_recv().is_ok() {}
         self.anim_saved_transforms.clear();
         self.entity_facing_right.clear();
         self.script_snapshots.clear();
@@ -683,6 +691,14 @@ impl State {
         self.animations.clear();
         self.active_animations.clear();
         self.default_animation_by_entity.clear();
+        self.model_animation_bindings.clear();
+        self.active_model_clips.clear();
+        self.model_clip_defaults.clear();
+        self.root_motion_by_clip.clear();
+        self.bind_pose_uploaded.clear();
+        self.retarget_source_by_entity.clear();
+        self.retarget_source_loads_inflight.clear();
+        while self.retarget_source_load_rx.try_recv().is_ok() {}
         self.anim_saved_transforms.clear();
         self.entity_facing_right.clear();
         self.script_snapshots.clear();

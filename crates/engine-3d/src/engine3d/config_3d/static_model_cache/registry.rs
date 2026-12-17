@@ -172,6 +172,23 @@ impl State {
         }
     }
 
+    /// `.raiasset` path for a retarget source key when the imported model is
+    /// registered and usable; used to warm source-only clips asynchronously
+    /// on restore without blocking the engine thread.
+    pub fn retarget_source_raiasset_path(&self, source_key: &str) -> Option<std::path::PathBuf> {
+        let key = self.model_cache_key(source_key);
+        let entry = self
+            .imported_model_registry
+            .get(&key)
+            .or_else(|| self.imported_model_registry.get(source_key))
+            .or_else(|| self.imported_model_registry.get_by_source_path(&key))?;
+        if !entry.state.is_usable() {
+            return None;
+        }
+        let path = entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension());
+        path.is_file().then_some(path)
+    }
+
     /// Tras cargar `.raiasset`, asegura `ModelAsset` skinned en `model_assets`.
     pub fn ensure_model_anim_assets_from_raiasset(
         &mut self,

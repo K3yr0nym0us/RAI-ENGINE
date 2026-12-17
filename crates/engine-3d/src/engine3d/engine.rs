@@ -640,6 +640,15 @@ pub struct State {
     /// recoge al cerrar el binding.
     pub retarget_source_by_entity:
         std::collections::HashMap<u32, crate::engine3d::config_3d::model_animation::EntityRetarget>,
+    /// Async CPU loads of retarget source assets (restore without a live
+    /// source entity): worker → engine channel and in-flight keys.
+    pub retarget_source_load_tx: std::sync::mpsc::Sender<
+        crate::engine3d::config_3d::model_animation::RetargetSourceLoadResult,
+    >,
+    pub retarget_source_load_rx: std::sync::mpsc::Receiver<
+        crate::engine3d::config_3d::model_animation::RetargetSourceLoadResult,
+    >,
+    pub retarget_source_loads_inflight: std::collections::HashSet<String>,
     pub active_model_clips: std::collections::HashMap<u32, ActiveModelClip>,
     pub model_clip_defaults: std::collections::HashMap<u32, String>,
     /// Root motion activado por clip (`entidad -> nombre del clip -> enabled`).

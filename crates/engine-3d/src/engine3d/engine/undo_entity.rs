@@ -34,6 +34,7 @@ impl State {
         let physics_enabled = self.physics.has_physics(id);
         let physics_type = self.physics.get_body_type(id).to_string();
         let physics_half = [scale[0] * 0.5, scale[1] * 0.5, scale[2] * 0.5];
+        let retarget = self.entity_retarget_state(id);
 
         Some(EntityUndoSnapshot {
             id,
@@ -50,6 +51,7 @@ impl State {
             physics_half,
             in_character_list: self.character_entities.contains(&id),
             in_scenario_list: self.scenario_entities.contains(&id),
+            retarget,
         })
     }
 
@@ -103,6 +105,17 @@ impl State {
         self.save_registry
             .register_meta(snapshot.id, snapshot.save_meta.clone());
 
+        // Restaura la configuración de retarget humanoid con el mismo camino
+        // que un restore de `.save` (fuentes no cargadas se calientan async).
+        let last_clip = snapshot.retarget.clips.last();
+        self.apply_retarget_source_from_restore(
+            snapshot.id,
+            last_clip.map(|entry| entry.source_model_id.as_str()),
+            last_clip.map(|entry| entry.clip.as_str()),
+            &snapshot.retarget.clips,
+            snapshot.retarget.model_wide.as_deref(),
+        );
+
         if snapshot.physics_enabled {
             self.physics.set_entity_physics(
                 snapshot.id,
@@ -125,5 +138,23 @@ impl State {
                 path: snapshot.save_meta.path.clone(),
             });
         }
+        // `entity_restored` lets the editor restore the archived entity meta
+        // (cleared on `entity_removed`) and re-apply the retarget keys.
+        send_event(&EngineEvent::EntityRestored {
+            target_id: snapshot.id,
+            retarget_source_model_id: snapshot
+                .retarget
+                .clips
+                .last()
+                .map(|entry| entry.source_model_id.clone())
+                .or_else(|| snapshot.retarget.model_wide.clone()),
+            retarget_clip: snapshot
+                .retarget
+                .clips
+                .last()
+                .map(|entry| entry.clip.clone()),
+            retarget_clips: snapshot.retarget.clips.clone(),
+            retarget_model_wide_source_model_id: snapshot.retarget.model_wide.clone(),
+        });
     }
 }

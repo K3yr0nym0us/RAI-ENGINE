@@ -417,8 +417,8 @@ mod bake_load_tests {
         let map = HumanoidMap::resolve_asset(anim);
         assert_eq!(
             map.resolved_count(),
-            21,
-            "los 21 huesos canónicos deben resolverse: {:?}",
+            52,
+            "los 52 huesos canónicos (cuerpo + Spine1 + 30 dedos) deben resolverse: {:?}",
             anim.joint_names
         );
         assert!(

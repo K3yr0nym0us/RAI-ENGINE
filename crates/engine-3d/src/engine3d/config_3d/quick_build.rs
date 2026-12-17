@@ -40,6 +40,12 @@ pub struct QuickBuildBlueprint {
     pub default_animation: Option<String>,
     /// Clips con root motion activado en la entidad original.
     pub root_motion_animations: Option<Vec<String>>,
+    /// Retarget humanoid heredado de la plantilla (mismo contrato `retarget_*`
+    /// que el snapshot de entidad).
+    pub retarget_source_model_id: Option<String>,
+    pub retarget_clip: Option<String>,
+    pub retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource>,
+    pub retarget_model_wide_source_model_id: Option<String>,
 }
 
 impl QuickBuildBlueprint {
@@ -73,6 +79,10 @@ impl QuickBuildBlueprint {
             animations: meta.animations.clone(),
             default_animation: meta.default_animation.clone(),
             root_motion_animations: meta.root_motion_animations.clone(),
+            retarget_source_model_id: meta.retarget_source_model_id.clone(),
+            retarget_clip: meta.retarget_clip.clone(),
+            retarget_clips: meta.retarget_clips.clone(),
+            retarget_model_wide_source_model_id: meta.retarget_model_wide_source_model_id.clone(),
         };
         if bp.entity_category.is_none() {
             bp.entity_category =
@@ -136,6 +146,16 @@ fn apply_blueprint_instance_metadata(state: &mut State, id: EntityId, bp: &Quick
     state.entity_colision.insert(id, bp.colision);
     apply_entity_scripts_snapshots(state, id, bp.scripts.as_deref());
     apply_entity_animations_snapshots(state, id, bp.animations.as_deref());
+    // Retarget humanoid de la plantilla: se registra en la instancia con el
+    // mismo camino que un restore (fuentes aún no cargadas se calientan async
+    // y la lista de clips se reemite cuando resuelven).
+    state.apply_retarget_source_from_restore(
+        id,
+        bp.retarget_source_model_id.as_deref(),
+        bp.retarget_clip.as_deref(),
+        &bp.retarget_clips,
+        bp.retarget_model_wide_source_model_id.as_deref(),
+    );
     if let Some(name) = bp.default_animation.as_deref() {
         state.handle_command(EngineCommand::Common(
             EngineCommandCommon::SetDefaultAnimation {
@@ -747,7 +767,138 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::is_model_file_path;
+    use super::{QuickBuildBlueprint, is_model_file_path};
+    use crate::engine3d::ipc::{
+        BlueprintPlacementMeta, RetargetClipSource, enrich_blueprint_placement_meta,
+    };
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    #[test]
+    fn placement_meta_accepts_and_forwards_editor_retarget_keys() {
+        // Mismo payload que `quick_build_modal::placement_command` envía en
+        // `preview_blueprint`: las claves retarget_* no se rechazan ni se
+        // pierden al construir el blueprint de instancia.
+        let payload = json!({
+            "category": "character",
+            "model": "model_player",
+            "colision": true,
+            "physics_type": "dynamic",
+            "physics_enabled": true,
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scale": [1.0, 1.0, 1.0],
+            "blueprint_id": "bp_hero",
+            "template_name": "Hero",
+            "retarget_source_model_id": "model_source",
+            "retarget_clip": "Wave",
+            "retarget_clips": [
+                { "clip": "Wave", "source_model_id": "model_source" }
+            ],
+            "retarget_model_wide_source_model_id": "model_wide",
+        });
+        let meta: BlueprintPlacementMeta =
+            serde_json::from_value(payload).expect("preview_blueprint deserializa");
+        assert_eq!(
+            meta.retarget_source_model_id.as_deref(),
+            Some("model_source")
+        );
+        assert_eq!(meta.retarget_clip.as_deref(), Some("Wave"));
+        assert_eq!(meta.retarget_clips.len(), 1);
+        assert_eq!(
+            meta.retarget_model_wide_source_model_id.as_deref(),
+            Some("model_wide")
+        );
+
+        let bp = QuickBuildBlueprint::from_placement_meta(&meta, "model_player");
+        assert_eq!(bp.retarget_source_model_id.as_deref(), Some("model_source"));
+        assert_eq!(bp.retarget_clip.as_deref(), Some("Wave"));
+        assert_eq!(
+            bp.retarget_clips,
+            vec![RetargetClipSource {
+                clip: "Wave".to_string(),
+                source_model_id: "model_source".to_string(),
+            }]
+        );
+        assert_eq!(
+            bp.retarget_model_wide_source_model_id.as_deref(),
+            Some("model_wide")
+        );
+    }
+
+    #[test]
+    fn placement_meta_without_retarget_fields_still_defaults() {
+        let meta: BlueprintPlacementMeta = serde_json::from_value(json!({
+            "category": "environment",
+            "blueprint_id": "bp_rock"
+        }))
+        .expect("preview_blueprint sin retarget");
+        assert!(meta.retarget_source_model_id.is_none());
+        assert!(meta.retarget_clip.is_none());
+        assert!(meta.retarget_clips.is_empty());
+        assert!(meta.retarget_model_wide_source_model_id.is_none());
+    }
+
+    #[test]
+    fn enrich_blueprint_placement_meta_merges_registry_retarget() {
+        let mut registry = HashMap::new();
+        registry.insert(
+            "bp_hero".to_string(),
+            BlueprintPlacementMeta {
+                category: Some("character".to_string()),
+                model: None,
+                colision: None,
+                physics_type: None,
+                physics_enabled: None,
+                rotation: None,
+                scale: None,
+                blueprint_id: Some("bp_hero".to_string()),
+                template_name: None,
+                scripts: None,
+                animations: None,
+                default_animation: None,
+                root_motion_animations: None,
+                retarget_source_model_id: Some("model_source".to_string()),
+                retarget_clip: Some("Wave".to_string()),
+                retarget_clips: vec![RetargetClipSource {
+                    clip: "Wave".to_string(),
+                    source_model_id: "model_source".to_string(),
+                }],
+                retarget_model_wide_source_model_id: None,
+            },
+        );
+        let mut meta = BlueprintPlacementMeta {
+            category: Some("character".to_string()),
+            model: Some("model_player".to_string()),
+            colision: None,
+            physics_type: None,
+            physics_enabled: None,
+            rotation: None,
+            scale: None,
+            blueprint_id: Some("bp_hero".to_string()),
+            template_name: None,
+            scripts: None,
+            animations: None,
+            default_animation: None,
+            root_motion_animations: None,
+            retarget_source_model_id: None,
+            retarget_clip: None,
+            retarget_clips: Vec::new(),
+            retarget_model_wide_source_model_id: None,
+        };
+        enrich_blueprint_placement_meta(
+            &registry,
+            &HashMap::new(),
+            &|path: &str| path.to_string(),
+            &mut meta,
+            "model_player",
+        );
+        assert_eq!(
+            meta.retarget_source_model_id.as_deref(),
+            Some("model_source")
+        );
+        assert_eq!(meta.retarget_clip.as_deref(), Some("Wave"));
+        assert_eq!(meta.retarget_clips.len(), 1);
+    }
 
     #[test]
     fn ghost_predicate_accepts_source_models_ids_and_variants() {

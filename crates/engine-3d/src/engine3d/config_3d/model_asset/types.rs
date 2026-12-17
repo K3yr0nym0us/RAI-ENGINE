@@ -96,8 +96,18 @@ pub struct SkinnedMeshPart {
     pub alpha_cutoff: f32,
 }
 
+static NEXT_MODEL_ASSET_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Unique runtime identity for a `ModelAsset` instance (retarget plan cache key).
+pub(crate) fn next_model_asset_id() -> u64 {
+    NEXT_MODEL_ASSET_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 #[derive(Clone, Debug)]
 pub struct ModelAsset {
+    /// Unique runtime identity (not persisted; copied on clone so clones of
+    /// the same asset share cached retarget plans).
+    pub instance_id: u64,
     #[allow(dead_code)]
     pub path: String,
     pub joint_parents: Vec<Option<usize>>,

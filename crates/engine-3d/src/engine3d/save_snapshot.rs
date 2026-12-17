@@ -695,19 +695,34 @@ mod tests {
     }
 
     #[test]
-    fn save_payload_requires_retarget_keys_on_entities() {
-        // Formato nuevo: ambas claves de retarget siempre presentes
-        // (`null` sin retarget); si falta alguna, el payload se rechaza.
+    fn save_payload_tolerates_missing_retarget_keys_on_entities() {
+        // Manifest-safe: entidades con claves retarget ausentes/null cargan y
+        // el payload re-serializado omite las claves vacías.
         let mut value = serde_json::to_value(sample_save_payload()).expect("payload json");
         value["entities"][0]["retarget_source_model_id"] = serde_json::Value::Null;
         value["entities"][0]["retarget_clip"] = serde_json::Value::Null;
         assert!(serde_json::from_value::<SaveSceneSnapshotPayload>(value.clone()).is_ok());
 
-        value["entities"][0]
-            .as_object_mut()
-            .expect("entidad es objeto")
-            .remove("retarget_clip");
-        assert!(serde_json::from_value::<SaveSceneSnapshotPayload>(value).is_err());
+        for key in [
+            "retarget_source_model_id",
+            "retarget_clip",
+            "retarget_clips",
+            "retarget_model_wide_source_model_id",
+        ] {
+            value["entities"][0]
+                .as_object_mut()
+                .expect("entidad es objeto")
+                .remove(key);
+        }
+        let decoded: SaveSceneSnapshotPayload =
+            serde_json::from_value(value).expect("payload sin claves retarget");
+        let reserialized = serde_json::to_value(&decoded).expect("reserialize");
+        assert!(
+            reserialized["entities"][0]
+                .get("retarget_source_model_id")
+                .is_none()
+        );
+        assert!(reserialized["entities"][0].get("retarget_clip").is_none());
     }
 
     #[test]

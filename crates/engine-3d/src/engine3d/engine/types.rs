@@ -86,6 +86,8 @@ pub struct EntityUndoSnapshot {
     pub physics_half: [f32; 3],
     pub in_character_list: bool,
     pub in_scenario_list: bool,
+    /// Retarget humanoid state at removal time, restored with the entity.
+    pub retarget: crate::engine3d::config_3d::model_animation::EntityRetarget,
 }
 
 #[derive(Clone)]

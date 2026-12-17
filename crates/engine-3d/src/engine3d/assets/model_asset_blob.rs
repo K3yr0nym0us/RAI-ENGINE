@@ -7,6 +7,7 @@ use glam::{Mat4, Vec2};
 
 use crate::engine3d::config_3d::model_asset::{
     AnimChannel, AnimKeyframe, AnimProperty, AnimationClip, ModelAsset, SkinnedMeshPart,
+    next_model_asset_id,
 };
 
 const SKEL_MAGIC: &[u8; 4] = b"SKEL";
@@ -365,6 +366,7 @@ pub fn deserialize_skeleton(
     }
 
     Ok(ModelAsset {
+        instance_id: next_model_asset_id(),
         path,
         joint_parents,
         inverse_bind,
