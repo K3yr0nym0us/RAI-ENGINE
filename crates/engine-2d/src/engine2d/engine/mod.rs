@@ -200,6 +200,15 @@ pub struct State {
     /// Reloj de animaciones HUD: se reinicia al entrar en play/edición y
     /// al cambiar props de animación (ver `player_ui::animation` en core).
     pub player_ui_animation_epoch: Instant,
+    /// Estados runtime de animación entrada/salida por elemento HUD.
+    pub player_ui_anim_states: rai_engine_core::player_ui::HudAnimationStates,
+    /// Último instante en que se avanzaron las animaciones HUD (dt por frame).
+    pub player_ui_anim_last_tick: Instant,
+    /// Elementos GUI en espera de eliminar cuando acabe su animación de salida.
+    pub player_ui_pending_remove:
+        std::collections::HashSet<rai_engine_core::player_ui::HudAnimationKey>,
+    /// Preview puntual de animación entrada/salida en modo edición HUD.
+    pub player_ui_edit_preview: Option<rai_engine_core::player_ui::HudEditAnimationPreview>,
     pub player_ui_caret_buffer: GizmoBuffer,
     pub player_ui_text_drag: Option<crate::engine2d::config_2d::player_ui::PlayerUiTextDrag>,
     pub player_ui_last_text_click: Option<(u32, Instant)>,

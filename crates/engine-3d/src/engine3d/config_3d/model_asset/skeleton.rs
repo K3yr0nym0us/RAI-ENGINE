@@ -854,6 +854,16 @@ pub fn detect_bind_pose_from_ibm(
         return true;
     }
 
+    // Partially collapsed hierarchies: enough joints sit at the origin that
+    // the node-rest skeleton cannot be a usable bind frame even when fewer
+    // than half of all joints are collapsed (e.g. rigs with helper/prop joints
+    // keeping their node translations). Non-collapsed posed stances (FBX /
+    // Sketchfab) have mismatch == 0 here and stay on the hierarchy path, where
+    // node-rest and animation locals share one space.
+    if mismatch >= 8 && mismatch * 3 >= joint_count {
+        return true;
+    }
+
     false
 }
 

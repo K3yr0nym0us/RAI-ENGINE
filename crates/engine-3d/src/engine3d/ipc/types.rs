@@ -1,5 +1,5 @@
 use rai_engine_core::i18n::TextValue;
-use rai_engine_core::player_ui::HudElementAnimation;
+// (HudElementAnimation ahora se serializa dentro de HudElementAnimationFields)
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -476,12 +476,10 @@ pub struct SavePlayerUiTextBoxSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    /// Animación de entrada/salida del elemento (campos planos: `animation*`
+    /// de entrada y `exit_animation*` de salida; compatible con saves previos).
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 /// Botones HUD en manifest / snapshot del motor.
@@ -550,12 +548,9 @@ pub struct SavePlayerUiButtonSnapshot {
     pub padding_x: f32,
     /// Padding vertical (px de referencia) por lado; siempre presente.
     pub padding_y: f32,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    /// Animación de entrada/salida del elemento (campos planos).
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -588,6 +583,8 @@ pub struct SavePlayerUiTextInputSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -612,6 +609,8 @@ pub struct SavePlayerUiRangeSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 /// Barra de vida HUD en manifest / snapshot del motor. Todos los campos
@@ -664,6 +663,8 @@ pub struct SavePlayerUiLifeBarSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -694,6 +695,8 @@ pub struct SavePlayerUiSelectSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -724,6 +727,8 @@ pub struct SavePlayerUiRadioGroupSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 /// Objetos HUD poligonales en manifest / snapshot del motor.
@@ -750,12 +755,8 @@ pub struct SavePlayerUiObjectSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 fn default_object_fill() -> [f32; 4] {
@@ -785,12 +786,8 @@ pub struct SavePlayerUiImageSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -856,12 +853,8 @@ pub struct PlayerUiTextBoxListItem {
     pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -911,12 +904,8 @@ pub struct PlayerUiButtonListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -941,6 +930,8 @@ pub struct PlayerUiTextInputListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -956,6 +947,8 @@ pub struct PlayerUiRangeListItem {
     pub step: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -986,6 +979,8 @@ pub struct PlayerUiLifeBarListItem {
     pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1005,6 +1000,8 @@ pub struct PlayerUiSelectListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1024,6 +1021,8 @@ pub struct PlayerUiRadioGroupListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1032,12 +1031,8 @@ pub struct PlayerUiImageListItem {
     pub image_name: String,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1051,12 +1046,8 @@ pub struct PlayerUiObjectListItem {
     pub texture_name: String,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -1482,6 +1473,7 @@ mod tests {
             source_aspect: Some(4.0),
             z_index: 3,
             locked: false,
+            animations: Default::default(),
         };
         let value = serde_json::to_value(&input).unwrap();
         let decoded: SavePlayerUiTextInputSnapshot = serde_json::from_value(value.clone()).unwrap();
@@ -1504,6 +1496,7 @@ mod tests {
             source_aspect: Some(4.0),
             z_index: 4,
             locked: false,
+            animations: Default::default(),
         };
         let value = serde_json::to_value(&range).unwrap();
         let decoded: SavePlayerUiRangeSnapshot = serde_json::from_value(value.clone()).unwrap();
@@ -1561,10 +1554,7 @@ mod tests {
             source_aspect: 7.111_111,
             z_index: 1,
             locked: false,
-            animation: rai_engine_core::player_ui::HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-            animation_loop: false,
+            animations: Default::default(),
         };
         let button = SavePlayerUiButtonSnapshot {
             scope: "player".into(),
@@ -1592,10 +1582,7 @@ mod tests {
             source_aspect: Some(2.0),
             z_index: 2,
             locked: false,
-            animation: rai_engine_core::player_ui::HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-            animation_loop: false,
+            animations: Default::default(),
             hover_background_color: Some([0.1, 0.2, 0.3, 0.4]),
             pressed_background_color: Some([0.5, 0.6, 0.7, 0.8]),
             hover_text_color: Some([0.9, 0.9, 0.9, 1.0]),
@@ -1651,10 +1638,7 @@ mod tests {
             font_size: 24.0,
             z_index: 1,
             locked: false,
-            animation: rai_engine_core::player_ui::HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-            animation_loop: false,
+            animations: Default::default(),
         })
         .unwrap();
         assert_eq!(
@@ -1696,10 +1680,7 @@ mod tests {
             padding_y: 16.0,
             z_index: 2,
             locked: false,
-            animation: rai_engine_core::player_ui::HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-            animation_loop: false,
+            animations: Default::default(),
         })
         .unwrap();
         assert_eq!(
@@ -1731,5 +1712,75 @@ mod tests {
             serde_json::to_value(0.94f32).unwrap()
         );
         assert_eq!(button_item["font_path"], "fonts/default.ttf");
+    }
+
+    #[test]
+    fn hud_snapshot_legacy_animation_loads_as_enter_and_exit_fields_roundtrip_flat() {
+        // Save anterior con el campo único `animation` (sin `exit_*`): se
+        // carga como animación de ENTRADA y la salida queda en None.
+        let legacy = serde_json::from_value::<SavePlayerUiButtonSnapshot>(json!({
+            "scope": "player",
+            "screen_id": "main",
+            "id": 2,
+            "key": "play",
+            "visible": true,
+            "script_rhai": "",
+            "type": "rect",
+            "round": 4.0,
+            "background_color": [0.0, 0.0, 0.0, 1.0],
+            "texture_path": null,
+            "transparency_background": 1.0,
+            "text": {"kind": "literal", "value": "Jugar"},
+            "text_color": [1.0, 1.0, 1.0, 1.0],
+            "transparency_text": 1.0,
+            "font_path": "",
+            "font_name": "",
+            "border_color": [1.0, 1.0, 1.0, 1.0],
+            "border_weight": 1.0,
+            "center_x": 0.0,
+            "center_y": 0.0,
+            "width": 0.2,
+            "height": 0.1,
+            "source_aspect": 2.0,
+            "z_index": 2,
+            "locked": false,
+            "hover_background_color": null,
+            "pressed_background_color": null,
+            "hover_text_color": null,
+            "pressed_text_color": null,
+            "font_size": 30.0,
+            "padding_x": 12.0,
+            "padding_y": 12.0,
+            "animation": "slide_in_from_bottom",
+            "animation_duration": 1.1,
+            "animation_delay": 0.2,
+            "animation_loop": false
+        }))
+        .expect("legacy snapshot without exit fields must load");
+        assert_eq!(
+            legacy.animations.animation,
+            rai_engine_core::player_ui::HudElementAnimation::SlideInFromBottom
+        );
+        assert_eq!(
+            legacy.animations.exit_animation,
+            rai_engine_core::player_ui::HudElementAnimation::None
+        );
+
+        let mut with_exit = legacy.clone();
+        with_exit.animations.exit_animation =
+            rai_engine_core::player_ui::HudElementAnimation::FadeOut;
+        with_exit.animations.exit_animation_duration = 0.5;
+        with_exit.animations.exit_animation_delay = 0.25;
+        with_exit.animations.exit_animation_loop = true;
+        let value = serde_json::to_value(&with_exit).unwrap();
+        // Campos planos: mismo contrato JSON que el editor y los saves.
+        assert_eq!(value["animation"], "slide_in_from_bottom");
+        assert_eq!(value["exit_animation"], "fade_out");
+        assert_eq!(value["exit_animation_duration"], 0.5);
+        assert_eq!(value["exit_animation_delay"], 0.25);
+        assert_eq!(value["exit_animation_loop"], true);
+        let roundtrip: SavePlayerUiButtonSnapshot =
+            serde_json::from_value(value).expect("exit fields must roundtrip");
+        assert_eq!(roundtrip.animations, with_exit.animations);
     }
 }

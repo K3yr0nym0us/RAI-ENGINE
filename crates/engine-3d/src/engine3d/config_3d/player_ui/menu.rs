@@ -411,7 +411,7 @@ impl State {
         let width = width.clamp(0.02, 2.0);
         let height = height.clamp(0.01, 2.0);
         {
-            let buttons = self.player_ui_buttons.entry(menu_key).or_default();
+            let buttons = self.player_ui_buttons.entry(menu_key.clone()).or_default();
             if let Some(existing) = buttons
                 .iter_mut()
                 .find(|button| button.key == key && !key.trim().is_empty())
@@ -429,6 +429,12 @@ impl State {
                         rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
                     );
                 existing.visible = true;
+                let existing_id = existing.id;
+                self.player_ui_pending_remove.remove(&(
+                    menu_key,
+                    rai_engine_core::player_ui::HudLayerKind::Button,
+                    existing_id,
+                ));
             } else {
                 let id = self.player_ui_text_next_id;
                 self.player_ui_text_next_id = self.player_ui_text_next_id.saturating_add(1);
@@ -478,6 +484,10 @@ impl State {
                     animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
                     animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
                     animation_loop: false,
+                    exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+                    exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                    exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+                    exit_animation_loop: false,
                 });
             }
         }
@@ -488,7 +498,26 @@ impl State {
         let Some(menu_key) = self.active_ui_menu_key() else {
             return;
         };
-        if let Some(buttons) = self.player_ui_buttons.get_mut(&menu_key) {
+        // Si el botón tiene animación de salida en play, se oculta y su
+        // eliminación real se aplaza hasta que la salida termine.
+        let mut deferred = false;
+        if self.preview_playing
+            && let Some(button) = self
+                .player_ui_buttons
+                .get_mut(&menu_key)
+                .and_then(|buttons| buttons.iter_mut().find(|b| b.key == key))
+            && rai_engine_core::player_ui::animation_config_runs(button.exit_animation_config())
+        {
+            let id = button.id;
+            button.visible = false;
+            self.player_ui_pending_remove.insert((
+                menu_key.clone(),
+                rai_engine_core::player_ui::HudLayerKind::Button,
+                id,
+            ));
+            deferred = true;
+        }
+        if !deferred && let Some(buttons) = self.player_ui_buttons.get_mut(&menu_key) {
             buttons.retain(|button| button.key != key);
         }
         if self.player_ui_menu_focused_key.as_deref() == Some(key) {

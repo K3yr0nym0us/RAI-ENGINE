@@ -38,10 +38,7 @@ macro_rules! __rai_player_ui_text_emit {
                             font_size: b.font_size,
                             z_index: b.z_index,
                             locked: b.locked,
-                            animation: b.animation,
-                            animation_duration: b.animation_duration,
-                            animation_delay: b.animation_delay,
-                            animation_loop: b.animation_loop,
+                            animations: b.animation_fields(),
                         })
                         .collect()
                 })
@@ -95,10 +92,14 @@ macro_rules! __rai_player_ui_text_emit {
                         source_aspect: snap.source_aspect.max(0.01),
                         z_index: snap.z_index,
                         locked: snap.locked,
-                        animation: snap.animation,
-                        animation_duration: snap.animation_duration,
-                        animation_delay: snap.animation_delay,
-                        animation_loop: snap.animation_loop,
+                        animation: snap.animations.animation,
+                        animation_duration: snap.animations.animation_duration,
+                        animation_delay: snap.animations.animation_delay,
+                        animation_loop: snap.animations.animation_loop,
+                        exit_animation: snap.animations.exit_animation,
+                        exit_animation_duration: snap.animations.exit_animation_duration,
+                        exit_animation_delay: snap.animations.exit_animation_delay,
+                        exit_animation_loop: snap.animations.exit_animation_loop,
                     });
             }
             if max_id > 0 {

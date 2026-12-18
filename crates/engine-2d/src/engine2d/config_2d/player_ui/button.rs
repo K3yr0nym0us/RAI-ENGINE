@@ -93,6 +93,10 @@ impl State {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
             animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
 
         self.player_ui_buttons
@@ -220,10 +224,14 @@ impl State {
                     }),
                     z_index: snap.z_index,
                     locked: snap.locked,
-                    animation: snap.animation,
-                    animation_duration: snap.animation_duration,
-                    animation_delay: snap.animation_delay,
-                    animation_loop: snap.animation_loop,
+                    animation: snap.animations.animation,
+                    animation_duration: snap.animations.animation_duration,
+                    animation_delay: snap.animations.animation_delay,
+                    animation_loop: snap.animations.animation_loop,
+                    exit_animation: snap.animations.exit_animation,
+                    exit_animation_duration: snap.animations.exit_animation_duration,
+                    exit_animation_delay: snap.animations.exit_animation_delay,
+                    exit_animation_loop: snap.animations.exit_animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -267,10 +275,7 @@ pub fn list_buttons_for_event(state: &State, key: &str) -> Vec<PlayerUiButtonLis
                     padding_y: b.padding_y,
                     z_index: b.z_index,
                     locked: b.locked,
-                    animation: b.animation,
-                    animation_duration: b.animation_duration,
-                    animation_delay: b.animation_delay,
-                    animation_loop: b.animation_loop,
+                    animations: b.animation_fields(),
                 })
                 .collect()
         })

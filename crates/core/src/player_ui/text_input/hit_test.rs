@@ -434,6 +434,14 @@ mod tests {
             source_aspect: 4.0,
             z_index: 0,
             locked,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
@@ -483,6 +491,14 @@ mod tests {
             source_aspect: 4.0,
             z_index,
             locked,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
@@ -536,6 +552,14 @@ mod tests {
             source_aspect: 4.0,
             z_index,
             locked: false,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 

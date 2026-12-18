@@ -96,14 +96,23 @@ pub struct HudElementStyleProps {
     /// Solo life bar: marcar como barra activa de la pantalla (radio: al
     /// aplicar `true` se desmarcan las demás de la misma pantalla).
     pub life_active: Option<bool>,
-    /// Botón/objeto/imagen/texto: animación básica (`player_ui::animation`).
+    /// Animación de entrada (al mostrarse; antes único campo `animation`).
     pub animation: Option<HudElementAnimation>,
-    /// Duración en segundos (`ANIMATION_DURATION_RANGE`).
+    /// Duración de la animación de entrada en segundos.
     pub animation_duration: Option<f32>,
-    /// Retraso en segundos (`ANIMATION_DELAY_RANGE`).
+    /// Retraso de la animación de entrada en segundos.
     pub animation_delay: Option<f32>,
-    /// Repetir en bucle al acabar.
+    /// Repetir en bucle la animación de entrada.
     pub animation_loop: Option<bool>,
+    /// Animación de salida (al ocultarse/desaparecer).
+    pub exit_animation: Option<HudElementAnimation>,
+    /// Duración de la animación de salida en segundos.
+    pub exit_animation_duration: Option<f32>,
+    /// Retraso de la animación de salida en segundos.
+    pub exit_animation_delay: Option<f32>,
+    /// Repetir en bucle la animación de salida (la salida igualmente termina
+    /// y oculta el elemento al cumplir `delay + duration`).
+    pub exit_animation_loop: Option<bool>,
 }
 
 impl HudElementStyleProps {
@@ -142,6 +151,10 @@ impl HudElementStyleProps {
             && self.animation_duration.is_none()
             && self.animation_delay.is_none()
             && self.animation_loop.is_none()
+            && self.exit_animation.is_none()
+            && self.exit_animation_duration.is_none()
+            && self.exit_animation_delay.is_none()
+            && self.exit_animation_loop.is_none()
     }
 
     /// `true` si trae algún campo exclusivo de botón
@@ -179,13 +192,17 @@ impl HudElementStyleProps {
             || self.life_active.is_some()
     }
 
-    /// `true` si trae algún campo de animación (válido solo en
-    /// button/text/image/object; el macro lo valida por tipo aparte).
+    /// `true` si trae algún campo de animación (entrada o salida; válido en
+    /// todos los tipos de elemento de la interfaz).
     pub fn has_animation_fields(&self) -> bool {
         self.animation.is_some()
             || self.animation_duration.is_some()
             || self.animation_delay.is_some()
             || self.animation_loop.is_some()
+            || self.exit_animation.is_some()
+            || self.exit_animation_duration.is_some()
+            || self.exit_animation_delay.is_some()
+            || self.exit_animation_loop.is_some()
     }
 
     /// `true` si trae tamaño de fuente o padding (botón, comunes con texto
@@ -198,6 +215,66 @@ impl HudElementStyleProps {
     /// texto; la caja de texto no tiene padding).
     pub fn has_padding_fields(&self) -> bool {
         self.padding_x.is_some() || self.padding_y.is_some()
+    }
+
+    /// Aplica sobre los campos runtime del elemento los cambios de animación
+    /// (entrada + salida) presentes en los props. Ausente = sin cambio.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_animations_to(
+        &self,
+        animation: &mut HudElementAnimation,
+        animation_duration: &mut f32,
+        animation_delay: &mut f32,
+        animation_loop: &mut bool,
+        exit_animation: &mut HudElementAnimation,
+        exit_animation_duration: &mut f32,
+        exit_animation_delay: &mut f32,
+        exit_animation_loop: &mut bool,
+    ) {
+        if let Some(value) = self.animation {
+            *animation = value;
+        }
+        if let Some(duration) = self.animation_duration
+            && duration.is_finite()
+        {
+            *animation_duration = duration.clamp(
+                super::ANIMATION_DURATION_RANGE.0,
+                super::ANIMATION_DURATION_RANGE.1,
+            );
+        }
+        if let Some(delay) = self.animation_delay
+            && delay.is_finite()
+        {
+            *animation_delay = delay.clamp(
+                super::ANIMATION_DELAY_RANGE.0,
+                super::ANIMATION_DELAY_RANGE.1,
+            );
+        }
+        if let Some(looping) = self.animation_loop {
+            *animation_loop = looping;
+        }
+        if let Some(value) = self.exit_animation {
+            *exit_animation = value;
+        }
+        if let Some(duration) = self.exit_animation_duration
+            && duration.is_finite()
+        {
+            *exit_animation_duration = duration.clamp(
+                super::ANIMATION_DURATION_RANGE.0,
+                super::ANIMATION_DURATION_RANGE.1,
+            );
+        }
+        if let Some(delay) = self.exit_animation_delay
+            && delay.is_finite()
+        {
+            *exit_animation_delay = delay.clamp(
+                super::ANIMATION_DELAY_RANGE.0,
+                super::ANIMATION_DELAY_RANGE.1,
+            );
+        }
+        if let Some(looping) = self.exit_animation_loop {
+            *exit_animation_loop = looping;
+        }
     }
 }
 
@@ -249,20 +326,15 @@ macro_rules! player_ui_hud_props_impl {
                         "estilo visual no soportado para este tipo de elemento HUD".into(),
                     );
                 }
+                // Animación: todos los tipos de elemento HUD la soportan
+                // (entrada + salida); ya no hay restricción por tipo.
                 if style.has_life_bar_only_fields() && element_kind != "life_bar" {
                     return Err(
                         "propiedades de barra de vida no soportadas para este tipo de elemento HUD"
                             .into(),
                     );
                 }
-                // Animación: solo los 4 tipos animables de la card.
-                if style.has_animation_fields()
-                    && !matches!(element_kind, "button" | "text" | "image" | "object")
-                {
-                    return Err(
-                        "animación no soportada para este tipo de elemento HUD".into(),
-                    );
-                }
+                // (barra de vida abajo)
                 // El color de texto lo comparten el botón, la caja de texto
                 // y la barra de vida (únicos tipos con ese campo en el
                 // modelo); el resto de tipos con texto (text
@@ -394,28 +466,16 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::TEXT_FONT_SIZE_RANGE.1,
                             );
                         }
-                        if let Some(animation) = style.animation {
-                            b.animation = animation;
-                        }
-                        if let Some(duration) = style.animation_duration
-                            && duration.is_finite()
-                        {
-                            b.animation_duration = duration.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
-                            );
-                        }
-                        if let Some(delay) = style.animation_delay
-                            && delay.is_finite()
-                        {
-                            b.animation_delay = delay.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
-                            );
-                        }
-                        if let Some(looping) = style.animation_loop {
-                            b.animation_loop = looping;
-                        }
+                        style.apply_animations_to(
+                            &mut b.animation,
+                            &mut b.animation_duration,
+                            &mut b.animation_delay,
+                            &mut b.animation_loop,
+                            &mut b.exit_animation,
+                            &mut b.exit_animation_duration,
+                            &mut b.exit_animation_delay,
+                            &mut b.exit_animation_loop,
+                        );
                     }
                     "button" => {
                         let Some(list) = self.player_ui_buttons.get_mut(&key) else {
@@ -557,28 +617,16 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::BUTTON_PADDING_RANGE.1,
                             );
                         }
-                        if let Some(animation) = style.animation {
-                            b.animation = animation;
-                        }
-                        if let Some(duration) = style.animation_duration
-                            && duration.is_finite()
-                        {
-                            b.animation_duration = duration.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
-                            );
-                        }
-                        if let Some(delay) = style.animation_delay
-                            && delay.is_finite()
-                        {
-                            b.animation_delay = delay.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
-                            );
-                        }
-                        if let Some(looping) = style.animation_loop {
-                            b.animation_loop = looping;
-                        }
+                        style.apply_animations_to(
+                            &mut b.animation,
+                            &mut b.animation_duration,
+                            &mut b.animation_delay,
+                            &mut b.animation_loop,
+                            &mut b.exit_animation,
+                            &mut b.exit_animation_duration,
+                            &mut b.exit_animation_delay,
+                            &mut b.exit_animation_loop,
+                        );
                     }
                     "text_input" => {
                         let Some(list) = self.player_ui_text_inputs.get_mut(&key) else {
@@ -643,6 +691,16 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::BUTTON_PADDING_RANGE.1,
                             );
                         }
+                        style.apply_animations_to(
+                            &mut b.animation,
+                            &mut b.animation_duration,
+                            &mut b.animation_delay,
+                            &mut b.animation_loop,
+                            &mut b.exit_animation,
+                            &mut b.exit_animation_duration,
+                            &mut b.exit_animation_delay,
+                            &mut b.exit_animation_loop,
+                        );
                     }
                     "range" => {
                         let Some(list) = self.player_ui_ranges.get_mut(&key) else {
@@ -686,6 +744,16 @@ macro_rules! player_ui_hud_props_impl {
                             rai_engine_core::player_ui::quantize_range_value(
                                 wanted, r.min, r.max, r.step,
                             );
+                        style.apply_animations_to(
+                            &mut r.animation,
+                            &mut r.animation_duration,
+                            &mut r.animation_delay,
+                            &mut r.animation_loop,
+                            &mut r.exit_animation,
+                            &mut r.exit_animation_duration,
+                            &mut r.exit_animation_delay,
+                            &mut r.exit_animation_loop,
+                        );
                     }
                     "select" => {
                         let Some(list) = self.player_ui_selects.get_mut(&key) else {
@@ -751,6 +819,16 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::BUTTON_PADDING_RANGE.1,
                             );
                         }
+                        style.apply_animations_to(
+                            &mut s.animation,
+                            &mut s.animation_duration,
+                            &mut s.animation_delay,
+                            &mut s.animation_loop,
+                            &mut s.exit_animation,
+                            &mut s.exit_animation_duration,
+                            &mut s.exit_animation_delay,
+                            &mut s.exit_animation_loop,
+                        );
                     }
                     "radio" => {
                         let Some(list) = self.player_ui_radios.get_mut(&key) else {
@@ -831,6 +909,16 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::HUD_REFERENCE_WIDTH_PX,
                                 rai_engine_core::player_ui::HUD_REFERENCE_HEIGHT_PX,
                             );
+                        style.apply_animations_to(
+                            &mut r.animation,
+                            &mut r.animation_duration,
+                            &mut r.animation_delay,
+                            &mut r.animation_loop,
+                            &mut r.exit_animation,
+                            &mut r.exit_animation_duration,
+                            &mut r.exit_animation_delay,
+                            &mut r.exit_animation_loop,
+                        );
                     }
                     "life_bar" => {
                         let Some(list) = self.player_ui_life_bars.get_mut(&key) else {
@@ -929,6 +1017,16 @@ macro_rules! player_ui_hud_props_impl {
                                 rai_engine_core::player_ui::BUTTON_FONT_SIZE_RANGE.1,
                             );
                         }
+                        style.apply_animations_to(
+                            &mut b.animation,
+                            &mut b.animation_duration,
+                            &mut b.animation_delay,
+                            &mut b.animation_loop,
+                            &mut b.exit_animation,
+                            &mut b.exit_animation_duration,
+                            &mut b.exit_animation_delay,
+                            &mut b.exit_animation_loop,
+                        );
                         // Activa (radio atómico): marcar esta desmarca las
                         // demás barras de la misma pantalla en esta misma
                         // aplicación (el undo ya se apiló arriba). Desmarcar
@@ -957,28 +1055,16 @@ macro_rules! player_ui_hud_props_impl {
                         if let Some(z) = z_index {
                             img.z_index = z;
                         }
-                        if let Some(animation) = style.animation {
-                            img.animation = animation;
-                        }
-                        if let Some(duration) = style.animation_duration
-                            && duration.is_finite()
-                        {
-                            img.animation_duration = duration.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
-                            );
-                        }
-                        if let Some(delay) = style.animation_delay
-                            && delay.is_finite()
-                        {
-                            img.animation_delay = delay.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
-                            );
-                        }
-                        if let Some(looping) = style.animation_loop {
-                            img.animation_loop = looping;
-                        }
+                        style.apply_animations_to(
+                            &mut img.animation,
+                            &mut img.animation_duration,
+                            &mut img.animation_delay,
+                            &mut img.animation_loop,
+                            &mut img.exit_animation,
+                            &mut img.exit_animation_duration,
+                            &mut img.exit_animation_delay,
+                            &mut img.exit_animation_loop,
+                        );
                     }
                     "object" => {
                         let Some(list) = self.player_ui_objects.get_mut(&key) else {
@@ -993,28 +1079,16 @@ macro_rules! player_ui_hud_props_impl {
                         if let Some(z) = z_index {
                             obj.z_index = z;
                         }
-                        if let Some(animation) = style.animation {
-                            obj.animation = animation;
-                        }
-                        if let Some(duration) = style.animation_duration
-                            && duration.is_finite()
-                        {
-                            obj.animation_duration = duration.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DURATION_RANGE.1,
-                            );
-                        }
-                        if let Some(delay) = style.animation_delay
-                            && delay.is_finite()
-                        {
-                            obj.animation_delay = delay.clamp(
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.0,
-                                rai_engine_core::player_ui::ANIMATION_DELAY_RANGE.1,
-                            );
-                        }
-                        if let Some(looping) = style.animation_loop {
-                            obj.animation_loop = looping;
-                        }
+                        style.apply_animations_to(
+                            &mut obj.animation,
+                            &mut obj.animation_duration,
+                            &mut obj.animation_delay,
+                            &mut obj.animation_loop,
+                            &mut obj.exit_animation,
+                            &mut obj.exit_animation_duration,
+                            &mut obj.exit_animation_delay,
+                            &mut obj.exit_animation_loop,
+                        );
                     }
                     _ => return Err(format!("tipo de elemento HUD desconocido: {element_kind}")),
                 };
@@ -1406,5 +1480,43 @@ mod tests {
         assert!(props.has_animation_fields());
         assert!(!props.has_button_only_fields());
         assert!(!HudElementStyleProps::default().has_animation_fields());
+    }
+
+    #[test]
+    fn exit_animation_fields_are_changes_and_clamp_on_apply() {
+        let props = HudElementStyleProps {
+            exit_animation: Some(HudElementAnimation::FadeOut),
+            exit_animation_duration: Some(100.0),
+            exit_animation_delay: Some(-3.0),
+            exit_animation_loop: Some(true),
+            ..Default::default()
+        };
+        assert!(!props.is_empty());
+        assert!(props.has_animation_fields());
+        assert!(!props.has_button_only_fields());
+
+        let mut animation = HudElementAnimation::None;
+        let mut duration = crate::player_ui::DEFAULT_ANIMATION_DURATION;
+        let mut delay = 0.0;
+        let mut looping = false;
+        let mut exit_animation = HudElementAnimation::None;
+        let mut exit_duration = crate::player_ui::DEFAULT_ANIMATION_DURATION;
+        let mut exit_delay = 0.0;
+        let mut exit_looping = false;
+        props.apply_animations_to(
+            &mut animation,
+            &mut duration,
+            &mut delay,
+            &mut looping,
+            &mut exit_animation,
+            &mut exit_duration,
+            &mut exit_delay,
+            &mut exit_looping,
+        );
+        assert_eq!(animation, HudElementAnimation::None);
+        assert_eq!(exit_animation, HudElementAnimation::FadeOut);
+        assert_eq!(exit_duration, crate::player_ui::ANIMATION_DURATION_RANGE.1);
+        assert_eq!(exit_delay, crate::player_ui::ANIMATION_DELAY_RANGE.0);
+        assert!(exit_looping);
     }
 }

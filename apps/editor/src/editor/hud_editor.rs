@@ -102,11 +102,17 @@ pub struct HudElement {
     pub options: Vec<String>,
     pub selected_index: usize,
     pub texture_path: Option<String>,
-    /// Botón/objeto/imagen/texto: animación básica persistida en el motor.
+    /// Animación de entrada (antes único campo `animation`; todos los tipos
+    /// de elemento la soportan).
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
     pub animation_loop: bool,
+    /// Animación de salida (al ocultarse/desaparecer).
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
     /// Solo life bar: vida máxima/actual persistidas y texto numérico visible.
     /// El relleno usa `fill_color` (compartido con Object) y su opacidad va en
     /// `transparency_fill`; fondo/texto/borde reusan los campos de botón.
@@ -285,10 +291,21 @@ fn float_required(value: Option<&Value>) -> f32 {
         .expect("la lista HUD del motor siempre incluye los campos de estilo del build actual")
 }
 
-/// Animación persistida de la entrada (`"none"` si ausente/desconocida).
+/// Animación persistida de la entrada (`"animation"`, `"none"` si
+/// ausente/desconocida; legacy compatible: el campo único pasa a ser la de
+/// entrada).
 fn animation_of(entry: &Value) -> HudElementAnimation {
     entry
         .get("animation")
+        .and_then(Value::as_str)
+        .and_then(HudElementAnimation::parse)
+        .unwrap_or_default()
+}
+
+/// Animación persistida de salida (`"exit_animation"`, `"none"` si ausente).
+fn exit_animation_of(entry: &Value) -> HudElementAnimation {
+    entry
+        .get("exit_animation")
         .and_then(Value::as_str)
         .and_then(HudElementAnimation::parse)
         .unwrap_or_default()
@@ -356,10 +373,20 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
                 text_value,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
-                animation: HudElementAnimation::None,
-                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                animation_delay: 0.0,
-                animation_loop: false,
+                animation: animation_of(entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -411,10 +438,20 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
             text_value: None,
             z_index: integer(entry.get("z_index")),
             locked: bool_value(entry.get("locked")),
-            animation: HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: 0.0,
-            animation_loop: false,
+            animation: animation_of(entry),
+            animation_duration: float_or(
+                entry.get("animation_duration"),
+                rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            ),
+            animation_delay: float_or(entry.get("animation_delay"), 0.0),
+            animation_loop: bool_value(entry.get("animation_loop")),
+            exit_animation: exit_animation_of(entry),
+            exit_animation_duration: float_or(
+                entry.get("exit_animation_duration"),
+                rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            ),
+            exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+            exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -470,10 +507,20 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
-                animation: HudElementAnimation::None,
-                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                animation_delay: 0.0,
-                animation_loop: false,
+                animation: animation_of(entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -530,10 +577,20 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
                 text_value: None,
                 z_index: integer(entry.get("z_index")),
                 locked: bool_value(entry.get("locked")),
-                animation: HudElementAnimation::None,
-                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                animation_delay: 0.0,
-                animation_loop: false,
+                animation: animation_of(entry),
+                animation_duration: float_or(
+                    entry.get("animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                animation_delay: float_or(entry.get("animation_delay"), 0.0),
+                animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -585,10 +642,20 @@ fn parse_life_bars(entries: &[Value]) -> Vec<HudElement> {
             text_value: None,
             z_index: integer(entry.get("z_index")),
             locked: bool_value(entry.get("locked")),
-            animation: HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: 0.0,
-            animation_loop: false,
+            animation: animation_of(entry),
+            animation_duration: float_or(
+                entry.get("animation_duration"),
+                rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            ),
+            animation_delay: float_or(entry.get("animation_delay"), 0.0),
+            animation_loop: bool_value(entry.get("animation_loop")),
+            exit_animation: exit_animation_of(entry),
+            exit_animation_duration: float_or(
+                entry.get("exit_animation_duration"),
+                rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            ),
+            exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+            exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
             fill_color: Some(color_required(entry.get("fill_color"))),
             shape_type: String::new(),
             round: float_required(entry.get("round")),
@@ -660,6 +727,13 @@ impl HudElements {
                 ),
                 animation_delay: float_or(entry.get("animation_delay"), 0.0),
                 animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(&entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -717,6 +791,13 @@ impl HudElements {
                 ),
                 animation_delay: float_or(entry.get("animation_delay"), 0.0),
                 animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(&entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: None,
                 shape_type: text_required(entry.get("shape_type")),
                 round: float_required(entry.get("round")),
@@ -774,6 +855,13 @@ impl HudElements {
                 ),
                 animation_delay: float_or(entry.get("animation_delay"), 0.0),
                 animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(&entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -836,6 +924,13 @@ impl HudElements {
                 ),
                 animation_delay: float_or(entry.get("animation_delay"), 0.0),
                 animation_loop: bool_value(entry.get("animation_loop")),
+                exit_animation: exit_animation_of(&entry),
+                exit_animation_duration: float_or(
+                    entry.get("exit_animation_duration"),
+                    rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                ),
+                exit_animation_delay: float_or(entry.get("exit_animation_delay"), 0.0),
+                exit_animation_loop: bool_value(entry.get("exit_animation_loop")),
                 fill_color: color(entry.get("fill_color")),
                 shape_type: String::new(),
                 round: 0.0,
@@ -1340,6 +1435,10 @@ mod tests {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: 0.0,
             animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: 0.0,
+            exit_animation_loop: false,
             fill_color: None,
             shape_type: "rect".to_string(),
             round: 4.0,
@@ -1668,6 +1767,10 @@ mod tests {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: 0.0,
             animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: 0.0,
+            exit_animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -1731,6 +1834,18 @@ mod tests {
 
         let mut literal_element = element;
         literal_element.text_value = Some(TextValue::literal("Jugar"));
+        let command = hud_element_props_command(
+            &literal_element,
+            json!({"animation": "fade_in", "preview_animation": "enter"}),
+        );
+        assert_eq!(command["animation"], "fade_in");
+        assert_eq!(command["preview_animation"], "enter");
+        let command = hud_element_props_command(
+            &literal_element,
+            json!({"exit_animation": "fade_out", "preview_animation": "exit"}),
+        );
+        assert_eq!(command["exit_animation"], "fade_out");
+        assert_eq!(command["preview_animation"], "exit");
         let command = hud_element_props_command(&literal_element, json!({"text": "Texto"}));
         assert_eq!(
             command["text"],
@@ -1907,5 +2022,171 @@ mod tests {
         assert_eq!(radio.font_size, 20.0);
         assert_eq!(radio.padding_x, 4.0);
         assert_eq!(radio.padding_y, 3.0);
+    }
+
+    #[test]
+    fn hud_elements_parse_enter_and_exit_animations_for_every_kind() {
+        let anim = json!({
+            "animation": "slide_in_from_bottom",
+            "animation_duration": 0.7,
+            "animation_delay": 0.1,
+            "animation_loop": true,
+            "exit_animation": "fade_out",
+            "exit_animation_duration": 0.4,
+            "exit_animation_delay": 0.05,
+            "exit_animation_loop": true
+        });
+        let with_anim = |mut item: Value| {
+            let obj = item.as_object_mut().expect("objeto");
+            for (key, value) in anim.as_object().expect("anim objeto") {
+                obj.insert(key.clone(), value.clone());
+            }
+            item
+        };
+        let elements = HudElements::from_event(&json!({
+            "scope": "player",
+            "screen_id": "main",
+            "boxes": [with_anim(json!({
+                "id": 1,
+                "text": {"kind": "literal", "value": "Hola"},
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "font_size": 24.0,
+                "z_index": 1,
+                "locked": false
+            }))],
+            "buttons": [with_anim(json!({
+                "id": 2,
+                "key": "play",
+                "text": {"kind": "literal", "value": "Jugar"},
+                "shape_type": "rect",
+                "round": 4.0,
+                "background_color": [0.1, 0.2, 0.3, 0.9],
+                "transparency_background": 0.9,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "font_path": "",
+                "font_name": "",
+                "border_color": [0.25, 0.52, 0.92, 1.0],
+                "border_weight": 1.4,
+                "font_size": 30.0,
+                "padding_x": 12.0,
+                "padding_y": 12.0,
+                "z_index": 2,
+                "locked": false
+            }))],
+            "images": [with_anim(json!({
+                "id": 3,
+                "image_name": "Icon",
+                "z_index": 3,
+                "locked": false
+            }))],
+            "objects": [with_anim(json!({
+                "id": 4,
+                "fill_color": [0.2, 0.3, 0.4, 1.0],
+                "z_index": 4,
+                "locked": false
+            }))],
+            "text_inputs": [with_anim(json!({
+                "id": 5,
+                "key": "name",
+                "visible": true,
+                "text": {"kind": "literal", "value": "Ana"},
+                "placeholder": "Name",
+                "max_length": 12,
+                "read_only": false,
+                "font_path": "",
+                "font_name": "",
+                "font_size": 28.0,
+                "padding_x": 8.0,
+                "padding_y": 6.0,
+                "z_index": 5,
+                "locked": false
+            }))],
+            "ranges": [with_anim(json!({
+                "id": 6,
+                "key": "volume",
+                "visible": true,
+                "value": 40.0,
+                "min": 0.0,
+                "max": 100.0,
+                "step": 5.0,
+                "z_index": 6,
+                "locked": false
+            }))],
+            "selects": [with_anim(json!({
+                "id": 7,
+                "key": "quality",
+                "visible": true,
+                "options": ["Low", "High"],
+                "selected": 0,
+                "font_path": "",
+                "font_name": "",
+                "font_size": 24.0,
+                "padding_x": 6.0,
+                "padding_y": 5.0,
+                "z_index": 7,
+                "locked": false
+            }))],
+            "radios": [with_anim(json!({
+                "id": 8,
+                "key": "mode",
+                "visible": true,
+                "options": ["A", "B"],
+                "selected": 0,
+                "font_path": "",
+                "font_name": "",
+                "font_size": 20.0,
+                "padding_x": 4.0,
+                "padding_y": 3.0,
+                "z_index": 8,
+                "locked": false
+            }))],
+            "life_bars": [with_anim(json!({
+                "id": 9,
+                "key": "life",
+                "visible": true,
+                "script_rhai": "",
+                "active": true,
+                "max_health": 100.0,
+                "current_health": 100.0,
+                "show_text": true,
+                "background_color": [0.09, 0.1, 0.14, 1.0],
+                "transparency_background": 1.0,
+                "fill_color": [0.16, 0.75, 0.35, 1.0],
+                "transparency_fill": 1.0,
+                "text_color": [1.0, 1.0, 1.0, 1.0],
+                "transparency_text": 1.0,
+                "border_color": [0.25, 0.52, 0.92, 1.0],
+                "border_weight": 1.4,
+                "round": 4.0,
+                "font_path": "",
+                "font_name": "",
+                "font_size": 30.0,
+                "z_index": 9,
+                "locked": false
+            }))]
+        }));
+
+        assert_eq!(elements.items.len(), 9);
+        for element in &elements.items {
+            assert_eq!(
+                element.animation,
+                HudElementAnimation::SlideInFromBottom,
+                "{:?}",
+                element.kind
+            );
+            assert_eq!(element.animation_duration, 0.7);
+            assert_eq!(element.animation_delay, 0.1);
+            assert!(element.animation_loop);
+            assert_eq!(
+                element.exit_animation,
+                HudElementAnimation::FadeOut,
+                "{:?}",
+                element.kind
+            );
+            assert_eq!(element.exit_animation_duration, 0.4);
+            assert_eq!(element.exit_animation_delay, 0.05);
+            assert!(element.exit_animation_loop);
+        }
     }
 }

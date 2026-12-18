@@ -17,8 +17,11 @@ pub mod viewport;
 
 pub use animation::{
     ANIMATION_DELAY_RANGE, ANIMATION_DURATION_RANGE, DEFAULT_ANIMATION_DELAY,
-    DEFAULT_ANIMATION_DURATION, HudAnimationConfig, HudAnimationTransform, HudElementAnimation,
-    animation_transform,
+    DEFAULT_ANIMATION_DURATION, HudAnimationConfig, HudAnimationDirection, HudAnimationKey,
+    HudAnimationPhase, HudAnimationStates, HudAnimationTransform, HudEditAnimationPreview,
+    HudElementAnimState, HudElementAnimation, HudElementAnimationFields,
+    advance_hud_element_animation, animation_config_runs, animation_transform,
+    finish_hud_animation_pass, hud_rect_with_transform, hud_vertices_with_transform,
 };
 pub use config::{
     BOX_STACK_GAP, BUTTON_FONT_SIZE_RANGE, BUTTON_PADDING_RANGE, DEFAULT_BUTTON_FONT_SIZE,

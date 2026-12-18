@@ -159,6 +159,10 @@ fn template_button(
         animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
         animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
         animation_loop: false,
+        exit_animation: crate::player_ui::HudElementAnimation::None,
+        exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+        exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+        exit_animation_loop: false,
     }
 }
 
@@ -197,6 +201,10 @@ fn template_text(
         animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
         animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
         animation_loop: false,
+        exit_animation: crate::player_ui::HudElementAnimation::None,
+        exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+        exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+        exit_animation_loop: false,
     }
 }
 

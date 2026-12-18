@@ -6,7 +6,7 @@ use crate::ipc::types::{
     EntityRestoreAnimation, EntityRestorePhysics, EntityRestoreScript, EntityRestoreTransform,
     PlayerUiScreenInfo,
 };
-use crate::player_ui::HudElementAnimation;
+use crate::player_ui::{HudAnimationDirection, HudElementAnimation};
 
 fn default_clip_loop() -> bool {
     true
@@ -447,18 +447,38 @@ pub enum EngineCommandCommon {
         /// Solo life bar: marcar como activa de la pantalla (radio).
         #[serde(default)]
         life_active: Option<bool>,
-        /// Animación básica (button/text/image/object): clave `snake_case`.
+        /// Animación de entrada (antes único campo: todos los elementos HUD,
+        /// clave `snake_case`).
         #[serde(default)]
         animation: Option<HudElementAnimation>,
-        /// Duración de la animación en segundos.
+        /// Duración de la animación de entrada en segundos.
         #[serde(default)]
         animation_duration: Option<f32>,
-        /// Retraso de la animación en segundos.
+        /// Retraso de la animación de entrada en segundos.
         #[serde(default)]
         animation_delay: Option<f32>,
-        /// Repetir la animación en bucle.
+        /// Repetir la animación de entrada en bucle.
         #[serde(default)]
         animation_loop: Option<bool>,
+        /// Animación de salida (al ocultarse/desaparecer el elemento).
+        #[serde(default)]
+        exit_animation: Option<HudElementAnimation>,
+        /// Duración de la animación de salida en segundos.
+        #[serde(default)]
+        exit_animation_duration: Option<f32>,
+        /// Retraso de la animación de salida en segundos.
+        #[serde(default)]
+        exit_animation_delay: Option<f32>,
+        /// Repetir en bucle la animación de salida (igual termina y oculta al
+        /// cumplir duración + retraso).
+        #[serde(default)]
+        exit_animation_loop: Option<bool>,
+        /// Preview inmediato en edición tras aplicar los props: reproduce una
+        /// vez la animación de entrada o salida elegida para este elemento y
+        /// vuelve al estado estable de edición. Solo lo envía el modal al
+        /// cambiar el dropdown de animación correspondiente.
+        #[serde(default)]
+        preview_animation: Option<HudAnimationDirection>,
     },
     /// Script Rhai opcional de una barra de vida (`fn on_life_change(...)`).
     SetPlayerUiLifeBarScript {
@@ -767,6 +787,70 @@ mod tests {
                 && pressed_bg == [0.5, 0.6, 0.7, 0.8]
                 && hover_text == [0.9, 0.9, 0.9, 1.0]
                 && pressed_text == [1.0, 1.0, 1.0, 1.0]
+        ));
+    }
+
+    #[test]
+    fn hud_props_deserialize_exit_animation_fields() {
+        let command = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "life_bar",
+            "id": 12,
+            "exit_animation": "fade_out",
+            "exit_animation_duration": 0.8,
+            "exit_animation_delay": 0.1,
+            "exit_animation_loop": true
+        }))
+        .expect("HUD exit animation props must deserialize");
+        assert!(matches!(
+            command,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                exit_animation: Some(crate::player_ui::HudElementAnimation::FadeOut),
+                exit_animation_duration: Some(0.8),
+                exit_animation_delay: Some(0.1),
+                exit_animation_loop: Some(true),
+                animation: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hud_props_deserialize_edit_preview_animation_direction() {
+        for (phase, expected) in [
+            ("enter", crate::player_ui::HudAnimationDirection::Enter),
+            ("exit", crate::player_ui::HudAnimationDirection::Exit),
+        ] {
+            let command = serde_json::from_value::<EngineCommandCommon>(json!({
+                "cmd": "set_player_ui_hud_element_props",
+                "element_kind": "button",
+                "id": 2,
+                "animation": "fade_in",
+                "preview_animation": phase
+            }))
+            .expect("preview_animation debe deserializar");
+            assert!(matches!(
+                command,
+                EngineCommandCommon::SetPlayerUiHudElementProps {
+                    animation: Some(crate::player_ui::HudElementAnimation::FadeIn),
+                    preview_animation: Some(direction),
+                    ..
+                } if direction == expected
+            ));
+        }
+        let no_preview = serde_json::from_value::<EngineCommandCommon>(json!({
+            "cmd": "set_player_ui_hud_element_props",
+            "element_kind": "button",
+            "id": 2,
+            "z_index": 1
+        }))
+        .expect("props sin preview deben deserializar");
+        assert!(matches!(
+            no_preview,
+            EngineCommandCommon::SetPlayerUiHudElementProps {
+                preview_animation: None,
+                ..
+            }
         ));
     }
 }

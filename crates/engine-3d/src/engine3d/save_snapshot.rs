@@ -257,10 +257,7 @@ impl State {
                     source_aspect: b.source_aspect,
                     z_index: b.z_index,
                     locked: b.locked,
-                    animation: b.animation,
-                    animation_duration: b.animation_duration,
-                    animation_delay: b.animation_delay,
-                    animation_loop: b.animation_loop,
+                    animations: b.animation_fields(),
                 });
             }
         }
@@ -309,10 +306,7 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
-                    animation: b.animation,
-                    animation_duration: b.animation_duration,
-                    animation_delay: b.animation_delay,
-                    animation_loop: b.animation_loop,
+                    animations: b.animation_fields(),
                     hover_background_color: b.hover_background_color,
                     pressed_background_color: b.pressed_background_color,
                     hover_text_color: b.hover_text_color,
@@ -364,6 +358,7 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 });
             }
         }
@@ -403,6 +398,7 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 });
             }
         }
@@ -445,6 +441,7 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 });
             }
         }
@@ -487,6 +484,7 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 });
             }
         }
@@ -522,10 +520,7 @@ impl State {
                     source_aspect: img.source_aspect,
                     z_index: img.z_index,
                     locked: img.locked,
-                    animation: img.animation,
-                    animation_duration: img.animation_duration,
-                    animation_delay: img.animation_delay,
-                    animation_loop: img.animation_loop,
+                    animations: img.animation_fields(),
                 });
             }
         }
@@ -561,10 +556,7 @@ impl State {
                     texture_path: obj.texture_path.clone(),
                     z_index: obj.z_index,
                     locked: obj.locked,
-                    animation: obj.animation,
-                    animation_duration: obj.animation_duration,
-                    animation_delay: obj.animation_delay,
-                    animation_loop: obj.animation_loop,
+                    animations: obj.animation_fields(),
                 });
             }
         }

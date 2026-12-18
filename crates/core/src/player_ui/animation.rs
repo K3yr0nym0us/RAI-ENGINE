@@ -7,6 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::config::UiHudRect;
+use super::hud_layers::HudLayerKind;
+
 /// Animación asignable a un elemento HUD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,6 +85,240 @@ pub const ANIMATION_DURATION_RANGE: (f32, f32) = (0.05, 10.0);
 /// Rango editable de retraso (segundos).
 pub const ANIMATION_DELAY_RANGE: (f32, f32) = (0.0, 10.0);
 
+fn default_animation_duration() -> f32 {
+    DEFAULT_ANIMATION_DURATION
+}
+
+/// Bloque serializable de las animaciones de un elemento (entrada + salida).
+///
+/// El campo histórico `animation` (con `animation_duration`/`animation_delay`/
+/// `animation_loop`) es ahora la animación de **entrada**; los campos `exit_*`
+/// forman la animación de **salida**. Los saves anteriores sin `exit_*`
+/// deserializan como `None`/valores por defecto (sin animación de salida).
+///
+/// Se incrusta con `#[serde(flatten)]` en snapshots y listas para conservar
+/// exactamente el JSON plano previo y añadir solo los campos nuevos.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HudElementAnimationFields {
+    /// Animación de entrada (al mostrarse el elemento).
+    #[serde(default)]
+    pub animation: HudElementAnimation,
+    #[serde(default = "default_animation_duration")]
+    pub animation_duration: f32,
+    #[serde(default)]
+    pub animation_delay: f32,
+    #[serde(default)]
+    pub animation_loop: bool,
+    /// Animación de salida (al ocultarse/desaparecer el elemento).
+    #[serde(default)]
+    pub exit_animation: HudElementAnimation,
+    #[serde(default = "default_animation_duration")]
+    pub exit_animation_duration: f32,
+    #[serde(default)]
+    pub exit_animation_delay: f32,
+    #[serde(default)]
+    pub exit_animation_loop: bool,
+}
+
+impl Default for HudElementAnimationFields {
+    fn default() -> Self {
+        Self {
+            animation: HudElementAnimation::None,
+            animation_duration: DEFAULT_ANIMATION_DURATION,
+            animation_delay: DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
+        }
+    }
+}
+
+impl HudElementAnimationFields {
+    pub fn enter_config(self) -> HudAnimationConfig {
+        HudAnimationConfig {
+            animation: self.animation,
+            duration: self.animation_duration,
+            delay: self.animation_delay,
+            looping: self.animation_loop,
+        }
+    }
+
+    pub fn exit_config(self) -> HudAnimationConfig {
+        HudAnimationConfig {
+            animation: self.exit_animation,
+            duration: self.exit_animation_duration,
+            delay: self.exit_animation_delay,
+            looping: self.exit_animation_loop,
+        }
+    }
+}
+
+/// Fase runtime de visibilidad/animación de un elemento HUD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HudAnimationPhase {
+    /// No visible (el elemento no se dibuja).
+    #[default]
+    Hidden,
+    /// Reproduciendo la animación de entrada; visible mientras dura.
+    Entering,
+    /// Visible estable (animación de entrada terminada o inexistente).
+    Shown,
+    /// Reproduciendo la animación de salida; se sigue dibujando hasta terminar.
+    Exiting,
+}
+
+/// Estado runtime de la animación entrada/salida de un elemento.
+///
+/// La lógica es pura: los motores solo aportan `desired_visible` (si el
+/// elemento debe estar visible este frame según pantalla activa y `visible`
+/// persistido) y el `dt` del frame. `elapsed` es el tiempo desde el inicio de
+/// la animación en curso.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HudElementAnimState {
+    pub phase: HudAnimationPhase,
+    pub elapsed: f32,
+}
+
+/// `true` si la configuración produce una animación real (no `None` y
+/// duración finita positiva).
+pub fn animation_config_runs(cfg: HudAnimationConfig) -> bool {
+    cfg.animation.is_animated() && cfg.duration.is_finite() && cfg.duration > 0.0
+}
+
+fn sanitized_delay(delay: f32) -> f32 {
+    if delay.is_finite() && delay > 0.0 {
+        delay
+    } else {
+        0.0
+    }
+}
+
+impl HudElementAnimState {
+    /// `true` mientras el elemento debe pintarse (incluye saliendo).
+    pub fn is_drawn(self) -> bool {
+        self.phase != HudAnimationPhase::Hidden
+    }
+
+    /// `true` si hay una animación en curso (entrada o salida).
+    pub fn is_animating(self) -> bool {
+        matches!(
+            self.phase,
+            HudAnimationPhase::Entering | HudAnimationPhase::Exiting
+        )
+    }
+
+    /// `true` si el elemento puede recibir interacción (visible y no saliendo).
+    pub fn is_interactive(self) -> bool {
+        matches!(
+            self.phase,
+            HudAnimationPhase::Entering | HudAnimationPhase::Shown
+        )
+    }
+
+    fn start_enter(&mut self, enter: HudAnimationConfig) {
+        self.elapsed = 0.0;
+        self.phase = if animation_config_runs(enter) {
+            HudAnimationPhase::Entering
+        } else {
+            HudAnimationPhase::Shown
+        };
+    }
+
+    fn start_exit(&mut self, exit: HudAnimationConfig) {
+        self.elapsed = 0.0;
+        self.phase = if animation_config_runs(exit) {
+            HudAnimationPhase::Exiting
+        } else {
+            HudAnimationPhase::Hidden
+        };
+    }
+
+    /// Avanza la máquina de estados un frame.
+    ///
+    /// - Nace `Hidden`; con `desired_visible` pasa a `Entering` (si hay
+    ///   animación de entrada válida) o directamente a `Shown`.
+    /// - Al dejar de querer verse (`!desired_visible`) pasa a `Exiting` (si hay
+    ///   animación de salida válida) o directamente a `Hidden`; sin animación
+    ///   de salida nunca se queda bloqueado.
+    /// - La salida siempre termina (una sola pasada, aunque `looping` esté
+    ///   activo en su configuración) y oculta el elemento al completar
+    ///   `delay + duration`.
+    /// - La entrada con `looping` se queda en `Entering` (animación continua)
+    ///   hasta que deje de querer verse.
+    pub fn advance(
+        &mut self,
+        desired_visible: bool,
+        enter: HudAnimationConfig,
+        exit: HudAnimationConfig,
+        dt: f32,
+    ) {
+        let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
+        match self.phase {
+            HudAnimationPhase::Hidden => {
+                if desired_visible {
+                    self.start_enter(enter);
+                }
+            }
+            HudAnimationPhase::Shown => {
+                if !desired_visible {
+                    self.start_exit(exit);
+                }
+            }
+            HudAnimationPhase::Entering => {
+                if !desired_visible {
+                    self.start_exit(exit);
+                } else {
+                    self.elapsed += dt;
+                    if !enter.looping {
+                        let end = sanitized_delay(enter.delay) + enter.duration.max(0.0);
+                        if self.elapsed >= end {
+                            self.phase = HudAnimationPhase::Shown;
+                            self.elapsed = 0.0;
+                        }
+                    }
+                }
+            }
+            HudAnimationPhase::Exiting => {
+                if desired_visible {
+                    self.start_enter(enter);
+                } else {
+                    self.elapsed += dt;
+                    let end = sanitized_delay(exit.delay) + exit.duration.max(0.0);
+                    if self.elapsed >= end {
+                        self.phase = HudAnimationPhase::Hidden;
+                        self.elapsed = 0.0;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Transformación a aplicar al elemento en su fase actual.
+    ///
+    /// `Hidden`/`Shown` son identidad. La salida se evalúa siempre una sola
+    /// vez (`looping` ignorado) para que el elemento pueda ocultarse al
+    /// completar la animación.
+    pub fn transform(
+        self,
+        enter: HudAnimationConfig,
+        exit: HudAnimationConfig,
+    ) -> HudAnimationTransform {
+        match self.phase {
+            HudAnimationPhase::Hidden | HudAnimationPhase::Shown => HudAnimationTransform::IDENTITY,
+            HudAnimationPhase::Entering => animation_transform(enter, self.elapsed),
+            HudAnimationPhase::Exiting => animation_transform(
+                HudAnimationConfig {
+                    looping: false,
+                    ..exit
+                },
+                self.elapsed,
+            ),
+        }
+    }
+}
+
 /// Configuración de animación de un elemento (los 4 campos persistidos).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HudAnimationConfig {
@@ -156,6 +393,50 @@ impl HudAnimationTransform {
             && self.offset_x_px.abs() < 1e-6
             && self.offset_y_px.abs() < 1e-6
             && (self.scale - 1.0).abs() < 1e-6
+    }
+}
+
+/// Aplica la transformación de animación a un rect HUD **en espacio
+/// autorado** (NDC): offset en px de referencia 1080 y escala sobre el centro.
+/// `+offset_y_px` del evaluador es hacia abajo en pantalla ⇒ se resta en NDC.
+pub fn hud_rect_with_transform(rect: UiHudRect, tr: HudAnimationTransform) -> UiHudRect {
+    if tr.is_identity() {
+        return rect;
+    }
+    let k = 2.0 / super::config::HUD_REFERENCE_HEIGHT_PX;
+    UiHudRect {
+        center_x: rect.center_x + tr.offset_x_px * k,
+        center_y: rect.center_y - tr.offset_y_px * k,
+        width: rect.width * tr.scale.max(0.0),
+        height: rect.height * tr.scale.max(0.0),
+    }
+}
+
+/// Aplica la transformación de animación a los vértices de un objeto HUD en
+/// espacio autorado: escala sobre el centro del bbox + offset en px 1080.
+/// `+offset_y_px` es hacia abajo ⇒ se resta en NDC.
+pub fn hud_vertices_with_transform(vertices: &mut [[f32; 2]], tr: HudAnimationTransform) {
+    if tr.is_identity() || vertices.is_empty() {
+        return;
+    }
+    let [mut min_x, mut min_y] = vertices[0];
+    let [mut max_x, mut max_y] = vertices[0];
+    for v in vertices.iter() {
+        min_x = min_x.min(v[0]);
+        min_y = min_y.min(v[1]);
+        max_x = max_x.max(v[0]);
+        max_y = max_y.max(v[1]);
+    }
+    let cx = (min_x + max_x) * 0.5;
+    let cy = (min_y + max_y) * 0.5;
+    let k = 2.0 / super::config::HUD_REFERENCE_HEIGHT_PX;
+    let dx = tr.offset_x_px * k;
+    let dy = -tr.offset_y_px * k;
+    for v in vertices.iter_mut() {
+        *v = [
+            cx + (v[0] - cx) * tr.scale + dx,
+            cy + (v[1] - cy) * tr.scale + dy,
+        ];
     }
 }
 
@@ -238,52 +519,207 @@ pub fn animation_transform(cfg: HudAnimationConfig, t: f32) -> HudAnimationTrans
     }
 }
 
-impl super::config::PlayerUiButton {
-    /// Configuración de animación persistida del botón.
-    pub fn animation_config(&self) -> HudAnimationConfig {
-        HudAnimationConfig {
-            animation: self.animation,
-            duration: self.animation_duration,
-            delay: self.animation_delay,
-            looping: self.animation_loop,
+macro_rules! impl_hud_element_animation_accessors {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl $ty {
+                /// Configuración de la animación de **entrada** persistida.
+                pub fn animation_config(&self) -> HudAnimationConfig {
+                    HudAnimationConfig {
+                        animation: self.animation,
+                        duration: self.animation_duration,
+                        delay: self.animation_delay,
+                        looping: self.animation_loop,
+                    }
+                }
+
+                /// Configuración de la animación de **salida** persistida.
+                pub fn exit_animation_config(&self) -> HudAnimationConfig {
+                    HudAnimationConfig {
+                        animation: self.exit_animation,
+                        duration: self.exit_animation_duration,
+                        delay: self.exit_animation_delay,
+                        looping: self.exit_animation_loop,
+                    }
+                }
+
+                /// Bloque serializable con ambas animaciones (entrada + salida).
+                pub fn animation_fields(&self) -> HudElementAnimationFields {
+                    HudElementAnimationFields {
+                        animation: self.animation,
+                        animation_duration: self.animation_duration,
+                        animation_delay: self.animation_delay,
+                        animation_loop: self.animation_loop,
+                        exit_animation: self.exit_animation,
+                        exit_animation_duration: self.exit_animation_duration,
+                        exit_animation_delay: self.exit_animation_delay,
+                        exit_animation_loop: self.exit_animation_loop,
+                    }
+                }
+
+                /// Escribe ambas animaciones desde un bloque persistido.
+                pub fn apply_animation_fields(&mut self, fields: HudElementAnimationFields) {
+                    self.animation = fields.animation;
+                    self.animation_duration = fields.animation_duration;
+                    self.animation_delay = fields.animation_delay;
+                    self.animation_loop = fields.animation_loop;
+                    self.exit_animation = fields.exit_animation;
+                    self.exit_animation_duration = fields.exit_animation_duration;
+                    self.exit_animation_delay = fields.exit_animation_delay;
+                    self.exit_animation_loop = fields.exit_animation_loop;
+                }
+            }
+        )+
+    };
+}
+
+impl_hud_element_animation_accessors!(
+    super::config::PlayerUiTextBox,
+    super::config::PlayerUiButton,
+    super::config::PlayerUiImage,
+    super::config::PlayerUiObject,
+    super::config::PlayerUiTextInput,
+    super::config::PlayerUiRange,
+    super::config::PlayerUiSelect,
+    super::config::PlayerUiRadioGroup,
+    super::config::PlayerUiLifeBar,
+);
+
+/// Clave runtime de la animación de un elemento de una pantalla concreta.
+pub type HudAnimationKey = (String, HudLayerKind, u32);
+
+/// Estados runtime por elemento (`screen_key`, tipo, id).
+pub type HudAnimationStates = std::collections::HashMap<HudAnimationKey, HudElementAnimState>;
+
+/// Dirección de una animación de elemento HUD (entrada o salida).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HudAnimationDirection {
+    Enter,
+    Exit,
+}
+
+impl HudAnimationDirection {
+    /// Parsea `"enter"` / `"exit"` (claves IPC del preview del editor).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "enter" => Some(Self::Enter),
+            "exit" => Some(Self::Exit),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enter => "enter",
+            Self::Exit => "exit",
         }
     }
 }
 
-impl super::config::PlayerUiTextBox {
-    /// Configuración de animación persistida de la caja de texto.
-    pub fn animation_config(&self) -> HudAnimationConfig {
-        HudAnimationConfig {
-            animation: self.animation,
-            duration: self.animation_duration,
-            delay: self.animation_delay,
-            looping: self.animation_loop,
+/// Preview puntual de una animación de entrada o salida en modo edición.
+///
+/// Se ejecuta una sola vez (ignora `looping`) y al completar `delay +
+/// duration` deja de existir: el motor vuelve a mostrar el elemento estable
+/// en identidad, sin tocar su visibilidad persistida ni la máquina de estados
+/// de play. Solo puede haber un preview activo a la vez en el motor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HudEditAnimationPreview {
+    pub key: HudAnimationKey,
+    pub direction: HudAnimationDirection,
+    pub elapsed: f32,
+    pub enter: HudAnimationConfig,
+    pub exit: HudAnimationConfig,
+}
+
+impl HudEditAnimationPreview {
+    /// Crea un preview si la animación elegida es válida (no `None` y con
+    /// duración finita positiva). `None` si no hay nada que reproducir.
+    pub fn new(
+        key: HudAnimationKey,
+        direction: HudAnimationDirection,
+        enter: HudAnimationConfig,
+        exit: HudAnimationConfig,
+    ) -> Option<Self> {
+        let chosen = match direction {
+            HudAnimationDirection::Enter => enter,
+            HudAnimationDirection::Exit => exit,
+        };
+        if !animation_config_runs(chosen) {
+            return None;
         }
+        Some(Self {
+            key,
+            direction,
+            elapsed: 0.0,
+            enter,
+            exit,
+        })
+    }
+
+    fn chosen_config(&self) -> HudAnimationConfig {
+        match self.direction {
+            HudAnimationDirection::Enter => self.enter,
+            HudAnimationDirection::Exit => self.exit,
+        }
+    }
+
+    /// `true` mientras el preview sigue en curso; al llegar a `delay +
+    /// duration` devuelve `false` (el llamante debe descartarlo).
+    pub fn advance(&mut self, dt: f32) -> bool {
+        let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
+        self.elapsed += dt;
+        let cfg = self.chosen_config();
+        let end = sanitized_delay(cfg.delay) + cfg.duration.max(0.0);
+        self.elapsed < end
+    }
+
+    /// Transformación de preview: siempre un solo pase (sin bucle), tanto
+    /// para entrada como para salida.
+    pub fn transform(&self) -> HudAnimationTransform {
+        animation_transform(
+            HudAnimationConfig {
+                looping: false,
+                ..self.chosen_config()
+            },
+            self.elapsed,
+        )
     }
 }
 
-impl super::config::PlayerUiImage {
-    /// Configuración de animación persistida de la imagen.
-    pub fn animation_config(&self) -> HudAnimationConfig {
-        HudAnimationConfig {
-            animation: self.animation,
-            duration: self.animation_duration,
-            delay: self.animation_delay,
-            looping: self.animation_loop,
-        }
+/// Avanza un elemento del mapa runtime durante el barrido de un frame.
+///
+/// Si el elemento no está activo (`desired_visible=false`) y aún no tenía
+/// estado, no se crea entrada. `visited` acumula las claves vistas en el
+/// modelo para que el barrido final pueda descartar las de elementos
+/// borrados/ocultos.
+#[allow(clippy::too_many_arguments)]
+pub fn advance_hud_element_animation(
+    states: &mut HudAnimationStates,
+    visited: &mut std::collections::HashSet<HudAnimationKey>,
+    key: HudAnimationKey,
+    desired_visible: bool,
+    enter: HudAnimationConfig,
+    exit: HudAnimationConfig,
+    dt: f32,
+) {
+    if !desired_visible && !states.contains_key(&key) {
+        return;
     }
+    let state = states.entry(key.clone()).or_default();
+    state.advance(desired_visible, enter, exit, dt);
+    visited.insert(key);
 }
 
-impl super::config::PlayerUiObject {
-    /// Configuración de animación persistida del objeto.
-    pub fn animation_config(&self) -> HudAnimationConfig {
-        HudAnimationConfig {
-            animation: self.animation,
-            duration: self.animation_duration,
-            delay: self.animation_delay,
-            looping: self.animation_loop,
-        }
-    }
+/// Cierra el barrido: conserva solo estados visitados y dibujables (oculta y
+/// elimina los que terminaron la salida o cuyos elementos ya no existen) y
+/// devuelve `true` si queda alguna animación en curso.
+pub fn finish_hud_animation_pass(
+    states: &mut HudAnimationStates,
+    visited: &std::collections::HashSet<HudAnimationKey>,
+) -> bool {
+    states.retain(|key, state| visited.contains(key) && state.is_drawn());
+    states.values().any(|state| state.is_animating())
 }
 
 #[cfg(test)]
@@ -437,5 +873,336 @@ mod tests {
         .clamped();
         close(nan.duration, DEFAULT_ANIMATION_DURATION);
         close(nan.delay, DEFAULT_ANIMATION_DELAY);
+    }
+
+    fn enter_cfg(animation: HudElementAnimation, duration: f32) -> HudAnimationConfig {
+        HudAnimationConfig {
+            animation,
+            duration,
+            delay: 0.0,
+            looping: false,
+        }
+    }
+
+    fn exit_cfg(animation: HudElementAnimation, duration: f32) -> HudAnimationConfig {
+        HudAnimationConfig {
+            animation,
+            duration,
+            delay: 0.0,
+            looping: false,
+        }
+    }
+
+    #[test]
+    fn state_enters_then_settles_and_exits_before_hiding() {
+        let enter = enter_cfg(HudElementAnimation::FadeIn, 1.0);
+        let exit = exit_cfg(HudElementAnimation::FadeOut, 0.5);
+        let mut s = HudElementAnimState::default();
+        assert_eq!(s.phase, HudAnimationPhase::Hidden);
+        assert!(!s.is_drawn());
+
+        s.advance(true, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Entering);
+        assert!(s.is_drawn() && s.is_interactive());
+        close(s.transform(enter, exit).alpha, 0.0);
+
+        s.advance(true, enter, exit, 0.5);
+        assert_eq!(s.phase, HudAnimationPhase::Entering);
+        close(s.transform(enter, exit).alpha, 0.5);
+
+        s.advance(true, enter, exit, 0.5);
+        assert_eq!(s.phase, HudAnimationPhase::Shown);
+        assert!(s.transform(enter, exit).is_identity());
+
+        // Ocultar: la salida se dibuja hasta completar duración+retraso.
+        s.advance(false, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Exiting);
+        assert!(s.is_drawn() && !s.is_interactive());
+        close(s.transform(enter, exit).alpha, 1.0);
+        s.advance(false, enter, exit, 0.25);
+        assert_eq!(s.phase, HudAnimationPhase::Exiting);
+        close(s.transform(enter, exit).alpha, 0.5);
+        s.advance(false, enter, exit, 0.25);
+        assert_eq!(s.phase, HudAnimationPhase::Hidden);
+        assert!(!s.is_drawn());
+    }
+
+    #[test]
+    fn no_exit_animation_hides_immediately_without_blocking() {
+        let enter = enter_cfg(HudElementAnimation::None, 1.0);
+        let exit = exit_cfg(HudElementAnimation::None, 1.0);
+        let mut s = HudElementAnimState::default();
+        s.advance(true, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Shown);
+        s.advance(false, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Hidden);
+        assert!(!s.is_drawn());
+        // Reaparecer vuelve a mostrarlo.
+        s.advance(true, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Shown);
+    }
+
+    #[test]
+    fn invalid_duration_or_none_skips_enter() {
+        for cfg in [
+            enter_cfg(HudElementAnimation::None, 1.0),
+            enter_cfg(HudElementAnimation::FadeIn, 0.0),
+            enter_cfg(HudElementAnimation::FadeIn, f32::NAN),
+        ] {
+            let mut s = HudElementAnimState::default();
+            s.advance(true, cfg, HudAnimationConfig::default(), 0.016);
+            assert_eq!(s.phase, HudAnimationPhase::Shown, "{cfg:?}");
+        }
+    }
+
+    #[test]
+    fn exit_animation_always_completes_even_if_loop_flag_set() {
+        let enter = enter_cfg(HudElementAnimation::None, 1.0);
+        let exit = HudAnimationConfig {
+            looping: true,
+            ..exit_cfg(HudElementAnimation::FadeOut, 0.5)
+        };
+        let mut s = HudElementAnimState {
+            phase: HudAnimationPhase::Shown,
+            elapsed: 0.0,
+        };
+        s.advance(false, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Exiting);
+        // A mitad de la salida el loop se ignora: transform de un solo pase.
+        s.advance(false, enter, exit, 0.25);
+        close(s.transform(enter, exit).alpha, 0.5);
+        s.advance(false, enter, exit, 0.25);
+        assert_eq!(s.phase, HudAnimationPhase::Hidden);
+    }
+
+    #[test]
+    fn exit_delay_keeps_initial_state_then_completes() {
+        let enter = enter_cfg(HudElementAnimation::None, 1.0);
+        let exit = HudAnimationConfig {
+            delay: 0.5,
+            ..exit_cfg(HudElementAnimation::FadeOut, 0.5)
+        };
+        let mut s = HudElementAnimState {
+            phase: HudAnimationPhase::Shown,
+            elapsed: 0.0,
+        };
+        s.advance(false, enter, exit, 0.0);
+        close(s.transform(enter, exit).alpha, 1.0);
+        s.advance(false, enter, exit, 0.5);
+        assert_eq!(s.phase, HudAnimationPhase::Exiting);
+        close(s.transform(enter, exit).alpha, 1.0);
+        s.advance(false, enter, exit, 0.25);
+        close(s.transform(enter, exit).alpha, 0.5);
+        s.advance(false, enter, exit, 0.25);
+        assert_eq!(s.phase, HudAnimationPhase::Hidden);
+    }
+
+    #[test]
+    fn looping_enter_stays_animating_until_hidden_and_can_be_interrupted() {
+        let enter = HudAnimationConfig {
+            looping: true,
+            ..enter_cfg(HudElementAnimation::Float, 1.0)
+        };
+        let exit = exit_cfg(HudElementAnimation::FadeOut, 0.5);
+        let mut s = HudElementAnimState::default();
+        s.advance(true, enter, exit, 0.0);
+        for _ in 0..20 {
+            s.advance(true, enter, exit, 0.1);
+        }
+        assert_eq!(s.phase, HudAnimationPhase::Entering);
+        assert!(s.is_animating());
+        // Interrumpir a mitad de entrada arranca la salida.
+        s.advance(false, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Exiting);
+        // Reaparecer durante la salida reinicia la entrada.
+        s.advance(true, enter, exit, 0.0);
+        assert_eq!(s.phase, HudAnimationPhase::Entering);
+    }
+
+    #[test]
+    fn animation_fields_deserialize_legacy_single_animation_as_enter() {
+        let legacy: HudElementAnimationFields = serde_json::from_value(serde_json::json!({
+            "animation": "fade_in",
+            "animation_duration": 1.2,
+            "animation_delay": 0.2,
+            "animation_loop": true
+        }))
+        .expect("legacy fields must deserialize");
+        assert_eq!(legacy.animation, HudElementAnimation::FadeIn);
+        close(legacy.animation_duration, 1.2);
+        close(legacy.animation_delay, 0.2);
+        assert!(legacy.animation_loop);
+        assert_eq!(legacy.exit_animation, HudElementAnimation::None);
+        close(legacy.exit_animation_duration, DEFAULT_ANIMATION_DURATION);
+
+        let both: HudElementAnimationFields = serde_json::from_value(serde_json::json!({
+            "animation": "slide_in_from_bottom",
+            "exit_animation": "fade_out",
+            "exit_animation_duration": 0.3
+        }))
+        .expect("enter/exit fields must deserialize");
+        assert_eq!(both.animation, HudElementAnimation::SlideInFromBottom);
+        assert_eq!(both.exit_animation, HudElementAnimation::FadeOut);
+        close(both.exit_animation_duration, 0.3);
+    }
+
+    #[test]
+    fn state_map_advances_new_and_exiting_elements_and_drops_hidden() {
+        use std::collections::HashSet;
+        let mut states = HudAnimationStates::new();
+        let mut visited = HashSet::new();
+        let key = ("player:main".to_string(), HudLayerKind::Button, 1);
+        let enter = enter_cfg(HudElementAnimation::FadeIn, 0.5);
+        let exit = exit_cfg(HudElementAnimation::FadeOut, 0.5);
+
+        // No activo y sin estado: no se crea entrada.
+        advance_hud_element_animation(
+            &mut states,
+            &mut visited,
+            key.clone(),
+            false,
+            enter,
+            exit,
+            0.1,
+        );
+        assert!(states.is_empty());
+        assert!(!finish_hud_animation_pass(&mut states, &visited));
+
+        // Activo: nace Entrando; un elemento no visitado se descarta.
+        visited.clear();
+        advance_hud_element_animation(
+            &mut states,
+            &mut visited,
+            key.clone(),
+            true,
+            enter,
+            exit,
+            0.0,
+        );
+        assert_eq!(states[&key].phase, HudAnimationPhase::Entering);
+        assert!(finish_hud_animation_pass(&mut states, &visited));
+
+        // Deja de estar activo: pasa a Saliendo y sigue dibujándose hasta
+        // completar; al terminar se elimina del mapa.
+        visited.clear();
+        advance_hud_element_animation(
+            &mut states,
+            &mut visited,
+            key.clone(),
+            false,
+            enter,
+            exit,
+            0.0,
+        );
+        assert_eq!(states[&key].phase, HudAnimationPhase::Exiting);
+        assert_eq!(states[&key].transform(enter, exit).alpha, 1.0);
+        assert!(finish_hud_animation_pass(&mut states, &visited));
+
+        visited.clear();
+        advance_hud_element_animation(
+            &mut states,
+            &mut visited,
+            key.clone(),
+            false,
+            enter,
+            exit,
+            0.5,
+        );
+        assert!(!finish_hud_animation_pass(&mut states, &visited));
+        assert!(!states.contains_key(&key));
+    }
+
+    #[test]
+    fn edit_preview_runs_one_shot_and_expires_for_enter_and_exit() {
+        let key = ("player:main".to_string(), HudLayerKind::Text, 7);
+        let enter = HudAnimationConfig {
+            animation: HudElementAnimation::FadeIn,
+            duration: 0.4,
+            delay: 0.1,
+            looping: true,
+        };
+        let exit = HudAnimationConfig {
+            animation: HudElementAnimation::FadeOut,
+            duration: 0.3,
+            delay: 0.0,
+            looping: true,
+        };
+
+        let mut preview =
+            HudEditAnimationPreview::new(key.clone(), HudAnimationDirection::Enter, enter, exit)
+                .expect("preview de entrada válido");
+        assert_eq!(preview.key, key);
+        assert_eq!(preview.direction, HudAnimationDirection::Enter);
+        close(preview.transform().alpha, 0.0);
+        // Retraso: sigue activo con estado inicial.
+        assert!(preview.advance(0.1));
+        close(preview.transform().alpha, 0.0);
+        // Mitad de la rampa (smoothstep 0.5).
+        assert!(preview.advance(0.2));
+        close(preview.transform().alpha, 0.5);
+        // Termina en delay + duration aunque looping=true.
+        assert!(!preview.advance(0.2));
+
+        let mut preview =
+            HudEditAnimationPreview::new(key.clone(), HudAnimationDirection::Exit, enter, exit)
+                .expect("preview de salida válido");
+        assert_eq!(preview.direction, HudAnimationDirection::Exit);
+        close(preview.transform().alpha, 1.0);
+        assert!(preview.advance(0.15));
+        close(preview.transform().alpha, 0.5);
+        assert!(!preview.advance(0.15));
+
+        // Sin animación o duración inválida no hay preview (solo limpia).
+        assert!(
+            HudEditAnimationPreview::new(
+                key.clone(),
+                HudAnimationDirection::Enter,
+                HudAnimationConfig::default(),
+                exit,
+            )
+            .is_none()
+        );
+        assert!(
+            HudEditAnimationPreview::new(
+                key,
+                HudAnimationDirection::Exit,
+                enter,
+                HudAnimationConfig {
+                    animation: HudElementAnimation::FadeOut,
+                    duration: 0.0,
+                    ..HudAnimationConfig::default()
+                },
+            )
+            .is_none()
+        );
+        assert_eq!(
+            HudAnimationDirection::parse("enter"),
+            Some(HudAnimationDirection::Enter)
+        );
+        assert_eq!(
+            HudAnimationDirection::parse("EXIT"),
+            Some(HudAnimationDirection::Exit)
+        );
+        assert_eq!(HudAnimationDirection::parse("otra"), None);
+    }
+
+    #[test]
+    fn element_kind_maps_to_hud_layer_kind() {
+        use crate::player_ui::HudLayerKind;
+        let cases = [
+            ("text", HudLayerKind::Text),
+            ("button", HudLayerKind::Button),
+            ("image", HudLayerKind::Image),
+            ("object", HudLayerKind::Object),
+            ("text_input", HudLayerKind::TextInput),
+            ("range", HudLayerKind::Range),
+            ("select", HudLayerKind::Select),
+            ("radio", HudLayerKind::Radio),
+            ("life_bar", HudLayerKind::LifeBar),
+        ];
+        for (key, kind) in cases {
+            assert_eq!(HudLayerKind::from_element_kind(key), Some(kind), "{key}");
+        }
+        assert_eq!(HudLayerKind::from_element_kind("desconocido"), None);
     }
 }

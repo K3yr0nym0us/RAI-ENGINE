@@ -7,7 +7,6 @@ use std::{
 use winit::event_loop::EventLoopProxy;
 
 use rai_engine_core::i18n::TextValue;
-use rai_engine_core::player_ui::HudElementAnimation;
 use serde::{Deserialize, Serialize};
 
 pub use crate::engine2d::engine_command::{EngineCommand, EngineCommand2dOnly};
@@ -333,12 +332,9 @@ pub struct SavePlayerUiTextBoxSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    /// Animación de entrada/salida del elemento (campos planos).
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -406,12 +402,8 @@ pub struct SavePlayerUiButtonSnapshot {
     pub padding_x: f32,
     /// Padding vertical (px de referencia) por lado; siempre presente.
     pub padding_y: f32,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -444,6 +436,8 @@ pub struct SavePlayerUiTextInputSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -468,6 +462,8 @@ pub struct SavePlayerUiRangeSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 /// Barra de vida HUD en manifest / snapshot del motor. Todos los campos
@@ -520,6 +516,8 @@ pub struct SavePlayerUiLifeBarSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -550,6 +548,8 @@ pub struct SavePlayerUiSelectSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -580,6 +580,8 @@ pub struct SavePlayerUiRadioGroupSnapshot {
     pub source_aspect: Option<f32>,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -605,12 +607,8 @@ pub struct SavePlayerUiObjectSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 fn default_object_fill() -> [f32; 4] {
@@ -643,12 +641,8 @@ pub struct SavePlayerUiImageSnapshot {
     pub z_index: i32,
     #[serde(default)]
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -1135,12 +1129,8 @@ pub struct PlayerUiTextBoxListItem {
     pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1190,12 +1180,8 @@ pub struct PlayerUiButtonListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1220,6 +1206,8 @@ pub struct PlayerUiTextInputListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1235,6 +1223,8 @@ pub struct PlayerUiRangeListItem {
     pub step: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1265,6 +1255,8 @@ pub struct PlayerUiLifeBarListItem {
     pub font_size: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1284,6 +1276,8 @@ pub struct PlayerUiSelectListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1303,6 +1297,8 @@ pub struct PlayerUiRadioGroupListItem {
     pub padding_y: f32,
     pub z_index: i32,
     pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1311,12 +1307,8 @@ pub struct PlayerUiImageListItem {
     pub image_name: String,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -1330,12 +1322,8 @@ pub struct PlayerUiObjectListItem {
     pub texture_name: String,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation` en core);
-    /// siempre presente en snapshots/listas (sin compat legacy).
-    pub animation: HudElementAnimation,
-    pub animation_duration: f32,
-    pub animation_delay: f32,
-    pub animation_loop: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
 }
 
 /// Información básica de un fondo almacenado en el motor.
@@ -1530,10 +1518,7 @@ mod tests {
             source_aspect: 7.111_111,
             z_index: 1,
             locked: false,
-            animation: rai_engine_core::player_ui::HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-            animation_loop: false,
+            animations: Default::default(),
         };
         let button = SavePlayerUiButtonSnapshot {
             scope: "player".into(),
@@ -1561,10 +1546,7 @@ mod tests {
             source_aspect: Some(2.0),
             z_index: 2,
             locked: false,
-            animation: rai_engine_core::player_ui::HudElementAnimation::None,
-            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-            animation_loop: false,
+            animations: Default::default(),
             hover_background_color: Some([0.1, 0.2, 0.3, 0.4]),
             pressed_background_color: None,
             hover_text_color: None,
@@ -1640,6 +1622,7 @@ mod tests {
             source_aspect: Some(4.0),
             z_index: 3,
             locked: false,
+            animations: Default::default(),
         };
         let value = serde_json::to_value(&input).unwrap();
         let decoded: SavePlayerUiTextInputSnapshot = serde_json::from_value(value.clone()).unwrap();
@@ -1662,6 +1645,7 @@ mod tests {
             source_aspect: Some(4.0),
             z_index: 4,
             locked: false,
+            animations: Default::default(),
         };
         let value = serde_json::to_value(&range).unwrap();
         let decoded: SavePlayerUiRangeSnapshot = serde_json::from_value(value.clone()).unwrap();
@@ -1686,10 +1670,7 @@ mod tests {
                 font_size: 24.0,
                 z_index: 1,
                 locked: false,
-                animation: rai_engine_core::player_ui::HudElementAnimation::None,
-                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-                animation_loop: false,
+                animations: Default::default(),
             }],
             buttons: vec![PlayerUiButtonListItem {
                 id: 2,
@@ -1717,10 +1698,7 @@ mod tests {
                 padding_y: 16.0,
                 z_index: 2,
                 locked: false,
-                animation: rai_engine_core::player_ui::HudElementAnimation::None,
-                animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
-                animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
-                animation_loop: false,
+                animations: Default::default(),
             }],
             images: Vec::new(),
             objects: Vec::new(),
@@ -1751,6 +1729,7 @@ mod tests {
                 font_size: 30.0,
                 z_index: 3,
                 locked: false,
+                animations: Default::default(),
             }],
         };
         let value = serde_json::to_value(event).unwrap();

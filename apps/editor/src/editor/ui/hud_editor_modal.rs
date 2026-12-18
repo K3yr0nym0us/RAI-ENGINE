@@ -145,6 +145,118 @@ fn animation_label(locale: Locale, animation: HudElementAnimation) -> String {
     }
 }
 
+fn single_prop(key: &'static str, value: serde_json::Value) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    map.insert(key.to_string(), value);
+    serde_json::Value::Object(map)
+}
+
+/// Props de un cambio de dropdown de animación: el campo persistido y la
+/// petición de preview inmediato en edición para la dirección elegida.
+fn animation_change_props(
+    field_animation: &'static str,
+    preview_phase: &'static str,
+    animation: HudElementAnimation,
+) -> serde_json::Value {
+    let mut props = serde_json::Map::new();
+    props.insert(field_animation.to_string(), json!(animation.as_str()));
+    props.insert("preview_animation".to_string(), json!(preview_phase));
+    serde_json::Value::Object(props)
+}
+
+/// Selector de una animación (entrada o salida) con su duración, retraso y
+/// bucle. `field_*` son los nombres de los props JSON que entiende el motor.
+#[allow(clippy::too_many_arguments)]
+fn animation_picker(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    element: &HudElement,
+    locale: Locale,
+    label: &'static str,
+    animation: HudElementAnimation,
+    duration_value: f32,
+    delay_value: f32,
+    looping_value: bool,
+    combo_prefix: &str,
+    field_animation: &'static str,
+    field_duration: &'static str,
+    field_delay: &'static str,
+    field_loop: &'static str,
+    preview_phase: &'static str,
+) {
+    mini_label(ui, tr(locale, label));
+    let options: Vec<(String, String)> = HudElementAnimation::ALL
+        .iter()
+        .map(|animation| {
+            (
+                animation.as_str().to_string(),
+                animation_label(locale, *animation),
+            )
+        })
+        .collect();
+    let mut selected = Some(animation.as_str().to_string());
+    let combo_id = format!("{combo_prefix}_{}", element.id);
+    let combo_width = (ui.available_width() - 4.0).max(60.0);
+    if ui_kit::combo_string(ui, &combo_id, combo_width, &options, &mut selected)
+        && let Some(value) = selected
+        && let Some(parsed) = HudElementAnimation::parse(&value)
+        && parsed != animation
+    {
+        // Solo al cambiar de verdad la animación elegida: aplica el prop y
+        // pide al motor un preview inmediato en edición (una pasada).
+        hud_editor::set_props(
+            app,
+            element,
+            animation_change_props(field_animation, preview_phase, parsed),
+        );
+    }
+    if animation.is_animated() {
+        ui.add_space(MINI_SECTION_GAP);
+        ui.horizontal_wrapped(|ui| {
+            ui.vertical(|ui| {
+                mini_label(ui, tr(locale, "Duration"));
+                let duration =
+                    duration_value.clamp(ANIMATION_DURATION_RANGE.0, ANIMATION_DURATION_RANGE.1);
+                if let Some(value) = metric_number_input(
+                    ui,
+                    app,
+                    element,
+                    field_duration,
+                    duration,
+                    ANIMATION_DURATION_RANGE.0,
+                    ANIMATION_DURATION_RANGE.1,
+                    0.1,
+                ) {
+                    hud_editor::set_props(app, element, single_prop(field_duration, json!(value)));
+                }
+            });
+            ui.vertical(|ui| {
+                mini_label(ui, tr(locale, "Delay"));
+                let delay = delay_value.clamp(ANIMATION_DELAY_RANGE.0, ANIMATION_DELAY_RANGE.1);
+                if let Some(value) = metric_number_input(
+                    ui,
+                    app,
+                    element,
+                    field_delay,
+                    delay,
+                    ANIMATION_DELAY_RANGE.0,
+                    ANIMATION_DELAY_RANGE.1,
+                    0.1,
+                ) {
+                    hud_editor::set_props(app, element, single_prop(field_delay, json!(value)));
+                }
+            });
+            ui.vertical(|ui| {
+                mini_label(ui, tr(locale, "Loop"));
+                let mut looping = looping_value;
+                if ui_kit::switch_value(ui, &mut looping, "") && looping != looping_value {
+                    hud_editor::set_props(app, element, single_prop(field_loop, json!(looping)));
+                }
+            });
+        });
+    }
+}
+
 fn shape_label(locale: Locale, shape_type: &str) -> String {
     match shape_type {
         "circle" => tr(locale, "Circle").to_string(),
@@ -1193,97 +1305,44 @@ fn mini_element_card(ui: &mut egui::Ui, app: &mut EditorApp, element: &HudElemen
             });
         }
 
-        if matches!(
-            element.kind,
-            HudElementKind::Button
-                | HudElementKind::Object
-                | HudElementKind::Image
-                | HudElementKind::Text
-        ) {
-            ui.add_space(MINI_SECTION_GAP);
-            mini_label(ui, tr(locale, "Animation"));
-            let options: Vec<(String, String)> = HudElementAnimation::ALL
-                .iter()
-                .map(|animation| {
-                    (
-                        animation.as_str().to_string(),
-                        animation_label(locale, *animation),
-                    )
-                })
-                .collect();
-            let mut selected = Some(element.animation.as_str().to_string());
-            let combo_id = format!("hud_animation_{}", element.id);
-            let combo_width = (ui.available_width() - 4.0).max(60.0);
-            if ui_kit::combo_string(ui, &combo_id, combo_width, &options, &mut selected)
-                && let Some(value) = selected
-                && let Some(animation) = HudElementAnimation::parse(&value)
-                && animation != element.animation
-            {
-                hud_editor::set_props(app, element, json!({ "animation": animation.as_str() }));
-            }
-            if element.animation.is_animated() {
-                ui.add_space(MINI_SECTION_GAP);
-                ui.horizontal_wrapped(|ui| {
-                    ui.vertical(|ui| {
-                        mini_label(ui, tr(locale, "Duration"));
-                        let duration = element
-                            .animation_duration
-                            .clamp(ANIMATION_DURATION_RANGE.0, ANIMATION_DURATION_RANGE.1);
-                        if let Some(duration) = metric_number_input(
-                            ui,
-                            app,
-                            element,
-                            "animation_duration",
-                            duration,
-                            ANIMATION_DURATION_RANGE.0,
-                            ANIMATION_DURATION_RANGE.1,
-                            0.1,
-                        ) {
-                            hud_editor::set_props(
-                                app,
-                                element,
-                                json!({ "animation_duration": duration }),
-                            );
-                        }
-                    });
-                    ui.vertical(|ui| {
-                        mini_label(ui, tr(locale, "Delay"));
-                        let delay = element
-                            .animation_delay
-                            .clamp(ANIMATION_DELAY_RANGE.0, ANIMATION_DELAY_RANGE.1);
-                        if let Some(delay) = metric_number_input(
-                            ui,
-                            app,
-                            element,
-                            "animation_delay",
-                            delay,
-                            ANIMATION_DELAY_RANGE.0,
-                            ANIMATION_DELAY_RANGE.1,
-                            0.1,
-                        ) {
-                            hud_editor::set_props(
-                                app,
-                                element,
-                                json!({ "animation_delay": delay }),
-                            );
-                        }
-                    });
-                    ui.vertical(|ui| {
-                        mini_label(ui, tr(locale, "Loop"));
-                        let mut looping = element.animation_loop;
-                        if ui_kit::switch_value(ui, &mut looping, "")
-                            && looping != element.animation_loop
-                        {
-                            hud_editor::set_props(
-                                app,
-                                element,
-                                json!({ "animation_loop": looping }),
-                            );
-                        }
-                    });
-                });
-            }
-        }
+        // Animaciones de entrada y salida para TODOS los tipos de elemento
+        // (botones, textos, imágenes, objetos, comunes y barras de vida).
+        ui.add_space(MINI_SECTION_GAP);
+        animation_picker(
+            ui,
+            app,
+            element,
+            locale,
+            "Enter animation",
+            element.animation,
+            element.animation_duration,
+            element.animation_delay,
+            element.animation_loop,
+            "hud_enter_animation",
+            "animation",
+            "animation_duration",
+            "animation_delay",
+            "animation_loop",
+            "enter",
+        );
+        ui.add_space(MINI_SECTION_GAP);
+        animation_picker(
+            ui,
+            app,
+            element,
+            locale,
+            "Exit animation",
+            element.exit_animation,
+            element.exit_animation_duration,
+            element.exit_animation_delay,
+            element.exit_animation_loop,
+            "hud_exit_animation",
+            "exit_animation",
+            "exit_animation_duration",
+            "exit_animation_delay",
+            "exit_animation_loop",
+            "exit",
+        );
     }
     ui.add_space(4.0);
 }
@@ -1920,6 +1979,10 @@ mod tests {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: 0.0,
             animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: 0.0,
+            exit_animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -2005,6 +2068,10 @@ mod tests {
                 animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
                 animation_delay: 0.0,
                 animation_loop: false,
+                exit_animation: HudElementAnimation::None,
+                exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+                exit_animation_delay: 0.0,
+                exit_animation_loop: false,
                 fill_color: None,
                 shape_type: String::new(),
                 round: 0.0,
@@ -2148,6 +2215,10 @@ mod tests {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: 0.0,
             animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: 0.0,
+            exit_animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -2219,6 +2290,10 @@ mod tests {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: 0.0,
             animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: 0.0,
+            exit_animation_loop: false,
             fill_color: None,
             shape_type: String::new(),
             round: 0.0,
@@ -2468,5 +2543,23 @@ mod tests {
         // Medida del contenido (la zona de altas va primero), no el alto
         // fijo de la ventana de 560 px del test.
         assert!((app.hud_editor.content_height - 560.0).abs() > 1.0);
+    }
+
+    #[test]
+    fn animation_dropdown_change_requests_immediate_edit_preview() {
+        let enter =
+            animation_change_props("animation", "enter", HudElementAnimation::SlideInFromBottom);
+        assert_eq!(enter["animation"], "slide_in_from_bottom");
+        assert_eq!(enter["preview_animation"], "enter");
+
+        let exit = animation_change_props("exit_animation", "exit", HudElementAnimation::FadeOut);
+        assert_eq!(exit["exit_animation"], "fade_out");
+        assert_eq!(exit["preview_animation"], "exit");
+
+        // Elegir "None" también se envía (limpia cualquier preview activo),
+        // pero sin animación que reproducir.
+        let none = animation_change_props("animation", "enter", HudElementAnimation::None);
+        assert_eq!(none["animation"], "none");
+        assert_eq!(none["preview_animation"], "enter");
     }
 }

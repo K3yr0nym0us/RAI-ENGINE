@@ -913,6 +913,11 @@ impl State {
                 animation_duration,
                 animation_delay,
                 animation_loop,
+                exit_animation,
+                exit_animation_duration,
+                exit_animation_delay,
+                exit_animation_loop,
+                preview_animation,
             }) => {
                 let style = rai_engine_core::player_ui::HudElementStyleProps {
                     shape_type,
@@ -948,8 +953,12 @@ impl State {
                     animation_duration,
                     animation_delay,
                     animation_loop,
+                    exit_animation,
+                    exit_animation_duration,
+                    exit_animation_delay,
+                    exit_animation_loop,
                 };
-                if let Err(message) = self.set_player_ui_hud_element_props(
+                match self.set_player_ui_hud_element_props(
                     &element_kind,
                     id,
                     locked,
@@ -959,7 +968,18 @@ impl State {
                     visible,
                     &style,
                 ) {
-                    send_event(&EngineEvent::Error { message });
+                    Ok(()) => {
+                        if let Some(direction) = preview_animation {
+                            self.start_player_ui_edit_animation_preview(
+                                &element_kind,
+                                id,
+                                direction,
+                            );
+                        }
+                    }
+                    Err(message) => {
+                        send_event(&EngineEvent::Error { message });
+                    }
                 }
             }
             EngineCommand::Common(EngineCommandCommon::SetPlayerUiObjectStyle {

@@ -5,7 +5,7 @@ use super::config::{
     PlayerUiRange, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HudLayerKind {
     Text,
     Button,
@@ -16,6 +16,25 @@ pub enum HudLayerKind {
     Select,
     Radio,
     LifeBar,
+}
+
+impl HudLayerKind {
+    /// Mapea la clave IPC `element_kind` (`"text"`, `"button"`, …) al tipo de
+    /// capa HUD. `None` si es desconocida.
+    pub fn from_element_kind(value: &str) -> Option<Self> {
+        match value {
+            "text" => Some(Self::Text),
+            "button" => Some(Self::Button),
+            "image" => Some(Self::Image),
+            "object" => Some(Self::Object),
+            "text_input" => Some(Self::TextInput),
+            "range" => Some(Self::Range),
+            "select" => Some(Self::Select),
+            "radio" => Some(Self::Radio),
+            "life_bar" => Some(Self::LifeBar),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,6 +196,10 @@ mod tests {
             animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
             animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
@@ -196,6 +219,14 @@ mod tests {
             source_aspect: 4.0,
             z_index,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
@@ -228,6 +259,14 @@ mod tests {
             source_aspect: 4.0,
             z_index,
             locked: false,
+            animation: HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 

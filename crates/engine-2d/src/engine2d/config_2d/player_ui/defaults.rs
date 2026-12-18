@@ -287,6 +287,14 @@ fn default_life_bar(id: u32, z_index: i32, key: &str, active: bool) -> PlayerUiL
         ),
         z_index,
         locked: false,
+        animation: rai_engine_core::player_ui::HudElementAnimation::None,
+        animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+        animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+        animation_loop: false,
+        exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+        exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+        exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+        exit_animation_loop: false,
     }
 }
 

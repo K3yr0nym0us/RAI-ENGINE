@@ -70,10 +70,21 @@ impl State {
             self.sync_physics_anim_origins();
             self.update_execution_areas_2d();
         }
-        // Animaciones HUD en curso (play o preview de edición): el overlay
-        // es una malla reconstruida, así que hay que recomponerla por frame
-        // mientras la animación siga activa (ver hud.rs).
-        if self.player_ui_hud_visible() && self.player_ui_has_active_animation() {
+        // Animaciones HUD (entrada/salida) en play: el overlay es una malla
+        // reconstruida, así que se avanza la máquina de estados y se
+        // recompone por frame mientras haya animación (o en el frame final).
+        let now = std::time::Instant::now();
+        let dt = now
+            .duration_since(self.player_ui_anim_last_tick)
+            .as_secs_f32();
+        self.player_ui_anim_last_tick = now;
+        let was_animating = self.player_ui_has_active_animation();
+        let was_previewing = self.player_ui_edit_preview.is_some();
+        let animating = self.advance_player_ui_animations(dt);
+        let preview_animating = self.advance_player_ui_edit_preview(dt);
+        if self.player_ui_hud_visible()
+            && (was_animating || animating || was_previewing || preview_animating)
+        {
             self.rebuild_player_ui_overlay_live();
         }
     }

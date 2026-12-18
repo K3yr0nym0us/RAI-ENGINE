@@ -58,6 +58,7 @@ impl State {
     ) {
         if active {
             if self.player_ui_edit_active {
+                self.player_ui_edit_preview = None;
                 self.set_player_ui_edit_context(
                     scope.map(str::to_string),
                     screen_id.map(str::to_string),
@@ -83,6 +84,7 @@ impl State {
             });
 
             self.player_ui_edit_active = true;
+            self.player_ui_edit_preview = None;
             self.suspend_world_picking_for_ui_edit();
             self.active_tool = ActiveTool::None;
             self.tool_overlay_buffer =
@@ -96,6 +98,7 @@ impl State {
             self.emit_player_ui_text_boxes_list();
         } else {
             self.player_ui_edit_active = false;
+            self.player_ui_edit_preview = None;
             self.cancel_player_ui_object_draw();
             self.clear_player_ui_text_interaction();
             self.set_player_ui_edit_context(None, None);

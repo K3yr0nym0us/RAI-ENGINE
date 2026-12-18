@@ -82,8 +82,7 @@ use egui_ash_renderer::{
 };
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::player_ui::config::{
-    HUD_REFERENCE_HEIGHT_PX, HasUiHudRect, PlayerUiButton, UiHudRect, effective_hud_rect,
-    quantize_range_value,
+    HasUiHudRect, PlayerUiButton, UiHudRect, effective_hud_rect, quantize_range_value,
 };
 use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget as HitTarget;
 
@@ -757,6 +756,7 @@ struct TextInputItem {
     screen_key: String,
     interact: bool,
     rect: Rect,
+    alpha: f32,
     value: String,
     placeholder: String,
     max_length: u32,
@@ -771,6 +771,7 @@ struct RangeItem {
     screen_key: String,
     interact: bool,
     rect: Rect,
+    alpha: f32,
     value: f32,
     min: f32,
     max: f32,
@@ -784,6 +785,7 @@ struct SelectItem {
     screen_key: String,
     interact: bool,
     rect: Rect,
+    alpha: f32,
     options: Vec<String>,
     selected: usize,
     font_id: FontId,
@@ -796,6 +798,7 @@ struct RadioItem {
     screen_key: String,
     interact: bool,
     rect: Rect,
+    alpha: f32,
     options: Vec<String>,
     selected: usize,
     font_id: FontId,
@@ -1024,23 +1027,15 @@ fn effective_rect_points(authored: UiHudRect, viewport_pts: Vec2) -> Rect {
 /// about the centre, same semantics as the 2D `animated_rect` on rebuild
 /// clones), then through the render-time Y transform to points. Returns
 /// the rect and the alpha to multiply into the element colours.
-fn animated_effective_rect_points(
+fn transformed_effective_rect_points(
     authored: UiHudRect,
-    cfg: rai_engine_core::player_ui::HudAnimationConfig,
-    t: f32,
+    tr: rai_engine_core::player_ui::HudAnimationTransform,
     viewport_pts: Vec2,
 ) -> (Rect, f32) {
-    let tr = rai_engine_core::player_ui::animation_transform(cfg, t);
     if tr.is_identity() {
         return (effective_rect_points(authored, viewport_pts), 1.0);
     }
-    let k = 2.0 / HUD_REFERENCE_HEIGHT_PX;
-    let animated = UiHudRect {
-        center_x: authored.center_x + tr.offset_x_px * k,
-        center_y: authored.center_y - tr.offset_y_px * k,
-        width: authored.width * tr.scale.max(0.0),
-        height: authored.height * tr.scale.max(0.0),
-    };
+    let animated = rai_engine_core::player_ui::hud_rect_with_transform(authored, tr);
     (
         effective_rect_points(animated, viewport_pts),
         tr.alpha.clamp(0.0, 1.0),
@@ -1290,7 +1285,6 @@ impl State {
             return snapshot;
         }
         let edit_active = self.player_ui_edit_active;
-        let show_common = edit_active || self.ui_menu_open();
         // Uniform layout scale (same source as rects): ref px -> points.
         let round_scale = super::config::hud_layout_scale(viewport_pts.x, viewport_pts.y);
         let handle_radius =
@@ -1308,20 +1302,21 @@ impl State {
         // cambiar props de animación); solo Text/Button/Image se animan aquí:
         // Object ya se anima en su pase NDC (`hud.rs`) y duplicarlo aquí lo
         // desincronizaría.
-        let anim_t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
-
+        let active_layers = self.player_ui_active_layers();
         for (key, is_menu_layer) in &layers {
-            let layer_interact = *is_menu_layer && self.preview_playing && !edit_active;
+            let layer_active = active_layers
+                .iter()
+                .any(|(active_key, _)| active_key == key);
+            let layer_interact =
+                *is_menu_layer && layer_active && self.preview_playing && !edit_active;
             self.push_egui_hud_screen_items(
                 &mut snapshot,
                 key,
                 layer_interact,
                 edit_active,
-                show_common,
                 viewport_pts,
                 round_scale,
                 item_handle_radius,
-                anim_t,
                 &effective_marked,
             );
         }
@@ -1348,11 +1343,9 @@ impl State {
         key: &str,
         layer_interact: bool,
         edit_active: bool,
-        show_common: bool,
         viewport_pts: Vec2,
         round_scale: f32,
         item_handle_radius: f32,
-        anim_t: f32,
         effective_marked: &[HitTarget],
     ) {
         let text_boxes = self
@@ -1375,12 +1368,18 @@ impl State {
         let mut refs: Vec<(i32, u32, HudRef)> = Vec::new();
 
         for b in &text_boxes {
-            let (rect, alpha) = animated_effective_rect_points(
-                b.ui_hud_rect(),
+            let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                key,
+                rai_engine_core::player_ui::HudLayerKind::Text,
+                b.id,
                 b.animation_config(),
-                anim_t,
-                viewport_pts,
-            );
+                b.exit_animation_config(),
+                edit_active,
+            ) else {
+                continue;
+            };
+            let (rect, alpha) =
+                transformed_effective_rect_points(b.ui_hud_rect(), tr, viewport_pts);
             let what = format!("cuadro {}", b.id);
             let text = self.egui_resolved_text(&b.text, &what);
             let family =
@@ -1397,7 +1396,7 @@ impl State {
             snapshot.texts.push(TextItem {
                 id: b.id,
                 screen_key: key.to_string(),
-                interact: layer_interact,
+                interact: layer_interact && anim_interact,
                 rect,
                 text,
                 // `text_color`/fuente del elemento se conservan: solo cambia el alfa.
@@ -1410,9 +1409,16 @@ impl State {
         }
 
         for btn in &buttons {
-            if !(edit_active || btn.visible) {
+            let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                key,
+                rai_engine_core::player_ui::HudLayerKind::Button,
+                btn.id,
+                btn.animation_config(),
+                btn.exit_animation_config(),
+                edit_active,
+            ) else {
                 continue;
-            }
+            };
             let what = format!("botón {}", btn.id);
             let text = self.egui_resolved_text(&btn.text, &what);
             let family =
@@ -1422,12 +1428,8 @@ impl State {
             fill_base[3] *= btn.transparency_background.clamp(0.0, 1.0);
             let mut text_base = btn.text_color;
             text_base[3] *= btn.transparency_text.clamp(0.0, 1.0);
-            let (rect, alpha) = animated_effective_rect_points(
-                btn.ui_hud_rect(),
-                btn.animation_config(),
-                anim_t,
-                viewport_pts,
-            );
+            let (rect, alpha) =
+                transformed_effective_rect_points(btn.ui_hud_rect(), tr, viewport_pts);
             let corner_radius = (btn.round.clamp(0.0, 64.0) * round_scale)
                 .min(rect.width() * 0.5)
                 .min(rect.height() * 0.5)
@@ -1443,8 +1445,9 @@ impl State {
             // Foco/flash de la navegación por teclado del menú (sin hit-test:
             // el hover/pressed de ratón sale de la Response de egui). El
             // panel contenedor queda sin estados ni activación en play.
+            let item_interact = layer_interact && anim_interact;
             let (item_interact, passive_container) =
-                button_interaction(&btn.key, layer_interact, edit_active);
+                button_interaction(&btn.key, item_interact, edit_active);
             let keyboard_focused = item_interact
                 && !btn.key.is_empty()
                 && focused_key.as_deref() == Some(btn.key.as_str());
@@ -1481,21 +1484,27 @@ impl State {
         }
 
         for img in &images {
+            let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                key,
+                rai_engine_core::player_ui::HudLayerKind::Image,
+                img.id,
+                img.animation_config(),
+                img.exit_animation_config(),
+                edit_active,
+            ) else {
+                continue;
+            };
             let path = img.image_path.trim().to_owned();
             if !path.is_empty() {
                 snapshot.texture_paths.push(path.clone());
             }
-            let (rect, alpha) = animated_effective_rect_points(
-                img.ui_hud_rect(),
-                img.animation_config(),
-                anim_t,
-                viewport_pts,
-            );
+            let (rect, alpha) =
+                transformed_effective_rect_points(img.ui_hud_rect(), tr, viewport_pts);
             refs.push((img.z_index, img.id, HudRef::Image(snapshot.images.len())));
             snapshot.images.push(ImageItem {
                 id: img.id,
                 screen_key: key.to_string(),
-                interact: layer_interact,
+                interact: layer_interact && anim_interact,
                 rect,
                 path,
                 tint: scaled_alpha(Color32::WHITE, alpha),
@@ -1507,27 +1516,47 @@ impl State {
         for obj in &objects {
             // Object se dibuja en su pase NDC (ver cabecera); aquí solo se
             // reserva su bbox en el orden z y se bloquea el click debajo.
-            let rect =
-                effective_rect_points(ui_hud_rect_from_vertices(&obj.vertices), viewport_pts);
+            let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                key,
+                rai_engine_core::player_ui::HudLayerKind::Object,
+                obj.id,
+                obj.animation_config(),
+                obj.exit_animation_config(),
+                edit_active,
+            ) else {
+                continue;
+            };
+            let (rect, _alpha) = transformed_effective_rect_points(
+                ui_hud_rect_from_vertices(&obj.vertices),
+                tr,
+                viewport_pts,
+            );
             refs.push((obj.z_index, obj.id, HudRef::Object(snapshot.objects.len())));
             snapshot.objects.push(ObjectItem {
                 id: obj.id,
                 screen_key: key.to_string(),
-                interact: layer_interact,
+                interact: layer_interact && anim_interact,
                 rect,
             });
         }
 
-        if show_common {
+        {
             let text_inputs = self
                 .player_ui_text_inputs
                 .get(key)
                 .cloned()
                 .unwrap_or_default();
             for item in &text_inputs {
-                if !(edit_active || item.visible) {
+                let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                    key,
+                    rai_engine_core::player_ui::HudLayerKind::TextInput,
+                    item.id,
+                    item.animation_config(),
+                    item.exit_animation_config(),
+                    edit_active,
+                ) else {
                     continue;
-                }
+                };
                 let what = format!("elemento común {}", item.id);
                 let value = self.egui_resolved_text(&item.text, &what);
                 let family = self.egui_font_family(
@@ -1536,7 +1565,8 @@ impl State {
                     &what,
                     &mut snapshot.fonts,
                 );
-                let rect = effective_rect_points(item.ui_hud_rect(), viewport_pts);
+                let (rect, alpha) =
+                    transformed_effective_rect_points(item.ui_hud_rect(), tr, viewport_pts);
                 let font_size_pts = (item.font_size * round_scale).max(1.0);
                 refs.push((
                     item.z_index,
@@ -1546,8 +1576,9 @@ impl State {
                 snapshot.text_inputs.push(TextInputItem {
                     id: item.id,
                     screen_key: key.to_string(),
-                    interact: layer_interact,
+                    interact: layer_interact && anim_interact,
                     rect,
+                    alpha,
                     value,
                     placeholder: item.placeholder.clone(),
                     max_length: item.max_length,
@@ -1560,15 +1591,25 @@ impl State {
 
             let ranges = self.player_ui_ranges.get(key).cloned().unwrap_or_default();
             for item in &ranges {
-                if !(edit_active || item.visible) {
+                let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                    key,
+                    rai_engine_core::player_ui::HudLayerKind::Range,
+                    item.id,
+                    item.animation_config(),
+                    item.exit_animation_config(),
+                    edit_active,
+                ) else {
                     continue;
-                }
+                };
+                let (rect, alpha) =
+                    transformed_effective_rect_points(item.ui_hud_rect(), tr, viewport_pts);
                 refs.push((item.z_index, item.id, HudRef::Range(snapshot.ranges.len())));
                 snapshot.ranges.push(RangeItem {
                     id: item.id,
                     screen_key: key.to_string(),
-                    interact: layer_interact,
-                    rect: effective_rect_points(item.ui_hud_rect(), viewport_pts),
+                    interact: layer_interact && anim_interact,
+                    rect,
+                    alpha,
                     value: range_action_value(item.value, item.min, item.max, item.step),
                     min: item.min,
                     max: item.max,
@@ -1580,9 +1621,16 @@ impl State {
 
             let selects = self.player_ui_selects.get(key).cloned().unwrap_or_default();
             for item in &selects {
-                if !(edit_active || item.visible) {
+                let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                    key,
+                    rai_engine_core::player_ui::HudLayerKind::Select,
+                    item.id,
+                    item.animation_config(),
+                    item.exit_animation_config(),
+                    edit_active,
+                ) else {
                     continue;
-                }
+                };
                 let what = format!("elemento común {}", item.id);
                 let family = self.egui_font_family(
                     &item.font_path,
@@ -1600,11 +1648,14 @@ impl State {
                     item.id,
                     HudRef::Select(snapshot.selects.len()),
                 ));
+                let (rect, alpha) =
+                    transformed_effective_rect_points(item.ui_hud_rect(), tr, viewport_pts);
                 snapshot.selects.push(SelectItem {
                     id: item.id,
                     screen_key: key.to_string(),
-                    interact: layer_interact,
-                    rect: effective_rect_points(item.ui_hud_rect(), viewport_pts),
+                    interact: layer_interact && anim_interact,
+                    rect,
+                    alpha,
                     options: item.options.clone(),
                     selected,
                     font_id: FontId::new((item.font_size * round_scale).max(1.0), family),
@@ -1615,9 +1666,16 @@ impl State {
 
             let radios = self.player_ui_radios.get(key).cloned().unwrap_or_default();
             for item in &radios {
-                if !(edit_active || item.visible) {
+                let Some((tr, anim_interact)) = self.player_ui_element_animation(
+                    key,
+                    rai_engine_core::player_ui::HudLayerKind::Radio,
+                    item.id,
+                    item.animation_config(),
+                    item.exit_animation_config(),
+                    edit_active,
+                ) else {
                     continue;
-                }
+                };
                 let what = format!("elemento común {}", item.id);
                 let family = self.egui_font_family(
                     &item.font_path,
@@ -1631,11 +1689,14 @@ impl State {
                     item.selected.min(item.options.len() - 1)
                 };
                 refs.push((item.z_index, item.id, HudRef::Radio(snapshot.radios.len())));
+                let (rect, alpha) =
+                    transformed_effective_rect_points(item.ui_hud_rect(), tr, viewport_pts);
                 snapshot.radios.push(RadioItem {
                     id: item.id,
                     screen_key: key.to_string(),
-                    interact: layer_interact,
-                    rect: effective_rect_points(item.ui_hud_rect(), viewport_pts),
+                    interact: layer_interact && anim_interact,
+                    rect,
+                    alpha,
                     options: item.options.clone(),
                     selected,
                     font_id: FontId::new((item.font_size * round_scale).max(1.0), family),
@@ -1656,13 +1717,21 @@ impl State {
             .unwrap_or_default();
         let show_life_handles = effective_marked.len() == 1;
         for bar in &life_bars {
-            if !(edit_active || bar.visible) {
+            let Some((tr, _anim_interact)) = self.player_ui_element_animation(
+                key,
+                rai_engine_core::player_ui::HudLayerKind::LifeBar,
+                bar.id,
+                bar.animation_config(),
+                bar.exit_animation_config(),
+                edit_active,
+            ) else {
                 continue;
-            }
+            };
             let selected = effective_marked.contains(&HitTarget::LifeBar(bar.id));
             let draw = self.build_life_bar_draw(
                 bar,
                 key,
+                tr,
                 viewport_pts,
                 round_scale,
                 selected,
@@ -2037,6 +2106,18 @@ fn draw_hud_widget(
     outcome: &mut HudOutcome,
     interact: bool,
 ) {
+    let common_alpha = match reference {
+        HudRef::TextInput(i) => Some(snapshot.text_inputs[i].alpha),
+        HudRef::Range(i) => Some(snapshot.ranges[i].alpha),
+        HudRef::Select(i) => Some(snapshot.selects[i].alpha),
+        HudRef::Radio(i) => Some(snapshot.radios[i].alpha),
+        _ => None,
+    };
+    if let Some(alpha) = common_alpha
+        && (alpha - 1.0).abs() > 1e-6
+    {
+        ui.set_opacity(alpha.clamp(0.0, 1.0));
+    }
     match reference {
         HudRef::Text(i) => draw_text_widget(ui, &snapshot.texts[i], interact, outcome),
         HudRef::Button(i) => {
@@ -2665,6 +2746,10 @@ mod tests {
             animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
             animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 

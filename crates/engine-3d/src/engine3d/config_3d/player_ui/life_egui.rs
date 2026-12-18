@@ -66,6 +66,17 @@ fn effective(color: [f32; 4], transparency: f32) -> Color32 {
     color32(c)
 }
 
+fn scaled_alpha(color: Color32, alpha: f32) -> Color32 {
+    if (alpha - 1.0).abs() < 1e-6 {
+        return color;
+    }
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    let alpha = ((a as f32) * alpha.clamp(0.0, 1.0))
+        .round()
+        .clamp(0.0, 255.0) as u8;
+    Color32::from_rgba_unmultiplied(r, g, b, alpha)
+}
+
 impl State {
     /// Resuelve una barra de vida a puntos egui para el snapshot del HUD.
     /// La barra entra en el orden por `z_index` de su pantalla como cualquier
@@ -78,6 +89,7 @@ impl State {
         &mut self,
         bar: &PlayerUiLifeBar,
         screen_key: &str,
+        transform: rai_engine_core::player_ui::HudAnimationTransform,
         viewport_pts: Vec2,
         round_scale: f32,
         selected: bool,
@@ -100,30 +112,36 @@ impl State {
             fonts.push(register);
         }
         let font_size_pts = bar.font_size * round_scale;
+        let authored =
+            rai_engine_core::player_ui::hud_rect_with_transform(bar.ui_hud_rect(), transform);
         let rect = ndc_rect_to_points(
-            effective_hud_rect(bar.ui_hud_rect(), viewport_pts.x, viewport_pts.y),
+            effective_hud_rect(authored, viewport_pts.x, viewport_pts.y),
             viewport_pts,
         );
         let corner_radius = (bar.round.clamp(0.0, 64.0) * round_scale)
             .min(rect.width() * 0.5)
             .min(rect.height() * 0.5)
             .max(0.0);
+        let alpha = transform.alpha.clamp(0.0, 1.0);
         LifeBarDraw {
             id: bar.id,
             screen_key: screen_key.to_string(),
             rect,
             corner_radius,
             border_weight: (bar.border_weight * round_scale).max(0.0),
-            border_color: color32(bar.border_color),
-            background_color: effective(bar.background_color, bar.transparency_background),
-            fill_color: effective(bar.fill_color, bar.transparency_fill),
+            border_color: scaled_alpha(color32(bar.border_color), alpha),
+            background_color: scaled_alpha(
+                effective(bar.background_color, bar.transparency_background),
+                alpha,
+            ),
+            fill_color: scaled_alpha(effective(bar.fill_color, bar.transparency_fill), alpha),
             fraction: bar.fraction(),
             text: if bar.show_text {
                 bar.display_text()
             } else {
                 String::new()
             },
-            text_color: effective(bar.text_color, bar.transparency_text),
+            text_color: scaled_alpha(effective(bar.text_color, bar.transparency_text), alpha),
             font_id: FontId::new(font_size_pts.max(1.0), family),
             selected,
             handle_radius: if show_handles {

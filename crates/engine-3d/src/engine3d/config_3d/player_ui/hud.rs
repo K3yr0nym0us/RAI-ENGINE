@@ -40,19 +40,16 @@ impl State {
     }
 
     pub fn player_ui_hud_visible(&self) -> bool {
-        self.player_ui_edit_active
-            || (self.preview_playing
-                && (self.player_ui_active_menu_screen_id.is_some()
-                    || self.player_ui_play_screen_id().is_some()))
+        if self.player_ui_edit_active {
+            return true;
+        }
+        self.preview_playing && !self.player_ui_render_screen_layers().is_empty()
     }
 
-    /// Pantallas a componer en render, en orden de dibujo, con una marca de
-    /// «capa de menú abierto» (la única interactiva en play): en edición solo
-    /// la pantalla en edición; en play con menú, primero la pantalla del
-    /// jugador (debajo, sin interacción) y luego la del menú (encima); sin
-    /// menú, solo la del jugador. `player_ui_screen_key` no cambia: sigue
-    /// resolviendo la pantalla activa para comandos/edición.
-    pub(crate) fn player_ui_render_screen_layers(&self) -> Vec<(String, bool)> {
+    /// Pantallas realmente activas en este modo (edición: la editada; play:
+    /// jugador activo + menú abierto). No incluye capas en animación de
+    /// salida: eso lo añade `player_ui_render_screen_layers`.
+    pub(crate) fn player_ui_active_layers(&self) -> Vec<(String, bool)> {
         if self.player_ui_edit_active {
             return self
                 .player_ui_screen_key()
@@ -74,11 +71,506 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// Pantallas a componer en render, en orden de dibujo, con una marca de
+    /// «capa de menú abierto» (la única interactiva en play): en edición solo
+    /// la pantalla en edición; en play, las pantallas activas más las capas
+    /// que aún tienen alguna animación de entrada/salida en curso (p. ej. un
+    /// menú recién cerrado mientras termina su animación de salida). Las
+    /// capas extra no son interactivas. `player_ui_screen_key` no cambia:
+    /// sigue resolviendo la pantalla activa para comandos/edición.
+    pub(crate) fn player_ui_render_screen_layers(&self) -> Vec<(String, bool)> {
+        let active = self.player_ui_active_layers();
+        if self.player_ui_edit_active || !self.preview_playing {
+            return active;
+        }
+        let active_keys: std::collections::HashSet<&str> =
+            active.iter().map(|(key, _)| key.as_str()).collect();
+        let mut extra_player = std::collections::BTreeSet::new();
+        let mut extra_menu = std::collections::BTreeSet::new();
+        for ((screen, _, _), state) in &self.player_ui_anim_states {
+            if !state.is_drawn() || active_keys.contains(screen.as_str()) {
+                continue;
+            }
+            if screen.starts_with("menu:") {
+                extra_menu.insert(screen.clone());
+            } else {
+                extra_player.insert(screen.clone());
+            }
+        }
+        let active_player = active
+            .iter()
+            .find(|(key, _)| key.starts_with("player:"))
+            .cloned();
+        let active_menu = active
+            .iter()
+            .find(|(key, _)| key.starts_with("menu:"))
+            .cloned();
+        let mut layers = Vec::new();
+        if let Some(player) = active_player {
+            layers.push(player);
+        }
+        for key in extra_player {
+            layers.push((key, false));
+        }
+        for key in extra_menu {
+            layers.push((key, true));
+        }
+        if let Some(menu) = active_menu {
+            layers.push(menu);
+        }
+        layers
+    }
+
+    /// Elimina del modelo el elemento identificado por `key` (usado por
+    /// borrados diferidos tras completar su animación de salida).
+    pub(crate) fn remove_player_ui_element_by_anim_key(
+        &mut self,
+        key: &rai_engine_core::player_ui::HudAnimationKey,
+    ) {
+        let (screen, kind, id) = key;
+        use rai_engine_core::player_ui::HudLayerKind;
+        match kind {
+            HudLayerKind::Text => {
+                if let Some(list) = self.player_ui_text_boxes.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::Button => {
+                if let Some(list) = self.player_ui_buttons.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::Image => {
+                if let Some(list) = self.player_ui_images.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::Object => {
+                if let Some(list) = self.player_ui_objects.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::TextInput => {
+                if let Some(list) = self.player_ui_text_inputs.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::Range => {
+                if let Some(list) = self.player_ui_ranges.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::Select => {
+                if let Some(list) = self.player_ui_selects.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::Radio => {
+                if let Some(list) = self.player_ui_radios.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+            HudLayerKind::LifeBar => {
+                if let Some(list) = self.player_ui_life_bars.get_mut(screen) {
+                    list.retain(|item| item.id != *id);
+                }
+            }
+        }
+    }
+
+    /// Reinicia el runtime de animaciones HUD (entrar/salir de play o de la
+    /// edición): en la siguiente pasada los elementos activos entran desde el
+    /// estado inicial.
+    pub fn reset_player_ui_animations(&mut self) {
+        self.player_ui_edit_preview = None;
+        let pending = std::mem::take(&mut self.player_ui_pending_remove);
+        for key in pending {
+            self.remove_player_ui_element_by_anim_key(&key);
+        }
+        self.player_ui_anim_states.clear();
+        let now = std::time::Instant::now();
+        self.player_ui_anim_last_tick = now;
+        self.player_ui_animation_epoch = now;
+    }
+
+    /// Avanza las animaciones de entrada/salida de todos los elementos de las
+    /// pantallas activas o que aún tienen estado de salida. Devuelve `true`
+    /// si queda alguna animación en curso tras el avance.
+    pub fn advance_player_ui_animations(&mut self, dt: f32) -> bool {
+        if !self.preview_playing || self.player_ui_edit_active {
+            self.player_ui_anim_states.clear();
+            return false;
+        }
+        let active_player = self.player_ui_play_screen_id();
+        let active_menu = self.player_ui_active_menu_screen_id.clone();
+        let menu_open = active_menu.is_some();
+
+        let mut screens: std::collections::BTreeSet<String> = self
+            .player_ui_active_layers()
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect();
+        for key in self.player_ui_anim_states.keys() {
+            screens.insert(key.0.clone());
+        }
+
+        let mut states = std::mem::take(&mut self.player_ui_anim_states);
+        let mut visited = std::collections::HashSet::new();
+        for screen in screens {
+            let Some((scope, id)) = screen.split_once(':') else {
+                continue;
+            };
+            let layer_active = match scope {
+                "player" => active_player.as_deref() == Some(id),
+                "menu" => active_menu.as_deref() == Some(id),
+                _ => false,
+            };
+            if let Some(list) = self.player_ui_text_boxes.get(&screen) {
+                for b in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Text,
+                            b.id,
+                        ),
+                        layer_active,
+                        b.animation_config(),
+                        b.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_buttons.get(&screen) {
+                for b in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Button,
+                            b.id,
+                        ),
+                        layer_active && b.visible,
+                        b.animation_config(),
+                        b.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_images.get(&screen) {
+                for img in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Image,
+                            img.id,
+                        ),
+                        layer_active,
+                        img.animation_config(),
+                        img.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_objects.get(&screen) {
+                for obj in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Object,
+                            obj.id,
+                        ),
+                        layer_active,
+                        obj.animation_config(),
+                        obj.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            let common_desired = layer_active && menu_open;
+            if let Some(list) = self.player_ui_text_inputs.get(&screen) {
+                for item in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::TextInput,
+                            item.id,
+                        ),
+                        common_desired && item.visible,
+                        item.animation_config(),
+                        item.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_ranges.get(&screen) {
+                for item in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Range,
+                            item.id,
+                        ),
+                        common_desired && item.visible,
+                        item.animation_config(),
+                        item.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_selects.get(&screen) {
+                for item in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Select,
+                            item.id,
+                        ),
+                        common_desired && item.visible,
+                        item.animation_config(),
+                        item.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_radios.get(&screen) {
+                for item in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::Radio,
+                            item.id,
+                        ),
+                        common_desired && item.visible,
+                        item.animation_config(),
+                        item.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+            if let Some(list) = self.player_ui_life_bars.get(&screen) {
+                for bar in list {
+                    rai_engine_core::player_ui::advance_hud_element_animation(
+                        &mut states,
+                        &mut visited,
+                        (
+                            screen.clone(),
+                            rai_engine_core::player_ui::HudLayerKind::LifeBar,
+                            bar.id,
+                        ),
+                        layer_active && bar.visible,
+                        bar.animation_config(),
+                        bar.exit_animation_config(),
+                        dt,
+                    );
+                }
+            }
+        }
+        let animating =
+            rai_engine_core::player_ui::finish_hud_animation_pass(&mut states, &visited);
+        let finished: Vec<rai_engine_core::player_ui::HudAnimationKey> = self
+            .player_ui_pending_remove
+            .iter()
+            .filter(|key| !states.contains_key(*key))
+            .cloned()
+            .collect();
+        for key in finished {
+            self.player_ui_pending_remove.remove(&key);
+            self.remove_player_ui_element_by_anim_key(&key);
+        }
+        self.player_ui_anim_states = states;
+        animating
+    }
+
+    /// Estado runtime de animación de un elemento (`None` = oculto/no rastreado).
+    pub(crate) fn player_ui_anim_state(
+        &self,
+        screen_key: &str,
+        kind: rai_engine_core::player_ui::HudLayerKind,
+        id: u32,
+    ) -> Option<rai_engine_core::player_ui::HudElementAnimState> {
+        self.player_ui_anim_states
+            .get(&(screen_key.to_string(), kind, id))
+            .copied()
+    }
+
+    /// Configs persistidas (entrada, salida) de un elemento de la pantalla.
+    fn player_ui_element_animation_configs(
+        &self,
+        screen_key: &str,
+        kind: rai_engine_core::player_ui::HudLayerKind,
+        id: u32,
+    ) -> Option<(
+        rai_engine_core::player_ui::HudAnimationConfig,
+        rai_engine_core::player_ui::HudAnimationConfig,
+    )> {
+        use rai_engine_core::player_ui::HudLayerKind;
+        match kind {
+            HudLayerKind::Text => self
+                .player_ui_text_boxes
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::Button => self
+                .player_ui_buttons
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::Image => self
+                .player_ui_images
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::Object => self
+                .player_ui_objects
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::TextInput => self
+                .player_ui_text_inputs
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::Range => self
+                .player_ui_ranges
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::Select => self
+                .player_ui_selects
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::Radio => self
+                .player_ui_radios
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+            HudLayerKind::LifeBar => self
+                .player_ui_life_bars
+                .get(screen_key)?
+                .iter()
+                .find(|item| item.id == id)
+                .map(|item| (item.animation_config(), item.exit_animation_config())),
+        }
+    }
+
+    /// Lanza un preview inmediato (una sola pasada) de la animación de
+    /// entrada o salida del elemento en modo edición HUD. Reemplaza cualquier
+    /// preview anterior; si la animación elegida es `None`/inválida solo lo
+    /// limpia y restaura la edición estable.
+    pub fn start_player_ui_edit_animation_preview(
+        &mut self,
+        element_kind: &str,
+        id: u32,
+        direction: rai_engine_core::player_ui::HudAnimationDirection,
+    ) -> bool {
+        if !self.player_ui_edit_active || self.preview_playing {
+            self.player_ui_edit_preview = None;
+            return false;
+        }
+        let Some(screen_key) = self.player_ui_screen_key() else {
+            self.player_ui_edit_preview = None;
+            return false;
+        };
+        let Some(kind) = rai_engine_core::player_ui::HudLayerKind::from_element_kind(element_kind)
+        else {
+            self.player_ui_edit_preview = None;
+            return false;
+        };
+        let Some((enter, exit)) = self.player_ui_element_animation_configs(&screen_key, kind, id)
+        else {
+            self.player_ui_edit_preview = None;
+            return false;
+        };
+        self.player_ui_edit_preview = rai_engine_core::player_ui::HudEditAnimationPreview::new(
+            (screen_key, kind, id),
+            direction,
+            enter,
+            exit,
+        );
+        self.rebuild_player_ui_overlay_live();
+        self.player_ui_edit_preview.is_some()
+    }
+
+    /// Avanza el preview de edición un frame. Devuelve `true` si sigue activo;
+    /// al completar lo descarta para volver a la edición estable.
+    pub fn advance_player_ui_edit_preview(&mut self, dt: f32) -> bool {
+        if !self.player_ui_edit_active || self.preview_playing {
+            self.player_ui_edit_preview = None;
+            return false;
+        }
+        let Some(preview) = self.player_ui_edit_preview.as_mut() else {
+            return false;
+        };
+        if preview.advance(dt) {
+            true
+        } else {
+            self.player_ui_edit_preview = None;
+            false
+        }
+    }
+
+    /// Transformación e interactividad de un elemento en su fase runtime.
+    /// En edición todo se muestra estable (identidad) salvo el elemento con
+    /// un preview puntual de animación activo; en play un elemento oculto
+    /// devuelve `None` y uno saliendo se dibuja sin interactuar.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn player_ui_element_animation(
+        &self,
+        screen_key: &str,
+        kind: rai_engine_core::player_ui::HudLayerKind,
+        id: u32,
+        enter: rai_engine_core::player_ui::HudAnimationConfig,
+        exit: rai_engine_core::player_ui::HudAnimationConfig,
+        edit_active: bool,
+    ) -> Option<(rai_engine_core::player_ui::HudAnimationTransform, bool)> {
+        if edit_active {
+            if let Some(preview) = self.player_ui_edit_preview.as_ref()
+                && preview.key.0 == screen_key
+                && preview.key.1 == kind
+                && preview.key.2 == id
+            {
+                return Some((preview.transform(), true));
+            }
+            return Some((
+                rai_engine_core::player_ui::HudAnimationTransform::IDENTITY,
+                true,
+            ));
+        }
+        let state = self.player_ui_anim_state(screen_key, kind, id)?;
+        state
+            .is_drawn()
+            .then(|| (state.transform(enter, exit), state.is_interactive()))
+    }
+
     pub fn apply_player_ui_play_hud(&mut self, entering_play: bool) {
+        self.reset_player_ui_animations();
         if entering_play {
             if self.player_ui_play_screen_id().is_some() {
                 // Las animaciones HUD arrancan al entrar en play.
-                self.player_ui_animation_epoch = std::time::Instant::now();
                 self.rebuild_player_ui_overlay();
             } else {
                 log::info!("[player-ui] play sin pantalla Player UI activa con contenido HUD");
@@ -99,6 +591,12 @@ impl State {
     }
 
     fn rebuild_player_ui_overlay_inner(&mut self, reset_atlas: bool) {
+        // Inicializa/actualiza las fases runtime en el mismo instante del
+        // rebuild (dt=0): así un alta, cierre de menú o cambio de visibilidad
+        // ya queda en su fase (Entrando/Saliendo) sin un frame de retraso.
+        if self.preview_playing {
+            let _ = self.advance_player_ui_animations(0.0);
+        }
         // Capas de render en orden (jugador debajo, menú encima en play con
         // menú abierto): los objetos del jugador (p. ej. el crosshair) se
         // componen aquí en su pase NDC y no desaparecen bajo el menú; el
@@ -133,21 +631,45 @@ impl State {
         for (key, _is_menu_layer) in &layers {
             let mut layer_objects: Vec<_> =
                 self.player_ui_objects.get(key).cloned().unwrap_or_default();
+            if !self.player_ui_edit_active {
+                layer_objects.retain(|o| {
+                    self.player_ui_anim_state(
+                        key,
+                        rai_engine_core::player_ui::HudLayerKind::Object,
+                        o.id,
+                    )
+                    .is_some_and(|s| s.is_drawn())
+                });
+            }
             layer_objects.sort_by(|a, b| a.z_index.cmp(&b.z_index).then_with(|| a.id.cmp(&b.id)));
-            objects.extend(layer_objects);
-        }
-        // Animación de objetos sobre los clones de este rebuild (el
-        // polígono/textura se compone aquí, no en egui): escala sobre el
-        // centro del bbox + offset en px de referencia, alfa al relleno.
-        // Button/Text/Image se animan en el pase egui (`egui_hud.rs`).
-        let anim_t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
-        for obj in &mut objects {
-            let cfg = obj.animation_config();
-            let alpha = animated_object_vertices(&mut obj.vertices, cfg, anim_t);
-            obj.fill_color[3] *= alpha;
-            for vertex in &mut obj.vertices {
-                vertex[0] *= fx;
-                vertex[1] *= fy;
+            for mut obj in layer_objects {
+                if !self.player_ui_edit_active {
+                    let tr = self
+                        .player_ui_anim_state(
+                            key,
+                            rai_engine_core::player_ui::HudLayerKind::Object,
+                            obj.id,
+                        )
+                        .map(|s| s.transform(obj.animation_config(), obj.exit_animation_config()))
+                        .unwrap_or(rai_engine_core::player_ui::HudAnimationTransform::IDENTITY);
+                    obj.fill_color[3] *= tr.alpha.clamp(0.0, 1.0);
+                    rai_engine_core::player_ui::hud_vertices_with_transform(&mut obj.vertices, tr);
+                } else if let Some(preview) = self.player_ui_edit_preview.as_ref()
+                    && preview.key.0 == *key
+                    && preview.key.1 == rai_engine_core::player_ui::HudLayerKind::Object
+                    && preview.key.2 == obj.id
+                {
+                    let tr = preview.transform();
+                    obj.fill_color[3] *= tr.alpha.clamp(0.0, 1.0);
+                    rai_engine_core::player_ui::hud_vertices_with_transform(&mut obj.vertices, tr);
+                }
+                // Transformación uniforme de layout del viewport (el modelo
+                // autorado nunca se muta).
+                for vertex in &mut obj.vertices {
+                    vertex[0] *= fx;
+                    vertex[1] *= fy;
+                }
+                objects.push(obj);
             }
         }
 
@@ -206,12 +728,22 @@ impl State {
         }
     }
 
-    /// Reconstruye el cursor de texto visible antes de grabar el frame
-    /// (edición de una caja de texto en el editor).
+    /// Avanza las animaciones HUD y reconstruye los objetos NDC mientras
+    /// haya alguna en curso (o en el frame en que termina la última).
     pub fn sync_player_ui_hud(&mut self) {
-        // Objetos con animación en curso: recomponer el overlay por frame
-        // (sync se llama al inicio de cada render, como el caret).
-        if self.player_ui_has_active_object_animation() {
+        let now = std::time::Instant::now();
+        let dt = now
+            .duration_since(self.player_ui_anim_last_tick)
+            .as_secs_f32();
+        self.player_ui_anim_last_tick = now;
+        let was_animating = self
+            .player_ui_anim_states
+            .values()
+            .any(|state| state.is_animating());
+        let was_previewing = self.player_ui_edit_preview.is_some();
+        let animating = self.advance_player_ui_animations(dt);
+        let preview_animating = self.advance_player_ui_edit_preview(dt);
+        if was_animating || animating || was_previewing || preview_animating {
             self.rebuild_player_ui_overlay_live();
         }
         if self.player_ui_caret_blink_visible()
@@ -221,61 +753,13 @@ impl State {
         }
     }
 
-    /// `true` si alguna pantalla compuesta (jugador y/o menú) tiene algún
-    /// objeto con animación en curso (loop siempre; one-shot hasta
-    /// `delay + duration`).
-    pub fn player_ui_has_active_object_animation(&self) -> bool {
-        let layers = self.player_ui_render_screen_layers();
-        if layers.is_empty() {
-            return false;
-        }
-        let t = self.player_ui_animation_epoch.elapsed().as_secs_f32();
-        layers.iter().any(|(key, _is_menu_layer)| {
-            self.player_ui_objects.get(key).is_some_and(|list| {
-                list.iter().any(|o| {
-                    o.animation.is_animated()
-                        && o.animation_duration.is_finite()
-                        && o.animation_duration > 0.0
-                        && (o.animation_loop
-                            || t < o.animation_delay.max(0.0) + o.animation_duration)
-                })
-            })
-        })
+    /// `true` si algún elemento HUD tiene una animación de entrada/salida en
+    /// curso (incluye bucles de entrada y salidas pendientes de completar).
+    pub fn player_ui_has_active_animation(&self) -> bool {
+        self.player_ui_anim_states
+            .values()
+            .any(|state| state.is_animating())
     }
-}
-
-/// Vértices de un objeto animados (escala sobre el centro del bbox +
-/// offset) en el clon del rebuild; devuelve el alfa a aplicar al relleno.
-/// `+y` del evaluador = abajo en pantalla; en NDC se resta.
-fn animated_object_vertices(
-    vertices: &mut [[f32; 2]],
-    cfg: rai_engine_core::player_ui::HudAnimationConfig,
-    t: f32,
-) -> f32 {
-    let tr = rai_engine_core::player_ui::animation_transform(cfg, t);
-    if tr.is_identity() || vertices.is_empty() {
-        return tr.alpha;
-    }
-    let [mut min_x, mut min_y] = vertices[0];
-    let [mut max_x, mut max_y] = vertices[0];
-    for v in vertices.iter() {
-        min_x = min_x.min(v[0]);
-        min_y = min_y.min(v[1]);
-        max_x = max_x.max(v[0]);
-        max_y = max_y.max(v[1]);
-    }
-    let cx = (min_x + max_x) * 0.5;
-    let cy = (min_y + max_y) * 0.5;
-    let k = 2.0 / rai_engine_core::player_ui::HUD_REFERENCE_HEIGHT_PX;
-    let dx = tr.offset_x_px * k;
-    let dy = -tr.offset_y_px * k;
-    for v in vertices.iter_mut() {
-        *v = [
-            cx + (v[0] - cx) * tr.scale + dx,
-            cy + (v[1] - cy) * tr.scale + dy,
-        ];
-    }
-    tr.alpha
 }
 
 /// Estilo de una caja de texto: tinte y tamaño persistidos (px a 1080p

@@ -199,6 +199,14 @@ impl State {
             ),
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
         self.player_ui_life_bars.entry(key).or_default().push(entry);
         self.clear_life_selection();
@@ -278,6 +286,14 @@ impl State {
                 }),
                 z_index: snap.z_index,
                 locked: snap.locked,
+                animation: snap.animations.animation,
+                animation_duration: snap.animations.animation_duration,
+                animation_delay: snap.animations.animation_delay,
+                animation_loop: snap.animations.animation_loop,
+                exit_animation: snap.animations.exit_animation,
+                exit_animation_duration: snap.animations.exit_animation_duration,
+                exit_animation_delay: snap.animations.exit_animation_delay,
+                exit_animation_loop: snap.animations.exit_animation_loop,
             };
             bar.sanitize_health();
             self.player_ui_life_bars.entry(key).or_default().push(bar);
@@ -328,6 +344,7 @@ impl State {
                     source_aspect: Some(b.source_aspect),
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 });
             }
         }
@@ -439,6 +456,7 @@ pub fn list_life_bars_for_event(state: &State, key: &str) -> Vec<PlayerUiLifeBar
                     font_size: b.font_size,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 })
                 .collect()
         })

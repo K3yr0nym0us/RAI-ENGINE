@@ -124,6 +124,14 @@ impl State {
             ),
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
         self.player_ui_text_inputs
             .entry(key)
@@ -196,6 +204,14 @@ impl State {
             ),
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
         self.player_ui_ranges.entry(key).or_default().push(entry);
         self.clear_common_selection();
@@ -268,6 +284,14 @@ impl State {
             ),
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
         self.player_ui_selects.entry(key).or_default().push(entry);
         self.clear_common_selection();
@@ -346,6 +370,14 @@ impl State {
             ),
             z_index,
             locked: false,
+            animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: rai_engine_core::player_ui::HudElementAnimation::None,
+            exit_animation_duration: rai_engine_core::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: rai_engine_core::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
         self.player_ui_radios.entry(key).or_default().push(entry);
         self.clear_common_selection();
@@ -422,6 +454,14 @@ impl State {
                     }),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animations.animation,
+                    animation_duration: snap.animations.animation_duration,
+                    animation_delay: snap.animations.animation_delay,
+                    animation_loop: snap.animations.animation_loop,
+                    exit_animation: snap.animations.exit_animation,
+                    exit_animation_duration: snap.animations.exit_animation_duration,
+                    exit_animation_delay: snap.animations.exit_animation_delay,
+                    exit_animation_loop: snap.animations.exit_animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -465,6 +505,14 @@ impl State {
                     }),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animations.animation,
+                    animation_duration: snap.animations.animation_duration,
+                    animation_delay: snap.animations.animation_delay,
+                    animation_loop: snap.animations.animation_loop,
+                    exit_animation: snap.animations.exit_animation,
+                    exit_animation_duration: snap.animations.exit_animation_duration,
+                    exit_animation_delay: snap.animations.exit_animation_delay,
+                    exit_animation_loop: snap.animations.exit_animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -514,6 +562,14 @@ impl State {
                     }),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animations.animation,
+                    animation_duration: snap.animations.animation_duration,
+                    animation_delay: snap.animations.animation_delay,
+                    animation_loop: snap.animations.animation_loop,
+                    exit_animation: snap.animations.exit_animation,
+                    exit_animation_duration: snap.animations.exit_animation_duration,
+                    exit_animation_delay: snap.animations.exit_animation_delay,
+                    exit_animation_loop: snap.animations.exit_animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -568,6 +624,14 @@ impl State {
                     }),
                     z_index: snap.z_index,
                     locked: snap.locked,
+                    animation: snap.animations.animation,
+                    animation_duration: snap.animations.animation_duration,
+                    animation_delay: snap.animations.animation_delay,
+                    animation_loop: snap.animations.animation_loop,
+                    exit_animation: snap.animations.exit_animation,
+                    exit_animation_duration: snap.animations.exit_animation_duration,
+                    exit_animation_delay: snap.animations.exit_animation_delay,
+                    exit_animation_loop: snap.animations.exit_animation_loop,
                 });
             self.player_ui_text_next_id =
                 self.player_ui_text_next_id.max(snap.id.saturating_add(1));
@@ -599,6 +663,7 @@ pub fn list_text_inputs_for_event(state: &State, key: &str) -> Vec<PlayerUiTextI
                     padding_y: b.padding_y,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 })
                 .collect()
         })
@@ -621,6 +686,7 @@ pub fn list_ranges_for_event(state: &State, key: &str) -> Vec<PlayerUiRangeListI
                     step: b.step,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 })
                 .collect()
         })
@@ -646,6 +712,7 @@ pub fn list_selects_for_event(state: &State, key: &str) -> Vec<PlayerUiSelectLis
                     padding_y: b.padding_y,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 })
                 .collect()
         })
@@ -671,6 +738,7 @@ pub fn list_radios_for_event(state: &State, key: &str) -> Vec<PlayerUiRadioGroup
                     padding_y: b.padding_y,
                     z_index: b.z_index,
                     locked: b.locked,
+                    animations: b.animation_fields(),
                 })
                 .collect()
         })

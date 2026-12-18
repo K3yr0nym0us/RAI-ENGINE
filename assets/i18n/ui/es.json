@@ -385,6 +385,26 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Enter animation"
+      },
+      "source": "Enter animation",
+      "template": {
+        "text": "Animación de entrada"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Exit animation"
+      },
+      "source": "Exit animation",
+      "template": {
+        "text": "Animación de salida"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Animation ID"
       },
       "source": "Animation ID",

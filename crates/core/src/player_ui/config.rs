@@ -44,12 +44,17 @@ pub struct PlayerUiTextBox {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation`); el alta
-    /// nace con `None`/`DEFAULT_ANIMATION_DURATION`/`DEFAULT_ANIMATION_DELAY`.
+    /// Animación de entrada persistida (antes `animation`; ver
+    /// `player_ui::animation`); el alta nace con `None`/`DEFAULT_ANIMATION_DURATION`/`DEFAULT_ANIMATION_DELAY`.
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
     pub animation_loop: bool,
+    /// Animación de salida persistida al ocultarse/desaparecer el elemento.
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 impl PlayerUiTextBox {
@@ -126,11 +131,16 @@ pub struct PlayerUiButton {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation`).
+    /// Animación de entrada del elemento (ver `player_ui::animation`).
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
     pub animation_loop: bool,
+    /// Animación de salida del elemento.
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 /// Altura de referencia (px) para los campos de botón expresados en píxeles
@@ -333,6 +343,15 @@ pub struct PlayerUiTextInput {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación de entrada/salida del elemento (ver `player_ui::animation`).
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 /// Slider numérico arrastrable en play (menú 3D; visual en 2D).
@@ -353,6 +372,15 @@ pub struct PlayerUiRange {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación de entrada/salida del elemento.
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 /// Desplegable de opciones de texto; la lista abierta es estado transitorio
@@ -377,6 +405,15 @@ pub struct PlayerUiSelect {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación de entrada/salida del elemento.
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 /// Grupo de radio: exactamente una opción marcada.
@@ -401,6 +438,15 @@ pub struct PlayerUiRadioGroup {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación de entrada/salida del elemento.
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 macro_rules! impl_hud_rect {
@@ -468,6 +514,15 @@ pub struct PlayerUiLifeBar {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
+    /// Animación de entrada/salida del elemento.
+    pub animation: HudElementAnimation,
+    pub animation_duration: f32,
+    pub animation_delay: f32,
+    pub animation_loop: bool,
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 /// Vida máxima por defecto de una barra nueva.
@@ -760,11 +815,16 @@ pub struct PlayerUiImage {
     pub source_aspect: f32,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation`).
+    /// Animación de entrada del elemento (ver `player_ui::animation`).
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
     pub animation_loop: bool,
+    /// Animación de salida del elemento.
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 impl PlayerUiImage {
@@ -796,11 +856,16 @@ pub struct PlayerUiObject {
     pub texture_path: Option<String>,
     pub z_index: i32,
     pub locked: bool,
-    /// Animación básica del elemento (ver `player_ui::animation`).
+    /// Animación de entrada del elemento (ver `player_ui::animation`).
     pub animation: HudElementAnimation,
     pub animation_duration: f32,
     pub animation_delay: f32,
     pub animation_loop: bool,
+    /// Animación de salida del elemento.
+    pub exit_animation: HudElementAnimation,
+    pub exit_animation_duration: f32,
+    pub exit_animation_delay: f32,
+    pub exit_animation_loop: bool,
 }
 
 impl PlayerUiObject {
@@ -1185,6 +1250,10 @@ mod tests {
             animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
             animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
@@ -1333,6 +1402,10 @@ mod tests {
             animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
             animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
@@ -1417,6 +1490,14 @@ mod tests {
                 source_aspect: square_aspect,
                 z_index: 0,
                 locked: false,
+                animation: crate::player_ui::HudElementAnimation::None,
+                animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
+                exit_animation: crate::player_ui::HudElementAnimation::None,
+                exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                exit_animation_loop: false,
             },
             PlayerUiTextInput::sync_height_for_viewport
         );
@@ -1436,6 +1517,14 @@ mod tests {
                 source_aspect: square_aspect,
                 z_index: 0,
                 locked: false,
+                animation: crate::player_ui::HudElementAnimation::None,
+                animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
+                exit_animation: crate::player_ui::HudElementAnimation::None,
+                exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                exit_animation_loop: false,
             },
             PlayerUiRange::sync_height_for_viewport
         );
@@ -1458,6 +1547,14 @@ mod tests {
                 source_aspect: square_aspect,
                 z_index: 0,
                 locked: false,
+                animation: crate::player_ui::HudElementAnimation::None,
+                animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
+                exit_animation: crate::player_ui::HudElementAnimation::None,
+                exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                exit_animation_loop: false,
             },
             PlayerUiSelect::sync_height_for_viewport
         );
@@ -1480,6 +1577,14 @@ mod tests {
                 source_aspect: square_aspect,
                 z_index: 0,
                 locked: false,
+                animation: crate::player_ui::HudElementAnimation::None,
+                animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                animation_loop: false,
+                exit_animation: crate::player_ui::HudElementAnimation::None,
+                exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                exit_animation_loop: false,
             },
             PlayerUiRadioGroup::sync_height_for_viewport
         );
@@ -1500,6 +1605,10 @@ mod tests {
                     animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
                     animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
                     animation_loop: false,
+                    exit_animation: crate::player_ui::HudElementAnimation::None,
+                    exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+                    exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+                    exit_animation_loop: false,
                 };
                 img.source_aspect = square_aspect;
                 img
@@ -1536,6 +1645,10 @@ mod tests {
             animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
             animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
             animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         };
         assert!((object.source_aspect - 1.0).abs() < 1e-6);
         // Effective vertices at a vertical viewport: square bbox in px,
@@ -1787,6 +1900,14 @@ mod tests {
             source_aspect: 4.0,
             z_index: 0,
             locked: false,
+            animation: crate::player_ui::HudElementAnimation::None,
+            animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            animation_loop: false,
+            exit_animation: crate::player_ui::HudElementAnimation::None,
+            exit_animation_duration: crate::player_ui::DEFAULT_ANIMATION_DURATION,
+            exit_animation_delay: crate::player_ui::DEFAULT_ANIMATION_DELAY,
+            exit_animation_loop: false,
         }
     }
 
