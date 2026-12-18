@@ -15,19 +15,22 @@ use crate::editor::theme;
 
 use super::components::{self as ui_kit, ModalButtonStyle};
 
-/// Ancho de cada card de plataforma: 5 cards + 4 gaps + padding de panel
-/// (860 px interiores) caben en una fila en pantallas normales; el clamp
-/// genérico del 90 % de modal_window protege pantallas pequeñas.
-pub const CARD_WIDTH: f32 = 156.0;
+/// Número de cards de la fila superior (Windows, Linux, macOS, Android).
+const PRIMARY_CARDS: usize = BuildPlatform::PRIMARY.len();
+/// Ancho de cada card: 4 cards + 3 gaps + padding de panel llenan el ancho
+/// interior (812 px); la fila de 3 consolas se centra debajo con el mismo
+/// tamaño de card.
+pub const CARD_WIDTH: f32 = 197.0;
 /// Alto fijo de card: icono + badge + título + descripción (2 líneas).
 pub const CARD_HEIGHT: f32 = 208.0;
 /// Separación entre cards: el `item_spacing.x` que `theme::apply` fija (8 px).
 const CARD_GAP: f32 = 8.0;
+/// Separación vertical entre la fila principal y la de consolas.
+const ROW_GAP: f32 = 8.0;
 /// Margen interior de `modal_panel` (16 px por lado).
 const PANEL_PAD: f32 = 16.0;
 /// Alto de la etiqueta centrada de plataforma (`modal_title`, 15 px).
 const HEADING_H: f32 = 19.0;
-const BODY_H: f32 = 36.0;
 const CAPTION_H: f32 = 15.0;
 const BUTTON_H: f32 = 30.0;
 /// Ancho del botón «Browse…», en la misma fila que el campo de salida.
@@ -41,14 +44,22 @@ const HEIGHT_SLACK: f32 = 12.0;
 /// (mismo aire que la card «Coming soon» de plugins_modal).
 const CARD_TOP_PAD: f32 = 16.0;
 
-/// Ancho interior de la ventana nativa, derivado de las cards.
-pub const WINDOW_WIDTH: f64 = (2.0 * PANEL_PAD + 5.0 * CARD_WIDTH + 4.0 * CARD_GAP) as f64;
+/// Ancho total de la fila de consolas (cards + gaps entre ellas).
+fn console_row_width() -> f32 {
+    let cards = BuildPlatform::CONSOLES.len() as f32;
+    cards * CARD_WIDTH + (cards - 1.0) * CARD_GAP
+}
+
+/// Ancho interior de la ventana nativa, derivado de la fila superior de cards.
+pub const WINDOW_WIDTH: f64 = (2.0 * PANEL_PAD
+    + PRIMARY_CARDS as f32 * CARD_WIDTH
+    + (PRIMARY_CARDS - 1) as f32 * CARD_GAP) as f64;
 /// Alto interior fijo, derivado de las filas del contenido (sin fit dinámico).
 pub const WINDOW_HEIGHT: f64 = (2.0 * PANEL_PAD
-    + BODY_H
-    + 10.0
     + HEADING_H
     + 4.0
+    + CARD_HEIGHT
+    + ROW_GAP
     + CARD_HEIGHT
     + HOST_NOTE_H
     + 10.0
@@ -61,15 +72,18 @@ pub const WINDOW_HEIGHT: f64 = (2.0 * PANEL_PAD
     + BUTTON_H
     + HEIGHT_SLACK) as f64;
 
-/// Glifo phosphor de la plataforma. Este set no tiene marca de Linux: se usa
-/// el genérico más cercano (`TERMINAL_WINDOW`), declarado en el YAML del build.
+/// Glifo phosphor de la plataforma. Este set no tiene marca de Linux
+/// (`TERMINAL_WINDOW`) ni logotipos de consola: las tres consolas reutilizan
+/// el mando genérico (`GAME_CONTROLLER`) y se distinguen por su título.
 fn platform_icon(platform: BuildPlatform) -> &'static str {
     match platform {
         BuildPlatform::Windows => icons::WINDOWS_LOGO,
         BuildPlatform::Linux => icons::TERMINAL_WINDOW,
         BuildPlatform::MacOS => icons::APPLE_LOGO,
         BuildPlatform::Android => icons::ANDROID_LOGO,
-        BuildPlatform::Consoles => icons::GAME_CONTROLLER,
+        BuildPlatform::Xbox | BuildPlatform::PlayStation | BuildPlatform::NintendoSwitch => {
+            icons::GAME_CONTROLLER
+        }
     }
 }
 
@@ -79,7 +93,9 @@ fn platform_description(locale: Locale, platform: BuildPlatform) -> &'static str
         BuildPlatform::Linux => tr(locale, "Velopack package for Linux"),
         BuildPlatform::MacOS => tr(locale, "No toolchain yet"),
         BuildPlatform::Android => tr(locale, "Not opened yet"),
-        BuildPlatform::Consoles => tr(locale, "No SDK yet"),
+        BuildPlatform::Xbox | BuildPlatform::PlayStation | BuildPlatform::NintendoSwitch => {
+            tr(locale, "No SDK yet")
+        }
     }
 }
 
@@ -224,25 +240,35 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut browse = false;
 
     ui_kit::modal_panel(ui, |ui| {
-        ui_kit::body_text(
-            ui,
-            tr(
-                locale,
-                "Generate the game installer from the current project. The project is packed first, then cooked and packaged for the selected platform.",
-            ),
-        );
-        ui.add_space(10.0);
-
         ui.vertical_centered(|ui| {
             ui_kit::modal_title(ui, tr(locale, "CHOOSE YOUR PLATFORM"));
         });
         ui.add_space(4.0);
         ui_kit::top_row(ui, |ui| {
-            for platform in BuildPlatform::ALL {
+            for platform in BuildPlatform::PRIMARY {
                 if platform_card(ui, locale, platform, app.build_platform == platform) {
                     app.select_build_platform(platform);
                 }
             }
+        });
+        ui.add_space(ROW_GAP);
+        // Fila de consolas: mismas cards, centradas bajo la fila principal.
+        // `vertical_centered` centra el rect de ancho exacto de la fila en el
+        // ancho interior del modal (el `with_layout` con `Align::Center` no
+        // desplaza el cursor inicial de una fila de varios widgets).
+        // Están bloqueadas (`available_on_host() == false`): no aceptan click.
+        ui.vertical_centered(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(console_row_width(), CARD_HEIGHT),
+                egui::Layout::left_to_right(egui::Align::Min),
+                |ui| {
+                    for platform in BuildPlatform::CONSOLES {
+                        if platform_card(ui, locale, platform, app.build_platform == platform) {
+                            app.select_build_platform(platform);
+                        }
+                    }
+                },
+            );
         });
 
         // Hueco de nota siempre reservado: el alto de la ventana es fijo.
@@ -311,5 +337,30 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if confirm {
         app.build_modal_open = false;
         app.begin_build_from_modal();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_fits_both_platform_rows() {
+        let interior = WINDOW_WIDTH as f32 - 2.0 * PANEL_PAD;
+        let primary_width =
+            PRIMARY_CARDS as f32 * CARD_WIDTH + (PRIMARY_CARDS - 1) as f32 * CARD_GAP;
+        assert!((primary_width - interior).abs() < 0.01);
+        let console_width = console_row_width();
+        assert!(
+            console_width < interior,
+            "la fila de consolas cabe centrada"
+        );
+        let left = (interior - console_width) * 0.5;
+        let right = interior - console_width - left;
+        assert!(
+            (left - right).abs() < 0.01 && left > 0.0,
+            "la fila de consolas debe quedar centrada respecto al ancho interior"
+        );
+        assert!(WINDOW_HEIGHT > f64::from(2.0 * CARD_HEIGHT + ROW_GAP));
     }
 }

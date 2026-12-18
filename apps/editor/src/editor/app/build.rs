@@ -12,22 +12,37 @@ use super::*;
 use crate::editor::process::apply_no_window;
 
 /// Plataforma destino del instalador del juego.
+///
+/// Las consolas de última generación (`Xbox`, `PlayStation`, `NintendoSwitch`)
+/// están declaradas para mostrarlas como tarjetas individuales bloqueadas:
+/// no tienen SDK ni toolchain en el repo (estado «not implemented»), nunca
+/// son seleccionables y su `script_arg` es vacío.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildPlatform {
     Windows,
     Linux,
     MacOS,
     Android,
-    Consoles,
+    Xbox,
+    PlayStation,
+    NintendoSwitch,
 }
 
 impl BuildPlatform {
-    pub const ALL: [BuildPlatform; 5] = [
+    /// Fila superior de la modal: SO de escritorio y móvil.
+    pub const PRIMARY: [BuildPlatform; 4] = [
         BuildPlatform::Windows,
         BuildPlatform::Linux,
         BuildPlatform::MacOS,
         BuildPlatform::Android,
-        BuildPlatform::Consoles,
+    ];
+
+    /// Fila inferior de la modal: consolas de última generación, todas
+    /// bloqueadas hasta que exista SDK/toolchain (not implemented).
+    pub const CONSOLES: [BuildPlatform; 3] = [
+        BuildPlatform::Xbox,
+        BuildPlatform::PlayStation,
+        BuildPlatform::NintendoSwitch,
     ];
 
     /// Plataforma del host actual (única desde la que se puede cocinar hoy).
@@ -46,11 +61,24 @@ impl BuildPlatform {
         BuildPlatform::host_platform().unwrap_or(BuildPlatform::Windows)
     }
 
-    /// Sin toolchain en este repo: se listan deshabilitadas, nunca generan nada.
+    /// Sin toolchain/SDK en este repo: se listan deshabilitadas, nunca generan nada.
     pub fn is_coming_soon(self) -> bool {
         matches!(
             self,
-            BuildPlatform::MacOS | BuildPlatform::Android | BuildPlatform::Consoles
+            BuildPlatform::MacOS
+                | BuildPlatform::Android
+                | BuildPlatform::Xbox
+                | BuildPlatform::PlayStation
+                | BuildPlatform::NintendoSwitch
+        )
+    }
+
+    /// Consola de última generación: tarjeta informativa bloqueada (not implemented).
+    #[cfg(test)]
+    pub fn is_console(self) -> bool {
+        matches!(
+            self,
+            BuildPlatform::Xbox | BuildPlatform::PlayStation | BuildPlatform::NintendoSwitch
         )
     }
 
@@ -74,7 +102,9 @@ impl BuildPlatform {
             BuildPlatform::Linux => "Linux",
             BuildPlatform::MacOS => "macOS",
             BuildPlatform::Android => "Android",
-            BuildPlatform::Consoles => "Consoles",
+            BuildPlatform::Xbox => "Xbox Series X|S",
+            BuildPlatform::PlayStation => "PlayStation 5",
+            BuildPlatform::NintendoSwitch => "Nintendo Switch",
         }
     }
 }
@@ -467,7 +497,9 @@ mod tests {
         for platform in [
             BuildPlatform::MacOS,
             BuildPlatform::Android,
-            BuildPlatform::Consoles,
+            BuildPlatform::Xbox,
+            BuildPlatform::PlayStation,
+            BuildPlatform::NintendoSwitch,
         ] {
             assert!(
                 platform.is_coming_soon(),
@@ -481,6 +513,21 @@ mod tests {
     }
 
     #[test]
+    fn console_row_lists_each_console_locked_and_not_implemented() {
+        assert_eq!(BuildPlatform::CONSOLES.len(), 3);
+        for platform in BuildPlatform::CONSOLES {
+            assert!(platform.is_console(), "{platform:?} debe ser consola");
+            assert!(
+                platform.is_coming_soon(),
+                "{platform:?} debe estar bloqueada"
+            );
+            assert_eq!(platform.script_arg(), "");
+            assert!(!platform.available_on_host());
+        }
+        assert!(BuildPlatform::PRIMARY.iter().all(|p| !p.is_console()));
+    }
+
+    #[test]
     fn selection_ignores_unbuildable_cards() {
         let current = BuildPlatform::host_default();
         // La plataforma por defecto es la del host y es construible en hosts soportados.
@@ -488,7 +535,10 @@ mod tests {
             assert!(current.available_on_host());
             assert_eq!(current, BuildPlatform::host_platform().unwrap());
         }
-        for platform in BuildPlatform::ALL {
+        for platform in BuildPlatform::PRIMARY
+            .into_iter()
+            .chain(BuildPlatform::CONSOLES)
+        {
             let next = selectable_platform(current, platform);
             if platform.available_on_host() {
                 assert_eq!(next, platform, "{platform:?} debería poder seleccionarse");

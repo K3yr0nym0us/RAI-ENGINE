@@ -122,7 +122,10 @@ editor_flow:
       Linux: "habilitada solo en host Linux; en Windows se explica «Linux builds require a Linux host» (nunca se finge el cross-build)"
       macOS: { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "sin toolchain en el repo (política Windows+Linux)" }
       Android: { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "línea no abierta" }
-      Consoles: { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "sin toolchain ni SDK en el repo" }
+      "Xbox Series X|S": { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "consola de última generación sin SDK/toolchain en el repo (not implemented)" }
+      "PlayStation 5": { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "consola de última generación sin SDK/toolchain en el repo (not implemented)" }
+      "Nintendo Switch": { state: "deshabilitada (caption atenuada + «Coming soon»)", reason: "consola de última generación sin SDK/toolchain en el repo (not implemented)" }
+    layout: "dos filas de cards (4 SO en la superior, 3 consolas centradas debajo); las de consola nunca son seleccionables ni arrancan packaging"
     output_folder: |
       Campo de texto editable + «Browse…» (rfd). Por defecto: `<carpeta del
       proyecto guardado>/build` si el proyecto tiene ruta; si nunca se guardó,
@@ -275,7 +278,7 @@ standalone_loading:
 non_goals:
   - "El instalador es del JUEGO (packId propio). La distribución del editor/launcher con Velopack sigue siendo build-dist + updater (#8) y no se toca."
   - "Sin firma del instalador todavía (Setup sin firmar) y sin publicación en GitHub: eso es la card de updates/dist (#8)."
-  - "macOS, Android y consolas: deshabilitadas en la UI y rechazadas por los scripts (sin toolchain en el repo; política Windows+Linux). Nunca una opción que genere algo falso."
+  - "macOS, Android y las consolas individuales (Xbox, PlayStation, Nintendo Switch): deshabilitadas en la UI y rechazadas por los scripts (sin toolchain/SDK en el repo; política Windows+Linux). Nunca una opción que genere algo falso."
   - "Sin cross-build: un host Windows no produce instalador Linux ni al revés; la modal lo explica y el script aborta."
   - "Sin cancelación del job de build (declarado en editor_flow.job)."
   - "El payload va desempaquetado en claro (`game/`): el `.raisave` ya es un paquete editable."

@@ -427,7 +427,7 @@ impl ModalWindow {
                     crate::editor::ui::plugins_modal::initial_layout(max_initial_width as f32);
                 (f64::from(layout.width), f64::from(layout.estimated_height))
             }
-            // Fila de 5 cards de plataforma: tamaño fijo derivado de su layout.
+            // Dos filas de cards de plataforma (4 + 3): tamaño fijo derivado de su layout.
             NativeModal::BuildGame => (
                 crate::editor::ui::build_game_modal::WINDOW_WIDTH,
                 crate::editor::ui::build_game_modal::WINDOW_HEIGHT,
