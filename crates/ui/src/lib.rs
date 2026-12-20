@@ -3,6 +3,7 @@
 pub mod accordion;
 pub mod i18n;
 pub mod number_draft;
+pub mod overlay;
 pub mod textures;
 pub mod theme;
 pub mod widgets;

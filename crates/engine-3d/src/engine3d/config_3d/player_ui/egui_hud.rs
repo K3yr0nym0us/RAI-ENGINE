@@ -8,10 +8,11 @@
 //! Arquitectura del pase:
 //! - Un único `egui::Context` del juego (tema mínimo propio en
 //!   `apply_game_theme`, con el panel transparente; sin arrastre del crate
-//!   de UI del editor) y su propio `egui-ash-renderer` + `EguiTextureSync`
-//!   de este crate, creados perezosamente en el primer frame con HUD
-//!   visible. Coexisten con los del editor en proceso: cada renderer sube
-//!   sus texturas en el mismo command buffer y dibuja en su pase de
+//!   de UI del editor) y su propio renderer, creados perezosamente en el
+//!   primer frame con HUD visible. Usa el pase overlay compartido de
+//!   `rai_engine_ui::overlay` y `rai_engine_ui::textures::EguiTextureSync`.
+//!   Coexisten con los del editor en proceso: cada renderer sube sus
+//!   texturas en el mismo command buffer y dibuja en su pase de
 //!   *dynamic rendering* con `LOAD` sobre la escena.
 //! - El pase va al final de `State::render_into`, inmediatamente después del
 //!   pase de escena (`FrameRenderer::record` deja la imagen en
@@ -77,18 +78,19 @@ use egui::{
     Color32, CornerRadius, Event, FontFamily, FontId, Id, Modifiers, OutputCommand, PointerButton,
     RawInput, Rect, RichText, Sense, Stroke, TextureId, Vec2, ViewportId, ViewportInfo,
 };
-use egui_ash_renderer::{
-    DynamicRendering, Options, RenderMode, Renderer, allocator::DefaultAllocator,
-};
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::player_ui::config::{
     HasUiHudRect, PlayerUiButton, UiHudRect, effective_hud_rect, quantize_range_value,
 };
 use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget as HitTarget;
+use rai_engine_ui::overlay::{
+    EguiOverlayBackground, EguiOverlayTarget, OverlayRenderer, create_overlay_renderer,
+    record_egui_overlay,
+};
+use rai_engine_ui::textures::{EguiTextureSync, PendingTextureOp};
 
-use super::egui_textures::{EguiTextureSync, PendingTextureOp};
 use super::object::ui_hud_rect_from_vertices;
-use rai_engine_vulkan::{FRAMES_IN_FLIGHT, FrameTarget, SharedGpu, select::is_srgb_format};
+use rai_engine_vulkan::{FrameTarget, SharedGpu};
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 
@@ -505,7 +507,7 @@ fn install_game_fonts(ctx: &egui::Context) {
 /// frame con HUD visible; si la creación falla se marca no disponible.
 pub struct EguiHud {
     ctx: egui::Context,
-    renderer: Renderer<DefaultAllocator>,
+    renderer: OverlayRenderer,
     textures: EguiTextureSync,
     pending: Vec<PendingTextureOp>,
     started: Instant,
@@ -538,23 +540,8 @@ impl EguiHud {
         EguiTextureSync::stash_skipped(&mut pending, sets, frees);
 
         let format = gpu.swapchain_format();
-        let renderer = Renderer::with_default_allocator(
-            gpu.instance(),
-            gpu.physical_device(),
-            gpu.device().clone(),
-            RenderMode::DynamicRendering(DynamicRendering {
-                color_attachment_format: format,
-                depth_attachment_format: None,
-                stencil_attachment_format: None,
-            }),
-            Options {
-                in_flight_frames: FRAMES_IN_FLIGHT,
-                enable_depth_test: false,
-                enable_depth_write: false,
-                srgb_framebuffer: is_srgb_format(format),
-            },
-        )
-        .map_err(|error| format!("No se pudo crear el renderer egui del HUD: {error}"))?;
+        let renderer = create_overlay_renderer(gpu, format)
+            .map_err(|error| format!("No se pudo crear el renderer egui del HUD: {error}"))?;
         let textures = EguiTextureSync::new(gpu.clone())?;
         Ok(Self {
             ctx,
@@ -2020,26 +2007,26 @@ impl State {
         }
 
         let hud = self.egui_hud.as_mut().expect("HUD egui creado arriba");
-        unsafe {
-            let attachment = vk::RenderingAttachmentInfo::default()
-                .image_view(color_view)
-                .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                .load_op(vk::AttachmentLoadOp::LOAD)
-                .store_op(vk::AttachmentStoreOp::STORE);
-            let rendering = vk::RenderingInfo::default()
-                .render_area(area)
-                .layer_count(1)
-                .color_attachments(std::slice::from_ref(&attachment));
-            device.cmd_begin_rendering(command, &rendering);
-        }
-        if let Err(error) = hud
-            .renderer
-            .cmd_draw(command, full_extent, ppp, &primitives)
-        {
+        let target = EguiOverlayTarget {
+            command,
+            color_image: frame.color_image,
+            color_view,
+            extent: full_extent,
+            render_area: area,
+            pixels_per_point: ppp,
+        };
+        let result = unsafe {
+            record_egui_overlay(
+                &device,
+                &mut hud.renderer,
+                &target,
+                EguiOverlayBackground::Scene,
+                &primitives,
+                false,
+            )
+        };
+        if let Err(error) = result {
             log::error!("[player-ui] no se pudo grabar el HUD egui: {error}");
-        }
-        unsafe {
-            device.cmd_end_rendering(command);
         }
     }
 }

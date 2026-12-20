@@ -9,12 +9,12 @@
 use std::sync::Arc;
 
 use ash::vk;
-use egui_ash_renderer::{
-    DynamicRendering, Options, RenderMode, Renderer, allocator::DefaultAllocator,
+use rai_engine_ui::overlay::{
+    EguiOverlayBackground, EguiOverlayTarget, OverlayRenderer, create_overlay_renderer,
+    record_egui_overlay,
 };
-use rai_engine_vulkan::gpu::cmd_image_barrier;
-use rai_engine_vulkan::select::is_srgb_format;
-use rai_engine_vulkan::{FRAMES_IN_FLIGHT, FrameAcquire, PresentTarget, SharedGpu};
+use rai_engine_ui::textures::{EguiTextureSync, PendingTextureOp};
+use rai_engine_vulkan::{FrameAcquire, PresentTarget, SharedGpu};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
@@ -23,7 +23,6 @@ use winit::window::{Window, WindowButtons, WindowId};
 use super::app::EditorApp;
 use super::cli::Locale;
 use super::theme;
-use rai_engine_ui::textures::{EguiTextureSync, PendingTextureOp};
 
 /// Modal mostrada en la ventana externa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,7 +352,7 @@ pub(crate) fn tooltip_slot_kind(
 }
 
 pub(crate) struct ModalWindow {
-    egui_renderer: Option<Renderer<DefaultAllocator>>,
+    egui_renderer: Option<OverlayRenderer>,
     textures: EguiTextureSync,
     pending_texture_ops: Vec<PendingTextureOp>,
     present: PresentTarget,
@@ -538,23 +537,8 @@ impl ModalWindow {
         let format = present.swapchain_format();
         let textures = EguiTextureSync::new(present.gpu().clone())?;
 
-        let egui_renderer = Renderer::with_default_allocator(
-            present.gpu().instance(),
-            present.gpu().physical_device(),
-            present.gpu().device().clone(),
-            RenderMode::DynamicRendering(DynamicRendering {
-                color_attachment_format: format,
-                depth_attachment_format: None,
-                stencil_attachment_format: None,
-            }),
-            Options {
-                in_flight_frames: FRAMES_IN_FLIGHT,
-                enable_depth_test: false,
-                enable_depth_write: false,
-                srgb_framebuffer: is_srgb_format(format),
-            },
-        )
-        .map_err(|error| format!("No se pudo crear el renderer de la modal: {error}"))?;
+        let egui_renderer = create_overlay_renderer(present.gpu(), format)
+            .map_err(|error| format!("No se pudo crear el renderer de la modal: {error}"))?;
 
         let egui_ctx = egui::Context::default();
         theme::apply(&egui_ctx);
@@ -882,62 +866,28 @@ impl ModalWindow {
             .map_err(|error| format!("No se pudieron subir texturas de la modal: {error}"))?;
         self.textures.remap(&mut primitives);
 
-        let command = frame.command;
-        let extent = frame.extent;
-        let device = self.present.gpu().device();
-
+        let target = EguiOverlayTarget {
+            command: frame.command,
+            color_image: frame.color_image,
+            color_view: frame.color_view,
+            extent: frame.extent,
+            render_area: vk::Rect2D {
+                offset: vk::Offset2D::default(),
+                extent: frame.extent,
+            },
+            pixels_per_point: full_output.pixels_per_point,
+        };
         unsafe {
-            cmd_image_barrier(
-                device,
-                command,
-                frame.color_image,
-                vk::ImageAspectFlags::COLOR,
-                1,
-                1,
-                vk::ImageLayout::UNDEFINED,
-                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-                vk::PipelineStageFlags::TOP_OF_PIPE,
-                vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-                vk::AccessFlags::empty(),
-                vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
-            );
-            let attachment = vk::RenderingAttachmentInfo::default()
-                .image_view(frame.color_view)
-                .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                .load_op(vk::AttachmentLoadOp::CLEAR)
-                .store_op(vk::AttachmentStoreOp::STORE)
-                .clear_value(self.clear);
-            let rendering = vk::RenderingInfo::default()
-                .render_area(vk::Rect2D {
-                    offset: vk::Offset2D::default(),
-                    extent,
-                })
-                .layer_count(1)
-                .color_attachments(std::slice::from_ref(&attachment));
-            device.cmd_begin_rendering(command, &rendering);
+            record_egui_overlay(
+                self.present.gpu().device(),
+                egui_renderer,
+                &target,
+                EguiOverlayBackground::Clear(self.clear),
+                &primitives,
+                true,
+            )
         }
-
-        egui_renderer
-            .cmd_draw(command, extent, full_output.pixels_per_point, &primitives)
-            .map_err(|error| format!("No se pudo grabar la modal: {error}"))?;
-
-        unsafe {
-            device.cmd_end_rendering(command);
-            cmd_image_barrier(
-                device,
-                command,
-                frame.color_image,
-                vk::ImageAspectFlags::COLOR,
-                1,
-                1,
-                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-                vk::ImageLayout::PRESENT_SRC_KHR,
-                vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
-                vk::AccessFlags::empty(),
-            );
-        }
+        .map_err(|error| format!("No se pudo grabar la modal: {error}"))?;
 
         match self.present.submit_and_present(&frame) {
             Ok(()) | Err(FrameAcquire::Skip) => {}
