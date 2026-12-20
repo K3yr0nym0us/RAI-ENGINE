@@ -25,7 +25,7 @@ const LOG_STRIP_HEIGHT: f32 = 26.0;
 const LOG_LEVELS: [(&str, &str); 3] = [("info", "Info"), ("debug", "Debug"), ("trace", "Trace")];
 
 /// Alto del campo de la consola: el mismo que el botón Enviar del catálogo
-/// (`modal_button` mide 30 en `widgets.rs`). El campo nunca supera este
+/// (`modal_button` mide 30 en `widgets/modal_button.rs`). El campo nunca supera este
 /// alto: `text_field_margin_y` garantiza fila+márgenes ≤ pedido.
 const CONSOLE_FIELD_HEIGHT: f32 = 30.0;
 

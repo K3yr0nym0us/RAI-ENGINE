@@ -347,7 +347,7 @@ fn bottom_hint_kind(placement_active: bool, hud_edit_active: bool) -> BottomHint
 /// Margen de la esquina superior izquierda del viewport (el mismo de las
 /// píldoras de snap y de métricas).
 const VIEWPORT_TOP_LEFT_MARGIN: f32 = 12.0;
-/// Alto fijo de la píldora `viewport_notification` (ver `crates/ui/src/widgets.rs`).
+/// Alto fijo de la píldora `viewport_notification` (ver `crates/ui/src/widgets/notification.rs`).
 const VIEWPORT_PILL_HEIGHT: f32 = 34.0;
 /// Hueco entre la píldora de texto y su segmento-boton adyacente.
 const COPY_BUTTON_GAP: f32 = 6.0;

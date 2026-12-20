@@ -24,7 +24,7 @@ use egui_phosphor::regular as icons;
 | Accordion / modal | `ui_kit::accordion_item` + `accordion_header` / `ui_kit::modal_panel` |
 | Colors/icons | `theme::*` / `icons::*` |
 
-**Forbidden in new views:** `ui.button`, `egui::Button`, `Checkbox`, `Slider`, `CollapsingHeader`, `ui.heading`, ad-hoc `Color32::from_rgb`, nested `egui::Window`. If a control is missing, add it in `crates/ui/src/widgets.rs` and export from `components`; no inline lookalikes.
+**Forbidden in new views:** `ui.button`, `egui::Button`, `Checkbox`, `Slider`, `CollapsingHeader`, `ui.heading`, ad-hoc `Color32::from_rgb`, nested `egui::Window`. If a control is missing, add it in `crates/ui/src/widgets/<component>.rs` (one component per file, re-exported from `widgets/mod.rs`) and export from `components`; no inline lookalikes.
 
 - Native extra window: `editor/modal_window.rs` (`NativeModal`). Viewport overlay: `egui::Modal` (see `clear_scene_modal.rs`).
 - English identifiers; UI strings via `tr(locale, "English source")` backed by `assets/i18n/ui/<locale>.json`. Do not restyle existing views unless requested.
