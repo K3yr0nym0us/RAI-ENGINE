@@ -17,6 +17,7 @@
 
 ## 3. Guardrails
 - **Surgical:** do only what was requested. No unrelated refactors, cleanup, formatting, or comments.
+- **File size:** keep source files under 1500 lines; do not let them grow past that. When a file reaches or exceeds 1500 lines, split it by responsibility into focused child modules (behavior/API-preserving refactor, tests moved to separate files where practical; aim for <1000 lines per file).
 - **GPU:** Vulkan + Ash only. No `wgpu`, OpenGL, DX12, WebGL, fallback, or automatic backend selection.
 - **Rust-only app logic:** all app state, types and logic live in Rust. Node/Yarn only run `yarn dev` / `yarn start` (`scripts/run.mjs`); do not add web UI frameworks, TS types or frontend tooling.
 - **Unsafe/FFI soundness:** no safe fn/`Drop` may hide a precondition that lets safe code cause UB; new `unsafe` only when necessary, with documented invariants (`# Safety`/comment). Validate untrusted FFI (non-null/aligned pointers, checked arithmetic, sane caps) before raw slices; no unwinding across `extern "C"` (`catch_unwind`); free FFI outputs exactly once via guard. Keep plugin DLLs loaded while any fn pointer/handle/worker can use them, and join/quiesce workers before `world_free`/unload.

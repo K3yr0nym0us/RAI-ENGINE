@@ -1,0 +1,594 @@
+use super::config::{
+    demo_emitter_id, is_demo_emitter_id, is_demo_showcase_pose, particle_demo_slots,
+};
+use super::{EmitterConfig, EmitterParams, MIN_PARTICLES, MaterialKind};
+/// Un emisor vivo: configuración + estado de simulación (todo CPU).
+pub struct Emitter {
+    pub id: u64,
+    pub config: EmitterConfig,
+    /// Contador de ping-pong PROPIO (precisión 1 del plan): solo avanza cuando este emisor
+    /// ejecuta su compute ese frame. Un emisor desactivado o en pausa no se desincroniza.
+    pub sim_step: u32,
+    /// Semilla RNG que avanza por frame de sim.
+    pub seed: u32,
+    /// Acarreo fraccional de la emisión: `rate * dt` puede ser < 1 por frame.
+    pub spawn_carry: f32,
+    /// F6: `true` cuando el emisor reutiliza un id cuyo pool puede tener partículas
+    /// viejas (el clima se reemplaza con el MISMO id): el primer frame pide al pool
+    /// reiniciar contadores e indirecto, en vez de esperar a que mueran las antiguas.
+    pub reset: bool,
+    /// Halos del sol: el único emisor de un solo disparo (nace una vez).
+    burst_done: bool,
+}
+
+impl Emitter {
+    fn new(id: u64, config: EmitterConfig) -> Self {
+        Self {
+            id,
+            config,
+            sim_step: 0,
+            seed: 0x9E37_79B9 ^ id as u32,
+            spawn_carry: 0.0,
+            reset: false,
+            burst_done: false,
+        }
+    }
+}
+
+/// Lote que el engine le pasa al `FrameRenderer` cada frame por emisor activo.
+///
+/// `read_is_a`/`spawn`/`seed` ya quedan resueltos aquí: al construir el lote, el emisor
+/// AVANZA su `sim_step` (por eso solo se construye cuando el emisor va a simular).
+pub struct ParticleBatch {
+    pub id: u64,
+    pub max_particles: u32,
+    /// Partículas nuevas este frame (acarreo incluido, ya acotado por capacidad).
+    pub spawn: u32,
+    /// 1 = el pool debe reiniciar contadores/indirecto antes de simular (clima
+    /// reemplazado con el mismo id, F6).
+    pub reset: u32,
+    /// Emisión estimada del frame siguiente para `build_indirect.comp`.
+    pub next_spawn: u32,
+    pub dt: f32,
+    pub seed: u32,
+    pub read_is_a: u32,
+    /// 0 = blending aditivo (fuego), 1 = alpha estándar (lluvia/nieve).
+    pub blend_alpha: u32,
+    /// 1 = renderizar por WBOIT (humo/niebla, F3) en vez del pase directo.
+    pub wboit: u32,
+    /// Soft particles (F3): desvanecer contra la depth del forward.
+    pub soft: u32,
+    /// Banda (m) de ese desvanecimiento: viaja al push `depth_params.z`.
+    pub softness: f32,
+    pub params: EmitterParams,
+}
+
+/// Reconstruye una configuración completa desde el snapshot, partiendo del preset del
+/// material (colores/volumen de cámara) y aplicando los campos guardados encima.
+fn config_from_saved(
+    material: MaterialKind,
+    saved: &crate::engine3d::ipc::SaveParticleEmitterSnapshot,
+) -> EmitterConfig {
+    let mut config = match material {
+        MaterialKind::Fire => EmitterConfig::fire_demo(),
+        MaterialKind::Smoke => EmitterConfig::smoke(),
+        MaterialKind::Fog => EmitterConfig::scene_fog(),
+        MaterialKind::Rain => EmitterConfig::rain(1.0, 1.0, 0.0),
+        MaterialKind::Snow => EmitterConfig::snow(1.0, 1.0, 0.0),
+        MaterialKind::Sand => EmitterConfig::sand(),
+        MaterialKind::Water => EmitterConfig::water(),
+        MaterialKind::Sun => EmitterConfig::sun([0.0; 3], 0.5),
+    };
+    config.follow_camera = false; // lo guardado usa posición fija
+    config.origin = saved.position;
+    config.radius = saved.radius;
+    config.rate = saved.rate;
+    config.max_particles = saved.max_particles.max(MIN_PARTICLES);
+    config.velocity = saved.velocity;
+    config.spread = saved.spread;
+    config.size = saved.size;
+    config.size_variation = saved.size_variation;
+    config.life = saved.life;
+    config.life_variation = saved.life_variation;
+    config.gravity = saved.gravity;
+    config.drag = saved.drag;
+    config.turbulence = saved.turbulence;
+    config.cohesion = saved.cohesion;
+    config.ground_y = saved.ground_y;
+    config.spin = saved.spin;
+    config.wind = saved.wind;
+    config.billboard_mode = saved.billboard;
+    config.soft = saved.soft;
+    // Guardados antiguos sin `softness`: queda el default del preset (la
+    // niebla hereda su banda ancha sin tocar el guardado).
+    if let Some(value) = saved.softness {
+        config.softness = value;
+    }
+    config.ground_collision = saved.ground_collision;
+    config.accumulate = saved.accumulate;
+    config.splash = saved.splash;
+    if let Some(value) = saved.bounciness {
+        config.bounciness = value;
+    }
+    if let Some(value) = saved.friction {
+        config.friction = value;
+    }
+    if let Some(value) = saved.size_end {
+        config.size_end = value;
+    }
+    if let Some(value) = saved.stretch {
+        config.stretch = value;
+    }
+    config
+}
+
+/// Default ceiling on the summed effective pool capacities of every live emitter.
+/// The simulation/draw shaders never keep more particles than an emitter's capacity
+/// (`params.misc.y`), so bounding that sum in `batches()` bounds the total number of
+/// live particles across all emitters. 32768 slots is ~4 MiB of ping-pong particle
+/// buffers and leaves headroom over the heaviest presets (rain at intensity 10 asks
+/// for 5120 on its own).
+pub const DEFAULT_MAX_PARTICLES_GLOBAL: u32 = 32_768;
+
+/// Delta time máximo entregado al kernel: un hitch de 2 s no debe teleportar partículas.
+pub(super) const MAX_DT: f32 = 0.05;
+
+/// Id reservado del emisor de clima (único por sistema: lluvia o nieve, F2).
+pub(super) const WEATHER_ID: u64 = u64::MAX;
+/// Corona del sol: emisor interno que sigue al icono, no se guarda ni se edita.
+/// Queda fuera del rango de la UI (`0x6000…`) y del de la demo (`0x00D0…`).
+pub const SUN_EMITTER_ID: u64 = 0x7000_0000_0000_0000;
+
+pub struct ParticleSystem {
+    pub(super) emitters: Vec<Emitter>,
+    next_id: u64,
+    /// Ceiling on the summed effective `max_particles` handed out by `batches()`.
+    max_particles_global: u32,
+}
+
+impl Default for ParticleSystem {
+    fn default() -> Self {
+        Self {
+            emitters: Vec::new(),
+            next_id: 0,
+            max_particles_global: DEFAULT_MAX_PARTICLES_GLOBAL,
+        }
+    }
+}
+
+impl ParticleSystem {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Current global particle budget (see [`DEFAULT_MAX_PARTICLES_GLOBAL`]).
+    pub fn max_particles_global(&self) -> u32 {
+        self.max_particles_global
+    }
+
+    /// Sets the global particle budget. Clamped to at least 1 so a zero value cannot
+    /// silently disable every emitter.
+    pub fn set_max_particles_global(&mut self, value: u32) {
+        self.max_particles_global = value.max(1);
+    }
+
+    /// Crea un emisor y devuelve su id.
+    pub fn add(&mut self, config: EmitterConfig) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.emitters.push(Emitter::new(id, config));
+        id
+    }
+
+    /// Fuego, humo, arena, agua y niebla en x=14.5, de z=-14.5 a z=6.
+    pub fn seed_default_showcase(&mut self) {
+        for (index, slot) in particle_demo_slots().into_iter().enumerate() {
+            self.add_or_with_id(Some(demo_emitter_id(index)), slot.config);
+        }
+    }
+
+    fn is_demo_showcase_emitter(emitter: &Emitter) -> bool {
+        is_demo_emitter_id(emitter.id)
+            || is_demo_showcase_pose(emitter.config.material, emitter.config.origin)
+    }
+
+    /// Quita la fila demo; conserva clima y emisores creados por el usuario.
+    pub fn remove_demo_showcase(&mut self) -> usize {
+        let before = self.emitters.len();
+        self.emitters
+            .retain(|emitter| !Self::is_demo_showcase_emitter(emitter));
+        before - self.emitters.len()
+    }
+
+    pub fn demo_showcase_count(&self) -> usize {
+        self.emitters
+            .iter()
+            .filter(|emitter| Self::is_demo_showcase_emitter(emitter))
+            .count()
+    }
+
+    /// Alta o reemplazo con id externo (la UI usa ids altos para no chocar con los del
+    /// motor). Si el id ya existe, actualiza la config in-place en vez de crear otro
+    /// emisor; si no viene id, asigna el siguiente automático.
+    pub fn add_or_with_id(&mut self, id: Option<u64>, config: EmitterConfig) -> u64 {
+        match id {
+            Some(id) if id != WEATHER_ID => {
+                if let Some(existing) = self.emitters.iter_mut().find(|emitter| emitter.id == id) {
+                    existing.config = config;
+                    existing.spawn_carry = 0.0;
+                    existing.reset = true;
+                    existing.burst_done = false;
+                    return id;
+                }
+                self.next_id = self.next_id.max(id + 1);
+                self.emitters.push(Emitter::new(id, config));
+                id
+            }
+            _ => self.add(config),
+        }
+    }
+
+    /// Mantiene la corona del sol pegada al icono y al tamaño de su esfera. Si el
+    /// emisor no existe (escena recién cargada o `clear`), lo recrea.
+    pub fn sync_sun_emitter(&mut self, origin: [f32; 3], radius: f32, color: [f32; 4]) {
+        if let Some(emitter) = self
+            .emitters
+            .iter_mut()
+            .find(|emitter| emitter.id == SUN_EMITTER_ID)
+        {
+            emitter.config.origin = origin;
+            emitter.config.radius = radius;
+            emitter.config.size = radius * 6.0;
+            emitter.config.color_start = color;
+            emitter.config.color_end = color;
+        } else {
+            let mut config = EmitterConfig::sun(origin, radius);
+            config.color_start = color;
+            config.color_end = color;
+            let mut emitter = Emitter::new(SUN_EMITTER_ID, config);
+            // Si el sol se recreó tras limpiar la escena, el pool puede conservar
+            // chispas de la posición anterior: las descarta en el primer lote.
+            emitter.reset = true;
+            self.emitters.push(emitter);
+        }
+    }
+
+    pub fn contains(&self, id: u64) -> bool {
+        self.emitters.iter().any(|emitter| emitter.id == id)
+    }
+
+    /// Ids vivos, para que Rhai pueda consultar `has_particle_emitter`.
+    pub fn ids(&self) -> Vec<u64> {
+        self.emitters.iter().map(|emitter| emitter.id).collect()
+    }
+
+    pub fn remove(&mut self, id: u64) -> bool {
+        let before = self.emitters.len();
+        self.emitters.retain(|emitter| emitter.id != id);
+        before != self.emitters.len()
+    }
+
+    pub fn clear(&mut self) {
+        self.emitters.clear();
+    }
+
+    /// Velocidad de caída base (m/s, negativa) del preset de cada clima; el multiplicador
+    /// de la UI escala sobre esto.
+    pub fn base_fall(kind: MaterialKind) -> f32 {
+        match kind {
+            MaterialKind::Rain => -18.0,
+            MaterialKind::Snow => -1.6,
+            _ => 0.0,
+        }
+    }
+
+    /// Clima global (F2/F6-bis): un único emisor reservado para lluvia/nieve/niebla.
+    /// `kind = None` (IPC "none") lo retira. `fall_multiplier` y `wind_x` solo afectan a
+    /// lluvia/nieve (la niebla deriva, no cae). Cambiar de clima destruye el emisor
+    /// anterior y crea uno nuevo: el pool GPU recicla por inactividad, sin fuga.
+    pub fn set_weather(
+        &mut self,
+        kind: Option<MaterialKind>,
+        intensity: f32,
+        fall_multiplier: f32,
+        wind_x: f32,
+    ) {
+        self.emitters.retain(|emitter| emitter.id != WEATHER_ID);
+        let Some(kind) = kind else {
+            return;
+        };
+        let fall = fall_multiplier.clamp(0.25, 3.0);
+        let config = match kind {
+            MaterialKind::Rain => EmitterConfig::rain(intensity, fall, wind_x),
+            MaterialKind::Snow => EmitterConfig::snow(intensity, fall, wind_x),
+            MaterialKind::Fog => EmitterConfig::fog(intensity),
+            // Humo y fuego son emisores de escena (add_particle_emitter), no clima;
+            // arena/agua llegan en F4.
+            MaterialKind::Fire
+            | MaterialKind::Smoke
+            | MaterialKind::Sand
+            | MaterialKind::Water
+            | MaterialKind::Sun => {
+                return;
+            }
+        };
+        let mut emitter = Emitter::new(WEATHER_ID, config);
+        // El pool puede seguir teniendo las partículas del clima anterior (mismo id):
+        // pedir reset para que el nuevo clima arranque vacío al instante.
+        emitter.reset = true;
+        self.emitters.push(emitter);
+    }
+
+    /// Restaura el estado desde el snapshot de persistencia (F5): reemplaza todo el
+    /// sistema por lo guardado. Los colores vienen del preset del material.
+    pub fn restore(&mut self, snapshot: &crate::engine3d::ipc::SaveParticlesSnapshot) {
+        self.clear();
+        if let Some(weather) = &snapshot.weather {
+            let kind = MaterialKind::from_wire(&weather.kind).filter(|kind| {
+                matches!(
+                    kind,
+                    MaterialKind::Rain | MaterialKind::Snow | MaterialKind::Fog
+                )
+            });
+            if let Some(kind) = kind {
+                self.set_weather(
+                    Some(kind),
+                    weather.intensity,
+                    weather.fall_speed.unwrap_or(1.0),
+                    weather.wind_x.unwrap_or(0.0),
+                );
+            }
+        }
+        for saved in &snapshot.emitters {
+            let Some(material) = MaterialKind::from_wire(&saved.material) else {
+                continue;
+            };
+            let mut emitter = Emitter::new(saved.id, config_from_saved(material, saved));
+            // El pool GPU puede conservar emisores de la escena anterior con estos ids.
+            emitter.reset = true;
+            self.emitters.push(emitter);
+            self.next_id = self.next_id.max(saved.id + 1);
+        }
+    }
+
+    /// ¿Hay emisor de clima activo? (lo consulta la UI del editor, F5.)
+    #[allow(dead_code)]
+    pub fn weather_active(&self) -> Option<MaterialKind> {
+        self.emitters
+            .iter()
+            .find(|emitter| emitter.id == WEATHER_ID)
+            .map(|emitter| emitter.config.material)
+    }
+
+    /// Snapshot de persistencia (F5): clima + emisores de escena con configuración.
+    pub fn export(&self) -> crate::engine3d::ipc::SaveParticlesSnapshot {
+        use crate::engine3d::ipc::{
+            SaveParticleEmitterSnapshot, SaveParticlesSnapshot, SaveWeatherSnapshot,
+        };
+
+        let mut weather = None;
+        let mut emitters = Vec::new();
+        for emitter in &self.emitters {
+            // La corona del sol se regenera desde la posición del icono al cargar.
+            if emitter.id == SUN_EMITTER_ID {
+                continue;
+            }
+            let config = &emitter.config;
+            if emitter.id == WEATHER_ID {
+                // El multiplicador de caída se recalcula contra la base del material
+                // (la configuración guarda la velocidad final, no el multiplicador).
+                let fall_multiplier = if Self::base_fall(config.material) != 0.0 {
+                    config.velocity[1] / Self::base_fall(config.material)
+                } else {
+                    1.0
+                };
+                weather = Some(SaveWeatherSnapshot {
+                    kind: config.material.wire().to_string(),
+                    intensity: config.intensity,
+                    fall_speed: Some(fall_multiplier),
+                    wind_x: Some(config.wind[0]),
+                });
+                continue;
+            }
+            emitters.push(SaveParticleEmitterSnapshot {
+                id: emitter.id,
+                material: config.material.wire().to_string(),
+                position: config.origin,
+                radius: config.radius,
+                rate: config.rate,
+                max_particles: config.max_particles,
+                velocity: config.velocity,
+                spread: config.spread,
+                size: config.size,
+                size_variation: config.size_variation,
+                life: config.life,
+                life_variation: config.life_variation,
+                gravity: config.gravity,
+                drag: config.drag,
+                turbulence: config.turbulence,
+                cohesion: config.cohesion,
+                ground_y: config.ground_y,
+                spin: config.spin,
+                wind: config.wind,
+                billboard: config.billboard_mode,
+                soft: config.soft,
+                softness: Some(config.softness),
+                ground_collision: config.ground_collision,
+                accumulate: config.accumulate,
+                splash: config.splash,
+                bounciness: Some(config.bounciness),
+                friction: Some(config.friction),
+                size_end: Some(config.size_end),
+                stretch: Some(config.stretch),
+                cell_size: None,
+                color: None,
+                viscosity: None,
+            });
+        }
+        SaveParticlesSnapshot { weather, emitters }
+    }
+
+    // Los consume la UI del editor (F5, dropdown del sidebar derecho).
+    #[allow(dead_code)]
+    pub fn len(&self) -> usize {
+        self.emitters.len()
+    }
+
+    #[allow(dead_code)]
+    pub fn is_empty(&self) -> bool {
+        self.emitters.is_empty()
+    }
+
+    /// (id, origen) de los emisores de escena (sin el clima): los consume el
+    /// picking del viewport para abrir las propiedades con un click (F5).
+    pub fn pickable(&self) -> impl Iterator<Item = (u64, [f32; 3])> + '_ {
+        self.emitters
+            .iter()
+            .filter(|emitter| emitter.id != WEATHER_ID && emitter.id != SUN_EMITTER_ID)
+            .map(|emitter| (emitter.id, emitter.config.origin))
+    }
+
+    /// Lotes del frame: cada emisor activo avanza su `sim_step` y su RNG aquí, así que
+    /// solo se llama cuando el frame realmente va a simular (precisión 1 del plan).
+    /// `camera_pos` re-centra los emisores con `follow_camera` (clima, F2).
+    pub fn batches(&mut self, delta_time: f32, camera_pos: [f32; 3]) -> Vec<ParticleBatch> {
+        let dt = delta_time.clamp(0.0, MAX_DT);
+        // Global budget, spent in emitter (insertion) order: earlier emitters keep
+        // their full per-emitter capacity, later ones are trimmed to what remains.
+        // Applied here — the one path every emitter goes through — instead of in
+        // `add()`, so `add_or_with_id`/`set_weather`/`restore` cannot bypass it, and
+        // stored configs (and therefore saves) are never mutated.
+        let mut remaining_global = self.max_particles_global;
+        self.emitters
+            .iter_mut()
+            .map(|emitter| {
+                let config = &emitter.config;
+                let requested_particles = config.max_particles.max(MIN_PARTICLES);
+                // Per-emitter floor first, then the global trim: once the budget is
+                // spent a later emitter can end up below MIN_PARTICLES (or at 0,
+                // which the shaders treat as "keep nothing"). Computed before the
+                // spawn branch so the sun halo below can look at its real capacity.
+                let max_particles = requested_particles.min(remaining_global);
+                remaining_global = remaining_global.saturating_sub(max_particles);
+                let (spawn, next_spawn, origin) = if config.material == MaterialKind::Sun {
+                    // Un único halo persistente: se emite una vez y nunca se
+                    // recicla. El kernel lo ancla al sol y no lo envejece.
+                    let spawn = if emitter.burst_done { 0 } else { 1 };
+                    // Only latch once the halo really spawned: with the budget
+                    // exhausted spawn is clamped to 0 below, and latching anyway
+                    // would lose the halo forever.
+                    if spawn == 1 && max_particles > 0 {
+                        emitter.burst_done = true;
+                    }
+                    (spawn, 0, config.origin)
+                } else {
+                    // Emisión con acarreo fraccional: rate*dt + resto del frame anterior.
+                    emitter.spawn_carry += config.rate.max(0.0) * dt;
+                    let spawn = emitter.spawn_carry as u32;
+                    emitter.spawn_carry -= spawn as f32;
+                    let next_carry = emitter.spawn_carry + config.rate.max(0.0) * dt;
+                    let next_spawn = next_carry as u32;
+                    let origin = if config.follow_camera {
+                        camera_pos
+                    } else {
+                        config.origin
+                    };
+                    (spawn, next_spawn, origin)
+                };
+
+                let read_is_a = emitter.sim_step & 1;
+                emitter.sim_step = emitter.sim_step.wrapping_add(1);
+                let seed = emitter.seed;
+                emitter.seed = emitter
+                    .seed
+                    .wrapping_mul(1_664_525)
+                    .wrapping_add(0x9E37_79B9);
+                // El reset se consume en el primer lote: el pool limpia las partículas
+                // viejas y el clima nuevo arranca vacío (sin esperar su muerte natural).
+                let reset = emitter.reset as u32;
+                emitter.reset = false;
+
+                let spawn = spawn.min(max_particles.saturating_sub(1));
+                let next_spawn = next_spawn.min(max_particles.saturating_sub(1));
+                // Niebla (F6): la intensidad es ESPESOR, no cantidad — el alpha escala
+                // con ella y la tasa queda fija en el preset.
+                let fog_density = if config.material == MaterialKind::Fog {
+                    config.intensity
+                } else {
+                    1.0
+                };
+                let alpha_start = (config.color_start[3] * fog_density).min(0.95);
+                let alpha_end = (config.color_end[3] * fog_density).min(0.95);
+
+                ParticleBatch {
+                    id: emitter.id,
+                    max_particles,
+                    spawn,
+                    reset,
+                    next_spawn,
+                    dt,
+                    seed,
+                    read_is_a,
+                    blend_alpha: config.material.alpha_blend(),
+                    wboit: config.material.uses_wboit() as u32,
+                    soft: config.soft as u32,
+                    softness: config.softness,
+                    params: EmitterParams {
+                        origin_radius: [origin[0], origin[1], origin[2], config.radius.max(0.0)],
+                        velocity_spread: [
+                            config.velocity[0],
+                            config.velocity[1],
+                            config.velocity[2],
+                            config.spread.max(0.0),
+                        ],
+                        size_life: [
+                            config.size.max(0.001),
+                            config.size_variation.max(0.0),
+                            config.life.max(0.05),
+                            config.life_variation.max(0.0),
+                        ],
+                        color_start: [
+                            config.color_start[0],
+                            config.color_start[1],
+                            config.color_start[2],
+                            alpha_start,
+                        ],
+                        color_end: [
+                            config.color_end[0],
+                            config.color_end[1],
+                            config.color_end[2],
+                            alpha_end,
+                        ],
+                        phys: [
+                            config.gravity,
+                            config.drag.max(0.0),
+                            config.turbulence,
+                            config.cohesion.clamp(0.0, 1.0),
+                        ],
+                        env: [config.ground_y, config.spin, config.wind[0], config.wind[1]],
+                        misc: [
+                            config.material.as_u32(),
+                            max_particles,
+                            config.billboard_mode,
+                            (config.ground_collision as u32)
+                                | ((config.accumulate as u32) << 1)
+                                | ((config.splash as u32) << 2),
+                        ],
+                        volume: [
+                            config.volume[0].max(0.0),
+                            config.volume[1].max(0.0),
+                            config.volume[2].max(0.0),
+                            0.0,
+                        ],
+                        collide: [
+                            config.bounciness.max(0.0),
+                            config.friction.clamp(0.0, 1.0),
+                            config.size_end.max(0.0),
+                            config.stretch.max(0.0),
+                        ],
+                    },
+                }
+            })
+            .collect()
+    }
+}

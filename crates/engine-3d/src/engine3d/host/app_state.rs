@@ -1,0 +1,146 @@
+use std::collections::HashSet;
+
+use gilrs::{Button as GamepadButton, Gilrs};
+use winit::keyboard::KeyCode;
+
+#[cfg(target_os = "linux")]
+use crate::engine3d::platform::X11MouseMotionFilter;
+
+use super::drag::{EntityDragMode, EntityGrabMode};
+
+/// Métricas instantáneas que el editor lee cada frame para su overlay:
+/// (fps, frame_ms, draws, bodies, gpu%, agua B9 solo 3D). El agua es `None`
+/// sin celdas activas. Alias para no repetir la tupla en cada firma
+/// (clippy `type_complexity`).
+pub type LiveFrameMetrics = (
+    f32,
+    f32,
+    u32,
+    u32,
+    Option<f32>,
+    Option<crate::engine3d::water::WaterStats>,
+);
+
+// ---------------------------------------------------------------------------
+// Estructura principal de la aplicación winit
+// ---------------------------------------------------------------------------
+pub struct App {
+    pub(super) state: Option<crate::engine3d::engine::State>,
+    // ── Cámara orbital (MMB + modificadores)
+    pub(super) mouse_middle: bool,
+    /// ── Cámara libre del editor: RMB mantiene pulsado el "mirar alrededor".
+    pub(super) mouse_right: bool,
+    /// Teclas actualmente presionadas para el vuelo del viewport (WASD / Space / C / Shift).
+    pub(super) editor_keys: HashSet<KeyCode>,
+    pub(super) last_cursor: Option<(f32, f32)>,
+    // Picking con click izquierdo
+    pub(super) left_click_pos: Option<(f32, f32)>, // posición al presionar
+    /// Press derecho durante edición: si se suelta sin arrastrar (no orbita),
+    /// abre la modal de propiedades de la entidad bajo el cursor.
+    pub(super) right_click_pos: Option<(f32, f32)>,
+    /// Press izquierdo durante edición UI (para click vs drag).
+    pub(super) player_ui_left_press: Option<(f32, f32)>,
+    // Drag de entidad / gizmo
+    pub(super) entity_drag: Option<EntityDragMode>,
+    pub(super) entity_drag_start:
+        Option<Vec<crate::engine3d::engine::types::EntityTransformSnapshot>>,
+    pub(super) entity_grab: Option<EntityGrabMode>,
+    // Teclas modificadoras
+    pub(super) ctrl_held: bool,  // Ctrl izquierdo o derecho presionado
+    pub(super) shift_held: bool, // Shift izquierdo o derecho presionado
+    pub(super) keyboard_mouse_pressed: HashSet<String>,
+    // Input de mando (gamepad)
+    pub(super) gilrs: Option<Gilrs>,
+    pub(super) gamepad_pressed: HashSet<GamepadButton>,
+    // Frame rate cap: tiempo objetivo del próximo frame (evita busy loop)
+    pub(super) next_frame_at: std::time::Instant,
+    pub(super) target_fps: u64,
+    pub(super) cursor_captured: bool,
+    /// El cursor se liberó al abrir un menú UI; recapturar al cerrar.
+    pub(super) menu_cursor_released: bool,
+    /// `true` mientras RMB mantiene capturado el cursor en modo editor (mirar).
+    pub(super) editor_fly_capture: bool,
+    /// Desplazamiento relativo acumulado desde el press derecho (px aproximados).
+    /// Con `CursorGrabMode::Locked` el cursor no se mueve, así que `CursorMoved`
+    /// no puede distinguir órbita de click; esto lo suple.
+    pub(super) right_click_motion: (f32, f32),
+    /// Rect físico del viewport con `ClipCursor` aplicado (editor).
+    pub(super) clip_rect: Option<(i32, i32, u32, u32)>,
+    /// Filtro Linux/X11 para punteros absolutos de RDP/WSLg y eventos duplicados.
+    #[cfg(target_os = "linux")]
+    pub(super) x11_mouse_motion: X11MouseMotionFilter,
+}
+
+impl App {
+    /// Host del editor: el `State` ya existe y comparte el `SharedGpu` de la ventana.
+    pub fn new_in_editor(state: crate::engine3d::engine::State) -> Self {
+        Self {
+            state: Some(state),
+            mouse_middle: false,
+            mouse_right: false,
+            editor_keys: HashSet::new(),
+            last_cursor: None,
+            left_click_pos: None,
+            player_ui_left_press: None,
+            entity_drag: None,
+            entity_drag_start: None,
+            entity_grab: None,
+            right_click_pos: None,
+            ctrl_held: false,
+            shift_held: false,
+            keyboard_mouse_pressed: HashSet::new(),
+            gilrs: Gilrs::new().ok(),
+            gamepad_pressed: HashSet::new(),
+            next_frame_at: std::time::Instant::now(),
+            target_fps: 0,
+            cursor_captured: false,
+            menu_cursor_released: false,
+            editor_fly_capture: false,
+            right_click_motion: (0.0, 0.0),
+            clip_rect: None,
+            #[cfg(target_os = "linux")]
+            x11_mouse_motion: X11MouseMotionFilter::default(),
+        }
+    }
+
+    /// Métricas instantáneas del motor para el overlay del editor.
+    pub fn live_frame_metrics(&self) -> Option<LiveFrameMetrics> {
+        self.state.as_ref().map(|state| state.live_frame_metrics())
+    }
+
+    /// Posición instantánea de la cámara activa para la píldora del editor:
+    /// ojo orbital en edición y ojo FP en play (ramifica `camera_world_position`).
+    pub fn live_camera_position(&self) -> Option<[f32; 3]> {
+        self.state
+            .as_ref()
+            .map(|state| state.camera_world_position().to_array())
+    }
+
+    pub fn is_preview_playing(&self) -> bool {
+        self.state
+            .as_ref()
+            .is_some_and(|state| state.is_preview_playing())
+    }
+
+    /// `true` mientras el modo play mantiene el cursor capturado (3D FPS).
+    pub fn is_cursor_captured(&self) -> bool {
+        self.cursor_captured
+    }
+
+    /// Esquina de resize HUD bajo el puntero (el editor la traduce a cursor).
+    pub fn player_ui_resize_handle_at_pointer(
+        &self,
+    ) -> Option<rai_engine_core::player_ui::PlayerUiResizeHandle> {
+        let state = self.state.as_ref()?;
+        let (px, py) = self.last_cursor?;
+        state.player_ui_resize_handle_at(px, py)
+    }
+
+    /// Radio del mundo 3D, si el estado ya está creado.
+    /// Solo lo consulta el editor tras `world_gen_start`.
+    pub fn world_radius(&self) -> Option<f32> {
+        self.state
+            .as_ref()
+            .map(|state| state.world_bounds_3d.radius())
+    }
+}

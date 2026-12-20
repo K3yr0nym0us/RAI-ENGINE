@@ -266,11 +266,11 @@ fn skinned_forward_and_skinned_shadow_use_separate_push_layouts() {
          los casters usaban la paleta del primer lote: sombra deformada)"
     );
 
-    let mod_rs = require("src/engine3d/vulkan/frame/mod.rs");
-    let at = mod_rs
+    let init_rs = require("src/engine3d/vulkan/frame/renderer/init.rs");
+    let at = init_rs
         .find("let shadow_skinned = graphics")
         .expect("no se encontró la creación del pipeline shadow_skinned");
-    let tail: String = mod_rs[at..].chars().take(400).collect();
+    let tail: String = init_rs[at..].chars().take(400).collect();
     assert!(
         tail.contains("shadow_skinned_vert"),
         "el pipeline shadow_skinned debe usar shadow_skinned.vert, no skinned.vert"
