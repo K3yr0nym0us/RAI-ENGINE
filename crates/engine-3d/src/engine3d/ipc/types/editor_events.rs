@@ -1,0 +1,575 @@
+use rai_engine_core::i18n::TextValue;
+use serde::{Deserialize, Serialize};
+
+use super::world_snapshots::{
+    RetargetClipSource, SaveAnimationSnapshot, SaveScriptSnapshot, SaveUiScreenSnapshot,
+};
+
+// ---------------------------------------------------------------------------
+// Eventos que el motor envía al editor (sink in-process) o a stdout sin sink
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize, Clone)]
+pub struct EditorSceneListItem {
+    pub id: u32,
+    pub name: String,
+    #[serde(default)]
+    pub dirty: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiTextBoxListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub text: TextValue,
+    pub text_color: [f32; 4],
+    pub font_size: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiButtonListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub script_rhai: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub text: TextValue,
+    #[serde(default)]
+    pub shape_type: String,
+    #[serde(default)]
+    pub round: f32,
+    #[serde(default)]
+    pub background_color: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub texture_path: Option<String>,
+    #[serde(default)]
+    pub transparency_background: f32,
+    #[serde(default)]
+    pub text_color: [f32; 4],
+    #[serde(default)]
+    pub transparency_text: f32,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    #[serde(default)]
+    pub border_color: [f32; 4],
+    #[serde(default)]
+    pub border_weight: f32,
+    /// Fondo en hover (`None` = sin estado); serializado siempre.
+    pub hover_background_color: Option<[f32; 4]>,
+    /// Fondo al activar.
+    pub pressed_background_color: Option<[f32; 4]>,
+    /// Texto en hover.
+    pub hover_text_color: Option<[f32; 4]>,
+    /// Texto al activar.
+    pub pressed_text_color: Option<[f32; 4]>,
+    /// Tamaño de fuente (px a 1080p); siempre presente.
+    pub font_size: f32,
+    /// Padding horizontal (px de referencia) por lado.
+    pub padding_x: f32,
+    /// Padding vertical (px de referencia) por lado.
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiTextInputListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub text: TextValue,
+    #[serde(default)]
+    pub placeholder: String,
+    #[serde(default)]
+    pub max_length: u32,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiRangeListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiLifeBarListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub script_rhai: String,
+    pub active: bool,
+    pub max_health: f32,
+    pub current_health: f32,
+    pub show_text: bool,
+    pub background_color: [f32; 4],
+    pub transparency_background: f32,
+    pub fill_color: [f32; 4],
+    pub transparency_fill: f32,
+    pub text_color: [f32; 4],
+    pub transparency_text: f32,
+    pub border_color: [f32; 4],
+    pub border_weight: f32,
+    pub round: f32,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiSelectListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub options: Vec<String>,
+    pub selected: usize,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiRadioGroupListItem {
+    pub id: u32,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    pub options: Vec<String>,
+    pub selected: usize,
+    #[serde(default)]
+    pub font_path: String,
+    pub font_name: String,
+    pub font_size: f32,
+    pub padding_x: f32,
+    pub padding_y: f32,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiImageListItem {
+    pub id: u32,
+    pub image_name: String,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PlayerUiObjectListItem {
+    pub id: u32,
+    pub vertex_count: u32,
+    pub fill_color: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub texture_path: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub texture_name: String,
+    pub z_index: i32,
+    pub locked: bool,
+    #[serde(flatten)]
+    pub animations: rai_engine_core::player_ui::HudElementAnimationFields,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct HudImageInfo {
+    pub path: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Información básica de un sprite almacenado en el motor.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SpriteInfo {
+    pub path: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Entrada en `State::model_store` (biblioteca Resources / precarga).
+#[derive(Debug, Clone, Default)]
+pub struct ModelStoreEntry {
+    pub name: String,
+    pub category: Option<String>,
+    pub model_id: Option<String>,
+    pub raiasset_path: Option<String>,
+}
+
+/// Información básica de un modelo 3D en el almacén de recursos.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ModelInfo {
+    pub path: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Escena dueña del recurso (recursos por escena); `None` = biblioteca global.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_id: Option<u32>,
+    /// `true` si el modelo es global o pertenece a la escena activa. Los selectores
+    /// del editor solo ofrecen modelos disponibles en la escena actual.
+    pub available_in_scene: bool,
+}
+
+/// Pieza de un modelo detectada para dividirlo en variantes independientes.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ModelSplitPart {
+    /// Índice de la primitiva en el orden de horneado (`editor_parts`).
+    pub index: u32,
+    /// Nombre visible (nodo o malla).
+    pub name: String,
+    /// Nombre del nodo glTF que la contiene.
+    pub node: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    pub triangles: u64,
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+/// Grupo solicitado al importar un modelo dividido en variantes.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ModelImportGroup {
+    pub name: String,
+    #[serde(default)]
+    pub category: Option<String>,
+    /// Índices de pieza devueltos por `model_split_analysis`.
+    pub parts: Vec<u32>,
+}
+
+/// Categorías válidas de biblioteca (`ModelCategory` en el renderer).
+pub fn normalize_model_library_category(raw: Option<&str>) -> Option<String> {
+    let s = raw?.trim();
+    match s {
+        "character" | "environment" | "object" | "weapon" | "projectile" | "animal"
+        | "creature" => Some(s.to_string()),
+        _ => None,
+    }
+}
+
+/// Manifest de blueprint activa en construcción rápida (`docs/yaml/gameplay/Blueprints_Model_3D.yaml`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct BlueprintPlacementMeta {
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub colision: Option<bool>,
+    #[serde(default)]
+    pub physics_type: Option<String>,
+    #[serde(default)]
+    pub physics_enabled: Option<bool>,
+    #[serde(default)]
+    pub rotation: Option<[f32; 4]>,
+    #[serde(default)]
+    pub scale: Option<[f32; 3]>,
+    #[serde(default)]
+    pub blueprint_id: Option<String>,
+    /// Nombre de plantilla (p. ej. `Environment_04`); no es el nombre de la instancia.
+    #[serde(default)]
+    pub template_name: Option<String>,
+    #[serde(default)]
+    pub scripts: Option<Vec<SaveScriptSnapshot>>,
+    #[serde(default)]
+    pub animations: Option<Vec<SaveAnimationSnapshot>>,
+    /// Clip que debe quedar activo por defecto en la instancia (clips 3D
+    /// incrustados en el modelo).
+    #[serde(default)]
+    pub default_animation: Option<String>,
+    /// Clips 3D con root motion activado en la entidad original.
+    #[serde(default)]
+    pub root_motion_animations: Option<Vec<String>>,
+    /// Retarget humanoid heredado de la plantilla: mismo contrato que el
+    /// snapshot de entidad (`retarget_*`), aplicado a la instancia al colocar.
+    #[serde(default)]
+    pub retarget_source_model_id: Option<String>,
+    #[serde(default)]
+    pub retarget_clip: Option<String>,
+    #[serde(default)]
+    pub retarget_clips: Vec<RetargetClipSource>,
+    #[serde(default)]
+    pub retarget_model_wide_source_model_id: Option<String>,
+}
+
+fn merge_optional_field<T: Clone>(dst: &mut Option<T>, src: &Option<T>) {
+    if dst.is_none() {
+        *dst = src.clone();
+    }
+}
+
+/// Completa categoría/física/scripts desde el registro del motor o la biblioteca de modelos.
+pub fn enrich_blueprint_placement_meta(
+    blueprint_registry: &std::collections::HashMap<String, BlueprintPlacementMeta>,
+    model_store: &std::collections::HashMap<String, ModelStoreEntry>,
+    model_path_key: &dyn Fn(&str) -> String,
+    meta: &mut BlueprintPlacementMeta,
+    preview_path: &str,
+) {
+    if let Some(id) = meta.blueprint_id.as_deref()
+        && let Some(reg) = blueprint_registry.get(id)
+    {
+        let weak = meta
+            .category
+            .as_deref()
+            .map(|c| c.trim().is_empty() || c == "object")
+            .unwrap_or(true);
+        if weak && let Some(cat) = reg.category.clone() {
+            meta.category = Some(cat);
+        }
+        merge_optional_field(&mut meta.colision, &reg.colision);
+        merge_optional_field(&mut meta.physics_type, &reg.physics_type);
+        merge_optional_field(&mut meta.physics_enabled, &reg.physics_enabled);
+        merge_optional_field(&mut meta.scale, &reg.scale);
+        merge_optional_field(&mut meta.scripts, &reg.scripts);
+        merge_optional_field(&mut meta.animations, &reg.animations);
+        merge_optional_field(
+            &mut meta.retarget_source_model_id,
+            &reg.retarget_source_model_id,
+        );
+        merge_optional_field(&mut meta.retarget_clip, &reg.retarget_clip);
+        if meta.retarget_clips.is_empty() {
+            meta.retarget_clips = reg.retarget_clips.clone();
+        }
+        merge_optional_field(
+            &mut meta.retarget_model_wide_source_model_id,
+            &reg.retarget_model_wide_source_model_id,
+        );
+        if meta
+            .template_name
+            .as_deref()
+            .map(|n| n.trim().is_empty() || n == "Blueprint")
+            .unwrap_or(true)
+        {
+            merge_optional_field(&mut meta.template_name, &reg.template_name);
+        }
+    }
+
+    let weak_cat = meta
+        .category
+        .as_deref()
+        .map(|c| c.trim().is_empty() || c == "object")
+        .unwrap_or(true);
+    if weak_cat {
+        let key = model_path_key(preview_path);
+        if let Some(entry) = model_store.get(&key)
+            && let Some(cat) = normalize_model_library_category(entry.category.as_deref())
+        {
+            meta.category = Some(cat);
+        }
+    }
+}
+
+/// Categoría para colocar instancias (nombrado incremental + físicas).
+pub fn normalize_placement_entity_category(raw: Option<&str>) -> Option<String> {
+    let s = raw?.trim();
+    match s {
+        "environment" | "object" | "character" | "weapon" | "projectile" | "animal"
+        | "creature" => Some(s.to_string()),
+        "player" => Some("character".to_string()),
+        "sun" => Some("sun".to_string()),
+        "ground" => Some("ground".to_string()),
+        _ => normalize_model_library_category(raw),
+    }
+}
+
+/// Información básica de un sonido almacenado en el motor.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SoundInfo {
+    pub path: String,
+    pub name: String,
+}
+
+/// Información básica de una fuente almacenada en el motor.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct FontInfo {
+    pub path: String,
+    pub name: String,
+}
+
+/// Información básica de un fondo almacenado en el motor.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct BackgroundInfo {
+    pub path: String,
+    pub name: String,
+}
+
+#[derive(Debug, Default, Serialize, Clone)]
+pub struct ImportSceneSprite {
+    pub path: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Serialize, Clone)]
+pub struct ProjectLoaded3dSceneTab {
+    pub id: u32,
+    pub name: String,
+}
+
+/// Mundo en `project_loaded_3d` — mismas claves que `SavedWorldConfig` en `types.ts`.
+#[allow(non_snake_case)]
+#[derive(Debug, Serialize, Clone)]
+pub struct ProjectLoaded3dWorld {
+    pub worldWidth: f32,
+    pub worldHeight: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worldDepth: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worldRadius: Option<f32>,
+    /// Centro XZ de la huella (mundo rectangular) por defecto 0.
+    #[serde(default)]
+    pub worldCenterX: f32,
+    #[serde(default)]
+    pub worldCenterZ: f32,
+    pub gridVisible: bool,
+    pub gridCellSize: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gravity: Option<f32>,
+    pub targetFps: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lightAmbient: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lightIntensity: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadowDarkness: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sunCycleEnabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sunRiseCardinal: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sunCycleDay: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sunCycleNight: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sunCyclePhase: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub graphicsTextureTier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub textureDetailDistance: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflectionTier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflectionMode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtTier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflectionRaytracing: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflectionProbes: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadowTier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub msaaTier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ssaaTier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taaEnabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taaBlend: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taaJitterScale: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lodEnabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lod1Distance: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lod2Distance: Option<f32>,
+}
+
+/// Evento `project_loaded_3d` (fuera de `EngineEvent` para no heredar snake_case del enum).
+#[allow(non_snake_case)]
+#[derive(Debug, Serialize)]
+pub struct ProjectLoaded3dEvent {
+    pub event: &'static str,
+    pub activeSceneId: u32,
+    pub sceneName: String,
+    pub entityCount: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenes: Vec<ProjectLoaded3dSceneTab>,
+    pub activeLanguage: String,
+    pub formattingLocale: String,
+    pub models: Vec<ImportSceneSprite>,
+    pub sounds: Vec<ImportSceneSprite>,
+    pub fonts: Vec<ImportSceneSprite>,
+    pub backgrounds: Vec<ImportSceneSprite>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "hudImages")]
+    pub hud_images: Vec<ImportSceneSprite>,
+    pub blueprints: serde_json::Value,
+    pub world: ProjectLoaded3dWorld,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config_camera: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playerUiScreens: Vec<SaveUiScreenSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub menuUiScreens: Vec<SaveUiScreenSnapshot>,
+}

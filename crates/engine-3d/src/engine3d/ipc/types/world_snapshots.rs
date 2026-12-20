@@ -1,0 +1,488 @@
+use serde::{Deserialize, Serialize};
+
+use super::super::ControlBindingsData;
+use super::player_ui_snapshots::{
+    SavePlayerUiButtonSnapshot, SavePlayerUiImageSnapshot, SavePlayerUiLifeBarSnapshot,
+    SavePlayerUiObjectSnapshot, SavePlayerUiRadioGroupSnapshot, SavePlayerUiRangeSnapshot,
+    SavePlayerUiSelectSnapshot, SavePlayerUiTextBoxSnapshot, SavePlayerUiTextInputSnapshot,
+};
+
+/// Modo de seguimiento del ojo FPS respecto al jugador en editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayCameraFollowMode {
+    /// Reposiciona el ojo hacia la cabeza + offset y recorta con raycast si hay obstáculos.
+    FollowCharacter,
+    /// Traslada el ojo con el mismo delta que los pies del jugador.
+    #[default]
+    MoveWithCharacter,
+}
+
+// ---------------------------------------------------------------------------
+// Tipos y eventos exclusivos del motor 3D (comandos comunes -> core/src/ipc)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveWorldSnapshot {
+    pub world_radius: f32,
+    pub world_width: f32,
+    pub world_height: f32,
+    pub world_depth: f32,
+    /// Centro XZ de la huella (mundo rectangular descentrado al crecer una cara).
+    #[serde(default)]
+    pub world_center_x: f32,
+    #[serde(default)]
+    pub world_center_z: f32,
+    pub grid_visible: bool,
+    pub grid_cell_size: f32,
+    pub gravity: f32,
+    pub target_fps: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_ambient: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_intensity: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow_darkness: Option<f32>,
+    /// Ciclo día/noche y posición del sol, para restaurar el `.save` completo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_cycle_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_rise_cardinal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_cycle_day: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_cycle_night: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_cycle_phase: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics_texture_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture_detail_distance_m: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflection_tier: Option<String>,
+    /// Sistema activo (off/ssr/rt). `None` en saves anteriores a la separación.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflection_mode: Option<String>,
+    /// Tier de RTX. `None` en saves anteriores a la separación.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rt_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflection_raytracing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflection_probes: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msaa_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssaa_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taa_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taa_blend: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taa_jitter_scale: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_lod_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_lod1_distance_m: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_lod2_distance_m: Option<f32>,
+    /// Partículas GPU-driven (F5): clima + emisores de escena. `None` = sin sección
+    /// (escenas viejas); los campos internos van en snake_case tal cual los emite el
+    /// motor y el manifiesto del proyecto los copia verbatim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub particles: Option<SaveParticlesSnapshot>,
+}
+
+/// Sección de partículas del snapshot: un solo emisor de clima opcional + emisores
+/// de escena con su configuración editable. Los colores NO viajan: se restauran del
+/// preset del material (la UI de F5 no los edita).
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct SaveParticlesSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<SaveWeatherSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emitters: Vec<SaveParticleEmitterSnapshot>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct SaveWeatherSnapshot {
+    /// `rain | snow | fog` (MaterialKind::wire).
+    pub kind: String,
+    pub intensity: f32,
+    /// F6-bis: multiplicador de velocidad de caída (1.0 = preset) y viento horizontal X
+    /// (m/s, negativo = hacia la izquierda). `None` en guardados antiguos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fall_speed: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wind_x: Option<f32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct SaveParticleEmitterSnapshot {
+    /// Id del emisor; la UI usa ids altos (0x6000…) para no chocar con los del motor.
+    pub id: u64,
+    /// `fire | smoke | fog | rain | snow | sand | water | liquid_cube`.
+    pub material: String,
+    pub position: [f32; 3],
+    #[serde(default)]
+    pub radius: f32,
+    #[serde(default)]
+    pub rate: f32,
+    #[serde(default)]
+    pub max_particles: u32,
+    #[serde(default)]
+    pub velocity: [f32; 3],
+    #[serde(default)]
+    pub spread: f32,
+    #[serde(default)]
+    pub size: f32,
+    #[serde(default)]
+    pub size_variation: f32,
+    #[serde(default)]
+    pub life: f32,
+    #[serde(default)]
+    pub life_variation: f32,
+    #[serde(default)]
+    pub gravity: f32,
+    #[serde(default)]
+    pub drag: f32,
+    #[serde(default)]
+    pub turbulence: f32,
+    #[serde(default)]
+    pub cohesion: f32,
+    #[serde(default)]
+    pub ground_y: f32,
+    #[serde(default)]
+    pub spin: f32,
+    #[serde(default)]
+    pub wind: [f32; 2],
+    #[serde(default)]
+    pub billboard: u32,
+    #[serde(default = "default_true")]
+    pub soft: bool,
+    /// Banda (m) del desvanecimiento soft-particle; `None` en guardados
+    /// antiguos → al restaurar manda el default del preset del material.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub softness: Option<f32>,
+    #[serde(default)]
+    pub ground_collision: bool,
+    #[serde(default)]
+    pub accumulate: bool,
+    #[serde(default)]
+    pub splash: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounciness: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friction: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_end: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stretch: Option<f32>,
+    /// Solo `liquid_cube`: tamaño de celda del agua (m).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_size: Option<f32>,
+    /// Solo `liquid_cube`: color RGB del líquido (0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[f32; 3]>,
+    /// Solo `liquid_cube`: viscosidad (0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viscosity: Option<f32>,
+}
+
+pub(super) fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveScriptSnapshot {
+    pub name: String,
+    pub source: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveAnimationFrameSnapshot {
+    pub path: String,
+    pub pivot_x: f32,
+    pub pivot_y: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub src_x: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub src_y: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub src_w: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub src_h: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveAnimationSnapshot {
+    pub name: String,
+    pub fps: u32,
+    pub loop_: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_default: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub facing_right: Option<bool>,
+    pub logical_w: u32,
+    pub logical_h: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_path: Option<String>,
+    pub frames: Vec<SaveAnimationFrameSnapshot>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scripts: Vec<SaveScriptSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_cancelable: Option<bool>,
+    /// Clip embebido en modelo 3D (sin frames PNG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedded_in_model: Option<bool>,
+    /// El clip mueve al personaje según el hueso raíz (root motion).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root_motion: Option<bool>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct ModelClipInfoEvent {
+    pub name: String,
+    pub duration_s: f32,
+    pub fps: f32,
+    /// Root motion activo para este clip en la entidad (para clips
+    /// solo-en-origen importados por retarget sale del mapa de la entidad
+    /// destino; en los clips propios, del mismo mapa).
+    #[serde(default)]
+    pub root_motion: bool,
+}
+
+/// Asignación de textura embebida por material y nivel gráfico (persistencia `.save`).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveMaterialTextureLod {
+    pub material_index: u32,
+    #[serde(default)]
+    pub tier_image_index: std::collections::HashMap<String, u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveEntityTextureLodSnapshot {
+    #[serde(default = "default_texture_lod_preview_tier")]
+    pub preview_tier: String,
+    #[serde(default)]
+    pub active_material_index: u32,
+    #[serde(default)]
+    pub materials: Vec<SaveMaterialTextureLod>,
+}
+
+fn default_texture_lod_preview_tier() -> String {
+    "low".to_string()
+}
+
+/// Un clip transferido por retarget humanoid desde otro modelo. La lista
+/// `retarget_clips` acumula todos los envíos de una entidad; las claves
+/// singulares `retarget_source_model_id`/`retarget_clip` se conservan con
+/// el último envío para compatibilidad con saves de clip único.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetargetClipSource {
+    pub clip: String,
+    pub source_model_id: String,
+}
+
+/// Entidad 3D — docs/yaml/gameplay/Entities_Model_3D.yaml (`common`).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveEntity3DSnapshot {
+    pub id: u32,
+    pub name: String,
+    pub category: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_id: Option<String>,
+    /// Fuente de retarget humanoid persistida: clave durable (`model_id` o
+    /// ruta normalizada) del modelo cuyos clips se retargetean a esta
+    /// entidad. Manifest-safe: todas las claves de retarget son opcionales
+    /// (`ausente` = `null`) y se omiten al serializar si están vacías.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget_source_model_id: Option<String>,
+    /// Clip del último envío desde la fuente (`set_retarget_source`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget_clip: Option<String>,
+    /// Lista acumulada de clips transferidos por retarget.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retarget_clips: Vec<RetargetClipSource>,
+    /// Fuente model-wide conservada cuando convive con una lista acumulada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget_model_wide_source_model_id: Option<String>,
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+    pub scale: [f32; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physics_type: Option<String>,
+    pub colision: bool,
+    /// Dureza de gameplay (0 = proyectiles la ignoran).
+    #[serde(default)]
+    pub hardness: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animations: Option<Vec<SaveAnimationSnapshot>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scripts: Option<Vec<SaveScriptSnapshot>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blueprint_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub controls: Option<ControlBindingsData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture_lod: Option<SaveEntityTextureLodSnapshot>,
+    /// Padre de fusión (entidad ancla; esta entidad es el hijo).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "attachParentId"
+    )]
+    pub attach_parent_id: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "attachLocalPosition"
+    )]
+    pub attach_local_position: Option<[f32; 3]>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "attachLocalRotation"
+    )]
+    pub attach_local_rotation: Option<[f32; 4]>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "attachLocalScale"
+    )]
+    pub attach_local_scale: Option<[f32; 3]>,
+    /// Host del socket (esta entidad es hijo enganchado a un socket).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "attachSocketHostId"
+    )]
+    pub attach_socket_host_id: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "attachSocketName"
+    )]
+    pub attach_socket_name: Option<String>,
+    /// Sockets definidos en esta entidad host.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sockets: Vec<crate::engine3d::config_3d::entity_sockets::EntitySocketSnapshot>,
+    /// Física secundaria por hueso (jiggle).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bone_physics: Vec<crate::engine3d::config_3d::bone_physics::BonePhysicsSnapshot>,
+    /// Config de disparo (solo categoría `projectile`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projectile: Option<crate::engine3d::config_3d::projectiles::ProjectileConfig>,
+    /// Config de interacción (tooltip/prompt sobre la entidad en play).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactable: Option<crate::engine3d::ecs::Interactable>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveConfigCameraSnapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_eye_position: Option<[f32; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fps_camera_yaw: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fps_camera_pitch: Option<f32>,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub fov_y: f32,
+    pub frustum_distance: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_clip_radius: Option<f32>,
+    #[serde(default)]
+    pub camera_follow_mode: PlayCameraFollowMode,
+    /// Filtros de cámara: siempre presentes en el snapshot.
+    #[serde(default)]
+    pub camera_filters: rai_engine_core::camera_filters::CameraFilters,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveConfigEditorCameraSnapshot {
+    pub position: [f32; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<[f32; 4]>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveCamera2dSnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub half_h: f32,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveAssetRefSnapshot {
+    pub name: String,
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+    /// `true` si el usuario globalizó el modelo (deja de enrutarse por escena).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global: Option<bool>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveUiScreenSnapshot {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub active: bool,
+    /// Habilitada para abrirse en play. Transición: saves sin el campo
+    /// cargan como habilitada; al serializar siempre se escribe.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default, alias = "scriptRhai")]
+    pub script_rhai: String,
+    #[serde(default, alias = "openKey")]
+    pub open_key: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SaveSceneSnapshotPayload {
+    pub world: SaveWorldSnapshot,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_path: Option<String>,
+    pub entities: Vec<SaveEntity3DSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player: Option<SaveEntity3DSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config_camera: Option<SaveConfigCameraSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config_editor_camera: Option<SaveConfigEditorCameraSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera2d: Option<SaveCamera2dSnapshot>,
+    pub sprites: Vec<SaveAssetRefSnapshot>,
+    pub models: Vec<SaveAssetRefSnapshot>,
+    pub sounds: Vec<SaveAssetRefSnapshot>,
+    pub backgrounds: Vec<SaveAssetRefSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<SaveAssetRefSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hud_images: Vec<SaveAssetRefSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_ui_text_boxes: Vec<SavePlayerUiTextBoxSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_ui_buttons: Vec<SavePlayerUiButtonSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_ui_images: Vec<SavePlayerUiImageSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_ui_objects: Vec<SavePlayerUiObjectSnapshot>,
+    pub player_ui_text_inputs: Vec<SavePlayerUiTextInputSnapshot>,
+    pub player_ui_ranges: Vec<SavePlayerUiRangeSnapshot>,
+    pub player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
+    pub player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
+    pub player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
+    /// Sección del plugin worldgen (config, reglas de scatter y colocaciones).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world_gen_3d: Option<serde_json::Value>,
+}

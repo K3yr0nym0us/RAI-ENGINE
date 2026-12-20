@@ -5,21 +5,7 @@ Objetivo: dividir por responsabilidad en módulos más pequeños, conservando l�
 
 `config_3d/model_animation.rs` ya fue dividido en módulos menores. Quedan los siguientes archivos pendientes:
 
-## Archivos ≥ 1500 líneas (11)
-
-| Archivo | Líneas |
-|---|---:|
-| `apps/editor/src/editor/ui/bottom_bar.rs` | 1841 |
-| `apps/editor/src/editor/ui/worldgen_modal.rs` | 1809 |
-| `crates/engine-3d/src/engine3d/ipc/types.rs` | 1710 |
-| `crates/engine-2d/src/engine2d/ipc.rs` | 1698 |
-| `crates/engine-2d/src/engine2d/engine/commands.rs` | 1693 |
-| `crates/engine-3d/src/engine3d/engine.rs` | 1687 |
-| `crates/engine-3d/src/engine3d/config_3d/mesh_3d.rs` | 1644 |
-| `apps/editor/src/editor/plugin_runtime.rs` | 1626 |
-| `apps/editor/src/editor/assistant.rs` | 1598 |
-| `crates/engine-3d/src/engine3d/engine/render/mod.rs` | 1577 |
-| `apps/editor/src/editor/ui/sidebar_left/mod.rs` | 1520 |
+Sin archivos pendientes ≥ 1500 líneas: los 11 listados fueron divididos en módulos más pequeños.
 
 ## Archivos entre 1000 y 1499 líneas (23)
 
