@@ -15,7 +15,11 @@
 use ash::vk;
 use rai_engine_core::player_ui::grid::NDC_SCREEN_UNIFORM;
 use rai_engine_core::player_ui::ndc_draw::NdcVertex;
-use rai_engine_vulkan::gpu::cmd_image_barrier;
+use rai_engine_vulkan::gpu::{
+    GraphicsPipelineDesc, alloc_set, alpha_blend_attachment, cmd_image_barrier,
+    create_graphics_pipeline, linear_sampler, pipeline_layout, set_layout, shader,
+    vertex_attribute, vertex_binding, write_combined, write_uniform,
+};
 use rai_engine_vulkan::{
     FRAMES_IN_FLIGHT, GpuBuffer, GpuImage, MemoryLocation, SharedGpu, VulkanError,
 };
@@ -176,9 +180,24 @@ impl Renderer {
             "2d-hud-atlas",
         )?;
 
-        let sampler_atlas = make_sampler(device, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
-        let sampler_blit = make_sampler(device, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
-        let sampler_hud = make_sampler(device, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
+        let sampler_atlas = linear_sampler(
+            device,
+            vk::SamplerAddressMode::CLAMP_TO_EDGE,
+            vk::SamplerMipmapMode::NEAREST,
+            0.0,
+        )?;
+        let sampler_blit = linear_sampler(
+            device,
+            vk::SamplerAddressMode::CLAMP_TO_EDGE,
+            vk::SamplerMipmapMode::NEAREST,
+            0.0,
+        )?;
+        let sampler_hud = linear_sampler(
+            device,
+            vk::SamplerAddressMode::CLAMP_TO_EDGE,
+            vk::SamplerMipmapMode::NEAREST,
+            0.0,
+        )?;
 
         let set_layout_scene = set_layout(
             device,
@@ -213,11 +232,11 @@ impl Renderer {
                 .stage_flags(vk::ShaderStageFlags::FRAGMENT)],
         )?;
 
-        let layout_scene = pipeline_layout(device, &[set_layout_scene, set_layout_atlas])?;
-        let layout_line = pipeline_layout(device, &[set_layout_line])?;
-        let layout_blit = pipeline_layout(device, &[set_layout_blit])?;
+        let layout_scene = pipeline_layout(device, &[set_layout_scene, set_layout_atlas], 0)?;
+        let layout_line = pipeline_layout(device, &[set_layout_line], 0)?;
+        let layout_blit = pipeline_layout(device, &[set_layout_blit], 0)?;
         // El HUD reutiliza el bloque uniforme de escena (set 0) y el muestreador del atlas (set 1).
-        let layout_hud = pipeline_layout(device, &[set_layout_scene, set_layout_atlas])?;
+        let layout_hud = pipeline_layout(device, &[set_layout_scene, set_layout_atlas], 0)?;
 
         let pool = unsafe {
             device.create_descriptor_pool(
@@ -559,30 +578,32 @@ impl Renderer {
         let device = self.gpu.device();
 
         for (slot, set) in self.scene_sets.iter().enumerate() {
-            write_uniform(device, *set, &self.scene_uniforms[slot])?;
+            write_uniform(device, *set, 0, &self.scene_uniforms[slot])?;
         }
         for (slot, set) in self.line_sets.iter().enumerate() {
-            write_uniform(device, *set, &self.line_uniforms[slot])?;
+            write_uniform(device, *set, 0, &self.line_uniforms[slot])?;
         }
         for (slot, set) in self.gizmo_sets.iter().enumerate() {
-            write_uniform(device, *set, &self.gizmo_uniforms[slot])?;
+            write_uniform(device, *set, 0, &self.gizmo_uniforms[slot])?;
         }
         for (slot, set) in self.ndc_sets.iter().enumerate() {
-            write_uniform(device, *set, &self.ndc_uniforms[slot])?;
+            write_uniform(device, *set, 0, &self.ndc_uniforms[slot])?;
         }
         for (slot, set) in self.hud_scene_sets.iter().enumerate() {
-            write_uniform(device, *set, &self.hud_scene_uniforms[slot])?;
+            write_uniform(device, *set, 0, &self.hud_scene_uniforms[slot])?;
         }
-        write_sampled(
+        write_combined(
             device,
             self.atlas_set,
+            0,
             self.atlas.image.view,
             self.sampler_atlas,
             vk::ImageLayout::GENERAL,
         )?;
-        write_sampled(
+        write_combined(
             device,
             self.hud_atlas_set,
+            0,
             self.hud_atlas.image.view,
             self.sampler_hud,
             vk::ImageLayout::GENERAL,
@@ -591,9 +612,10 @@ impl Renderer {
     }
 
     fn rewrite_blit_descriptor(&self) -> Result<(), VulkanError> {
-        write_sampled(
+        write_combined(
             self.gpu.device(),
             self.blit_set,
+            0,
             self.scene.color.view,
             self.sampler_blit,
             vk::ImageLayout::GENERAL,
@@ -1277,51 +1299,25 @@ fn set_viewport_at(
     }
 }
 
-fn vertex_binding(
-    binding: u32,
-    stride: u32,
-    rate: vk::VertexInputRate,
-) -> vk::VertexInputBindingDescription {
-    vk::VertexInputBindingDescription {
-        binding,
-        stride,
-        input_rate: rate,
-    }
-}
-
 fn scene_vertex_attributes() -> Vec<vk::VertexInputAttributeDescription> {
     vec![
-        attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
-        attribute(1, 0, vk::Format::R32G32B32_SFLOAT, 12),
-        attribute(2, 0, vk::Format::R32G32_SFLOAT, 24),
-        attribute(3, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
-        attribute(4, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
-        attribute(5, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
-        attribute(6, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
-        attribute(7, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
-        attribute(8, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
+        vertex_attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
+        vertex_attribute(1, 0, vk::Format::R32G32B32_SFLOAT, 12),
+        vertex_attribute(2, 0, vk::Format::R32G32_SFLOAT, 24),
+        vertex_attribute(3, 1, vk::Format::R32G32B32A32_SFLOAT, 0),
+        vertex_attribute(4, 1, vk::Format::R32G32B32A32_SFLOAT, 16),
+        vertex_attribute(5, 1, vk::Format::R32G32B32A32_SFLOAT, 32),
+        vertex_attribute(6, 1, vk::Format::R32G32B32A32_SFLOAT, 48),
+        vertex_attribute(7, 1, vk::Format::R32G32B32A32_SFLOAT, 64),
+        vertex_attribute(8, 1, vk::Format::R32G32B32A32_SFLOAT, 80),
     ]
 }
 
 fn line_vertex_attributes() -> Vec<vk::VertexInputAttributeDescription> {
     vec![
-        attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
-        attribute(1, 0, vk::Format::R32G32B32A32_SFLOAT, 12),
+        vertex_attribute(0, 0, vk::Format::R32G32B32_SFLOAT, 0),
+        vertex_attribute(1, 0, vk::Format::R32G32B32A32_SFLOAT, 12),
     ]
-}
-
-fn attribute(
-    location: u32,
-    binding: u32,
-    format: vk::Format,
-    offset: u32,
-) -> vk::VertexInputAttributeDescription {
-    vk::VertexInputAttributeDescription {
-        location,
-        binding,
-        format,
-        offset,
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1339,212 +1335,35 @@ fn make_pipeline(
     cull: vk::CullModeFlags,
     topology: vk::PrimitiveTopology,
 ) -> Result<vk::Pipeline, VulkanError> {
-    let name = c"main";
-    let stages = [
-        vk::PipelineShaderStageCreateInfo::default()
-            .stage(vk::ShaderStageFlags::VERTEX)
-            .module(vert)
-            .name(name),
-        vk::PipelineShaderStageCreateInfo::default()
-            .stage(vk::ShaderStageFlags::FRAGMENT)
-            .module(frag)
-            .name(name),
-    ];
-    let vertex_info = vk::PipelineVertexInputStateCreateInfo::default()
-        .vertex_binding_descriptions(bindings)
-        .vertex_attribute_descriptions(attributes);
-    let input_assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(topology);
-    let viewport = vk::PipelineViewportStateCreateInfo::default()
-        .viewport_count(1)
-        .scissor_count(1);
-    let raster = vk::PipelineRasterizationStateCreateInfo::default()
-        .polygon_mode(vk::PolygonMode::FILL)
-        .cull_mode(cull)
-        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
-        .line_width(1.0);
-    let multisample = vk::PipelineMultisampleStateCreateInfo::default()
-        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
-    let depth_state = vk::PipelineDepthStencilStateCreateInfo::default()
-        .depth_test_enable(depth.as_ref().is_some_and(|d| d.test))
-        .depth_write_enable(depth.as_ref().is_some_and(|d| d.write))
-        .depth_compare_op(
-            depth
-                .as_ref()
-                .map(|d| d.compare)
-                .unwrap_or(vk::CompareOp::ALWAYS),
-        );
-    let blend_attachment = vk::PipelineColorBlendAttachmentState::default()
-        .color_write_mask(vk::ColorComponentFlags::RGBA)
-        .blend_enable(blend)
-        .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
-        .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-        .color_blend_op(vk::BlendOp::ADD)
-        .src_alpha_blend_factor(vk::BlendFactor::ONE)
-        .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-        .alpha_blend_op(vk::BlendOp::ADD);
-    let attachments = vec![blend_attachment; colors.len()];
-    let blend_state = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments);
-    let dynamics = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
-    let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamics);
-    let mut rendering = vk::PipelineRenderingCreateInfo::default().color_attachment_formats(colors);
-    if let Some(depth) = &depth {
-        rendering = rendering.depth_attachment_format(depth.format);
-    }
-    let info = vk::GraphicsPipelineCreateInfo::default()
-        .stages(&stages)
-        .vertex_input_state(&vertex_info)
-        .input_assembly_state(&input_assembly)
-        .viewport_state(&viewport)
-        .rasterization_state(&raster)
-        .multisample_state(&multisample)
-        .depth_stencil_state(&depth_state)
-        .color_blend_state(&blend_state)
-        .dynamic_state(&dynamic)
-        .layout(layout)
-        .push_next(&mut rendering);
-    match unsafe { device.create_graphics_pipelines(cache, &[info], None) } {
-        Ok(mut created) => Ok(created.remove(0)),
-        Err((created, error)) => {
-            for pipeline in created {
-                unsafe { device.destroy_pipeline(pipeline, None) };
-            }
-            Err(vk_msg("crear un pipeline gráfico", error))
-        }
-    }
-}
-
-fn make_sampler(
-    device: &ash::Device,
-    address: vk::SamplerAddressMode,
-) -> Result<vk::Sampler, VulkanError> {
-    unsafe {
-        device.create_sampler(
-            &vk::SamplerCreateInfo::default()
-                .mag_filter(vk::Filter::LINEAR)
-                .min_filter(vk::Filter::LINEAR)
-                .address_mode_u(address)
-                .address_mode_v(address)
-                .address_mode_w(address)
-                .max_lod(0.0),
-            None,
-        )
-    }
-    .map_err(|error| vk_msg("crear un sampler", error))
-}
-
-fn set_layout(
-    device: &ash::Device,
-    bindings: &[vk::DescriptorSetLayoutBinding<'_>],
-) -> Result<vk::DescriptorSetLayout, VulkanError> {
-    unsafe {
-        device.create_descriptor_set_layout(
-            &vk::DescriptorSetLayoutCreateInfo::default().bindings(bindings),
-            None,
-        )
-    }
-    .map_err(|error| vk_msg("crear un descriptor set layout", error))
-}
-
-fn alloc_set(
-    device: &ash::Device,
-    pool: vk::DescriptorPool,
-    layout: vk::DescriptorSetLayout,
-) -> Result<vk::DescriptorSet, VulkanError> {
-    let layouts = [layout];
-    unsafe {
-        device.allocate_descriptor_sets(
-            &vk::DescriptorSetAllocateInfo::default()
-                .descriptor_pool(pool)
-                .set_layouts(&layouts),
-        )
-    }
-    .map_err(|error| vk_msg("reservar un descriptor set", error))
-    .map(|sets| sets[0])
-}
-
-fn pipeline_layout(
-    device: &ash::Device,
-    sets: &[vk::DescriptorSetLayout],
-) -> Result<vk::PipelineLayout, VulkanError> {
-    unsafe {
-        device.create_pipeline_layout(
-            &vk::PipelineLayoutCreateInfo::default().set_layouts(sets),
-            None,
-        )
-    }
-    .map_err(|error| vk_msg("crear un pipeline layout", error))
-}
-
-#[track_caller]
-fn shader(
-    device: &ash::Device,
-    bytes: &[u8],
-    keep: &mut Vec<vk::ShaderModule>,
-) -> Result<vk::ShaderModule, VulkanError> {
-    let words: Vec<u32> = bytes
-        .as_chunks::<4>()
-        .0
+    let attachments: Vec<vk::PipelineColorBlendAttachmentState> = colors
         .iter()
-        .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .map(|_| alpha_blend_attachment(blend, vk::ColorComponentFlags::RGBA))
         .collect();
-    let module = unsafe {
-        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words), None)
-    }
-    .map_err(|error| {
-        // El SPIR-V va embebido: la ubicación Rust identifica el shader exacto.
-        let at = std::panic::Location::caller();
-        vk_msg(
-            &format!(
-                "crear un shader module ({}:{}, {} bytes)",
-                at.file(),
-                at.line(),
-                bytes.len()
-            ),
-            error,
-        )
-    })?;
-    keep.push(module);
-    Ok(module)
+    let (depth_format, depth_test, depth_write, depth_compare) = match depth {
+        Some(depth) => (Some(depth.format), depth.test, depth.write, depth.compare),
+        None => (None, false, false, vk::CompareOp::ALWAYS),
+    };
+    let desc = GraphicsPipelineDesc {
+        layout,
+        vert,
+        frag: Some(frag),
+        vertex_bindings: bindings,
+        vertex_attributes: attributes,
+        color_formats: colors,
+        depth_format,
+        depth_test,
+        depth_write,
+        depth_compare,
+        depth_bias: false,
+        blend_attachments: &attachments,
+        topology,
+        cull_mode: cull,
+        rasterization_samples: vk::SampleCountFlags::TYPE_1,
+        view_mask: 0,
+        vertex_specialization: None,
+    };
+    create_graphics_pipeline(device, cache, &desc)
 }
-
-fn write_uniform(
-    device: &ash::Device,
-    set: vk::DescriptorSet,
-    buffer: &GpuBuffer,
-) -> Result<(), VulkanError> {
-    let info = vk::DescriptorBufferInfo::default()
-        .buffer(buffer.buffer)
-        .offset(0)
-        .range(buffer.size);
-    let write = vk::WriteDescriptorSet::default()
-        .dst_set(set)
-        .dst_binding(0)
-        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
-        .buffer_info(std::slice::from_ref(&info));
-    unsafe { device.update_descriptor_sets(&[write], &[]) };
-    Ok(())
-}
-
-fn write_sampled(
-    device: &ash::Device,
-    set: vk::DescriptorSet,
-    view: vk::ImageView,
-    sampler: vk::Sampler,
-    layout: vk::ImageLayout,
-) -> Result<(), VulkanError> {
-    let info = vk::DescriptorImageInfo::default()
-        .image_view(view)
-        .image_layout(layout)
-        .sampler(sampler);
-    let write = vk::WriteDescriptorSet::default()
-        .dst_set(set)
-        .dst_binding(0)
-        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-        .image_info(std::slice::from_ref(&info));
-    unsafe { device.update_descriptor_sets(&[write], &[]) };
-    Ok(())
-}
-
 fn vk_msg(context: &str, error: vk::Result) -> VulkanError {
     if matches!(
         error,

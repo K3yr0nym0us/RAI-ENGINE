@@ -15,6 +15,12 @@ use super::accel::{self, Accel, BlasInput, TlasInstance, TlasSlot};
 use super::error::{VulkanError, vk_error};
 use super::select::align_up;
 use crate::engine3d::vulkan::gpu::{FrameTarget, GpuBuffer, GpuImage, SharedGpu};
+pub(super) use crate::engine3d::vulkan::gpu::{
+    GraphicsPipelineDesc, alloc_set, alpha_blend_attachment, binding, compare_sampler,
+    create_graphics_pipeline, material_sampler, nearest_sampler, pipeline_layout,
+    pipeline_layout_stages, sampler, set_layout, shader, write_acceleration, write_combined,
+    write_storage, write_storage_image, write_uniform,
+};
 
 const FRAMES: usize = 2;
 /// A cached BLAS is kept alive for this many RT frames after its last TLAS use before
@@ -648,7 +654,7 @@ impl FrameRenderer {
             gpu.max_sampler_anisotropy(),
         )?;
         let shadow_sampler = compare_sampler(device)?;
-        let clamp = sampler(device, false, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
+        let clamp = sampler(device, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
         // Índice 3, exclusivo de la depth de SSR: no mezcla siluetas ni desplaza 0..=2.
         let nearest = nearest_sampler(device)?;
         let samplers = vec![linear, shadow_sampler, clamp, nearest];

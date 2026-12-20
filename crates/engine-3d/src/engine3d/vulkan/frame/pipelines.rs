@@ -160,19 +160,7 @@ pub fn empty_vertex() -> VertexSpec {
     }
 }
 
-pub fn attr(
-    location: u32,
-    binding: u32,
-    format: vk::Format,
-    offset: u32,
-) -> vk::VertexInputAttributeDescription {
-    vk::VertexInputAttributeDescription {
-        location,
-        binding,
-        format,
-        offset,
-    }
-}
+pub use rai_engine_vulkan::gpu::vertex_attribute as attr;
 
 #[allow(clippy::too_many_arguments)]
 pub fn graphics(
@@ -455,6 +443,7 @@ pub fn graphics_probe(
 
 pub const PROBE_VIEW_MASK: u32 = 0b11_1111;
 
+#[cfg(test)]
 fn depth_stencil_state(
     depth: Option<vk::Format>,
     depth_test: bool,
@@ -470,15 +459,7 @@ fn blend_attachment(
     blend: bool,
     write_mask: vk::ColorComponentFlags,
 ) -> vk::PipelineColorBlendAttachmentState {
-    vk::PipelineColorBlendAttachmentState::default()
-        .color_write_mask(write_mask)
-        .blend_enable(blend)
-        .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
-        .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-        .color_blend_op(vk::BlendOp::ADD)
-        .src_alpha_blend_factor(vk::BlendFactor::ONE)
-        .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-        .alpha_blend_op(vk::BlendOp::ADD)
+    alpha_blend_attachment(blend, write_mask)
 }
 
 fn color_blend_attachments(
@@ -535,81 +516,38 @@ fn graphics_with_gbuffer_blend_ex(
     let probe_spec_info = vk::SpecializationInfo::default()
         .map_entries(&probe_entries)
         .data(bytemuck::bytes_of(&probe_data));
-    let name = c"main";
-    let mut stages = vec![
-        vk::PipelineShaderStageCreateInfo::default()
-            .stage(vk::ShaderStageFlags::VERTEX)
-            .module(vert)
-            .name(name),
-    ];
-    if probe_spec {
-        stages[0] = stages[0].specialization_info(&probe_spec_info);
-    }
-    if let Some(frag) = frag {
-        stages.push(
-            vk::PipelineShaderStageCreateInfo::default()
-                .stage(vk::ShaderStageFlags::FRAGMENT)
-                .module(frag)
-                .name(name),
-        );
-    }
-    let vertex_info = vk::PipelineVertexInputStateCreateInfo::default()
-        .vertex_binding_descriptions(&vertex.bindings)
-        .vertex_attribute_descriptions(&vertex.attributes);
-    let input_assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(topology);
-    let viewport = vk::PipelineViewportStateCreateInfo::default()
-        .viewport_count(1)
-        .scissor_count(1);
-    let raster = vk::PipelineRasterizationStateCreateInfo::default()
-        .polygon_mode(vk::PolygonMode::FILL)
-        .cull_mode(if depth_bias {
+    let attachments = color_blend_attachments(blend, blend_gbuffer, colors.len());
+    let desc = GraphicsPipelineDesc {
+        layout,
+        vert,
+        frag,
+        vertex_bindings: &vertex.bindings,
+        vertex_attributes: &vertex.attributes,
+        color_formats: colors,
+        depth_format: depth,
+        depth_test: depth.is_some() && depth_test,
+        depth_write: depth.is_some() && depth_test && depth_write,
+        depth_compare: vk::CompareOp::LESS,
+        depth_bias,
+        blend_attachments: &attachments,
+        topology,
+        cull_mode: if depth_bias {
             vk::CullModeFlags::BACK
         } else {
             vk::CullModeFlags::NONE
-        })
-        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
-        .line_width(1.0)
-        .depth_bias_enable(depth_bias)
-        .depth_bias_constant_factor(if depth_bias { 1.5 } else { 0.0 })
-        .depth_bias_slope_factor(if depth_bias { 2.0 } else { 0.0 });
-    let multisample = vk::PipelineMultisampleStateCreateInfo::default()
-        .rasterization_samples(sample_flags(vertex.samples));
-    let depth_state = depth_stencil_state(depth, depth_test, depth_write);
-    let attachments = color_blend_attachments(blend, blend_gbuffer, colors.len());
-    let blend_state = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments);
-    let dynamics = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
-    let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamics);
-    let mut rendering = vk::PipelineRenderingCreateInfo::default()
-        .color_attachment_formats(colors)
-        .view_mask(view_mask);
-    if let Some(depth) = depth {
-        rendering = rendering.depth_attachment_format(depth);
-    }
-    let info = vk::GraphicsPipelineCreateInfo::default()
-        .stages(&stages)
-        .vertex_input_state(&vertex_info)
-        .input_assembly_state(&input_assembly)
-        .viewport_state(&viewport)
-        .rasterization_state(&raster)
-        .multisample_state(&multisample)
-        .depth_stencil_state(&depth_state)
-        .color_blend_state(&blend_state)
-        .dynamic_state(&dynamic)
-        .layout(layout)
-        .push_next(&mut rendering);
-    let pipeline = match unsafe { device.create_graphics_pipelines(cache, &[info], None) } {
-        Ok(mut created) => created.remove(0),
-        Err((created, error)) => {
-            for pipeline in created {
-                unsafe { device.destroy_pipeline(pipeline, None) };
-            }
-            return Err(vk_error("crear un pipeline gráfico", error));
-        }
+        },
+        rasterization_samples: sample_flags(vertex.samples),
+        view_mask,
+        vertex_specialization: if probe_spec {
+            Some(&probe_spec_info)
+        } else {
+            None
+        },
     };
+    let pipeline = create_graphics_pipeline(device, cache, &desc)?;
     keep.push(pipeline);
     Ok(pipeline)
 }
-
 pub fn create_compute(
     device: &ash::Device,
     cache: vk::PipelineCache,

@@ -1,4 +1,5 @@
 use super::frame::create_frames;
+use super::frame_driver::FrameDriver;
 use super::swapchain::create_swapchain;
 use super::*;
 
@@ -569,6 +570,14 @@ impl SharedGpu {
                 .map_err(|error| vk_error("crear la caché de pipelines", error))?
         };
 
+        let driver = FrameDriver::new(
+            swapchain_loader,
+            swapchain,
+            frames,
+            MAIN_STREAM,
+            "frame principal",
+        );
+
         Ok(Self {
             inner: Arc::new(GpuInner {
                 entry,
@@ -583,16 +592,13 @@ impl SharedGpu {
                 hw_rt,
                 software_adapter,
                 multiview,
-                swapchain_loader,
-                swapchain: Mutex::new(swapchain),
+                driver,
                 allocator: ManuallyDrop::new(Mutex::new(allocator)),
                 command_pool,
                 one_shot_pool,
                 one_shot_fence,
                 one_shot_command,
                 one_shot_lock: Mutex::new(()),
-                frames: Mutex::new(frames),
-                frame_slot: AtomicUsize::new(0),
                 retire: Mutex::new(RetirementQueue::new()),
                 accel,
                 rt_pipeline,

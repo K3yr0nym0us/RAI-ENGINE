@@ -152,7 +152,7 @@ impl VolumetricState {
         ];
 
         // Muestreo lineal con clamp: el borde del volumen no debe repetir densidad.
-        let sampler = sampler(device, false, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
+        let sampler = sampler(device, vk::SamplerAddressMode::CLAMP_TO_EDGE)?;
 
         let density_layout = set_layout(
             device,

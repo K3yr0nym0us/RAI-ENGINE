@@ -85,8 +85,7 @@ struct GpuInner {
     software_adapter: bool,
     /// `multiview` de Vulkan 1.1 (obligatorio desde 1.1, consultado por si acaso).
     multiview: bool,
-    swapchain_loader: ash::khr::swapchain::Device,
-    swapchain: Mutex<SwapchainState>,
+    driver: FrameDriver,
     /// Se suelta a mano en `Drop`, antes de `destroy_device`.
     allocator: ManuallyDrop<Mutex<Allocator>>,
     command_pool: vk::CommandPool,
@@ -97,8 +96,6 @@ struct GpuInner {
     /// Fence y command buffer reutilizados por `one_shot`; su uso está serializado por `one_shot_lock`.
     one_shot_fence: vk::Fence,
     one_shot_command: vk::CommandBuffer,
-    frames: Mutex<[FrameSync; FRAMES_IN_FLIGHT]>,
-    frame_slot: AtomicUsize,
     /// Recursos cuyo handle se soltó mientras podían seguir referenciados por frames en vuelo.
     retire: Mutex<RetirementQueue<RetiredResource>>,
     accel: Option<ash::khr::acceleration_structure::Device>,
@@ -109,6 +106,51 @@ struct GpuInner {
     messenger: Option<vk::DebugUtilsMessengerEXT>,
     /// Límites del adaptador: deciden el MSAA real y el tamaño máximo de imágenes.
     limits: vk::PhysicalDeviceLimits,
+}
+
+impl GpuInner {
+    pub(super) fn lock_queue(&self) -> std::sync::MutexGuard<'_, vk::Queue> {
+        self.queue
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub(super) fn note_frame_boundary(&self, stream: FrameStreamId, slot: usize) {
+        let ready = {
+            let mut retire = self
+                .retire
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            retire.note_frame_boundary(stream, slot);
+            retire.take_ready()
+        };
+        destroy_retired_resources(&self.device, &self.allocator, ready);
+    }
+
+    pub(super) fn note_frame_submitted(&self, stream: FrameStreamId, slot: usize) {
+        self.retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .note_submitted(stream, slot);
+    }
+
+    pub(super) fn note_frame_submit_failed(&self, stream: FrameStreamId, slot: usize) {
+        self.retire
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .note_submit_failed(stream, slot);
+    }
+
+    pub(super) fn flush_retired_after_idle(&self) {
+        let ready = {
+            let mut retire = self
+                .retire
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            retire.drain_after_idle()
+        };
+        destroy_retired_resources(&self.device, &self.allocator, ready);
+    }
 }
 
 impl Drop for GpuInner {
@@ -122,33 +164,10 @@ impl Drop for GpuInner {
                 .unwrap_or_else(|poison| poison.into_inner())
                 .drain_after_idle();
             destroy_retired_resources(&self.device, &self.allocator, retired);
-            {
-                let frames = self
-                    .frames
-                    .get_mut()
-                    .unwrap_or_else(|poison| poison.into_inner());
-                for frame in frames.iter() {
-                    self.device.destroy_semaphore(frame.acquire, None);
-                    self.device.destroy_fence(frame.fence, None);
-                }
-            }
+            self.driver.destroy(&self.device);
             self.device.destroy_fence(self.one_shot_fence, None);
             self.device.destroy_command_pool(self.command_pool, None);
             self.device.destroy_command_pool(self.one_shot_pool, None);
-            {
-                let swapchain = self
-                    .swapchain
-                    .get_mut()
-                    .unwrap_or_else(|poison| poison.into_inner());
-                for view in swapchain.views.drain(..) {
-                    self.device.destroy_image_view(view, None);
-                }
-                for semaphore in swapchain.render_finished.drain(..) {
-                    self.device.destroy_semaphore(semaphore, None);
-                }
-                self.swapchain_loader
-                    .destroy_swapchain(swapchain.handle, None);
-            }
             // El allocator libera los bloques de memoria con el device todavía vivo.
             ManuallyDrop::drop(&mut self.allocator);
             self.device
@@ -202,21 +221,28 @@ impl VulkanOptions {
 
 mod context;
 mod frame;
+mod frame_driver;
+mod helpers;
 mod memory;
 mod present;
 mod retire;
 mod swapchain;
 mod sync;
 
-use self::frame::FrameSync;
 pub use self::frame::{FrameAcquire, FrameTarget};
+use self::frame_driver::FrameDriver;
+pub use self::helpers::{
+    GraphicsPipelineDesc, alloc_set, alpha_blend_attachment, binding, compare_sampler,
+    create_graphics_pipeline, linear_sampler, material_sampler, nearest_sampler, pipeline_layout,
+    pipeline_layout_stages, sampler, set_layout, shader, vertex_attribute, vertex_binding,
+    write_acceleration, write_combined, write_storage, write_storage_image, write_uniform,
+};
 use self::memory::pick_sample_count;
 pub use self::memory::{GpuBuffer, GpuImage};
 pub use self::present::PresentTarget;
 use self::retire::{
     FrameStreamId, MAIN_STREAM, RetiredResource, RetirementQueue, destroy_retired_resources,
 };
-use self::swapchain::SwapchainState;
 pub use self::sync::{
     BarrierScope, access_flags2, buffer_memory_barrier2, image_memory_barrier2,
     pipeline_stage_flags2,
@@ -315,50 +341,9 @@ impl SharedGpu {
             .unregister_stream(stream);
     }
 
-    /// Marks a frame slot as submitted before `queue_submit`, so a concurrent
-    /// resource drop cannot miss the in-flight work.
-    pub(super) fn note_frame_submitted(&self, stream: FrameStreamId, slot: usize) {
-        self.inner
-            .retire
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .note_submitted(stream, slot);
-    }
-
-    pub(super) fn note_frame_submit_failed(&self, stream: FrameStreamId, slot: usize) {
-        self.inner
-            .retire
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .note_submit_failed(stream, slot);
-    }
-
-    /// Records a completed frame-boundary wait and destroys any retired
-    /// resources whose streams have all advanced `FRAMES_IN_FLIGHT` boundaries.
-    pub(super) fn note_frame_boundary(&self, stream: FrameStreamId, slot: usize) {
-        let ready = {
-            let mut retire = self
-                .inner
-                .retire
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            retire.note_frame_boundary(stream, slot);
-            retire.take_ready()
-        };
-        destroy_retired_resources(&self.inner.device, &self.inner.allocator, ready);
-    }
-
     /// Drains retired resources after a successful `device_wait_idle`.
     pub(super) fn flush_retired_after_idle(&self) {
-        let ready = {
-            let mut retire = self
-                .inner
-                .retire
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            retire.drain_after_idle()
-        };
-        destroy_retired_resources(&self.inner.device, &self.inner.allocator, ready);
+        self.inner.flush_retired_after_idle();
     }
 
     /// Soporte de multiview: si es `false`, la captura de sondas usa seis pases.
@@ -375,15 +360,6 @@ impl SharedGpu {
     /// (ventanas nativas secundarias) sobre el mismo device.
     pub fn entry(&self) -> &ash::Entry {
         &self.inner.entry
-    }
-
-    /// Cola gráfica/de presentación. Quien envía o presenta debe mantener este
-    /// candado durante `queue_submit` / `queue_present`.
-    pub(super) fn lock_queue(&self) -> std::sync::MutexGuard<'_, vk::Queue> {
-        self.inner
-            .queue
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
     }
 
     pub fn physical_device(&self) -> vk::PhysicalDevice {
