@@ -11,12 +11,18 @@ use std::ffi::c_void;
 
 pub mod catalog;
 pub mod texture_upscale;
+pub mod ui_modal;
 pub mod worldgen;
 
 pub use catalog::{CATALOG, PluginCatalogEntry};
 pub use texture_upscale::{
     ABI_VERSION as TEXTURE_UPSCALE_ABI_VERSION, MAX_DIMENSION as TEXTURE_UPSCALE_MAX_DIMENSION,
     Status as TextureUpscaleStatus, TextureUpscaleApiV1, UpscaleOutput, UpscaleParams,
+};
+pub use ui_modal::{
+    ABI_VERSION as UI_MODAL_ABI_VERSION, MAX_MODALS as UI_MODAL_MAX_MODALS,
+    MAX_RESPONSE_BYTES as UI_MODAL_MAX_RESPONSE_BYTES, MAX_TEXT_BYTES as UI_MODAL_MAX_TEXT_BYTES,
+    Status as UiModalStatus, UI_MODAL_FLAG_RESIZABLE, UiModalApiV1, UiModalDescriptorV1,
 };
 pub use worldgen::{
     ABI_VERSION as WORLDGEN_ABI_VERSION, CHUNK_SIZE as WORLDGEN_CHUNK_SIZE,
@@ -35,6 +41,9 @@ pub const PLUGIN_CAPABILITY_WORLDGEN: u64 = 1 << 0;
 
 /// Capability bit: the plugin exposes [`TextureUpscaleApiV1`].
 pub const PLUGIN_CAPABILITY_TEXTURE_UPSCALE: u64 = 1 << 1;
+
+/// Capability bit: the plugin exposes [`UiModalApiV1`].
+pub const PLUGIN_CAPABILITY_UI_MODAL: u64 = 1 << 2;
 
 /// Return codes for [`PluginEntryFn`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +134,12 @@ pub struct PluginDescriptorV1 {
     /// [`TEXTURE_UPSCALE_ABI_VERSION`] instead of breaking the published
     /// worldgen 2.0.0 plugin.
     pub texture_upscale: *const TextureUpscaleApiV1,
+    /// UI modal API when [`PLUGIN_CAPABILITY_UI_MODAL`] is set; otherwise null.
+    ///
+    /// Appended additively after `texture_upscale` (same backward-compat rule:
+    /// old plugins leave it null because the host pre-initializes the
+    /// descriptor).
+    pub ui_modal: *const UiModalApiV1,
 }
 
 impl PluginDescriptorV1 {
@@ -148,6 +163,7 @@ impl PluginDescriptorV1 {
             },
             worldgen: std::ptr::null(),
             texture_upscale: std::ptr::null(),
+            ui_modal: std::ptr::null(),
         }
     }
 }

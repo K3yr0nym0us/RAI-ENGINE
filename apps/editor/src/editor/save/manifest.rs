@@ -237,6 +237,12 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
             json!(state.worldgen_biome_textures),
         );
     }
+    if let Some(scatter) = &state.worldgen_biome_scatter {
+        root.insert(
+            "worldGenBiomeScatter".into(),
+            crate::editor::project_state::worldgen_biome_scatter_to_json(scatter),
+        );
+    }
     root.insert("i18n".into(), json!(state.i18n));
     root.insert(
         "playerUiScreens".into(),
@@ -1183,6 +1189,7 @@ mod tests {
             menu_ui_screens: Vec::new(),
             interaction_tooltips: Vec::new(),
             worldgen_biome_textures: std::array::from_fn(|_| None),
+            worldgen_biome_scatter: None,
         }
     }
 

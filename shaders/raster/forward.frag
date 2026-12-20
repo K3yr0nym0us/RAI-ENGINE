@@ -253,6 +253,13 @@ vec3 terrain_materials(vec3 n) {
         / SPLAT_ATLAS_TILES;
     float splat_layer = max(v_tex.x, 0.0);
     vec4 w = textureLod(albedo_tex, vec3(splat_uv, splat_layer), 0.0);
+    // Splat secundario (mismo atlas/capa): R = peso de bosque.
+    float forest_tile = floor(v_tex.z + 0.5);
+    float ftx = mod(forest_tile, SPLAT_ATLAS_TILES);
+    float ftz = floor(forest_tile / SPLAT_ATLAS_TILES);
+    vec2 forest_splat_uv = (vec2(ftx, ftz) + tile_uv * ((tile_px - 1.0) / tile_px) + 0.5 / tile_px)
+        / SPLAT_ATLAS_TILES;
+    float forest_w = textureLod(albedo_tex, vec3(forest_splat_uv, splat_layer), 0.0).r;
     // El uniforme manda. `v_tex.w` se queda en 0 cuando el IOR del terreno pisa
     // la capa, y base 0 es el checker del editor: solo Grass (base+0) se ve a cuadros.
     float base = floor(u.depth_plane.w + 0.5);
@@ -272,6 +279,7 @@ vec3 terrain_materials(vec3 n) {
     vec3 stone = terrain_layer(tuv, base + 4.0, vec3(0.48, 0.46, 0.44));
     vec3 snow = terrain_layer(tuv, base + 5.0, vec3(0.90, 0.92, 0.94));
     vec3 mud = terrain_layer(tuv, base + 6.0, vec3(0.10, 0.08, 0.06));
+    vec3 forest = terrain_layer(tuv, base + 7.0, vec3(0.20, 0.36, 0.17));
     if (cave_rock) {
         return stone;
     }
@@ -282,10 +290,10 @@ vec3 terrain_materials(vec3 n) {
     float clay_n = value_noise(clay_p) * 0.65 + value_noise(clay_p * 2.7 + 17.0) * 0.35;
     float clay_k = (1.0 - dirt_k) * smoothstep(0.60, 0.78, clay_n);
     vec3 ground = mix(mix(grass, clay, clay_k), dirt, dirt_k);
-    float covered = w.r + w.g + w.b + w.a;
+    float covered = w.r + w.g + w.b + w.a + forest_w;
     float mud_w = max(1.0 - covered, 0.0);
     float sum = max(covered + mud_w, 0.001);
-    vec3 rgb = (ground * w.r + stone * w.g + sand * w.b + snow * w.a + mud * mud_w) / sum;
+    vec3 rgb = (ground * w.r + stone * w.g + sand * w.b + snow * w.a + forest * forest_w + mud * mud_w) / sum;
     return rgb;
 }
 

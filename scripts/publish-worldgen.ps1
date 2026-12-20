@@ -36,8 +36,9 @@ if (-not (Test-Path $dllPath)) { throw "No se encontró la DLL: $dllPath" }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
-# El catálogo espera `rai_worldgen.dll` y `terrain/*.jpg` dentro del ZIP.
+# El catálogo espera `rai_worldgen.dll`, `terrain/*.jpg` y `models/` dentro del ZIP.
 $terrainSrc = Join-Path $engineDir "plugins\worldgen\assets\terrain"
+$modelsSrc = Join-Path $engineDir "plugins\worldgen\assets\models"
 $stage = Join-Path $outDir "stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -46,6 +47,9 @@ if ($IncludeTerrain) {
     $terrainDst = Join-Path $stage "terrain"
     New-Item -ItemType Directory -Force -Path $terrainDst | Out-Null
     Copy-Item (Join-Path $terrainSrc "*.jpg") $terrainDst
+}
+if (Test-Path $modelsSrc) {
+    Copy-Item $modelsSrc (Join-Path $stage "models") -Recurse
 }
 
 $manifest = [ordered]@{

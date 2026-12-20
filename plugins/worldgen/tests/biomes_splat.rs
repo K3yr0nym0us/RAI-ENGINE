@@ -96,7 +96,7 @@ fn splat_weights_sum_to_255_everywhere() {
         let z = (i * 61 % 503) as f32 + 0.75;
         let y = field.height_at(x, z);
         let w = ctx.weights_at(x, z, y);
-        let sum = w.grass as u32 + w.rock as u32 + w.sand as u32 + w.snow as u32;
+        let sum = w.grass as u32 + w.rock as u32 + w.sand as u32 + w.snow as u32 + w.forest as u32;
         let in_lake = field.plan().sites.iter().any(|site| {
             site.kind == rai_worldgen::planner::FeatureKind::Lake && site.norm_dist(x, z) < 1.14
         });
@@ -301,7 +301,7 @@ fn lake_shore_blends_mud_with_surroundings() {
                 }
                 let (x, z) = (lake.pos.x + dx * lo, lake.pos.y + dz * lo);
                 let w = ctx.weights_with_slope(x, z, field.height_at(x, z), 0.0);
-                let around = w.grass as u32 + w.rock as u32 + w.snow as u32;
+                let around = w.grass as u32 + w.forest as u32 + w.rock as u32 + w.snow as u32;
                 if w.mud() > 28 && around > 28 && w.sand < 48 {
                     blended += 1;
                 }
@@ -437,7 +437,7 @@ fn river_bank_blends_mud_with_surroundings() {
             let shore = b + normal;
             let w =
                 ctx.weights_with_slope(shore.x, shore.y, field.height_at(shore.x, shore.y), 0.0);
-            let around = w.grass as u32 + w.rock as u32 + w.snow as u32;
+            let around = w.grass as u32 + w.forest as u32 + w.rock as u32 + w.snow as u32;
             if w.mud() > 20 && around > 20 && w.sand < 48 {
                 banks += 1;
             }
@@ -507,9 +507,14 @@ fn chunk_splat_outputs_consistent_buffers() {
     assert_eq!(dim, SPLAT_DIM);
     assert_eq!(splat.len(), (dim * dim * 4) as usize);
     assert_eq!(albedo.len(), splat.len());
-    // Albedo opaco (alpha 255) en todos los texels.
+    // El alpha del albedo lleva el peso de bosque (0..255).
     for i in 0..(dim * dim) as usize {
-        assert_eq!(albedo[i * 4 + 3], 255);
+        let forest = albedo[i * 4 + 3] as u32;
+        let primary = splat[i * 4] as u32
+            + splat[i * 4 + 1] as u32
+            + splat[i * 4 + 2] as u32
+            + splat[i * 4 + 3] as u32;
+        assert!(primary + forest <= 260, "suma de pesos fuera de rango");
     }
     // Determinismo.
     let (splat_b, albedo_b, _) = chunk_splat(&field, &ctx, 2, 1, 0);

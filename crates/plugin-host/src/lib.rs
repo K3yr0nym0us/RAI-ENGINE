@@ -6,6 +6,7 @@ pub mod manifest;
 pub mod releases;
 pub mod state;
 pub mod texture_upscale;
+pub mod ui_modal;
 pub mod worldgen;
 
 pub use install::{InstallProgress, install_release};
@@ -17,4 +18,5 @@ pub use releases::{
 };
 pub use state::PluginHost;
 pub use texture_upscale::{LoadedTextureUpscale, UpscalePixels, UpscaleRequest};
+pub use ui_modal::{LoadedUiModalPlugin, PluginModalInfo};
 pub use worldgen::LoadedWorldgen;

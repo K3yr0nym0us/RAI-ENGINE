@@ -1450,6 +1450,11 @@ export default Plugin.define({
 })
 "#;
 
+/// Returns the installed library path for a plugin id, if present.
+pub fn library_path_for(plugin_id: &str) -> Option<std::path::PathBuf> {
+    host().library_path(plugin_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

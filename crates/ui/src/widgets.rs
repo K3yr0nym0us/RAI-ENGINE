@@ -1674,6 +1674,11 @@ pub fn body_text(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(13.0).color(crate::theme::TEXT));
 }
 
+/// Texto de error/aviso en `theme::DANGER` (13 px). No uses `ui.colored_label`.
+pub fn danger_text(ui: &mut egui::Ui, text: &str) {
+    ui.label(RichText::new(text).size(13.0).color(crate::theme::DANGER));
+}
+
 /// Campo de texto de una línea con fondo `INPUT_BG`. Altura 26 px.
 pub fn text_field(ui: &mut egui::Ui, text: &mut String, hint: &str) -> egui::Response {
     text_field_sized(ui, ui.available_width(), text, hint)

@@ -1353,6 +1353,15 @@ impl EditorWindow {
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
             NativeModal::TerraformShape => tr(locale, "Terraforming tool").to_string(),
+            NativeModal::PluginUi => {
+                if !app.plugin_ui_modal.title.is_empty() {
+                    app.plugin_ui_modal.title.clone()
+                } else if !app.plugin_ui_modal.plugin_name.is_empty() {
+                    app.plugin_ui_modal.plugin_name.clone()
+                } else {
+                    app.plugin_ui_modal.plugin_id.clone()
+                }
+            }
             NativeModal::Profiler => tr(locale, "Profiler").to_string(),
             NativeModal::ElementConfig => {
                 match app.hud_editor.mini_element.and_then(|(kind, id)| {
@@ -1504,6 +1513,8 @@ impl EditorWindow {
             Some(NativeModal::WorldGenBiomeTexturePreview)
         } else if self.app.worldgen.open {
             Some(NativeModal::WorldGen)
+        } else if self.app.plugin_ui_modal.open {
+            Some(NativeModal::PluginUi)
         } else if self.app.plugins_modal.open {
             Some(NativeModal::Plugins)
         } else if self.app.build_modal_open {
@@ -1622,6 +1633,9 @@ impl EditorWindow {
                     }
                     NativeModal::WorldGenBiomeTexturePreview => {
                         self.app.worldgen.biome_texture_preview = None;
+                    }
+                    NativeModal::PluginUi => {
+                        self.app.plugin_ui_modal.close();
                     }
                     NativeModal::Plugins => {
                         self.app.plugins_modal.open = false;
@@ -2107,6 +2121,9 @@ impl EditorApplication {
             }
             Some(NativeModal::WorldGenBiomeTexturePreview) => {
                 editor.app.worldgen.biome_texture_preview = None;
+            }
+            Some(NativeModal::PluginUi) => {
+                editor.app.plugin_ui_modal.close();
             }
             Some(NativeModal::Plugins) => {
                 editor.app.plugins_modal.open = false;

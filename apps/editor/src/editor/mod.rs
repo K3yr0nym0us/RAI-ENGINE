@@ -17,6 +17,7 @@ mod modal_window;
 pub(crate) mod model_split;
 pub(crate) mod model_thumbnails;
 pub(crate) mod plugin_runtime;
+pub(crate) mod plugin_ui_modal;
 pub(crate) mod plugins;
 mod process;
 mod project_state;

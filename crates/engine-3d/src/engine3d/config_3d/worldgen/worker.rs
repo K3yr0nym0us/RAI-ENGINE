@@ -120,7 +120,14 @@ pub enum WorldgenJob {
     Shutdown,
 }
 
-type ColumnSplat = Option<(Vec<u8>, u32)>;
+#[derive(Clone, Debug)]
+struct ColumnSplatData {
+    splat: Vec<u8>,
+    forest: Vec<u8>,
+    dim: u32,
+}
+
+type ColumnSplat = Option<ColumnSplatData>;
 type ColumnSplatCache = std::collections::HashMap<(i32, i32), ColumnSplat>;
 
 pub enum WorldgenWorkerMsg {
@@ -159,6 +166,7 @@ pub struct PendingCpuChunk {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
     pub splat: Option<(Vec<u8>, u32)>,
+    pub forest_splat: Option<(Vec<u8>, u32)>,
 }
 
 pub fn spawn_worldgen_worker(
@@ -475,12 +483,17 @@ fn mesh_chunk_cpu(
             pixels
         }
     };
+    let (splat, forest_splat) = match splat {
+        Some(data) => (Some((data.splat, data.dim)), Some((data.forest, data.dim))),
+        None => (None, None),
+    };
 
     Ok(PendingCpuChunk {
         key,
         vertices,
         indices,
         splat,
+        forest_splat,
     })
 }
 
@@ -568,7 +581,7 @@ fn copy_column_splat(
     handle: *mut std::ffi::c_void,
     cx: i32,
     cz: i32,
-) -> Result<Option<(Vec<u8>, u32)>, String> {
+) -> Result<ColumnSplat, String> {
     let mut guard = ChunkTexturesGuard {
         ffi,
         buffers: WgChunkTextures::empty(),
@@ -617,9 +630,18 @@ fn copy_column_splat(
         guard.buffers.albedo
     };
     // # Seguridad: puntero no nulo (u8 siempre alineado) y len==dim²*4 acotado.
-    let pixels = unsafe { std::slice::from_raw_parts(source_ptr, guard.buffers.len) }.to_vec();
+    let splat = unsafe { std::slice::from_raw_parts(source_ptr, guard.buffers.len) }.to_vec();
+    let mut forest = vec![0u8; guard.buffers.len];
+    if albedo_nonnull {
+        // # Seguridad: puntero no nulo y len==dim²*4 acotado.
+        let albedo = unsafe { std::slice::from_raw_parts(guard.buffers.albedo, guard.buffers.len) };
+        for (i, px) in albedo.as_chunks::<4>().0.iter().enumerate() {
+            // Alpha del albedo = peso de bosque (contrato plugin+engine).
+            forest[i * 4] = px[3];
+        }
+    }
     drop(guard);
-    Ok(Some((pixels, dim)))
+    Ok(Some(ColumnSplatData { splat, forest, dim }))
 }
 
 fn last_error_text(ffi: WorldgenFfi, world: *const std::ffi::c_void) -> String {

@@ -1478,7 +1478,7 @@ impl super::super::engine::State {
         }
 
         let column_epoch = self.worldgen.column_epoch;
-        let tex_idx = match worldgen_stamp_column_splat(
+        let stamped = worldgen_stamp_column_splat(
             &mut self.texture_array,
             &self.vulkan,
             &mut self.worldgen.columns,
@@ -1491,10 +1491,14 @@ impl super::super::engine::State {
                 .splat
                 .as_ref()
                 .map(|(pixels, dim)| (pixels.as_slice(), *dim)),
-        ) {
-            Some(tex_idx) => tex_idx,
-            None => self.worldgen_ensure_fallback_texture(),
-        };
+            chunk
+                .forest_splat
+                .as_ref()
+                .map(|(pixels, dim)| (pixels.as_slice(), *dim)),
+        );
+        let tex_idx = stamped
+            .map(|(tex_idx, _, _)| tex_idx)
+            .unwrap_or_else(|| self.worldgen_ensure_fallback_texture());
         let label = format!("terrain-{cx}-{cy}-{cz}");
         let mesh = crate::engine3d::mesh::upload(&self.vulkan, &vertices, &indices, &label, None);
         let mesh_idx = self.meshes.len();
@@ -1503,8 +1507,10 @@ impl super::super::engine::State {
         let entity_id = self.world.spawn(Some("TerrainChunk"));
         self.world
             .insert(entity_id, MeshComponent { mesh_idx, tex_idx });
-        if let Some(&(_, tile, _)) = self.worldgen.columns.get(&(cx, cz)) {
-            self.worldgen.entity_splat_tile.insert(entity_id, tile);
+        if let Some(&(_, tile, forest_tile, _)) = self.worldgen.columns.get(&(cx, cz)) {
+            self.worldgen
+                .entity_splat_tile
+                .insert(entity_id, (tile, forest_tile));
         }
         self.world.insert(
             entity_id,
@@ -1622,7 +1628,7 @@ impl super::super::engine::State {
 
     /// Sube a GPU Grass, Dirt, Clay, Sand, Stone, Snow y Mud ya preparados
     /// en fondo, en ese orden y en un solo tick (las capas deben quedar
-    /// seguidas: entre la de aislamiento y Mud no puede empaquetar nada más).
+    /// seguidas: entre la de aislamiento y Forest no puede empaquetar nada más).
     /// El 4K ya se descartó al preparar: de lejos el GPU usa un mip pequeño.
     fn pack_terrain_material_layers(&mut self, layers: Vec<Vec<Vec<u8>>>) {
         if self.worldgen.material_base.is_some() || layers.len() != TERRAIN_MATERIAL_FILES.len() {
@@ -1633,7 +1639,7 @@ impl super::super::engine::State {
         if !self.pack_terrain_isolation_layer() {
             return;
         }
-        let mut base_layers = [0u32; 7];
+        let mut base_layers = [0u32; 8];
         for (index, prepared) in layers.iter().enumerate() {
             let name = TERRAIN_MATERIAL_FILES[index];
             let Ok(layer) = self
@@ -1756,29 +1762,33 @@ impl super::super::engine::State {
     }
 }
 
-/// Sella en el atlas un splat ya copiado por el worker.
+/// Sella en el atlas los splats primario y de bosque ya copiados por el worker.
 fn worldgen_stamp_column_splat(
     texture_array: &mut crate::engine3d::texture::TextureArray,
     vulkan: &crate::engine3d::vulkan::SharedGpu,
-    columns: &mut HashMap<(i32, i32), (usize, u32, u64)>,
+    columns: &mut HashMap<(i32, i32), (usize, u32, u32, u64)>,
     atlas: &mut SplatAtlas,
     tex_layers: &mut Vec<crate::engine3d::texture::TextureLayer>,
     epoch: u64,
     cx: i32,
     cz: i32,
     splat: Option<(&[u8], u32)>,
-) -> Option<usize> {
-    if let Some(&(tex_idx, _, cached_epoch)) = columns.get(&(cx, cz))
+    forest_splat: Option<(&[u8], u32)>,
+) -> Option<(usize, u32, u32)> {
+    if let Some(&(tex_idx, tile, forest_tile, cached_epoch)) = columns.get(&(cx, cz))
         && cached_epoch == epoch
     {
-        return Some(tex_idx);
+        return Some((tex_idx, tile, forest_tile));
     }
     let Some((pixels, dim)) = splat else {
-        return columns.get(&(cx, cz)).map(|(tex_idx, _, _)| *tex_idx);
+        return columns
+            .get(&(cx, cz))
+            .map(|(tex_idx, tile, forest_tile, _)| (*tex_idx, *tile, *forest_tile));
     };
+    let (forest_pixels, forest_dim) = forest_splat.unwrap_or((pixels, dim));
 
-    if let Some(&(tex_idx, tile, _)) = columns.get(&(cx, cz)) {
-        if stamp_splat_tile(
+    if let Some(&(tex_idx, tile, forest_tile, _)) = columns.get(&(cx, cz)) {
+        let primary_ok = stamp_splat_tile(
             texture_array,
             vulkan,
             tex_layers,
@@ -1786,15 +1796,27 @@ fn worldgen_stamp_column_splat(
             tile,
             pixels,
             dim,
-        ) {
-            columns.insert((cx, cz), (tex_idx, tile, epoch));
-            return Some(tex_idx);
+        );
+        let forest_ok = stamp_splat_tile(
+            texture_array,
+            vulkan,
+            tex_layers,
+            tex_idx,
+            forest_tile,
+            forest_pixels,
+            forest_dim,
+        );
+        if primary_ok && forest_ok {
+            columns.insert((cx, cz), (tex_idx, tile, forest_tile, epoch));
+            return Some((tex_idx, tile, forest_tile));
         }
-        return Some(tex_idx);
+        return Some((tex_idx, tile, forest_tile));
     }
 
-    if let Some((tex_idx, tile)) = alloc_splat_tile(texture_array, vulkan, atlas, tex_layers) {
-        if stamp_splat_tile(
+    if let Some((tex_idx, tile, forest_tile)) =
+        alloc_splat_tile_pair(texture_array, vulkan, atlas, tex_layers)
+    {
+        let primary_ok = stamp_splat_tile(
             texture_array,
             vulkan,
             tex_layers,
@@ -1802,28 +1824,44 @@ fn worldgen_stamp_column_splat(
             tile,
             pixels,
             dim,
-        ) {
-            columns.insert((cx, cz), (tex_idx, tile, epoch));
-            return Some(tex_idx);
+        );
+        let forest_ok = stamp_splat_tile(
+            texture_array,
+            vulkan,
+            tex_layers,
+            tex_idx,
+            forest_tile,
+            forest_pixels,
+            forest_dim,
+        );
+        if primary_ok && forest_ok {
+            columns.insert((cx, cz), (tex_idx, tile, forest_tile, epoch));
+            return Some((tex_idx, tile, forest_tile));
         }
         log::warn!("[worldgen] no se pudo sellar el splat de la columna ({cx},{cz}) en el atlas");
     } else {
         log::warn!("[worldgen] atlas de splats lleno: la columna ({cx},{cz}) usa el fallback");
     }
-    columns.get(&(cx, cz)).map(|(tex_idx, _, _)| *tex_idx)
+    columns
+        .get(&(cx, cz))
+        .map(|(tex_idx, tile, forest_tile, _)| (*tex_idx, *tile, *forest_tile))
 }
 
-/// Reserva un tile 64×64 en el atlas. Una página = 256 columnas; no pisa tiles
-/// de columnas vivas. Si el array GPU está lleno, `None` (el caller usa fallback).
-fn alloc_splat_tile(
+/// Reserva dos tiles (primario y bosque) en la misma página del atlas.
+fn alloc_splat_tile_pair(
     texture_array: &mut crate::engine3d::texture::TextureArray,
     vulkan: &crate::engine3d::vulkan::SharedGpu,
     atlas: &mut SplatAtlas,
     tex_layers: &mut Vec<crate::engine3d::texture::TextureLayer>,
-) -> Option<(usize, u32)> {
+) -> Option<(usize, u32, u32)> {
     let per_page = SPLAT_ATLAS_TILES_PER_PAGE;
     let page = (atlas.next_tile / per_page) as usize;
     let tile = atlas.next_tile % per_page;
+    // Mantener el par en la misma página para que ambos tiles compartan capa GPU.
+    if tile + 1 >= per_page {
+        atlas.next_tile = ((page as u32) + 1) * per_page;
+        return alloc_splat_tile_pair(texture_array, vulkan, atlas, tex_layers);
+    }
     while atlas.pages.len() <= page {
         let blank = vec![0u8; (SPLAT_SOURCE_TILE_PX * SPLAT_SOURCE_TILE_PX * 4) as usize];
         match texture_array.pack(vulkan, &blank, SPLAT_SOURCE_TILE_PX, SPLAT_SOURCE_TILE_PX) {
@@ -1845,8 +1883,8 @@ fn alloc_splat_tile(
         }
     }
     let tex_idx = *atlas.pages.get(page)?;
-    atlas.next_tile = atlas.next_tile.saturating_add(1);
-    Some((tex_idx, tile))
+    atlas.next_tile = atlas.next_tile.saturating_add(2);
+    Some((tex_idx, tile, tile + 1))
 }
 
 /// Copia el splat (lod 0) en el tile del atlas, sin inflarlo al lado de la
@@ -2025,7 +2063,7 @@ fn chunk_vertex_aabb(vertices: &[crate::engine3d::mesh::Vertex]) -> (Vec3, Vec3)
     (min, max)
 }
 
-pub(crate) const TERRAIN_MATERIAL_FILES: [&str; 7] = [
+pub(crate) const TERRAIN_MATERIAL_FILES: [&str; 8] = [
     "Grass.jpg",
     "Dirt.jpg",
     "Clay.jpg",
@@ -2033,6 +2071,7 @@ pub(crate) const TERRAIN_MATERIAL_FILES: [&str; 7] = [
     "Stone.jpg",
     "Snow.jpg",
     "Mud.jpg",
+    "Forest_BaseColor.jpg",
 ];
 
 /// Una foto de terreno preparada en fondo para re-aplicar el tier: su

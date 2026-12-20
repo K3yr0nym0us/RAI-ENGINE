@@ -560,6 +560,33 @@ fn plugin_card(ui: &mut egui::Ui, app: &mut EditorApp, entry: &PluginCatalogEntr
                                 app.plugins_modal.open = false;
                                 app.texture_upscale.open = true;
                             }
+                            if id != "world-gen"
+                                && id != "texture-upscale"
+                                && styled_button(
+                                    ui,
+                                    tr(locale, "Open"),
+                                    ButtonKind::Primary,
+                                    width,
+                                    true,
+                                )
+                            {
+                                if let Some(path) =
+                                    crate::editor::plugin_runtime::library_path_for(id)
+                                {
+                                    match crate::editor::plugin_ui_modal::open_first_modal(&path) {
+                                        Ok(state) => {
+                                            app.plugins_modal.open = false;
+                                            app.plugin_ui_modal = state;
+                                        }
+                                        Err(error) => {
+                                            app.plugins_modal.error = Some(error);
+                                        }
+                                    }
+                                } else {
+                                    app.plugins_modal.error =
+                                        Some(tr(locale, "Plugin library not found").to_string());
+                                }
+                            }
                             let uninstall_label = if id == "world-gen" {
                                 tr(locale, "Delete plugin")
                             } else {

@@ -93,6 +93,8 @@ pub(crate) enum NativeModal {
     ElementConfig,
     /// Shape picker for the terraforming tool: Circle / Square / Triangle.
     TerraformShape,
+    /// Generic host-managed modal declared by a plugin (ui-modal capability).
+    PluginUi,
 }
 
 /// Ancho interior (puntos egui), alineado con el diseño de las modales nativas.
@@ -224,6 +226,7 @@ fn native_window_resizable(kind: NativeModal) -> bool {
             | NativeModal::TextureUpscale
             | NativeModal::TextureUpscaleReview
             | NativeModal::TextureUpscaleProgress
+            | NativeModal::PluginUi
     )
 }
 
@@ -251,6 +254,7 @@ fn uses_dynamic_size(kind: NativeModal) -> bool {
             | NativeModal::ModelSplit
             | NativeModal::TextureUpscale
             | NativeModal::TextureUpscaleProgress
+            | NativeModal::PluginUi
     )
 }
 
@@ -268,6 +272,7 @@ fn dynamic_content_size(
         NativeModal::ModelSplit => app.model_split.content_height,
         NativeModal::TextureUpscale => app.texture_upscale.content_height,
         NativeModal::TextureUpscaleProgress => app.texture_upscale.progress_content_height,
+        NativeModal::PluginUi => app.plugin_ui_modal.content_height,
         _ => app.socket_config.content_height,
     };
     let width = match kind {
@@ -275,6 +280,14 @@ fn dynamic_content_size(
             f64::from(app.entity_properties.content_width).max(base_width)
         }
         NativeModal::HudEditor | NativeModal::ElementConfig => current_width.max(base_width),
+        NativeModal::PluginUi => {
+            let requested = f64::from(app.plugin_ui_modal.content_width);
+            if app.plugin_ui_modal.resizable {
+                current_width.max(base_width).max(requested)
+            } else {
+                requested.max(320.0)
+            }
+        }
         _ => base_width,
     };
     let min_height = match kind {
@@ -445,6 +458,7 @@ impl ModalWindow {
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
             NativeModal::InteractionTooltip => (TOOLTIP_WIDTH, TOOLTIP_HEIGHT),
+            NativeModal::PluginUi => (520.0, 360.0),
             _ => (INNER_WIDTH, 320.0),
         };
         // Plugins (flex) puede auto-ajustarse a menos de 320 px (1 card +
@@ -788,6 +802,7 @@ impl ModalWindow {
             NativeModal::TerraformShape => {
                 crate::editor::ui::terraform_modal::show_in_window(ui, app)
             }
+            NativeModal::PluginUi => crate::editor::ui::plugin_ui_modal::show_in_window(ui, app),
             NativeModal::SceneScript => {
                 crate::editor::ui::scene_script_modal::show_in_window(ui, app)
             }

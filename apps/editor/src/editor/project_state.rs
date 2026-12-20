@@ -31,6 +31,25 @@ pub struct ProjectState {
     /// Overrides de textura por bioma del WorldGen (rutas locales, por indice de bioma).
     /// `None` = usar textura por defecto del plugin.
     pub worldgen_biome_textures: [Option<String>; 5],
+    /// Configuración de scatter por bioma (modelos del plugin + reglas).
+    /// `None` = no configurado en manifest (usar defaults).
+    pub worldgen_biome_scatter: Option<[Vec<WorldgenScatterEntryConfig>; 5]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorldgenScatterEntryConfig {
+    pub model_id: String,
+    pub max_instances: u32,
+    pub density: u32,
+    pub min_distance: f32,
+    pub altitude_min: f32,
+    pub altitude_max: f32,
+    pub max_slope_deg: f32,
+    pub scale_min: u32,
+    pub scale_max: u32,
+    pub random_rotation: bool,
+    pub cluster_enabled: bool,
+    pub cluster_size: u32,
 }
 
 impl ProjectState {
@@ -53,6 +72,7 @@ impl ProjectState {
             menu_ui_screens: array_field(value, "menuUiScreens"),
             interaction_tooltips: array_field(value, "interactionTooltips"),
             worldgen_biome_textures: worldgen_biome_textures_field(value),
+            worldgen_biome_scatter: worldgen_biome_scatter_field(value),
         }
     }
 
@@ -94,6 +114,7 @@ impl ProjectState {
         state.i18n = i18n;
         state.entity_meta = entity_meta_from_manifest(&manifest);
         state.worldgen_biome_textures = worldgen_biome_textures_field(&manifest);
+        state.worldgen_biome_scatter = worldgen_biome_scatter_field(&manifest);
         Some(state)
     }
 }
@@ -227,6 +248,125 @@ fn worldgen_biome_textures_field(value: &Value) -> [Option<String>; 5] {
             .map(ToOwned::to_owned);
     }
     out
+}
+
+fn worldgen_biome_scatter_field(value: &Value) -> Option<[Vec<WorldgenScatterEntryConfig>; 5]> {
+    if let Some(arr) = value.get("worldGenBiomeScatter").and_then(Value::as_array) {
+        return Some(std::array::from_fn(|i| {
+            arr.get(i)
+                .and_then(Value::as_array)
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(parse_worldgen_scatter_entry)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        }));
+    }
+
+    // Compat: versión rota previa que guardaba solo 1 modelo por bioma.
+    let arr = value
+        .get("worldGenBiomeScatterModels")
+        .and_then(Value::as_array)?;
+    let mut out: [Vec<WorldgenScatterEntryConfig>; 5] = std::array::from_fn(|_| Vec::new());
+    for (i, slot) in out.iter_mut().enumerate() {
+        let Some(model_id) = arr
+            .get(i)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let rules = crate::editor::worldgen::biome_scatter_rules(i);
+        slot.push(WorldgenScatterEntryConfig {
+            model_id: model_id.to_string(),
+            max_instances: rules.max_instances,
+            density: rules.density,
+            min_distance: rules.min_distance,
+            altitude_min: rules.altitude_min,
+            altitude_max: rules.altitude_max,
+            max_slope_deg: rules.max_slope_deg,
+            scale_min: rules.scale_min,
+            scale_max: rules.scale_max,
+            random_rotation: rules.random_rotation,
+            cluster_enabled: rules.cluster_enabled,
+            cluster_size: rules.cluster_size,
+        });
+    }
+    Some(out)
+}
+
+fn parse_worldgen_scatter_entry(value: &Value) -> Option<WorldgenScatterEntryConfig> {
+    let model_id = value
+        .get("modelId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let defaults = crate::editor::worldgen::ScatterRules::default();
+    let u32_field = |key: &str, default: u32| {
+        value
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(default)
+    };
+    let f32_field = |key: &str, default: f32| {
+        value
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|n| n as f32)
+            .unwrap_or(default)
+    };
+    let bool_field =
+        |key: &str, default: bool| value.get(key).and_then(Value::as_bool).unwrap_or(default);
+    Some(WorldgenScatterEntryConfig {
+        model_id,
+        max_instances: u32_field("maxInstances", defaults.max_instances),
+        density: u32_field("density", defaults.density).min(100),
+        min_distance: f32_field("minDistance", defaults.min_distance).max(0.0),
+        altitude_min: f32_field("altitudeMin", defaults.altitude_min),
+        altitude_max: f32_field("altitudeMax", defaults.altitude_max),
+        max_slope_deg: f32_field("maxSlopeDeg", defaults.max_slope_deg).clamp(0.0, 90.0),
+        scale_min: u32_field("scaleMin", defaults.scale_min),
+        scale_max: u32_field("scaleMax", defaults.scale_max),
+        random_rotation: bool_field("randomRotation", defaults.random_rotation),
+        cluster_enabled: bool_field("clusterEnabled", defaults.cluster_enabled),
+        cluster_size: u32_field("clusterSize", defaults.cluster_size).max(1),
+    })
+}
+
+pub fn worldgen_biome_scatter_to_json(entries: &[Vec<WorldgenScatterEntryConfig>; 5]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .map(|biome_entries| {
+                Value::Array(
+                    biome_entries
+                        .iter()
+                        .map(|entry| {
+                            json!({
+                                "modelId": entry.model_id,
+                                "maxInstances": entry.max_instances,
+                                "density": entry.density,
+                                "minDistance": entry.min_distance,
+                                "altitudeMin": entry.altitude_min,
+                                "altitudeMax": entry.altitude_max,
+                                "maxSlopeDeg": entry.max_slope_deg,
+                                "scaleMin": entry.scale_min,
+                                "scaleMax": entry.scale_max,
+                                "randomRotation": entry.random_rotation,
+                                "clusterEnabled": entry.cluster_enabled,
+                                "clusterSize": entry.cluster_size,
+                            })
+                        })
+                        .collect(),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Estado mínimo válido para poder guardar.

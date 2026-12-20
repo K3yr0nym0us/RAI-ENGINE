@@ -27,7 +27,6 @@ const BTN_PRIMARY: Color32 = Color32::from_rgb(0x0d, 0x6e, 0xfd);
 const BTN_PRIMARY_HOVER: Color32 = Color32::from_rgb(0x0b, 0x5e, 0xd7);
 const BTN_SECONDARY: Color32 = Color32::from_rgb(0x6c, 0x75, 0x7d);
 const BTN_DANGER: Color32 = Color32::from_rgb(0xdc, 0x35, 0x45);
-const BTN_INFO: Color32 = Color32::from_rgb(0x0d, 0xca, 0xf0);
 
 #[derive(Clone, Copy)]
 enum Btn {
@@ -35,10 +34,8 @@ enum Btn {
     Primary,
     /// `.btn-outline-secondary` — Detener.
     OutlineSecondary,
-    /// `.btn-outline-danger` — Limpiar.
+    /// `.btn-outline-danger` - Limpiar.
     OutlineDanger,
-    /// `.btn-outline-info` — Añadir modelo.
-    OutlineInfo,
 }
 
 /// Spinner circular tipo Bootstrap (`spinner-border-sm`), animado con el
@@ -96,7 +93,6 @@ fn bootstrap_button(
             BTN_SECONDARY,
         ),
         Btn::OutlineDanger => (Color32::TRANSPARENT, BTN_DANGER, BTN_DANGER, BTN_DANGER),
-        Btn::OutlineInfo => (Color32::TRANSPARENT, BTN_INFO, BTN_INFO, BTN_INFO),
     };
     // Bootstrap: los outline se rellenan y pasan a texto blanco en hover.
     let (fill, text) = if hovered {
@@ -275,11 +271,7 @@ fn fieldset(
 /// su input respecto a los de la misma fila.
 const FIELD_LABEL_HEIGHT: f32 = 30.0;
 
-fn uint_field(ui: &mut egui::Ui, label: &str, value: &mut u32, min: u32, max: u32) {
-    uint_field_with_icon(ui, "", label, value, min, max);
-}
-
-/// Igual que `uint_field`, pero con un icono Phosphor delante del label.
+/// Campo numérico entero con icono Phosphor delante del label.
 fn uint_field_with_icon(
     ui: &mut egui::Ui,
     icon: &str,
@@ -310,24 +302,6 @@ fn uint_field_with_icon(
     });
 }
 
-fn float_field(ui: &mut egui::Ui, label: &str, value: &mut f32, min: f32, max: f32, step: f32) {
-    ui.vertical(|ui| {
-        ui.add_space(6.0);
-        let width = ui.available_width();
-        ui.add_sized(
-            egui::vec2(width, FIELD_LABEL_HEIGHT),
-            egui::Label::new(RichText::new(label).size(12.0).color(theme::TEXT_MUTED)).wrap(),
-        );
-        ui.add_sized(
-            egui::vec2(width, 24.0),
-            egui::DragValue::new(value)
-                .range(min..=max)
-                .speed(step)
-                .custom_formatter(|value, _| format!("{value:.1}")),
-        );
-    });
-}
-
 fn slider(
     ui: &mut egui::Ui,
     label: &str,
@@ -349,7 +323,7 @@ fn slider(
 
 const BIOME_TEXTURE_FILES: [&str; 5] = [
     "Grass.jpg",
-    "Grass.jpg",
+    "Forest_BaseColor.jpg",
     "Snow.jpg",
     "Sand.jpg",
     "Stone.jpg",
@@ -533,6 +507,39 @@ fn pick_biome_texture_file() -> Option<std::path::PathBuf> {
 
 fn sync_biome_texture_overrides_to_project(app: &mut EditorApp) {
     app.project_state.worldgen_biome_textures = app.worldgen.panel.biome_texture_overrides.clone();
+}
+
+fn sync_biome_scatter_to_project(app: &mut EditorApp) {
+    app.project_state.worldgen_biome_scatter = Some(
+        app.worldgen
+            .panel
+            .biome_scatter_entries
+            .iter()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(
+                        |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
+                            model_id: entry.model_id.clone(),
+                            max_instances: entry.rules.max_instances,
+                            density: entry.rules.density,
+                            min_distance: entry.rules.min_distance,
+                            altitude_min: entry.rules.altitude_min,
+                            altitude_max: entry.rules.altitude_max,
+                            max_slope_deg: entry.rules.max_slope_deg,
+                            scale_min: entry.rules.scale_min,
+                            scale_max: entry.rules.scale_max,
+                            random_rotation: entry.rules.random_rotation,
+                            cluster_enabled: entry.rules.cluster_enabled,
+                            cluster_size: entry.rules.cluster_size,
+                        },
+                    )
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())),
+    );
 }
 
 #[derive(Clone)]
@@ -1028,6 +1035,10 @@ fn terrain_configuration(ui: &mut egui::Ui, app: &mut EditorApp) {
                 });
                 panel.biomes = biomes;
                 panel.biome_shares = shares;
+                panel.biome_scatter_entries = worldgen::normalize_biome_scatter_entries(
+                    &panel.biome_scatter_entries,
+                    &panel.biomes,
+                );
                 ui.label(
                     RichText::new(
                         t(
@@ -1077,7 +1088,6 @@ fn scatter_fields(
     locale: crate::editor::cli::Locale,
     rules: &mut worldgen::ScatterRules,
 ) {
-    // Máximo 3 campos por fila, todos con la misma anchura de columna.
     widgets::top_row(ui, |ui| {
         let gap = ui.spacing().item_spacing.x;
         let col = (ui.available_width() - gap * 2.0) / 3.0;
@@ -1085,8 +1095,9 @@ fn scatter_fields(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                uint_field(
+                uint_field_with_icon(
                     ui,
+                    icons::CUBE,
                     &t(locale, "Max instances"),
                     &mut rules.max_instances,
                     0,
@@ -1098,65 +1109,39 @@ fn scatter_fields(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                float_field(
-                    ui,
-                    &t(locale, "Min distance (m)"),
-                    &mut rules.min_distance,
-                    0.0,
-                    1000.0,
-                    0.5,
-                )
-            },
-        );
-        ui.allocate_ui_with_layout(
-            egui::vec2(col, 0.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| uint_field(ui, &t(locale, "Density %"), &mut rules.density, 0, 100),
-        );
-    });
-    ui.add_space(6.0);
-    widgets::top_row(ui, |ui| {
-        let gap = ui.spacing().item_spacing.x;
-        let col = (ui.available_width() - gap * 2.0) / 3.0;
-        ui.allocate_ui_with_layout(
-            egui::vec2(col, 0.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                float_field(
-                    ui,
-                    &t(locale, "Max slope (°)"),
-                    &mut rules.max_slope_deg,
-                    0.0,
-                    90.0,
-                    1.0,
-                )
+                ui.vertical(|ui| {
+                    ui.add_space(6.0);
+                    let width = ui.available_width();
+                    ui.add_sized(
+                        egui::vec2(width, FIELD_LABEL_HEIGHT),
+                        egui::Label::new(
+                            RichText::new(t(locale, "Min distance (m)"))
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_sized(
+                        egui::vec2(width, 24.0),
+                        egui::DragValue::new(&mut rules.min_distance)
+                            .range(0.0..=1000.0)
+                            .speed(0.5)
+                            .custom_formatter(|value, _| format!("{value:.1}")),
+                    );
+                });
             },
         );
         ui.allocate_ui_with_layout(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                float_field(
+                uint_field_with_icon(
                     ui,
-                    &t(locale, "Min altitude (m)"),
-                    &mut rules.altitude_min,
-                    -1000.0,
-                    10000.0,
-                    1.0,
-                )
-            },
-        );
-        ui.allocate_ui_with_layout(
-            egui::vec2(col, 0.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                float_field(
-                    ui,
-                    &t(locale, "Max altitude (m)"),
-                    &mut rules.altitude_max,
-                    -1000.0,
-                    10000.0,
-                    1.0,
+                    icons::CUBE,
+                    &t(locale, "Density %"),
+                    &mut rules.density,
+                    0,
+                    100,
                 )
             },
         );
@@ -1168,12 +1153,113 @@ fn scatter_fields(
         ui.allocate_ui_with_layout(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
-            |ui| uint_field(ui, &t(locale, "Min scale %"), &mut rules.scale_min, 0, 1000),
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.add_space(6.0);
+                    let width = ui.available_width();
+                    ui.add_sized(
+                        egui::vec2(width, FIELD_LABEL_HEIGHT),
+                        egui::Label::new(
+                            RichText::new(t(locale, "Max slope (°)"))
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_sized(
+                        egui::vec2(width, 24.0),
+                        egui::DragValue::new(&mut rules.max_slope_deg)
+                            .range(0.0..=90.0)
+                            .speed(1.0)
+                            .custom_formatter(|value, _| format!("{value:.1}")),
+                    );
+                });
+            },
         );
         ui.allocate_ui_with_layout(
             egui::vec2(col, 0.0),
             egui::Layout::top_down(egui::Align::Min),
-            |ui| uint_field(ui, &t(locale, "Max scale %"), &mut rules.scale_max, 0, 1000),
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.add_space(6.0);
+                    let width = ui.available_width();
+                    ui.add_sized(
+                        egui::vec2(width, FIELD_LABEL_HEIGHT),
+                        egui::Label::new(
+                            RichText::new(t(locale, "Min altitude (m)"))
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_sized(
+                        egui::vec2(width, 24.0),
+                        egui::DragValue::new(&mut rules.altitude_min)
+                            .range(-1000.0..=10000.0)
+                            .speed(1.0)
+                            .custom_formatter(|value, _| format!("{value:.1}")),
+                    );
+                });
+            },
+        );
+        ui.allocate_ui_with_layout(
+            egui::vec2(col, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.add_space(6.0);
+                    let width = ui.available_width();
+                    ui.add_sized(
+                        egui::vec2(width, FIELD_LABEL_HEIGHT),
+                        egui::Label::new(
+                            RichText::new(t(locale, "Max altitude (m)"))
+                                .size(12.0)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_sized(
+                        egui::vec2(width, 24.0),
+                        egui::DragValue::new(&mut rules.altitude_max)
+                            .range(-1000.0..=10000.0)
+                            .speed(1.0)
+                            .custom_formatter(|value, _| format!("{value:.1}")),
+                    );
+                });
+            },
+        );
+    });
+    ui.add_space(6.0);
+    widgets::top_row(ui, |ui| {
+        let gap = ui.spacing().item_spacing.x;
+        let col = (ui.available_width() - gap * 2.0) / 3.0;
+        ui.allocate_ui_with_layout(
+            egui::vec2(col, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                uint_field_with_icon(
+                    ui,
+                    icons::CUBE,
+                    &t(locale, "Min scale %"),
+                    &mut rules.scale_min,
+                    0,
+                    1000,
+                )
+            },
+        );
+        ui.allocate_ui_with_layout(
+            egui::vec2(col, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                uint_field_with_icon(
+                    ui,
+                    icons::CUBE,
+                    &t(locale, "Max scale %"),
+                    &mut rules.scale_max,
+                    0,
+                    1000,
+                )
+            },
         );
     });
     ui.add_space(6.0);
@@ -1213,143 +1299,189 @@ fn distribute_blueprints(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     fieldset(
         ui,
-        &t(locale, "Distribute blueprints"),
+        &t(locale, "Distribute across the world"),
         false,
         SIDE_PANEL_MIN_HEIGHT,
         |ui| {
-            if app.assets.models.is_empty() {
+            let active_indices: Vec<usize> = (0..5)
+                .filter(|index| app.worldgen.panel.biomes[*index])
+                .collect();
+            if active_indices.is_empty() {
                 ui.label(
-                    RichText::new(t(locale, "No models in the project yet"))
+                    RichText::new(t(locale, "Enable a biome to distribute environment models"))
                         .size(11.0)
                         .color(theme::TEXT_MUTED),
                 );
-            } else {
-                widgets::top_row(ui, |ui| {
-                    let combo_width = ui.available_width() - 110.0;
-                    egui::ComboBox::from_id_salt("worldgen_model_combo")
-                        .width(combo_width.max(120.0))
-                        .selected_text(if app.worldgen.selected_model_path.is_empty() {
-                            t(locale, "Select model…")
-                        } else {
-                            app.assets
-                                .models
-                                .iter()
-                                .find(|model| model.path == app.worldgen.selected_model_path)
-                                .map(|model| model.name.clone())
-                                .unwrap_or_else(|| app.worldgen.selected_model_path.clone())
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(
-                                &mut app.worldgen.selected_model_path,
-                                String::new(),
-                                t(locale, "Select model…"),
-                            );
-                            for model in &app.assets.models {
-                                // Los modelos que aún se importan (o fallaron) no
-                                // se pueden elegir; `baking_tiers` sí.
-                                ui.add_enabled_ui(model.is_selectable(), |ui| {
-                                    ui.selectable_value(
-                                        &mut app.worldgen.selected_model_path,
-                                        model.path.clone(),
-                                        &model.name,
-                                    );
-                                });
-                            }
-                        });
-                    let can_add = !app.worldgen.selected_model_path.is_empty();
-                    if bootstrap_button(
-                        ui,
-                        icons::PLUS,
-                        &t(locale, "Add model"),
-                        Btn::OutlineInfo,
-                        100.0,
-                        can_add,
-                        false,
-                    ) {
-                        let path = app.worldgen.selected_model_path.clone();
-                        let id = format!("wg_{}", app.worldgen.scatter_entries.len() + 1);
-                        app.worldgen.scatter_entries.push(worldgen::ScatterEntry {
-                            id: id.clone(),
-                            model_path: path,
-                            rules: worldgen::ScatterRules::default(),
-                        });
-                        app.worldgen.open_scatter_id = Some(id);
-                        app.worldgen.selected_model_path.clear();
-                    }
-                });
+                return;
+            }
+            if app.worldgen.library_path.is_none() {
+                ui.label(
+                    RichText::new(t(locale, "Worldgen plugin not installed"))
+                        .size(11.0)
+                        .color(theme::TEXT_MUTED),
+                );
+                ui.add_space(6.0);
             }
 
-            if !app.worldgen.scatter_entries.is_empty() {
-                ui.add_space(6.0);
-                let entries = std::mem::take(&mut app.worldgen.scatter_entries);
-                let mut kept: Vec<worldgen::ScatterEntry> = Vec::new();
-                let mut removed = false;
-                for mut entry in entries {
-                    let open = app.worldgen.open_scatter_id.as_deref() == Some(entry.id.as_str());
-                    let name = app
-                        .assets
-                        .models
-                        .iter()
-                        .find(|model| model.path == entry.model_path)
-                        .map(|model| model.name.clone())
-                        .unwrap_or_else(|| entry.model_path.clone());
-                    let mut remove = false;
-                    // El mismo acordeón que usan las sidebars del editor.
-                    let response = accordion::item(
-                        ui,
-                        egui::Id::new(("worldgen_scatter", entry.id.clone())),
-                        1,
-                        open,
-                        |ui, openness| {
-                            let mut header_response = None;
-                            ui.horizontal(|ui| {
-                                let header_width = (ui.available_width() - 30.0).max(80.0);
-                                header_response = Some(
-                                    ui.allocate_ui_with_layout(
-                                        egui::vec2(header_width, 32.0),
-                                        egui::Layout::top_down(egui::Align::Min),
-                                        |ui| {
-                                            accordion::header(
-                                                ui,
-                                                icons::CUBE,
-                                                &name,
-                                                open,
-                                                openness,
-                                                1,
-                                            )
-                                        },
-                                    )
-                                    .inner,
-                                );
-                                if widgets::icon_action(
-                                    ui,
-                                    icons::TRASH,
-                                    20.0,
-                                    theme::DANGER,
-                                    &t(locale, "Remove model"),
-                                ) {
-                                    remove = true;
+            egui::ScrollArea::vertical()
+                .id_salt("worldgen_scatter_biomes_scroll")
+                .max_height(460.0)
+                .show(ui, |ui| {
+                    let mut changed = false;
+                    for biome_index in active_indices {
+                        let biome_name = biome_texture_name(biome_index, locale);
+                        let open = app.worldgen.open_scatter_biome == Some(biome_index);
+                        let model_count =
+                            app.worldgen.panel.biome_scatter_entries[biome_index].len();
+                        let header = format!("{biome_name} ({model_count})");
+                        let response = accordion::item(
+                            ui,
+                            egui::Id::new(("worldgen_scatter_biome", biome_index)),
+                            0,
+                            open,
+                            |ui, openness| {
+                                accordion::header(ui, icons::CUBE, &header, open, openness, 0)
+                            },
+                            |ui| {
+                                let options = worldgen::worldgen_env_models_for_biome(biome_index);
+                                if options.is_empty() {
+                                    ui.label(
+                                        RichText::new(t(
+                                            locale,
+                                            "No environment models available for this biome",
+                                        ))
+                                        .size(11.0)
+                                        .color(theme::TEXT_MUTED),
+                                    );
+                                    return;
                                 }
-                            });
-                            header_response.expect("accordion header response")
-                        },
-                        |ui| scatter_fields(ui, locale, &mut entry.rules),
-                    );
-                    if response.clicked() {
-                        app.worldgen.open_scatter_id =
-                            if open { None } else { Some(entry.id.clone()) };
+
+                                if bootstrap_button(
+                                    ui,
+                                    icons::PLUS,
+                                    &t(locale, "Add model"),
+                                    Btn::Primary,
+                                    110.0,
+                                    true,
+                                    false,
+                                ) {
+                                    let next_n =
+                                        app.worldgen.panel.biome_scatter_entries[biome_index].len();
+                                    let model_id = options
+                                        .iter()
+                                        .copied()
+                                        .find(|candidate| {
+                                            !app.worldgen.panel.biome_scatter_entries[biome_index]
+                                                .iter()
+                                                .any(|entry| entry.model_id == *candidate)
+                                        })
+                                        .unwrap_or(options[0]);
+                                    app.worldgen.panel.biome_scatter_entries[biome_index].push(
+                                        worldgen::BiomeScatterEntry {
+                                            id: format!("wg-biome-{biome_index}-{next_n}"),
+                                            model_id: model_id.to_string(),
+                                            rules: worldgen::biome_scatter_rules(biome_index),
+                                        },
+                                    );
+                                    changed = true;
+                                }
+                                ui.add_space(8.0);
+
+                                let mut remove_at: Option<usize> = None;
+                                let entries_len =
+                                    app.worldgen.panel.biome_scatter_entries[biome_index].len();
+                                let mut entry_index = 0usize;
+                                while entry_index < entries_len {
+                                    let entry_id = app.worldgen.panel.biome_scatter_entries
+                                        [biome_index][entry_index]
+                                        .id
+                                        .clone();
+                                    let selected_model = app.worldgen.panel.biome_scatter_entries
+                                        [biome_index][entry_index]
+                                        .model_id
+                                        .clone();
+                                    let selected_label =
+                                        worldgen::worldgen_env_model(&selected_model)
+                                            .map(|model| model.name.to_string())
+                                            .unwrap_or_else(|| selected_model.clone());
+
+                                    ui.horizontal(|ui| {
+                                        egui::ComboBox::from_id_salt((
+                                            "worldgen_biome_model_entry",
+                                            biome_index,
+                                            entry_id.as_str(),
+                                        ))
+                                        .width((ui.available_width() - 34.0).max(120.0))
+                                        .selected_text(selected_label)
+                                        .show_ui(
+                                            ui,
+                                            |ui| {
+                                                for model_id in options {
+                                                    let Some(model) =
+                                                        worldgen::worldgen_env_model(model_id)
+                                                    else {
+                                                        continue;
+                                                    };
+                                                    let is_selected = selected_model == model.id;
+                                                    if ui
+                                                        .selectable_label(is_selected, model.name)
+                                                        .clicked()
+                                                    {
+                                                        app.worldgen.panel.biome_scatter_entries
+                                                            [biome_index][entry_index]
+                                                            .model_id = model.id.to_string();
+                                                        changed = true;
+                                                    }
+                                                }
+                                            },
+                                        );
+
+                                        if widgets::icon_action(
+                                            ui,
+                                            icons::TRASH,
+                                            20.0,
+                                            theme::DANGER,
+                                            &t(locale, "Remove model"),
+                                        ) {
+                                            remove_at = Some(entry_index);
+                                        }
+                                    });
+
+                                    ui.add_space(4.0);
+                                    let rules = &mut app.worldgen.panel.biome_scatter_entries
+                                        [biome_index][entry_index]
+                                        .rules;
+                                    scatter_fields(ui, locale, rules);
+
+                                    if entry_index + 1 < entries_len {
+                                        ui.add_space(8.0);
+                                        ui.separator();
+                                        ui.add_space(4.0);
+                                    }
+                                    entry_index += 1;
+                                }
+
+                                if let Some(remove_at) = remove_at
+                                    && remove_at
+                                        < app.worldgen.panel.biome_scatter_entries[biome_index]
+                                            .len()
+                                {
+                                    app.worldgen.panel.biome_scatter_entries[biome_index]
+                                        .remove(remove_at);
+                                    changed = true;
+                                }
+                            },
+                        );
+                        if response.clicked() {
+                            app.worldgen.open_scatter_biome =
+                                if open { None } else { Some(biome_index) };
+                        }
+                        ui.add_space(4.0);
                     }
-                    if remove {
-                        removed = true;
-                    } else {
-                        kept.push(entry);
+                    if changed {
+                        sync_biome_scatter_to_project(app);
                     }
-                }
-                app.worldgen.scatter_entries = kept;
-                if removed {
-                    app.worldgen.open_scatter_id = None;
-                }
-            }
+                });
         },
     );
 }
@@ -1573,6 +1705,35 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if !app.worldgen.biome_textures_synced {
         app.worldgen.panel.biome_texture_overrides =
             app.project_state.worldgen_biome_textures.clone();
+        let entries: [Vec<worldgen::BiomeScatterEntry>; 5] =
+            if let Some(saved) = &app.project_state.worldgen_biome_scatter {
+                std::array::from_fn(|i| {
+                    saved[i]
+                        .iter()
+                        .map(|entry| worldgen::BiomeScatterEntry {
+                            id: format!("wg-biome-{i}-{}", entry.model_id),
+                            model_id: entry.model_id.clone(),
+                            rules: worldgen::ScatterRules {
+                                max_instances: entry.max_instances,
+                                density: entry.density,
+                                min_distance: entry.min_distance,
+                                altitude_min: entry.altitude_min,
+                                altitude_max: entry.altitude_max,
+                                max_slope_deg: entry.max_slope_deg,
+                                scale_min: entry.scale_min,
+                                scale_max: entry.scale_max,
+                                random_rotation: entry.random_rotation,
+                                cluster_enabled: entry.cluster_enabled,
+                                cluster_size: entry.cluster_size,
+                            },
+                        })
+                        .collect()
+                })
+            } else {
+                worldgen::default_biome_scatter_entries(&app.worldgen.panel.biomes)
+            };
+        app.worldgen.panel.biome_scatter_entries =
+            worldgen::normalize_biome_scatter_entries(&entries, &app.worldgen.panel.biomes);
         app.worldgen.biome_textures_synced = true;
     }
     if app.worldgen.library_path.is_none() {
@@ -1660,8 +1821,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 ),
                                 Some(path) => {
                                     app.worldgen.finish_handled = false;
-                                    app.worldgen.pending_scatter = 0;
-                                    app.worldgen.distributing = false;
+                                    app.worldgen.clear_distribution();
                                     app.worldgen.toast = None;
                                     app.worldgen.generation = Some(worldgen::Generation {
                                         completed: 0, total: 0, phase: worldgen::GenerationPhase::Scan,
@@ -1680,8 +1840,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                             Btn::OutlineSecondary, side_width, busy, false)
                         {
                             app.worldgen.finish_handled = true;
-                            app.worldgen.pending_scatter = 0;
-                            app.worldgen.distributing = false;
+                            app.worldgen.clear_distribution();
                             app.worldgen.generation = None;
                             app.worldgen.show_toast(
                                 worldgen::WorldGenToastKind::Info,

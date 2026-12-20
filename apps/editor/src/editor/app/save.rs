@@ -93,6 +93,36 @@ impl EditorApp {
         if self.worldgen.biome_textures_synced {
             self.project_state.worldgen_biome_textures =
                 self.worldgen.panel.biome_texture_overrides.clone();
+            self.project_state.worldgen_biome_scatter = Some(
+                self.worldgen
+                    .panel
+                    .biome_scatter_entries
+                    .iter()
+                    .map(|entries| {
+                        entries
+                            .iter()
+                            .map(
+                                |entry| crate::editor::project_state::WorldgenScatterEntryConfig {
+                                    model_id: entry.model_id.clone(),
+                                    max_instances: entry.rules.max_instances,
+                                    density: entry.rules.density,
+                                    min_distance: entry.rules.min_distance,
+                                    altitude_min: entry.rules.altitude_min,
+                                    altitude_max: entry.rules.altitude_max,
+                                    max_slope_deg: entry.rules.max_slope_deg,
+                                    scale_min: entry.rules.scale_min,
+                                    scale_max: entry.rules.scale_max,
+                                    random_rotation: entry.rules.random_rotation,
+                                    cluster_enabled: entry.rules.cluster_enabled,
+                                    cluster_size: entry.rules.cluster_size,
+                                },
+                            )
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .unwrap_or_else(|_| std::array::from_fn(|_| Vec::new())),
+            );
         }
         let state = self.project_state.clone();
         self.pending_save = Some(PendingSave {

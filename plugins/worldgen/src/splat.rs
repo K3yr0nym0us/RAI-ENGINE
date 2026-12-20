@@ -1,15 +1,17 @@
 //! Splat mapping (F5): pesos de material por punto de superficie + albedo de
 //! preview por chunk.
 //!
-//! - **Splat RGBA8** (R=hierba, G=roca, B=arena, A=nieve): pesos por texel que
+//! - **Splat RGBA8** (R=pradera, G=roca, B=arena, A=nieve): pesos por texel que
 //!   el shader de terreno mezcla con Grass, Stone, Sand y Snow.
-//!   Tierra y arcilla salen de la hierba según la pendiente y parches.
-//!   El vaso de un lago y el cauce de un río dejan el resto (`1 - RGBAsuma`)
-//!   para `Mud.jpg`. El interior de una cueva no se pinta aquí (el splat es
-//!   2D por columna): el mesher marca esos vértices y el shader usa `Stone.jpg`.
+//!   Tierra y arcilla salen de la pradera según la pendiente y parches.
+//!   El bosque usa un peso secundario (R del buffer de bosque) y su propia textura.
+//!   El vaso de un lago y el cauce de un río dejan el resto
+//!   (`1 - pradera-roca-arena-nieve-bosque`) para `Mud.jpg`. El interior de una
+//!   cueva no se pinta aquí (el splat es 2D por columna): el mesher marca esos
+//!   vértices y el shader usa `Stone.jpg`.
 //! - **Albedo de preview** (RGBA): color plano sintetizado de los pesos con la
-//!   paleta, para que el engine lo suba hoy como capa de textura del chunk y el
-//!   terreno se vea por biomas sin esperar el shader de splat.
+//!   paleta; el alpha lleva el peso de bosque para que el engine lo suba como
+//!   splat secundario.
 
 use glam::Vec2;
 
@@ -27,7 +29,7 @@ const SLOPE_STEP: f32 = 2.0;
 /// Pesos de material de superficie normalizados (suman 255).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SplatWeights {
-    /// Hierba (pradera/bosque).
+    /// Hierba de pradera.
     pub grass: u8,
     /// Roca (pendiente alta / montañas / volcánico).
     pub rock: u8,
@@ -35,21 +37,34 @@ pub struct SplatWeights {
     pub sand: u8,
     /// Nieve (zona nevada / altitud).
     pub snow: u8,
+    /// Suelo de bosque (canal secundario).
+    pub forest: u8,
 }
 
 impl SplatWeights {
-    /// RGBA8 en orden (R, G, B, A).
+    /// RGBA8 primario en orden (R=pradera, G=roca, B=arena, A=nieve).
     #[inline]
     #[must_use]
     pub const fn to_rgba(self) -> [u8; 4] {
         [self.grass, self.rock, self.sand, self.snow]
     }
 
-    /// Lodo del vaso del lago o del cauce: el resto que no ocupan hierba/roca/arena/nieve.
+    /// RGBA8 secundario: R=peso de bosque.
+    #[inline]
+    #[must_use]
+    pub const fn to_forest_rgba(self) -> [u8; 4] {
+        [self.forest, 0, 0, 0]
+    }
+
+    /// Lodo del vaso del lago o del cauce: el resto que no ocupan pradera/roca/arena/nieve/bosque.
     #[inline]
     #[must_use]
     pub const fn mud(self) -> u8 {
-        let used = self.grass as u16 + self.rock as u16 + self.sand as u16 + self.snow as u16;
+        let used = self.grass as u16
+            + self.rock as u16
+            + self.sand as u16
+            + self.snow as u16
+            + self.forest as u16;
         255u16.saturating_sub(used) as u8
     }
 }
@@ -59,6 +74,7 @@ const GRASS_RGB: [f32; 3] = [78.0, 132.0, 62.0];
 const ROCK_RGB: [f32; 3] = [108.0, 102.0, 96.0];
 const SAND_RGB: [f32; 3] = [196.0, 174.0, 116.0];
 const SNOW_RGB: [f32; 3] = [236.0, 240.0, 244.0];
+const FOREST_RGB: [f32; 3] = [52.0, 92.0, 44.0];
 const MUD_RGB: [f32; 3] = [28.0, 22.0, 16.0];
 
 /// Contexto de splat: mapa de biomas + sitios (lagos) y ríos (cauces de lodo).
@@ -158,17 +174,35 @@ impl<'a> SplatContext<'a> {
         snow *= keep;
         sand *= keep;
         grass *= keep;
-        let covered = rock + snow + sand + grass;
+
+        let grassland_biome = biome[Biome::Grassland.index()];
+        let forest_biome = biome[Biome::Forest.index()];
+        let veg = (grassland_biome + forest_biome).max(0.0);
+        let forest_share = if veg > 1.0e-5 {
+            (forest_biome / veg).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let mut forest = grass * forest_share;
+        let mut grassland = grass - forest;
+
+        let covered = rock + snow + sand + grassland + forest;
         if covered <= 0.0 && mud <= 0.0 {
-            grass = 1.0;
+            grassland = 1.0;
+            forest = 0.0;
         }
-        let scale = if covered > 1.0 { 1.0 / covered } else { 1.0 };
+        let scale = if (rock + snow + sand + grassland + forest) > 1.0 {
+            1.0 / (rock + snow + sand + grassland + forest)
+        } else {
+            1.0
+        };
         let to_u8 = |v: f32| (v * scale * 255.0).round().clamp(0.0, 255.0) as u8;
         SplatWeights {
-            grass: to_u8(grass),
+            grass: to_u8(grassland),
             rock: to_u8(rock),
             sand: to_u8(sand),
             snow: to_u8(snow),
+            forest: to_u8(forest),
         }
     }
 
@@ -176,11 +210,12 @@ impl<'a> SplatContext<'a> {
     #[must_use]
     pub fn albedo_from_weights(w: SplatWeights) -> [u8; 3] {
         let f = |v: u8| v as f32 / 255.0;
-        let (wg, wr, ws, wn) = (f(w.grass), f(w.rock), f(w.sand), f(w.snow));
+        let (wg, wf, wr, ws, wn) = (f(w.grass), f(w.forest), f(w.rock), f(w.sand), f(w.snow));
         let wm = f(w.mud());
         let mut rgb = [0.0f32; 3];
         for i in 0..3 {
             rgb[i] = wg * GRASS_RGB[i]
+                + wf * FOREST_RGB[i]
                 + wr * ROCK_RGB[i]
                 + ws * SAND_RGB[i]
                 + wn * SNOW_RGB[i]
@@ -199,6 +234,8 @@ impl<'a> SplatContext<'a> {
 ///
 /// Devuelve `(splat_rgba, albedo_rgba, dim)`: dos buffers de `dim² * 4` bytes,
 /// fila 0 = borde z mínimo, x más rápido (convención de `upload_rgba_layer`).
+/// `splat_rgba` = [pradera, roca, arena, nieve]. `albedo_rgba` = preview RGB y
+/// alpha = peso de bosque (0..255), que el engine usa como splat secundario.
 #[must_use]
 pub fn chunk_splat(
     field: &DensityField,
@@ -225,7 +262,7 @@ pub fn chunk_splat(
             let w = ctx.weights_with_slope(x, z, y, slope);
             splat.extend_from_slice(&w.to_rgba());
             let rgb = SplatContext::albedo_from_weights(w);
-            albedo.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            albedo.extend_from_slice(&[rgb[0], rgb[1], rgb[2], w.forest]);
         }
     }
     (splat, albedo, dim)

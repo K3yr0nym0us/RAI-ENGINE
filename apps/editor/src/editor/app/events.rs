@@ -324,6 +324,13 @@ impl EditorApp {
         if name.starts_with("world_gen_") {
             self.worldgen.apply_event(name, event);
         }
+        if name.starts_with("world_gen_")
+            || name.starts_with("model_asset_")
+            || name == "models_list"
+        {
+            self.worldgen.sync_pending_models(&self.assets.models);
+            crate::editor::worldgen::flush_commands(self);
+        }
         if name == "player_ui_text_boxes_list" {
             let elements = crate::editor::hud_editor::HudElements::from_event(event);
             // Además de la última emisión (pantalla en edición), la lista

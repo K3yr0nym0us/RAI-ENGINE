@@ -284,12 +284,12 @@ pub struct WorldgenState {
     pub completed_chunks: u32,
     /// Chunks activos en escena.
     pub spawned: HashMap<ChunkKey, WorldgenChunk>,
-    /// Splat de la columna XZ: `(tex_idx del atlas, tile local 0..255, epoch)`.
-    pub columns: HashMap<(i32, i32), (usize, u32, u64)>,
+    /// Splat de la columna XZ: `(tex_idx del atlas, tile primario, tile bosque, epoch)`.
+    pub columns: HashMap<(i32, i32), (usize, u32, u32, u64)>,
     /// Atlas de splats: varias columnas por capa (16×16 tiles de `side / 16`).
     pub splat_atlas: SplatAtlas,
-    /// Tile de splat por entidad de chunk (para el instance buffer).
-    pub entity_splat_tile: HashMap<crate::engine3d::ecs::EntityId, u32>,
+    /// Tiles de splat por entidad de chunk (primario, bosque) para el instance buffer.
+    pub entity_splat_tile: HashMap<crate::engine3d::ecs::EntityId, (u32, u32)>,
     /// Capa GPU de `Grass.jpg` del plugin. Las seis siguientes, en orden, son
     /// Dirt, Clay, Sand, Stone, Snow y Mud.
     pub material_base: Option<u32>,

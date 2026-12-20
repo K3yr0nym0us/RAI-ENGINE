@@ -131,6 +131,7 @@ pub struct EditorApp {
     /// Estado de la ventana nativa del plugin Texture Upscale (lista de
     /// modelos, cola de trabajos en segundo plano y revisión).
     pub texture_upscale: crate::editor::texture_upscale::TextureUpscaleState,
+    pub plugin_ui_modal: crate::editor::plugin_ui_modal::PluginUiModalState,
     /// Chat flotante de RAI-AGENT (estado, backend y comandos pendientes).
     pub assistant: crate::editor::assistant::AssistantState,
     /// Estado de la ventana nativa del editor de HUD.
@@ -359,6 +360,7 @@ impl EditorApp {
             worldgen: crate::editor::worldgen::WorldGenState::default(),
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),
             texture_upscale: crate::editor::texture_upscale::TextureUpscaleState::default(),
+            plugin_ui_modal: crate::editor::plugin_ui_modal::PluginUiModalState::default(),
             assistant: crate::editor::assistant::AssistantState::default(),
             hud_editor: crate::editor::hud_editor::HudEditorState::default(),
             hud_elements: crate::editor::hud_editor::HudElements::default(),

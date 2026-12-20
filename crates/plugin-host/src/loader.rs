@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use libloading::{Library, Symbol};
 use rai_plugin_api::{
-    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_TEXTURE_UPSCALE, PLUGIN_ENTRY_SYMBOL, PluginDescriptorV1,
-    PluginEntryFn, PluginStatus, PluginStr, TEXTURE_UPSCALE_ABI_VERSION, TextureUpscaleApiV1,
+    PLUGIN_API_VERSION, PLUGIN_CAPABILITY_TEXTURE_UPSCALE, PLUGIN_CAPABILITY_UI_MODAL,
+    PLUGIN_ENTRY_SYMBOL, PluginDescriptorV1, PluginEntryFn, PluginStatus, PluginStr,
+    TEXTURE_UPSCALE_ABI_VERSION, TextureUpscaleApiV1, UI_MODAL_ABI_VERSION, UiModalApiV1,
     WORLDGEN_ABI_VERSION, WorldgenApiV1,
 };
 
@@ -30,6 +31,10 @@ pub enum PluginError {
     MissingTextureUpscaleApi,
     /// The texture-upscale table uses a different ABI version.
     TextureUpscaleApiMismatch { expected: u32, found: u32 },
+    /// The UI-modal capability is declared but its table is missing.
+    MissingUiModalApi,
+    /// The UI-modal table uses a different ABI version.
+    UiModalApiMismatch { expected: u32, found: u32 },
 }
 
 impl std::fmt::Display for PluginError {
@@ -68,6 +73,14 @@ impl std::fmt::Display for PluginError {
                 formatter,
                 "texture-upscale ABI mismatch: host expects v{expected}, plugin is v{found}"
             ),
+            Self::MissingUiModalApi => write!(
+                formatter,
+                "plugin declares ui-modal but does not expose its API table"
+            ),
+            Self::UiModalApiMismatch { expected, found } => write!(
+                formatter,
+                "ui-modal ABI mismatch: host expects v{expected}, plugin is v{found}"
+            ),
         }
     }
 }
@@ -84,6 +97,7 @@ pub struct LoadedPlugin {
     pub capabilities: u64,
     worldgen: Option<WorldgenApiV1>,
     texture_upscale: Option<TextureUpscaleApiV1>,
+    ui_modal: Option<UiModalApiV1>,
 }
 
 impl LoadedPlugin {
@@ -151,6 +165,23 @@ impl LoadedPlugin {
             None
         };
 
+        let ui_modal = if capabilities & PLUGIN_CAPABILITY_UI_MODAL != 0 {
+            if descriptor.ui_modal.is_null() {
+                return Err(PluginError::MissingUiModalApi);
+            }
+            // # Safety: the plugin promises a static table valid while loaded.
+            let api = unsafe { *descriptor.ui_modal };
+            if api.abi_version != UI_MODAL_ABI_VERSION {
+                return Err(PluginError::UiModalApiMismatch {
+                    expected: UI_MODAL_ABI_VERSION,
+                    found: api.abi_version,
+                });
+            }
+            Some(api)
+        } else {
+            None
+        };
+
         Ok(Self {
             _library: library,
             path: path.to_path_buf(),
@@ -160,6 +191,7 @@ impl LoadedPlugin {
             capabilities,
             worldgen,
             texture_upscale,
+            ui_modal,
         })
     }
 
@@ -175,6 +207,12 @@ impl LoadedPlugin {
         self.texture_upscale
     }
 
+    /// Returns the UI-modal API when the plugin declares that capability.
+    #[must_use]
+    pub fn ui_modal(&self) -> Option<UiModalApiV1> {
+        self.ui_modal
+    }
+
     /// Human-readable capabilities for diagnostics.
     #[must_use]
     pub fn capability_names(&self) -> Vec<&'static str> {
@@ -184,6 +222,9 @@ impl LoadedPlugin {
         }
         if self.capabilities & PLUGIN_CAPABILITY_TEXTURE_UPSCALE != 0 {
             names.push("texture-upscale");
+        }
+        if self.capabilities & PLUGIN_CAPABILITY_UI_MODAL != 0 {
+            names.push("ui-modal");
         }
         names
     }

@@ -34,6 +34,7 @@
 //! | Select (valor + lista + cambio) | [`select_index`] | `egui::ComboBox` ad hoc en la vista |
 //! | Select/combo de una línea truncada (filas densas de ancho fijo) | [`select_index_truncated`] / [`combo_string_truncated`] | variantes sin truncar (el texto envuelve y desborda la fila) |
 //! | Título / cuerpo de modal | [`modal_title`] / [`body_text`] | `ui.heading`, `ui.colored_label` |
+//! | Texto de error / aviso | [`danger_text`] | `ui.colored_label` |
 //! | Caption / nota / hint | [`caption`] / [`note`] / [`hint`] / [`tiny`] / [`label_value`] | `RichText` ad-hoc |
 //! | Marco de modal nativa | [`modal_panel`] | `Frame` con colores inventados |
 //! | Pestaña de modal | [`modal_tab`] | `egui::Button` subrayado a mano |
