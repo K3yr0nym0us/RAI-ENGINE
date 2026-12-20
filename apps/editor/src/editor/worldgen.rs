@@ -307,6 +307,7 @@ pub struct PanelState {
     pub waterfalls: u32,
     pub biomes: [bool; 5],
     pub biome_shares: [u32; 5],
+    pub biome_texture_overrides: [Option<String>; 5],
     pub replace_world: bool,
 }
 
@@ -341,6 +342,7 @@ impl Default for PanelState {
             waterfalls: 2,
             biomes,
             biome_shares: shares,
+            biome_texture_overrides: std::array::from_fn(|_| None),
             replace_world: true,
         }
     }
@@ -509,6 +511,12 @@ pub struct WorldGenState {
     pub pending_scatter: u32,
     pub finish_handled: bool,
     pub commands: Vec<Value>,
+    /// Índice de bioma cuya textura se está previsualizando en modal.
+    pub biome_texture_preview: Option<usize>,
+    /// Índice de bioma pendiente de confirmar quitar textura.
+    pub biome_texture_remove_confirm: Option<usize>,
+    /// Sync inicial de overrides panel<->project_state realizado.
+    pub biome_textures_synced: bool,
 }
 
 impl WorldGenState {

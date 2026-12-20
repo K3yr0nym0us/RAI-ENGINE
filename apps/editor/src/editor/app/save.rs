@@ -88,6 +88,12 @@ impl EditorApp {
         }
         // El editor posee el estado del proyecto (cargado del manifest o
         // actualizado por sus propias ventanas).
+        // Sincroniza overrides de biomas: si el panel fue hidratado/editado en esta sesión,
+        // el panel es la fuente de verdad; si no, conserva lo cargado del proyecto.
+        if self.worldgen.biome_textures_synced {
+            self.project_state.worldgen_biome_textures =
+                self.worldgen.panel.biome_texture_overrides.clone();
+        }
         let state = self.project_state.clone();
         self.pending_save = Some(PendingSave {
             id,

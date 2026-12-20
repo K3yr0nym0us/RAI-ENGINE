@@ -28,6 +28,9 @@ pub struct ProjectState {
     pub menu_ui_screens: Vec<Value>,
     /// Tooltips de interacción creados en el SidebarLeft (`interactionTooltips`).
     pub interaction_tooltips: Vec<Value>,
+    /// Overrides de textura por bioma del WorldGen (rutas locales, por indice de bioma).
+    /// `None` = usar textura por defecto del plugin.
+    pub worldgen_biome_textures: [Option<String>; 5],
 }
 
 impl ProjectState {
@@ -49,6 +52,7 @@ impl ProjectState {
             player_ui_screens: array_field(value, "playerUiScreens"),
             menu_ui_screens: array_field(value, "menuUiScreens"),
             interaction_tooltips: array_field(value, "interactionTooltips"),
+            worldgen_biome_textures: worldgen_biome_textures_field(value),
         }
     }
 
@@ -89,6 +93,7 @@ impl ProjectState {
         }));
         state.i18n = i18n;
         state.entity_meta = entity_meta_from_manifest(&manifest);
+        state.worldgen_biome_textures = worldgen_biome_textures_field(&manifest);
         Some(state)
     }
 }
@@ -206,6 +211,22 @@ fn entity_meta_field(value: &Value) -> BTreeMap<String, Value> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn worldgen_biome_textures_field(value: &Value) -> [Option<String>; 5] {
+    let mut out: [Option<String>; 5] = std::array::from_fn(|_| None);
+    let Some(arr) = value.get("worldGenBiomeTextures").and_then(Value::as_array) else {
+        return out;
+    };
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = arr
+            .get(i)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+    }
+    out
 }
 
 /// Estado mínimo válido para poder guardar.

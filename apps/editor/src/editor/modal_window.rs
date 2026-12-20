@@ -49,6 +49,8 @@ pub(crate) enum NativeModal {
     RenameUiScreen,
     ControlBindings,
     WorldGen,
+    /// Vista previa grande de una textura de bioma (WorldGen).
+    WorldGenBiomeTexturePreview,
     Plugins,
     /// Selector de plataforma del build final del juego (cards estilo launcher).
     BuildGame,
@@ -140,6 +142,8 @@ const CONTROLS_HEIGHT: f64 = 460.0;
 /// blueprints van uno al lado del otro (antes `xl` medía 1140 + 48 de padding).
 const WORLDGEN_WIDTH: f64 = 1140.0;
 const WORLDGEN_HEIGHT: f64 = 780.0;
+const WORLDGEN_BIOME_PREVIEW_WIDTH: f64 = 440.0;
+const WORLDGEN_BIOME_PREVIEW_HEIGHT: f64 = 440.0;
 /// La modal de Plugins ya no tiene tamaño fijo: su ancho/alto iniciales se
 /// derivan del nº de tarjetas y del mensaje visible (ver
 /// `plugins_modal::window_layout_for_content`).
@@ -412,6 +416,9 @@ impl ModalWindow {
             NativeModal::SceneVisualScript => (VISUAL_SCRIPT_WIDTH, VISUAL_SCRIPT_HEIGHT),
             NativeModal::ControlBindings => (CONTROLS_WIDTH, CONTROLS_HEIGHT),
             NativeModal::WorldGen => (WORLDGEN_WIDTH, WORLDGEN_HEIGHT),
+            NativeModal::WorldGenBiomeTexturePreview => {
+                (WORLDGEN_BIOME_PREVIEW_WIDTH, WORLDGEN_BIOME_PREVIEW_HEIGHT)
+            }
             NativeModal::TextureUpscale => (TEXTURE_UPSCALE_WIDTH, TEXTURE_UPSCALE_HEIGHT),
             NativeModal::TextureUpscaleReview => {
                 (TEXTURE_UPSCALE_REVIEW_WIDTH, TEXTURE_UPSCALE_REVIEW_HEIGHT)
@@ -739,6 +746,9 @@ impl ModalWindow {
                 crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
             }
             NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
+            NativeModal::WorldGenBiomeTexturePreview => {
+                crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
+            }
             NativeModal::BuildGame => crate::editor::ui::build_game_modal::show_in_window(ui, app),
             NativeModal::TextureUpscale => {
                 crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)

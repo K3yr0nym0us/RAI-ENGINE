@@ -231,6 +231,12 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
     if let Some(world_gen_3d) = engine_scene.get("world_gen_3d") {
         root.insert("worldGen3d".into(), world_gen_3d.clone());
     }
+    if state.worldgen_biome_textures.iter().any(Option::is_some) {
+        root.insert(
+            "worldGenBiomeTextures".into(),
+            json!(state.worldgen_biome_textures),
+        );
+    }
     root.insert("i18n".into(), json!(state.i18n));
     root.insert(
         "playerUiScreens".into(),
@@ -1176,6 +1182,7 @@ mod tests {
             player_ui_screens: vec![json!({ "id": "main", "name": "Main" })],
             menu_ui_screens: Vec::new(),
             interaction_tooltips: Vec::new(),
+            worldgen_biome_textures: std::array::from_fn(|_| None),
         }
     }
 

@@ -1318,6 +1318,18 @@ impl EditorWindow {
                 }
             }
             NativeModal::WorldGen => tr(locale, "World Generator").to_string(),
+            NativeModal::WorldGenBiomeTexturePreview => {
+                let name = app
+                    .worldgen
+                    .biome_texture_preview
+                    .map(|index| {
+                        crate::editor::ui::worldgen_modal::biome_texture_name_for_host(
+                            index, locale,
+                        )
+                    })
+                    .unwrap_or_else(|| tr(locale, "Texture preview").to_string());
+                format!("{}: {name}", tr(locale, "Texture preview"))
+            }
             NativeModal::Plugins => tr(locale, "Plugins").to_string(),
             NativeModal::BuildGame => tr(locale, "Build game").to_string(),
             NativeModal::TextureUpscale => tr(locale, "Texture Upscale").to_string(),
@@ -1488,6 +1500,8 @@ impl EditorWindow {
             // Independent review of a finished job: it interrupts the main
             // plugin window (which stays open underneath in app state).
             Some(NativeModal::TextureUpscaleReview)
+        } else if self.app.worldgen.biome_texture_preview.is_some() {
+            Some(NativeModal::WorldGenBiomeTexturePreview)
         } else if self.app.worldgen.open {
             Some(NativeModal::WorldGen)
         } else if self.app.plugins_modal.open {
@@ -1605,6 +1619,9 @@ impl EditorWindow {
                     }
                     NativeModal::WorldGen => {
                         self.app.worldgen.open = false;
+                    }
+                    NativeModal::WorldGenBiomeTexturePreview => {
+                        self.app.worldgen.biome_texture_preview = None;
                     }
                     NativeModal::Plugins => {
                         self.app.plugins_modal.open = false;
@@ -2087,6 +2104,9 @@ impl EditorApplication {
             }
             Some(NativeModal::WorldGen) => {
                 editor.app.worldgen.open = false;
+            }
+            Some(NativeModal::WorldGenBiomeTexturePreview) => {
+                editor.app.worldgen.biome_texture_preview = None;
             }
             Some(NativeModal::Plugins) => {
                 editor.app.plugins_modal.open = false;
