@@ -1,0 +1,367 @@
+use serde_json::{Map, Value, json};
+
+use crate::editor::project_state::{ProjectState, now_iso8601};
+
+use super::demo::strip_demo_from_scenes;
+use super::entity::map_engine_entity;
+use super::models::{
+    attach_model_ids, attach_model_ids_to_scene, build_resources_models, merge_library_assets,
+    merged_models, rewrite_imported_paths,
+};
+
+pub struct ManifestInput<'a> {
+    pub engine_scene: &'a Value,
+    pub state: &'a ProjectState,
+    pub project_type: &'a str,
+    pub game_style: &'a str,
+}
+
+/// Construye el manifiesto completo listo para empaquetar.
+pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
+    let state = input.state;
+    let engine_scene = input.engine_scene;
+    let active_scene_id = state.active_scene_id.unwrap_or(1);
+    let active_scene_name = state
+        .scenes
+        .iter()
+        .find(|scene| scene_id(scene) == Some(active_scene_id))
+        .and_then(|scene| scene.get("name").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Scene-{active_scene_id:02}"));
+
+    let active_scene = engine_scene_to_saved_scene(
+        engine_scene,
+        active_scene_id,
+        &active_scene_name,
+        state,
+        input.project_type == "3D",
+    );
+
+    let mut scenes = if state.scenes.is_empty() {
+        vec![active_scene]
+    } else {
+        state
+            .scenes
+            .iter()
+            .map(|tab| merge_scene(tab, &active_scene, active_scene_id))
+            .collect()
+    };
+
+    if input.project_type == "3D" {
+        let removed = strip_demo_from_scenes(&mut scenes);
+        if removed > 0 {
+            log::info!("[save] {removed} elementos DEMO excluidos del .save");
+        }
+    }
+
+    let merged_models = merged_models(&state.models, engine_scene);
+
+    for scene in &mut scenes {
+        attach_model_ids_to_scene(scene, &merged_models);
+    }
+
+    let merged_fonts = merge_library_assets(&state.fonts, engine_scene.get("fonts"));
+    let merged_hud_images = merge_library_assets(&state.hud_images, engine_scene.get("hud_images"));
+
+    let mut blueprints = state.blueprints.clone();
+    if input.project_type == "3D" {
+        attach_model_ids(&mut blueprints, &merged_models);
+        rewrite_imported_paths(&mut blueprints);
+    }
+
+    for scene in &mut scenes {
+        if let Some(entities) = scene.get_mut("entities").and_then(Value::as_array_mut) {
+            attach_model_ids(entities, &merged_models);
+            rewrite_imported_paths(entities);
+        }
+        if let Some(player) = scene.get_mut("player")
+            && player.is_object()
+        {
+            let mut one = vec![std::mem::take(player)];
+            attach_model_ids(&mut one, &merged_models);
+            rewrite_imported_paths(&mut one);
+            *player = one.pop().unwrap_or(Value::Null);
+        }
+    }
+
+    let is_3d = input.project_type == "3D";
+    let resources_models = if is_3d {
+        build_resources_models(engine_scene.get("models"), &merged_models, &scenes, state)
+    } else {
+        Vec::new()
+    };
+
+    let mut root = Map::new();
+    root.insert("type".into(), json!(input.project_type));
+    root.insert("gameStyle".into(), json!(input.game_style));
+    root.insert("scenes".into(), Value::Array(scenes));
+    root.insert("activeSceneId".into(), json!(active_scene_id));
+    // Con `scenes[]` el mundo/entidades viven por escena (mismo criterio que React).
+    root.insert("backgroundPath".into(), Value::Null);
+    root.insert("entities".into(), json!([]));
+    root.insert("player".into(), Value::Null);
+    root.insert("config_camera".into(), Value::Null);
+    root.insert("config_editor_camera".into(), Value::Null);
+    root.insert("camera2d".into(), Value::Null);
+    root.insert("savedAt".into(), json!(now_iso8601()));
+    root.insert("sprites".into(), json!([]));
+    if is_3d {
+        root.insert(
+            "resources".into(),
+            json!({ "models": Value::Array(resources_models) }),
+        );
+    }
+    root.insert("sounds".into(), Value::Array(state.sounds.clone()));
+    root.insert("fonts".into(), Value::Array(merged_fonts));
+    if !merged_hud_images.is_empty() {
+        root.insert("hudImages".into(), Value::Array(merged_hud_images));
+    }
+    root.insert(
+        "backgrounds".into(),
+        Value::Array(state.backgrounds.clone()),
+    );
+    root.insert("blueprints".into(), Value::Array(blueprints));
+    // Sección del plugin worldgen (persistencia F8): se pasa tal cual del
+    // snapshot del engine; sin mundo generado no aparece.
+    if let Some(world_gen_3d) = engine_scene.get("world_gen_3d") {
+        root.insert("worldGen3d".into(), world_gen_3d.clone());
+    }
+    if state.worldgen_biome_textures.iter().any(Option::is_some) {
+        root.insert(
+            "worldGenBiomeTextures".into(),
+            json!(state.worldgen_biome_textures),
+        );
+    }
+    if let Some(scatter) = &state.worldgen_biome_scatter {
+        root.insert(
+            "worldGenBiomeScatter".into(),
+            crate::editor::project_state::worldgen_biome_scatter_to_json(scatter),
+        );
+    }
+    root.insert("i18n".into(), json!(state.i18n));
+    root.insert(
+        "playerUiScreens".into(),
+        Value::Array(state.player_ui_screens.clone()),
+    );
+    root.insert(
+        "menuUiScreens".into(),
+        Value::Array(state.menu_ui_screens.clone()),
+    );
+    let tooltips = state
+        .interaction_tooltips
+        .iter()
+        .filter(|tooltip| {
+            !(input.project_type == "3D"
+                && crate::editor::ui::sidebar_left::is_demo_tooltip(tooltip))
+        })
+        .cloned()
+        .collect();
+    root.insert("interactionTooltips".into(), Value::Array(tooltips));
+
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_text_boxes",
+        "playerUiTextBoxes",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_buttons",
+        "playerUiButtons",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_images",
+        "playerUiImages",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_objects",
+        "playerUiObjects",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_text_inputs",
+        "playerUiTextInputs",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_ranges",
+        "playerUiRanges",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_selects",
+        "playerUiSelects",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_radios",
+        "playerUiRadios",
+    );
+    copy_engine_list(
+        &mut root,
+        engine_scene,
+        "player_ui_life_bars",
+        "playerUiLifeBars",
+    );
+
+    Value::Object(root)
+}
+
+fn copy_engine_list(
+    root: &mut Map<String, Value>,
+    engine_scene: &Value,
+    engine_key: &str,
+    manifest_key: &str,
+) {
+    if let Some(list) = engine_scene.get(engine_key).and_then(Value::as_array)
+        && !list.is_empty()
+    {
+        root.insert(manifest_key.into(), Value::Array(list.clone()));
+    }
+}
+
+pub(super) fn scene_id(scene: &Value) -> Option<u64> {
+    scene.get("id").and_then(Value::as_u64)
+}
+
+/// Sustituye la escena activa por el snapshot del motor conservando id/nombre y
+/// dejando `models` vacío (los modelos viven en `resources.models`).
+fn merge_scene(tab: &Value, active_scene: &Value, active_scene_id: u64) -> Value {
+    if scene_id(tab) == Some(active_scene_id) {
+        let mut merged = tab.clone();
+        if let (Some(target), Some(source)) = (merged.as_object_mut(), active_scene.as_object()) {
+            for (key, value) in source {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+        if let Some(obj) = merged.as_object_mut() {
+            obj.insert("id".into(), json!(scene_id(tab).unwrap_or(active_scene_id)));
+            if let Some(name) = tab.get("name") {
+                obj.insert("name".into(), name.clone());
+            }
+            obj.insert("models".into(), json!([]));
+        }
+        merged
+    } else {
+        let mut clone = tab.clone();
+        if let Some(obj) = clone.as_object_mut() {
+            obj.insert("models".into(), json!([]));
+        }
+        clone
+    }
+}
+
+fn engine_scene_to_saved_scene(
+    scene: &Value,
+    id: u64,
+    name: &str,
+    state: &ProjectState,
+    is_3d: bool,
+) -> Value {
+    let entities: Vec<Value> = scene
+        .get("entities")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .map(|raw| map_engine_entity(raw, state, is_3d))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let player = scene
+        .get("player")
+        .filter(|value| value.is_object())
+        .map(|raw| map_engine_entity(raw, state, is_3d))
+        .unwrap_or(Value::Null);
+
+    let camera2d = scene
+        .get("camera2d")
+        .filter(|value| value.is_object())
+        .map(|camera| {
+            json!({
+                "x": camera.get("x").cloned().unwrap_or(json!(0.0)),
+                "y": camera.get("y").cloned().unwrap_or(json!(0.0)),
+                "halfH": camera.get("half_h").cloned().unwrap_or(json!(0.0)),
+            })
+        })
+        .unwrap_or(Value::Null);
+
+    json!({
+        "id": id,
+        "name": name,
+        "world": build_world(scene.get("world")),
+        "backgroundPath": scene.get("background_path").cloned().unwrap_or(Value::Null),
+        "entities": entities,
+        "player": player,
+        "config_camera": scene.get("config_camera").cloned().unwrap_or(Value::Null),
+        "config_editor_camera": scene.get("config_editor_camera").cloned().unwrap_or(Value::Null),
+        "camera2d": camera2d,
+        "sprites": scene.get("sprites").cloned().unwrap_or(json!([])),
+        "models": [],
+    })
+}
+
+fn build_world(world: Option<&Value>) -> Value {
+    let Some(world) = world else {
+        return json!({});
+    };
+    let mut out = Map::new();
+    let fields = [
+        ("worldWidth", "world_width"),
+        ("worldHeight", "world_height"),
+        ("worldDepth", "world_depth"),
+        ("worldRadius", "world_radius"),
+        ("worldCenterX", "world_center_x"),
+        ("worldCenterZ", "world_center_z"),
+        ("gridVisible", "grid_visible"),
+        ("gridCellSize", "grid_cell_size"),
+        ("gravity", "gravity"),
+        ("targetFps", "target_fps"),
+        ("lightAmbient", "light_ambient"),
+        ("lightIntensity", "light_intensity"),
+        ("shadowDarkness", "shadow_darkness"),
+        ("sunCycleEnabled", "sun_cycle_enabled"),
+        ("sunRiseCardinal", "sun_rise_cardinal"),
+        ("sunCycleDay", "sun_cycle_day"),
+        ("sunCycleNight", "sun_cycle_night"),
+        ("sunCyclePhase", "sun_cycle_phase"),
+        ("graphicsTextureTier", "graphics_texture_tier"),
+        ("textureDetailDistance", "texture_detail_distance_m"),
+        ("reflectionTier", "reflection_tier"),
+        ("reflectionMode", "reflection_mode"),
+        ("rtTier", "rt_tier"),
+        ("reflectionRaytracing", "reflection_raytracing"),
+        ("reflectionProbes", "reflection_probes"),
+        ("shadowTier", "shadow_tier"),
+        ("msaaTier", "msaa_tier"),
+        ("ssaaTier", "ssaa_tier"),
+        ("taaEnabled", "taa_enabled"),
+        ("taaBlend", "taa_blend"),
+        ("taaJitterScale", "taa_jitter_scale"),
+        ("lodEnabled", "model_lod_enabled"),
+        ("lod1Distance", "model_lod1_distance_m"),
+        ("lod2Distance", "model_lod2_distance_m"),
+    ];
+    for (target, source) in fields {
+        if let Some(value) = world.get(source).filter(|value| !value.is_null()) {
+            out.insert(target.into(), value.clone());
+        }
+    }
+    // Partículas (F5): la sección entera viaja verbatim (clima + emisores con sus
+    // campos snake_case); la restauración la deserializa tal cual.
+    if let Some(particles) = world.get("particles").filter(|value| value.is_object()) {
+        out.insert("particles".into(), particles.clone());
+    }
+    Value::Object(out)
+}

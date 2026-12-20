@@ -1,0 +1,250 @@
+use super::super::*;
+use super::types::control_summary;
+
+impl EditorApp {
+    /// Pide al motor un snapshot para sincronizar los ajustes de mundo.
+    pub fn request_world_sync(&mut self) {
+        if self.status != EditorStatus::Ready || self.world_sync_pending || self.saving {
+            return;
+        }
+        self.world_sync_pending = true;
+        self.send_engine(serde_json::json!({ "cmd": "export_save_snapshot" }));
+    }
+
+    /// Pide al motor las listas de recursos del proyecto.
+    pub fn request_asset_sync(&mut self) {
+        if self.status != EditorStatus::Ready {
+            return;
+        }
+        for command in AssetLists::request_commands(self.cli.context.is_3d()) {
+            self.send_engine(command);
+        }
+    }
+
+    /// Aplica `scene.world` de un `save_snapshot_ready`.
+    pub fn apply_world_snapshot(&mut self, scene: &Value) {
+        self.world.apply_snapshot(scene);
+        // Partículas (F5): el dropdown del sidebar se sincroniza con el estado real
+        // del motor (clima + emisores de escena).
+        if let Some(particles) = scene.get("world").and_then(|world| world.get("particles")) {
+            self.right_sidebar.particles.apply_snapshot(particles);
+        }
+        self.background_path = scene
+            .get("background_path")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let is_3d = self.cli.context.is_3d();
+        self.player_controls = scene
+            .get("player")
+            .filter(|player| player.is_object())
+            .and_then(|player| control_summary(player, is_3d));
+        // Espeja las entidades del snapshot en la escena activa del estado
+        // del proyecto: es la fuente que bloquea borrar assets en uso.
+        let active_scene_id = if self.scenes.active_scene_id != 0 {
+            Some(self.scenes.active_scene_id)
+        } else {
+            self.project_state.active_scene_id
+        };
+        if let Some(active_id) = active_scene_id {
+            let entities = scene.get("entities").and_then(Value::as_array).cloned();
+            let player = scene
+                .get("player")
+                .filter(|player| !player.is_null())
+                .cloned();
+            if entities.is_some() || player.is_some() {
+                let known = self
+                    .project_state
+                    .scenes
+                    .iter()
+                    .any(|tab| tab.get("id").and_then(Value::as_u64) == Some(active_id));
+                if !known {
+                    self.project_state
+                        .scenes
+                        .push(json!({ "id": active_id, "name": format!("Scene-{active_id:02}") }));
+                }
+                if let Some(tab) = self
+                    .project_state
+                    .scenes
+                    .iter_mut()
+                    .find(|tab| tab.get("id").and_then(Value::as_u64) == Some(active_id))
+                {
+                    if let (Some(entities), Some(obj)) = (entities, tab.as_object_mut()) {
+                        obj.insert("entities".into(), Value::Array(entities));
+                    }
+                    if let (Some(player), Some(obj)) = (player, tab.as_object_mut()) {
+                        obj.insert("player".into(), player);
+                    }
+                }
+            }
+        }
+        self.prune_orphan_entity_meta();
+        self.world_sync_pending = false;
+        log::info!(
+            "[editor] mundo sincronizado (gravedad {:.2}, radio {:.1}, rejilla {}, tier sombras {:?})",
+            self.world.gravity,
+            self.world.world_radius,
+            self.world.grid_visible,
+            self.world.shadow_tier
+        );
+    }
+
+    /// Drops editor metadata for an entity removed from the engine so a
+    /// reused `EntityId` never inherits retarget/scripts/animations from the
+    /// deleted entity.
+    pub(crate) fn remove_entity_editor_state(&mut self, id: u64) {
+        let key = id.to_string();
+        if let Some(meta) = self.project_state.entity_meta.remove(&key) {
+            self.removed_entity_meta.insert(id, meta);
+        }
+        self.pending_retarget_removals
+            .retain(|pending| pending.target_id != id);
+        if self
+            .selected_entity
+            .as_ref()
+            .is_some_and(|entity| entity.id == id)
+        {
+            self.selected_entity = None;
+            self.pending_properties = None;
+        }
+        if self
+            .entity_properties
+            .entity()
+            .is_some_and(|entity| entity.id == id)
+        {
+            self.entity_properties.entity = None;
+            self.entity_properties.confirm = None;
+            self.entity_properties.animation_send = None;
+            self.entity_properties.convert_blueprint = None;
+            self.entity_properties.model_picker = None;
+            self.entity_properties.open = false;
+        }
+        if self
+            .entity_properties
+            .convert_blueprint
+            .as_ref()
+            .is_some_and(|draft| draft.entity_id == id)
+        {
+            self.entity_properties.convert_blueprint = None;
+        }
+        let send_references_entity = self.entity_properties.animation_send.as_ref().is_some_and(
+            |draft| {
+                draft.source_entity_id == id
+                    || matches!(
+                        &draft.phase,
+                        crate::editor::entity_properties::AnimationSendPhase::Confirm {
+                            target
+                        }
+                            | crate::editor::entity_properties::AnimationSendPhase::AwaitingResult {
+                                target
+                            } if target.entity_id == id
+                    )
+            },
+        );
+        if send_references_entity {
+            self.entity_properties.animation_send = None;
+            self.entity_properties.open = true;
+        }
+    }
+
+    /// Clears transient retarget UI state when the engine resets the scene
+    /// (project load / scene switch / stop).
+    pub(crate) fn reset_retarget_transients(&mut self) {
+        self.pending_retarget_removals.clear();
+        self.removed_entity_meta.clear();
+        self.entity_properties.animation_send = None;
+        self.entity_properties.convert_blueprint = None;
+        self.entity_properties.model_picker = None;
+        self.entity_properties.reopen_after_model_picker = false;
+        self.entity_properties.confirm = None;
+    }
+
+    /// Removes `entity_meta` entries whose entity is not present in any known
+    /// scene tab after a world snapshot (stale ids from deleted entities or
+    /// previous scenes).
+    fn prune_orphan_entity_meta(&mut self) {
+        if self.project_state.scenes.is_empty() {
+            return;
+        }
+        let mut known: std::collections::HashSet<u64> = std::collections::HashSet::new();
+        for scene in &self.project_state.scenes {
+            if let Some(entities) = scene.get("entities").and_then(Value::as_array) {
+                for entity in entities {
+                    if let Some(id) = entity.get("id").and_then(Value::as_u64) {
+                        known.insert(id);
+                    }
+                }
+            }
+            if let Some(player) = scene.get("player") {
+                match player {
+                    Value::Array(list) => {
+                        for entity in list {
+                            if let Some(id) = entity.get("id").and_then(Value::as_u64) {
+                                known.insert(id);
+                            }
+                        }
+                    }
+                    Value::Object(_) => {
+                        if let Some(id) = player.get("id").and_then(Value::as_u64) {
+                            known.insert(id);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if known.is_empty() {
+            return;
+        }
+        self.project_state
+            .entity_meta
+            .retain(|key, _| key.parse::<u64>().is_ok_and(|id| known.contains(&id)));
+    }
+
+    /// Aplica un comando de React para no desincronizar la barra derecha.
+    pub fn apply_engine_command(&mut self, command: &Value) {
+        self.world.apply_command(command);
+    }
+}
+
+/// Pide al motor el estado real de reproducción de una entidad (su respuesta
+/// llega como evento `entity_animation_play_state`).
+pub(super) fn send_animation_play_state_query(app: &EditorApp, entity_id: u64) {
+    app.send_engine(json!({
+        "cmd": "query_entity_animation_play_state",
+        "entity_id": entity_id,
+    }));
+}
+
+/// `true` when an `animation_retarget_result` belongs to the currently open
+/// send draft. Matching target, clip AND source prevents a late result from a
+/// previous send from closing or failing a newer draft.
+pub(crate) fn animation_send_draft_matches(
+    draft: &crate::editor::entity_properties::AnimationSendDraft,
+    target_id: Option<u64>,
+    source_model_id: &str,
+    clip_name: &str,
+    models: &[crate::editor::assets::AssetEntry],
+) -> bool {
+    use crate::editor::entity_properties::AnimationSendPhase;
+    let Some(target_id) = target_id else {
+        return false;
+    };
+    let draft_target = match &draft.phase {
+        AnimationSendPhase::Confirm { target } | AnimationSendPhase::AwaitingResult { target } => {
+            Some(target.entity_id)
+        }
+        _ => None,
+    };
+    if draft_target != Some(target_id) {
+        return false;
+    }
+    let draft_clip = draft.clip_name.trim();
+    let event_clip = clip_name.trim();
+    if !draft_clip.is_empty() && event_clip != draft_clip {
+        return false;
+    }
+    let draft_source = draft.source_model_id.trim();
+    draft_source.is_empty()
+        || source_model_id.trim().is_empty()
+        || crate::editor::retarget::same_model_reference(models, draft_source, source_model_id)
+}

@@ -1,0 +1,331 @@
+use egui::{RichText, Stroke};
+use egui_phosphor::regular as icons;
+use serde_json::{Value, json};
+
+use crate::editor::app::EditorApp;
+use crate::editor::cli::Locale;
+use crate::editor::entity_properties::{ConfirmAction, EntityPropertiesState};
+use crate::editor::theme;
+
+use super::common::*;
+use super::model_picker::model_actions;
+use super::nested::{confirm_dialog, nested_dialog};
+use super::scripting_tooltips::tooltip_delete_overlay;
+use super::tab_views::tabs;
+
+/// Dibuja la ventana completa.
+pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
+    {
+        let mut props = std::mem::take(&mut app.entity_properties);
+        props.refresh(app);
+        app.entity_properties = props;
+    }
+
+    let locale = app.cli.locale;
+    let ctx = ui.ctx().clone();
+    let mut commands: Vec<Value> = Vec::new();
+    // La modal debe usar la biblioteca viva del motor (`models_list` /
+    // `model_asset_loaded`), no el snapshot del manifest: `project_state.models`
+    // nunca se actualiza tras importar un modelo y guarda `category: object`.
+    // Se clona antes de tomar `&mut app.entity_properties` más abajo.
+    let models = app.assets.models.clone();
+    let active_scene_id = app.scenes.active_scene_id;
+    let tooltip_modal_open = app.left_sidebar.tooltip_modal_open;
+
+    let frame = egui::Frame::new()
+        .fill(theme::PANEL_BG)
+        .inner_margin(egui::Margin::same(12));
+    let mut measured_content_height = 0.0;
+    egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+        let scroll = egui::ScrollArea::vertical()
+            .id_salt("entity_properties_scroll")
+            .show(ui, |ui| {
+                let state = &mut app.entity_properties;
+                if state.multi_ids.len() > 1 {
+                    multi_selection(ui, state, locale, &mut commands);
+                } else if state.entity.is_some() || state.particle_draft.is_some() {
+                    toolbar(ui, state, locale, &mut commands);
+                    ui.add_space(6.0);
+                    model_actions(ui, state, &models, active_scene_id, locale);
+                    ui.add_space(8.0);
+                    tabs(
+                        ui,
+                        state,
+                        locale,
+                        &mut commands,
+                        &models,
+                        &app.project_state.interaction_tooltips,
+                        &mut app.left_sidebar,
+                        tooltip_modal_open,
+                    );
+                } else {
+                    ui.label(
+                        RichText::new(t(locale, "Click on an object to view it"))
+                            .size(12.0)
+                            .italics()
+                            .color(theme::TEXT_MUTED),
+                    );
+                }
+            });
+        measured_content_height = scroll.content_size.y;
+    });
+
+    // Alto real del contenido (scroll) + márgenes del frame (12 px × 2): la
+    // ventana nativa se reajusta a él en cada frame. No usar
+    // `ui.min_rect()`: el ScrollArea ocupa el alto de la ventana y eso fijaba
+    // el alto inicial aunque la vista activa fuera corta.
+    app.entity_properties.content_height = measured_content_height + 24.0;
+
+    // Diálogos anidados: se pintan encima de todo el contenido. El selector de
+    // modelos NO está aquí: es una ventana nativa aparte (`NativeModal::ModelPicker`).
+    confirm_dialog(&ctx, app, locale, &mut commands);
+    nested_dialog(&ctx, app, locale, &mut commands);
+    tooltip_delete_overlay(&ctx, app, &mut commands);
+
+    // El checkbox de root motion vive en `entityMeta[id].animations[]`; el motor
+    // recibe el comando, y el editor actualiza la fuente de verdad del `.save`.
+    for command in &commands {
+        if command.get("cmd").and_then(Value::as_str) != Some("set_animation_root_motion") {
+            continue;
+        }
+        let Some(id) = command.get("id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(name) = command.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let enabled = command
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if let Some(meta) = app.project_state.entity_meta.get_mut(&id.to_string())
+            && let Some(animations) = meta.get_mut("animations").and_then(Value::as_array_mut)
+            && let Some(anim) = animations
+                .iter_mut()
+                .find(|a| a.get("name").and_then(Value::as_str) == Some(name))
+        {
+            anim["root_motion"] = json!(enabled);
+        }
+    }
+
+    for command in &commands {
+        if command.get("cmd").and_then(Value::as_str) != Some("remove_retarget_source") {
+            continue;
+        }
+        let Some(target_id) = command.get("target_id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let clip_name = command
+            .get("clip_name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|clip| !clip.is_empty())
+            .map(str::to_string);
+        let pending = crate::editor::retarget::PendingRetargetRemoval {
+            target_id,
+            clip_name,
+        };
+        app.pending_retarget_removals.retain(|existing| {
+            !(existing.target_id == pending.target_id && existing.clip_name == pending.clip_name)
+        });
+        app.pending_retarget_removals.push(pending);
+    }
+
+    for command in commands {
+        app.send_engine(command);
+    }
+
+    // Tras «Aplicar» en la pestaña de partículas, la fila del sidebar (fuente de
+    // los snapshots y del próximo click derecho) refleja los valores editados.
+    if app.entity_properties.particle_applied {
+        app.entity_properties.particle_applied = false;
+        if let Some(draft) = app.entity_properties.particle_draft.clone()
+            && let Some(row) = app
+                .right_sidebar
+                .particles
+                .emitters
+                .iter_mut()
+                .find(|row| row.id == draft.id)
+        {
+            *row = draft;
+        }
+    }
+}
+
+pub(super) fn multi_selection(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let count = state.multi_ids.len();
+    ui.label(body(
+        &format!("{} {}", count, t(locale, "entities selected")),
+        12.0,
+    ));
+    ui.add_space(10.0);
+    ui.separator();
+    ui.add_space(8.0);
+
+    if state.is_3d && state.multi_already_merged {
+        ui.label(
+            RichText::new(t(locale, "Entities already merged"))
+                .size(12.0)
+                .italics()
+                .color(theme::TEXT_MUTED),
+        );
+    } else if state.is_3d {
+        let label = t(locale, "Merge entities");
+        if outline_button(
+            ui,
+            icons::LINK,
+            &label,
+            theme::INFO,
+            true,
+            Some(ui.available_width()),
+        ) {
+            commands.push(json!({ "cmd": "merge_entities", "ids": state.multi_ids }));
+        }
+    }
+    ui.add_space(6.0);
+    let label = format!("{} ({})", t(locale, "Delete"), count);
+    if outline_button(
+        ui,
+        icons::TRASH,
+        &label,
+        theme::DANGER,
+        true,
+        Some(ui.available_width()),
+    ) {
+        state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
+            title: t(locale, "Confirm action"),
+            message: format!(
+                "{} {count} \n\n{}",
+                t(locale, "Are you sure you want to delete"),
+                t(locale, "This action cannot be undone.")
+            ),
+            confirm_label: format!("{} {}", t(locale, "Yes,"), t(locale, "delete")),
+            action: ConfirmAction::RemoveMultiple(state.multi_ids.clone()),
+        });
+    }
+}
+
+/// Botón de borrado de la toolbar: siempre visible; en el Player va
+/// deshabilitado con su tooltip (la selección múltiple no usa esta decisión).
+pub(super) fn player_delete_button(is_player: bool) -> (bool, &'static str) {
+    if is_player {
+        (false, "The player cannot be deleted")
+    } else {
+        (true, "Delete")
+    }
+}
+
+pub(super) fn toolbar(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let id = state
+        .entity
+        .as_ref()
+        .map(|e| e.id)
+        .or_else(|| state.particle_draft.as_ref().map(|d| d.id))
+        .unwrap_or(0);
+    let editing = state.editing_name;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+        let name_width = (ui.available_width() - 112.0).max(60.0);
+        let mut name = state.name_draft.clone();
+        // El frame por defecto del TextEdit usa `PANEL_BG`, el mismo color que
+        // el fondo de la modal, así que el campo casi no se ve. Le damos un
+        // fondo y un borde propios (también cuando está deshabilitado, que es cuando
+        // se muestra el nombre en modo lectura).
+        let name_frame = egui::Frame::new()
+            .fill(theme::INPUT_BG)
+            .stroke(Stroke::new(1.0, theme::BORDER))
+            .corner_radius(4.0)
+            .inner_margin(egui::Margin::symmetric(6, 3));
+        let name_resp = ui.add_enabled(
+            editing,
+            egui::TextEdit::singleline(&mut name)
+                .frame(name_frame)
+                .desired_width(name_width)
+                .text_color(theme::TEXT),
+        );
+        state.name_draft = name;
+        if editing && name_resp.lost_focus() {
+            state.editing_name = false;
+        }
+
+        if editing {
+            let trimmed = state.name_draft.trim().to_string();
+            let can_save = !trimmed.is_empty();
+            if icon_button(
+                ui,
+                icons::CHECK_SQUARE,
+                theme::INFO,
+                &t(locale, "Save changes"),
+                can_save,
+            ) {
+                let old = state
+                    .entity
+                    .as_ref()
+                    .map(|e| e.name.clone())
+                    .unwrap_or_default();
+                if trimmed != old {
+                    commands.push(json!({ "cmd": "set_entity_name", "id": id, "name": trimmed }));
+                }
+                state.editing_name = false;
+            }
+        } else if icon_button(ui, icons::PENCIL, theme::WARNING, &t(locale, "Edit"), true) {
+            state.editing_name = true;
+        }
+
+        let copied = state
+            .copied_until
+            .is_some_and(|until| until > std::time::Instant::now());
+        let copy_tip = if copied {
+            t(locale, "Entity ID copied")
+        } else {
+            t(locale, "Copy entity ID")
+        };
+        if icon_button(
+            ui,
+            if copied { icons::CHECK } else { icons::COPY },
+            if copied {
+                theme::SUCCESS
+            } else {
+                theme::OUTLINE_SECONDARY
+            },
+            &copy_tip,
+            true,
+        ) {
+            ui.ctx().copy_text(id.to_string());
+            state.copied_until =
+                Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+        }
+
+        let (delete_enabled, delete_tip) = player_delete_button(state.is_player);
+        if icon_button(
+            ui,
+            icons::TRASH,
+            theme::DANGER,
+            &t(locale, delete_tip),
+            delete_enabled,
+        ) {
+            state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
+                title: t(locale, "Confirm action"),
+                message: format!(
+                    "{}\n\n{}",
+                    t(locale, "Are you sure you want to delete this entity?"),
+                    t(locale, "This action cannot be undone.")
+                ),
+                confirm_label: format!("{} {}", t(locale, "Yes,"), t(locale, "delete")),
+                action: ConfirmAction::RemoveEntity(id),
+            });
+        }
+    });
+}

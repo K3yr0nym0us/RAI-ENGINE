@@ -1,0 +1,554 @@
+use super::*;
+
+impl ApplicationHandler<UserEvent> for EditorApplication {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.editor.is_some() {
+            return;
+        }
+
+        let attributes = Window::default_attributes()
+            .with_title(crate::editor::i18n::text(self.cli.locale).window_title)
+            .with_maximized(true)
+            .with_window_icon(app_window_icon())
+            .with_inner_size(initial_window_size(event_loop))
+            .with_min_inner_size(LogicalSize::new(
+                crate::editor::theme::MIN_WINDOW_WIDTH,
+                crate::editor::theme::MIN_WINDOW_HEIGHT,
+            ));
+
+        let window = Arc::new(
+            event_loop
+                .create_window(attributes)
+                .expect("No se pudo crear la ventana del editor"),
+        );
+
+        match EditorWindow::new(Arc::clone(&window), self.cli.clone()) {
+            Ok(editor) => {
+                log::info!(
+                    "[editor] ventana lista (proyecto={}, estilo={}, locale={})",
+                    self.cli.context.project_type.as_str(),
+                    self.cli.context.game_style.as_str(),
+                    self.cli.locale.as_str()
+                );
+                self.editor = Some(editor);
+                window.focus_window();
+
+                // Las líneas de arranque llegaron antes de crear la ventana.
+                let pending = std::mem::take(&mut self.pending_logs);
+                if let Some(editor) = self.editor.as_mut() {
+                    for entry in pending {
+                        editor
+                            .app
+                            .push_log_line(entry.text, entry.level, entry.layer);
+                    }
+                }
+
+                // La UI se pinta ya; el motor se construye en un hilo y avisa al terminar.
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.proxy = Some(self.proxy.clone());
+                    editor.app.engine_loading = true;
+                    editor.app.engine_error = None;
+                    let engine_label = if self.cli.context.is_3d() { "3D" } else { "2D" };
+                    editor
+                        .app
+                        .push_log(format!("[Editor] Cargando motor {engine_label}…"), false);
+                    if let Err(message) = editor.spawn_engine_loader(self.proxy.clone()) {
+                        editor.fail_engine(message);
+                    }
+                }
+
+                window.request_redraw();
+            }
+            Err(message) => {
+                log::error!("[editor] {message}");
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::EngineEvent(value) => {
+                // Las miniaturas llevan píxeles RGBA: se enrutan al backend de
+                // previews y no pasan por el log ni por el handler general.
+                if value.get("event").and_then(Value::as_str) == Some("model_thumbnail") {
+                    if let Some(editor) = self.editor.as_mut() {
+                        editor.app.model_thumbnails.handle_engine_event(&value);
+                        editor.window.request_redraw();
+                    }
+                    return;
+                }
+                self.handle_engine_save_event(&value);
+                if let Some(editor) = self.editor.as_mut() {
+                    // Espejo del menú UI del juego (informativo: el gate de ESC
+                    // en forward_input ahora depende de la edición HUD, no de esto).
+                    match value.get("event").and_then(Value::as_str) {
+                        Some("ui_menu_changed") => {
+                            editor.play_ui_menu_open =
+                                value.get("open").and_then(Value::as_bool).unwrap_or(false);
+                        }
+                        Some("preview_playing_changed")
+                            if value.get("playing").and_then(Value::as_bool) == Some(false) =>
+                        {
+                            editor.play_ui_menu_open = false;
+                        }
+                        Some("preview_playing_changed")
+                            if value.get("playing").and_then(Value::as_bool) == Some(true) =>
+                        {
+                            // Al entrar en play el foco de egui queda limpio:
+                            // ningún botón del sidebar retiene el teclado
+                            // (flechas/Enter/Espacio) frente al motor.
+                            editor.clear_editor_keyboard_focus();
+                        }
+                        _ => {}
+                    }
+                    editor.app.log_engine_event(&value);
+                    editor.app.handle_engine_event(&value);
+                    editor.window.request_redraw();
+                }
+            }
+            UserEvent::StdinMessage(value) => {
+                let should_exit = self.handle_message(value);
+                if should_exit {
+                    exit_editor_now(self.cli.temp_extract_dir.as_deref());
+                }
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.window.request_redraw();
+                }
+            }
+            UserEvent::SaveFinished(result) => {
+                let success = result.is_ok();
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.complete_save(result);
+                    editor.window.request_redraw();
+                }
+                if self.exit_after_save {
+                    if success {
+                        exit_editor_now(self.cli.temp_extract_dir.as_deref());
+                    } else {
+                        self.exit_after_save = false;
+                    }
+                }
+            }
+            UserEvent::SaveTimeout(id) => {
+                self.exit_after_save = false;
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.timeout_save(id);
+                    editor.window.request_redraw();
+                }
+            }
+            UserEvent::WorldSync => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.request_world_sync();
+                    editor.app.request_asset_sync();
+                    editor.window.request_redraw();
+                }
+            }
+            UserEvent::EngineReady(state) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.attach_engine(*state);
+                    editor
+                        .app
+                        .send_engine(crate::editor::ui::sidebar_left::sync_command(&editor.app));
+                }
+            }
+            UserEvent::Engine2dReady(state) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.attach_engine2d(*state);
+                }
+            }
+            UserEvent::EngineFailed(message) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.fail_engine(message);
+                }
+            }
+            UserEvent::PluginProgress(payload) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    crate::editor::plugin_runtime::apply_progress(&mut editor.app, &payload);
+                    editor.window.request_redraw();
+                }
+            }
+            UserEvent::PluginFinished(payload) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    crate::editor::plugin_runtime::apply_finished(&mut editor.app, &payload);
+                    editor.window.request_redraw();
+                }
+            }
+            UserEvent::Log(entry) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor
+                        .app
+                        .push_log_line(entry.text, entry.level, entry.layer);
+                    editor.window.request_redraw();
+                } else {
+                    self.pending_logs.push(entry);
+                }
+            }
+        }
+    }
+
+    fn device_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: winit::event::DeviceId,
+        event: winit::event::DeviceEvent,
+    ) {
+        if let winit::event::DeviceEvent::MouseMotion { delta } = event
+            && let Some(editor) = self.editor.as_mut()
+        {
+            editor.device_motion(delta.0, delta.1);
+        }
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        let is_model_picker = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .model_picker_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_model_picker {
+            self.handle_model_picker_window_event(event);
+            return;
+        }
+        let is_texture_progress = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .texture_progress_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_texture_progress {
+            self.handle_texture_progress_window_event(event);
+            return;
+        }
+        let is_tooltip = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .tooltip_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_tooltip {
+            self.handle_tooltip_window_event(event);
+            return;
+        }
+        let is_terraform = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .terraform_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_terraform {
+            self.handle_terraform_window_event(event);
+            return;
+        }
+        let is_element_config = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .element_config_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_element_config {
+            self.handle_element_config_window_event(event);
+            return;
+        }
+        #[cfg(feature = "profiling")]
+        let is_profiler = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .profiler_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        #[cfg(feature = "profiling")]
+        if is_profiler {
+            self.handle_profiler_window_event(event);
+            return;
+        }
+        let is_modal = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .modal_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_modal {
+            self.handle_modal_window_event(event);
+            return;
+        }
+
+        let is_main = self
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.window.id() == window_id);
+        if !is_main {
+            return;
+        }
+
+        // Al perder foco u ocultarse la ventana, soltar siempre el clip del cursor
+        // antes de que egui pueda consumir el evento.
+        if matches!(
+            event,
+            WindowEvent::Focused(false) | WindowEvent::Occluded(true)
+        ) && let Some(editor) = self.editor.as_mut()
+            && let Some(engine) = editor.engine.as_mut()
+        {
+            engine.release_cursor_for_focus_loss();
+        }
+
+        if matches!(event, WindowEvent::CloseRequested) {
+            if !self.cli.confirm_exit {
+                exit_editor_now(self.cli.temp_extract_dir.as_deref());
+            }
+            if self.exit_request_pending {
+                return;
+            }
+            self.exit_request_pending = true;
+            if let Some(editor) = self.editor.as_mut() {
+                // La modal nativa se dibuja en el propio editor: no lo pausamos
+                // (pausado no se producen frames y no se podría interactuar).
+                if let Some(engine) = editor.engine.as_mut() {
+                    engine.release_cursor();
+                }
+                editor.app.exit_confirm_open = true;
+                editor.window.request_redraw();
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+
+        // Escape cancela la colocación pendiente del emisor de partículas.
+        if matches!(
+            &event,
+            WindowEvent::KeyboardInput { event: key, .. }
+                if key.state == winit::event::ElementState::Pressed
+                    && key.physical_key == winit::keyboard::KeyCode::Escape
+        ) && (editor
+            .app
+            .right_sidebar
+            .particles
+            .pending_placement
+            .is_some()
+            || editor.app.right_sidebar.particles.awaiting_config)
+        {
+            editor.app.right_sidebar.particles.pending_placement = None;
+            editor.app.right_sidebar.particles.awaiting_config = false;
+            editor
+                .app
+                .push_log("[Partículas] Colocación cancelada", false);
+        }
+
+        // ESC es la ÚNICA salida del modo edición HUD (con precedencias):
+        // dibujo de objeto en curso → lo cancela el motor al reenviar el ESC
+        // (no sale); diálogo anidado abierto o texto en edición en el
+        // viewport → egui/motor lo consumen primero (no sale); resto con
+        // edición activa → `end_edit` completo. Cerrar ventanas (X) ya no
+        // sale de edición: solo ESC (ver `hud_editor::close_for_placement`).
+        // La decisión es pura y testeable (`hud_editor::hud_escape_action`).
+        let is_escape_press = matches!(
+            &event,
+            WindowEvent::KeyboardInput { event: key, .. }
+                if key.state == winit::event::ElementState::Pressed
+                    && !key.repeat
+                    && key.physical_key == winit::keyboard::KeyCode::Escape
+        );
+        if is_escape_press && !editor.app.preview_playing {
+            let nested_open = editor.app.hud_editor.nested.is_some();
+            let action = crate::editor::hud_editor::hud_escape_action(
+                crate::editor::hud_editor::HudEscapeContext {
+                    hud_edit_active: crate::editor::hud_editor::hud_edit_active(&editor.app),
+                    object_draw_active: editor.app.hud_editor.object_draw_active,
+                    nested_open,
+                    text_editing: false,
+                },
+            );
+            if action == crate::editor::hud_editor::HudEscapeAction::ExitHudEdit {
+                crate::editor::hud_editor::end_edit(&mut editor.app);
+                return;
+            }
+        }
+
+        // En play embebido las teclas del sistema de menú del motor (TAB/ESC,
+        // las `open_key` configuradas y la navegación con menú abierto) se
+        // interceptan ANTES de alimentar egui: egui consume TAB en su
+        // traversal de foco (enfoca el primer widget al pintar el frame
+        // siguiente: el primer TAB llegaba al motor y el segundo ya no,
+        // porque con un widget enfocado `egui_wants_keyboard_input()`
+        // bloqueaba el reenvío en `forward_input`), y con un widget enfocado
+        // flechas/Enter/Espacio activarían widgets del editor. Con
+        // precedencia del editor (modal, texto enfocado, edición HUD, atajo)
+        // la tecla sigue el camino normal y `forward_input` no la reenvía.
+        let play_menu_route = editor.play_menu_key_route_for(&event);
+        if play_menu_route == PlayMenuKeyRoute::Intercept {
+            editor.clear_editor_keyboard_focus();
+            if let Some(engine) = editor.engine.as_mut() {
+                engine.handle_window_event(event.clone());
+            }
+            return;
+        }
+
+        let response = editor
+            .egui_state
+            .on_window_event(editor.window.as_ref(), &event);
+        // NO se pide redraw aquí: `about_to_wait` ya programa uno por frame al
+        // FPS objetivo. egui devuelve `repaint` en cada `CursorMoved`, así que
+        // pedirlo por evento lanzaba un render completo de escena por cada
+        // movimiento del mouse (CPU disparada e ignorando el límite de FPS).
+        let _ = response.repaint;
+
+        // Copia global de la consola. En play el motor captura el teclado, así que
+        // egui no recibe el `Copy` y Ctrl+C no copiaba nada. Si egui ya consumió
+        // el evento (un TextEdit con selección), respetamos su copia.
+        let copy_shortcut = editor
+            .egui_ctx
+            .input(|input| input.modifiers.ctrl || input.modifiers.command)
+            && matches!(
+                &event,
+                WindowEvent::KeyboardInput { event: key, .. }
+                    if key.state == winit::event::ElementState::Pressed
+                        && key.physical_key == winit::keyboard::KeyCode::KeyC
+            );
+        if !response.consumed && copy_shortcut {
+            let text = editor.app.log_as_text();
+            editor.egui_ctx.copy_text(text);
+            return;
+        }
+
+        // Al motor solo le llega lo que ocurre dentro del viewport (o todo en play).
+        editor.forward_input(
+            &event,
+            response.consumed,
+            play_menu_route == PlayMenuKeyRoute::EditorOwns,
+        );
+        if response.consumed {
+            return;
+        }
+
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                editor.occluded = occluded;
+                if !occluded {
+                    editor.window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                // Restaurar llega con tamaño real: la ventana vuelve a ser
+                // presentable aunque el `Occluded(false)` aún no haya llegado.
+                if size.width > 0 && size.height > 0 {
+                    editor.occluded = false;
+                }
+                if let Err(error) = editor.resize(size) {
+                    log::error!("[editor] {error}");
+                }
+                editor.window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = editor.window.inner_size();
+                if let Err(error) = editor.resize(size) {
+                    log::error!("[editor] {error}");
+                }
+                editor.window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = editor.render() {
+                    log::error!("[editor] {error}");
+                }
+                editor.sync_particle_window(event_loop);
+                editor.sync_modal_window(event_loop);
+                editor.sync_model_picker_window(event_loop);
+                editor.sync_texture_progress_window(event_loop);
+                editor.sync_tooltip_window(event_loop);
+                editor.sync_terraform_window(event_loop);
+                editor.sync_element_config_window(event_loop);
+                #[cfg(feature = "profiling")]
+                editor.sync_profiler_window(event_loop);
+            }
+            _ => {}
+        }
+    }
+
+    /// Mantiene el editor al FPS configurado por el proyecto: el motor en proceso
+    /// necesita frames continuos y egui solo pide repintar cuando hay animaciones/cambios.
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // La modal nativa de salida deja la acción aquí; el host la aplica una vez
+        // por frame (mismo camino que los mensajes `exit_*`).
+        if let Some(action) = self
+            .editor
+            .as_ref()
+            .and_then(|editor| editor.app.pending_exit_action)
+        {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.app.pending_exit_action = None;
+            }
+            if self.apply_exit_action(action) {
+                exit_editor_now(self.cli.temp_extract_dir.as_deref());
+            }
+        }
+        if self.editor.as_ref().is_some_and(|editor| editor.paused) {
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        }
+        // Minimizada/oculta y sin aux abiertas: dormir hasta el próximo evento
+        // del OS (la restauración despierta con `Resized`/`Occluded`); sin este
+        // gate cada frame intentaba presentar una surface que DWM no completa.
+        // Con una aux abierta el temporizador sigue para repintarla a 30 FPS
+        // (su propio `can_present` ya filtra sus redraws).
+        if self
+            .editor
+            .as_ref()
+            .is_some_and(|editor| !editor.can_present() && !editor.has_aux_window())
+        {
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        }
+        let now = Instant::now();
+        let (monitor_hz, monitor_max_hz) = self
+            .editor
+            .as_ref()
+            .map(|editor| {
+                (
+                    monitor_refresh_hz(editor.window.as_ref()),
+                    max_monitor_refresh_hz(editor.window.as_ref()),
+                )
+            })
+            .unwrap_or((60, 60));
+        if let Some(editor) = self.editor.as_mut() {
+            editor.app.monitor_max_fps = monitor_max_hz;
+        }
+        // El limitador de la UI (`set_target_fps`) se aplica aquí; sin él el motor
+        // recibiría `update()` a la frecuencia del monitor.
+        let requested = {
+            let raw = self.editor.as_ref().map_or(self.target_fps, |editor| {
+                u64::from(editor.app.world.target_fps)
+            });
+            if raw == 0 { 0 } else { raw.clamp(1, 1000) }
+        };
+        if requested != self.target_fps {
+            self.target_fps = requested;
+            self.next_frame_at = now;
+        }
+
+        // «Sin límite» (0) se presenta como ilimitado, pero se acota al refresco
+        // real del monitor actual para no renderizar frames que no se pueden mostrar.
+        let effective_fps = if self.target_fps == 0 {
+            u64::from(monitor_hz.max(1))
+        } else {
+            self.target_fps.max(1)
+        };
+
+        let frame_duration = Duration::from_nanos(1_000_000_000 / effective_fps);
+        if now >= self.next_frame_at {
+            self.request_editor_redraw(event_loop);
+            self.next_frame_at += frame_duration;
+            if self.next_frame_at < now {
+                self.next_frame_at = now + frame_duration;
+            }
+        }
+        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame_at));
+    }
+}

@@ -1,0 +1,593 @@
+use egui::{FontId, Vec2};
+use egui_phosphor::regular as icons;
+use serde_json::{Value, json};
+
+use crate::editor::assets::AssetEntry;
+use crate::editor::cli::Locale;
+use crate::editor::entity_properties::{EntityPropertiesState, PropTab};
+use crate::editor::i18n::tr;
+use crate::editor::theme;
+use crate::editor::ui::number_draft::format_number;
+use crate::editor::ui::sidebar_right::particles::emitter_command_for;
+
+use super::super::particles_config_modal::particle_properties_fields;
+use super::super::widgets;
+use super::animations::{animations_tab, shortest_delta};
+use super::common::*;
+use super::projectile::projectile_tab;
+use super::scripting_tooltips::{bones_tab, scripting_tab, tooltips_tab};
+
+pub(super) fn physics(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    if state.is_collider || state.is_execution_area {
+        return;
+    }
+    let id = state.entity.as_ref().map(|e| e.id).unwrap_or(0);
+    let physics_enabled = state
+        .entity
+        .as_ref()
+        .map(|e| e.physics_enabled)
+        .unwrap_or(false);
+    let physics_type = state
+        .entity
+        .as_ref()
+        .map(|e| e.physics_type.clone())
+        .unwrap_or_else(|| "dynamic".to_string());
+
+    if state.is_environment {
+        let mut checked = physics_enabled;
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut checked, "").clicked() {
+                commands.push(json!({
+                    "cmd": "set_physics", "id": id, "enabled": checked, "body_type": "static"
+                }));
+            }
+            ui.label(body(&t(locale, "With collision"), 12.0));
+        });
+    } else if state.is_player {
+        ui.horizontal(|ui| {
+            let mut checked = true;
+            ui.add_enabled(false, egui::Checkbox::new(&mut checked, ""));
+            ui.label(body(&t(locale, "Enable physics"), 12.0));
+        });
+        ui.add_enabled(
+            false,
+            egui::Label::new(body(&t(locale, "Dynamic (gravity)"), 12.0)),
+        );
+    } else {
+        let mut checked = physics_enabled;
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut checked, "").clicked() {
+                let body_type = if checked && state.is_character {
+                    "kinematic".to_string()
+                } else {
+                    physics_type.clone()
+                };
+                commands.push(json!({
+                    "cmd": "set_physics", "id": id, "enabled": checked, "body_type": body_type
+                }));
+            }
+            ui.label(body(&t(locale, "Enable physics"), 12.0));
+        });
+        if physics_enabled {
+            let mut selected = physics_type.as_str();
+            egui::ComboBox::from_id_salt("entity_physics_type")
+                .selected_text(selected)
+                .width(ui.available_width())
+                .show_ui(ui, |ui| {
+                    for (value, label) in [
+                        ("dynamic", t(locale, "Dynamic (gravity)")),
+                        ("static", t(locale, "Static (does not move)")),
+                        ("kinematic", t(locale, "Kinematic (by code)")),
+                    ] {
+                        if ui.selectable_label(selected == value, label).clicked() {
+                            selected = value;
+                            commands.push(json!({
+                                "cmd": "set_physics", "id": id, "enabled": true, "body_type": value
+                            }));
+                        }
+                    }
+                });
+        }
+    }
+
+    ui.add_space(6.0);
+    section_label(ui, &t(locale, "Hardness"));
+    let mut hardness = state.hardness_draft.clone();
+    // Sin clamp en el despacho actual (`unwrap_or(0)` al parsear): rango
+    // generoso = todo el `u32` que acepta `set_entity_hardness`.
+    let hardness_value = state.entity_hardness as f32;
+    if widgets::number_input_stepper_text(
+        ui,
+        ui.available_width(),
+        &mut hardness,
+        hardness_value,
+        0.0,
+        u32::MAX as f32,
+        1.0,
+        "entity_props_hardness",
+    )
+    .is_some()
+    {
+        state.hardness_draft = hardness;
+        let value = state.hardness_draft.trim().parse::<u32>().unwrap_or(0);
+        commands.push(json!({ "cmd": "set_entity_hardness", "id": id, "hardness": value }));
+    } else {
+        state.hardness_draft = hardness;
+    }
+    ui.label(muted(
+        &t(locale, "0 = projectiles ignore this entity"),
+        12.0,
+    ));
+}
+
+/// Vistas disponibles según el tipo de entidad (misma lista condicional que
+/// alimentaba las pestañas; el Select la muestra tal cual). Decisión pura.
+pub(super) fn visible_views(
+    is_particle: bool,
+    is_collider: bool,
+    is_execution_area: bool,
+    is_multi: bool,
+    is_3d: bool,
+    has_embedded: bool,
+    can_have_bone_physics: bool,
+    is_projectile: bool,
+) -> Vec<PropTab> {
+    if is_particle {
+        // Un emisor solo ofrece transform, sus props y programación.
+        return vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting];
+    }
+    let mut list = vec![PropTab::Transform];
+    if !is_collider && !is_execution_area {
+        list.push(PropTab::Physics);
+    }
+    if !is_collider && !is_execution_area && (!is_3d || has_embedded) {
+        list.push(PropTab::Animations);
+    }
+    if !is_collider {
+        list.push(PropTab::Scripting);
+    }
+    if is_3d && can_have_bone_physics {
+        list.push(PropTab::Bones);
+    }
+    if is_projectile && !is_multi {
+        list.push(PropTab::Projectile);
+    }
+    if is_3d && !is_collider && !is_multi {
+        list.push(PropTab::Tooltips);
+    }
+    list
+}
+
+/// Vista activa válida: la actual si sigue en la lista, si no la primera.
+pub(super) fn resolve_active_tab(list: &[PropTab], active: PropTab) -> PropTab {
+    if list.contains(&active) {
+        active
+    } else {
+        list.first().copied().unwrap_or(PropTab::Transform)
+    }
+}
+
+pub(super) fn tabs(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+    models: &[AssetEntry],
+    tooltips: &[Value],
+    sidebar: &mut crate::editor::ui::sidebar_left::SidebarLeftState,
+    tooltip_modal_open: bool,
+) {
+    let is_3d = state.is_3d;
+    let has_embedded = state
+        .entity
+        .as_ref()
+        .is_some_and(|e| e.animations.iter().any(|a| a.embedded_in_model));
+    let is_multi = state.multi_ids.len() > 1;
+
+    let tabs = visible_views(
+        state.particle_draft.is_some(),
+        state.is_collider,
+        state.is_execution_area,
+        is_multi,
+        is_3d,
+        has_embedded,
+        state.can_have_bone_physics,
+        state.is_projectile,
+    );
+    state.active_tab = resolve_active_tab(&tabs, state.active_tab);
+
+    let labels: Vec<String> = tabs
+        .iter()
+        .map(|tab| match tab {
+            PropTab::Transform => t(locale, "Transformations"),
+            PropTab::Particles => t(locale, "Particles"),
+            PropTab::Physics => t(locale, "Physics"),
+            PropTab::Animations => t(locale, "Animations"),
+            PropTab::Scripting => t(locale, "Program entity"),
+            PropTab::Bones => t(locale, "Bones"),
+            PropTab::Projectile => t(locale, "Projectile"),
+            PropTab::Tooltips => t(locale, "Interaction tooltips"),
+        })
+        .collect();
+    // El Select no necesita el ancho de la fila de pestañas: la ventana se
+    // dimensiona para el contenido más ancho de las vistas, Transform (los
+    // grupos de eje en fila: 4 celdas con el cuaternión 2D, 3 en el resto),
+    // sin que ninguna vista quede bajo el mínimo usable. Mismo +80 de antes
+    // (márgenes del frame y barra de scroll); `modal_window` además aplica
+    // su base de 360 px como suelo.
+    let axis_count = if !is_3d && state.particle_draft.is_none() {
+        4
+    } else {
+        3
+    };
+    let axis_cell_min =
+        widgets::AXIS_NUMBER_LABEL_WIDTH + widgets::NUMBER_INPUT_STEPPER_WIDTH + 52.0;
+    let transform_width = axis_count as f32 * axis_cell_min + (axis_count - 1) as f32 * 4.0;
+    let font = FontId::proportional(13.5);
+    let select_width = labels
+        .iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(label.clone(), font.clone(), theme::TEXT)
+                .size()
+                .x
+                + 48.0
+        })
+        .fold(0.0f32, f32::max);
+    state.content_width = transform_width.max(select_width) + 80.0;
+
+    // El Select es la vista editable de `state.active_tab` (misma lista
+    // condicional de arriba, con su fallback ya aplicado).
+    let mut selected_index = tabs
+        .iter()
+        .position(|tab| *tab == state.active_tab)
+        .unwrap_or(0);
+    if widgets::select_index(
+        ui,
+        "entity_props_view_select",
+        ui.available_width(),
+        &labels,
+        &mut selected_index,
+    ) {
+        state.active_tab = tabs[selected_index];
+    }
+    ui.add_space(10.0);
+
+    match state.active_tab {
+        PropTab::Transform => transform_tab(ui, state, locale, commands),
+        PropTab::Particles => particles_tab(ui, state, locale, commands),
+        PropTab::Physics => physics(ui, state, locale, commands),
+        PropTab::Animations => animations_tab(ui, state, locale, commands, models, is_3d),
+        PropTab::Scripting => scripting_tab(ui, state, locale, commands),
+        PropTab::Bones => bones_tab(ui, state, locale, commands),
+        PropTab::Projectile => projectile_tab(ui, state, locale, commands, is_3d),
+        PropTab::Tooltips => tooltips_tab(
+            ui,
+            state,
+            locale,
+            commands,
+            tooltips,
+            sidebar,
+            tooltip_modal_open,
+        ),
+    }
+}
+
+/// Pestaña condicional del inspector cuando el seleccionado es un emisor de
+/// partículas. Reutiliza los mismos campos por material que la modal de emisores.
+pub(super) fn particles_tab(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let Some(mut draft) = state.particle_draft.clone() else {
+        return;
+    };
+    let material = crate::editor::ui::sidebar_right::particles::MATERIAL_OPTIONS
+        .iter()
+        .find(|(wire, _, _)| *wire == draft.material)
+        .map(|option| tr(locale, option.2))
+        .unwrap_or_else(|| draft.material);
+    section_label(ui, material);
+    ui.add_space(6.0);
+    particle_properties_fields(ui, locale, &mut draft);
+
+    ui.add_space(18.0);
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::modal_button(
+                ui,
+                icons::CHECK,
+                &t(locale, "Apply"),
+                widgets::ModalButtonStyle::Primary,
+                ui.available_width(),
+                true,
+            ) {
+                commands.push(emitter_command_for(&draft));
+                state.particle_applied = true;
+                state.particle_draft = Some(draft);
+            } else {
+                state.particle_draft = Some(draft);
+            }
+        });
+    });
+}
+
+pub(super) fn transform_tab(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let id = state
+        .entity
+        .as_ref()
+        .map(|e| e.id)
+        .or_else(|| state.particle_draft.as_ref().map(|d| d.id))
+        .unwrap_or(0);
+    let is_particle = state.particle_draft.is_some();
+    let is_editor_camera = state.is_editor_camera && state.is_3d;
+    let is_2d = !state.is_3d;
+    let is_play_character =
+        state.is_player && !state.is_collider && !state.is_execution_area && !is_2d;
+
+    section_label(ui, &t(locale, "Position"));
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+        let w = axis_width(ui, 3);
+        if is_particle {
+            // La posición del emisor vive en su propia fila: al editarla se
+            // reenvía el comando de upsert del emisor con la nueva posición.
+            let mut row = state.particle_draft.clone().expect("is_particle");
+            let mut changed = false;
+            for (axis, draft) in row.position.iter_mut().enumerate() {
+                let (label, color) = axis_text(axis);
+                let value = draft.synced_value();
+                let salt = format!("entity_props_particle_pos_{axis}");
+                ui.allocate_ui_with_layout(
+                    Vec2::new(w, 26.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft.text,
+                            value,
+                            POSITION_MIN,
+                            POSITION_MAX,
+                            POSITION_STEP,
+                            &salt,
+                        ) {
+                            draft.force(value);
+                            changed = true;
+                        }
+                    },
+                );
+            }
+            if changed {
+                commands.push(emitter_command_for(&row));
+                state.particle_applied = true;
+            }
+            state.particle_draft = Some(row);
+        } else {
+            for (axis, draft_value) in state.pos_draft.iter_mut().enumerate() {
+                let (label, color) = axis_text(axis);
+                let value = state
+                    .entity
+                    .as_ref()
+                    .map(|e| e.position[axis])
+                    .unwrap_or_else(|| parse_f32(draft_value).unwrap_or(0.0));
+                let salt = format!("entity_props_pos_{axis}");
+                ui.allocate_ui_with_layout(
+                    Vec2::new(w, 26.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        let mut draft = draft_value.clone();
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft,
+                            value,
+                            POSITION_MIN,
+                            POSITION_MAX,
+                            POSITION_STEP,
+                            &salt,
+                        ) {
+                            commands.push(json!({
+                                "cmd": "set_transform", "id": id,
+                                "position_axis": { "axis": axis, "value": value }
+                            }));
+                        }
+                        *draft_value = draft;
+                    },
+                );
+            }
+        }
+    });
+    ui.add_space(8.0);
+
+    // Los emisores no tienen rotación: se omite por completo en partículas.
+    if !is_editor_camera && !is_particle {
+        if is_2d {
+            section_label(ui, &t(locale, "Rotation (quaternion)"));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                let w = axis_width(ui, 4);
+                for axis in 0..4 {
+                    let (label, color) = axis_text(axis);
+                    let value = state
+                        .entity
+                        .as_ref()
+                        .map(|e| e.rotation[axis])
+                        .unwrap_or_else(|| parse_f32(&state.rot_draft[axis]).unwrap_or(0.0));
+                    let salt = format!("entity_props_rot_quat_{axis}");
+                    ui.allocate_ui_with_layout(Vec2::new(w, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let mut draft = state.rot_draft[axis].clone();
+                        if let Some(value) = widgets::axis_number_input(
+                            ui, w, label, color, &mut draft, value, QUAT_MIN, QUAT_MAX, QUAT_STEP, &salt,
+                        ) {
+                            let mut drafts = state.rot_draft.clone();
+                            drafts[axis] = format_number(value);
+                            let values: Option<Vec<f32>> = drafts.iter().map(|v| parse_f32(v)).collect();
+                            if let Some(values) = values
+                                && !is_particle
+                            {
+                                commands.push(json!({ "cmd": "set_transform", "id": id, "rotation": values }));
+                            }
+                        }
+                        state.rot_draft[axis] = draft;
+                    });
+                }
+            });
+        } else {
+            section_label(ui, &t(locale, "Rotation (degrees)"));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                let w = axis_width(ui, 3);
+                for axis in 0..3 {
+                    let (label, color) = axis_text(axis);
+                    let value = state.rot_focus_deg[axis];
+                    let salt = format!("entity_props_rot_deg_{axis}");
+                    ui.allocate_ui_with_layout(Vec2::new(w, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let mut draft = state.rot_draft[axis].clone();
+                        if let Some(value) = widgets::axis_number_input(
+                            ui,
+                            w,
+                            label,
+                            color,
+                            &mut draft,
+                            value,
+                            ROTATION_DEGREES_MIN,
+                            ROTATION_DEGREES_MAX,
+                            ROTATION_DEGREES_STEP,
+                            &salt,
+                        ) {
+                            let rounded = value.round();
+                            let base = state.rot_focus_deg[axis];
+                            let delta = shortest_delta(base, rounded);
+                            if delta.abs() > 1e-6 {
+                                if !is_particle {
+                                    if is_play_character {
+                                        commands.push(json!({
+                                            "cmd": "set_transform", "id": id,
+                                            "body_rotation_only": true,
+                                            "rotation_euler_delta": { "axis": axis, "degrees": delta }
+                                        }));
+                                    } else {
+                                        let mut degrees = state.rot_focus_deg;
+                                        degrees[axis] = rounded;
+                                        commands.push(json!({
+                                            "cmd": "set_transform", "id": id, "rotation_euler_degrees": degrees
+                                        }));
+                                    }
+                                }
+                                state.rot_focus_deg[axis] = rounded;
+                            }
+                        }
+                        state.rot_draft[axis] = draft;
+                    });
+                }
+            });
+        }
+        ui.add_space(8.0);
+
+        ui.horizontal(|ui| {
+            section_label(ui, &t(locale, "Scale"));
+            let lock_tip = if state.lock_proportions {
+                t(locale, "Lock proportions")
+            } else {
+                t(locale, "Keep proportions")
+            };
+            // Solo el candado: ghost del catálogo (sin borde ni texto), caja
+            // de 30 px estable para que la fila no salte al alternar.
+            if widgets::icon_action_with_glyph_size(
+                ui,
+                scale_lock_icon(state.lock_proportions),
+                SCALE_LOCK_BUTTON_SIZE,
+                SCALE_LOCK_ICON_GLYPH,
+                theme::INFO,
+                &lock_tip,
+            ) {
+                state.lock_proportions = !state.lock_proportions;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+            let w = axis_width(ui, 3);
+            for axis in 0..3 {
+                let (label, color) = axis_text(axis);
+                let value = state
+                    .entity
+                    .as_ref()
+                    .map(|e| e.scale[axis])
+                    .unwrap_or_else(|| parse_f32(&state.scl_draft[axis]).unwrap_or(0.0));
+                let salt = format!("entity_props_scl_{axis}");
+                ui.allocate_ui_with_layout(Vec2::new(w, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let mut draft = state.scl_draft[axis].clone();
+                    if let Some(value) = widgets::axis_number_input(
+                        ui,
+                        w,
+                        label,
+                        color,
+                        &mut draft,
+                        value,
+                        SCALE_MIN,
+                        SCALE_MAX,
+                        SCALE_STEP,
+                        &salt,
+                    ) {
+                        if is_particle {
+                            // El emisor no tiene transform: su «escala» es el tamaño
+                            // de sus partículas. Uniforme en los tres ejes.
+                            for axis_draft in state.scl_draft.iter_mut() {
+                                *axis_draft = format_number(value);
+                            }
+                            if let Some(row) = state.particle_draft.as_mut() {
+                                row.size.force(value);
+                                commands.push(emitter_command_for(row));
+                                state.particle_applied = true;
+                            }
+                        } else if state.lock_proportions {
+                            let prev = state
+                                .scl_draft
+                                .iter()
+                                .filter_map(|d| parse_f32(d))
+                                .collect::<Vec<_>>();
+                            if prev.len() == 3 {
+                                let old = prev[axis];
+                                if old.abs() > 1e-6 {
+                                    let ratio = value / old;
+                                    for (j, previous) in prev.iter().enumerate().take(3) {
+                                        state.scl_draft[j] = format!("{:.3}", previous * ratio);
+                                    }
+                                }
+                            }
+                            let values: Option<Vec<f32>> =
+                                state.scl_draft.iter().map(|d| parse_f32(d)).collect();
+                            if let Some(values) = values {
+                                commands
+                                    .push(json!({ "cmd": "set_transform", "id": id, "scale": values }));
+                            }
+                        } else {
+                            commands.push(json!({
+                                "cmd": "set_transform", "id": id,
+                                "scale_axis": { "axis": axis, "value": value }
+                            }));
+                        }
+                    }
+                    state.scl_draft[axis] = draft;
+                });
+            }
+        });
+    }
+}

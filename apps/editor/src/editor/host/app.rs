@@ -1,0 +1,297 @@
+use super::*;
+
+impl EditorApplication {
+    pub(super) fn request_editor_redraw(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(editor) = self.editor.as_mut() {
+            editor.sync_particle_window(event_loop);
+            editor.sync_modal_window(event_loop);
+            editor.sync_model_picker_window(event_loop);
+            editor.sync_texture_progress_window(event_loop);
+            editor.sync_tooltip_window(event_loop);
+            editor.sync_terraform_window(event_loop);
+            editor.sync_element_config_window(event_loop);
+            #[cfg(feature = "profiling")]
+            editor.sync_profiler_window(event_loop);
+            if editor.can_present() {
+                editor.window.request_redraw();
+            }
+            #[cfg(feature = "profiling")]
+            let has_aux = editor.modal_window.is_some()
+                || editor.model_picker_window.is_some()
+                || editor.texture_progress_window.is_some()
+                || editor.tooltip_window.is_some()
+                || editor.terraform_window.is_some()
+                || editor.element_config_window.is_some()
+                || editor.profiler_window.is_some();
+            #[cfg(not(feature = "profiling"))]
+            let has_aux = editor.modal_window.is_some()
+                || editor.model_picker_window.is_some()
+                || editor.texture_progress_window.is_some()
+                || editor.tooltip_window.is_some()
+                || editor.terraform_window.is_some()
+                || editor.element_config_window.is_some();
+            if has_aux {
+                let now = Instant::now();
+                if now >= self.next_aux_frame_at {
+                    self.next_aux_frame_at =
+                        now + Duration::from_nanos(1_000_000_000 / AUX_WINDOW_FPS);
+                    if let Some(modal) = editor.modal_window.as_ref() {
+                        modal.request_redraw();
+                    }
+                    if let Some(picker) = editor.model_picker_window.as_ref() {
+                        picker.request_redraw();
+                    }
+                    if let Some(progress) = editor.texture_progress_window.as_ref() {
+                        progress.request_redraw();
+                    }
+                    if let Some(tooltip) = editor.tooltip_window.as_ref() {
+                        tooltip.request_redraw();
+                    }
+                    if let Some(terraform) = editor.terraform_window.as_ref() {
+                        terraform.request_redraw();
+                    }
+                    if let Some(config) = editor.element_config_window.as_ref() {
+                        config.request_redraw();
+                    }
+                    #[cfg(feature = "profiling")]
+                    if let Some(profiler) = editor.profiler_window.as_ref() {
+                        profiler.request_redraw();
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn send_engine(&mut self, command: Value) {
+        // Motor in-process: si ya está cargado se despacha ya; si no, se encola para
+        // el primer frame tras `attach_engine`.
+        if let Some(editor) = self.editor.as_mut() {
+            if editor.engine.is_some() {
+                editor.handle_engine_command(&command);
+            } else {
+                editor.app.send_engine(command);
+            }
+        }
+    }
+
+    /// Aplica la acción de salida de la modal nativa o del puente de mensajes.
+    /// Devuelve `true` si el host debe terminar el proceso ahora.
+    pub(super) fn apply_exit_action(&mut self, action: ExitAction) -> bool {
+        self.exit_request_pending = false;
+        match action {
+            ExitAction::Cancel => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.exit_confirm_open = false;
+                    editor.paused = false;
+                    editor.window.request_redraw();
+                }
+                false
+            }
+            ExitAction::Save => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.exit_confirm_open = false;
+                    editor.paused = false;
+                    if editor.app.can_save() {
+                        if editor.app.begin_save(false).is_some() {
+                            self.exit_after_save = true;
+                        }
+                    } else {
+                        return true;
+                    }
+                    editor.window.request_redraw();
+                }
+                false
+            }
+            ExitAction::Discard => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.exit_confirm_open = false;
+                }
+                true
+            }
+        }
+    }
+
+    pub(super) fn handle_message(&mut self, message: Value) -> bool {
+        let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
+
+        match kind {
+            "engine_command" => {
+                if let Some(command) = message.get("command") {
+                    if command.get("cmd").and_then(Value::as_str) == Some("set_autosave") {
+                        let enabled = command
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        if let Some(editor) = self.editor.as_mut() {
+                            // El autosave lo ejecuta el editor Rust al recibir `autosave_tick`.
+                            editor.app.auto_save_enabled = enabled && editor.app.has_saved_once;
+                        }
+                    }
+                    if let Some(editor) = self.editor.as_mut() {
+                        editor.app.apply_engine_command(command);
+                    }
+                    self.send_engine(command.clone());
+                }
+            }
+            "viewport_bounds" => {
+                // La geometría del motor la manda el editor.
+            }
+            "editor_state" => {
+                if let Some(editor) = self.editor.as_mut() {
+                    if let Some(enabled) = message.get("auto_save_enabled").and_then(Value::as_bool)
+                    {
+                        editor.app.auto_save_enabled = enabled;
+                    }
+                    if let Some(saved) = message.get("has_saved_once").and_then(Value::as_bool) {
+                        editor.app.has_saved_once = saved;
+                    }
+                    if let Some(saving) = message.get("saving").and_then(Value::as_bool) {
+                        editor.app.saving = saving;
+                    }
+                }
+            }
+            "save_request" => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.begin_save(false);
+                }
+            }
+            "exit_cancelled" => {
+                self.apply_exit_action(ExitAction::Cancel);
+            }
+            "exit_after_save" => return self.apply_exit_action(ExitAction::Save),
+            "exit" => return self.apply_exit_action(ExitAction::Discard),
+            _ => {}
+        }
+
+        false
+    }
+
+    /// Procesa eventos del motor que afectan al guardado y a los ajustes de mundo.
+    pub(super) fn handle_engine_save_event(&mut self, value: &Value) {
+        match value.get("event").and_then(Value::as_str).unwrap_or("") {
+            "save_snapshot_ready" => {
+                let scene = value.get("scene").cloned().unwrap_or(Value::Null);
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.apply_world_snapshot(&scene);
+                }
+                self.start_save_write(scene);
+            }
+            "autosave_tick" => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.on_autosave_tick();
+                }
+            }
+            "ready" => self.schedule_world_sync(),
+            "editor_scene_switched" | "project_loaded_2d" | "project_loaded_3d" => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.app.request_world_sync();
+                    editor.app.request_asset_sync();
+                }
+            }
+            "editor_scenes_updated" => {
+                let reason = value
+                    .get("update_reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("sync");
+                if matches!(reason, "boot" | "project_loaded" | "scene_deleted")
+                    && let Some(editor) = self.editor.as_mut()
+                {
+                    editor.app.request_world_sync();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Pide un snapshot de mundo tras `ready` (deja aplicar la escena de arranque).
+    pub(super) fn schedule_world_sync(&self) {
+        let proxy = self.proxy.clone();
+        std::thread::Builder::new()
+            .name("world-sync".into())
+            .spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1200));
+                let _ = proxy.send_event(UserEvent::WorldSync);
+            })
+            .ok();
+    }
+
+    /// Ensambla y escribe el `.save` en un hilo aparte.
+    pub(super) fn start_save_write(&mut self, engine_scene: Value) {
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some((save_path, mut state)) = editor.app.take_pending_save() else {
+            return;
+        };
+        // Las pantallas UI las gestiona el editor nativo, no el snapshot de React.
+        state.player_ui_screens = editor
+            .app
+            .ui_screens
+            .player
+            .iter()
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                    "enabled": screen.enabled,
+                    "script_rhai": screen.script_rhai,
+                    "open_key": screen.open_key,
+                })
+            })
+            .collect();
+        state.menu_ui_screens = editor
+            .app
+            .ui_screens
+            .menu
+            .iter()
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                    "enabled": screen.enabled,
+                    "script_rhai": screen.script_rhai,
+                    "open_key": screen.open_key,
+                })
+            })
+            .collect();
+        // Los scripts Rhai también viven en el editor desde su ventana nativa.
+        for scene in state.scenes.iter_mut() {
+            if let Some(id) = scene.get("id").and_then(Value::as_u64)
+                && let Some(script) = editor.app.scene_scripts.get(&id)
+            {
+                scene["sceneScriptRhai"] = json!(script);
+            }
+        }
+        // Blueprints y metadatos de entidad también los gestiona el editor.
+        state.blueprints = editor.app.project_state.blueprints.clone();
+        state.entity_meta = editor.app.project_state.entity_meta.clone();
+
+        let project_type = editor.app.project_type_string(&state);
+        let game_style = editor.app.game_style_string(&state);
+        let extract_dir = editor.app.extract_dir.clone();
+        editor.app.push_log("[Guardar] empaquetando .save…", false);
+        let proxy = self.proxy.clone();
+
+        let spawned = std::thread::Builder::new()
+            .name("save-writer".into())
+            .spawn(move || {
+                let result = crate::editor::save::write_save(
+                    &engine_scene,
+                    &state,
+                    &project_type,
+                    &game_style,
+                    &save_path,
+                    extract_dir.as_deref(),
+                );
+                let _ = proxy.send_event(UserEvent::SaveFinished(result));
+            });
+
+        if let Err(error) = spawned {
+            editor.app.complete_save(Err(format!(
+                "no se pudo crear el hilo de guardado: {error}"
+            )));
+        }
+    }
+}
