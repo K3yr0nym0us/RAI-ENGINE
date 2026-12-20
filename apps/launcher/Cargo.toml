@@ -23,11 +23,10 @@ winit.workspace = true
 egui.workspace = true
 glam.workspace = true
 egui-winit.workspace = true
-egui-ash-renderer.workspace = true
 ash.workspace = true
 image.workspace = true
-rfd = "0.18"
-velopack = "1.2"
+rfd.workspace = true
+velopack.workspace = true
 # Background OpenCode check at startup (opencode_updater.rs): HTTPS download,
 # ZIP extraction and SHA-256 comparison. Same workspace pins as plugin-host.
 ureq.workspace = true

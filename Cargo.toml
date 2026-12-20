@@ -100,6 +100,15 @@ arboard = "3.7"
 egui-phosphor = "0.14"
 # Editor visual de nodos (0.12 exige egui 0.36).
 egui-snarl = { version = "0.12", features = ["serde"] }
+# Editor de código (widget egui, versión fijada por compatibilidad).
+egui_code_editor = "=0.4.2"
+# Diálogos de archivo nativos (launcher/editor).
+rfd = "0.18"
+# Auto-actualización del launcher (Velopack).
+velopack = "1.2"
+# Profiling opcional (puffin); rev fijada para compartir GlobalProfiler con egui 0.36.
+puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86" }
+puffin_egui = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86" }
 
 # Workspace lints: quality scripts deny Clippy warnings with `-D warnings`.
 # `unsafe` is allowed only in justified platform/GPU FFI (see rust-quality.mdc); do not warn-deny it globally.

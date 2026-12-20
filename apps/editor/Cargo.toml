@@ -27,11 +27,10 @@ profiling = ["dep:puffin", "dep:puffin_egui", "rai-engine-2d/profiling", "rai-en
 winit.workspace = true
 egui.workspace = true
 egui-winit.workspace = true
-egui-ash-renderer.workspace = true
 egui-phosphor.workspace = true
 egui-snarl.workspace = true
-egui_code_editor = "=0.4.2"
-rfd = "0.18"
+egui_code_editor.workspace = true
+rfd.workspace = true
 ash.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -51,5 +50,5 @@ rai-plugin-api = { path = "../../crates/plugin-api" }
 rai-plugin-host = { path = "../../crates/plugin-host" }
 rai-engine-2d = { path = "../../crates/engine-2d" }
 rai-engine-3d = { path = "../../crates/engine-3d" }
-puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }
-puffin_egui = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86", optional = true }
+puffin = { workspace = true, optional = true }
+puffin_egui = { workspace = true, optional = true }
