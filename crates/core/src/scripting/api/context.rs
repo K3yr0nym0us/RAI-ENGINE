@@ -1,0 +1,86 @@
+use std::sync::{Arc, Mutex};
+
+use crate::scripting::i18n::ScriptI18nState;
+use crate::scripting::interaction::InteractionState;
+use crate::scripting::play_script_input::PlayScriptInput;
+use crate::scripting::script_cmd::ScriptCmd;
+
+/// Dirección XY estándar para una tecla de control (2D / side-scroller).
+pub(super) fn control_key_move_dir(key: &str) -> (f32, f32) {
+    match key {
+        "A" | "D-LEFT" => (-1.0, 0.0),
+        "D" | "D-RIGHT" => (1.0, 0.0),
+        "W" | "D-UP" => (0.0, 1.0),
+        "S" | "D-DOWN" => (0.0, -1.0),
+        _ => (0.0, 0.0),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptEngineProfile {
+    Engine2d,
+    Engine3d,
+}
+
+#[derive(Clone)]
+pub struct ScriptApiContext {
+    pub cmds: Arc<Mutex<Vec<ScriptCmd>>>,
+    pub player_ui_active_screen: Arc<Mutex<Option<String>>>,
+    pub graphics_texture_tier: Arc<Mutex<String>>,
+    pub reflection_tier: Arc<Mutex<String>>,
+    pub shadow_tier: Arc<Mutex<String>>,
+    pub reflection_mode: Arc<Mutex<String>>,
+    pub vsync_enabled: Arc<Mutex<bool>>,
+    pub taa_enabled: Arc<Mutex<bool>>,
+    /// ¿Hay un menú UI abierto en play?
+    pub ui_menu_open: Arc<Mutex<bool>>,
+    /// Vida actual por `key` de barra de vida (readback para `engine.life`).
+    pub life_values: Arc<Mutex<std::collections::HashMap<String, f32>>>,
+    /// Tecla del binding activo en scripts de control 2D (`move_control`).
+    pub control_binding_key: Arc<Mutex<String>>,
+    /// Input de juego (ratón / cruceta) para scripts de control en play.
+    pub play_input: Arc<Mutex<PlayScriptInput>>,
+    /// Estado de interacción (objetivo bajo la mira y pulsación), writable por el motor.
+    pub interaction: Arc<Mutex<InteractionState>>,
+    /// Ids vivos de emisores de partículas, writable por el motor (solo 3D).
+    pub particle_emitters: Arc<Mutex<Vec<u64>>>,
+    /// Catálogos y selección de idioma compartidos por todas las funciones Rhai.
+    pub i18n: Arc<Mutex<ScriptI18nState>>,
+    pub profile: ScriptEngineProfile,
+}
+
+impl ScriptApiContext {
+    pub fn new(profile: ScriptEngineProfile) -> Self {
+        Self {
+            cmds: Arc::new(Mutex::new(Vec::new())),
+            player_ui_active_screen: Arc::new(Mutex::new(None)),
+            graphics_texture_tier: Arc::new(Mutex::new("low".to_string())),
+            reflection_tier: Arc::new(Mutex::new("off".to_string())),
+            shadow_tier: Arc::new(Mutex::new("low".to_string())),
+            reflection_mode: Arc::new(Mutex::new("off".to_string())),
+            vsync_enabled: Arc::new(Mutex::new(true)),
+            taa_enabled: Arc::new(Mutex::new(false)),
+            ui_menu_open: Arc::new(Mutex::new(false)),
+            life_values: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            control_binding_key: Arc::new(Mutex::new(String::new())),
+            play_input: Arc::new(Mutex::new(PlayScriptInput::default())),
+            interaction: Arc::new(Mutex::new(InteractionState::default())),
+            particle_emitters: Arc::new(Mutex::new(Vec::new())),
+            i18n: Arc::new(Mutex::new(ScriptI18nState::default())),
+            profile,
+        }
+    }
+
+    pub fn drain_cmds(&self) -> Vec<ScriptCmd> {
+        self.cmds
+            .lock()
+            .map(|mut g| g.drain(..).collect())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn push(&self, cmd: ScriptCmd) {
+        if let Ok(mut g) = self.cmds.lock() {
+            g.push(cmd);
+        }
+    }
+}

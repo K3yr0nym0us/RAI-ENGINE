@@ -1,0 +1,261 @@
+use std::collections::HashMap;
+
+use rhai::Engine;
+
+use crate::i18n::{CatalogSet, LocaleId};
+
+use super::super::api::{
+    ScriptApiContext, ScriptEngineProfile, register_native_api, wrap_user_source,
+};
+use super::super::i18n::{I18nChange, ScriptI18nSnapshot};
+use super::super::interaction::InteractionState;
+use super::super::play_script_input::PlayScriptInput;
+use super::{
+    AttachedScript, SCRIPT_MAX_ARRAY_LEN, SCRIPT_MAX_CALL_LEVELS, SCRIPT_MAX_MAP_ENTRIES,
+    SCRIPT_MAX_OPERATIONS, SCRIPT_MAX_STRING_BYTES, ScriptEngine, ScriptResult,
+};
+
+impl ScriptEngine {
+    pub fn new(profile: ScriptEngineProfile) -> ScriptResult<Self> {
+        let api_ctx = ScriptApiContext::new(profile);
+        let mut engine = Engine::new();
+        // Los scripts de UI/menú pueden encadenar varios `if/else`; el límite
+        // por defecto de Rhai (32/16) es demasiado bajo para menús reales.
+        engine.set_max_expr_depths(64, 64);
+        engine.set_max_operations(SCRIPT_MAX_OPERATIONS);
+        engine.set_max_string_size(SCRIPT_MAX_STRING_BYTES);
+        engine.set_max_array_size(SCRIPT_MAX_ARRAY_LEN);
+        engine.set_max_map_size(SCRIPT_MAX_MAP_ENTRIES);
+        engine.set_max_call_levels(SCRIPT_MAX_CALL_LEVELS);
+        register_native_api(&mut engine, &api_ctx);
+        Ok(Self {
+            engine,
+            api_ctx,
+            profile,
+            scripts: HashMap::new(),
+            control_script_cache: HashMap::new(),
+            scene_ast: None,
+            scene_user_source: None,
+            scene_id: 0,
+            scene_started: false,
+            ui_script_source: None,
+            ui_script_screen_id: None,
+        })
+    }
+
+    pub fn profile(&self) -> ScriptEngineProfile {
+        self.profile
+    }
+
+    /// Reemplaza los catálogos y la selección de idioma sin generar cambios
+    /// de vuelta hacia el host y descarta cualquier cambio pendiente obsoleto.
+    pub fn set_i18n(
+        &self,
+        catalogs: CatalogSet,
+        active_language: LocaleId,
+        formatting_locale: LocaleId,
+    ) {
+        self.api_ctx
+            .i18n
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .set_i18n(catalogs, active_language, formatting_locale);
+    }
+
+    #[must_use]
+    pub fn i18n_snapshot(&self) -> ScriptI18nSnapshot {
+        self.api_ctx
+            .i18n
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .snapshot()
+    }
+
+    #[must_use]
+    pub fn drain_i18n_changes(&self) -> Vec<I18nChange> {
+        self.api_ctx
+            .i18n
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .drain_changes()
+    }
+
+    pub fn attach_script(&mut self, entity_id: u32, path: &str, source: &str) -> ScriptResult<()> {
+        let wrapped = wrap_user_source(self.profile, source);
+        let ast = self
+            .engine
+            .compile(&wrapped)
+            .map_err(|e| format!("Error compilando script '{path}': {e}"))?;
+        self.scripts
+            .entry(entity_id)
+            .or_default()
+            .push(AttachedScript {
+                path: path.to_string(),
+                user_source: source.to_string(),
+                ast,
+                started: false,
+            });
+
+        Ok(())
+    }
+
+    pub fn detach_entity(&mut self, entity_id: u32) {
+        if let Some(scripts) = self.scripts.remove(&entity_id) {
+            for s in scripts {
+                self.run_entity_method(
+                    &s.path,
+                    &s.user_source,
+                    &s.ast,
+                    "on_stop",
+                    "on_stop!(entity);",
+                    entity_id,
+                    None,
+                );
+            }
+        }
+    }
+
+    pub fn detach_animation_scripts(&mut self, entity_id: u32) {
+        let anim: Vec<AttachedScript> = self
+            .scripts
+            .get(&entity_id)
+            .map(|scripts| {
+                scripts
+                    .iter()
+                    .filter(|s| s.path.starts_with("$anim$::"))
+                    .map(|s| AttachedScript {
+                        path: s.path.clone(),
+                        user_source: s.user_source.clone(),
+                        ast: s.ast.clone(),
+                        started: s.started,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        for s in &anim {
+            self.run_entity_method(
+                &s.path,
+                &s.user_source,
+                &s.ast,
+                "on_stop",
+                "on_stop!(entity);",
+                entity_id,
+                None,
+            );
+        }
+
+        if let Some(scripts) = self.scripts.get_mut(&entity_id) {
+            scripts.retain(|s| !s.path.starts_with("$anim$::"));
+        }
+    }
+
+    pub fn entity_ids(&self) -> Vec<u32> {
+        self.scripts.keys().copied().collect()
+    }
+
+    pub fn entity_has_scripts(&self, entity_id: u32) -> bool {
+        self.scripts
+            .get(&entity_id)
+            .is_some_and(|scripts| !scripts.is_empty())
+    }
+
+    pub fn clear_control_script_cache(&mut self) {
+        self.control_script_cache.clear();
+    }
+
+    pub fn set_play_script_input(&self, input: PlayScriptInput) {
+        if let Ok(mut guard) = self.api_ctx.play_input.lock() {
+            *guard = input;
+        }
+    }
+
+    /// Publica el estado de interacción para que la API Rhai lo lea.
+    pub fn set_interaction_state(&self, state: InteractionState) {
+        if let Ok(mut guard) = self.api_ctx.interaction.lock() {
+            *guard = state;
+        }
+    }
+
+    /// Publica los ids vivos de emisores para `engine.has_particle_emitter(id)`.
+    pub fn set_particle_emitter_ids(&self, ids: Vec<u64>) {
+        if let Ok(mut guard) = self.api_ctx.particle_emitters.lock() {
+            *guard = ids;
+        }
+    }
+
+    pub fn sync_graphics_texture_tier_readback(&self, tier: &str) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.graphics_texture_tier.lock() {
+            *guard = tier.to_string();
+        }
+    }
+
+    pub fn sync_reflection_tier_readback(&self, tier: &str) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.reflection_tier.lock() {
+            *guard = tier.to_string();
+        }
+    }
+
+    pub fn sync_shadow_tier_readback(&self, tier: &str) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.shadow_tier.lock() {
+            *guard = tier.to_string();
+        }
+    }
+
+    pub fn sync_reflection_mode_readback(&self, mode: &str) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.reflection_mode.lock() {
+            *guard = mode.to_string();
+        }
+    }
+
+    pub fn sync_vsync_readback(&self, enabled: bool) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.vsync_enabled.lock() {
+            *guard = enabled;
+        }
+    }
+
+    pub fn sync_taa_readback(&self, enabled: bool) {
+        if self.profile != ScriptEngineProfile::Engine3d {
+            return;
+        }
+        if let Ok(mut guard) = self.api_ctx.taa_enabled.lock() {
+            *guard = enabled;
+        }
+    }
+
+    pub fn sync_ui_menu_readback(&self, open: bool) {
+        if let Ok(mut guard) = self.api_ctx.ui_menu_open.lock() {
+            *guard = open;
+        }
+    }
+
+    /// Sincroniza el readback de vida por `key` para `engine.life(key)`.
+    pub fn sync_life_readback(&self, values: &std::collections::HashMap<String, f32>) {
+        if let Ok(mut guard) = self.api_ctx.life_values.lock() {
+            *guard = values.clone();
+        }
+    }
+
+    pub fn reset_scene_play_state(&mut self) {
+        self.scene_started = false;
+    }
+
+    pub fn scene_id(&self) -> u32 {
+        self.scene_id
+    }
+}

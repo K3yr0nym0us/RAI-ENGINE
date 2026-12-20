@@ -1,0 +1,57 @@
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use super::types::{ContainerWriteReport, EntryInput, EntryKind};
+use super::write::write_container;
+
+/// Writes `entries` (given as paths inside `staging_dir`) to `save_path` as a
+/// `.raisave` container. Convenience for the editor packer: paths are taken
+/// relative to `staging_dir`, sorted, and classified by the caller-provided
+/// kind mapping through `classify`.
+pub fn write_container_from_dir(
+    staging_dir: &Path,
+    save_path: &Path,
+    classify: impl Fn(&str) -> EntryKind,
+) -> Result<ContainerWriteReport, String> {
+    fn collect(dir: &Path, root: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+        let mut entries: Vec<_> = fs::read_dir(dir)
+            .map_err(|error| format!("no se pudo leer {}: {error}", dir.display()))?
+            .filter_map(Result::ok)
+            .collect();
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let path = entry.path();
+            if path.is_dir() {
+                collect(&path, root, out)?;
+                continue;
+            }
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|_| format!("ruta fuera del staging: {}", path.display()))?;
+            out.push((relative.to_string_lossy().replace('\\', "/"), path));
+        }
+        Ok(())
+    }
+
+    if let Some(parent) = save_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("no se pudo crear {}: {error}", parent.display()))?;
+    }
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    collect(staging_dir, staging_dir, &mut files)?;
+    let inputs: Vec<EntryInput<'_>> = files
+        .iter()
+        .map(|(name, path)| EntryInput::file(name, classify(name), path))
+        .collect();
+    let file = fs::File::create(save_path)
+        .map_err(|error| format!("no se pudo crear {}: {error}", save_path.display()))?;
+    let mut buffered = io::BufWriter::new(file);
+    let report = write_container(&mut buffered, &inputs)?;
+    buffered
+        .flush()
+        .map_err(|error| format!("no se pudo escribir {}: {error}", save_path.display()))?;
+    Ok(report)
+}
