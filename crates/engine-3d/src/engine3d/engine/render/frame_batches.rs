@@ -149,10 +149,10 @@ impl State {
                 {
                     return None;
                 }
-                let strict = is_ground || is_aabb_visible_3d(&frustum_vp, mesh_center, mesh_half);
+                let strict = is_ground || is_aabb_visible_3d(frustum_vp, mesh_center, mesh_half);
                 let caster = is_ground
                     || is_shadow_caster_visible(
-                        &frustum_vp,
+                        frustum_vp,
                         mesh_center,
                         mesh_half,
                         light_dir,

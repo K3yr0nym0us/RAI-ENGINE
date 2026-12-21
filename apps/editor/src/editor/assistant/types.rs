@@ -23,8 +23,6 @@ pub const PANEL_KEYS: [&str; 8] = [
     "mundo",
 ];
 
-/// Polling cadence for `GET /api/session/{id}/message` (documented flow).
-
 /// Who wrote a chat bubble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {

@@ -486,15 +486,16 @@ impl State {
 
         let mut gizmos: Vec<crate::engine3d::vulkan::GizmoBatch> = Vec::new();
 
-        if self.debug_mode && !self.preview_playing {
-            if self.collision_overlay_buffer.vertex_count > 0 {
-                gizmos.push(crate::engine3d::vulkan::GizmoBatch {
-                    vertices: &self.collision_overlay_buffer.vertex_buffer,
-                    vertex_count: self.collision_overlay_buffer.vertex_count,
-                    uniform: &world_uni_bytes,
-                    lines: true,
-                });
-            }
+        if self.debug_mode
+            && !self.preview_playing
+            && self.collision_overlay_buffer.vertex_count > 0
+        {
+            gizmos.push(crate::engine3d::vulkan::GizmoBatch {
+                vertices: &self.collision_overlay_buffer.vertex_buffer,
+                vertex_count: self.collision_overlay_buffer.vertex_count,
+                uniform: &world_uni_bytes,
+                lines: true,
+            });
         }
 
         if (!self.preview_playing || self.debug_mode) && self.probe_gizmo_buffer.vertex_count > 0 {
@@ -889,7 +890,8 @@ impl State {
                 log::error!("no se pudo grabar el frame: {}", first_line(&error.message));
                 Validation
             })?;
-        drop(input);
+        // End `input` borrow before dropping the backing buffers it references.
+        let _ = input;
         drop((
             rt,
             gizmos,
