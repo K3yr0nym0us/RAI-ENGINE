@@ -10,22 +10,8 @@ use winit::keyboard::KeyCode;
 /// sin depender del foco de ventana. Esto evita el bug de "toggle" que ocurre
 /// cuando la ventana del motor pierde el foco (p. ej. al hacer click en una
 /// ventana modal del editor) y el keyup de Control nunca llega al viewport.
-#[cfg(target_os = "windows")]
 pub(super) fn query_ctrl_held_os() -> bool {
-    // SAFETY: GetAsyncKeyState es seguro de llamar en cualquier contexto Win32.
-    unsafe {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{
-            GetAsyncKeyState, VK_LCONTROL, VK_RCONTROL,
-        };
-        let left = (GetAsyncKeyState(VK_LCONTROL.0 as i32) as u16 & 0x8000) != 0;
-        let right = (GetAsyncKeyState(VK_RCONTROL.0 as i32) as u16 & 0x8000) != 0;
-        left || right
-    }
-}
-
-#[cfg(not(target_os = "windows"))]
-pub(super) fn query_ctrl_held_os() -> bool {
-    false
+    rai_engine_core::platform::query_ctrl_held_os()
 }
 
 /// Convierte un `KeyCode` de winit a la string de control usada en los bindings.
@@ -103,9 +89,5 @@ pub(super) fn map_gamepad_control_key(button: GamepadButton) -> Option<&'static 
 pub(super) const ENTITY_CLICK_DRAG_THRESHOLD_PX: f32 = 5.0;
 
 pub(super) fn monitor_refresh_hz(window: &winit::window::Window) -> u32 {
-    window
-        .current_monitor()
-        .and_then(|monitor| monitor.refresh_rate_millihertz())
-        .map(|millihertz| ((millihertz as f64 / 1000.0).round() as u32).max(1))
-        .unwrap_or(60)
+    rai_engine_core::platform::monitor_refresh_hz(window)
 }

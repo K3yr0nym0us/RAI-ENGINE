@@ -78,6 +78,16 @@ pub(crate) mod worldgen_modal;
 
 use crate::editor::app::EditorApp;
 
+/// Trunca un nombre de recurso a 14 caracteres, añadiendo `…` si se recorta.
+pub(crate) fn truncated_name(name: &str) -> String {
+    const MAX_CHARS: usize = 14;
+    if name.chars().count() > MAX_CHARS {
+        format!("{}…", name.chars().take(MAX_CHARS - 1).collect::<String>())
+    } else {
+        name.to_string()
+    }
+}
+
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     frame::show(ui, app);
     // Flotante sobre todos los paneles: el chat sigue disponible sobre la

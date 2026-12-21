@@ -9,14 +9,14 @@ mod transcode;
 pub use bcn::{
     Bc7AlphaMode, TextureCompressionProfile, compress_rtex_image, decode_bc_level,
     decode_bc1_level, decode_bc5_level, decode_bc7_level, decode_rtex_mips_rgba, encode_bc1_level,
-    encode_bc5_level, encode_bc7_level, mip_dimensions, pack_orm,
+    encode_bc5_level, encode_bc7_level, mip_dimensions, normal_z_byte, pack_orm, pad_to_blocks,
 };
 pub use mesh::{SkinnedMeshVertex, StaticMeshVertex};
 pub use raiasset::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, AssetState, BakeInput, BakeLod, BakeMeshPart,
     BakeSkinnedPart, ChunkEntry, ChunkType, ImportedAnimationClip, ImportedSkeleton, MaterialDesc,
     RAI_IMPORTER_VERSION, RAIA_MAGIC, RaiassetFile, SourceExt, read_material_chunk, read_raiasset,
-    write_raiasset, write_raiasset_atomic,
+    write_raiasset, write_raiasset_atomic, write_string,
 };
 pub use rtex::{
     CompressionType, RTEX_MAGIC, RTEX_VERSION, RTEX_VERSION_MIN, RtexData, TextureFormat,

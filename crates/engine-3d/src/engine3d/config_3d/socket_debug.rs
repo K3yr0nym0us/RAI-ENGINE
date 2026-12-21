@@ -5,18 +5,7 @@ use glam::Vec3;
 use crate::engine3d::config_3d::entity_sockets::{bone_world_transform, socket_world_transform};
 use crate::engine3d::ecs::EntityId;
 use crate::engine3d::engine::State;
-use crate::engine3d::gizmo::{self, GizmoVertex};
-
-fn push_line(verts: &mut Vec<GizmoVertex>, a: Vec3, b: Vec3, color: [f32; 4]) {
-    verts.push(GizmoVertex {
-        position: a.to_array(),
-        color,
-    });
-    verts.push(GizmoVertex {
-        position: b.to_array(),
-        color,
-    });
-}
+use crate::engine3d::gizmo::{self, GizmoVertex, push_line};
 
 fn push_socket_axes(verts: &mut Vec<GizmoVertex>, p: Vec3, rotation: glam::Quat) {
     let s = 0.08_f32;

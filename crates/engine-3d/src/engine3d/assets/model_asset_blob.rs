@@ -17,12 +17,7 @@ const ANIM_MAGIC: &[u8; 4] = b"ANIM";
 const ANIM_VERSION: u16 = 1;
 
 fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
-    let bytes = s.as_bytes();
-    let len = u16::try_from(bytes.len()).map_err(|_| {
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, "string demasiado largo")
-    })?;
-    w.write_all(&len.to_le_bytes())?;
-    w.write_all(bytes)
+    rai_engine_core::assets::write_string(w, s)
 }
 
 fn read_string(r: &mut impl Read) -> std::io::Result<String> {

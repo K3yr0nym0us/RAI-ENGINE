@@ -124,17 +124,9 @@ impl State {
     /// Compatibilidad IPC 2D: en 3D el hint Ctrl no se dibuja (solo HUD vía `screen_hud_image`).
     pub fn set_snap_hint_visible(&mut self, _visible: bool) {}
 
-    fn selection_entity_ids(&self) -> Vec<crate::engine3d::ecs::EntityId> {
-        if !self.selected_entities.is_empty() {
-            self.selected_entities.clone()
-        } else {
-            self.selected_entity.into_iter().collect()
-        }
-    }
-
     /// AABB mundial de la selección: centro + semiejes (misma fuente para gizmo y rotación).
     pub fn selection_world_bounds(&self) -> Option<(glam::Vec3, glam::Vec3)> {
-        let ids = self.selection_entity_ids();
+        let ids = self.selected_entity_ids();
         if ids.is_empty() {
             return None;
         }

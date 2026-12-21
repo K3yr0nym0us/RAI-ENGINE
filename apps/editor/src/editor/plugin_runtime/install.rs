@@ -142,7 +142,7 @@ pub(super) fn activate_assistant(exe: &Path) -> Result<(), String> {
                 "version": "2.0.0",
                 "opencodePath": exe.to_string_lossy(),
                 "workspaceDir": workspace_dir().to_string_lossy(),
-                "installedAt": now_iso(),
+                "installedAt": rai_plugin_host::state::now_epoch(),
                 "bundled": bundled,
             }),
         );
@@ -157,15 +157,6 @@ pub(super) fn activate_assistant(exe: &Path) -> Result<(), String> {
         list.push(json!(ASSISTANT_ID));
     }
     write_state(&state)
-}
-
-fn now_iso() -> String {
-    // ISO-8601 UTC sin dependencias de fecha: segundos desde epoch + formateo simple.
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
-    format!("{secs}")
 }
 
 /// Runs an HTTP action on a worker thread and publishes its result in the UI

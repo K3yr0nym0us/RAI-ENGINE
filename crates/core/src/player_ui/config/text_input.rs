@@ -1,10 +1,6 @@
 use crate::i18n::TextValue;
 
-use super::button::button_size_ndc_for_text;
-use super::rect::{
-    HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, hud_layout_factors, impl_hud_rect,
-    ndc_height_for_width, source_aspect_from_ndc_rect,
-};
+use super::rect::impl_hud_rect;
 use crate::player_ui::animation::HudElementAnimation;
 
 /// Campo de texto editable en play ("elementos comunes").
@@ -58,7 +54,13 @@ impl_hud_rect!(PlayerUiTextInput);
 
 impl PlayerUiTextInput {
     pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
-        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+        super::rect::sync_height_for_viewport(
+            &mut self.height,
+            self.width,
+            self.source_aspect,
+            viewport_w,
+            viewport_h,
+        );
     }
 
     /// Misma regla de ajuste que el botón: bidireccional, centro fijo y
@@ -70,28 +72,17 @@ impl PlayerUiTextInput {
         viewport_w: f32,
         viewport_h: f32,
     ) {
-        let (need_w_rendered, need_h_rendered) = button_size_ndc_for_text(
-            text_w_px,
-            text_h_px,
+        super::button::fit_text_rect_to_content(
+            &mut self.width,
+            &mut self.height,
+            &mut self.source_aspect,
             self.padding_x,
             self.padding_y,
+            text_w_px,
+            text_h_px,
             viewport_w,
             viewport_h,
         );
-        // Same authored-space conversion as the button (see its doc).
-        let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
-        let need_w = need_w_rendered / fx;
-        let need_h = need_h_rendered / fy;
-        if need_w != self.width || need_h != self.height {
-            self.width = need_w;
-            self.height = need_h;
-            self.source_aspect = source_aspect_from_ndc_rect(
-                self.width,
-                self.height,
-                HUD_REFERENCE_WIDTH_PX,
-                HUD_REFERENCE_HEIGHT_PX,
-            );
-        }
     }
 
     /// Aplica el límite de longitud (en caracteres) al valor en curso.

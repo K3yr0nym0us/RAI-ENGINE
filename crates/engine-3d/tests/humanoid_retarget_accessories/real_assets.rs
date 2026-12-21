@@ -1,5 +1,54 @@
 use super::support::*;
 
+/// Modest authored motion on the source rig so sources without clips (player)
+/// still exercise the retarget path.
+fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> AnimationClip {
+    let mut channels = Vec::new();
+    if let Some(hips_joint) = source_map.get(HumanoidBone::Hips) {
+        let (_, hips_rot, hips_trans) =
+            source.bind_local[hips_joint].to_scale_rotation_translation();
+        channels.push(rot_channel(
+            hips_joint,
+            [
+                (0.0, hips_rot),
+                (
+                    1.0,
+                    (hips_rot * Quat::from_axis_angle(Vec3::Y, 12.0_f32.to_radians())).normalize(),
+                ),
+            ],
+        ));
+        channels.push(translation_channel(
+            hips_joint,
+            [
+                (0.0, hips_trans),
+                (1.0, hips_trans + Vec3::new(0.05, -0.02, 0.08)),
+            ],
+        ));
+    }
+    let modest = [
+        (HumanoidBone::Spine, Vec3::X, 12.0_f32),
+        (HumanoidBone::Neck, Vec3::Z, 10.0),
+        (HumanoidBone::UpperArmL, Vec3::X, 25.0),
+        (HumanoidBone::UpperArmR, Vec3::X, -25.0),
+        (HumanoidBone::LowerArmL, Vec3::X, 25.0),
+        (HumanoidBone::UpperLegR, Vec3::X, 15.0),
+    ];
+    for (bone, axis, deg) in modest {
+        let Some(joint) = source_map.get(bone) else {
+            continue;
+        };
+        let (_, base_rot, _) = source.bind_local[joint].to_scale_rotation_translation();
+        let moved = (base_rot * Quat::from_axis_angle(axis, deg.to_radians())).normalize();
+        channels.push(rot_channel(joint, [(0.0, base_rot), (1.0, moved)]));
+    }
+    AnimationClip {
+        name: "__synthetic_motion".to_string(),
+        duration_s: 1.0,
+        fps: 30.0,
+        channels,
+    }
+}
+
 #[test]
 fn fsb_accessories_are_standalone_and_markers_are_known() {
     // Guards the empirical premise of the regression tests: fsb really has

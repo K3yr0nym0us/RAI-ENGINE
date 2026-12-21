@@ -1,6 +1,6 @@
 use crate::i18n::TextValue;
 
-use super::rect::{HasUiHudRect, UiHudRect, ndc_height_for_width};
+use super::rect::impl_hud_rect;
 use crate::player_ui::animation::HudElementAnimation;
 
 #[derive(Clone, Debug)]
@@ -49,20 +49,17 @@ pub struct PlayerUiTextBox {
 
 impl PlayerUiTextBox {
     pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
-        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+        super::rect::sync_height_for_viewport(
+            &mut self.height,
+            self.width,
+            self.source_aspect,
+            viewport_w,
+            viewport_h,
+        );
     }
 }
 
-impl HasUiHudRect for PlayerUiTextBox {
-    fn ui_hud_rect(&self) -> UiHudRect {
-        UiHudRect {
-            center_x: self.center_x,
-            center_y: self.center_y,
-            width: self.width,
-            height: self.height,
-        }
-    }
-}
+impl_hud_rect!(PlayerUiTextBox);
 
 /// Color de texto por defecto de una caja nueva: el blanco puro que el render
 /// de texto usaba hasta ahora como tinte fijo (`[1.0; 4]`), para que una caja

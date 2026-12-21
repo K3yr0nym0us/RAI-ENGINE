@@ -81,6 +81,9 @@ mod style;
 mod theme;
 mod widgets;
 
+pub(in crate::engine3d::config_3d::player_ui) use layout::ndc_rect_to_points;
+pub(in crate::engine3d::config_3d::player_ui) use style::{color32, scaled_alpha};
+
 pub use context::EguiHud;
 pub use input::EguiHudInput;
 

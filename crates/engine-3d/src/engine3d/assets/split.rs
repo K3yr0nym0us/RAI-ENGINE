@@ -8,8 +8,9 @@
 
 use std::path::Path;
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Vec3};
 
+use crate::engine3d::config_3d::model_asset::skeleton::node_local_matrix;
 use crate::engine3d::ipc::ModelSplitPart;
 
 pub struct ModelSplitAnalysis {
@@ -139,21 +140,6 @@ fn accessor_bounds(accessor: &gltf::Accessor) -> ([f32; 3], [f32; 3]) {
         .and_then(|value| serde_json::from_value::<[f32; 3]>(value).ok())
         .unwrap_or([0.0; 3]);
     (min, max)
-}
-
-fn node_local_matrix(node: &gltf::Node) -> Mat4 {
-    match node.transform() {
-        gltf::scene::Transform::Matrix { matrix } => Mat4::from_cols_array_2d(&matrix),
-        gltf::scene::Transform::Decomposed {
-            translation,
-            rotation,
-            scale,
-        } => Mat4::from_scale_rotation_translation(
-            Vec3::from(scale),
-            Quat::from_array(rotation),
-            Vec3::from(translation),
-        ),
-    }
 }
 
 fn transformed_bounds(world: Mat4, min: [f32; 3], max: [f32; 3]) -> ([f32; 3], [f32; 3]) {

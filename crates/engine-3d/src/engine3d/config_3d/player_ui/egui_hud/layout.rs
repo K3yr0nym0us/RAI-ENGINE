@@ -7,7 +7,10 @@ use super::snapshot::HudRef;
 
 /// Rect NDC (centro+tamaño) a rect egui en puntos del viewport.
 /// `viewport_pts` es el tamaño del viewport en puntos (px / ppp).
-pub(super) fn ndc_rect_to_points(rect: UiHudRect, viewport_pts: Vec2) -> Rect {
+pub(in crate::engine3d::config_3d::player_ui) fn ndc_rect_to_points(
+    rect: UiHudRect,
+    viewport_pts: Vec2,
+) -> Rect {
     let x = (rect.center_x - rect.width * 0.5 + 1.0) * 0.5 * viewport_pts.x;
     let y = (1.0 - (rect.center_y + rect.height * 0.5)) * 0.5 * viewport_pts.y;
     Rect::from_min_size(

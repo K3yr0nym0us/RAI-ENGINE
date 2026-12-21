@@ -1,8 +1,8 @@
 use crate::i18n::TextValue;
 
 use super::rect::{
-    HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, HasUiHudRect, UiHudRect, hud_layout_factors,
-    ndc_height_for_width, source_aspect_from_ndc_rect,
+    HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, hud_layout_factors, impl_hud_rect,
+    source_aspect_from_ndc_rect,
 };
 use crate::player_ui::animation::HudElementAnimation;
 
@@ -118,9 +118,44 @@ pub fn button_size_ndc_for_text(
     )
 }
 
+pub(super) fn fit_text_rect_to_content(
+    width: &mut f32,
+    height: &mut f32,
+    source_aspect: &mut f32,
+    padding_x: f32,
+    padding_y: f32,
+    text_w_px: f32,
+    text_h_px: f32,
+    viewport_w: f32,
+    viewport_h: f32,
+) {
+    let (need_w_rendered, need_h_rendered) = button_size_ndc_for_text(
+        text_w_px, text_h_px, padding_x, padding_y, viewport_w, viewport_h,
+    );
+    let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
+    let need_w = need_w_rendered / fx;
+    let need_h = need_h_rendered / fy;
+    if need_w != *width || need_h != *height {
+        *width = need_w;
+        *height = need_h;
+        *source_aspect = source_aspect_from_ndc_rect(
+            *width,
+            *height,
+            HUD_REFERENCE_WIDTH_PX,
+            HUD_REFERENCE_HEIGHT_PX,
+        );
+    }
+}
+
 impl PlayerUiButton {
     pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
-        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+        super::rect::sync_height_for_viewport(
+            &mut self.height,
+            self.width,
+            self.source_aspect,
+            viewport_w,
+            viewport_h,
+        );
     }
 
     /// Ajusta el rect al contenido en ambas direcciones: lo fija a
@@ -141,27 +176,17 @@ impl PlayerUiButton {
         viewport_w: f32,
         viewport_h: f32,
     ) {
-        let (need_w_rendered, need_h_rendered) = button_size_ndc_for_text(
-            text_w_px,
-            text_h_px,
+        fit_text_rect_to_content(
+            &mut self.width,
+            &mut self.height,
+            &mut self.source_aspect,
             self.padding_x,
             self.padding_y,
+            text_w_px,
+            text_h_px,
             viewport_w,
             viewport_h,
         );
-        let (fx, fy) = hud_layout_factors(viewport_w, viewport_h);
-        let need_w = need_w_rendered / fx;
-        let need_h = need_h_rendered / fy;
-        if need_w != self.width || need_h != self.height {
-            self.width = need_w;
-            self.height = need_h;
-            self.source_aspect = source_aspect_from_ndc_rect(
-                self.width,
-                self.height,
-                HUD_REFERENCE_WIDTH_PX,
-                HUD_REFERENCE_HEIGHT_PX,
-            );
-        }
     }
 
     /// Override de fondo para el estado actual, si el autor lo definió.
@@ -191,16 +216,7 @@ impl PlayerUiButton {
     }
 }
 
-impl HasUiHudRect for PlayerUiButton {
-    fn ui_hud_rect(&self) -> UiHudRect {
-        UiHudRect {
-            center_x: self.center_x,
-            center_y: self.center_y,
-            width: self.width,
-            height: self.height,
-        }
-    }
-}
+impl_hud_rect!(PlayerUiButton);
 
 pub fn default_button_size_ndc(shape_type: &str) -> (f32, f32) {
     match shape_type {

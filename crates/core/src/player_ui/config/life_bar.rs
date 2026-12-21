@@ -1,4 +1,4 @@
-use super::rect::{impl_hud_rect, ndc_height_for_width};
+use super::rect::impl_hud_rect;
 use crate::player_ui::animation::HudElementAnimation;
 
 /// Barra de vida HUD: fondo completo + relleno según `current_health / max_health`.
@@ -193,7 +193,13 @@ pub fn format_life_value(value: f32) -> String {
 
 impl PlayerUiLifeBar {
     pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
-        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+        super::rect::sync_height_for_viewport(
+            &mut self.height,
+            self.width,
+            self.source_aspect,
+            viewport_w,
+            viewport_h,
+        );
     }
 
     /// Sanea `max_health` (> 0) y clampea `current_health` a `0..=max`.

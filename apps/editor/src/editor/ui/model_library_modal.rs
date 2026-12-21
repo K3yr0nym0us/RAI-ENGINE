@@ -18,6 +18,7 @@ use crate::editor::model_thumbnails::{ModelThumbnailCache, THUMBNAIL_SIZE, Thumb
 use crate::editor::theme;
 
 use super::sidebar_left::RemoveAssetDraft;
+use super::truncated_name;
 use super::widgets;
 
 const CARD_SIZE: f32 = 104.0;
@@ -136,15 +137,6 @@ fn state_badge(
         )),
         Some("failed") => Some((icons::WARNING, theme::DANGER, tr(locale, "Import failed"))),
         _ => None,
-    }
-}
-
-pub(crate) fn truncated_name(name: &str) -> String {
-    const MAX_CHARS: usize = 14;
-    if name.chars().count() > MAX_CHARS {
-        format!("{}…", name.chars().take(MAX_CHARS - 1).collect::<String>())
-    } else {
-        name.to_string()
     }
 }
 

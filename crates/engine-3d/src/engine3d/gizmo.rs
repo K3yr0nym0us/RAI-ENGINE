@@ -94,6 +94,23 @@ fn push_quad(
     push_tri(verts, a, c, d, color);
 }
 
+/// Pushes a single line (two vertices) into a line-list vertex buffer.
+pub(crate) fn push_line(
+    verts: &mut Vec<GizmoVertex>,
+    a: glam::Vec3,
+    b: glam::Vec3,
+    color: [f32; 4],
+) {
+    verts.push(GizmoVertex {
+        position: a.to_array(),
+        color,
+    });
+    verts.push(GizmoVertex {
+        position: b.to_array(),
+        color,
+    });
+}
+
 fn add_arrow_x(verts: &mut Vec<GizmoVertex>, length: f32, color: [f32; 4]) {
     let tip = length;
     let base = length * 0.77;

@@ -9,6 +9,7 @@
 use serde_json::{Value, json};
 
 use crate::editor::assets::{AssetEntry, asset_reference_matches};
+use crate::editor::project_state::string_field as trimmed_str;
 
 pub(crate) const RETARGET_SOURCE_KEY: &str = "retarget_source_model_id";
 pub(crate) const RETARGET_CLIP_KEY: &str = "retarget_clip";
@@ -52,15 +53,6 @@ pub(crate) fn remove_command(
         "source_model_id": source_model_id,
         "clip_name": clip_name,
     })
-}
-
-fn trimmed_str(value: &Value, key: &str) -> Option<String> {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
 }
 
 /// Accumulated per-clip sends, seeded from the singular pair for manifests

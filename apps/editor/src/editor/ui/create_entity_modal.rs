@@ -22,6 +22,7 @@ use super::sidebar_left::entities::{
     create_tooltip, entity_kind_catalog,
 };
 use super::sidebar_left::{EntityKind, create_entity};
+use super::truncated_name;
 use super::widgets;
 
 /// Misma huella que las tarjetas de la biblioteca de modelos.
@@ -59,15 +60,6 @@ pub(crate) fn grid_gutters(
 /// Keeps the persisted tab inside the category catalog if it ever goes stale.
 fn selected_tab(tab: usize, catalog_len: usize) -> usize {
     tab.min(catalog_len.saturating_sub(1))
-}
-
-fn truncated_name(name: &str) -> String {
-    const MAX_CHARS: usize = 14;
-    if name.chars().count() > MAX_CHARS {
-        format!("{}…", name.chars().take(MAX_CHARS - 1).collect::<String>())
-    } else {
-        name.to_string()
-    }
 }
 
 /// Badge/tooltip text for a card that cannot be used yet. Ready cards have

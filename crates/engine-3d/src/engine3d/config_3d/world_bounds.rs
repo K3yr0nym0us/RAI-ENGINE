@@ -4,7 +4,7 @@ use glam::Vec3;
 use crate::engine3d::config_3d::directional_light::DEFAULT_LIGHT_DIR;
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::engine::State;
-use crate::engine3d::gizmo::{GizmoBuffer, GizmoVertex};
+use crate::engine3d::gizmo::{GizmoBuffer, GizmoVertex, push_line};
 
 /// Extensión por defecto de cada cara desde el origen (mundo 100×100).
 pub const DEFAULT_WORLD_FACE_3D: f32 = 50.0;
@@ -103,17 +103,6 @@ fn clamp_face(value: f32) -> f32 {
 
 fn sky_rgba(rgb: [f32; 3]) -> [f32; 4] {
     [rgb[0], rgb[1], rgb[2], 1.0]
-}
-
-fn push_wire_line(verts: &mut Vec<GizmoVertex>, a: Vec3, b: Vec3, color: [f32; 4]) {
-    verts.push(GizmoVertex {
-        position: a.to_array(),
-        color,
-    });
-    verts.push(GizmoVertex {
-        position: b.to_array(),
-        color,
-    });
 }
 
 impl WorldBounds3D {
@@ -279,14 +268,14 @@ impl WorldBounds3D {
         let bottom = corners(y0);
         let top = corners(y1);
         for i in 0..4 {
-            push_wire_line(
+            push_line(
                 &mut verts,
                 bottom[i],
                 bottom[(i + 1) % 4],
                 WORLD_BOUNDS_COLOR,
             );
-            push_wire_line(&mut verts, top[i], top[(i + 1) % 4], WORLD_BOUNDS_COLOR);
-            push_wire_line(&mut verts, bottom[i], top[i], WORLD_BOUNDS_COLOR);
+            push_line(&mut verts, top[i], top[(i + 1) % 4], WORLD_BOUNDS_COLOR);
+            push_line(&mut verts, bottom[i], top[i], WORLD_BOUNDS_COLOR);
         }
         verts
     }

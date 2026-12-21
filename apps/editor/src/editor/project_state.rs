@@ -197,7 +197,7 @@ fn entity_meta_from_manifest(manifest: &Value) -> BTreeMap<String, Value> {
     result
 }
 
-fn string_field(value: &Value, key: &str) -> Option<String> {
+pub(crate) fn string_field(value: &Value, key: &str) -> Option<String> {
     value
         .get(key)
         .and_then(Value::as_str)

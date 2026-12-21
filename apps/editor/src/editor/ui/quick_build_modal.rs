@@ -8,6 +8,7 @@ use egui::RichText;
 use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
 
+use crate::editor::blueprint_inheritance::value_id;
 use crate::editor::ui::sidebar_left::QuickBuildDeleteDraft;
 
 use crate::editor::app::EditorApp;
@@ -52,14 +53,6 @@ fn text_field(value: &Value, key: &str) -> String {
                 .map(|id| id.to_string())
         })
         .unwrap_or_default()
-}
-
-fn value_id(value: Option<&Value>) -> Option<String> {
-    match value? {
-        Value::String(text) => Some(text.clone()),
-        Value::Number(number) => Some(number.to_string()),
-        _ => None,
-    }
 }
 
 fn category_of(value: &Value) -> &'static str {

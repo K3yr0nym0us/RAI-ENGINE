@@ -75,6 +75,34 @@ pub fn ndc_height_for_width(
     width_ndc * viewport_w / (viewport_h * source_aspect)
 }
 
+/// Syncs the authored height so the rect keeps its physical aspect at the
+/// given viewport. Shared by HUD element types that store
+/// `width/height/source_aspect`.
+pub(super) fn sync_height_for_viewport(
+    height: &mut f32,
+    width: f32,
+    source_aspect: f32,
+    viewport_w: f32,
+    viewport_h: f32,
+) {
+    *height = ndc_height_for_width(width, source_aspect, viewport_w, viewport_h);
+}
+
+/// Builds a [`UiHudRect`] from the common HUD rect fields.
+pub(super) fn ui_hud_rect_fields(
+    center_x: f32,
+    center_y: f32,
+    width: f32,
+    height: f32,
+) -> UiHudRect {
+    UiHudRect {
+        center_x,
+        center_y,
+        width,
+        height,
+    }
+}
+
 /// Physical width/height ratio (px) of an NDC rect at the given viewport:
 /// `(width_ndc * viewport_w) / (height_ndc * viewport_h)`. Passing the
 /// reference size (1920x1080) yields the ratio the rect has at 1080p.

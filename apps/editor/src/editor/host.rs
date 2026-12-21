@@ -184,9 +184,6 @@ impl InProcessEngine {
     }
 }
 
-/// Icono de ventana, el mismo PNG que usa el launcher (`assets/RAI-ENGINE-LOGO.png`).
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../../assets/RAI-ENGINE-LOGO.png");
-
 /// Tamaño inicial del viewport central antes del primer layout de egui.
 pub(super) fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
     let inner = window.inner_size();
@@ -221,11 +218,7 @@ pub(super) fn exit_editor_now(temp_extract_dir: Option<&std::path::Path>) -> ! {
 }
 
 pub(super) fn app_window_icon() -> Option<winit::window::Icon> {
-    let image = image::load_from_memory(APP_ICON_PNG).ok()?;
-    let resized = image.resize_exact(256, 256, image::imageops::FilterType::Lanczos3);
-    let rgba = resized.to_rgba8();
-    let (width, height) = rgba.dimensions();
-    winit::window::Icon::from_rgba(rgba.into_raw(), width, height).ok()
+    rai_engine_core::platform::app_window_icon()
 }
 
 pub(super) struct EditorWindow {
@@ -442,11 +435,7 @@ impl Drop for EditorApplication {
 }
 
 pub(super) fn monitor_refresh_hz(window: &Window) -> u32 {
-    window
-        .current_monitor()
-        .and_then(|monitor| monitor.refresh_rate_millihertz())
-        .map(|millihertz| ((millihertz as f64 / 1000.0).round() as u32).max(1))
-        .unwrap_or(60)
+    rai_engine_core::platform::monitor_refresh_hz(window)
 }
 
 pub(super) fn max_monitor_refresh_hz(window: &Window) -> u32 {

@@ -193,6 +193,35 @@ pub fn app_window_icon() -> Option<winit::window::Icon> {
     winit::window::Icon::from_rgba(rgba.into_raw(), width, height).ok()
 }
 
+/// Refresh rate del monitor actual de la ventana (Hz, m�nimo 1). Fallback 60 Hz.
+pub fn monitor_refresh_hz(window: &winit::window::Window) -> u32 {
+    window
+        .current_monitor()
+        .and_then(|monitor| monitor.refresh_rate_millihertz())
+        .map(|millihertz| ((millihertz as f64 / 1000.0).round() as u32).max(1))
+        .unwrap_or(60)
+}
+
+/// Windows `CREATE_NO_WINDOW` flag value (0 on other platforms).
+pub fn no_window_creation_flags() -> u32 {
+    if cfg!(windows) { 0x0800_0000 } else { 0 }
+}
+
+/// Suppresses console allocation for child processes on Windows.
+///
+/// Console-subsystem children spawned from a GUI process would otherwise
+/// allocate a visible console window unless this flag is set; piped stdio is
+/// unaffected. No-op on non-Windows platforms.
+pub fn apply_no_window(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        cmd.creation_flags(no_window_creation_flags());
+    }
+    #[cfg(not(windows))]
+    let _ = (cmd, no_window_creation_flags());
+}
+
 #[cfg(target_os = "windows")]
 pub fn query_ctrl_held_os() -> bool {
     unsafe {
@@ -296,8 +325,8 @@ pub fn release_cursor_clip() {
 #[cfg(test)]
 mod tests {
     use super::{
-        OPENCODE_UPDATE_STALE_AFTER_MS, OpenCodeUpdatePhase, OpenCodeUpdateStatus,
-        ctrl_snap_active, opencode_update_status_path, shift_snap_active,
+        OPENCODE_UPDATE_STALE_AFTER_MS, OpenCodeUpdatePhase, OpenCodeUpdateStatus, apply_no_window,
+        ctrl_snap_active, no_window_creation_flags, opencode_update_status_path, shift_snap_active,
     };
 
     #[test]
@@ -421,5 +450,15 @@ mod tests {
         assert!(!shift_snap_active(false, true));
         #[cfg(not(target_os = "windows"))]
         assert!(shift_snap_active(false, true));
+    }
+
+    #[test]
+    fn no_window_creation_flags_match_the_platform() {
+        // CREATE_NO_WINDOW on Windows; no equivalent flag elsewhere.
+        let expected = if cfg!(windows) { 0x0800_0000 } else { 0 };
+        assert_eq!(no_window_creation_flags(), expected);
+        // Applying must be safe without spawning anything.
+        let mut cmd = std::process::Command::new("rai-no-such-exe");
+        apply_no_window(&mut cmd);
     }
 }

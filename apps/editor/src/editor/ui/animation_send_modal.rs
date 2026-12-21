@@ -27,7 +27,7 @@ use crate::editor::model_thumbnails::{THUMBNAIL_SIZE, ThumbnailState};
 use crate::editor::theme;
 
 use super::components::{self as ui_kit, ModalButtonStyle};
-use super::model_library_modal::truncated_name;
+use super::truncated_name;
 
 /// Tarjeta de destino: misma huella que la biblioteca de modelos.
 const CARD_SIZE: f32 = 104.0;

@@ -3,7 +3,7 @@ use glam::Vec3 as GlamVec3;
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::engine::State;
 use crate::engine3d::entity_save_meta::entity_category_uses_character_capsule;
-use crate::engine3d::gizmo::{self, GizmoVertex};
+use crate::engine3d::gizmo::{self, GizmoVertex, push_line};
 
 const COLOR_RAPIER: [f32; 4] = [0.2, 0.9, 1.0, 1.0];
 const COLOR_CHARACTER_CAPSULE: [f32; 4] = [1.0, 0.55, 0.1, 1.0];
@@ -47,17 +47,6 @@ fn push_wire_box(verts: &mut Vec<GizmoVertex>, center: GlamVec3, half: GlamVec3,
     line(c010, c011);
     line(c100, c101);
     line(c110, c111);
-}
-
-fn push_line(verts: &mut Vec<GizmoVertex>, a: GlamVec3, b: GlamVec3, color: [f32; 4]) {
-    verts.push(GizmoVertex {
-        position: a.to_array(),
-        color,
-    });
-    verts.push(GizmoVertex {
-        position: b.to_array(),
-        color,
-    });
 }
 
 fn push_horizontal_ring(

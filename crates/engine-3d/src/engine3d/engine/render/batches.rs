@@ -30,7 +30,7 @@ pub fn apply_surface_pbr_to_instance(
     inst.flag_pad[1] = crate::engine3d::config_3d::pbr_presets::instance_visual_alpha(pbr);
 }
 
-fn tex_layer_f32(state: &super::State, tex_idx: usize) -> f32 {
+pub(in crate::engine3d::engine) fn tex_layer_f32(state: &super::State, tex_idx: usize) -> f32 {
     if tex_idx == usize::MAX {
         return -1.0;
     }

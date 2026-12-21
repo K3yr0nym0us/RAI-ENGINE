@@ -15,14 +15,6 @@ use rai_engine_core::backend_policy::{EngineGpuProfile, resolve_backend};
 
 use super::app_state::App;
 
-pub(super) fn monitor_refresh_hz(window: &winit::window::Window) -> u32 {
-    window
-        .current_monitor()
-        .and_then(|monitor| monitor.refresh_rate_millihertz())
-        .map(|millihertz| ((millihertz as f64 / 1000.0).round() as u32).max(1))
-        .unwrap_or(60)
-}
-
 impl ApplicationHandler<EngineCommand> for App {
     /// Llamado al iniciar (y al volver de suspensión en móvil).
     /// Aquí creamos la ventana y el estado wgpu.
@@ -138,7 +130,7 @@ impl ApplicationHandler<EngineCommand> for App {
             let hz = self
                 .state
                 .as_ref()
-                .map(|state| monitor_refresh_hz(state.window()))
+                .map(|state| rai_engine_core::platform::monitor_refresh_hz(state.window()))
                 .unwrap_or(60);
             u64::from(hz.max(1))
         } else {

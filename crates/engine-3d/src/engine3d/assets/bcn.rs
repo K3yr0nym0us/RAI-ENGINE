@@ -69,27 +69,7 @@ pub fn encode_bc5_chain(mips: &[Vec<u8>], width: u32, height: u32) -> Option<Vec
 /// Comprime un único nivel RGBA8 a bloques BC5. Rellena a múltiplos de 4 texels
 /// replicando el borde y toma R/G (x/y) como dos canales.
 pub(crate) fn encode_bc5_level(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let width = width.max(1);
-    let height = height.max(1);
-    let (padded, padded_w, padded_h) = pad_to_blocks(rgba, width, height);
-    // BC5 comprime dos canales: se extrae R/G (x/y) a un búfer RG apretado.
-    let mut rg = vec![0u8; (padded_w * padded_h * 2) as usize];
-    for (dst, src) in rg
-        .as_chunks_mut::<2>()
-        .0
-        .iter_mut()
-        .zip(padded.as_chunks::<4>().0)
-    {
-        dst[0] = src[0];
-        dst[1] = src[1];
-    }
-    let surface = intel_tex_2::RgSurface {
-        data: &rg,
-        width: padded_w,
-        height: padded_h,
-        stride: padded_w * 2,
-    };
-    intel_tex_2::bc5::compress_blocks(&surface)
+    rai_engine_core::assets::encode_bc5_level(rgba, width, height)
 }
 
 /// Recorre la cadena rellenando cada mip a múltiplos de 4 texels y comprimiendo
@@ -152,59 +132,13 @@ pub fn decode_rtex_mips(rtex: &RtexData) -> Vec<Vec<u8>> {
 /// BC7 trabaja en bloques 4×4 y `intel_tex_2` exige dimensiones múltiplas de 4:
 /// los mips menores se rellenan replicando el borde.
 fn pad_to_blocks(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u32) {
-    let padded_w = width.max(4).div_ceil(4) * 4;
-    let padded_h = height.max(4).div_ceil(4) * 4;
-    if padded_w == width && padded_h == height {
-        return (rgba.to_vec(), width, height);
-    }
-    let mut out = vec![0u8; (padded_w * padded_h * 4) as usize];
-    for y in 0..padded_h {
-        let src_y = y.min(height - 1);
-        for x in 0..padded_w {
-            let src_x = x.min(width - 1);
-            let src = ((src_y * width + src_x) * 4) as usize;
-            let dst = ((y * padded_w + x) * 4) as usize;
-            out[dst..dst + 4].copy_from_slice(&rgba[src..src + 4]);
-        }
-    }
-    (out, padded_w, padded_h)
+    rai_engine_core::assets::pad_to_blocks(rgba, width, height)
 }
 
 /// Decodifica los bloques de un mip a RGBA8 exacto (`width`×`height`), recortando
 /// el relleno de los mips menores de 4 px.
 pub(crate) fn decode_bc7(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let width = width.max(1);
-    let height = height.max(1);
-    let blocks_x = (width as usize).div_ceil(4);
-    let blocks_y = (height as usize).div_ceil(4);
-    let mut out = vec![0u8; (width as usize) * (height as usize) * 4];
-    let mut block = [0u8; 4 * 4 * 4];
-
-    for by in 0..blocks_y {
-        for bx in 0..blocks_x {
-            let start = (by * blocks_x + bx) * 16;
-            let Some(compressed) = blocks.get(start..start + 16) else {
-                continue;
-            };
-            bcdec_rs::bc7(compressed, &mut block, 4 * 4);
-            for y in 0..4usize {
-                let ty = by * 4 + y;
-                if ty >= height as usize {
-                    break;
-                }
-                for x in 0..4usize {
-                    let tx = bx * 4 + x;
-                    if tx >= width as usize {
-                        break;
-                    }
-                    let src = (y * 4 + x) * 4;
-                    let dst = (ty * width as usize + tx) * 4;
-                    out[dst..dst + 4].copy_from_slice(&block[src..src + 4]);
-                }
-            }
-        }
-    }
-    out
+    rai_engine_core::assets::decode_bc7_level(blocks, width, height)
 }
 
 /// Decodifica los bloques de un mip BC1 a RGBA8 exacto (`width`×`height`).
@@ -218,45 +152,7 @@ pub(crate) fn decode_bc1(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
 /// `bcdec_rs` devuelve RG8; la `z` se reconstruye del vector unitario y el alfa
 /// se rellena a opaco.
 pub(crate) fn decode_bc5(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let width = width.max(1);
-    let height = height.max(1);
-    let blocks_x = (width as usize).div_ceil(4);
-    let blocks_y = (height as usize).div_ceil(4);
-    let mut out = vec![0u8; (width as usize) * (height as usize) * 4];
-    let mut block = [0u8; 4 * 4 * 2];
-
-    for by in 0..blocks_y {
-        for bx in 0..blocks_x {
-            let start = (by * blocks_x + bx) * 16;
-            let Some(compressed) = blocks.get(start..start + 16) else {
-                continue;
-            };
-            // `destination_pitch` en bytes por fila: 4 texels de 2 canales.
-            bcdec_rs::bc5(compressed, &mut block, 4 * 2, false);
-            for y in 0..4usize {
-                let ty = by * 4 + y;
-                if ty >= height as usize {
-                    break;
-                }
-                for x in 0..4usize {
-                    let tx = bx * 4 + x;
-                    if tx >= width as usize {
-                        break;
-                    }
-                    let src = (y * 4 + x) * 2;
-                    let dst = (ty * width as usize + tx) * 4;
-                    let (x_byte, y_byte) = (block[src], block[src + 1]);
-                    out[dst..dst + 4].copy_from_slice(&[
-                        x_byte,
-                        y_byte,
-                        normal_z_byte(x_byte, y_byte),
-                        255,
-                    ]);
-                }
-            }
-        }
-    }
-    out
+    rai_engine_core::assets::decode_bc5_level(blocks, width, height)
 }
 
 /// ¿El canal trae un normal map en espacio tangente? Se comprueba en una muestra
@@ -311,11 +207,9 @@ fn normal_byte(component: f32) -> u8 {
 /// pasa `x`/`y` a firmado lineal, reconstruye la `z` del vector unitario y la
 /// devuelve como byte lineal, que es el espacio que consume el shader al
 /// muestrear los normal maps RGBA (firmado = byte/255*2-1 una sola vez).
+#[cfg(test)]
 pub(crate) fn normal_z_byte(x: u8, y: u8) -> u8 {
-    let nx = byte_to_normal(x);
-    let ny = byte_to_normal(y);
-    let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
-    ((nz * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+    rai_engine_core::assets::normal_z_byte(x, y)
 }
 
 /// Normal map sintético en la codificación del pipeline: cada componente

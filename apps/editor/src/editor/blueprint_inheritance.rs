@@ -613,7 +613,7 @@ fn blueprint_category(blueprint: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-fn value_id(value: Option<&Value>) -> Option<String> {
+pub(crate) fn value_id(value: Option<&Value>) -> Option<String> {
     match value? {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),

@@ -209,9 +209,9 @@ pub fn decode_bc5_level(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
 }
 
 /// `z` reconstruida de un normal `(x, y)`: los bytes van cuantizados lineales
-/// 0..1 (firmado = byte/255*2-1, sin curva), igual que `normal_z_byte` de
-/// engine-3d y la rama BC5 del shader: deben coincidir.
-fn normal_z_byte(x: u8, y: u8) -> u8 {
+/// 0..1 (firmado = byte/255*2-1, sin curva), igual que la rama BC5 del shader:
+/// deben coincidir.
+pub fn normal_z_byte(x: u8, y: u8) -> u8 {
     let nx = f32::from(x) / 255.0 * 2.0 - 1.0;
     let ny = f32::from(y) / 255.0 * 2.0 - 1.0;
     let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
@@ -398,7 +398,7 @@ fn downsample_2x2(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u32) {
 
 /// BC1/BC7 trabajan en bloques 4×4: rellena replicando el borde hasta el
 /// múltiplo de 4 (con mínimo 4), igual que el bake de engine-3d.
-fn pad_to_blocks(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u32) {
+pub fn pad_to_blocks(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u32) {
     let padded_w = width.max(4).div_ceil(4) * 4;
     let padded_h = height.max(4).div_ceil(4) * 4;
     if padded_w == width && padded_h == height {

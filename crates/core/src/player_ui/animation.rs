@@ -31,22 +31,22 @@ macro_rules! impl_hud_element_animation_accessors {
             impl $ty {
                 /// Configuración de la animación de **entrada** persistida.
                 pub fn animation_config(&self) -> HudAnimationConfig {
-                    HudAnimationConfig {
-                        animation: self.animation,
-                        duration: self.animation_duration,
-                        delay: self.animation_delay,
-                        looping: self.animation_loop,
-                    }
+                    HudAnimationConfig::from_parts(
+                        self.animation,
+                        self.animation_duration,
+                        self.animation_delay,
+                        self.animation_loop,
+                    )
                 }
 
                 /// Configuración de la animación de **salida** persistida.
                 pub fn exit_animation_config(&self) -> HudAnimationConfig {
-                    HudAnimationConfig {
-                        animation: self.exit_animation,
-                        duration: self.exit_animation_duration,
-                        delay: self.exit_animation_delay,
-                        looping: self.exit_animation_loop,
-                    }
+                    HudAnimationConfig::from_parts(
+                        self.exit_animation,
+                        self.exit_animation_duration,
+                        self.exit_animation_delay,
+                        self.exit_animation_loop,
+                    )
                 }
 
                 /// Bloque serializable con ambas animaciones (entrada + salida).

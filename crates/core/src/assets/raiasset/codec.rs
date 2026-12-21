@@ -4,7 +4,7 @@ use bytemuck::Pod;
 
 use super::types::MaterialDesc;
 
-fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
+pub fn write_string(w: &mut impl Write, s: &str) -> std::io::Result<()> {
     let bytes = s.as_bytes();
     let len = u16::try_from(bytes.len()).map_err(|_| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "string demasiado largo")

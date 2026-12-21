@@ -214,7 +214,7 @@ pub(crate) fn ensure_bundled_bake(
 /// No se puede sellar con `RAI_IMPORTER_VERSION`: la entrada quedaba como
 /// «actual» aunque el archivo fuera de una versión anterior y el rehorneo de
 /// [`ensure_bundled_default_player_model`] nunca se disparaba.
-fn bundled_bake_importer_version(raiasset_path: &Path) -> u16 {
+pub(super) fn bundled_bake_importer_version(raiasset_path: &Path) -> u16 {
     super::load::read_raiasset_header(raiasset_path).map_or(0, |header| header.importer_version)
 }
 

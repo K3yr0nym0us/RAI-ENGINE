@@ -31,16 +31,17 @@ pub struct PlayerUiImage {
 
 impl PlayerUiImage {
     pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
-        self.height = ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+        super::rect::sync_height_for_viewport(
+            &mut self.height,
+            self.width,
+            self.source_aspect,
+            viewport_w,
+            viewport_h,
+        );
     }
 
     pub fn ui_hud_rect(&self) -> UiHudRect {
-        UiHudRect {
-            center_x: self.center_x,
-            center_y: self.center_y,
-            width: self.width,
-            height: self.height,
-        }
+        super::rect::ui_hud_rect_fields(self.center_x, self.center_y, self.width, self.height)
     }
 }
 

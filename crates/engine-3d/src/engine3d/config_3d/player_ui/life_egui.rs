@@ -12,7 +12,8 @@
 use egui::epaint::{Shape, StrokeKind};
 use egui::{Color32, CornerRadius, FontFamily, FontId, Rect, Stroke, Vec2};
 
-use super::config::{HasUiHudRect, PlayerUiLifeBar, UiHudRect, effective_hud_rect};
+use super::config::{HasUiHudRect, PlayerUiLifeBar, effective_hud_rect};
+use super::egui_hud::{color32, ndc_rect_to_points, scaled_alpha};
 use crate::engine3d::engine::State;
 
 /// Datos ya resueltos (puntos egui, colores efectivos, fuente) de una barra.
@@ -34,28 +35,6 @@ pub struct LifeBarDraw {
     pub handle_radius: f32,
 }
 
-fn color32(color: [f32; 4]) -> Color32 {
-    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
-    Color32::from_rgba_unmultiplied(
-        channel(color[0]),
-        channel(color[1]),
-        channel(color[2]),
-        channel(color[3]),
-    )
-}
-
-fn ndc_rect_to_points(rect: UiHudRect, viewport_pts: Vec2) -> Rect {
-    let x = (rect.center_x - rect.width * 0.5 + 1.0) * 0.5 * viewport_pts.x;
-    let y = (1.0 - (rect.center_y + rect.height * 0.5)) * 0.5 * viewport_pts.y;
-    Rect::from_min_size(
-        egui::pos2(x, y),
-        egui::vec2(
-            rect.width.max(0.0) * 0.5 * viewport_pts.x,
-            rect.height.max(0.0) * 0.5 * viewport_pts.y,
-        ),
-    )
-}
-
 fn corner_radius(radius_pts: f32) -> CornerRadius {
     CornerRadius::same(radius_pts.round().clamp(0.0, 255.0) as u8)
 }
@@ -64,17 +43,6 @@ fn effective(color: [f32; 4], transparency: f32) -> Color32 {
     let mut c = color;
     c[3] *= transparency.clamp(0.0, 1.0);
     color32(c)
-}
-
-fn scaled_alpha(color: Color32, alpha: f32) -> Color32 {
-    if (alpha - 1.0).abs() < 1e-6 {
-        return color;
-    }
-    let [r, g, b, a] = color.to_srgba_unmultiplied();
-    let alpha = ((a as f32) * alpha.clamp(0.0, 1.0))
-        .round()
-        .clamp(0.0, 255.0) as u8;
-    Color32::from_rgba_unmultiplied(r, g, b, alpha)
 }
 
 impl State {

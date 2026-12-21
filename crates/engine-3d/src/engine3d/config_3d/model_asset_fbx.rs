@@ -635,7 +635,7 @@ fn read_skinned_fbx_mesh(
 
 fn fbx_texture_rgba(mesh: &ufbx::Mesh, fbx_dir: &Path) -> (Vec<u8>, u32, u32) {
     if let Some(mat) = mesh.materials.first().map(|m| m.as_ref())
-        && let Some(tex) = fbx_material_texture(mat)
+        && let Some(tex) = super::mesh_3d_fbx::texture_from_material(mat)
     {
         if !tex.content.is_empty()
             && let Some(img) =
@@ -672,23 +672,6 @@ fn fbx_texture_rgba(mesh: &ufbx::Mesh, fbx_dir: &Path) -> (Vec<u8>, u32, u32) {
         }
     }
     (vec![255, 255, 255, 255], 1, 1)
-}
-
-fn fbx_material_texture(material: &ufbx::Material) -> Option<&ufbx::Texture> {
-    if material.pbr.base_color.texture_enabled
-        && let Some(tex) = material.pbr.base_color.texture.as_ref()
-    {
-        return Some(tex.as_ref());
-    }
-    if material.fbx.diffuse_color.texture_enabled
-        && let Some(tex) = material.fbx.diffuse_color.texture.as_ref()
-    {
-        return Some(tex.as_ref());
-    }
-    material
-        .textures
-        .first()
-        .map(|entry| entry.texture.as_ref())
 }
 
 fn parse_fbx_anim_stack(
@@ -785,48 +768,11 @@ fn parse_fbx_anim_stack(
     })
 }
 
-fn estimate_forward_from_normals_local(vertices: &[crate::engine3d::mesh::Vertex]) -> glam::Vec2 {
-    let mut sum = glam::Vec2::ZERO;
-    for v in vertices {
-        let n = glam::Vec2::new(v.normal[0], v.normal[2]);
-        let len = n.length();
-        if len > 1e-5 {
-            sum += n / len;
-        }
-    }
-    if sum.length_squared() < 1e-6 {
-        glam::Vec2::new(0.0, 1.0)
-    } else {
-        sum.normalize()
-    }
-}
-
 fn estimate_forward_torso_local(vertices: &[crate::engine3d::mesh::Vertex]) -> glam::Vec2 {
     if vertices.is_empty() {
         return glam::Vec2::new(0.0, 1.0);
     }
     crate::engine3d::config_3d::mesh_3d::estimate_mesh_forward_xz(vertices)
-}
-
-fn part_counts_for_play_forward(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    if n.is_empty() {
-        return true;
-    }
-    const SKIP: &[&str] = &[
-        "hair",
-        "gun",
-        "weapon",
-        "boost",
-        "cape",
-        "wing",
-        "shield",
-        "backpack",
-        "acc",
-        "accessory",
-        "prop",
-    ];
-    !SKIP.iter().any(|s| n.contains(s))
 }
 
 /// Forward desde piezas skinned del FBX (sin clips embebidos).
@@ -893,7 +839,7 @@ pub fn fbx_skinned_play_forward_xz(path: &Path, normalize_to_extent: f32) -> Opt
     use crate::engine3d::mesh::Vertex;
     let verts: Vec<Vertex> = parts
         .iter()
-        .filter(|p| part_counts_for_play_forward(&p.name))
+        .filter(|p| super::model_asset::play::part_counts_for_play_forward(&p.name))
         .flat_map(|p| &p.mesh.vertices)
         .map(|v| Vertex {
             position: v.position,
@@ -907,7 +853,7 @@ pub fn fbx_skinned_play_forward_xz(path: &Path, normalize_to_extent: f32) -> Opt
     }
     let est_pos = crate::engine3d::config_3d::mesh_3d::estimate_mesh_forward_xz(&verts);
     let est_torso = estimate_forward_torso_local(&verts);
-    let est_norm = estimate_forward_from_normals_local(&verts);
+    let est_norm = super::model_asset::play::estimate_forward_from_normals(&verts);
     let est = if est_pos.dot(est_torso) < -0.5 {
         est_torso
     } else if meta.dot(est_norm).abs() >= meta.dot(est_pos).abs() {

@@ -23,12 +23,5 @@ pub fn forward_xz_from_ufbx_front(front: ufbx::CoordinateAxis) -> Vec2 {
 
 /// Combina metadata FBX con estimación geométrica (solo `.fbx`).
 pub fn resolve_fbx_forward_xz(meta: Vec2, geometry_est: Vec2) -> Vec2 {
-    let dot = meta.dot(geometry_est);
-    if dot < -0.5 {
-        return geometry_est;
-    }
-    if dot < 0.35 {
-        return geometry_est;
-    }
-    meta
+    super::mesh_3d::resolve_mesh_forward_xz(meta, geometry_est)
 }

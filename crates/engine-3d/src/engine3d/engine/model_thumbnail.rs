@@ -269,10 +269,7 @@ impl State {
 }
 
 fn material_layer(state: &State, tex_idx: usize) -> f32 {
-    if tex_idx == usize::MAX {
-        return -1.0;
-    }
-    crate::engine3d::mesh::material_map_layer_f32(state.texture_layer_for(tex_idx))
+    super::render::batches::tex_layer_f32(state, tex_idx)
 }
 
 fn emit_outcome(outcome: ThumbnailOutcome) {

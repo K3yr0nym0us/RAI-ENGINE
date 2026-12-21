@@ -127,21 +127,21 @@ impl Default for HudElementAnimationFields {
 
 impl HudElementAnimationFields {
     pub fn enter_config(self) -> HudAnimationConfig {
-        HudAnimationConfig {
-            animation: self.animation,
-            duration: self.animation_duration,
-            delay: self.animation_delay,
-            looping: self.animation_loop,
-        }
+        HudAnimationConfig::from_parts(
+            self.animation,
+            self.animation_duration,
+            self.animation_delay,
+            self.animation_loop,
+        )
     }
 
     pub fn exit_config(self) -> HudAnimationConfig {
-        HudAnimationConfig {
-            animation: self.exit_animation,
-            duration: self.exit_animation_duration,
-            delay: self.exit_animation_delay,
-            looping: self.exit_animation_loop,
-        }
+        HudAnimationConfig::from_parts(
+            self.exit_animation,
+            self.exit_animation_duration,
+            self.exit_animation_delay,
+            self.exit_animation_loop,
+        )
     }
 }
 
@@ -166,6 +166,20 @@ impl Default for HudAnimationConfig {
 }
 
 impl HudAnimationConfig {
+    pub(super) fn from_parts(
+        animation: HudElementAnimation,
+        duration: f32,
+        delay: f32,
+        looping: bool,
+    ) -> Self {
+        Self {
+            animation,
+            duration,
+            delay,
+            looping,
+        }
+    }
+
     /// Config normalizada a los rangos editables (para snapshots/import).
     pub fn clamped(self) -> Self {
         Self {

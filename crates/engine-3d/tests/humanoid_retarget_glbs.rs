@@ -4,97 +4,31 @@
 //! - `assets/Models/player_demo_model.glb` (shipped player rig, no embedded clips)
 //! - `dev/3D Models/GLB/Characters/su_vgdc.glb` (Sketchfab/Mixamo rig, 7 clips)
 //! - `dev/3D Models/GLB/Characters/fsb_operator.glb` (27 skins, armature 0.01,
-//!   mesh nodes with W=Rx(-90°), fully baked single clip)
+//!   mesh nodes with W=Rx(-90�), fully baked single clip)
 //!
 //! Tests that need `dev/` assets print an explicit `[skip]` line when a file is
 //! absent (CI) and run normally when it is present.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+#[path = "common/retarget_models.rs"]
+mod retarget_models;
+#[path = "common/retarget_pose.rs"]
+mod retarget_pose;
 
-use glam::{Mat4, Quat, Vec3};
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use rai_engine_3d::engine3d::config_3d::model_animation::{
     apply_clip_to_locals_retargeted, asset_joint_globals_with_clip,
     asset_joint_globals_with_clip_retargeted, can_retarget, retarget_diagnostics,
 };
 use rai_engine_3d::engine3d::config_3d::model_asset::{
-    AnimChannel, AnimKeyframe, AnimProperty, AnimationClip, HumanoidBone, HumanoidMap, MAX_JOINTS,
-    ModelAsset, load_model_asset,
+    AnimProperty, AnimationClip, HumanoidBone, HumanoidMap, MAX_JOINTS, ModelAsset,
 };
 
-const PLAYER_GLB: &str = "assets/Models/player_demo_model.glb";
-const SU_GLB: &str = "dev/3D Models/GLB/Characters/su_vgdc.glb";
-const FSB_GLB: &str = "dev/3D Models/GLB/Characters/fsb_operator.glb";
-
-const PAIR_NAMES: [(&str, &str); 6] = [
-    ("su_vgdc", "player_demo"),
-    ("fsb_operator", "player_demo"),
-    ("su_vgdc", "fsb_operator"),
-    ("fsb_operator", "su_vgdc"),
-    ("player_demo", "su_vgdc"),
-    ("player_demo", "fsb_operator"),
-];
-
-struct Models {
-    player: Arc<ModelAsset>,
-    su: Option<Arc<ModelAsset>>,
-    fsb: Option<Arc<ModelAsset>>,
-}
-
-impl Models {
-    fn get(&self, name: &str) -> Option<&Arc<ModelAsset>> {
-        match name {
-            "player_demo" => Some(&self.player),
-            "su_vgdc" => self.su.as_ref(),
-            "fsb_operator" => self.fsb.as_ref(),
-            other => panic!("unknown test model {other}"),
-        }
-    }
-
-    fn available_pair_count(&self) -> usize {
-        PAIR_NAMES
-            .iter()
-            .filter(|&&(s, t)| self.get(s).is_some() && self.get(t).is_some())
-            .count()
-    }
-}
-
-fn models() -> &'static Models {
-    static MODELS: OnceLock<Models> = OnceLock::new();
-    MODELS.get_or_init(|| {
-        let player = load_required(PLAYER_GLB);
-        let su = load_optional(SU_GLB);
-        let fsb = load_optional(FSB_GLB);
-        Models { player, su, fsb }
-    })
-}
-
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn load_required(rel: &str) -> Arc<ModelAsset> {
-    let path = repo_root().join(rel);
-    load_model_asset(&path, None)
-        .unwrap_or_else(|| panic!("model failed to load: {}", path.display()))
-}
-
-fn load_optional(rel: &str) -> Option<Arc<ModelAsset>> {
-    let path = repo_root().join(rel);
-    if !path.exists() {
-        eprintln!("[skip] GLB not present: {}", path.display());
-        return None;
-    }
-    Some(
-        load_model_asset(&path, None)
-            .unwrap_or_else(|| panic!("model failed to load: {}", path.display())),
-    )
-}
-
-fn bind_globals(asset: &ModelAsset) -> Vec<Mat4> {
-    asset_joint_globals_with_clip(asset, None, 0.0)
-}
+use retarget_models::{PAIR_NAMES, models};
+use retarget_pose::{
+    bind_globals, build_bind_clip, matrix_is_finite, rot_channel, translation_channel,
+};
 
 fn bind_height(asset: &ModelAsset, map: &HumanoidMap) -> f32 {
     let bind = bind_globals(asset);
@@ -124,7 +58,7 @@ fn bind_height(asset: &ModelAsset, map: &HumanoidMap) -> f32 {
     height
 }
 
-fn mat4_max_abs_diff(a: &[Mat4], b: &[Mat4]) -> f32 {
+fn mat4_max_abs_diff(a: &[glam::Mat4], b: &[glam::Mat4]) -> f32 {
     assert_eq!(a.len(), b.len());
     a.iter()
         .zip(b.iter())
@@ -137,11 +71,7 @@ fn mat4_max_abs_diff(a: &[Mat4], b: &[Mat4]) -> f32 {
         .fold(0.0, f32::max)
 }
 
-fn matrix_is_finite(m: Mat4) -> bool {
-    m.to_cols_array().iter().all(|v| v.is_finite())
-}
-
-fn rot_angle_deg(a: Quat, b: Quat) -> f32 {
+fn rot_angle_deg(a: glam::Quat, b: glam::Quat) -> f32 {
     a.normalize().angle_between(b.normalize()).to_degrees()
 }
 
@@ -210,83 +140,8 @@ fn channel_joints(clip: &AnimationClip) -> HashSet<usize> {
     clip.channels.iter().map(|c| c.joint_index).collect()
 }
 
-fn rot_channel(joint: usize, keys: [(f32, Quat); 2]) -> AnimChannel {
-    AnimChannel {
-        joint_index: joint,
-        property: AnimProperty::Rotation,
-        keyframes: keys
-            .into_iter()
-            .map(|(time, q)| AnimKeyframe {
-                time,
-                translation: None,
-                rotation: Some([q.x, q.y, q.z, q.w]),
-                scale: None,
-            })
-            .collect(),
-    }
-}
-
-fn translation_channel(joint: usize, keys: [(f32, Vec3); 2]) -> AnimChannel {
-    AnimChannel {
-        joint_index: joint,
-        property: AnimProperty::Translation,
-        keyframes: keys
-            .into_iter()
-            .map(|(time, t)| AnimKeyframe {
-                time,
-                translation: Some([t.x, t.y, t.z]),
-                rotation: None,
-                scale: None,
-            })
-            .collect(),
-    }
-}
-
-fn scale_channel(joint: usize, keys: [(f32, Vec3); 2]) -> AnimChannel {
-    AnimChannel {
-        joint_index: joint,
-        property: AnimProperty::Scale,
-        keyframes: keys
-            .into_iter()
-            .map(|(time, s)| AnimKeyframe {
-                time,
-                translation: None,
-                rotation: None,
-                scale: Some([s.x, s.y, s.z]),
-            })
-            .collect(),
-    }
-}
-
-/// Clip authored from the source rig's own bind locals: playing it reproduces
-/// the source bind pose exactly, so a correct retarget must leave the target in
-/// its own bind pose (delta 0 on every mapped bone).
-fn build_bind_clip(source: &ModelAsset, source_map: &HumanoidMap) -> AnimationClip {
-    let mut channels = Vec::new();
-    let mut seen = HashSet::new();
-    for bone in HumanoidBone::ALL {
-        let Some(joint) = source_map.get(bone) else {
-            continue;
-        };
-        if !seen.insert(joint) {
-            continue;
-        }
-        let local = source.bind_local[joint];
-        let (scale, rot, trans) = local.to_scale_rotation_translation();
-        channels.push(rot_channel(joint, [(0.0, rot), (1.0, rot)]));
-        channels.push(translation_channel(joint, [(0.0, trans), (1.0, trans)]));
-        channels.push(scale_channel(joint, [(0.0, scale), (1.0, scale)]));
-    }
-    AnimationClip {
-        name: "__bind_pose".to_string(),
-        duration_s: 1.0,
-        fps: 30.0,
-        channels,
-    }
-}
-
 /// Modest authored motion on the source rig: a few mapped bones rotate by
-/// 10–25° around their bind local rotations and Hips translates a few cm.
+/// 10-25° around their bind local rotations and Hips translates a few cm.
 /// Unanimated mapped bones have no channel at all.
 fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> AnimationClip {
     let mut channels = Vec::new();
@@ -300,7 +155,8 @@ fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> Animation
             (0.0, hips_rot),
             (
                 1.0,
-                (hips_rot * Quat::from_axis_angle(Vec3::Y, 8.0_f32.to_radians())).normalize(),
+                (hips_rot * glam::Quat::from_axis_angle(glam::Vec3::Y, 8.0_f32.to_radians()))
+                    .normalize(),
             ),
         ],
     ));
@@ -308,23 +164,23 @@ fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> Animation
         hips_joint,
         [
             (0.0, hips_trans),
-            (1.0, hips_trans + Vec3::new(0.05, -0.02, 0.08)),
+            (1.0, hips_trans + glam::Vec3::new(0.05, -0.02, 0.08)),
         ],
     ));
 
     let modest_rotations = [
-        (HumanoidBone::Spine, Vec3::Y, 10.0_f32),
-        (HumanoidBone::Neck, Vec3::Z, 10.0),
-        (HumanoidBone::UpperArmL, Vec3::X, 20.0),
-        (HumanoidBone::LowerArmL, Vec3::X, 25.0),
-        (HumanoidBone::UpperLegR, Vec3::X, 15.0),
+        (HumanoidBone::Spine, glam::Vec3::Y, 10.0_f32),
+        (HumanoidBone::Neck, glam::Vec3::Z, 10.0),
+        (HumanoidBone::UpperArmL, glam::Vec3::X, 20.0),
+        (HumanoidBone::LowerArmL, glam::Vec3::X, 25.0),
+        (HumanoidBone::UpperLegR, glam::Vec3::X, 15.0),
     ];
     for (bone, axis, deg) in modest_rotations {
         let Some(joint) = source_map.get(bone) else {
             continue;
         };
         let (_, base_rot, _) = source.bind_local[joint].to_scale_rotation_translation();
-        let moved = (base_rot * Quat::from_axis_angle(axis, deg.to_radians())).normalize();
+        let moved = (base_rot * glam::Quat::from_axis_angle(axis, deg.to_radians())).normalize();
         channels.push(rot_channel(joint, [(0.0, base_rot), (1.0, moved)]));
     }
 
@@ -367,7 +223,6 @@ fn for_each_available_pair(
     }
     tested
 }
-
 #[test]
 fn can_retarget_and_plan_build_for_all_glb_pairs() {
     let tested = for_each_available_pair(|source_name, source, target_name, target| {
@@ -506,7 +361,7 @@ fn rest_clip_keeps_target_bind_pose_for_all_glb_pairs() {
             let pos_err = (ret_pos - bind_pos).length();
             assert!(
                 rot_deg <= 2.0,
-                "{pair}: rest clip rotates target {bone:?} by {rot_deg:.2}° from bind (expected ~0)"
+                "{pair}: rest clip rotates target {bone:?} by {rot_deg:.2}� from bind (expected ~0)"
             );
             assert!(
                 pos_err <= 0.01 * target_h + 1e-4,
@@ -619,22 +474,22 @@ fn clip_poses_stay_within_target_scale_and_transfer_world_rotations() {
                     let transfer_err = actual.angle_between(expected).to_degrees();
                     assert!(
                         transfer_err <= 5.0,
-                        "{pair} [{}] t={time}: {bone:?} rotation delta error {transfer_err:.2}° (rotation offset vs bind {:.2}°)",
+                        "{pair} [{}] t={time}: {bone:?} rotation delta error {transfer_err:.2}� (rotation offset vs bind {:.2}�)",
                         clip.name,
                         rot_angle_deg(actual, bind_rot)
                     );
 
                     let from_bind_deg = rot_angle_deg(actual, bind_rot);
                     if is_synthetic {
-                        // Modest authored rotations (<=25° local, <=45° chain)
-                        // must not arrive as a ~90–180° bind-space twist.
+                        // Modest authored rotations (<=25� local, <=45� chain)
+                        // must not arrive as a ~90-180� bind-space twist.
                         assert!(
                             from_bind_deg <= 90.0,
-                            "{pair} [{}] t={time}: {bone:?} synthetic motion rotated {from_bind_deg:.2}° from target bind (max authored chain ~45°)",
+                            "{pair} [{}] t={time}: {bone:?} synthetic motion rotated {from_bind_deg:.2}� from target bind (max authored chain ~45�)",
                             clip.name
                         );
                     }
-                    // Real clips (e.g. su_vgdc "Roll" at 176° from bind) can
+                    // Real clips (e.g. su_vgdc "Roll" at 176� from bind) can
                     // legitimately rotate a whole limb/body far from the bind
                     // pose; the world-delta check above validates those
                     // rotations without capping the authored pose.
@@ -747,7 +602,7 @@ fn bones_without_clip_channels_stay_at_target_bind_local() {
                 let rot_err = rot_angle_deg(local_rot, bind_rot);
                 assert!(
                     rot_err <= 2.0,
-                    "{pair} [{}] t={time}: {bone:?} has no rotation channel but target local rotated {rot_err:.2}° from bind",
+                    "{pair} [{}] t={time}: {bone:?} has no rotation channel but target local rotated {rot_err:.2}� from bind",
                     clip.name
                 );
                 if !animated_joints.contains(&source_joint) {

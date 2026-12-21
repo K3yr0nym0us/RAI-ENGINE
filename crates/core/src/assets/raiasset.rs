@@ -8,7 +8,7 @@ mod write;
 #[cfg(test)]
 mod tests;
 
-pub use self::codec::read_material_chunk;
+pub use self::codec::{read_material_chunk, write_string};
 pub use self::read::{RaiassetFile, read_raiasset};
 pub use self::types::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, AssetState, BakeInput, BakeLod, BakeMeshPart,

@@ -1,7 +1,9 @@
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+#[path = "../common/retarget_models.rs"]
+mod retarget_models;
+#[path = "../common/retarget_pose.rs"]
+mod retarget_pose;
+
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
 
 pub(super) use glam::{Mat4, Quat, Vec2, Vec3};
 pub(super) use rai_engine_3d::engine3d::config_3d::model_animation::{
@@ -10,84 +12,13 @@ pub(super) use rai_engine_3d::engine3d::config_3d::model_animation::{
 };
 pub(super) use rai_engine_3d::engine3d::config_3d::model_asset::{
     AnimChannel, AnimKeyframe, AnimProperty, AnimationClip, HumanoidBone, HumanoidMap, MAX_JOINTS,
-    ModelAsset, load_model_asset,
+    ModelAsset,
 };
 
-const PLAYER_GLB: &str = "assets/Models/player_demo_model.glb";
-const SU_GLB: &str = "dev/3D Models/GLB/Characters/su_vgdc.glb";
-const FSB_GLB: &str = "dev/3D Models/GLB/Characters/fsb_operator.glb";
-
-pub(super) const PAIR_NAMES: [(&str, &str); 6] = [
-    ("su_vgdc", "player_demo"),
-    ("fsb_operator", "player_demo"),
-    ("su_vgdc", "fsb_operator"),
-    ("fsb_operator", "su_vgdc"),
-    ("player_demo", "su_vgdc"),
-    ("player_demo", "fsb_operator"),
-];
-
-pub(super) struct Models {
-    player: Arc<ModelAsset>,
-    su: Option<Arc<ModelAsset>>,
-    fsb: Option<Arc<ModelAsset>>,
-}
-
-impl Models {
-    pub(super) fn get(&self, name: &str) -> Option<&Arc<ModelAsset>> {
-        match name {
-            "player_demo" => Some(&self.player),
-            "su_vgdc" => self.su.as_ref(),
-            "fsb_operator" => self.fsb.as_ref(),
-            other => panic!("unknown test model {other}"),
-        }
-    }
-
-    pub(super) fn available_pair_count(&self) -> usize {
-        PAIR_NAMES
-            .iter()
-            .filter(|&&(s, t)| self.get(s).is_some() && self.get(t).is_some())
-            .count()
-    }
-}
-
-pub(super) fn models() -> &'static Models {
-    static MODELS: OnceLock<Models> = OnceLock::new();
-    MODELS.get_or_init(|| Models {
-        player: load_required(PLAYER_GLB),
-        su: load_optional(SU_GLB),
-        fsb: load_optional(FSB_GLB),
-    })
-}
-
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn load_required(rel: &str) -> Arc<ModelAsset> {
-    let path = repo_root().join(rel);
-    load_model_asset(&path, None)
-        .unwrap_or_else(|| panic!("model failed to load: {}", path.display()))
-}
-
-fn load_optional(rel: &str) -> Option<Arc<ModelAsset>> {
-    let path = repo_root().join(rel);
-    if !path.exists() {
-        eprintln!("[skip] GLB not present: {}", path.display());
-        return None;
-    }
-    Some(
-        load_model_asset(&path, None)
-            .unwrap_or_else(|| panic!("model failed to load: {}", path.display())),
-    )
-}
-
-pub(super) fn matrix_is_finite(m: Mat4) -> bool {
-    m.to_cols_array().iter().all(|v| v.is_finite())
-}
-
-pub(super) fn bind_globals(asset: &ModelAsset) -> Vec<Mat4> {
-    asset_joint_globals_with_clip(asset, None, 0.0)
-}
+pub(super) use retarget_models::{PAIR_NAMES, models};
+pub(super) use retarget_pose::{
+    bind_globals, build_bind_clip, matrix_is_finite, rot_channel, translation_channel,
+};
 
 pub(super) fn target_height(asset: &ModelAsset) -> f32 {
     let map = HumanoidMap::resolve_asset(asset);
@@ -219,54 +150,6 @@ pub(super) fn classify_target_joints(asset: &ModelAsset) -> AccessoryLayout {
     }
 }
 
-pub(super) fn rot_channel(joint: usize, keys: [(f32, Quat); 2]) -> AnimChannel {
-    AnimChannel {
-        joint_index: joint,
-        property: AnimProperty::Rotation,
-        keyframes: keys
-            .into_iter()
-            .map(|(time, q)| AnimKeyframe {
-                time,
-                translation: None,
-                rotation: Some([q.x, q.y, q.z, q.w]),
-                scale: None,
-            })
-            .collect(),
-    }
-}
-
-pub(super) fn translation_channel(joint: usize, keys: [(f32, Vec3); 2]) -> AnimChannel {
-    AnimChannel {
-        joint_index: joint,
-        property: AnimProperty::Translation,
-        keyframes: keys
-            .into_iter()
-            .map(|(time, t)| AnimKeyframe {
-                time,
-                translation: Some([t.x, t.y, t.z]),
-                rotation: None,
-                scale: None,
-            })
-            .collect(),
-    }
-}
-
-pub(super) fn scale_channel(joint: usize, keys: [(f32, Vec3); 2]) -> AnimChannel {
-    AnimChannel {
-        joint_index: joint,
-        property: AnimProperty::Scale,
-        keyframes: keys
-            .into_iter()
-            .map(|(time, s)| AnimKeyframe {
-                time,
-                translation: None,
-                rotation: None,
-                scale: Some([s.x, s.y, s.z]),
-            })
-            .collect(),
-    }
-}
-
 pub(super) fn sampled_rot_channel(joint: usize, duration: f32, rotations: &[Quat]) -> AnimChannel {
     let n = rotations.len();
     AnimChannel {
@@ -312,80 +195,6 @@ pub(super) fn sampled_translation_channel(
                 scale: None,
             })
             .collect(),
-    }
-}
-
-/// Clip authored from the source rig's own bind locals: playing it reproduces
-/// the source bind pose; a correct retarget leaves every target joint in bind.
-pub(super) fn build_bind_clip(source: &ModelAsset, source_map: &HumanoidMap) -> AnimationClip {
-    let mut channels = Vec::new();
-    let mut seen = HashSet::new();
-    for bone in HumanoidBone::ALL {
-        let Some(joint) = source_map.get(bone) else {
-            continue;
-        };
-        if !seen.insert(joint) {
-            continue;
-        }
-        let (scale, rot, trans) = source.bind_local[joint].to_scale_rotation_translation();
-        channels.push(rot_channel(joint, [(0.0, rot), (1.0, rot)]));
-        channels.push(translation_channel(joint, [(0.0, trans), (1.0, trans)]));
-        channels.push(scale_channel(joint, [(0.0, scale), (1.0, scale)]));
-    }
-    AnimationClip {
-        name: "__bind_pose".to_string(),
-        duration_s: 1.0,
-        fps: 30.0,
-        channels,
-    }
-}
-
-/// Modest authored motion on the source rig so sources without clips (player)
-/// still exercise the retarget path.
-pub(super) fn build_motion_clip(source: &ModelAsset, source_map: &HumanoidMap) -> AnimationClip {
-    let mut channels = Vec::new();
-    if let Some(hips_joint) = source_map.get(HumanoidBone::Hips) {
-        let (_, hips_rot, hips_trans) =
-            source.bind_local[hips_joint].to_scale_rotation_translation();
-        channels.push(rot_channel(
-            hips_joint,
-            [
-                (0.0, hips_rot),
-                (
-                    1.0,
-                    (hips_rot * Quat::from_axis_angle(Vec3::Y, 12.0_f32.to_radians())).normalize(),
-                ),
-            ],
-        ));
-        channels.push(translation_channel(
-            hips_joint,
-            [
-                (0.0, hips_trans),
-                (1.0, hips_trans + Vec3::new(0.05, -0.02, 0.08)),
-            ],
-        ));
-    }
-    let modest = [
-        (HumanoidBone::Spine, Vec3::X, 12.0_f32),
-        (HumanoidBone::Neck, Vec3::Z, 10.0),
-        (HumanoidBone::UpperArmL, Vec3::X, 25.0),
-        (HumanoidBone::UpperArmR, Vec3::X, -25.0),
-        (HumanoidBone::LowerArmL, Vec3::X, 25.0),
-        (HumanoidBone::UpperLegR, Vec3::X, 15.0),
-    ];
-    for (bone, axis, deg) in modest {
-        let Some(joint) = source_map.get(bone) else {
-            continue;
-        };
-        let (_, base_rot, _) = source.bind_local[joint].to_scale_rotation_translation();
-        let moved = (base_rot * Quat::from_axis_angle(axis, deg.to_radians())).normalize();
-        channels.push(rot_channel(joint, [(0.0, base_rot), (1.0, moved)]));
-    }
-    AnimationClip {
-        name: "__synthetic_motion".to_string(),
-        duration_s: 1.0,
-        fps: 30.0,
-        channels,
     }
 }
 

@@ -29,11 +29,6 @@ fn engine_models_dir_for_bake() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models"))
 }
 
-/// Versión real con la que se horneó el `.raiasset` empaquetado.
-fn bake_importer_version(raiasset_path: &Path) -> u16 {
-    super::load::read_raiasset_header(raiasset_path).map_or(0, |header| header.importer_version)
-}
-
 fn register_raptor_entry(state: &mut State, source: &Path, raiasset: &Path) -> String {
     // La ruta fuente se guarda ya normalizada (`C:/…/pbr_velociraptor_animated.glb`):
     // `model_path_key` canonicaliza al consultar y así el alias coincide.
@@ -55,7 +50,7 @@ fn register_raptor_entry(state: &mut State, source: &Path, raiasset: &Path) -> S
         source_path: source_path.clone(),
         source_size: size,
         source_mtime_secs: mtime,
-        importer_version: bake_importer_version(raiasset),
+        importer_version: super::bundled::bundled_bake_importer_version(raiasset),
     });
 
     state.model_store.insert(

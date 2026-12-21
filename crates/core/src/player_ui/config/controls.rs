@@ -1,4 +1,4 @@
-use super::rect::{HUD_REFERENCE_HEIGHT_PX, impl_hud_rect, ndc_height_for_width};
+use super::rect::{HUD_REFERENCE_HEIGHT_PX, impl_hud_rect};
 use crate::player_ui::animation::HudElementAnimation;
 
 /// Slider numérico arrastrable en play (menú 3D; visual en 2D).
@@ -104,8 +104,13 @@ macro_rules! impl_sync_height_for_viewport {
     ($ty:ty) => {
         impl $ty {
             pub fn sync_height_for_viewport(&mut self, viewport_w: f32, viewport_h: f32) {
-                self.height =
-                    ndc_height_for_width(self.width, self.source_aspect, viewport_w, viewport_h);
+                super::rect::sync_height_for_viewport(
+                    &mut self.height,
+                    self.width,
+                    self.source_aspect,
+                    viewport_w,
+                    viewport_h,
+                );
             }
         }
     };

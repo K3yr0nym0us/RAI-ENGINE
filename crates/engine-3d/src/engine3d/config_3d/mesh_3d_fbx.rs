@@ -361,7 +361,7 @@ pub fn load_fbx_cpu(
     }])
 }
 
-fn texture_from_material(material: &ufbx::Material) -> Option<&ufbx::Texture> {
+pub(super) fn texture_from_material(material: &ufbx::Material) -> Option<&ufbx::Texture> {
     if material.pbr.base_color.texture_enabled
         && let Some(tex) = material.pbr.base_color.texture.as_ref()
     {
