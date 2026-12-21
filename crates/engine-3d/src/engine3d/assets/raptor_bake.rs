@@ -232,11 +232,12 @@ mod tests {
             "el bake del raptor debe traer las piezas skinned"
         );
         let glb = models_dir.join(DEMO_RAPTOR_GLB);
-        let (size, mtime) = super::source_fingerprint(&glb);
+        let (size, _mtime) = super::source_fingerprint(&glb);
+        // El mtime no es comparable entre checkouts de git/CI (se reescribe al clonar).
+        // El tamaño sí es estable para el mismo contenido.
         assert_eq!(
-            (header.source_size, header.source_mtime_secs),
-            (size, mtime),
-            "la huella del precocido debe coincidir con el GLB horneado"
+            header.source_size, size,
+            "la huella (tamaño) del precocido debe coincidir con el GLB horneado"
         );
     }
 

@@ -383,11 +383,12 @@ mod bake_load_tests {
             "rehornea el jugador con bake_default_player_raiasset"
         );
         let source = models_dir.join(DEFAULT_PLAY_CHARACTER_SOURCE);
-        let (size, mtime) = source_fingerprint(&source);
+        let (size, _mtime) = source_fingerprint(&source);
+        // El mtime no es comparable entre checkouts de git/CI (se reescribe al clonar).
+        // El tamaño sí es estable para el mismo contenido.
         assert_eq!(
-            (header.source_size, header.source_mtime_secs),
-            (size, mtime),
-            "la huella del precocido debe coincidir con el GLB horneado"
+            header.source_size, size,
+            "la huella (tamaño) del precocido debe coincidir con el GLB horneado"
         );
     }
 
