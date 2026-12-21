@@ -1,13 +1,11 @@
 //! Regression tests for humanoid retargeting of non-humanoid accessory bones
-//! (props, markers, un-mapped target joints) on real GLB character assets plus
-//! a synthetic IBM-bind rig.
+//! (props, markers, un-mapped target joints) on engine-shipped GLB assets plus
+//! synthetic rigs.
 //!
-//! `fsb_operator.glb` hangs its weapon/pouches/magazines (`Gun_99`,
-//! `pouch_*`, `Magazine.*`, `Plane_*`) off the scene root as standalone
-//! accessory joints driven by TRS channels in its own clip. Retargeting only
-//! maps HumanoidBone joints, so those accessories must stay attached through
-//! either source-channel transfer (same-named joints) or a target-humanoid
-//! anchor instead of freezing at their bind world position.
+//! Real-asset coverage uses `assets/Models/player_demo_model.glb` (bundled
+//! player rig): it validates that un-mapped markers keep following their mapped
+//! humanoid parents during retargeting. Standalone prop/accessory attachment is
+//! covered by the synthetic IBM-bind rig in `synthetic.rs`.
 
 #[path = "humanoid_retarget_accessories/real_assets.rs"]
 mod real_assets;

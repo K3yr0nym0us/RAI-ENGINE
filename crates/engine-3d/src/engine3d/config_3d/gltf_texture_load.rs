@@ -277,7 +277,7 @@ pub fn discover_material_image_indices(
         // Variantes de resolución sin nombre: solo imágenes huérfanas (ningún material
         // las usa en otro slot). Tomar por rango mapas de normal/roughness de otro
         // material deja el modelo con texturas equivocadas (GLB con más de una imagen
-        // por material, p. ej. `su_vgdc.glb`: 11 imágenes para 4 materiales).
+        // por material, p. ej. un modelo con varios materiales: 11 imágenes para 4 materiales).
         let referenced = referenced_image_indices(doc);
         let free: Vec<(u32, u32, u32)> = all_by_image_index
             .iter()

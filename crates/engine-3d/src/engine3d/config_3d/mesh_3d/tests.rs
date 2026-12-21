@@ -64,17 +64,16 @@ fn pbr_data_maps_keep_source_bytes_and_normal_scale_is_read() {
 
 #[test]
 fn skinned_editor_parts_stay_upright_under_rotated_scene_root() {
-    // GLB de Sketchfab: raíz de escena con rotación -90�X y mallas skinned
-    // colgando de ella. Sus piezas estáticas del editor deben quedar en el
-    // espacio de la malla (verticales), no tumbadas por el mundo acumulado.
+    // Engine-bundled skinned GLB: editor static parts must remain in mesh
+    // space (upright), not tipped over by accumulated scene/world transforms.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../dev/3D Models/GLB/Characters/swat_operator_4k_followers_special_remaster.glb");
-    if !path.is_file() {
-        return;
-    }
-    let (parts, _anim, _play) =
-        preload_model_cpu_bundle(&path, ModelPreloadOptions::library(None)).expect("precarga swat");
-    assert!(!parts.is_empty(), "swat sin piezas del editor");
+        .join("../../assets/Models/player_demo_model.glb");
+    let (parts, _anim, _play) = preload_model_cpu_bundle(&path, ModelPreloadOptions::library(None))
+        .expect("bundled player_demo_model.glb preload");
+    assert!(
+        !parts.is_empty(),
+        "bundled player model has no editor parts"
+    );
     let mut min = [f32::MAX; 3];
     let mut max = [f32::MIN; 3];
     for part in &parts {
@@ -86,10 +85,9 @@ fn skinned_editor_parts_stay_upright_under_rotated_scene_root() {
     let span = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
     assert!(
         span[1] > span[2],
-        "el cuerpo debe quedar vertical (Y dominante): span={span:?} min={min:?} max={max:?}"
+        "model should remain upright (Y dominant): span={span:?} min={min:?} max={max:?}"
     );
 }
-
 #[test]
 fn centered_normalization_centers_all_axes() {
     let (scale, offset) = uniform_height_centered([0.0, 0.0, 0.0], [2.0, 2.0, 2.0], 1.7);

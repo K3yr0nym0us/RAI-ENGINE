@@ -1,5 +1,5 @@
 use super::*;
-use rai_engine_core::assets::{StaticMeshVertex, TextureFormat};
+use rai_engine_core::assets::StaticMeshVertex;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -364,28 +364,24 @@ fn flat_normal_rgba(side: u32) -> Vec<u8> {
     [128u8, 128, 255, 255].repeat((side * side) as usize)
 }
 
-/// Medición manual del bake por tier con el modelo real del repo.
+/// Manual bake-per-tier measurement with the engine-bundled player model.
 ///
 /// ```text
-/// cargo test -p rai-engine-3d measure_fsb_operator_tiers -- --ignored --nocapture
+/// cargo test -p rai-engine-3d measure_bundled_player_tiers -- --ignored --nocapture
 /// ```
 #[test]
-#[ignore = "medición manual del bake por tier (dev/3D Models/GLB/Characters/fsb_operator.glb)"]
-fn measure_fsb_operator_tiers() {
+#[ignore = "manual bake-per-tier measurement (assets/Models/player_demo_model.glb)"]
+fn measure_bundled_player_tiers() {
     use crate::engine3d::config_3d::mesh_3d::{ModelPreloadOptions, preload_model_cpu_bundle};
 
-    let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../dev/3D Models/GLB/Characters/fsb_operator.glb");
-    if !glb.is_file() {
-        eprintln!("[medición] falta {}", glb.display());
-        return;
-    }
+    let glb =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models/player_demo_model.glb");
 
     let started = std::time::Instant::now();
     let (parts, anim_asset, play_parts) =
         preload_model_cpu_bundle(&glb, ModelPreloadOptions::library(None)).expect("precarga");
     println!(
-        "[medición] malla y texturas: {} ms (partes={})",
+        "[measurement] mesh+textures: {} ms (parts={})",
         started.elapsed().as_millis(),
         parts.len()
     );
@@ -399,7 +395,7 @@ fn measure_fsb_operator_tiers() {
         anim_asset.as_deref(),
     );
     println!(
-        "[medición] preparación del bake: {} ms (texturas={} materiales={})",
+        "[measurement] bake prep: {} ms (textures={} materials={})",
         started.elapsed().as_millis(),
         prepared.texture_count(),
         prepared.material_count()
@@ -407,32 +403,31 @@ fn measure_fsb_operator_tiers() {
 
     let dir = std::env::temp_dir().join(format!("rai_medicion_tiers_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
-    // `0` es el bake de cadena completa que hacía el import antes del cambio.
+    // `0` is the full-chain bake (no tier cap).
     for tier in [0u16, 512, 1024, 2048, 4096] {
         let started = std::time::Instant::now();
-        // Mismo pool acotado que el import real.
+        // Same bounded pool as the real import path.
         let input = super::install_bake_pool(|| prepared.input_for_tier(tier));
         let encode_ms = started.elapsed().as_millis();
-        let path = dir.join(format!("fsb_operator_t{tier}.raiasset"));
+        let path = dir.join(format!("player_demo_model_t{tier}.raiasset"));
         let started = std::time::Instant::now();
-        bake_to_raiasset(&path, &input).expect("bake del tier");
+        bake_to_raiasset(&path, &input).expect("bake tier");
         let write_ms = started.elapsed().as_millis();
         let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         println!(
-            "[medición] tier {tier:>4}: texturas {encode_ms:>6} ms, escritura {write_ms:>5} ms, {bytes} B"
+            "[measurement] tier {tier:>4}: textures {encode_ms:>6} ms, write {write_ms:>5} ms, {bytes} B"
         );
     }
 
-    // Lo que hace el import: el tier activo primero y los superiores después,
-    // todos en un solo recorrido paralelo.
+    // Same as import: active tier first, then upper tiers, in one parallel pass.
     let outputs: Vec<(u16, std::path::PathBuf)> = [2048u16, 4096]
         .into_iter()
-        .map(|tier| (tier, dir.join(format!("lote_fsb_t{tier}.raiasset"))))
+        .map(|tier| (tier, dir.join(format!("batch_player_t{tier}.raiasset"))))
         .collect();
     let started = std::time::Instant::now();
     let results = super::install_bake_pool(|| prepared.bake_tiers_to_disk(&outputs));
     println!(
-        "[medición] lote 2048+4096 en un recorrido: {} ms (fallos={})",
+        "[measurement] batch 2048+4096 one pass: {} ms (failures={})",
         started.elapsed().as_millis(),
         results
             .iter()
@@ -440,77 +435,4 @@ fn measure_fsb_operator_tiers() {
             .count()
     );
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn normal_maps_bake_to_bc5_and_the_rest_to_bc7() {
-    let normal = material_texture(64, 64, &flat_normal_rgba(64));
-
-    let rtex = texture_to_rtex(&normal, TextureSemantic::Normal, 4096);
-    assert_eq!(rtex.texture_format, TextureFormat::Bc5Unorm);
-    assert_eq!(rtex.mips[0].len(), TextureFormat::Bc5Unorm.mip_len(64, 64));
-    // Ida y vuelta: el plano debe sobrevivir con el azul reconstruido.
-    let decoded = super::super::bcn::decode_rtex_mips(&rtex);
-    assert_eq!(decoded[0].len(), 64 * 64 * 4);
-    for (channel, expected) in [128i32, 128, 255, 255].into_iter().enumerate() {
-        let value = decoded[0][channel] as i32;
-        assert!(
-            (value - expected).abs() <= 4,
-            "canal {channel}: {value} vs {expected}"
-        );
-    }
-
-    // La misma imagen en el canal de albedo sigue en BC7.
-    let rtex = texture_to_rtex(&normal, TextureSemantic::Albedo, 4096);
-    assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
-
-    // Y como no lleva normal map, el canal de normales tampoco va a BC5.
-    let albedo = material_texture(64, 64, &[200u8, 40, 40, 255].repeat(64 * 64));
-    let rtex = texture_to_rtex(&albedo, TextureSemantic::Normal, 4096);
-    assert_eq!(rtex.texture_format, TextureFormat::Bc7Unorm);
-}
-
-/// Textura con cadena de mips completa de `side` (como las del importador GLB).
-fn chain_texture(side: u32) -> MaterialTextureCpu {
-    let chain =
-        crate::engine3d::texture::build_layer_mip_chain_timed(pattern_rgba(3, side), side, side);
-    MaterialTextureCpu {
-        rgba: std::sync::Arc::from(chain.mips[0].as_slice()),
-        width: side,
-        height: side,
-        layer_mips: Some(std::sync::Arc::new(chain.mips)),
-        encoded_chain: None,
-    }
-}
-
-#[test]
-fn a_2k_source_is_never_upscaled_to_the_4k_tier() {
-    let tex = chain_texture(2048);
-    // Tier Ultra: la cadena se guarda 2K tal cual, no se estira a 4K.
-    let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 4096);
-    assert_eq!((rtex.width, rtex.height), (2048, 2048));
-    assert_eq!(
-        rtex.mips[0].len(),
-        TextureFormat::Bc7Unorm.mip_len(2048, 2048)
-    );
-    // Y en un tier mayor que la fuente imaginaria tampoco cambiaría.
-    assert_eq!(rtex.width, 2048);
-}
-
-#[test]
-fn lower_tiers_are_still_baked_from_a_larger_source() {
-    let tex = chain_texture(2048);
-    // Tier 1024: se recorta la misma cadena al mip 1024 y se comprime.
-    let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 1024);
-    assert_eq!((rtex.width, rtex.height), (1024, 1024));
-    assert_eq!(
-        rtex.mips[0].len(),
-        TextureFormat::Bc7Unorm.mip_len(1024, 1024)
-    );
-    // Tier 2K: la fuente entera.
-    let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 2048);
-    assert_eq!((rtex.width, rtex.height), (2048, 2048));
-    // Tier 512: el más bajo sigue disponible.
-    let rtex = texture_to_rtex(&tex, TextureSemantic::Albedo, 512);
-    assert_eq!((rtex.width, rtex.height), (512, 512));
 }

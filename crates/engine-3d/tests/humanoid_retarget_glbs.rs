@@ -1,13 +1,8 @@
-//! Regression tests for humanoid retargeting on the real GLB character assets.
+//! Regression tests for humanoid retargeting on engine-shipped GLB assets.
 //!
-//! Covers every ordered pair among:
-//! - `assets/Models/player_demo_model.glb` (shipped player rig, no embedded clips)
-//! - `dev/3D Models/GLB/Characters/su_vgdc.glb` (Sketchfab/Mixamo rig, 7 clips)
-//! - `dev/3D Models/GLB/Characters/fsb_operator.glb` (27 skins, armature 0.01,
-//!   mesh nodes with W=Rx(-90�), fully baked single clip)
-//!
-//! Tests that need `dev/` assets print an explicit `[skip]` line when a file is
-//! absent (CI) and run normally when it is present.
+//! Covers every ordered source/target pair declared in `common/retarget_models.rs`
+//! using only bundled assets (currently `assets/Models/player_demo_model.glb`).
+//! The suite runs with the shipped player only and does not depend on dev fixtures.
 
 #[path = "common/retarget_models.rs"]
 mod retarget_models;
@@ -211,13 +206,12 @@ fn for_each_available_pair(
     let models = models();
     let mut tested = 0usize;
     for (source_name, target_name) in PAIR_NAMES {
-        let (Some(source), Some(target)) = (models.get(source_name), models.get(target_name))
-        else {
-            eprintln!(
-                "[skip] pair {source_name}->{target_name}: missing GLB in dev/3D Models/GLB/Characters"
-            );
-            continue;
-        };
+        let source = models
+            .get(source_name)
+            .unwrap_or_else(|| panic!("missing engine-shipped model: {source_name}"));
+        let target = models
+            .get(target_name)
+            .unwrap_or_else(|| panic!("missing engine-shipped model: {target_name}"));
         tested += 1;
         f(source_name, source, target_name, target);
     }
@@ -312,11 +306,9 @@ fn can_retarget_and_plan_build_for_all_glb_pairs() {
     assert_eq!(
         tested,
         models().available_pair_count(),
-        "every pair with present GLBs must be exercised"
+        "every available engine-shipped pair must be exercised"
     );
-    if tested < 6 {
-        eprintln!("[skip] only {tested}/6 pairs exercised (missing dev GLBs)");
-    }
+    assert!(tested > 0, "engine-shipped player pair must be exercised");
 }
 
 #[test]
@@ -369,7 +361,12 @@ fn rest_clip_keeps_target_bind_pose_for_all_glb_pairs() {
             );
         }
     });
-    assert_eq!(tested, models().available_pair_count());
+    assert_eq!(
+        tested,
+        models().available_pair_count(),
+        "every available engine-shipped pair must be exercised"
+    );
+    assert!(tested > 0, "engine-shipped player pair must be exercised");
 }
 
 #[test]
@@ -481,23 +478,27 @@ fn clip_poses_stay_within_target_scale_and_transfer_world_rotations() {
 
                     let from_bind_deg = rot_angle_deg(actual, bind_rot);
                     if is_synthetic {
-                        // Modest authored rotations (<=25� local, <=45� chain)
-                        // must not arrive as a ~90-180� bind-space twist.
+                        // Modest authored rotations (<=25° local, <=45° chain)
+                        // must not arrive as a ~90-180° bind-space twist.
                         assert!(
                             from_bind_deg <= 90.0,
-                            "{pair} [{}] t={time}: {bone:?} synthetic motion rotated {from_bind_deg:.2}� from target bind (max authored chain ~45�)",
+                            "{pair} [{}] t={time}: {bone:?} synthetic motion rotated {from_bind_deg:.2}° from target bind (max authored chain ~45°)",
                             clip.name
                         );
                     }
-                    // Real clips (e.g. su_vgdc "Roll" at 176� from bind) can
-                    // legitimately rotate a whole limb/body far from the bind
-                    // pose; the world-delta check above validates those
-                    // rotations without capping the authored pose.
+                    // Real clips can legitimately rotate a whole limb/body far
+                    // from the bind pose; the world-delta check above validates
+                    // those rotations without capping the authored pose.
                 }
             }
         }
     });
-    assert_eq!(tested, models().available_pair_count());
+    assert_eq!(
+        tested,
+        models().available_pair_count(),
+        "every available engine-shipped pair must be exercised"
+    );
+    assert!(tested > 0, "engine-shipped player pair must be exercised");
 }
 
 #[test]
@@ -552,7 +553,12 @@ fn hips_motion_between_frames_is_bounded_by_target_scale() {
             }
         }
     });
-    assert_eq!(tested, models().available_pair_count());
+    assert_eq!(
+        tested,
+        models().available_pair_count(),
+        "every available engine-shipped pair must be exercised"
+    );
+    assert!(tested > 0, "engine-shipped player pair must be exercised");
 }
 
 #[test]
@@ -621,7 +627,12 @@ fn bones_without_clip_channels_stay_at_target_bind_local() {
             "{pair}: synthetic motion clip must include mapped bones without channels"
         );
     });
-    assert_eq!(tested, models().available_pair_count());
+    assert_eq!(
+        tested,
+        models().available_pair_count(),
+        "every available engine-shipped pair must be exercised"
+    );
+    assert!(tested > 0, "engine-shipped player pair must be exercised");
 }
 
 #[test]
@@ -708,5 +719,10 @@ fn same_instant_retarget_is_deterministic_and_idempotent() {
             );
         }
     });
-    assert_eq!(tested, models().available_pair_count());
+    assert_eq!(
+        tested,
+        models().available_pair_count(),
+        "every available engine-shipped pair must be exercised"
+    );
+    assert!(tested > 0, "engine-shipped player pair must be exercised");
 }

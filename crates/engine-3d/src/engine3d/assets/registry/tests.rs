@@ -29,10 +29,10 @@ mod variant_key_tests {
 
     #[test]
     fn enhanced_glb_names_round_trip_the_model_id() {
-        let model_id = "model_fsb_operator_0abc12";
+        let model_id = "model_player_demo_0abc12";
         assert_eq!(
             enhanced_glb_file_name(model_id),
-            "model_fsb_operator_0abc12.enhanced.glb"
+            "model_player_demo_0abc12.enhanced.glb"
         );
         let copy = Path::new("imported/models").join(enhanced_glb_file_name(model_id));
         assert_eq!(
@@ -53,7 +53,7 @@ mod variant_key_tests {
     #[test]
     fn plain_glb_names_do_not_anchor_a_model_id() {
         assert_eq!(
-            model_id_from_enhanced_glb_path(Path::new("C:/models/fsb_operator.glb")),
+            model_id_from_enhanced_glb_path(Path::new("C:/models/player_demo_model.glb")),
             None
         );
         assert_eq!(
@@ -91,20 +91,20 @@ mod tier_asset_tests {
     fn tier_of_tier_file_name_is_parsed_without_reading_the_file() {
         assert_eq!(
             tier_side_from_file_name(
-                "model_fsb_operator_0abc12",
-                "model_fsb_operator_0abc12_t1024.raiasset"
+                "model_player_demo_0abc12",
+                "model_player_demo_0abc12_t1024.raiasset"
             ),
             Some(1024)
         );
         assert_eq!(
             tier_side_from_file_name(
-                "model_fsb_operator_0abc12",
-                "model_fsb_operator_0abc12.raiasset"
+                "model_player_demo_0abc12",
+                "model_player_demo_0abc12.raiasset"
             ),
             None
         );
         assert_eq!(
-            tier_side_from_file_name("model_fsb_operator_0abc12", "otro_modelo_t1024.raiasset"),
+            tier_side_from_file_name("model_player_demo_0abc12", "otro_modelo_t1024.raiasset"),
             None
         );
     }

@@ -816,7 +816,7 @@ mod tests {
 
     #[test]
     fn sketchfab_suffixed_mixamo_names_keep_spine2_as_chest() {
-        // su_vgdc-style export: each node gets a numeric suffix that can
+        // Sketchfab/Mixamo-style export: each node gets a numeric suffix that can
         // contain spine digits (`Spine2_04` -> normalized `spine204`). The
         // numeric suffix must be peeled from the right and preserve the
         // underlying `Spine2` = Chest mapping; `Spine_02` stays Spine and

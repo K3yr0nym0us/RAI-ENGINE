@@ -248,99 +248,6 @@ fn empty_restore_resets_binding_retarget_and_async_loader_reads_animation_asset(
 }
 
 #[test]
-#[ignore = "data-driven: busca un GLB con bind_pose_from_ibm en dev/3D Models/GLB/Characters"]
-fn ibm_bind_glb_retargets_onto_player_if_present() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/3D Models/GLB/Characters");
-    let target_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models/player_demo_model.glb");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return;
-    };
-    let target = model_asset::load_model_asset(&target_path, None).expect("target glb loads");
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("glb") {
-            continue;
-        }
-        let Some(source) = model_asset::load_model_asset(&path, None) else {
-            continue;
-        };
-        if !source.bind_pose_from_ibm {
-            continue;
-        }
-        let diag = retarget_diagnostics(&source, &target);
-        if !diag.gate_passed || source.clips.is_empty() {
-            continue;
-        }
-        let clip = &source.clips[0];
-        let joint_count = target.joint_parents.len().min(MAX_JOINTS);
-        let mut locals = target.bind_local[..joint_count].to_vec();
-        assert!(
-            apply_clip_to_locals_retargeted(&source, clip, &target, 0.3, &mut locals),
-            "IBM GLB {} should retarget",
-            path.display()
-        );
-        assert!(
-            locals
-                .iter()
-                .zip(target.bind_local.iter())
-                .any(|(a, b)| a != b),
-            "IBM GLB {} should change target pose",
-            path.display()
-        );
-        return;
-    }
-}
-
-#[test]
-#[ignore = "data-driven: recorre dev/3D Models/GLB/Characters/*.glb (no disponible en CI)"]
-fn retarget_diagnostics_data_driven_characters() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/3D Models/GLB/Characters");
-    let target_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Models/player_demo_model.glb");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return;
-    };
-    let target = model_asset::load_model_asset(&target_path, None).expect("target glb loads");
-    let mut checked = 0usize;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("glb") {
-            continue;
-        }
-        let Some(asset) = model_asset::load_model_asset(&path, None) else {
-            log::warn!("[retarget-diag] no se pudo cargar {}", path.display());
-            continue;
-        };
-        let diag = retarget_diagnostics(&asset, &target);
-        checked += 1;
-        log::info!(
-            "[retarget-diag] {}: gate={} reason={:?} source_resolved={} missing_req={:?} ibm={} mirrored={} ratio={:.3} alignment={:?}",
-            path.display(),
-            diag.gate_passed,
-            diag.rejection_reason,
-            diag.source_resolved.len(),
-            diag.source_missing_required
-                .iter()
-                .map(|b| b.as_str())
-                .collect::<Vec<_>>(),
-            diag.source_bind_pose_from_ibm,
-            diag.mirrored,
-            diag.height_ratio,
-            diag.alignment,
-        );
-        assert_eq!(diag.gate_passed, diag.rejection_reason.is_none());
-        assert_eq!(diag.gate_passed, can_retarget(&asset, &target));
-        if diag.gate_passed {
-            assert!(diag.source_missing_required.is_empty());
-            assert!(diag.target_missing_required.is_empty());
-            assert!(diag.mapped_bones > 0);
-        }
-    }
-    assert!(checked > 0, "no GLB characters under {}", dir.display());
-}
-
-#[test]
 fn root_selection_ignores_limbs_and_props_when_gltf_hierarchy_is_used() {
     let names = ["LeftArm", "Hips", "Gun", "Root"];
     let mut bind = vec![Mat4::IDENTITY; names.len()];
@@ -471,116 +378,100 @@ fn mirrored_hips_translation_reflects_lateral_axis() {
     assert_vec_close(hips_pos, Vec3::new(-0.2, 1.0, 0.0));
 }
 
-/// Real GLB matrix: su_vgdc, fsb_operator and player_demo_model in every
-/// direction. Rest clips must be exact bind (zero static delta) and first
-/// clip frames / non-player transitions must stay finite and bounded.
+/// Real GLB self-retarget stability for the engine-bundled player model.
+/// Rest clips must be exact bind (zero static delta) and clip frames /
+/// transitions must stay finite and bounded.
 #[test]
-fn real_glb_retarget_pairs_are_stable() {
+fn bundled_player_glb_self_retarget_is_stable() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let paths = [
-        ("player", root.join("assets/Models/player_demo_model.glb")),
-        ("su", root.join("dev/3D Models/GLB/Characters/su_vgdc.glb")),
-        (
-            "fsb",
-            root.join("dev/3D Models/GLB/Characters/fsb_operator.glb"),
-        ),
-    ];
-    if !paths.iter().all(|(_, p)| p.is_file()) {
-        return;
-    }
-    let assets: Vec<(&str, Arc<ModelAsset>)> = paths
-        .iter()
-        .map(|(name, path)| {
-            let asset = model_asset::load_model_asset(path, None)
-                .unwrap_or_else(|| panic!("no carga {}", path.display()));
-            (*name, asset)
-        })
-        .collect();
-    for (source_name, source) in &assets {
-        for (target_name, target) in &assets {
-            let diag = retarget_diagnostics(source, target);
-            assert!(
-                diag.gate_passed && can_retarget(source, target),
-                "{source_name}->{target_name}: {:?}",
-                diag.rejection_reason
-            );
-            assert!(diag.height_ratio.is_finite() && diag.height_ratio > 0.0);
-            assert!(diag.alignment.is_finite());
+    let path = root.join("assets/Models/player_demo_model.glb");
+    let source = model_asset::load_model_asset(&path, None)
+        .unwrap_or_else(|| panic!("failed to load {}", path.display()));
+    let target = source.clone();
 
-            let rest_clip = synthetic_rest_clip(source);
-            let mut locals = target.bind_local.clone();
-            assert!(apply_clip_to_locals_retargeted(
-                source,
-                &rest_clip,
-                target,
-                0.0,
-                &mut locals,
-            ));
-            let max_delta = max_local_matrix_delta(&locals, &target.bind_local);
-            assert!(
-                max_delta < 1e-3,
-                "{source_name}->{target_name}: rest clip local delta {max_delta}"
-            );
+    let pairs: [(&str, Arc<ModelAsset>, &str, Arc<ModelAsset>); 1] =
+        [("player", source, "player", target)];
+    for (source_name, source, target_name, target) in &pairs {
+        let diag = retarget_diagnostics(source, target);
+        assert!(
+            diag.gate_passed && can_retarget(source, target),
+            "{source_name}->{target_name}: {:?}",
+            diag.rejection_reason
+        );
+        assert!(diag.height_ratio.is_finite() && diag.height_ratio > 0.0);
+        assert!(diag.alignment.is_finite());
 
-            let source_map = HumanoidMap::resolve_asset(source);
-            let target_map = HumanoidMap::resolve_asset(target);
-            let hips_joint = target_map.get(HumanoidBone::Hips).expect("Hips");
-            let target_bind = asset_joint_globals_with_clip(target, None, 0.0);
-            let hips_bind = target_bind[hips_joint].transform_point3(Vec3::ZERO);
-            let height = diag.target_height.max(1e-3);
-            for clip in &source.clips {
-                let globals =
-                    asset_joint_globals_with_clip_retargeted(source, Some(clip), 0.0, target);
+        let rest_clip = synthetic_rest_clip(source);
+        let mut locals = target.bind_local.clone();
+        assert!(apply_clip_to_locals_retargeted(
+            source,
+            &rest_clip,
+            target,
+            0.0,
+            &mut locals,
+        ));
+        let max_delta = max_local_matrix_delta(&locals, &target.bind_local);
+        assert!(
+            max_delta < 1e-3,
+            "{source_name}->{target_name}: rest clip local delta {max_delta}"
+        );
+
+        let source_map = HumanoidMap::resolve_asset(source);
+        let target_map = HumanoidMap::resolve_asset(target);
+        let hips_joint = target_map.get(HumanoidBone::Hips).expect("Hips");
+        let target_bind = asset_joint_globals_with_clip(target, None, 0.0);
+        let hips_bind = target_bind[hips_joint].transform_point3(Vec3::ZERO);
+        let height = diag.target_height.max(1e-3);
+        for clip in &source.clips {
+            let globals = asset_joint_globals_with_clip_retargeted(source, Some(clip), 0.0, target);
+            assert!(
+                globals.iter().all(Mat4::is_finite),
+                "{source_name}->{target_name} clip {} non-finite at t=0",
+                clip.name
+            );
+            let hips_pos = globals[hips_joint].transform_point3(Vec3::ZERO);
+            assert!(
+                (hips_pos - hips_bind).length() < height,
+                "{source_name}->{target_name} clip {} hips {:?} far from bind {:?}",
+                clip.name,
+                hips_pos,
+                hips_bind
+            );
+            if clip.name == "Idle" || clip.name == "Animation" {
+                let mid = clip.duration_s * 0.5;
+                let mid_globals =
+                    asset_joint_globals_with_clip_retargeted(source, Some(clip), mid, target);
+                assert!(mid_globals.iter().all(Mat4::is_finite));
+                let mid_hips = mid_globals[hips_joint].transform_point3(Vec3::ZERO);
                 assert!(
-                    globals.iter().all(Mat4::is_finite),
-                    "{source_name}->{target_name} clip {} non-finite at t=0",
-                    clip.name
-                );
-                let hips_pos = globals[hips_joint].transform_point3(Vec3::ZERO);
-                assert!(
-                    (hips_pos - hips_bind).length() < height,
-                    "{source_name}->{target_name} clip {} hips {:?} far from bind {:?}",
+                    (mid_hips - hips_bind).length() < 0.2 * height,
+                    "{source_name}->{target_name} clip {} mid hips {:?} vs bind {:?}",
                     clip.name,
-                    hips_pos,
+                    mid_hips,
                     hips_bind
                 );
-                if clip.name == "Idle" || clip.name == "Animation" {
-                    let mid = clip.duration_s * 0.5;
-                    let mid_globals =
-                        asset_joint_globals_with_clip_retargeted(source, Some(clip), mid, target);
-                    assert!(mid_globals.iter().all(Mat4::is_finite));
-                    let mid_hips = mid_globals[hips_joint].transform_point3(Vec3::ZERO);
+                for bone in HumanoidBone::ALL {
+                    let source_bone = if diag.mirrored {
+                        mirror_humanoid_bone(bone)
+                    } else {
+                        bone
+                    };
+                    let (Some(_), Some(tj)) = (source_map.get(source_bone), target_map.get(bone))
+                    else {
+                        continue;
+                    };
+                    let (_, rot, _) = mid_globals[tj].to_scale_rotation_translation();
+                    let (_, bind_rot, _) = target_bind[tj].to_scale_rotation_translation();
+                    let angle = rot
+                        .normalize()
+                        .angle_between(bind_rot.normalize())
+                        .to_degrees();
                     assert!(
-                        (mid_hips - hips_bind).length() < 0.2 * height,
-                        "{source_name}->{target_name} clip {} mid hips {:?} vs bind {:?}",
+                        angle < 45.0,
+                        "{source_name}->{target_name} clip {} {} delta {angle} deg",
                         clip.name,
-                        mid_hips,
-                        hips_bind
+                        bone.as_str()
                     );
-                    for bone in HumanoidBone::ALL {
-                        let source_bone = if diag.mirrored {
-                            mirror_humanoid_bone(bone)
-                        } else {
-                            bone
-                        };
-                        let (Some(_), Some(tj)) =
-                            (source_map.get(source_bone), target_map.get(bone))
-                        else {
-                            continue;
-                        };
-                        let (_, rot, _) = mid_globals[tj].to_scale_rotation_translation();
-                        let (_, bind_rot, _) = target_bind[tj].to_scale_rotation_translation();
-                        let angle = rot
-                            .normalize()
-                            .angle_between(bind_rot.normalize())
-                            .to_degrees();
-                        assert!(
-                            angle < 45.0,
-                            "{source_name}->{target_name} clip {} {} delta {angle}°",
-                            clip.name,
-                            bone.as_str()
-                        );
-                    }
                 }
             }
         }

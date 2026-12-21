@@ -82,13 +82,6 @@ mod tests {
         assert_stable_across_parses("assets/Models/pbr_velociraptor_animated.glb");
     }
 
-    /// El caso que fallaba: varios skins empatados en vértices y huesos.
-    #[test]
-    #[ignore = "usa dev/3D Models/GLB/Characters/fsb_operator.glb, que no está en todos los entornos"]
-    fn unified_skeleton_joint_order_is_stable_across_parses_fsb_operator() {
-        assert_stable_across_parses("dev/3D Models/GLB/Characters/fsb_operator.glb");
-    }
-
     #[test]
     fn compute_gltf_joint_worlds_matches_per_joint_walk() {
         // Non-joint intermediate node (10) between joints, plus a separate
