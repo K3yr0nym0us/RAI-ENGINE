@@ -38,7 +38,7 @@ modes:
     ui: AnimationsPanel visible solo si is2D o hay clips embebidos
   gltf_clips_3d:
     applies_to: Modelos .glb/.gltf con joints y clips
-    visual: GPU skinning (model_animation.rs)
+    visual: GPU skinning (model_animation/state_playback.rs)
     metadata: "embedded_in_model: true en manifest y entityMeta"
     binding: try_bind_model_animations al cargar/reemplazar modelo
 
@@ -403,9 +403,9 @@ key_files:
   motor_2d_anim: crates/engine-2d/src/engine2d/engine/animations.rs
   motor_2d_types: crates/engine-2d/src/engine2d/engine/types.rs
   motor_3d_anim: crates/engine-3d/src/engine3d/config_3d/model_animation.rs
-  motor_3d_asset: crates/engine-3d/src/engine3d/config_3d/model_asset.rs
+  motor_3d_asset: crates/engine-3d/src/engine3d/config_3d/model_asset/mod.rs
   ipc: crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/ (SetAnimation, PlayAnimation, …)
-  ui: apps/editor/src/editor/ui/entity_properties_modal.rs (animations_tab, inspector nativo)
+  ui: apps/editor/src/editor/ui/entity_properties_modal/animations.rs (animations_tab, inspector nativo)
   sync: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts
   event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
   restore_cmd: src/renderer/src/context/useContextEngine/hooks/applyPendingRestoreToEngine.ts

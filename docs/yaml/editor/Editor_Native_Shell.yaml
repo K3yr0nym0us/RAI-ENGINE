@@ -191,7 +191,7 @@ sidebar_native:
       y retira el ghost. Escape cancela la colocación pendiente.
     particle_emitter_sliders: |
       Las propiedades del emisor usan sliders (`widgets::range_slider`) con
-      `field_ranges(material)` en `sidebar_right/particles.rs`: topes de emisión,
+      `field_ranges(material)` en `sidebar_right/particles/config.rs`: topes de emisión,
       tamaño y vida por material para que un valor extremo no dispare el overdraw
       de la GPU. Los campos que el kernel ignora para ese material ya no se
       renderizan (antes aparecían bloqueados) y se quedan en el valor del preset.
@@ -262,21 +262,30 @@ sidebar_native:
       - editor/ui/entity_properties_modal.rs # propiedades de entidad; submodales nativos
   native_modals:
     model_import:
-      file: apps/editor/src/editor/ui/model_import_modal.rs
-      engine: egui::Modal (nativo, no Electron)
+      status: obsoleto (modal de borrador retirada)
+      files:
+        - apps/editor/src/editor/ui/sidebar_left/actions.rs
+        - apps/editor/src/editor/ui/model_library_modal.rs
+        - apps/editor/src/editor/model_split.rs
       trigger: |
-        Recursos → Modelos → importar: el diálogo de archivos guarda un
-        `ModelImportDraft` en `SidebarLeftState::model_import`; la modal pide
-        nombre + categoría y solo entonces envía `load_model_asset` con
-        `category`.
+        Recursos → Modelos → importar (sidebar) abre el diálogo de archivos y llama
+        `EditorApp::request_model_import(path, name, None)` desde
+        `sidebar_left/actions.rs`. La biblioteca de modelos
+        (`ui/model_library_modal.rs`) importa en la categoría activa con
+        `request_model_import(path, name, Some(category.key()))`.
+      flow: |
+        `request_model_import` (editor/model_split.rs) guarda un pending y envía
+        `analyze_model_asset` (`path`, `name`, `category`) al motor; según el análisis
+        importa completo o abre el flujo de split. No existe modal de borrador
+        `model_import_modal.rs` ni `ModelImportDraft` en el sidebar.
       categories: [character, environment, object, weapon, projectile, animal, creature]
       note: |
-        Sin categoría el motor registra el modelo con `category: None` y no
-        aparece en selectores filtrados (p. ej. «cambiar modelo» de un
-        personaje). Reimportar un modelo existente actualiza su categoría.
+        La categoría se pasa al motor cuando la importa la biblioteca; la importación
+        directa del sidebar envía `category: None`. Reimportar un modelo existente
+        actualiza su categoría si se envía.
       loading: |
         Mientras el modelo carga (bake + subida a GPU), la fila de Recursos →
-        Modelos muestra un spinner y el botón de quitar queda deshabilitado.
+        Modelos muestra estado de importación y el botón de quitar queda deshabilitado.
         El motor emite `category` en `model_asset_importing/imported/preload_started`
         para que también aparezca con spinner en el selector «Reemplazar modelo»
         del modal de propiedades; se habilita al llegar `model_asset_loaded`.

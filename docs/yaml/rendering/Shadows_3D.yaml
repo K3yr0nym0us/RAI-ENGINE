@@ -240,7 +240,7 @@ camera_dependent_caster_culling:
     (sin jitter, la misma que ya se usa para el frustum del forward). Es un test
     conservador y equivalente a barrer el frustum hacia el sol: el sol alto ensancha
     sobre todo el eje Y (sombras cortas) y el sol rasante ensancha X/Z (sombras largas).
-    El margen lo deriva `directional_light.rs::shadow_caster_margin_m` del radio de los
+    El margen lo deriva `config_3d/directional_light/state.rs::shadow_caster_margin_m` del radio de los
     bounds y del factor rasante, acotado entre `SHADOW_CASTER_MARGIN_MIN_M` (8 m) y el
     doble del extent de la ortho; se puede desactivar o fijar a mano desde `State`.
     Suelo, sol, fondo y entidades transparentes siguen sin proyectar (mismo filtro de
@@ -259,7 +259,7 @@ camera_dependent_caster_culling:
     test fija escena y sol y cambia SOLO el `view_proj`, comprobando que el mismo caster
     entra con una pose y sale con otra. También cubre el AABB expandido (eje de luz,
     margen 0/negativo, sol rasante y caster detrás de cámara que entra al expandir).
-    `directional_light.rs` cubre el crecimiento con el ángulo rasante, el desactivado/
+    `config_3d/directional_light/tests.rs` cubre el crecimiento con el ángulo rasante, el desactivado/
     override y el tope de 2× extent.
 
 # Intento de CSM (2026-11-09): implementado, roto en pantalla y retirado; reintroducido el

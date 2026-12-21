@@ -42,7 +42,7 @@ editor:
 engine:
   module: crates/engine-3d/src/engine3d/config_3d/bone_physics.rs
   integration: |
-    write_joint_matrices_all_parts (model_animation.rs):
+    write_joint_matrices_all_parts (model_animation/state_playback.rs):
       apply_clip_to_locals → apply_bone_physics_to_locals → compute_joint_globals
   pick: crates/engine-3d/src/engine3d/config_3d/bone_physics_pick.rs
   shared_pick: pick_bone_at_pixel en socket_bone_pick.rs (mutuamente excluyente con socket pick)
@@ -85,7 +85,7 @@ save:
       mode: dynamic
   files:
     serialize: crates/engine-3d/src/engine3d/save_entity_3d.rs
-    restore: crates/engine-3d/src/engine3d/engine/load_proyect.rs (restore_entity_bone_physics_after_scene_load)
+    restore: crates/engine-3d/src/engine3d/engine/load_proyect/restore.rs (restore_entity_bone_physics_after_scene_load)
 
 frontend:
   panel: EntityPropertiesBonesPanel.tsx (pestaña Huesos en EntityPropertiesModalContent)

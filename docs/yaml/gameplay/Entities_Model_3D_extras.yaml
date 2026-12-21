@@ -80,8 +80,8 @@ player_glb_orientation:
     - corrección yaw cadera en rigs de terceros
     - forward skinned coherente con cápsula de movimiento
   files:
-    - crates/engine-3d/src/engine3d/config_3d/model_asset.rs
-    - crates/engine-3d/src/engine3d/config_3d/mesh_3d.rs
+    - crates/engine-3d/src/engine3d/config_3d/model_asset/mod.rs
+    - crates/engine-3d/src/engine3d/config_3d/mesh_3d/mod.rs
   ipc: replace_entity_model → entity_model_replaced (quita overlay de carga)
   qa_manual: |
     Validar con varios GLB de rigs de terceros reales en cámara play character (~1.7 m, de pie,
@@ -103,7 +103,7 @@ player_model_normalize:
     modelo regenera `::play_character`.
   files:
     - crates/engine-3d/src/engine3d/config_3d/play_character.rs
-    - crates/engine-3d/src/engine3d/config_3d/mesh_3d.rs
+    - crates/engine-3d/src/engine3d/config_3d/mesh_3d/mod.rs
 
 player_pick_aabb:
   applies_to: Jugador con modelo asignado (replace_entity_model o carga de .save)

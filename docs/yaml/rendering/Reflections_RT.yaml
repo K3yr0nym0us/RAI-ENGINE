@@ -27,7 +27,7 @@ principle:
     excluyentes: con mode=rt NO se ejecuta el pase SSR. `reflection_raytracing_enabled` queda como
     espejo del modo por compatibilidad. `record()` ejecuta `reflection_pass` cuando raytracing.
   extension_gate: |
-    `vulkan/select.rs` pide juntas `VK_KHR_acceleration_structure`, `VK_KHR_ray_tracing_pipeline`
+    `crates/vulkan/src/select.rs` pide juntas `VK_KHR_acceleration_structure`, `VK_KHR_ray_tracing_pipeline`
     y `VK_KHR_deferred_host_operations`; si falta alguna (o sus features al crear el device) se
     registra en español la extensión ausente, `hw_rt = false` y se usa el BVH por software.
 
@@ -38,8 +38,9 @@ source_of_truth:
     - crates/engine-3d/src/engine3d/vulkan/frame/rt.rs      # rebuild_tlas, eviction/relación de BLAS, transición RT on/off
     - crates/engine-3d/src/engine3d/vulkan/frame/forward.rs # grow_host de buffers host por slot
     - crates/engine-3d/src/engine3d/bvh.rs              # BVH binario y layouts GPU del fallback
-    - crates/engine-3d/src/engine3d/vulkan/select.rs    # gate de extensiones
-    - crates/engine-3d/src/engine3d/engine/render.rs    # instancias trazables, materiales, hash
+    - crates/vulkan/src/select.rs                        # gate de extensiones RT (crate vulkan compartido)
+    - crates/engine-3d/src/engine3d/engine/render/mod.rs    # instancias trazables, materiales, hash (módulo render)
+    - crates/engine-3d/src/engine3d/engine/render/batches.rs # lotes de instancias trazables
     - crates/engine-3d/src/engine3d/engine/render/skinned.rs # refresh_skinned_rt_geometry, pose buffer skinned
   shaders:
     - shaders/rt/primary.rgen

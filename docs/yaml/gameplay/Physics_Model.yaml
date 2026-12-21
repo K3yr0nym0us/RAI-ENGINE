@@ -255,7 +255,7 @@ key_files:
   execution_3d: crates/engine-3d/src/engine3d/config_3d/execution_areas_3d.rs
   play: crates/engine-3d/src/engine3d/config_3d/play_controller.rs
   commands_2d: crates/engine-2d/src/engine2d/engine/commands.rs
-  commands_3d: crates/engine-3d/src/engine3d/engine/commands.rs
+  commands_3d: crates/engine-3d/src/engine3d/engine/commands/mod.rs
   ui_world: src/renderer/src/pages/EngineView/components/sidebar/WorldAccordion/
   ui_props: src/renderer/src/pages/EngineView/components/sidebar/PropertiesAccordion/
   actions: src/renderer/src/context/useContextEngine/hooks/createEngineActions.ts (setEntityPhysics)

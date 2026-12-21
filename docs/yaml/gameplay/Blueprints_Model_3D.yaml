@@ -88,9 +88,9 @@ model_resolution:
       - attach_model_ids desde resources.models[]
       - rewrite_imported_paths: blueprint.model ← model_id (marcadores excluidos)
   load_flow:
-    file: crates/engine-3d/src/engine3d/engine/load_proyect.rs
+    file: crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs
     steps:
-      - build_generic_pending_restore hereda model/model_id de blueprint si blueprint_id
+      - build_generic_pending_restore (engine/load_proyect/restore.rs) hereda model/model_id de blueprint si blueprint_id
       - entity_model_cache_lookup resuelve model_id → .raiasset → static_model_cache
       - imported_model_registry enlaza alias (basename, path fuente) → model_id
 
@@ -175,7 +175,7 @@ register_blueprint:
   cmd: register_blueprint
   when:
     - addBlueprint / setBlueprints (carga proyecto, conversión, lista actualizada)
-  payload: BlueprintPlacementMeta (ipc.rs)
+  payload: BlueprintPlacementMeta (ipc/types/editor_events.rs)
   storage: State.blueprint_registry por blueprint_id
   purpose: enrich_blueprint_placement_meta en quick_build sin reenviar todo el manifest
 
@@ -214,7 +214,7 @@ propagation:
       La escala/rotación actual se lee de `scl_draft` / `rot_draft` del inspector cuando
       la modal está abierta; si no, del evento `entity_selected` o del blueprint.
   load:
-    file: load_proyect.rs → build_generic_pending_restore
+    file: crates/engine-3d/src/engine3d/engine/load_proyect/restore.rs → build_generic_pending_restore
     inherits: model, model_id, physics, colision, animations, scripts
     instance_only: transform.position (y scale/rotation guardados en entidad si difieren)
   persistence:
@@ -279,8 +279,8 @@ key_files:
   note: El editor egui construye el comando de colocación y guarda los blueprints.
   persistence: apps/editor/src/editor/save/manifest.rs (blueprint_id, overrides, source)
   project_state: apps/editor/src/editor/project_state.rs (entity_meta desde manifest)
-  motor_registry: crates/engine-3d/src/engine3d/engine/commands.rs (RegisterBlueprint)
+  motor_registry: crates/engine-3d/src/engine3d/engine/commands/entities/spawn.rs (RegisterBlueprint; dispatch/undo en engine/commands/mod.rs)
   motor_placement: crates/engine-3d/src/engine3d/config_3d/quick_build.rs
   motor_events: crates/engine-3d/src/engine3d/ipc/events.rs (EntityCreated, EntitySelected)
-  motor_load: crates/engine-3d/src/engine3d/engine/load_proyect.rs
-  ipc_meta: crates/engine-3d/src/engine3d/ipc/types.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)
+  motor_load: crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs
+  ipc_meta: crates/engine-3d/src/engine3d/ipc/types/editor_events.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)

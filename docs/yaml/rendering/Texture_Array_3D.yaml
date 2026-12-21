@@ -94,10 +94,10 @@ canonical_model_loading_path:
     Texture Upscale: Accept escribe solo la copia anclada
     `<model_id>.enhanced.glb` en esa caché y reimporta desde la copia (mismo
     `model_id`, se rehornean sus tiers); Reject borra los PNG temporales y no
-    toca ningún GLB (`apps/editor/src/editor/texture_upscale.rs`,
+    toca ningún GLB (`apps/editor/src/editor/texture_upscale/state.rs`,
     `accept_pack`/`reject_pack`).
   editor_bake_bc: |
-    El bake del editor comprime por rol al importar (`bake.rs::texture_to_rtex`):
+    El bake del editor comprime por rol al importar (`assets/bake/texture.rs::texture_to_rtex`):
     BC5 solo para un normal map tangente verificado
     (`bcn::is_tangent_space_normal_map`) que además codifica; BC7 para el resto,
     con alfa solo en albedo y opaco en MR/AO/emissivo. RGBA8 es único fallback:
@@ -122,7 +122,7 @@ canonical_model_loading_path:
   tier_switch_never_encodes: |
     `ChainPackMode::TierSwitch` NUNCA codifica BC en el hilo del motor: solo
     una carga en caliente con fuente RGBA puede codificar una vez, hacia abajo
-    (`engine.rs::pack_cached_chain`). En un cambio de tier se sube la ventana
+    (`engine/inner/texture_packing.rs::pack_cached_chain`). En un cambio de tier se sube la ventana
     de mips ya codificada (`texture::encoded_window_for_array`) leída del
     `.raiasset` por el worker `texture-tier-repack`. No "simplificar" esto:
     codificar BC7 son segundos por textura y era el congelón del hilo motor.

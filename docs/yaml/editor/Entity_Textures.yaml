@@ -17,7 +17,7 @@ status: |
   en el repo (ni en `core/src/ipc` ni en el renderer). Lo que sobrevive es el mecanismo de
   calidad gráfica por mundo (`graphics_texture_tier` en el world del .save, con hot-apply async
   a los modelos en uso) y el snapshot persistido por entidad
-  (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc.rs), usado al restaurar
+  (`SaveEntityTextureLodSnapshot` en crates/engine-3d/src/engine3d/ipc/types/world_snapshots.rs), usado al restaurar
   modelos GLB/GLTF. El resto de este documento describe el diseño original.
 
 principle:
@@ -123,7 +123,7 @@ events:
 
 persistence:
   save_field: texture_lod en entidad del .save (SaveMaterialTextureLod[])
-  restore: apply_entity_texture_lod_snapshot en load_proyect.rs
+  restore: snapshot de textura LOD en crates/engine-3d/src/engine3d/engine/load_proyect/snapshot.rs (campo texture_lod; sin función dedicada apply_entity_texture_lod_snapshot)
   snapshot_fields:
     - active_material_index
     - preview_tier
@@ -144,7 +144,7 @@ key_files:
   motor_catalog: crates/engine-3d/src/engine3d/config_3d/entity_textures.rs
   motor_load: crates/engine-3d/src/engine3d/config_3d/gltf_texture_load.rs
   motor_save: crates/engine-3d/src/engine3d/save_entity_3d.rs
-  ipc: crates/engine-3d/src/engine3d/ipc.rs
+  ipc: crates/engine-3d/src/engine3d/ipc/types/world_snapshots.rs
   ui_panel: inexistente (EntityTexturesPanel.tsx ya no está en el repo)
   event_handler: src/renderer/src/context/useContextEngine/hooks/createEngineEventHandler.ts
 

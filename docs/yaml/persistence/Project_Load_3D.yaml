@@ -115,7 +115,7 @@ spawn_character:
 
 key_files:
   - crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs
-  - crates/engine-3d/src/engine3d/config_3d/static_model_cache.rs
+  - crates/engine-3d/src/engine3d/config_3d/static_model_cache/mod.rs
   - crates/engine-3d/src/engine3d/config_3d/gltf_texture_load.rs
   - apps/editor/src/editor/save_open.rs
   - apps/editor/src/editor/app/events.rs

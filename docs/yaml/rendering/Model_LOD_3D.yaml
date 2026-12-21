@@ -1,7 +1,7 @@
 # LOD de modelos 3D (mallas GLB estáticas por distancia)
 #
 # Cada parte de modelo estático tiene hasta dos variantes simplificadas (LOD1/LOD2)
-# horneadas en el `.raiasset` con `meshopt::simplify` (`assets/bake.rs::bake_static_lods`,
+# horneadas en el `.raiasset` con `meshopt::simplify` (`assets/bake/mesh.rs::bake_static_lods`,
 # ratios 0.5 y 0.25 con `LockBorder`). El decimado en la subida a GPU (vertex clustering)
 # queda como respaldo para assets sin LOD horneado. El pase forward selecciona el nivel por
 # distancia cámara→entidad y reparte los lotes de instancing por `mesh_idx`, así que no hay
@@ -21,12 +21,12 @@ updated: 2026-12-09
 principle:
   owner: motor_3d
   pipeline: |
-    1. Horneado (al importar, fuente preferida): `assets/bake.rs::bake_static_lods` reduce
+    1. Horneado (al importar, fuente preferida): `assets/bake/mesh.rs::bake_static_lods` reduce
        cada parte con `meshopt::simplify` a ratios fijos (`LOD_TARGET_RATIOS = [0.5, 0.25]`,
        con `SimplifyOptions::LockBorder` para no abrir la silueta; partes con menos de
        2048 vértices no hornean variantes) y los guarda como chunks propios del `.raiasset`
        (`MeshEditorLod1/2`, `MeshPlayLod1/2`). Vienen de disco: no cuestan CPU al cargar.
-    2. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload.rs) prefiere
+    2. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload/gpu_pipeline.rs) prefiere
        el LOD horneado: sube la malla LOD0 y, por nivel, usa el chunk horneado si existe;
        solo si falta decima en carga como respaldo (paso 3). Registra las variantes en
        `State.mesh_lod_variants` (LOD0 idx → [LOD1, LOD2]).

@@ -314,7 +314,7 @@ event_categories:
 key_files:
   contract_3d: crates/engine-3d/src/engine3d/ipc/types.rs + events.rs
   contract_2d: crates/engine-2d/src/engine2d/ipc.rs
-  dispatch_3d: crates/engine-3d/src/engine3d/engine/commands.rs
+  dispatch_3d: crates/engine-3d/src/engine3d/engine/commands/mod.rs
   dispatch_2d: crates/engine-2d/src/engine2d/engine/commands.rs
   editor_cli: apps/editor/src/editor/cli.rs
   editor_save_open: apps/editor/src/editor/save_open.rs
@@ -326,8 +326,8 @@ key_files:
 
 adding_a_command:
   steps:
-    - Decidir motor: 2D, 3D o ambos (si ambos, añadir a los dos ipc.rs con misma semántica JSON).
-    - Añadir variante en engine_{2d|3d}/src/ipc.rs y brazo en engine/commands.rs.
+    - Decidir motor: 2D, 3D o ambos (si ambos, añadir a los dos contratos IPC con la misma semántica JSON).
+    - Añadir variante en el contrato IPC del motor (2D: `engine2d/ipc.rs`; 3D: `engine3d/ipc/{mod,types,events}.rs`) y el brazo de dispatch (2D: `engine2d/engine/commands.rs`; 3D: `engine3d/engine/commands/mod.rs`).
     - El editor egui lo consume directamente: no hay catálogo TS que actualizar.
   do_not: |
     Añadir la variante solo en un ipc.rs y confiar en stubs/no-op en el otro binario.

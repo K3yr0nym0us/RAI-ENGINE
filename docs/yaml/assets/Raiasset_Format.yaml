@@ -362,7 +362,7 @@ implementation:
   bcn_core: crates/core/src/assets/bcn.rs (codec BC1/BC5/BC7, perfiles de cook, pack_orm)
   transcode_core: crates/core/src/assets/transcode.rs (transcode_raiasset_textures + perfiles de plataforma)
   texture_cook_cli: crates/core/src/bin/texture_cook.rs
-  bcn: crates/engine-3d/src/engine3d/assets/bcn.rs (encode BC7/BC5 del bake, decode BC7/BC5/BC1 al cargar y codificación en caliente)
+  bcn: crates/engine-3d/src/engine3d/assets/bcn.rs (reusa helpers BC5/BC7/padding de rai-engine-core; conserva encode BC7/BC5 del bake, decode BC7/BC5/BC1 al cargar, cadenas/caché y tests en caliente)
   tier_bake: crates/engine-3d/src/engine3d/assets/tier_bake.rs
   registry: crates/engine-3d/src/engine3d/assets/registry.rs
   tests: |
@@ -372,9 +372,9 @@ implementation:
     de core en crates/core/src/assets/bcn.rs (vectores BC1 a mano, roundtrip
     BC1/BC5/BC7 con error medio acotado, cadena completa, pack_orm); transcodificado
     por rol en crates/core/src/assets/transcode.rs (Windows/Linux, legado BC,
-    passthrough BC sin re-codificar, corrupto sin pánico); bake BC en el
-    bake.rs de engine-3d (normal_maps_bake_to_bc5_and_the_rest_to_bc7 y
-    tiers); determinismo de bake en
+    passthrough BC sin re-codificar, corrupto sin pánico); bake BC en
+    assets/bake/ de engine-3d (p. ej. normal_maps_bake_to_bc5_and_the_rest_to_bc7 y
+    tiers en texture/tests); determinismo de bake en
     bake::bake_is_byte_deterministic_with_parallel_texture_encoding y
-    bake::tier_bake_is_byte_deterministic_for_the_same_model_and_tier; los
-    tier_asset_tests de registry.rs.
+    bake::tier_bake_is_byte_deterministic_for_the_same_model_and_tier (assets/bake/tests.rs); los
+    tier_asset_tests de registry/tests.rs.

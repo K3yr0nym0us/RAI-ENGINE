@@ -83,7 +83,7 @@ sampling:
     dirección interpolada entre la normal y el vector especular según roughness (sin LOD: no hay
     mips). Se aplica solo si `light_params.y > 0`, es decir con probes activas.
   per_instance_slot: |
-    `engine/render.rs` resuelve la ranura en CPU con `probe_registry::select_probe_slot` (la sonda
+    `engine/render/batches.rs` y `engine/render/skinned.rs` resuelven la ranura en CPU con `probe_registry::select_probe_slot` (la sonda
     cuyo volumen contiene el punto, más cercana en distancia relativa a su radio) y la escribe en
     `InstanceData.tex_layer_pad[2]`; esa ranura también entra en la clave del batch de instancing.
   ssr_miss: |
