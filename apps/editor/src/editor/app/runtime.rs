@@ -1,0 +1,108 @@
+use super::*;
+
+impl EditorApp {
+    /// Guarda el check «Vulkan» para la capa de validación del próximo arranque.
+    ///
+    /// La capa se elige al crear la `VkInstance`, así que no puede cambiar en
+    /// caliente; el aviso de la consola pide reiniciar cuando hace falta.
+    pub fn set_vulkan_validation(&mut self, enabled: bool) {
+        if let Err(error) = crate::editor::vulkan_debug::persist(enabled) {
+            self.push_log(
+                format!("[Editor] no se pudo guardar la validación de Vulkan: {error}"),
+                true,
+            );
+            return;
+        }
+        if enabled != self.vulkan_validation_active {
+            self.vulkan_restart_notice = true;
+        }
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui) {
+        // Texture-upscale jobs finish in the background even with their
+        // window closed: drain completions every frame so the independent
+        // review window can open on its own.
+        self.texture_upscale.poll();
+        // Pack failures are reported here (not from the native windows,
+        // which also poll the shared state): this drain runs every frame,
+        // so a failure queued by a window poll is logged exactly once.
+        let console_errors = self.texture_upscale.take_pending_console_errors();
+        for message in console_errors {
+            self.push_log(
+                format!("[Texturas] Error en mejora de texturas: {message}"),
+                true,
+            );
+        }
+        // Background accepts finished on the worker: send each queued
+        // reimport of its anchored enhanced copy (and its log line, plus
+        // any accept failure) exactly once. The review window may be
+        // closed by now; `poll` above already queued the outcomes.
+        for (path, name, category) in self.texture_upscale.take_pending_reimports() {
+            self.send_engine(json!({
+                "cmd": "load_model_asset",
+                "path": path,
+                "name": name,
+                "category": category,
+            }));
+            self.push_log(
+                "[Texturas] Pack aceptado: modelo reimportado para rehornear sus tiers".to_string(),
+                false,
+            );
+        }
+        for error in self.texture_upscale.take_pending_accept_errors() {
+            self.push_log(
+                format!("[Texturas] No se pudo aceptar el pack: {error}"),
+                true,
+            );
+        }
+        self.poll_build_events();
+        crate::editor::ui::show(ui, self);
+    }
+
+    pub fn text(&self) -> crate::editor::i18n::Text {
+        crate::editor::i18n::text(self.cli.locale)
+    }
+
+    pub fn send_engine(&self, command: Value) {
+        // El host drena la cola hacia el motor in-process en el siguiente frame.
+        self.pending_engine.borrow_mut().push(command);
+    }
+
+    /// Sincroniza el catálogo de pantallas del jugador con el motor. El editor
+    /// nativo es la fuente de verdad.
+    pub fn sync_player_ui_screens(&self) {
+        let screens: Vec<Value> = self
+            .ui_screens
+            .player
+            .iter()
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                })
+            })
+            .collect();
+        self.send_engine(json!({ "cmd": "sync_player_ui_screens", "screens": screens }));
+    }
+
+    /// Sincroniza el catálogo de menús (nombre, script y tecla de apertura).
+    pub fn sync_ui_menus(&self) {
+        let screens: Vec<Value> = self
+            .ui_screens
+            .menu
+            .iter()
+            .map(|screen| {
+                json!({
+                    "id": screen.id,
+                    "name": screen.name,
+                    "active": screen.active,
+                    "enabled": screen.enabled,
+                    "script_rhai": screen.script_rhai,
+                    "open_key": screen.open_key,
+                })
+            })
+            .collect();
+        self.send_engine(json!({ "cmd": "sync_ui_menus", "screens": screens }));
+    }
+}

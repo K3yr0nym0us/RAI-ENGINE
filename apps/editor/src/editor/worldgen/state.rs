@@ -1,0 +1,400 @@
+use serde_json::{Value, json};
+
+use crate::editor::app::EditorApp;
+use crate::editor::assets::AssetEntry;
+
+use super::biomes::{BIOME_IDS, resolve_worldgen_env_model_path, worldgen_env_model};
+use super::panel::{PanelState, ScatterRules};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GenerationPhase {
+    Scan,
+    Mesh,
+}
+
+/// Tipo visual del aviso flotante del generador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorldGenToastKind {
+    Success,
+    Error,
+    Info,
+}
+
+/// Aviso flotante: no ocupa sitio en el formulario.
+#[derive(Debug, Clone)]
+pub struct WorldGenToast {
+    pub message: String,
+    pub kind: WorldGenToastKind,
+    pub start_time: Option<f64>,
+}
+
+/// Progreso de generación mostrado en el botón principal.
+#[derive(Debug, Clone, Copy)]
+pub struct Generation {
+    pub completed: u32,
+    pub total: u32,
+    pub phase: GenerationPhase,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct PendingWorldgenScatter {
+    source_path: String,
+    model_name: String,
+    category: String,
+    biome_id: String,
+    blueprint_id: String,
+    rules: ScatterRules,
+}
+
+fn normalized_model_path(path: &str) -> String {
+    path.trim().replace('\\', "/").to_ascii_lowercase()
+}
+
+fn model_ready_for_source(models: &[AssetEntry], source_path: &str) -> bool {
+    let needle = normalized_model_path(source_path);
+    !needle.is_empty()
+        && models
+            .iter()
+            .any(|model| model.is_selectable() && normalized_model_path(&model.path) == needle)
+}
+
+fn model_importing_for_source(models: &[AssetEntry], source_path: &str) -> bool {
+    let needle = normalized_model_path(source_path);
+    !needle.is_empty()
+        && models.iter().any(|model| {
+            model.state.as_deref() == Some("importing")
+                && normalized_model_path(&model.path) == needle
+        })
+}
+
+fn model_failed_for_source(models: &[AssetEntry], source_path: &str) -> bool {
+    let needle = normalized_model_path(source_path);
+    !needle.is_empty()
+        && models.iter().any(|model| {
+            model.state.as_deref() == Some("failed") && normalized_model_path(&model.path) == needle
+        })
+}
+
+fn scatter_commands(scatter: &PendingWorldgenScatter) -> [Value; 2] {
+    let rules = &scatter.rules;
+    [
+        json!({
+            "cmd": "register_blueprint",
+            "blueprint": {
+                "blueprint_id": scatter.blueprint_id,
+                "model": scatter.source_path,
+                "template_name": scatter.model_name,
+                "category": scatter.category,
+                "colision": false,
+                "physics_type": "static",
+            }
+        }),
+        json!({
+            "cmd": "world_gen_scatter",
+            "rules_json": json!({
+                "blueprintId": scatter.blueprint_id,
+                "biomes": [scatter.biome_id],
+                "altitudeMin": rules.altitude_min,
+                "altitudeMax": rules.altitude_max,
+                "maxSlopeDeg": rules.max_slope_deg,
+                "maxInstances": rules.max_instances,
+                "density": rules.density as f32 / 100.0,
+                "scaleMin": rules.scale_min as f32 / 100.0,
+                "scaleMax": rules.scale_max as f32 / 100.0,
+                "randomRotation": rules.random_rotation,
+                "minDistance": rules.min_distance,
+                "cluster": { "enabled": rules.cluster_enabled, "size": rules.cluster_size, "radius": 0 },
+            })
+            .to_string(),
+        }),
+    ]
+}
+
+/// Estado completo de la ventana nativa.
+#[derive(Debug, Clone, Default)]
+pub struct WorldGenState {
+    pub open: bool,
+    /// `true` mientras exista un mundo generado (habilita el botón Clear).
+    pub world_generated: bool,
+    pub panel: PanelState,
+    pub toast: Option<WorldGenToast>,
+    pub generation: Option<Generation>,
+    pub distributing: bool,
+    pub library_path: Option<String>,
+    pub pending_scatter: u32,
+    pub finish_handled: bool,
+    pub commands: Vec<Value>,
+    /// Índice de bioma cuya textura se está previsualizando en modal.
+    pub biome_texture_preview: Option<usize>,
+    /// Índice de bioma pendiente de confirmar quitar textura.
+    pub biome_texture_remove_confirm: Option<usize>,
+    /// Sync inicial de overrides panel<->project_state realizado.
+    pub biome_textures_synced: bool,
+    /// Acordeón de scatter abierto (índice de bioma).
+    pub open_scatter_biome: Option<usize>,
+    /// Distribución pendiente de arrancar cuando la lista de modelos esté disponible.
+    pub(super) needs_distribution: bool,
+    /// Scatters esperando a que su modelo termine de importarse.
+    pub(super) pending_scatters: Vec<PendingWorldgenScatter>,
+    /// Rutas fuente ya solicitadas para importaci\u00f3n en esta distribuci\u00f3n.
+    pub(super) pending_import_paths: Vec<String>,
+}
+
+impl WorldGenState {
+    pub fn inputs_locked(&self) -> bool {
+        self.generation.is_some() || self.distributing
+    }
+
+    pub fn clear_distribution(&mut self) {
+        self.pending_scatter = 0;
+        self.distributing = false;
+        self.needs_distribution = false;
+        self.pending_scatters.clear();
+        self.pending_import_paths.clear();
+    }
+
+    pub fn show_toast(&mut self, kind: WorldGenToastKind, message: impl Into<String>) {
+        self.toast = Some(WorldGenToast {
+            message: message.into(),
+            kind,
+            start_time: None,
+        });
+    }
+
+    /// Aplica los eventos `world_gen_*` del motor para actualizar la UI.
+    pub fn apply_event(&mut self, name: &str, event: &Value) {
+        match name {
+            "world_gen_progress" => {
+                let phase = if event.get("phase").and_then(Value::as_str) == Some("scan") {
+                    GenerationPhase::Scan
+                } else {
+                    GenerationPhase::Mesh
+                };
+                let completed = event.get("completed").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let total = event.get("total").and_then(Value::as_u64).unwrap_or(0) as u32;
+                self.generation = Some(Generation {
+                    completed,
+                    total,
+                    phase,
+                });
+            }
+            "world_gen_error" => {
+                self.finish_handled = true;
+                self.pending_scatter = 0;
+                self.generation = None;
+                self.distributing = false;
+                self.needs_distribution = false;
+                self.pending_scatters.clear();
+                self.pending_import_paths.clear();
+                let message = event
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("World generation failed")
+                    .to_string();
+                self.show_toast(WorldGenToastKind::Error, message);
+            }
+            "world_gen_completed" => {
+                self.generation = None;
+                self.world_generated = true;
+                if !self.finish_handled {
+                    self.finish_handled = true;
+                    self.needs_distribution = true;
+                }
+            }
+            "world_gen_status" => {
+                if event.get("state").and_then(Value::as_str) == Some("complete") {
+                    self.generation = None;
+                    self.world_generated = true;
+                    if !self.finish_handled {
+                        self.finish_handled = true;
+                        self.needs_distribution = true;
+                    }
+                } else if event.get("state").and_then(Value::as_str) == Some("library_error") {
+                    self.finish_handled = true;
+                    self.pending_scatter = 0;
+                    self.generation = None;
+                    self.distributing = false;
+                    self.needs_distribution = false;
+                    self.pending_scatters.clear();
+                    self.pending_import_paths.clear();
+                    self.show_toast(WorldGenToastKind::Error, "World generation failed");
+                }
+            }
+            "world_gen_scatter_done" => {
+                self.pending_scatter = self.pending_scatter.saturating_sub(1);
+                if self.pending_scatter == 0
+                    && self.pending_scatters.is_empty()
+                    && !self.needs_distribution
+                {
+                    self.distributing = false;
+                    self.show_toast(WorldGenToastKind::Success, "World ready");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Encola los comandos de scatter: entradas por bioma activo (catálogo bundled del plugin).
+    /// Si el modelo fuente no está importado como `.raiasset`, dispara la importación
+    /// (comando `load_model_asset`, misma lógica que Recursos) y difiere el scatter
+    /// hasta que el modelo esté listo.
+    pub fn start_distribution(&mut self, models: &[AssetEntry]) {
+        self.generation = None;
+        let Some(library_path) = self.library_path.clone() else {
+            self.distributing = false;
+            self.needs_distribution = false;
+            self.show_toast(WorldGenToastKind::Error, "Worldgen plugin not installed");
+            return;
+        };
+        self.needs_distribution = false;
+        self.pending_scatters.clear();
+        self.pending_import_paths.clear();
+
+        let mut commands = Vec::new();
+        let mut pending_count: u32 = 0;
+        for (index, biome_id) in BIOME_IDS.iter().enumerate() {
+            if !self.panel.biomes[index] {
+                continue;
+            }
+            let entries = &self.panel.biome_scatter_entries[index];
+            for (entry_index, entry) in entries.iter().enumerate() {
+                let Some(model) = worldgen_env_model(&entry.model_id) else {
+                    continue;
+                };
+                let Some(model_path) = resolve_worldgen_env_model_path(&library_path, model.id)
+                else {
+                    continue;
+                };
+                let model_path = model_path.to_string_lossy().into_owned();
+                let entry_key = if entry.id.trim().is_empty() {
+                    format!("{entry_index}")
+                } else {
+                    entry.id.clone()
+                };
+                let blueprint_id = format!("worldgen:biome:{biome_id}:{}:{entry_key}", model.id);
+                let scatter = PendingWorldgenScatter {
+                    source_path: model_path.clone(),
+                    model_name: model.name.to_string(),
+                    category: "environment".to_string(),
+                    biome_id: (*biome_id).to_string(),
+                    blueprint_id,
+                    rules: entry.rules.clone(),
+                };
+                if model_ready_for_source(models, &model_path) {
+                    commands.extend(scatter_commands(&scatter));
+                    pending_count += 1;
+                } else {
+                    if !model_importing_for_source(models, &model_path)
+                        && !self
+                            .pending_import_paths
+                            .iter()
+                            .any(|p| normalized_model_path(p) == normalized_model_path(&model_path))
+                    {
+                        commands.push(json!({
+                            "cmd": "load_model_asset",
+                            "path": model_path,
+                            "name": model.name,
+                            "category": "environment",
+                        }));
+                        self.pending_import_paths.push(scatter.source_path.clone());
+                    }
+                    self.pending_scatters.push(scatter);
+                }
+            }
+        }
+
+        if pending_count == 0 && self.pending_scatters.is_empty() {
+            self.distributing = false;
+            self.show_toast(WorldGenToastKind::Success, "World ready");
+            return;
+        }
+
+        self.pending_scatter = pending_count;
+        self.distributing = pending_count > 0 || !self.pending_scatters.is_empty();
+        if !self.pending_scatters.is_empty() {
+            self.show_toast(
+                WorldGenToastKind::Info,
+                "Importing world models before placing them.",
+            );
+        }
+        self.commands.extend(commands);
+    }
+
+    /// Reintenta la distribución pendiente cuando cambia la lista de modelos.
+    pub fn sync_pending_models(&mut self, models: &[AssetEntry]) {
+        if self.needs_distribution {
+            self.start_distribution(models);
+        }
+        if self.pending_scatters.is_empty() {
+            if self.distributing && self.pending_scatter == 0 {
+                self.distributing = false;
+                self.show_toast(WorldGenToastKind::Success, "World ready");
+            }
+            return;
+        }
+
+        let mut commands = Vec::new();
+        let mut still_pending: Vec<PendingWorldgenScatter> = Vec::new();
+        let mut failed_names: Vec<String> = Vec::new();
+        let mut saw_importing = false;
+
+        for scatter in std::mem::take(&mut self.pending_scatters) {
+            if model_ready_for_source(models, &scatter.source_path) {
+                commands.extend(scatter_commands(&scatter));
+                self.pending_scatter += 1;
+            } else if model_failed_for_source(models, &scatter.source_path) {
+                failed_names.push(scatter.model_name.clone());
+            } else {
+                if model_importing_for_source(models, &scatter.source_path) {
+                    saw_importing = true;
+                } else {
+                    let key = normalized_model_path(&scatter.source_path);
+                    let already_requested = self
+                        .pending_import_paths
+                        .iter()
+                        .any(|p| normalized_model_path(p) == key);
+                    if !already_requested {
+                        commands.push(json!({
+                            "cmd": "load_model_asset",
+                            "path": scatter.source_path,
+                            "name": scatter.model_name,
+                            "category": scatter.category,
+                        }));
+                        self.pending_import_paths.push(scatter.source_path.clone());
+                    }
+                }
+                still_pending.push(scatter);
+            }
+        }
+
+        if !failed_names.is_empty() {
+            failed_names.sort();
+            failed_names.dedup();
+            self.show_toast(
+                WorldGenToastKind::Error,
+                format!("Model import failed: {}", failed_names.join(", ")),
+            );
+        }
+
+        self.pending_scatters = still_pending;
+        self.commands.extend(commands);
+
+        if self.pending_scatters.is_empty() && self.pending_scatter == 0 && !saw_importing {
+            self.distributing = false;
+            if failed_names.is_empty() {
+                self.show_toast(WorldGenToastKind::Success, "World ready");
+            }
+        } else {
+            self.distributing =
+                self.distributing || !self.pending_scatters.is_empty() || self.pending_scatter > 0;
+        }
+    }
+}
+
+/// Envía todos los comandos pendientes del estado al motor.
+pub fn flush_commands(app: &mut EditorApp) {
+    let commands = std::mem::take(&mut app.worldgen.commands);
+    for command in commands {
+        app.send_engine(command);
+    }
+}

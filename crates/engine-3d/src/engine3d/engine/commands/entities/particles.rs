@@ -1,0 +1,166 @@
+use super::super::*;
+
+impl State {
+    pub(super) fn cmd_entities_particles(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::AddParticleEmitter {
+                material,
+                position,
+                radius,
+                rate,
+                max_particles,
+                velocity,
+                size,
+                life,
+                gravity,
+                drag,
+                turbulence,
+                ground_y,
+                billboard,
+                cohesion,
+                wind,
+                ground_collision,
+                accumulate,
+                splash,
+                color,
+                id,
+            }) => match crate::engine3d::particles::MaterialKind::from_wire(&material) {
+                Some(material) => {
+                    let replacing = id.is_some_and(|id| self.particles.contains(id));
+                    let new_id = self.add_particle_emitter(
+                        material,
+                        position,
+                        radius,
+                        rate,
+                        max_particles,
+                        velocity,
+                        size,
+                        life,
+                        gravity,
+                        drag,
+                        turbulence,
+                        ground_y,
+                        billboard,
+                        cohesion,
+                        wind,
+                        ground_collision,
+                        accumulate,
+                        splash,
+                        color,
+                        id,
+                    );
+                    if replacing {
+                        log::info!("[partículas] emisor {material:?} actualizado (id {new_id})");
+                    } else {
+                        log::info!("[partículas] emisor {material:?} creado (id {new_id})");
+                    }
+                }
+                None => {
+                    log::warn!("[partículas] material IPC no reconocido: {material}");
+                }
+            },
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveParticleEmitter { id }) => {
+                if self.particles.remove(id) {
+                    if self.hovered_emitter == Some(id) {
+                        self.hovered_emitter = None;
+                    }
+                    log::info!("[partículas] emisor {id} eliminado");
+                } else {
+                    log::warn!("[partículas] emisor {id} no encontrado");
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::ClearParticleEmitters) => {
+                self.particles.clear();
+                self.hovered_emitter = None;
+                self.water_clear();
+                log::info!("[partículas] emisores eliminados");
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::AddWaterSource {
+                position,
+                cell_size,
+                color,
+                viscosity,
+                cohesion,
+                id,
+            }) => {
+                let id =
+                    id.unwrap_or_else(|| 0x7000_0000_0000_0000 + self.water.sources().len() as u64);
+                self.water_add_source(id, position, cell_size, color, viscosity, cohesion);
+                log::info!(
+                    "[agua] fuente {id} colocada en {position:?} (celda {cell_size:.2} m, {} celdas)",
+                    self.water.cell_count()
+                );
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::RemoveWaterSource { id }) => {
+                self.water_remove_source(id);
+                if self.hovered_emitter == Some(id) {
+                    self.hovered_emitter = None;
+                }
+                log::info!("[agua] fuente {id} eliminada");
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetParticleEnvironment {
+                kind,
+                intensity,
+                fall_speed,
+                wind_x,
+            }) => {
+                let intensity = intensity.unwrap_or(1.0);
+                let fall_speed = fall_speed.unwrap_or(1.0);
+                let wind_x = wind_x.unwrap_or(0.0);
+                let wind_note = if wind_x != 0.0 {
+                    format!(", viento {wind_x:+.1} m/s")
+                } else {
+                    String::new()
+                };
+                let fall_note = if fall_speed != 1.0 {
+                    format!(" · caída ×{fall_speed:.1}")
+                } else {
+                    String::new()
+                };
+                match kind.as_str() {
+                    "none" | "clear" => {
+                        self.particles
+                            .set_weather(None, intensity, fall_speed, wind_x);
+                        log::info!("[clima] desactivado");
+                    }
+                    "rain" => {
+                        self.particles.set_weather(
+                            Some(crate::engine3d::particles::MaterialKind::Rain),
+                            intensity,
+                            fall_speed,
+                            wind_x,
+                        );
+                        log::info!(
+                            "[clima] lluvia (intensidad {intensity:.1}{fall_note}{wind_note})"
+                        );
+                    }
+                    "snow" => {
+                        self.particles.set_weather(
+                            Some(crate::engine3d::particles::MaterialKind::Snow),
+                            intensity,
+                            fall_speed,
+                            wind_x,
+                        );
+                        log::info!(
+                            "[clima] nieve (intensidad {intensity:.1}{fall_note}{wind_note})"
+                        );
+                    }
+                    "fog" => {
+                        self.particles.set_weather(
+                            Some(crate::engine3d::particles::MaterialKind::Fog),
+                            intensity,
+                            fall_speed,
+                            wind_x,
+                        );
+                        log::info!("[clima] niebla (intensidad {intensity:.1})");
+                    }
+                    other => {
+                        log::warn!("[clima] tipo IPC no reconocido: {other}");
+                    }
+                }
+            }
+            other => return Some(other),
+        }
+        None
+    }
+}

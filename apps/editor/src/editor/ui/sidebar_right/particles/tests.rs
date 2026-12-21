@@ -1,0 +1,201 @@
+use super::config::{FieldRange, field_mask, field_ranges, preset_values};
+use super::state::EmitterRow;
+
+fn assert_inside(label: &str, value: f32, range: FieldRange) {
+    assert!(
+        value >= range.min && value <= range.max,
+        "{label}: {value} fuera de [{}, {}]",
+        range.min,
+        range.max
+    );
+}
+
+#[test]
+fn ghost_position_overwrites_the_position_fields() {
+    let values = preset_values("smoke");
+    let mut row = EmitterRow::from_values(&values);
+    row.material = "smoke";
+    row.set_position([3.0, 0.5, -2.0]);
+    assert_eq!(row.position[0].parsed(), Some(3.0));
+    assert_eq!(row.position[1].parsed(), Some(0.5));
+    assert_eq!(row.position[2].parsed(), Some(-2.0));
+    // El resto de par�metros no se toca.
+    assert_eq!(row.material, "smoke");
+}
+
+#[test]
+fn fire_locks_ground_flags_and_cohesion() {
+    let mask = field_mask("fire");
+    assert!(mask.gravity && mask.drag && mask.turbulence && mask.wind);
+    assert!(!mask.cohesion && !mask.ground_y && !mask.ground_collision);
+    assert!(!mask.accumulate && !mask.splash);
+}
+
+#[test]
+fn fog_locks_ballistics_and_keeps_wind() {
+    let mask = field_mask("fog");
+    assert!(mask.wind && mask.ground_y);
+    assert!(!mask.gravity && !mask.drag && !mask.turbulence && !mask.cohesion);
+    assert!(!mask.ground_collision && !mask.splash);
+}
+
+#[test]
+fn sand_locks_wind_and_splash() {
+    let mask = field_mask("sand");
+    assert!(mask.gravity && mask.drag && mask.cohesion && mask.ground_collision);
+    assert!(!mask.turbulence && !mask.wind && !mask.splash && !mask.accumulate);
+}
+
+#[test]
+fn water_keeps_splash_and_locks_wind() {
+    let mask = field_mask("water");
+    assert!(mask.splash && mask.ground_collision && mask.cohesion);
+    assert!(!mask.turbulence && !mask.wind && !mask.accumulate);
+}
+
+#[test]
+fn liquid_cube_replaces_the_water_cube_splasher() {
+    let options = super::config::MATERIAL_OPTIONS;
+    assert!(options.iter().any(|(wire, es, en)| *wire == "liquid_cube"
+        && *es == "Cubo de l�quidos"
+        && *en == "Liquid cube"));
+    assert!(!options.iter().any(|(wire, _, _)| *wire == "water_cube"));
+    let mask = field_mask("liquid_cube");
+    assert!(mask.cell_size);
+    assert!(!mask.rate && !mask.gravity && !mask.splash && !mask.ground_collision);
+    let values = preset_values("liquid_cube");
+    assert_eq!(values.cell_size, 0.5);
+    assert_eq!(values.rate, 0.0);
+    assert_eq!(values.color, [0.22, 0.55, 0.87]);
+    assert_eq!(values.viscosity, 0.15);
+    assert!(mask.color && mask.viscosity && mask.cohesion);
+}
+
+#[test]
+fn liquid_cube_row_sends_the_water_source_command() {
+    let state = super::state::ParticlesUiState::default();
+    let row = EmitterRow::new_draft("liquid_cube");
+    let command = state.emitter_command(&row);
+    assert_eq!(command["cmd"], "add_water_source");
+    assert_eq!(command["cell_size"], 0.5);
+    assert_eq!(command["position"], serde_json::json!([0.0, 0.0, 0.0]));
+}
+
+#[test]
+fn liquid_cube_command_sends_liquid_properties() {
+    let state = super::state::ParticlesUiState::default();
+    let mut row = EmitterRow::new_draft("liquid_cube");
+    row.color = [0.9, 0.2, 0.4];
+    row.viscosity.force(0.7);
+    row.cohesion.force(0.25);
+    let command = state.emitter_command(&row);
+    assert!((command["color"][0].as_f64().unwrap() - 0.9).abs() < 1e-5);
+    assert!((command["color"][2].as_f64().unwrap() - 0.4).abs() < 1e-5);
+    assert!((command["viscosity"].as_f64().unwrap() - 0.7).abs() < 1e-5);
+    assert!((command["cohesion"].as_f64().unwrap() - 0.25).abs() < 1e-5);
+}
+
+#[test]
+fn water_gpu_exposes_the_same_liquid_controls() {
+    let mask = field_mask("water");
+    assert!(mask.color && mask.viscosity && mask.cohesion);
+    assert!(!mask.drag, "el arrastre se presenta como viscosidad");
+    let values = preset_values("water");
+    assert_eq!(values.color, [0.62, 0.82, 1.0]);
+    assert!((values.viscosity - 0.18).abs() < 1e-6);
+    assert!(super::config::is_liquid_material("water"));
+    assert!(super::config::is_liquid_material("liquid_cube"));
+    assert!(!super::config::is_liquid_material("fire"));
+
+    let state = super::state::ParticlesUiState::default();
+    let mut row = EmitterRow::new_draft("water");
+    row.color = [0.1, 0.7, 0.3];
+    row.viscosity.force(0.6);
+    row.cohesion.force(0.25);
+    let command = state.emitter_command(&row);
+    assert_eq!(command["cmd"], "add_particle_emitter");
+    assert!((command["drag"].as_f64().unwrap() - 0.6).abs() < 1e-5);
+    assert!((command["color"][1].as_f64().unwrap() - 0.7).abs() < 1e-5);
+    assert!((command["cohesion"].as_f64().unwrap() - 0.25).abs() < 1e-5);
+}
+
+#[test]
+fn pin_resets_inapplicable_fire_fields_to_preset() {
+    let mut row = EmitterRow::from_values(&preset_values("fire"));
+    row.material = "fire";
+    row.cohesion.force(0.9);
+    row.ground_collision = true;
+    row.splash = true;
+    row.accumulate = true;
+    row.pin_inapplicable_fields();
+    assert_eq!(row.cohesion.parsed(), Some(0.0));
+    assert!(!row.ground_collision);
+    assert!(!row.splash);
+    assert!(!row.accumulate);
+    assert_eq!(row.gravity.parsed(), Some(7.9));
+}
+
+#[test]
+fn pin_does_not_overwrite_editable_water_fields() {
+    let mut row = EmitterRow::from_values(&preset_values("water"));
+    row.material = "water";
+    row.gravity.force(-4.0);
+    row.splash = false;
+    row.turbulence.force(9.0);
+    row.pin_inapplicable_fields();
+    assert_eq!(row.gravity.parsed(), Some(-4.0));
+    assert!(!row.splash);
+    assert_eq!(row.turbulence.parsed(), Some(0.2));
+}
+
+#[test]
+fn safe_ranges_contain_every_preset() {
+    for (material, _, _) in super::config::MATERIAL_OPTIONS {
+        let values = preset_values(material);
+        let ranges = field_ranges(material);
+        assert_inside(material, values.rate, ranges.rate);
+        assert_inside(material, values.size, ranges.size);
+        assert_inside(material, values.life, ranges.life);
+        assert_inside(material, values.gravity, ranges.gravity);
+        assert_inside(material, values.drag, ranges.drag);
+        assert_inside(material, values.turbulence, ranges.turbulence);
+        assert_inside(material, values.cohesion, ranges.cohesion);
+        assert_inside(material, values.ground_y, ranges.ground_y);
+        assert_inside(material, values.wind[0], ranges.wind);
+        assert_inside(material, values.wind[1], ranges.wind);
+        assert_inside(material, values.cell_size, ranges.cell_size);
+        assert_inside(material, values.viscosity, ranges.viscosity);
+    }
+}
+
+#[test]
+fn command_clamps_out_of_range_drafts() {
+    let state = super::state::ParticlesUiState::default();
+    let mut row = EmitterRow::new_draft("smoke");
+    row.size.force(50.0);
+    row.rate.force(100_000.0);
+    row.life.force(1_000.0);
+    row.turbulence.force(-5.0);
+
+    let ranges = field_ranges("smoke");
+    let command = state.emitter_command(&row);
+    assert_eq!(command["size"].as_f64(), Some(ranges.size.max as f64));
+    assert_eq!(command["rate"].as_f64(), Some(ranges.rate.max as f64));
+    assert_eq!(command["life"].as_f64(), Some(ranges.life.max as f64));
+    assert_eq!(
+        command["turbulence"].as_f64(),
+        Some(ranges.turbulence.min as f64)
+    );
+}
+
+#[test]
+fn liquid_cube_command_clamps_cell_size() {
+    let state = super::state::ParticlesUiState::default();
+    let mut row = EmitterRow::new_draft("liquid_cube");
+    row.cell_size.force(999.0);
+    let command = state.emitter_command(&row);
+    assert_eq!(
+        command["cell_size"].as_f64(),
+        Some(field_ranges("liquid_cube").cell_size.max as f64)
+    );
+}

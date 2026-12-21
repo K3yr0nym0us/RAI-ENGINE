@@ -292,7 +292,22 @@ fn shadow_pass_uses_push_constants_and_never_patches_the_ubo() {
 
 #[test]
 fn grounded_light_camera_snapping_was_not_broken() {
-    let l = require("src/engine3d/config_3d/directional_light.rs");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut l = require("src/engine3d/config_3d/directional_light.rs");
+    let dir = root.join("src/engine3d/config_3d/directional_light");
+    let mut children: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|err| panic!("no se pudo leer {}: {err}", dir.display()))
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+        .filter(|p| p.file_name().is_some_and(|n| n != "tests.rs"))
+        .collect();
+    children.sort();
+    for path in children {
+        l.push(' ');
+        l.push_str(&flat(&std::fs::read_to_string(&path).unwrap_or_else(
+            |err| panic!("no se pudo leer {}: {err}", path.display()),
+        )));
+    }
     assert!(
         l.contains(".round()"),
         "el snapping con round() de ef5a5a5 debe conservarse"
@@ -302,7 +317,6 @@ fn grounded_light_camera_snapping_was_not_broken() {
         "floor() se retiró en 98c416c y causaba saltos"
     );
 
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let cascade_math = root.join("src/engine3d/config_3d/shadow_cascades.rs");
     if Path::new(&cascade_math).exists() {
         let c = flat(&std::fs::read_to_string(&cascade_math).unwrap());

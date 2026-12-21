@@ -1,0 +1,453 @@
+use serde_json::json;
+
+use super::state::EmitterRow;
+
+/// Opciones de clima del dropdown (wire del comando `set_particle_environment`).
+pub(super) const WEATHER_OPTIONS: [(&str, &str, &str); 4] = [
+    ("none", "Ninguno", "None"),
+    ("rain", "Lluvia", "Rain"),
+    ("snow", "Nieve", "Snow"),
+    ("fog", "Niebla", "Fog"),
+];
+
+/// Materiales para la alta manual de emisores. �Cubo de l�quidos� no es un
+/// emisor GPU: es el aut�mata celular del m�dulo `water`.
+/// Materiales con comportamiento de l�quido: comparten color, viscosidad y
+/// tensi�n superficial aunque usen backends distintos (rejilla o GPU).
+pub(crate) fn is_liquid_material(material: &str) -> bool {
+    matches!(material, "water" | "liquid_cube")
+}
+
+pub(crate) const MATERIAL_OPTIONS: [(&str, &str, &str); 6] = [
+    ("fire", "Fuego", "Fire"),
+    ("smoke", "Humo", "Smoke"),
+    ("fog", "Niebla", "Fog"),
+    ("sand", "Arena", "Arena"),
+    ("water", "Agua", "Water"),
+    ("liquid_cube", "Cubo de l�quidos", "Liquid cube"),
+];
+
+/// Valores planos de un emisor (preset o snapshot). Los borradores de la UI se
+/// sincronizan desde aqu� y al confirmar se vuelven a leer de los drafts.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EmitterValues {
+    pub position: [f32; 3],
+    pub rate: f32,
+    pub size: f32,
+    pub life: f32,
+    pub gravity: f32,
+    pub drag: f32,
+    pub turbulence: f32,
+    pub cohesion: f32,
+    pub ground_y: f32,
+    pub wind: [f32; 2],
+    pub ground_collision: bool,
+    pub accumulate: bool,
+    pub splash: bool,
+    /// Solo cubo de l�quidos: lado de la celda (m).
+    pub cell_size: f32,
+    /// Solo cubo de l�quidos: color RGB del charco (0..1).
+    pub color: [f32; 3],
+    /// Solo cubo de l�quidos: viscosidad (0..1), escala la inercia del flujo.
+    pub viscosity: f32,
+}
+
+/// Preset de valores por material para la alta nueva. Los emisores coinciden
+/// con los presets del motor; `liquid_cube` usa posici�n, celda y propiedades
+/// del l�quido (color, viscosidad y tensi�n superficial).
+pub(crate) fn preset_values(material: &'static str) -> EmitterValues {
+    let (position, rate, size, life, gravity, drag, turbulence, cohesion) = match material {
+        "smoke" => ([0.0, 0.3, 0.0], 60.0, 0.75, 2.7, 1.4, 0.55, 1.2, 0.0),
+        "fog" => ([0.0, 1.2, 0.0], 8.0, 5.0, 10.0, 0.0, 0.0, 0.0, 0.0),
+        "sand" => ([0.0, 2.0, 0.0], 160.0, 0.010, 1.5, -9.8, 0.35, 0.3, 0.0),
+        "water" => ([0.0, 2.0, 0.0], 380.0, 0.06, 3.5, -9.8, 0.35, 0.2, 0.5),
+        "liquid_cube" => ([0.0, 0.0, 0.0], 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.35),
+        // fuego - coincide con `EmitterConfig::fire_demo()` del motor.
+        _ => ([0.0, 0.35, 0.0], 120.0, 0.35, 0.50, 7.9, 0.50, 5.1, 0.0),
+    };
+    EmitterValues {
+        position,
+        rate,
+        size,
+        life,
+        gravity,
+        drag,
+        turbulence,
+        cohesion,
+        ground_y: 0.0,
+        wind: if material == "fog" {
+            [0.22, 0.14]
+        } else {
+            [0.0, 0.0]
+        },
+        ground_collision: matches!(material, "sand" | "water"),
+        accumulate: false,
+        splash: material == "water",
+        cell_size: 0.5,
+        color: match material {
+            "liquid_cube" => [0.22, 0.55, 0.87],
+            // Azul del preset GPU `EmitterConfig::water()`.
+            "water" => [0.62, 0.82, 1.0],
+            _ => [1.0, 1.0, 1.0],
+        },
+        viscosity: match material {
+            // `drag` del preset `EmitterConfig::water()`.
+            "water" => 0.18,
+            "liquid_cube" => 0.15,
+            _ => 0.5,
+        },
+    }
+}
+
+/// Qu� campos de la modal usa de verdad este material. El resto no se
+/// renderiza en la UI (queda fijado al preset del kernel).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EmitterFieldMask {
+    pub rate: bool,
+    pub gravity: bool,
+    pub drag: bool,
+    pub turbulence: bool,
+    pub cohesion: bool,
+    pub ground_y: bool,
+    pub wind: bool,
+    pub ground_collision: bool,
+    pub accumulate: bool,
+    pub splash: bool,
+    pub cell_size: bool,
+    pub color: bool,
+    pub viscosity: bool,
+}
+
+pub(crate) fn field_mask(material: &str) -> EmitterFieldMask {
+    match material {
+        "liquid_cube" => EmitterFieldMask {
+            rate: false,
+            gravity: false,
+            drag: false,
+            turbulence: false,
+            cohesion: true,
+            ground_y: false,
+            wind: false,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            cell_size: true,
+            color: true,
+            viscosity: true,
+        },
+        "fog" => EmitterFieldMask {
+            rate: true,
+            gravity: false,
+            drag: false,
+            turbulence: false,
+            cohesion: false,
+            ground_y: true,
+            wind: true,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            cell_size: false,
+            color: false,
+            viscosity: false,
+        },
+        "sand" => EmitterFieldMask {
+            rate: true,
+            gravity: true,
+            drag: true,
+            turbulence: false,
+            cohesion: true,
+            ground_y: true,
+            wind: false,
+            ground_collision: true,
+            accumulate: false,
+            splash: false,
+            cell_size: false,
+            color: false,
+            viscosity: false,
+        },
+        "water" => EmitterFieldMask {
+            rate: true,
+            gravity: true,
+            // En l�quidos el arrastre se presenta como viscosidad.
+            drag: false,
+            turbulence: false,
+            cohesion: true,
+            ground_y: true,
+            wind: false,
+            ground_collision: true,
+            accumulate: false,
+            splash: true,
+            cell_size: false,
+            color: true,
+            viscosity: true,
+        },
+        // fuego y humo: flotabilidad, drag, curl y viento. Sin suelo ni cohesi�n.
+        _ => EmitterFieldMask {
+            rate: true,
+            gravity: true,
+            drag: true,
+            turbulence: true,
+            cohesion: false,
+            ground_y: false,
+            wind: true,
+            ground_collision: false,
+            accumulate: false,
+            splash: false,
+            cell_size: false,
+            color: false,
+            viscosity: false,
+        },
+    }
+}
+
+/// L�mites de un campo num�rico de la modal. Los sliders no pueden salir del
+/// rango y los comandos se acotan al confirmar aunque el borrador venga de un
+/// snapshot antiguo o manipulado.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FieldRange {
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+}
+
+impl FieldRange {
+    pub(crate) fn clamp(self, value: f32) -> f32 {
+        value.clamp(self.min, self.max)
+    }
+
+    /// Decimales que muestra el slider para este paso (0.005  3).
+    pub(crate) fn decimals(self) -> usize {
+        if self.step >= 1.0 {
+            0
+        } else if self.step >= 0.1 {
+            1
+        } else if self.step >= 0.01 {
+            2
+        } else {
+            3
+        }
+    }
+}
+
+/// Posici�n del emisor: sin l�mites (el ghost puede colocar en cualquier sitio).
+pub(super) const UNBOUNDED: FieldRange = FieldRange {
+    min: f32::NEG_INFINITY,
+    max: f32::INFINITY,
+    step: 0.0,
+};
+
+/// Rangos seguros por material para los sliders de la modal. La cantidad no
+/// sube la capacidad del pool (la fija el preset del motor), pero el tama�o s�
+/// dispara el overdraw: por eso los topes de `size` son los m�s estrictos.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct EmitterRanges {
+    pub rate: FieldRange,
+    pub size: FieldRange,
+    pub life: FieldRange,
+    pub gravity: FieldRange,
+    pub drag: FieldRange,
+    pub turbulence: FieldRange,
+    pub cohesion: FieldRange,
+    pub ground_y: FieldRange,
+    pub wind: FieldRange,
+    pub cell_size: FieldRange,
+    pub viscosity: FieldRange,
+}
+
+/// Construye el comando de alta/upsert para una fila de emisor.
+/// Compartido por la modal de emisores y por la pesta�a de part�culas del inspector.
+pub(crate) fn emitter_command_for(row: &EmitterRow) -> serde_json::Value {
+    let mut row = row.clone();
+    row.pin_inapplicable_fields();
+    let values = row.values();
+    if row.material == "liquid_cube" {
+        return json!({
+            "cmd": "add_water_source",
+            "id": row.id,
+            "position": values.position,
+            "cell_size": values.cell_size,
+            "color": values.color,
+            "viscosity": values.viscosity,
+            "cohesion": values.cohesion,
+        });
+    }
+    let liquid = is_liquid_material(row.material);
+    let mut command = json!({
+        "cmd": "add_particle_emitter",
+        "id": row.id,
+        "material": row.material,
+        "position": values.position,
+        "rate": values.rate,
+        "size": values.size,
+        "life": values.life,
+        "gravity": values.gravity,
+        // En l�quidos el shader interpreta `drag` como viscosidad.
+        "drag": if liquid { values.viscosity } else { values.drag },
+        "turbulence": values.turbulence,
+        "cohesion": values.cohesion,
+        "ground_y": values.ground_y,
+        "wind": values.wind,
+        "ground_collision": values.ground_collision,
+        "accumulate": values.accumulate,
+        "splash": values.splash,
+    });
+    if liquid {
+        command["color"] = json!(values.color);
+    }
+    command
+}
+
+pub(crate) fn field_ranges(material: &str) -> EmitterRanges {
+    let (rate, size, life) = match material {
+        "smoke" => (
+            FieldRange {
+                min: 20.0,
+                max: 180.0,
+                step: 5.0,
+            },
+            FieldRange {
+                min: 0.3,
+                max: 1.5,
+                step: 0.05,
+            },
+            FieldRange {
+                min: 0.5,
+                max: 8.0,
+                step: 0.1,
+            },
+        ),
+        "fog" => (
+            FieldRange {
+                min: 4.0,
+                max: 70.0,
+                step: 2.0,
+            },
+            FieldRange {
+                min: 0.5,
+                max: 10.0,
+                step: 0.1,
+            },
+            FieldRange {
+                min: 2.0,
+                max: 24.0,
+                step: 0.5,
+            },
+        ),
+        "sand" => (
+            FieldRange {
+                min: 40.0,
+                max: 600.0,
+                step: 10.0,
+            },
+            FieldRange {
+                min: 0.01,
+                max: 0.1,
+                step: 0.005,
+            },
+            FieldRange {
+                min: 0.5,
+                max: 8.0,
+                step: 0.1,
+            },
+        ),
+        "water" => (
+            FieldRange {
+                min: 40.0,
+                max: 600.0,
+                step: 10.0,
+            },
+            FieldRange {
+                min: 0.01,
+                max: 0.1,
+                step: 0.005,
+            },
+            FieldRange {
+                min: 0.5,
+                max: 6.0,
+                step: 0.1,
+            },
+        ),
+        // Cubo de l�quidos: el aut�mata no tiene emisi�n ni tama�o de part�cula;
+        // sus campos se fijan al preset y solo se edita `cell_size`.
+        "liquid_cube" => (
+            FieldRange {
+                min: 0.0,
+                max: 0.0,
+                step: 0.0,
+            },
+            FieldRange {
+                min: 0.5,
+                max: 0.5,
+                step: 0.0,
+            },
+            FieldRange {
+                min: 0.0,
+                max: 0.0,
+                step: 0.0,
+            },
+        ),
+        // fuego
+        _ => (
+            FieldRange {
+                min: 40.0,
+                max: 400.0,
+                step: 5.0,
+            },
+            FieldRange {
+                min: 0.15,
+                max: 1.0,
+                step: 0.05,
+            },
+            FieldRange {
+                min: 0.3,
+                max: 3.0,
+                step: 0.05,
+            },
+        ),
+    };
+    EmitterRanges {
+        rate,
+        size,
+        life,
+        gravity: FieldRange {
+            min: -20.0,
+            max: 10.0,
+            step: 0.1,
+        },
+        drag: FieldRange {
+            min: 0.0,
+            max: 3.0,
+            step: 0.05,
+        },
+        turbulence: FieldRange {
+            min: 0.0,
+            max: 6.0,
+            step: 0.1,
+        },
+        cohesion: FieldRange {
+            min: 0.0,
+            max: 1.0,
+            step: 0.01,
+        },
+        ground_y: FieldRange {
+            min: -10.0,
+            max: 10.0,
+            step: 0.1,
+        },
+        wind: FieldRange {
+            min: -6.0,
+            max: 6.0,
+            step: 0.1,
+        },
+        cell_size: FieldRange {
+            min: 0.25,
+            max: 2.0,
+            step: 0.05,
+        },
+        viscosity: FieldRange {
+            min: 0.0,
+            max: 1.0,
+            step: 0.01,
+        },
+    }
+}

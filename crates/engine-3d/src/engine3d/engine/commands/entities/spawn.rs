@@ -1,0 +1,321 @@
+use super::super::*;
+
+impl State {
+    pub(super) fn cmd_entities_spawn(&mut self, cmd: EngineCommand) -> Option<EngineCommand> {
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnCachedModel {
+                path,
+                name,
+                position,
+                rotation,
+                scale,
+                entity_category,
+                blueprint_id,
+                physics_enabled,
+                physics_type,
+            }) => {
+                if let Err(message) = self.spawn_cached_model_from_save(
+                    &path,
+                    position,
+                    rotation,
+                    scale,
+                    name.as_deref(),
+                    entity_category,
+                    blueprint_id,
+                    physics_enabled,
+                    &physics_type,
+                    None,
+                    true,
+                ) {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnQuickBuildInstance {
+                position,
+                rotation,
+                scale,
+            }) => {
+                let _ = self.spawn_quick_build_instance_at(position, rotation, scale);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::PlaceQuickBuildAtCursor {
+                pixel_x,
+                pixel_y,
+            }) => {
+                let pixels = match (pixel_x, pixel_y) {
+                    (Some(x), Some(y)) => Some((x, y)),
+                    _ => None,
+                };
+                if !self.place_plane_tool_at_cursor(pixels) {
+                    self.place_quick_build_at_cursor(pixels);
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::ReplaceEntityModel { id, path }) => {
+                self.replace_entity_model(id, &path);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnEditorBox {
+                name,
+                position,
+                scale,
+            }) => {
+                self.spawn_editor_box(&name, position, scale);
+                // Cambia el contador de elementos DEMO (botón «Limpiar escena»).
+                self.emit_scene_demo_count();
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnSun {
+                name,
+                position,
+                scale,
+            }) => {
+                self.spawn_sun(&name, position, scale);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnGround { position, scale }) => {
+                self.spawn_ground_plane(position, scale);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetDirectionalLight {
+                ambient,
+                intensity,
+                shadow_darkness,
+                sun_cycle_enabled,
+                sun_rise_cardinal,
+                sun_cycle_day,
+                sun_cycle_night,
+                sun_cycle_phase,
+            }) => {
+                self.apply_directional_light_settings(ambient, intensity, shadow_darkness);
+                self.apply_sun_cycle_settings(
+                    sun_cycle_enabled,
+                    sun_rise_cardinal.as_deref(),
+                    sun_cycle_day,
+                    sun_cycle_night,
+                    sun_cycle_phase,
+                );
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::LoadCharacter { path, track_undo }) => {
+                self.load_character(&path);
+                if track_undo.unwrap_or(false)
+                    && let Some(&id) = self.character_entities.last()
+                {
+                    self.push_remove_entity_undo(id);
+                    log::info!("[quick_build] personaje {id} registrado en undo");
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::RegisterBlueprint { blueprint }) => {
+                if let Some(id) = blueprint
+                    .blueprint_id
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    log::info!(
+                        "[blueprint] registrada id={id} categoría={:?}",
+                        blueprint.category
+                    );
+                    self.blueprint_registry.insert(id, blueprint);
+                } else {
+                    log::warn!("[blueprint] register_blueprint sin blueprint_id");
+                }
+            }
+            EngineCommand::Common(EngineCommandCommon::SetActiveTool {
+                tool,
+                preview_path,
+                preview_kind,
+                preview_scale,
+                preview_src_rect: _,
+                preview_rotation,
+                preview_name,
+                preview_physics_enabled,
+                preview_physics_type,
+                preview_entity_category,
+                preview_blueprint_id,
+                preview_blueprint,
+                preview_place_once,
+                preview_spawn_kind,
+            }) => {
+                let preview_blueprint: Option<crate::engine3d::ipc::BlueprintPlacementMeta> =
+                    preview_blueprint.and_then(|v| serde_json::from_value(v).ok());
+                if tool.is_empty() {
+                    let was_active = !matches!(self.active_tool, ActiveTool::None);
+                    if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+                        self.world.despawn(ghost_id);
+                    }
+                    self.deactivate_plane_tool();
+                    self.deactivate_terraform();
+                    self.quick_build_preview_path = None;
+                    self.quick_build_preview_kind = None;
+                    self.quick_build_preview_scale = None;
+                    self.quick_build_place_once = false;
+                    self.quick_build_spawn_kind = None;
+                    self.quick_build_blueprint = None;
+                    self.active_tool = ActiveTool::None;
+                    self.tool_overlay_buffer =
+                        crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+                    if was_active {
+                        send_event(&EngineEvent::ToolCancelled);
+                        log::info!("Herramienta cancelada");
+                    }
+                } else {
+                    if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+                        self.world.despawn(ghost_id);
+                    }
+                    let plane_tool_cmd =
+                        matches!(tool.as_str(), "draw_collider" | "draw_execution_area");
+                    if !plane_tool_cmd {
+                        self.deactivate_plane_tool();
+                    }
+                    if tool.as_str() != "terraform" {
+                        self.deactivate_terraform();
+                    }
+                    self.quick_build_preview_path = None;
+                    self.quick_build_preview_kind = None;
+                    self.quick_build_preview_scale = None;
+                    self.quick_build_place_once = preview_place_once.unwrap_or(false);
+                    self.quick_build_spawn_kind = preview_spawn_kind;
+                    self.quick_build_blueprint = None;
+                    match tool.as_str() {
+                        "draw_collider" => {
+                            let scale = plane_tool_scale_from_preview(preview_scale);
+                            self.sync_plane_tool_from_set_active(
+                                PlaneToolKind::Collider,
+                                [scale[0], scale[1]],
+                            );
+                        }
+                        "draw_execution_area" => {
+                            let scale = plane_tool_scale_from_preview(preview_scale);
+                            self.sync_plane_tool_from_set_active(
+                                PlaneToolKind::ExecutionArea,
+                                [scale[0], scale[1]],
+                            );
+                        }
+                        "terraform" => {
+                            let shape = preview_kind
+                                .as_deref()
+                                .and_then(rai_engine_core::terraform::TerraformShape::from_key)
+                                .unwrap_or(rai_engine_core::terraform::TerraformShape::Circle);
+                            let size = preview_scale
+                                .and_then(|s| if s[0] > 0.0 { Some(s[0]) } else { None })
+                                .unwrap_or_else(
+                                    crate::engine3d::engine::State::terraform_default_size,
+                                );
+                            self.activate_terraform(shape, size);
+                        }
+                        "quick_build_place" => {
+                            self.active_tool = ActiveTool::QuickBuildPlace { cursor_world: None };
+                            self.tool_overlay_buffer =
+                                crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+                            if let (Some(path), Some(kind)) =
+                                (preview_path.as_deref(), preview_kind.as_deref())
+                            {
+                                let mut placement_meta =
+                                    preview_blueprint.clone().unwrap_or_else(|| {
+                                        crate::engine3d::ipc::BlueprintPlacementMeta {
+                                            category: preview_entity_category.clone(),
+                                            model: Some(path.to_string()),
+                                            colision: None,
+                                            physics_type: preview_physics_type.clone(),
+                                            physics_enabled: preview_physics_enabled,
+                                            rotation: preview_rotation,
+                                            scale: preview_scale,
+                                            blueprint_id: preview_blueprint_id.clone(),
+                                            template_name: preview_name.clone(),
+                                            scripts: None,
+                                            animations: None,
+                                            default_animation: None,
+                                            root_motion_animations: None,
+                                            retarget_source_model_id: None,
+                                            retarget_clip: None,
+                                            retarget_clips: Vec::new(),
+                                            retarget_model_wide_source_model_id: None,
+                                        }
+                                    });
+                                let scale = preview_scale
+                                    .or(placement_meta.scale)
+                                    .unwrap_or([1.0, 1.0, 1.0]);
+                                placement_meta.scale = Some(scale);
+                                if placement_meta.blueprint_id.is_none() {
+                                    placement_meta.blueprint_id = preview_blueprint_id.clone();
+                                }
+                                if placement_meta
+                                    .model
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .unwrap_or("")
+                                    .is_empty()
+                                {
+                                    placement_meta.model = Some(path.to_string());
+                                }
+                                if placement_meta.category.is_none() {
+                                    placement_meta.category = preview_entity_category.clone();
+                                }
+                                crate::engine3d::ipc::enrich_blueprint_placement_meta(
+                                    &self.blueprint_registry,
+                                    &self.model_store,
+                                    &|p| self.model_path_key(p),
+                                    &mut placement_meta,
+                                    path,
+                                );
+                                self.quick_build_blueprint = Some(
+                                    crate::engine3d::config_3d::quick_build::QuickBuildBlueprint::from_placement_meta(
+                                        &placement_meta,
+                                        path,
+                                    ),
+                                );
+                                self.quick_build_preview_path = Some(path.to_owned());
+                                self.quick_build_preview_kind = Some(kind.to_owned());
+                                self.quick_build_preview_scale = Some(scale);
+                                self.quick_build_ghost_id =
+                                    self.load_quick_build_ghost_3d(path, scale);
+                                if self.quick_build_ghost_id.is_none() {
+                                    log::warn!(
+                                        "[quick_build] no se pudo crear ghost para preview: {path}"
+                                    );
+                                }
+                                {
+                                    let ghost_name = self
+                                        .quick_build_blueprint
+                                        .as_ref()
+                                        .map(|b| b.template_name.clone());
+                                    send_event(&EngineEvent::QuickBuildGhostReady {
+                                        path: path.to_owned(),
+                                        name: ghost_name,
+                                    });
+                                }
+                            }
+                        }
+                        "place_particle_emitter" => {
+                            self.active_tool =
+                                ActiveTool::PlaceParticleEmitter { cursor_world: None };
+                            self.tool_overlay_buffer =
+                                crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+                            // Cubo pequeño: se ve desde cualquier ángulo, a
+                            // diferencia del quad plano de las herramientas.
+                            let (mesh_idx, _white) = self.ensure_editor_box_gpu_assets();
+                            let tex_idx =
+                                self.ensure_plane_tool_colored_texture([70, 190, 255, 255]);
+                            let ghost = self.world.spawn(Some("__particle_ghost__"));
+                            self.world.insert(
+                                ghost,
+                                crate::engine3d::ecs::MeshComponent { mesh_idx, tex_idx },
+                            );
+                            self.world.insert(
+                                ghost,
+                                Transform {
+                                    position: glam::Vec3::splat(
+                                        crate::engine3d::config_3d::quick_build::GHOST_OFFSCREEN,
+                                    ),
+                                    scale: glam::Vec3::splat(0.35),
+                                    ..Default::default()
+                                },
+                            );
+                            self.world
+                                .insert(ghost, crate::engine3d::ecs::NonSelectable);
+                            self.quick_build_ghost_id = Some(ghost);
+                            log::info!("[partículas] ghost de colocación activo");
+                        }
+                        _ => log::warn!("Herramienta desconocida: {}", tool),
+                    }
+                }
+            }
+            other => return Some(other),
+        }
+        None
+    }
+}
