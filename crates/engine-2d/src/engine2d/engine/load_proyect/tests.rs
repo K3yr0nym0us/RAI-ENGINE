@@ -179,3 +179,194 @@ fn project_loader_rejects_legacy_or_missing_i18n_manifests() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+#[test]
+fn embedded_demo_manifest_has_real_player_with_controls() {
+    let bytes = include_bytes!("../../assets/DEMO_2d.save");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).expect("zip");
+    let mut manifest_bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut archive.by_name("manifest.json").expect("manifest"),
+        &mut manifest_bytes,
+    )
+    .expect("read");
+    let manifest: serde_json::Value =
+        rai_engine_core::save_format::decode_value(&manifest_bytes).expect("decode");
+
+    let scene = &manifest["scenes"][0];
+    let player = &scene["player"];
+    assert!(
+        player.is_object(),
+        "demo scene must have a real player object"
+    );
+    assert_eq!(player["name"], "Player");
+    assert_eq!(player["kind"], "character");
+    assert_eq!(player["path"], "hud-images/packpjmovements.png");
+
+    let km = &player["control_bindings"]["keyboard_mouse"];
+    assert!(km.get("A").is_some(), "missing A binding");
+    assert!(km.get("D").is_some(), "missing D binding");
+    assert!(km.get("E").is_some(), "missing E binding");
+    assert!(km.get("SPACE").is_some(), "missing SPACE binding");
+    let gp = &player["control_bindings"]["gamepad"];
+    assert!(gp.get("D-LEFT").is_some(), "missing D-LEFT binding");
+
+    let entities = scene["entities"].as_array().expect("entities array");
+    assert!(
+        !entities.iter().any(|e| e["id"] == player["id"]),
+        "player must not be duplicated inside entities"
+    );
+}
+
+#[test]
+fn legacy_character_entity_is_promoted_to_player() {
+    let project: super::manifest::ProjectSaveData = serde_json::from_value(json!({
+        "type": "2D",
+        "gameStyle": "side",
+        "activeSceneId": 1,
+        "scenes": [{
+            "id": 1,
+            "name": "Escena 1",
+            "world": {
+                "worldWidth": 50.0, "worldHeight": 30.0, "gridVisible": true,
+                "gridCellSize": 1.0, "gravity": 15.0, "targetFps": 60.0
+            },
+            "entities": [
+                {
+                    "id": 7, "name": "Hero", "kind": "character",
+                    "path": "hud-images/hero.png",
+                    "position": [1.0, 2.0, 0.0], "rotation": [0.0,0.0,0.0,1.0],
+                    "scale": [1.0,1.0,1.0], "physics_enabled": true, "physics_type": "kinematic",
+                    "control_bindings": {
+                        "keyboard_mouse": { "A": {"name":"a","source":"fn on_keep(e,c){}"} },
+                        "gamepad": { "D-LEFT": {"name":"gp","source":"fn on_press(e,c){}"} }
+                    }
+                },
+                {
+                    "id": 8, "name": "Floor", "kind": "scenario",
+                    "path": "hud-images/floor.png",
+                    "position": [0.0,0.0,0.0], "rotation": [0.0,0.0,0.0,1.0], "scale": [1.0,1.0,1.0]
+                }
+            ],
+            "camera2d": { "x": 0.0, "y": 0.0, "halfH": 3.5 },
+            "sprites": []
+        }]
+    }))
+    .expect("project");
+
+    let view = super::import::pick_active_save_view(&project).expect("view");
+    let player = view
+        .player
+        .expect("legacy single character must be promoted");
+    assert_eq!(player.id, 7);
+    assert_eq!(player.name.as_deref(), Some("Hero"));
+    assert!(
+        view.entities.iter().all(|e| e.id != 7),
+        "player removed from entities"
+    );
+    assert!(
+        view.entities.iter().any(|e| e.id == 8),
+        "non-player entity kept"
+    );
+}
+
+#[test]
+fn scene_snapshot_roundtrip_preserves_player() {
+    let snapshot = crate::engine2d::ipc::SaveSceneSnapshotPayload {
+        world: crate::engine2d::ipc::SaveWorldSnapshot {
+            world_width: 100.0,
+            world_height: 50.0,
+            world_depth: 0.0,
+            grid_visible: true,
+            grid_cell_size: 1.0,
+            gravity: 15.0,
+            target_fps: 60,
+        },
+        background_path: None,
+        entities: vec![],
+        player: Some(crate::engine2d::ipc::SaveEntitySnapshot {
+            id: 42,
+            name: Some("Player".to_string()),
+            kind: "character".to_string(),
+            path: "hud-images/packpjmovements.png".to_string(),
+            position: [1.0, 2.0, 0.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0, 1.0, 1.0],
+            physics_enabled: Some(true),
+            physics_type: Some("kinematic".to_string()),
+            points: None,
+            animations: None,
+            scripts: None,
+            control_bindings: Some(rai_engine_core::ipc::ControlBindingsData {
+                keyboard_mouse: std::collections::HashMap::from([
+                    (
+                        "A".to_string(),
+                        rai_engine_core::ipc::ControlScriptData {
+                            name: "a".to_string(),
+                            source: "fn on_keep(e,c){}".to_string(),
+                        },
+                    ),
+                    (
+                        "D".to_string(),
+                        rai_engine_core::ipc::ControlScriptData {
+                            name: "d".to_string(),
+                            source: "fn on_keep(e,c){}".to_string(),
+                        },
+                    ),
+                    (
+                        "E".to_string(),
+                        rai_engine_core::ipc::ControlScriptData {
+                            name: "e".to_string(),
+                            source: "fn on_press(e,c){}".to_string(),
+                        },
+                    ),
+                    (
+                        "SPACE".to_string(),
+                        rai_engine_core::ipc::ControlScriptData {
+                            name: "space".to_string(),
+                            source: "fn on_press(e,c){}".to_string(),
+                        },
+                    ),
+                ]),
+                gamepad: std::collections::HashMap::from([(
+                    "D-LEFT".to_string(),
+                    rai_engine_core::ipc::ControlScriptData {
+                        name: "gp".to_string(),
+                        source: "fn on_press(e,c){}".to_string(),
+                    },
+                )]),
+            }),
+            visual_model_path: None,
+            projectile: None,
+            hardness: 0,
+        }),
+        player_transform: None,
+        camera2d: None,
+        sprites: vec![],
+        models: vec![],
+        sounds: vec![],
+        backgrounds: vec![],
+        fonts: vec![],
+        hud_images: vec![],
+        player_ui_text_boxes: vec![],
+        player_ui_buttons: vec![],
+        player_ui_images: vec![],
+        player_ui_objects: vec![],
+        player_ui_text_inputs: vec![],
+        player_ui_ranges: vec![],
+        player_ui_selects: vec![],
+        player_ui_radios: vec![],
+        player_ui_life_bars: vec![],
+    };
+
+    let scene = super::scene_store::saved_scene_from_snapshot_payload(&snapshot, 1, "Escena 1");
+    assert!(scene.player.is_some());
+    let p = scene.player.unwrap();
+    assert_eq!(p.name.as_deref(), Some("Player"));
+    let bindings = p.control_bindings.unwrap();
+    assert!(bindings.keyboard_mouse.contains_key("A"));
+    assert!(bindings.keyboard_mouse.contains_key("D"));
+    assert!(bindings.keyboard_mouse.contains_key("E"));
+    assert!(bindings.keyboard_mouse.contains_key("SPACE"));
+    assert!(bindings.gamepad.contains_key("D-LEFT"));
+}

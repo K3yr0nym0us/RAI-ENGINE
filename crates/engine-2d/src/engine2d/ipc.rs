@@ -14,8 +14,8 @@ pub use rai_engine_core::ipc::{
 };
 
 pub use events::{
-    BackgroundInfo, EngineEvent, FontInfo, HudImageInfo, PlayerUiButtonListItem,
-    PlayerUiImageListItem, PlayerUiLifeBarListItem, PlayerUiObjectListItem,
+    BackgroundInfo, EditorSceneListItem, EngineEvent, FontInfo, HudImageInfo,
+    PlayerUiButtonListItem, PlayerUiImageListItem, PlayerUiLifeBarListItem, PlayerUiObjectListItem,
     PlayerUiRadioGroupListItem, PlayerUiRangeListItem, PlayerUiSelectListItem,
     PlayerUiTextBoxListItem, PlayerUiTextInputListItem, SoundInfo, SpriteInfo,
 };

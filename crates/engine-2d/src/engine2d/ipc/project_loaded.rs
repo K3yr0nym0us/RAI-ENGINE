@@ -125,6 +125,9 @@ pub struct ImportSceneEntity {
     /// Dureza de gameplay (0 = proyectiles la ignoran).
     #[serde(default)]
     pub hardness: u32,
+    /// Marks this entity as the scene's real player (3D-compatible contract).
+    #[serde(default)]
+    pub is_player: bool,
 }
 
 #[derive(Debug, Deserialize)]

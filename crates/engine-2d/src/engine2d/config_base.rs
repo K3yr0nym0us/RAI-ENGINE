@@ -28,6 +28,7 @@ impl State {
 
         self.scenario_entities.clear();
         self.character_entities.clear();
+        self.player_entity = None;
         self.projectile_entities.clear();
         self.entity_projectile_config.clear();
         self.entity_hardness.clear();

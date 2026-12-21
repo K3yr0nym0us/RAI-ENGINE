@@ -18,7 +18,7 @@ impl State {
         });
     }
 
-    fn build_save_scene_snapshot(&self) -> SaveSceneSnapshotPayload {
+    pub(super) fn build_save_scene_snapshot(&self) -> SaveSceneSnapshotPayload {
         let player_id = self.find_player_entity();
         let mut entities = Vec::new();
 
@@ -32,81 +32,12 @@ impl State {
             let Some(t) = self.world.get::<Transform>(id) else {
                 continue;
             };
-
-            let physics_enabled = self.physics_2d.has_physics(id);
-            let physics_type = if physics_enabled {
-                Some(self.physics_2d.get_body_type(id).to_string())
-            } else {
-                None
-            };
-
-            let name = self.entity_display_name(id);
-
-            let animations = {
-                let list: Vec<SaveAnimationSnapshot> = self
-                    .animations
-                    .get(&id)
-                    .map(|map| {
-                        map.iter()
-                            .map(|(anim_name, anim)| {
-                                self.animation_to_snapshot(id, anim_name, anim)
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if list.is_empty() { None } else { Some(list) }
-            };
-
-            let scripts = {
-                let list: Vec<SaveScriptSnapshot> = self
-                    .save_registry
-                    .script_sources
-                    .get(&id)
-                    .map(|sources| {
-                        sources
-                            .iter()
-                            .map(|s| SaveScriptSnapshot {
-                                name: s.name.clone(),
-                                source: s.source.clone(),
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if list.is_empty() { None } else { Some(list) }
-            };
-
-            let control_bindings = self.control_bindings_by_entity.get(&id).cloned();
-
-            entities.push(SaveEntitySnapshot {
-                id,
-                name,
-                kind: meta.kind.clone(),
-                path: meta.path.clone(),
-                position: t.position.to_array(),
-                rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
-                scale: t.scale.to_array(),
-                physics_enabled: if physics_enabled {
-                    Some(true)
-                } else {
-                    Some(false)
-                },
-                physics_type,
-                points: meta.points,
-                animations,
-                scripts,
-                control_bindings,
-                visual_model_path: meta.visual_model_path.clone(),
-                projectile: if meta.kind == "projectile" {
-                    Some(self.projectile_config_for(id))
-                } else {
-                    None
-                },
-                hardness: self.entity_hardness_for(id),
-            });
+            entities.push(self.build_entity_snapshot(id, t, &meta));
         }
 
         entities.sort_by_key(|e| e.id);
 
+        let player = player_id.and_then(|id| self.build_player_entity_snapshot(id));
         let player_transform = player_id.and_then(|id| self.build_player_transform_snapshot(id));
 
         let camera2d = self.camera_2d.as_ref().map(|c| SaveCamera2dSnapshot {
@@ -127,6 +58,7 @@ impl State {
             },
             background_path: self.background_path.clone(),
             entities,
+            player,
             player_transform,
             camera2d,
             sprites: self
@@ -505,10 +437,107 @@ impl State {
     }
 
     fn find_player_entity(&self) -> Option<u32> {
+        if let Some(id) = self.player_entity
+            && self.world.get::<Transform>(id).is_some()
+        {
+            return Some(id);
+        }
         self.character_entities
             .iter()
             .copied()
             .find(|&id| self.is_player_entity(id))
+    }
+
+    fn build_entity_snapshot(
+        &self,
+        id: u32,
+        t: &Transform,
+        meta: &crate::engine2d::entity_save_meta::EntitySaveMeta,
+    ) -> SaveEntitySnapshot {
+        let physics_enabled = self.physics_2d.has_physics(id);
+        let physics_type = if physics_enabled {
+            Some(self.physics_2d.get_body_type(id).to_string())
+        } else {
+            None
+        };
+        let animations = {
+            let list: Vec<SaveAnimationSnapshot> = self
+                .animations
+                .get(&id)
+                .map(|map| {
+                    map.iter()
+                        .map(|(anim_name, anim)| self.animation_to_snapshot(id, anim_name, anim))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if list.is_empty() { None } else { Some(list) }
+        };
+        let scripts = {
+            let list: Vec<SaveScriptSnapshot> = self
+                .save_registry
+                .script_sources
+                .get(&id)
+                .map(|sources| {
+                    sources
+                        .iter()
+                        .map(|s| SaveScriptSnapshot {
+                            name: s.name.clone(),
+                            source: s.source.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if list.is_empty() { None } else { Some(list) }
+        };
+        let control_bindings = self.control_bindings_by_entity.get(&id).cloned();
+        SaveEntitySnapshot {
+            id,
+            name: self.entity_display_name(id),
+            kind: meta.kind.clone(),
+            path: meta.path.clone(),
+            position: t.position.to_array(),
+            rotation: [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+            scale: t.scale.to_array(),
+            physics_enabled: Some(physics_enabled),
+            physics_type,
+            points: meta.points,
+            animations,
+            scripts,
+            control_bindings,
+            visual_model_path: meta.visual_model_path.clone(),
+            projectile: if meta.kind == "projectile" {
+                Some(self.projectile_config_for(id))
+            } else {
+                None
+            },
+            hardness: self.entity_hardness_for(id),
+        }
+    }
+
+    fn build_player_entity_snapshot(&self, id: u32) -> Option<SaveEntitySnapshot> {
+        let t = self.world.get::<Transform>(id)?;
+        let path = self
+            .save_registry
+            .meta
+            .get(&id)
+            .map(|m| m.path.clone())
+            .or_else(|| {
+                self.world
+                    .get::<crate::engine2d::config_2d::CharacterMarker>(id)
+                    .map(|c| c.path.clone())
+            })
+            .unwrap_or_else(|| "[Player]".to_string());
+        let meta = crate::engine2d::entity_save_meta::EntitySaveMeta {
+            kind: "character".to_string(),
+            path,
+            visual_model_path: self
+                .save_registry
+                .meta
+                .get(&id)
+                .and_then(|m| m.visual_model_path.clone()),
+            points: None,
+        };
+        Some(self.build_entity_snapshot(id, t, &meta))
     }
 
     fn build_player_transform_snapshot(&self, id: u32) -> Option<SavePlayerTransformSnapshot> {

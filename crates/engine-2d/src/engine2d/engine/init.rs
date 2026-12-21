@@ -136,6 +136,7 @@ impl State {
             spatial_grid: crate::engine2d::spatial::SpatialGrid::new(),
             scenario_entities: Vec::new(),
             character_entities: Vec::new(),
+            player_entity: None,
             projectile_entities: Vec::new(),
             entity_projectile_config: std::collections::HashMap::new(),
             entity_hardness: std::collections::HashMap::new(),
@@ -254,6 +255,7 @@ impl State {
             pending_slides: HashMap::new(),
             save_registry: EntitySaveRegistry::new(),
             suppress_scene_setup_logs: false,
+            editor_scenes: super::editor_scenes::EditorSceneStore::new(),
         })
     }
 }

@@ -10,10 +10,10 @@ use crate::engine2d::ipc::{
     SaveUiScreenSnapshot,
 };
 
-pub(super) const SCRIPT_FILE_PREFIX: &str = "@file:";
-pub(super) const DEFAULT_CAMERA_2D_HALF_H: f32 = 3.5;
+pub(in crate::engine2d::engine) const SCRIPT_FILE_PREFIX: &str = "@file:";
+pub(in crate::engine2d::engine) const DEFAULT_CAMERA_2D_HALF_H: f32 = 3.5;
 
-pub(super) const ENTITY_MARKERS: &[&str] = &[
+pub(in crate::engine2d::engine) const ENTITY_MARKERS: &[&str] = &[
     "[EditorBox]",
     "[Ground]",
     "[Player]",
@@ -27,235 +27,243 @@ pub(super) const ENTITY_MARKERS: &[&str] = &[
 
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize)]
-pub(super) struct ProjectSaveData {
+pub(in crate::engine2d::engine) struct ProjectSaveData {
     #[serde(default)]
-    pub(super) r#type: String,
-    pub(super) gameStyle: String,
+    pub(in crate::engine2d::engine) r#type: String,
+    pub(in crate::engine2d::engine) gameStyle: String,
     #[serde(default)]
-    pub(super) activeSceneId: Option<u32>,
+    pub(in crate::engine2d::engine) activeSceneId: Option<u32>,
     #[serde(default)]
-    pub(super) world: Option<SavedWorldConfig>,
+    pub(in crate::engine2d::engine) world: Option<SavedWorldConfig>,
     #[serde(default)]
-    pub(super) backgroundPath: Option<String>,
+    pub(in crate::engine2d::engine) backgroundPath: Option<String>,
     #[serde(default)]
-    pub(super) entities: Vec<SavedEntity>,
+    pub(in crate::engine2d::engine) entities: Vec<SavedEntity>,
     #[serde(default)]
-    pub(super) camera2d: Option<SavedCamera2d>,
+    pub(in crate::engine2d::engine) player: Option<SavedEntity>,
     #[serde(default)]
-    pub(super) sprites: Vec<NamedPath>,
+    pub(in crate::engine2d::engine) camera2d: Option<SavedCamera2d>,
     #[serde(default)]
-    pub(super) sounds: Vec<NamedPath>,
+    pub(in crate::engine2d::engine) sprites: Vec<NamedPath>,
     #[serde(default)]
-    pub(super) fonts: Vec<NamedPath>,
+    pub(in crate::engine2d::engine) sounds: Vec<NamedPath>,
     #[serde(default)]
-    pub(super) backgrounds: Vec<NamedPath>,
+    pub(in crate::engine2d::engine) fonts: Vec<NamedPath>,
     #[serde(default)]
-    pub(super) scenes: Vec<SavedScene>,
+    pub(in crate::engine2d::engine) backgrounds: Vec<NamedPath>,
     #[serde(default)]
-    pub(super) blueprints: Vec<SavedBlueprint>,
+    pub(in crate::engine2d::engine) scenes: Vec<SavedScene>,
     #[serde(default)]
-    pub(super) i18n: I18nConfig,
+    pub(in crate::engine2d::engine) blueprints: Vec<SavedBlueprint>,
     #[serde(default)]
-    pub(super) playerUiScreens: Vec<SaveUiScreenSnapshot>,
+    pub(in crate::engine2d::engine) i18n: I18nConfig,
     #[serde(default)]
-    pub(super) menuUiScreens: Vec<SaveUiScreenSnapshot>,
+    pub(in crate::engine2d::engine) playerUiScreens: Vec<SaveUiScreenSnapshot>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) menuUiScreens: Vec<SaveUiScreenSnapshot>,
     #[serde(default, rename = "playerUiTextBoxes")]
-    pub(super) player_ui_text_boxes: Vec<SavePlayerUiTextBoxSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_text_boxes: Vec<SavePlayerUiTextBoxSnapshot>,
     #[serde(default, rename = "playerUiButtons")]
-    pub(super) player_ui_buttons: Vec<SavePlayerUiButtonSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_buttons: Vec<SavePlayerUiButtonSnapshot>,
     #[serde(default, rename = "playerUiImages")]
-    pub(super) player_ui_images: Vec<SavePlayerUiImageSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_images: Vec<SavePlayerUiImageSnapshot>,
     #[serde(default, rename = "playerUiObjects")]
-    pub(super) player_ui_objects: Vec<SavePlayerUiObjectSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_objects: Vec<SavePlayerUiObjectSnapshot>,
     #[serde(default, rename = "playerUiTextInputs")]
-    pub(super) player_ui_text_inputs: Vec<SavePlayerUiTextInputSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_text_inputs: Vec<SavePlayerUiTextInputSnapshot>,
     #[serde(default, rename = "playerUiRanges")]
-    pub(super) player_ui_ranges: Vec<SavePlayerUiRangeSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_ranges: Vec<SavePlayerUiRangeSnapshot>,
     #[serde(default, rename = "playerUiSelects")]
-    pub(super) player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
     #[serde(default, rename = "playerUiRadios")]
-    pub(super) player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "playerUiLifeBars")]
-    pub(super) player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
+    pub(in crate::engine2d::engine) player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
     #[serde(default, rename = "hudImages")]
-    pub(super) hud_images: Vec<NamedPath>,
+    pub(in crate::engine2d::engine) hud_images: Vec<NamedPath>,
 }
 
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone)]
-pub(super) struct SavedWorldConfig {
-    pub(super) worldWidth: f32,
-    pub(super) worldHeight: f32,
+pub(in crate::engine2d::engine) struct SavedWorldConfig {
+    pub(in crate::engine2d::engine) worldWidth: f32,
+    pub(in crate::engine2d::engine) worldHeight: f32,
     #[serde(default)]
-    pub(super) worldDepth: Option<f32>,
+    pub(in crate::engine2d::engine) worldDepth: Option<f32>,
     #[serde(default)]
-    pub(super) gridVisible: bool,
-    pub(super) gridCellSize: f32,
+    pub(in crate::engine2d::engine) gridVisible: bool,
+    pub(in crate::engine2d::engine) gridCellSize: f32,
     #[serde(default)]
-    pub(super) gravity: Option<f32>,
-    pub(super) targetFps: f64,
+    pub(in crate::engine2d::engine) gravity: Option<f32>,
+    pub(in crate::engine2d::engine) targetFps: f64,
 }
 
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone)]
-pub(super) struct SavedCamera2d {
-    pub(super) x: f32,
-    pub(super) y: f32,
-    pub(super) halfH: f32,
+pub(in crate::engine2d::engine) struct SavedCamera2d {
+    pub(in crate::engine2d::engine) x: f32,
+    pub(in crate::engine2d::engine) y: f32,
+    pub(in crate::engine2d::engine) halfH: f32,
 }
 
 #[derive(Debug, Deserialize, Clone)]
-pub(super) struct NamedPath {
-    pub(super) name: String,
-    pub(super) path: String,
-}
-
-#[allow(non_snake_case)]
-#[derive(Debug, Deserialize, Clone)]
-pub(super) struct SavedScene {
-    pub(super) id: u32,
-    #[serde(default)]
-    pub(super) name: String,
-    pub(super) world: SavedWorldConfig,
-    #[serde(default)]
-    pub(super) backgroundPath: Option<String>,
-    #[serde(default)]
-    pub(super) entities: Vec<SavedEntity>,
-    #[serde(default)]
-    pub(super) camera2d: Option<SavedCamera2d>,
-    #[serde(default)]
-    pub(super) sprites: Vec<NamedPath>,
+pub(in crate::engine2d::engine) struct NamedPath {
+    pub(in crate::engine2d::engine) name: String,
+    pub(in crate::engine2d::engine) path: String,
 }
 
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone)]
-pub(super) struct SavedEntity {
-    pub(super) id: u32,
+pub(in crate::engine2d::engine) struct SavedScene {
+    pub(in crate::engine2d::engine) id: u32,
     #[serde(default)]
-    pub(super) name: Option<String>,
-    pub(super) path: String,
-    pub(super) kind: String,
-    pub(super) position: [f32; 3],
+    pub(in crate::engine2d::engine) name: String,
+    pub(in crate::engine2d::engine) world: SavedWorldConfig,
     #[serde(default)]
-    pub(super) rotation: Option<[f32; 4]>,
-    pub(super) scale: [f32; 3],
+    pub(in crate::engine2d::engine) backgroundPath: Option<String>,
     #[serde(default)]
-    pub(super) physics_enabled: Option<bool>,
+    pub(in crate::engine2d::engine) entities: Vec<SavedEntity>,
+    /// Real player entity (3D-compatible scene contract). Legacy saves may store
+    /// the playable character inside `entities`; load promotes it.
     #[serde(default)]
-    pub(super) physics_type: Option<String>,
+    pub(in crate::engine2d::engine) player: Option<SavedEntity>,
     #[serde(default)]
-    pub(super) points: Option<[[f32; 2]; 4]>,
+    pub(in crate::engine2d::engine) camera2d: Option<SavedCamera2d>,
     #[serde(default)]
-    pub(super) animations: Option<Vec<SavedAnimation>>,
+    pub(in crate::engine2d::engine) sprites: Vec<NamedPath>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Deserialize, Clone)]
+pub(in crate::engine2d::engine) struct SavedEntity {
+    pub(in crate::engine2d::engine) id: u32,
     #[serde(default)]
-    pub(super) scripts: Option<Vec<SavedScript>>,
+    pub(in crate::engine2d::engine) name: Option<String>,
+    pub(in crate::engine2d::engine) path: String,
+    pub(in crate::engine2d::engine) kind: String,
+    pub(in crate::engine2d::engine) position: [f32; 3],
     #[serde(default)]
-    pub(super) control_bindings: Option<SavedControlBindings>,
+    pub(in crate::engine2d::engine) rotation: Option<[f32; 4]>,
+    pub(in crate::engine2d::engine) scale: [f32; 3],
     #[serde(default)]
-    pub(super) blueprint_id: Option<String>,
+    pub(in crate::engine2d::engine) physics_enabled: Option<bool>,
     #[serde(default)]
-    pub(super) projectile: Option<crate::engine2d::config_2d::projectiles::ProjectileConfig>,
+    pub(in crate::engine2d::engine) physics_type: Option<String>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) points: Option<[[f32; 2]; 4]>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) animations: Option<Vec<SavedAnimation>>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) scripts: Option<Vec<SavedScript>>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) control_bindings: Option<SavedControlBindings>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) blueprint_id: Option<String>,
+    #[serde(default)]
+    pub(in crate::engine2d::engine) projectile:
+        Option<crate::engine2d::config_2d::projectiles::ProjectileConfig>,
     /// Dureza de gameplay (0 = proyectiles la ignoran).
     #[serde(default)]
-    pub(super) hardness: u32,
+    pub(in crate::engine2d::engine) hardness: u32,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
-pub(super) struct SavedAnimation {
-    pub(super) name: String,
-    pub(super) fps: u32,
-    pub(super) r#loop: bool,
+pub(in crate::engine2d::engine) struct SavedAnimation {
+    pub(in crate::engine2d::engine) name: String,
+    pub(in crate::engine2d::engine) fps: u32,
+    pub(in crate::engine2d::engine) r#loop: bool,
     #[serde(default)]
-    pub(super) is_default: Option<bool>,
+    pub(in crate::engine2d::engine) is_default: Option<bool>,
     #[serde(default)]
-    pub(super) facing_right: Option<bool>,
-    pub(super) logical_w: u32,
-    pub(super) logical_h: u32,
+    pub(in crate::engine2d::engine) facing_right: Option<bool>,
+    pub(in crate::engine2d::engine) logical_w: u32,
+    pub(in crate::engine2d::engine) logical_h: u32,
     #[serde(default)]
-    pub(super) audio_path: Option<String>,
-    pub(super) frames: Vec<SavedAnimationFrame>,
+    pub(in crate::engine2d::engine) audio_path: Option<String>,
+    pub(in crate::engine2d::engine) frames: Vec<SavedAnimationFrame>,
     #[serde(default)]
-    pub(super) scripts: Option<Vec<SavedScript>>,
+    pub(in crate::engine2d::engine) scripts: Option<Vec<SavedScript>>,
     #[serde(default)]
-    pub(super) is_cancelable: Option<bool>,
+    pub(in crate::engine2d::engine) is_cancelable: Option<bool>,
     #[serde(default)]
-    pub(super) selection_mode: Option<String>,
+    pub(in crate::engine2d::engine) selection_mode: Option<String>,
     #[serde(default)]
-    pub(super) grid_size: Option<u32>,
+    pub(in crate::engine2d::engine) grid_size: Option<u32>,
     #[serde(default)]
-    pub(super) cell_offset_x: Option<u32>,
+    pub(in crate::engine2d::engine) cell_offset_x: Option<u32>,
     #[serde(default)]
-    pub(super) cell_offset_y: Option<u32>,
+    pub(in crate::engine2d::engine) cell_offset_y: Option<u32>,
     #[serde(default)]
-    pub(super) embedded_in_model: Option<bool>,
+    pub(in crate::engine2d::engine) embedded_in_model: Option<bool>,
     #[serde(default)]
-    pub(super) root_motion: Option<bool>,
+    pub(in crate::engine2d::engine) root_motion: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
-pub(super) struct SavedAnimationFrame {
-    pub(super) path: String,
-    pub(super) pivot_x: f32,
-    pub(super) pivot_y: f32,
+pub(in crate::engine2d::engine) struct SavedAnimationFrame {
+    pub(in crate::engine2d::engine) path: String,
+    pub(in crate::engine2d::engine) pivot_x: f32,
+    pub(in crate::engine2d::engine) pivot_y: f32,
     #[serde(default)]
-    pub(super) src_x: Option<u32>,
+    pub(in crate::engine2d::engine) src_x: Option<u32>,
     #[serde(default)]
-    pub(super) src_y: Option<u32>,
+    pub(in crate::engine2d::engine) src_y: Option<u32>,
     #[serde(default)]
-    pub(super) src_w: Option<u32>,
+    pub(in crate::engine2d::engine) src_w: Option<u32>,
     #[serde(default)]
-    pub(super) src_h: Option<u32>,
+    pub(in crate::engine2d::engine) src_h: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
-pub(super) struct SavedScript {
-    pub(super) name: String,
-    pub(super) source: String,
+pub(in crate::engine2d::engine) struct SavedScript {
+    pub(in crate::engine2d::engine) name: String,
+    pub(in crate::engine2d::engine) source: String,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]
-pub(super) struct SavedControlBindings {
+pub(in crate::engine2d::engine) struct SavedControlBindings {
     #[serde(default)]
-    pub(super) keyboard_mouse: HashMap<String, SavedScript>,
+    pub(in crate::engine2d::engine) keyboard_mouse: HashMap<String, SavedScript>,
     #[serde(default)]
-    pub(super) gamepad: HashMap<String, SavedScript>,
+    pub(in crate::engine2d::engine) gamepad: HashMap<String, SavedScript>,
 }
 
 /// `BluePrintEntry` en types.ts.
 #[allow(non_snake_case)]
 #[derive(Debug, Deserialize, Clone, Serialize)]
-pub(super) struct SavedBlueprint {
-    pub(super) id: String,
-    pub(super) name: String,
-    pub(super) category: String,
-    pub(super) kind: String,
-    pub(super) path: String,
-    pub(super) scale: [f32; 3],
+pub(in crate::engine2d::engine) struct SavedBlueprint {
+    pub(in crate::engine2d::engine) id: String,
+    pub(in crate::engine2d::engine) name: String,
+    pub(in crate::engine2d::engine) category: String,
+    pub(in crate::engine2d::engine) kind: String,
+    pub(in crate::engine2d::engine) path: String,
+    pub(in crate::engine2d::engine) scale: [f32; 3],
     #[serde(default)]
-    pub(super) rotation: Option<[f32; 4]>,
+    pub(in crate::engine2d::engine) rotation: Option<[f32; 4]>,
     #[serde(default)]
-    pub(super) physics_enabled: Option<bool>,
+    pub(in crate::engine2d::engine) physics_enabled: Option<bool>,
     #[serde(default)]
-    pub(super) physics_type: Option<String>,
+    pub(in crate::engine2d::engine) physics_type: Option<String>,
     #[serde(default)]
-    pub(super) animations: Option<Vec<SavedAnimation>>,
+    pub(in crate::engine2d::engine) animations: Option<Vec<SavedAnimation>>,
     #[serde(default)]
-    pub(super) scripts: Option<Vec<SavedScript>>,
+    pub(in crate::engine2d::engine) scripts: Option<Vec<SavedScript>>,
     #[serde(default)]
-    pub(super) control_bindings: Option<SavedControlBindings>,
+    pub(in crate::engine2d::engine) control_bindings: Option<SavedControlBindings>,
     #[serde(default)]
-    pub(super) visualModelPath: Option<String>,
+    pub(in crate::engine2d::engine) visualModelPath: Option<String>,
     #[serde(default)]
-    pub(super) entity_category: Option<String>,
+    pub(in crate::engine2d::engine) entity_category: Option<String>,
 }
 
 #[allow(non_snake_case)]
-pub(super) struct ActiveSaveView {
-    pub(super) world: SavedWorldConfig,
-    pub(super) backgroundPath: Option<String>,
-    pub(super) entities: Vec<SavedEntity>,
-    pub(super) camera2d: Option<SavedCamera2d>,
-    pub(super) sprites: Vec<NamedPath>,
-    pub(super) sceneId: u32,
-    pub(super) sceneName: String,
+pub(in crate::engine2d::engine) struct ActiveSaveView {
+    pub(in crate::engine2d::engine) world: SavedWorldConfig,
+    pub(in crate::engine2d::engine) backgroundPath: Option<String>,
+    pub(in crate::engine2d::engine) entities: Vec<SavedEntity>,
+    pub(in crate::engine2d::engine) player: Option<SavedEntity>,
+    pub(in crate::engine2d::engine) camera2d: Option<SavedCamera2d>,
+    pub(in crate::engine2d::engine) sprites: Vec<NamedPath>,
+    pub(in crate::engine2d::engine) sceneId: u32,
+    pub(in crate::engine2d::engine) sceneName: String,
 }

@@ -128,4 +128,17 @@ pub enum EngineCommand2dOnly {
         id: u32,
         hardness: u32,
     },
+    CreateEditorScene {
+        name: String,
+    },
+    SwitchEditorScene {
+        scene_id: u32,
+    },
+    DeleteEditorScene {
+        scene_id: u32,
+    },
+    NotifyProjectSaved {
+        extract_dir: String,
+    },
+    ClearEditorUndoRedo,
 }

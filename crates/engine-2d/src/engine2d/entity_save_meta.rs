@@ -52,6 +52,9 @@ impl EntitySaveRegistry {
 
 impl State {
     pub fn is_player_entity(&self, id: EntityId) -> bool {
+        if self.player_entity == Some(id) {
+            return true;
+        }
         if let Some(m) = self.save_registry.meta.get(&id)
             && (m.path == "[Player]" || m.path.ends_with("[Player]"))
         {

@@ -56,6 +56,51 @@ impl EditorApp {
         }
     }
 
+    fn sync_project_state_scenes_from_event(&mut self, event: &Value) {
+        let active = event
+            .get("active_scene_id")
+            .and_then(Value::as_u64)
+            .or_else(|| event.get("activeSceneId").and_then(Value::as_u64));
+        if let Some(id) = active {
+            self.project_state.active_scene_id = Some(id);
+        }
+
+        let Some(list) = event.get("scenes").and_then(Value::as_array) else {
+            return;
+        };
+
+        let mut next = Vec::with_capacity(list.len());
+        for item in list {
+            let Some(id) = item.get("id").and_then(Value::as_u64) else {
+                continue;
+            };
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            if let Some(existing) = self
+                .project_state
+                .scenes
+                .iter()
+                .find(|scene| scene.get("id").and_then(Value::as_u64) == Some(id))
+                .cloned()
+            {
+                let mut merged = existing;
+                if let Some(map) = merged.as_object_mut() {
+                    map.insert("id".into(), json!(id));
+                    map.insert("name".into(), json!(name));
+                }
+                next.push(merged);
+            } else {
+                next.push(json!({ "id": id, "name": name }));
+            }
+        }
+        if !next.is_empty() {
+            self.project_state.scenes = next;
+        }
+    }
+
     /// Actualiza el estado de la barra superior a partir de un evento del motor.
     pub fn handle_engine_event(&mut self, event: &Value) {
         let Some(name) = event.get("event").and_then(Value::as_str) else {
@@ -64,6 +109,16 @@ impl EditorApp {
 
         self.world.apply_event(event);
         self.scenes.apply_event(event);
+        if matches!(
+            name,
+            "editor_scenes_updated"
+                | "editor_scene_created"
+                | "editor_scene_switched"
+                | "project_loaded_2d"
+                | "project_loaded_3d"
+        ) {
+            self.sync_project_state_scenes_from_event(event);
+        }
         self.assets.apply_event(event);
         self.socket_config.apply_event(event);
         if name.starts_with("world_gen_") {

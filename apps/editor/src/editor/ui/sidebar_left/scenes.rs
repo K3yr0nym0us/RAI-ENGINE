@@ -4,7 +4,7 @@ pub(super) fn scenes_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
     scenes: &SceneList,
-    context: ProjectContext,
+    _context: ProjectContext,
     locale: Locale,
     actions: &mut Vec<LeftAction>,
 ) {
@@ -39,14 +39,6 @@ pub(super) fn scenes_body(
         },
     );
 
-    if !context.is_3d() {
-        widgets::note(
-            ui,
-            crate::editor::i18n::tr(locale, "2D scene management is not available yet."),
-        );
-        return;
-    }
-
     if scenes.demo_entities > 0 {
         let clear_width = ui.available_width();
         if widgets::wide_button_click_sized(
@@ -72,7 +64,7 @@ pub(super) fn scenes_body(
             create_width,
             icons::PLUS,
             crate::editor::i18n::tr(locale, "Create new scene"),
-            crate::editor::i18n::tr(locale, "Create an empty 3D scene"),
+            crate::editor::i18n::tr(locale, "Create a new scene"),
             crate::editor::theme::OUTLINE_SECONDARY,
         )
     {

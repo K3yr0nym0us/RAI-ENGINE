@@ -12,6 +12,7 @@ pub mod animation_play_state;
 pub mod animations;
 pub mod audio;
 pub mod commands;
+pub mod editor_scenes;
 pub mod entity_restore;
 pub mod import_scene;
 pub mod init;
@@ -95,6 +96,8 @@ pub struct State {
     pub scenario_entities: Vec<EntityId>,
     // Personajes 2D: lista de entidades ECS que actúan como sprites de personaje.
     pub character_entities: Vec<EntityId>,
+    /// Entidad jugador real de la escena 2D (contrato first-class, análogo a 3D).
+    pub player_entity: Option<EntityId>,
     // Plantillas de proyectil 2D.
     pub projectile_entities: Vec<EntityId>,
     pub entity_projectile_config: std::collections::HashMap<
@@ -322,6 +325,7 @@ pub struct State {
     pub save_registry: EntitySaveRegistry,
     /// Suprime logs de plantilla/setup durante `import_scene` (carga .save o cambio de escena).
     pub suppress_scene_setup_logs: bool,
+    pub editor_scenes: editor_scenes::EditorSceneStore,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive `vulkan2d`, the atlas and every other GPU/render resource.
     pub window: Arc<Window>,

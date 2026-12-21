@@ -267,9 +267,6 @@ impl EditorApp {
     }
 
     fn notify_engine_project_saved(&self) {
-        if !self.cli.context.is_3d() {
-            return;
-        }
         let Some(extract_dir) = self.extract_dir.as_ref() else {
             return;
         };

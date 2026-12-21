@@ -483,6 +483,9 @@ pub struct SaveSceneSnapshotPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background_path: Option<String>,
     pub entities: Vec<SaveEntitySnapshot>,
+    /// Full player entity (3D-compatible contract). Preferred by the editor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player: Option<SaveEntitySnapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player_transform: Option<SavePlayerTransformSnapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -37,9 +37,31 @@ impl State {
                             }
                         }
                     }
-                    "scratch" => self.setup_scratch(),
+                    "scratch" => {
+                        self.setup_scratch();
+                        self.editor_scenes_init_from_boot("Scratch");
+                    }
                     _ => log::info!("SetScene: escena '{}' no reconocida", scene),
                 }
+            }
+            EngineCommand::Common(EngineCommandCommon::GetDefaultSceneName { id }) => {
+                let name = rai_engine_core::editor_defaults::default_scene_name(id);
+                send_event(&EngineEvent::DefaultSceneNameReady { id, name });
+            }
+            EngineCommand::Only2d(EngineCommand2dOnly::CreateEditorScene { name }) => {
+                self.handle_create_editor_scene(&name);
+            }
+            EngineCommand::Only2d(EngineCommand2dOnly::SwitchEditorScene { scene_id }) => {
+                self.handle_switch_editor_scene(scene_id);
+            }
+            EngineCommand::Only2d(EngineCommand2dOnly::DeleteEditorScene { scene_id }) => {
+                self.handle_delete_editor_scene(scene_id);
+            }
+            EngineCommand::Only2d(EngineCommand2dOnly::NotifyProjectSaved { extract_dir }) => {
+                self.handle_notify_project_saved(&extract_dir);
+            }
+            EngineCommand::Only2d(EngineCommand2dOnly::ClearEditorUndoRedo) => {
+                self.clear_editor_undo_redo();
             }
             EngineCommand::Common(EngineCommandCommon::SetWorldSize { width, height, .. }) => {
                 self.grid_config.world_width = width.max(1.0);

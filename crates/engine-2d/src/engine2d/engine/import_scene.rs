@@ -80,8 +80,8 @@ impl State {
 
     fn import_scene_entity(&mut self, ent: &ImportSceneEntity) {
         let id = ent.id;
-        let is_player = ent.path == "[Player]";
-        let omit_scale = ent.omit_scale || is_player;
+        let is_player = ent.is_player || ent.path == "[Player]";
+        let omit_scale = ent.omit_scale || ent.path == "[Player]";
         let skip_transform = ent.skip_transform;
         let apply_initial = ent.apply_initial_animation_frame.unwrap_or(true);
 
@@ -115,6 +115,22 @@ impl State {
         let Some(entity_id) = created else {
             return;
         };
+
+        if is_player && ent.kind == "character" {
+            self.player_entity = Some(entity_id);
+            // Keep legacy marker semantics for real player entities.
+            if !self.save_registry.meta.contains_key(&entity_id) {
+                self.save_registry.register_meta(
+                    entity_id,
+                    crate::engine2d::entity_save_meta::EntitySaveMeta {
+                        kind: "character".to_string(),
+                        path: ent.path.clone(),
+                        visual_model_path: None,
+                        points: None,
+                    },
+                );
+            }
+        }
 
         self.apply_entity_restore_inner(
             entity_id,

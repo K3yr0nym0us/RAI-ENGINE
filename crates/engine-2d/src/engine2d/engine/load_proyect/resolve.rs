@@ -111,7 +111,9 @@ pub(super) fn built_game_root(expected_engine: &str) -> Option<PathBuf> {
     Some(root)
 }
 
-pub(super) fn load_project_from_extract_dir(extract_path: &str) -> Result<ProjectSaveData, String> {
+pub(in crate::engine2d::engine) fn load_project_from_extract_dir(
+    extract_path: &str,
+) -> Result<ProjectSaveData, String> {
     let extract_dir = Path::new(extract_path);
     if extract_dir.is_file() {
         return Err(
@@ -303,12 +305,17 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
             .iter()
             .map(|e| resolve_entity(e, extracted_dir))
             .collect();
+        project.player = project
+            .player
+            .as_ref()
+            .map(|e| resolve_entity(e, extracted_dir));
         project.camera2d = project.camera2d.clone();
     } else {
         project.entities.clear();
         project.backgroundPath = None;
         project.sprites.clear();
         project.world = None;
+        project.player = None;
         project.camera2d = None;
     }
 
@@ -330,6 +337,10 @@ pub(super) fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir:
                 .iter()
                 .map(|e| resolve_entity(e, extracted_dir))
                 .collect(),
+            player: scene
+                .player
+                .as_ref()
+                .map(|e| resolve_entity(e, extracted_dir)),
             ..scene.clone()
         })
         .collect();

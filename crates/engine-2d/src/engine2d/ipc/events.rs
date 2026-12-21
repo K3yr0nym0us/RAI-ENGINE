@@ -402,6 +402,35 @@ pub enum EngineEvent {
         id: u32,
         name: String,
     },
+    /// Escena creada en el registro del motor.
+    EditorSceneCreated {
+        id: u32,
+        name: String,
+        scenes: Vec<EditorSceneListItem>,
+        #[serde(default)]
+        demo_entities: u32,
+    },
+    /// Cambio de escena permitido.
+    EditorSceneSwitched {
+        active_scene_id: u32,
+        scenes: Vec<EditorSceneListItem>,
+        #[serde(default)]
+        demo_entities: u32,
+    },
+    /// Cambio bloqueado (escena activa modificada vs baseline).
+    EditorSceneSwitchBlocked {
+        reason: String,
+        active_scene_id: u32,
+        target_scene_id: u32,
+    },
+    /// Lista de escenas del editor (registro sincronizado con el motor).
+    EditorScenesUpdated {
+        active_scene_id: u32,
+        scenes: Vec<EditorSceneListItem>,
+        update_reason: String,
+        #[serde(default)]
+        demo_entities: u32,
+    },
     /// Progreso humano de `load_proyect` (stdout + panel del editor).
     #[serde(rename = "load_progress")]
     LoadProgress {
@@ -413,6 +442,12 @@ pub enum EngineEvent {
     },
 }
 
+#[derive(Debug, Serialize, Clone)]
+pub struct EditorSceneListItem {
+    pub id: u32,
+    pub name: String,
+    pub dirty: bool,
+}
 /// Información básica de un sprite almacenado en el motor.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SpriteInfo {

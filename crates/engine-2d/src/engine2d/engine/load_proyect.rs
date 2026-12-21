@@ -9,15 +9,19 @@ use crate::engine2d::ipc::{
 use super::State;
 
 mod import;
-mod manifest;
+pub(super) mod manifest;
 mod resolve;
+pub(super) mod scene_store;
 
 use self::import::{
     apply_loaded_proyect_2d, log_load_step, pick_active_save_view, send_project_loaded_2d,
 };
-use self::resolve::{
-    built_game_root, load_project_from_extract_dir, resolve_loaded_paths, resolve_project_root,
-};
+pub(in crate::engine2d::engine) fn load_project_from_extract_dir(
+    path: &str,
+) -> Result<manifest::ProjectSaveData, String> {
+    resolve::load_project_from_extract_dir(path)
+}
+use self::resolve::{built_game_root, resolve_loaded_paths, resolve_project_root};
 
 impl State {
     /// Carga proyecto 2D desde la carpeta ya extraída por el editor (manifest + assets).
@@ -61,6 +65,7 @@ impl State {
                 ) {
                     Ok(view) => {
                         send_project_loaded_2d(self, &project, &view);
+                        self.editor_scenes_init_from_project(&project, &path, &view);
                         send_project_load_2d_complete_event();
                         let done_msg = format!(
                             "Carga terminada — escena «{}» ({} entidades)",
@@ -146,7 +151,7 @@ impl State {
             entityCount: 0,
             scenes: vec![ProjectLoaded2dSceneTab {
                 id: 1,
-                name: scene_name,
+                name: scene_name.clone(),
             }],
             activeLanguage: active_language,
             formattingLocale: formatting_locale,
@@ -174,6 +179,8 @@ impl State {
             backgroundPath: None,
             camera2d,
         });
+        self.editor_scenes_init_from_boot(&scene_name);
+        send_project_load_2d_complete_event();
     }
 }
 
