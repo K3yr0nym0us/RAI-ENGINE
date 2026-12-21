@@ -106,6 +106,6 @@ fn draw_hud_widget(
         HudRef::Range(i) => draw_range_widget(ui, &snapshot.ranges[i], interact, outcome),
         HudRef::Select(i) => draw_select_widget(ui, &snapshot.selects[i], interact, outcome),
         HudRef::Radio(i) => draw_radio_widget(ui, &snapshot.radios[i], interact, outcome),
-        HudRef::LifeBar(i) => super::super::life_egui::paint_life_bar(ui, &snapshot.life_bars[i]),
+        HudRef::LifeBar(i) => super::life::paint_life_bar(ui, &snapshot.life_bars[i]),
     }
 }

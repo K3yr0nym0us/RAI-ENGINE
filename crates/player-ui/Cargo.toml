@@ -1,0 +1,21 @@
+[package]
+name = "rai-engine-player-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+egui.workspace = true
+winit.workspace = true
+arboard.workspace = true
+ash.workspace = true
+log.workspace = true
+rai-engine-core = { path = "../core" }
+rai-engine-ui = { path = "../ui" }
+rai-engine-vulkan = { path = "../vulkan" }

@@ -36,7 +36,10 @@ impl SceneList {
                 self.switching_to = None;
                 self.switch_blocked_notice = true;
             }
-            "project_loaded_3d" | "project_load_3d_complete" => {
+            "project_loaded_2d"
+            | "project_load_2d_complete"
+            | "project_loaded_3d"
+            | "project_load_3d_complete" => {
                 self.loading = false;
                 self.switching_to = None;
             }

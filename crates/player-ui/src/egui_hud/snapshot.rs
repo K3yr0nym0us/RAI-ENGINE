@@ -15,7 +15,7 @@ pub(super) enum HudRef {
     LifeBar(usize),
 }
 
-pub(super) struct TextItem {
+pub(crate) struct TextItem {
     pub(super) id: u32,
     /// Pantalla de origen (`player:…`/`menu:…`): en play con menú se
     /// componen dos capas (jugador debajo, menú encima) y el Id de egui debe
@@ -167,7 +167,7 @@ pub(super) struct RadioItem {
 }
 
 #[derive(Default)]
-pub(super) struct HudSnapshot {
+pub struct HudSnapshot {
     pub(super) order: Vec<HudRef>,
     pub(super) texts: Vec<TextItem>,
     pub(super) buttons: Vec<ButtonDraw>,
@@ -177,7 +177,7 @@ pub(super) struct HudSnapshot {
     pub(super) ranges: Vec<RangeItem>,
     pub(super) selects: Vec<SelectItem>,
     pub(super) radios: Vec<RadioItem>,
-    pub(super) life_bars: Vec<super::super::life_egui::LifeBarDraw>,
+    pub(super) life_bars: Vec<super::life::LifeBarDraw>,
     pub(super) fonts: Vec<(String, String)>,
     pub(super) texture_paths: Vec<String>,
     /// Bbox envolvente del grupo (≥2 marcas en edición), en puntos: se

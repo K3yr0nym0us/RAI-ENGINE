@@ -1,6 +1,7 @@
-//! Formatos de assets importados (.raiasset, .rtex) — sin dependencia GPU.
+//! Formatos de assets importados (.raiasset, .rtex) - sin dependencia GPU.
 
 mod bcn;
+pub mod image_decode;
 mod mesh;
 mod raiasset;
 mod rtex;

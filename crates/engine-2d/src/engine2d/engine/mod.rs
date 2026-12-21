@@ -130,6 +130,12 @@ pub struct State {
     pub play_mouse_px: Option<(f32, f32)>,
     /// Edición de UI del jugador (cuadrícula de trabajo NDC).
     pub player_ui_edit_active: bool,
+    /// HUD egui compartido (mismo pase que 3D). `None` hasta el primer frame con HUD visible.
+    pub egui_hud: Option<rai_engine_player_ui::egui_hud::EguiHud>,
+    /// Si el renderer egui del HUD no pudo crearse, no reintentar cada frame.
+    pub egui_hud_unavailable: bool,
+    /// Input/estado del pase egui del HUD.
+    pub egui_hud_input: rai_engine_player_ui::egui_hud::EguiHudInput,
     pub ui_work_grid_buffer: GizmoBuffer,
     pub player_ui_edit_scope: Option<String>,
     pub player_ui_edit_screen_id: Option<String>,
@@ -145,10 +151,8 @@ pub struct State {
     pub player_ui_active_menu_screen_id: Option<String>,
     pub player_ui_menu_focused_key: Option<String>,
     pub player_ui_menu_pressed_key: Option<String>,
-    /// Select común abierto en play y text input común enfocado en play.
-    pub player_ui_open_select_id: Option<u32>,
+    /// Text input común enfocado en play.
     pub player_ui_focused_text_input_id: Option<u32>,
-    pub player_ui_dragged_range_id: Option<u32>,
     pub player_ui_text_boxes:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiTextBox>>,
     pub player_ui_buttons:

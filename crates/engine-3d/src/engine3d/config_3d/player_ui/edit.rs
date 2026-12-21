@@ -140,25 +140,7 @@ impl State {
     }
 }
 
-/// Line positions of the editing grid in *effective* viewport NDC:
-/// effective steps are the authored snap steps scaled by the layout
-/// factors, and lines sit at multiples of the effective step from the
-/// centre covering `[-1, 1]` on both axes. A line therefore coincides
-/// exactly with the transformed authored snap position it belongs to,
-/// while the grid always reaches the viewport edges (unlike scaling an
-/// authored `[-1, 1]` grid, which insets it by the letterbox factors).
-fn grid_line_positions(viewport_w: f32, viewport_h: f32) -> (Vec<f32>, Vec<f32>) {
-    let (step_x_auth, step_y_auth) = player_ui_grid_steps(
-        super::config::HUD_REFERENCE_WIDTH_PX,
-        super::config::HUD_REFERENCE_HEIGHT_PX,
-    );
-    let (fx, fy) = super::config::hud_layout_factors(viewport_w, viewport_h);
-    let axis = |step_eff: f32| {
-        let max_k = (1.0 / step_eff.max(1e-6)).floor() as i32;
-        (-max_k..=max_k).map(|k| k as f32 * step_eff).collect()
-    };
-    (axis(step_x_auth * fx), axis(step_y_auth * fy))
-}
+// Grid line positions come from `rai_engine_core::player_ui::grid::player_ui_grid_line_positions`.
 
 /// Cuadrícula de trabajo en NDC (regla sobre el viewport del jugador).
 fn build_player_ui_screen_grid(gpu: &SharedGpu, viewport_w: f32, viewport_h: f32) -> GizmoBuffer {
@@ -172,7 +154,8 @@ fn build_player_ui_screen_grid(gpu: &SharedGpu, viewport_w: f32, viewport_h: f32
     let (fx, fy) = super::config::hud_layout_factors(viewport_w, viewport_h);
     let step_x = step_x_auth * fx;
     let step_y = step_y_auth * fy;
-    let (xs, ys) = grid_line_positions(viewport_w, viewport_h);
+    let (xs, ys) =
+        rai_engine_core::player_ui::grid::player_ui_grid_line_positions(viewport_w, viewport_h);
     let z = 0.0_f32;
 
     let gc = [0.42_f32, 0.42, 0.52, 0.38];
@@ -238,7 +221,8 @@ mod tests {
             crate::engine3d::config_3d::player_ui::config::HUD_REFERENCE_WIDTH_PX,
             crate::engine3d::config_3d::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
         );
-        let (ref_xs, ref_ys) = grid_line_positions(1920.0, 1080.0);
+        let (ref_xs, ref_ys) =
+            rai_engine_core::player_ui::grid::player_ui_grid_line_positions(1920.0, 1080.0);
         for (vw, vh) in [
             (1920.0_f32, 1080.0_f32),
             (2560.0, 1080.0),
@@ -248,7 +232,7 @@ mod tests {
             let (fx, fy) =
                 crate::engine3d::config_3d::player_ui::config::hud_layout_factors(vw, vh);
             let (step_x, step_y) = (step_x_auth * fx, step_y_auth * fy);
-            let (xs, ys) = grid_line_positions(vw, vh);
+            let (xs, ys) = rai_engine_core::player_ui::grid::player_ui_grid_line_positions(vw, vh);
             // (a) Coverage: first/last lines within one step of each edge.
             assert!(
                 xs[0] >= -1.0 && xs[0] <= -1.0 + step_x + 1e-6,

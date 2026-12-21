@@ -584,4 +584,81 @@ fn debug_metrics_parse_water_counters_when_present_and_default_to_zero() {
     assert_eq!(dry.water_mesh_indices, 0);
 }
 
+#[test]
+fn project_load_2d_complete_resets_editor_state() {
+    let mut app = EditorApp::new(Cli::default());
+    app.hud_editor.engine_edit_active = true;
+    app.pending_properties = Some(7);
+
+    app.handle_engine_event(&json!({
+        "event": "project_load_2d_complete",
+    }));
+
+    assert!(!app.hud_editor.engine_edit_active);
+    assert_eq!(app.pending_properties, None);
+}
+
+#[test]
+fn project_loaded_2d_reapplies_active_scene_script() {
+    let mut app = EditorApp::new(Cli::default());
+    app.scene_scripts.insert(1, "fn on_ready() {}".to_string());
+
+    app.handle_engine_event(&json!({
+        "event": "project_loaded_2d",
+        "activeSceneId": 1
+    }));
+
+    let cmds = app.pending_engine.borrow();
+    let sent = cmds
+        .iter()
+        .find(|cmd| cmd.get("cmd").and_then(Value::as_str) == Some("load_scene_visual_script"));
+    let sent = sent.expect("load_scene_visual_script sent");
+    assert_eq!(sent.get("scene_id").and_then(Value::as_u64), Some(1));
+    assert_eq!(
+        sent.get("source").and_then(Value::as_str),
+        Some("fn on_ready() {}")
+    );
+}
+
+#[test]
+fn editor_scene_switched_reapplies_script_for_target_scene() {
+    let mut app = EditorApp::new(Cli::default());
+    app.scene_scripts.insert(2, "let x = 1;".to_string());
+
+    app.handle_engine_event(&json!({
+        "event": "editor_scene_switched",
+        "active_scene_id": 2,
+        "scenes": [{"id": 1, "name": "S1"}, {"id": 2, "name": "S2"}]
+    }));
+
+    let cmds = app.pending_engine.borrow();
+    let sent = cmds
+        .iter()
+        .find(|cmd| cmd.get("cmd").and_then(Value::as_str) == Some("load_scene_visual_script"));
+    let sent = sent.expect("load_scene_visual_script sent");
+    assert_eq!(sent.get("scene_id").and_then(Value::as_u64), Some(2));
+    assert_eq!(
+        sent.get("source").and_then(Value::as_str),
+        Some("let x = 1;")
+    );
+}
+
+#[test]
+fn scene_script_reapply_clears_when_scene_has_no_script() {
+    let mut app = EditorApp::new(Cli::default());
+
+    app.handle_engine_event(&json!({
+        "event": "project_loaded_3d",
+        "activeSceneId": 9
+    }));
+
+    let cmds = app.pending_engine.borrow();
+    let sent = cmds
+        .iter()
+        .find(|cmd| cmd.get("cmd").and_then(Value::as_str) == Some("load_scene_visual_script"));
+    let sent = sent.expect("load_scene_visual_script sent");
+    assert_eq!(sent.get("scene_id").and_then(Value::as_u64), Some(9));
+    assert_eq!(sent.get("source").and_then(Value::as_str), Some(""));
+}
+
 mod retarget;

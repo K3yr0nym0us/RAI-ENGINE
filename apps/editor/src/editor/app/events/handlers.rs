@@ -32,6 +32,30 @@ impl EditorApp {
         }));
     }
 
+    /// Reaplica el script Rhai de la escena activa al motor. Se usa al cargar
+    /// proyecto y al cambiar de escena para que el motor no quede sin el script
+    /// guardado en el manifest (solo se enviaba al guardar desde la modal).
+    fn sync_active_scene_script_from_event(&self, event: &Value) {
+        let scene_id = event
+            .get("active_scene_id")
+            .and_then(Value::as_u64)
+            .or_else(|| event.get("activeSceneId").and_then(Value::as_u64))
+            .or(self.project_state.active_scene_id)
+            .or((self.scenes.active_scene_id != 0).then_some(self.scenes.active_scene_id));
+        if let Some(scene_id) = scene_id {
+            let source = self
+                .scene_scripts
+                .get(&scene_id)
+                .cloned()
+                .unwrap_or_default();
+            self.send_engine(json!({
+                "cmd": "load_scene_visual_script",
+                "scene_id": scene_id,
+                "source": source,
+            }));
+        }
+    }
+
     /// Actualiza el estado de la barra superior a partir de un evento del motor.
     pub fn handle_engine_event(&mut self, event: &Value) {
         let Some(name) = event.get("event").and_then(Value::as_str) else {
@@ -638,8 +662,9 @@ impl EditorApp {
                 self.play_view = None;
                 self.pending_properties = None;
                 self.reset_retarget_transients();
+                self.sync_active_scene_script_from_event(event);
             }
-            "editor_scene_switched" | "project_loaded_2d" | "project_load_3d_complete" => {
+            "editor_scene_switched" | "project_loaded_2d" => {
                 // Cambio de escena/carga: fuera de la edición HUD del motor.
                 self.hud_editor.engine_edit_active = false;
                 self.selected_entity = None;
@@ -647,6 +672,17 @@ impl EditorApp {
                 self.pending_properties = None;
                 self.entity_properties.animation_send = None;
                 self.reset_retarget_transients();
+                self.sync_active_scene_script_from_event(event);
+            }
+            "project_load_2d_complete" | "project_load_3d_complete" => {
+                // Cambio de escena/carga: fuera de la edición HUD del motor.
+                self.hud_editor.engine_edit_active = false;
+                self.selected_entity = None;
+                self.play_view = None;
+                self.pending_properties = None;
+                self.entity_properties.animation_send = None;
+                self.reset_retarget_transients();
+                // Script ya reaplicado en `project_loaded_*` (lleva id de escena).
             }
             "preview_playing_changed" => {
                 let playing = event
@@ -816,6 +852,7 @@ impl EditorApp {
             "ready"
                 | "project_loaded_3d"
                 | "project_loaded_2d"
+                | "project_load_2d_complete"
                 | "project_load_3d_complete"
                 | "editor_scene_switched"
         ) {

@@ -27,7 +27,7 @@ pub struct EguiHud {
 }
 
 impl EguiHud {
-    pub(super) fn new(gpu: &SharedGpu) -> Result<Self, String> {
+    pub fn new(gpu: &SharedGpu) -> Result<Self, String> {
         let ctx = egui::Context::default();
         apply_game_theme(&ctx);
         // Frame de calentamiento: carga las fuentes del tema (el acceso a
@@ -106,7 +106,7 @@ impl EguiHud {
             Ok(bytes) => bytes,
             Err(_) => return fail(self),
         };
-        let img = match crate::engine3d::assets::image_decode::decode_image_bytes(&bytes)
+        let img = match rai_engine_core::assets::image_decode::decode_image_bytes(&bytes)
             .map(|img| img.to_rgba8())
         {
             Some(img) => img,
@@ -124,5 +124,11 @@ impl EguiHud {
         let id = handle.id();
         self.textures_by_path.insert(path.to_owned(), handle);
         Some(id)
+    }
+
+    /// Surrender egui focus for a widget (used by engine glue when HUD interaction is disabled).
+    pub fn surrender_focus(&self, widget_id: egui::Id) {
+        self.ctx
+            .memory_mut(|memory| memory.surrender_focus(widget_id));
     }
 }

@@ -650,7 +650,10 @@ impl EditorApp {
                 ));
             }
             // Nueva carga de proyecto: los escenarios vuelven a registrarse.
-            "project_loaded_2d" | "project_loaded_3d" | "project_load_3d_complete" => {
+            "project_loaded_2d"
+            | "project_loaded_3d"
+            | "project_load_2d_complete"
+            | "project_load_3d_complete" => {
                 self.logged_scenarios.clear();
                 self.scene_loading = false;
             }

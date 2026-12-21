@@ -3,8 +3,9 @@ use egui::Id;
 /// Cambios que produjo el pase egui, a aplicar sobre el `State` ya fuera
 /// del cierre (el ctx egui no puede pedir prestados los mapas). Los
 /// callbacks de script se disparan en ese momento, una sola vez.
-pub(super) enum HudAction {
-    /// Click de ratón al soltar sobre el elemento (botón por clave, o
+#[derive(Debug)]
+pub enum HudAction {
+    /// Click de rat�n al soltar sobre el elemento (bot�n por clave, o
     /// Text/Image/Object por id, como el viejo `menu_click_at`).
     UiClick(String),
     TextChanged {
@@ -30,11 +31,11 @@ pub(super) enum HudAction {
 }
 
 #[derive(Default)]
-pub(super) struct HudOutcome {
-    pub(super) actions: Vec<HudAction>,
-    pub(super) focused_text_input: Option<u32>,
-    pub(super) focused_widget_id: Option<Id>,
-    pub(super) hovered_button_key: Option<String>,
-    pub(super) cursor_icon: Option<egui::CursorIcon>,
-    pub(super) copied_texts: Vec<String>,
+pub struct HudOutcome {
+    pub actions: Vec<HudAction>,
+    pub focused_text_input: Option<u32>,
+    pub focused_widget_id: Option<Id>,
+    pub hovered_button_key: Option<String>,
+    pub cursor_icon: Option<egui::CursorIcon>,
+    pub copied_texts: Vec<String>,
 }

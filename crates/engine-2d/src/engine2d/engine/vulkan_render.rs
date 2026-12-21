@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
 use rai_engine_core::surface::SurfacePresentError;
-use rai_engine_vulkan::FrameTarget;
+use rai_engine_vulkan::{FrameAcquire, FrameTarget};
 
 use crate::engine2d::vulkan::{FrameInput, GizmoBatch, GridBatch, HudBatch, NdcOverlay, Vulkan2d};
 
@@ -27,8 +27,28 @@ impl State {
         let clear = self.clear_color;
         let use_2d_pipeline = self.camera_2d.is_some();
 
+        let standalone_frame = if frame.is_none() {
+            Some(match vulkan.acquire_frame() {
+                Ok(f) => f,
+                Err(FrameAcquire::Outdated) => return Err(SurfacePresentError::Reconfigure),
+                Err(FrameAcquire::Skip) => return Err(SurfacePresentError::SkipFrame),
+                Err(FrameAcquire::Fail(error)) => {
+                    log::error!(
+                        "no se pudo adquirir el frame 2D: {}",
+                        error.message.lines().next().unwrap_or(&error.message)
+                    );
+                    return Err(SurfacePresentError::Validation);
+                }
+            })
+        } else {
+            None
+        };
+        let active_frame = frame
+            .or(standalone_frame.as_ref())
+            .expect("frame activo (externo o standalone)");
+
         // Los datos del frame se calculan en un bloque para que sus préstamos a `self` terminen
-        // antes de actualizar `last_draw_calls`.
+        // antes de actualizar `last_draw_calls` y renderizar el HUD egui.
         let draw_calls = {
             let scene_uniforms = if let Some(cam2d) = &self.camera_2d {
                 build_scene_uniforms_2d(cam2d, self.size)
@@ -95,23 +115,11 @@ impl State {
                 None
             };
 
-            // ── Overlays de Player UI (fase 5b) ──────────────────────────────
-            // La ruta wgpu los dibuja en pases separados; aquí se extrae el mismo dato CPU y el
-            // renderer los emite en el único pase del swapchain, en el mismo orden.
+            // Overlays Player UI: el pase egui pinta Text/Button/Image/TextInput/Range/Select/Radio/LifeBar.
+            // El buffer NDC contiene solo Objects (+ gizmo de objeto) y la grid de trabajo en edición.
             let hud_visible = self.player_ui_hud_visible();
             let has_gizmo = hud_visible && !self.player_ui_text_overlay_buffer.vertices.is_empty();
             let has_glyphs = hud_visible && !self.player_ui_glyph_instances.is_empty();
-            let hud_active = has_gizmo || has_glyphs;
-            let caret_visible = hud_active
-                && self.player_ui_text_editing_id.is_some()
-                && self.player_ui_caret_blink_visible();
-            // El cursor se reconstruye en el momento de dibujar, igual que `draw_player_ui_hud`.
-            // Va antes de tomar los préstamos inmutables de abajo para no solaparlos.
-            if caret_visible && let Some(edit_id) = self.player_ui_text_editing_id {
-                crate::engine2d::config_2d::player_ui::text_render::rebuild_caret_buffer(
-                    self, edit_id,
-                );
-            }
 
             let tool_overlay: &[rai_engine_core::player_ui::ndc_draw::NdcVertex] =
                 if !self.preview_playing && vp_2d.is_some() {
@@ -136,11 +144,8 @@ impl State {
                 } else {
                     &[]
                 },
-                caret: if caret_visible {
-                    &self.player_ui_caret_buffer.vertices
-                } else {
-                    &[]
-                },
+                // Egui dibuja su propio caret/texto; no hay caret NDC.
+                caret: &[],
             };
 
             let hud = if has_glyphs {
@@ -166,8 +171,6 @@ impl State {
                 hud,
             };
 
-            // Un draw por batch + blit + cada overlay no vacío. Solo es estadística para el IPC
-            // (`draw_calls`); no decide nada del frame.
             let mut calls = batches.len() as u32 + 1;
             for non_empty in [
                 !grid_vertices.is_empty(),
@@ -185,16 +188,21 @@ impl State {
                 }
             }
 
-            match frame {
-                Some(frame) => vulkan.render_into(frame, input)?,
-                None => vulkan.render(input)?,
-            }
+            vulkan.render_into(active_frame, input)?;
             calls
         };
 
         self.last_draw_calls = draw_calls;
-        // La reconstrucción del spatial grid (picking) no depende del backend: se hace igual que
-        // en la ruta wgpu cuando el frame se presenta por Vulkan.
+
+        // HUD egui compartido (standalone y editor embebido): pinta sobre la escena ya grabada.
+        self.render_egui_hud(active_frame);
+
+        if let Some(frame) = standalone_frame.as_ref() {
+            vulkan.finish_present(frame);
+            vulkan.submit_frame(frame)?;
+        }
+
+        // La reconstrucción del spatial grid (picking) no depende del backend.
         self.spatial_grid.clear();
         for &entity in self.world.entities() {
             if let Some(t) = self.world.get::<crate::engine2d::ecs::Transform>(entity) {

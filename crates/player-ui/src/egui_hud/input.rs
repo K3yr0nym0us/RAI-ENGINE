@@ -8,13 +8,13 @@ use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 /// el ctx aún no exista) para no perder eventos entre la apertura del menú
 /// y el primer frame con HUD.
 pub struct EguiHudInput {
-    pub(crate) events: Vec<Event>,
+    pub events: Vec<Event>,
     modifiers: Modifiers,
     /// Última posición del puntero en píxeles físicos del viewport.
     pointer_pos_px: Option<(f32, f32)>,
     /// Píxeles por punto vigente (se refresca en cada pase de render).
-    pub(super) ppp: f32,
-    pub(super) focused: bool,
+    pub ppp: f32,
+    pub focused: bool,
     /// Claves ya avisadas por log (el snapshot corre cada frame).
     warned: HashSet<String>,
     /// Portapapeles del SO perezoso (arboard); `None` si no está disponible.
@@ -23,11 +23,11 @@ pub struct EguiHudInput {
     clipboard_fallback: String,
     /// Clave del botón bajo el cursor en el último pase interactivo
     /// (detección de borde para sincronizar el foco de menú).
-    pub(super) hovered_button_key: Option<String>,
+    pub hovered_button_key: Option<String>,
     /// Widget egui enfocado en el último pase (un TextEdit en play).
-    pub(super) focused_widget_id: Option<Id>,
+    pub focused_widget_id: Option<Id>,
     /// Último cursor aplicado a la ventana.
-    pub(super) cursor_icon: Option<egui::CursorIcon>,
+    pub cursor_icon: Option<egui::CursorIcon>,
 }
 
 impl Default for EguiHudInput {
@@ -53,7 +53,7 @@ impl EguiHudInput {
         egui::pos2(pos_px.0 / self.ppp, pos_px.1 / self.ppp)
     }
 
-    pub(super) fn warn_once(&mut self, key: String, message: String) {
+    pub fn warn_once(&mut self, key: String, message: String) {
         if self.warned.insert(key) {
             log::warn!("{message}");
         }
@@ -88,7 +88,7 @@ impl EguiHudInput {
     }
 
     /// Escribe al portapapeles del SO lo que egui copió (`CopyText`).
-    pub(super) fn write_clipboard(&mut self, text: &str) {
+    pub fn write_clipboard(&mut self, text: &str) {
         self.clipboard_fallback = text.to_owned();
         if self.clipboard.is_none() {
             self.clipboard = arboard::Clipboard::new().ok();
@@ -101,7 +101,7 @@ impl EguiHudInput {
     /// Traduce un `WindowEvent` del host a eventos egui. El host ya entrega
     /// el cursor en píxeles del viewport (el editor lo traduce; en
     /// standalone la ventana es el viewport).
-    pub(crate) fn on_window_event(&mut self, event: &WindowEvent) {
+    pub fn on_window_event(&mut self, event: &WindowEvent) {
         match event {
             WindowEvent::CursorMoved { position, .. } => {
                 let pos_px = (position.x as f32, position.y as f32);
@@ -296,7 +296,7 @@ fn map_key_code(code: KeyCode) -> Option<egui::Key> {
     })
 }
 
-pub(super) fn winit_cursor_icon(icon: egui::CursorIcon) -> winit::window::CursorIcon {
+pub fn winit_cursor_icon(icon: egui::CursorIcon) -> winit::window::CursorIcon {
     use egui::CursorIcon as E;
     use winit::window::CursorIcon as W;
     match icon {

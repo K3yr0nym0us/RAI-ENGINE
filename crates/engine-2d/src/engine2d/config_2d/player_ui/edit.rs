@@ -1,4 +1,4 @@
-//! Vista de edición de UI del jugador (2D): cuadrícula NDC sobre el viewport.
+//! Vista de edici�n de UI del jugador (2D): cuadr�cula NDC sobre el viewport.
 
 use crate::engine2d::config_2d::ActiveTool;
 use crate::engine2d::engine::State;
@@ -57,11 +57,11 @@ impl State {
             self.clear_player_ui_text_interaction();
             self.set_player_ui_edit_context(None, None);
             self.rebuild_player_ui_screen_grid();
-            log::info!("[player-ui] vista de edición desactivada");
+            log::info!("[player-ui] vista de edici�n desactivada");
         }
     }
 
-    /// En edición UI el ratón solo interactúa con el HUD; sin hover/selección del mundo 2D.
+    /// En edici�n UI el rat�n solo interact�a con el HUD; sin hover/selecci�n del mundo 2D.
     pub fn suspend_world_picking_for_ui_edit(&mut self) {
         if self.hovered_entity.take().is_some() {
             send_event(&EngineEvent::EntityUnhovered);
@@ -76,27 +76,7 @@ impl State {
     }
 }
 
-/// Line positions of the editing grid in *effective* viewport NDC:
-/// effective steps are the authored snap steps scaled by the layout
-/// factors, and lines sit at multiples of the effective step from the
-/// centre covering `[-1, 1]` on both axes. A line therefore coincides
-/// exactly with the transformed authored snap position it belongs to,
-/// while the grid always reaches the viewport edges (unlike scaling an
-/// authored `[-1, 1]` grid, which insets it by the letterbox factors).
-fn grid_line_positions(viewport_w: f32, viewport_h: f32) -> (Vec<f32>, Vec<f32>) {
-    let (step_x_auth, step_y_auth) = rai_engine_core::player_ui::grid::player_ui_grid_steps(
-        rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
-        rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
-    );
-    let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(viewport_w, viewport_h);
-    let axis = |step_eff: f32| {
-        let max_k = (1.0 / step_eff.max(1e-6)).floor() as i32;
-        (-max_k..=max_k).map(|k| k as f32 * step_eff).collect()
-    };
-    (axis(step_x_auth * fx), axis(step_y_auth * fy))
-}
-
-/// Cuadrícula de trabajo en NDC (regla sobre el viewport).
+/// Cuadr�cula de trabajo en NDC (regla sobre el viewport).
 fn build_player_ui_screen_grid(viewport_w: f32, viewport_h: f32) -> GizmoBuffer {
     let mut verts: Vec<GizmoVertex> = Vec::new();
 
@@ -108,7 +88,8 @@ fn build_player_ui_screen_grid(viewport_w: f32, viewport_h: f32) -> GizmoBuffer 
     let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(viewport_w, viewport_h);
     let step_x = step_x_auth * fx;
     let step_y = step_y_auth * fy;
-    let (xs, ys) = grid_line_positions(viewport_w, viewport_h);
+    let (xs, ys) =
+        rai_engine_core::player_ui::grid::player_ui_grid_line_positions(viewport_w, viewport_h);
     let z = 0.0_f32;
 
     let gc = [0.42_f32, 0.42, 0.52, 0.38];
@@ -157,7 +138,8 @@ mod tests {
             rai_engine_core::player_ui::config::HUD_REFERENCE_WIDTH_PX,
             rai_engine_core::player_ui::config::HUD_REFERENCE_HEIGHT_PX,
         );
-        let (ref_xs, ref_ys) = grid_line_positions(1920.0, 1080.0);
+        let (ref_xs, ref_ys) =
+            rai_engine_core::player_ui::grid::player_ui_grid_line_positions(1920.0, 1080.0);
         for (vw, vh) in [
             (1920.0_f32, 1080.0_f32),
             (2560.0, 1080.0),
@@ -166,7 +148,7 @@ mod tests {
         ] {
             let (fx, fy) = rai_engine_core::player_ui::hud_layout_factors(vw, vh);
             let (step_x, step_y) = (step_x_auth * fx, step_y_auth * fy);
-            let (xs, ys) = grid_line_positions(vw, vh);
+            let (xs, ys) = rai_engine_core::player_ui::grid::player_ui_grid_line_positions(vw, vh);
             // (a) Coverage: first/last lines within one step of each edge.
             assert!(
                 xs[0] >= -1.0 && xs[0] <= -1.0 + step_x + 1e-6,
@@ -175,7 +157,7 @@ mod tests {
             );
             assert!(
                 *xs.last().unwrap() >= 1.0 - step_x - 1e-6 && *xs.last().unwrap() <= 1.0,
-                "{vw}x{vh}: última vertical lejos del borde"
+                "{vw}x{vh}: �ltima vertical lejos del borde"
             );
             assert!(ys[0] >= -1.0 && ys[0] <= -1.0 + step_y + 1e-6);
             assert!(*ys.last().unwrap() >= 1.0 - step_y - 1e-6 && *ys.last().unwrap() <= 1.0);
@@ -183,7 +165,7 @@ mod tests {
             // back to an authored snap multiple.
             for x in &xs {
                 let k = x / step_x;
-                assert!((k - k.round()).abs() < 1e-4, "{vw}x{vh}: x={x} no múltiplo");
+                assert!((k - k.round()).abs() < 1e-4, "{vw}x{vh}: x={x} no m�ltiplo");
                 let authored_k = (x / fx) / step_x_auth;
                 assert!(
                     (authored_k - authored_k.round()).abs() < 1e-4,
@@ -192,7 +174,7 @@ mod tests {
             }
             for y in &ys {
                 let k = y / step_y;
-                assert!((k - k.round()).abs() < 1e-4, "{vw}x{vh}: y={y} no múltiplo");
+                assert!((k - k.round()).abs() < 1e-4, "{vw}x{vh}: y={y} no m�ltiplo");
             }
             // (c) Density follows the effective step: on the axis whose
             // factor is 1 the count matches the reference exactly.

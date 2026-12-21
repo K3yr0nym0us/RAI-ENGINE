@@ -4,6 +4,7 @@ pub mod entity_snapshot;
 pub mod i18n;
 pub mod interaction;
 pub mod play_script_input;
+pub mod scene_scripts;
 pub mod script_cmd;
 pub mod script_engine;
 

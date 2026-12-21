@@ -36,8 +36,10 @@ getrandom.workspace = true
 gilrs.workspace = true
 zip.workspace = true
 ash.workspace = true
+egui.workspace = true
 rai-engine-core = { path = "../core" }
 rai-engine-vulkan = { path = "../vulkan" }
+rai-engine-player-ui = { path = "../player-ui" }
 puffin = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]

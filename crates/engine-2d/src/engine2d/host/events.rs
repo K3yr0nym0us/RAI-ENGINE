@@ -22,6 +22,9 @@ impl super::App {
             return;
         };
 
+        // Forward to egui HUD first (editor host already translates cursor for embedded viewports).
+        state.egui_hud_on_window_event(&event);
+
         // ── Eventos de ventana ───────────────────────────────────────────────
         match event {
             WindowEvent::CloseRequested => {
@@ -43,35 +46,7 @@ impl super::App {
             } => {
                 let pressed = btn_state == ElementState::Pressed;
                 if state.is_preview_playing() && state.ui_menu_open() {
-                    if button == MouseButton::Left {
-                        if pressed {
-                            // Los elementos comunes (range/select/radio/
-                            // text input) capturan antes que el menú de
-                            // botones; si ninguno reclama el click, sigue
-                            // el flujo de botones de siempre.
-                            let common_consumed = self
-                                .last_cursor
-                                .is_some_and(|cur| state.ui_common_mouse_down(cur.0, cur.1));
-                            if !common_consumed {
-                                self.ui_menu_mouse_pressed = true;
-                                if let Some(cur) = self.last_cursor {
-                                    state.menu_mouse_down_at(cur.0, cur.1);
-                                }
-                            }
-                        } else {
-                            self.ui_menu_mouse_pressed = false;
-                            let common_consumed = self
-                                .last_cursor
-                                .is_some_and(|cur| state.ui_common_mouse_up(cur.0, cur.1));
-                            if !common_consumed {
-                                if let Some(cur) = self.last_cursor {
-                                    state.menu_click_at(cur.0, cur.1);
-                                } else {
-                                    state.clear_ui_menu_pressed();
-                                }
-                            }
-                        }
-                    }
+                    // Egui HUD handles click/drag; do not run old menu/common mouse paths.
                     return;
                 }
                 if state.is_preview_playing()
@@ -321,19 +296,7 @@ impl super::App {
                     return;
                 }
                 if state.ui_menu_open() && state.is_preview_playing() {
-                    // Arrastrando un range común: el valor sigue al cursor.
-                    if state.ui_common_mouse_move_drag(cur.0, cur.1) {
-                        self.last_cursor = Some(cur);
-                        return;
-                    }
-                    if self.ui_menu_mouse_pressed {
-                        // Pulsado: hover/foco quedan en el botón de la
-                        // pulsación hasta soltar; el click se resuelve
-                        // en `menu_click_at` con la posición de soltar.
-                        self.last_cursor = Some(cur);
-                        return;
-                    }
-                    state.menu_hover_at(cur.0, cur.1);
+                    // Egui HUD handles hover/drag; keep cursor updated for host state.
                     self.last_cursor = Some(cur);
                     return;
                 }
@@ -414,16 +377,8 @@ impl super::App {
                     return;
                 };
                 if state.is_preview_playing() && !state.player_ui_edit_active {
-                    // Un text input común enfocado captura el tecleo
-                    // antes que el menú de botones y que el juego.
+                    // Egui TextEdit owns text input; don't dispatch to game/menu old text path.
                     if state.ui_menu_text_input_focused() {
-                        if pressed
-                            && !repeat
-                            && let Some(key) = map_keyboard_control_key(code)
-                        {
-                            let _ = state
-                                .handle_ui_common_text_key(&key, text.as_ref().map(|s| s.as_str()));
-                        }
                         return;
                     }
                     if let Some(key) = map_keyboard_control_key(code) {
@@ -501,6 +456,10 @@ impl super::App {
                 state.clear_all_on_keep_horizontal_blocks();
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                if state.is_preview_playing() && state.ui_menu_open() {
+                    // Egui HUD already received the wheel event; avoid camera zoom under menus.
+                    return;
+                }
                 let scroll = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.05,

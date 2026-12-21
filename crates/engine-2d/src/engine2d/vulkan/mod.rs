@@ -29,6 +29,11 @@ pub struct Vulkan2d {
 }
 
 impl Vulkan2d {
+    /// Clon barato del contexto GPU compartido (para el HUD egui).
+    pub fn gpu(&self) -> SharedGpu {
+        self.gpu.clone()
+    }
+
     /// Crea instancia, device y swapchain sobre la ventana dada, y todos los recursos del frame.
     ///
     /// `VulkanOptions::default()` es la clave de la separación: al no pedir `ray_tracing`, el
@@ -116,6 +121,50 @@ impl Vulkan2d {
     ) -> Result<(), VulkanError> {
         self.lock()
             .upload_hud_atlas_region(rgba, x, y, width, height)
+    }
+
+    /// Acquire a swapchain frame for standalone rendering (caller will submit/present).
+    pub fn acquire_frame(&self) -> Result<FrameTarget, FrameAcquire> {
+        self.gpu.begin_frame()
+    }
+
+    /// Transition the rendered frame to present layout (standalone path, after HUD overlay).
+    ///
+    /// Records the layout barrier on `frame.command`, which must be in the recording state for
+    /// the current frame (same contract as `render_into` / the renderer).
+    pub fn finish_present(&self, frame: &FrameTarget) {
+        let device = self.gpu.device().clone();
+        rai_engine_vulkan::gpu::cmd_image_barrier(
+            &device,
+            frame.command,
+            frame.color_image,
+            ash::vk::ImageAspectFlags::COLOR,
+            1,
+            1,
+            ash::vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            ash::vk::ImageLayout::PRESENT_SRC_KHR,
+            ash::vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            ash::vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+            ash::vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
+            ash::vk::AccessFlags::empty(),
+        );
+    }
+
+    /// Submit and present a standalone frame, mapping errors to `SurfacePresentError`.
+    pub fn submit_frame(&self, frame: &FrameTarget) -> Result<(), SurfacePresentError> {
+        self.gpu
+            .submit_and_present(frame)
+            .map_err(|error| match error {
+                FrameAcquire::Outdated => SurfacePresentError::Reconfigure,
+                FrameAcquire::Skip => SurfacePresentError::SkipFrame,
+                FrameAcquire::Fail(error) => {
+                    log::error!(
+                        "no se pudo presentar el frame 2D: {}",
+                        error.message.lines().next().unwrap_or(&error.message)
+                    );
+                    SurfacePresentError::Validation
+                }
+            })
     }
 
     /// Un frame completo: adquiere la imagen, graba escena + composición y presenta.
