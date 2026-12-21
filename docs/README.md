@@ -16,7 +16,7 @@
 ## Estructura
 
 - `yaml/engine/`: runtime, contexto del editor, IPC y política de plataforma.
-- `yaml/persistence/`: `.save`, carga de proyecto y multi-escena.
+- `yaml/persistence/`: `.raisave` (importa `.save` ZIP legacy), carga de proyecto y multi-escena.
 - `yaml/assets/`: formato `.raiasset`.
 - `yaml/rendering/`: reflejos, RT, sondas, TAA, MSAA, sombras y array de texturas.
 - `yaml/gameplay/`: entidades, blueprints, física, animación, controles y proyectiles.
@@ -35,7 +35,7 @@
 
 [I18N_AND_TEXT.md](./I18N_AND_TEXT.md) resume el contrato implementado: manifiesto raíz `i18n`, catálogos JSON por locale/namespace, catálogos de UI embebidos en `assets/i18n/ui/` para editor y launcher, `TextValue` en HUD, `cosmic-text` con fallback Inter/Noto Arabic/Hebrew/SC/JP/Fira, cambio de idioma con invalidación del HUD, API Rhai y eventos IPC.
 
-El alcance actual es el editor y el preview de juego. Las pantallas de menú se persisten pero no se renderizan en play, y guardar `.save` no equivale a exportar un juego final.
+El alcance actual es el editor y el preview de juego; guardar `.raisave` no equivale a exportar un juego final.
 
 ---
 
@@ -54,7 +54,7 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 | Documento | Contenido |
 |-----------|-----------|
 | [Save_Proyect_Model.yaml](./yaml/persistence/Save_Proyect_Model.yaml) | Contenedor `.raisave` (RAIS; importa `.save` ZIP legacy), Resources, manifiesto raíz sin `version`/`language`, `i18n`, guardar/cargar |
-| [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga `.save` 3D: `.raiasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
+| [Project_Load_3D.yaml](./yaml/persistence/Project_Load_3D.yaml) | Carga de proyecto 3D (.raisave; importa .save ZIP legacy): `.raiasset`, burst, i18n y eventos `project_loaded_3d`/`locale_changed` |
 | [Escenes_Model_3D.yaml](./yaml/persistence/Escenes_Model_3D.yaml) | Multi-escena editor 3D, dirty, `switch_editor_scene` |
 
 ---
@@ -89,9 +89,9 @@ El alcance actual es el editor y el preview de juego. Las pantallas de menú se 
 | Documento | Contenido |
 |-----------|-----------|
 | [Entities_Model_2D.yaml](./yaml/gameplay/Entities_Model_2D.yaml) | Tipos 2D, entidades, sprites |
-| [Blueprints_Model_2D.yaml](./yaml/gameplay/Blueprints_Model_2D.yaml) | Blueprints 2D, quick build, snap, propagación, `.save` |
+| [Blueprints_Model_2D.yaml](./yaml/gameplay/Blueprints_Model_2D.yaml) | Blueprints 2D, quick build, snap, propagación, `.raisave` |
 | [Entities_Model_3D.yaml](./yaml/gameplay/Entities_Model_3D.yaml) | Tipos 3D, entidades, modelos GLB/GLTF |
-| [Blueprints_Model_3D.yaml](./yaml/gameplay/Blueprints_Model_3D.yaml) | Blueprints 3D, model_id, quick build, propagación, `.save` |
+| [Blueprints_Model_3D.yaml](./yaml/gameplay/Blueprints_Model_3D.yaml) | Blueprints 3D, model_id, quick build, propagación, `.raisave` |
 | [Entities_Model_3D_extras.yaml](./yaml/gameplay/Entities_Model_3D_extras.yaml) | Cámara play character, colisión por tipo, orientación GLB jugador |
 | [Projectiles_3D.yaml](./yaml/gameplay/Projectiles_3D.yaml) | Proyectiles 3D: config, gravedad opcional, muzzle, hits/rebote, IPC/Rhai |
 | [Projectiles_2D.yaml](./yaml/gameplay/Projectiles_2D.yaml) | Proyectiles 2D: config, gravedad, pierce/rebote por dureza, IPC/Rhai |

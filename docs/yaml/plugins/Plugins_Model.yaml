@@ -25,6 +25,12 @@ catalog:
       - Windows x64 (artefacto validado)
       - Linux x64 (soporte del editor; publicación del artefacto/hash pendiente)
       - Windows: Microsoft Visual C++ 2015–2022 Redistributable (x64); requisito del runtime Rust del motor, no se instala desde el plugin
+    notes: |
+      Runtime OpenCode como binario autocontenido (Windows x64 validado; artefacto Linux planificado/no empaquetado).
+      Se ejecuta en 127.0.0.1 con autenticación Basic y perfil XDG aislado.
+      Sandbox con copia de docs/ai y permisos restringidos (sin acceso externo: solo lectura de docs, glob/grep y herramientas rai_ui_*).
+      Catálogo de modelos gratuitos o de pago seleccionable desde la modal de plugins.
+      No toca el render Vulkan (el pipeline de render sigue siendo 100 % Vulkan nativo).
   - id: world-gen
     name: World Generator
     version: "1.0.0"
