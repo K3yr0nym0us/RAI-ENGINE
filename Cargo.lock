@@ -3229,6 +3229,7 @@ dependencies = [
  "rai-engine-2d",
  "rai-engine-3d",
  "rai-engine-core",
+ "rai-engine-mcp",
  "rai-engine-ui",
  "rai-engine-vulkan",
  "rai-plugin-api",
@@ -3336,6 +3337,15 @@ dependencies = [
  "windows",
  "winit",
  "zip 9.0.5",
+]
+
+[[package]]
+name = "rai-engine-mcp"
+version = "0.1.0"
+dependencies = [
+ "rai-engine-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -57,6 +57,15 @@ impl EditorApp {
         self.begin_save_inner(save_path, silent, false)
     }
 
+    /// Guarda en una ruta explícita (MCP/editor action). La ruta se normaliza a .raisave.
+    pub fn begin_save_as(&mut self, save_path: PathBuf) -> Option<u64> {
+        if !self.can_save() {
+            return None;
+        }
+        let save_path = raisave_target_path(save_path);
+        self.begin_save_inner(save_path, false, false)
+    }
+
     /// Guardado silencioso a una ruta explícita sin diálogo (p. ej. el
     /// `.raisave` temporal intermedio de un build de juego).
     pub fn begin_save_to(&mut self, save_path: PathBuf, build_target: bool) -> Option<u64> {

@@ -34,6 +34,14 @@ summary: |
   **Regla:** un cambio en Rust nunca debe agregar tipos a `src/shared-types/`.
   Los contratos del motor viven en `crates/engine-2d/src/engine2d/ipc.rs + crates/engine-3d/src/engine3d/ipc/`. Ver `apps/editor/src/editor/AGENTS.md`.
 
+mcp_control:
+  summary: |
+    The editor also exposes a local MCP control surface (loopback HTTP + stdio bridge)
+    that wraps the same in-process engine/editor contract. Raw engine commands sent via
+    MCP are validated against the active engine's typed IPC contract before dispatch.
+  doc: docs/yaml/mcp/Engine_MCP.yaml
+  note: This section is a pointer; IPC command/event definitions remain owned by the Rust engine contracts.
+
 principle:
   engine_first: |
     El editor egui posee el estado del motor; el launcher solo lanza el editor

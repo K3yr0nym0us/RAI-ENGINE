@@ -27,6 +27,8 @@ pub enum UserEvent {
     PluginProgress(Value),
     /// Resultado de una operación de plugins.
     PluginFinished(Value),
+    /// Llamada MCP desde el servidor local al hilo de UI.
+    Mcp(crate::editor::mcp::UiCall),
 }
 
 /// Versión editor de `rai_engine_core::logging::LogLine`, con su capa y nivel

@@ -39,5 +39,9 @@ run cargo clippy --manifest-path "$manifest" -p rai-worldgen --all-targets -- -D
 run cargo test --manifest-path "$manifest" -p rai-worldgen
 run cargo build --manifest-path "$manifest" -p rai-worldgen
 
+run cargo clippy --manifest-path "$manifest" -p rai-engine-mcp --all-targets -- -D warnings
+run cargo test --manifest-path "$manifest" -p rai-engine-mcp
+run cargo build --manifest-path "$manifest" -p rai-engine-mcp --bin rai_engine_mcp
+
 echo
 echo "==> feature suites OK"

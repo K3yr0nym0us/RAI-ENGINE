@@ -50,5 +50,6 @@ rai-plugin-api = { path = "../../crates/plugin-api" }
 rai-plugin-host = { path = "../../crates/plugin-host" }
 rai-engine-2d = { path = "../../crates/engine-2d" }
 rai-engine-3d = { path = "../../crates/engine-3d" }
+rai-engine-mcp = { path = "../../crates/mcp" }
 puffin = { workspace = true, optional = true }
 puffin_egui = { workspace = true, optional = true }

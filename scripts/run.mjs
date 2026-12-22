@@ -114,6 +114,10 @@ const editorExe = path.join(
   profile,
   process.platform === 'win32' ? 'rai_engine_editor.exe' : 'rai_engine_editor',
 )
+const mcpExe = path.join(
+  path.dirname(editorExe),
+  process.platform === 'win32' ? 'rai_engine_mcp.exe' : 'rai_engine_mcp',
+)
 
 // OpenCode se instala JUNTO al editor en tiempo de build (nunca en runtime):
 // el ZIP de "latest" se cachea en target-<profile>/opencode-cache/ (gitignored)
@@ -552,7 +556,7 @@ if (skipBuild) {
   // En modo seco no se exige el launcher/editor: basta la biblioteca ya
   // compilada de world-gen para sembrar.
   if (!seedOnly) {
-    for (const bin of [exe, editorExe]) {
+    for (const bin of [exe, editorExe, mcpExe]) {
       if (!existsSync(bin)) {
         fail(
           `no existe el ejecutable ${bin}. Compila primero con \`yarn dev\` o \`yarn start\`.`,
@@ -573,6 +577,7 @@ if (skipBuild) {
   const editorArgs = ['-p', 'rai-editor', '--bin', 'rai_engine_editor']
   if (profile !== 'release') editorArgs.push('--features', 'profiling')
   build(editorArgs)
+  build(['-p', 'rai-engine-mcp', '--bin', 'rai_engine_mcp'])
   build(['-p', 'rai-launcher', '--bin', 'rai_engine_launcher'])
   build(['-p', 'rai-worldgen'])
   build(['-p', 'rai-ai-upscale'])

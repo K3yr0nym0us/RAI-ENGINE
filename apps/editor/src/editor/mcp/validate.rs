@@ -1,0 +1,122 @@
+use serde_json::Value;
+
+use rai_engine_2d::ipc::EngineCommand2dOnly;
+use rai_engine_3d::ipc::EngineCommand3dOnly;
+use rai_engine_core::ipc::EngineCommandCommon;
+
+pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<(), String> {
+    let object = command
+        .as_object()
+        .ok_or_else(|| "engine command must be a JSON object".to_string())?;
+    let cmd = object
+        .get("cmd")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "engine command requires a non-empty \"cmd\" string".to_string())?;
+    let _ = cmd;
+
+    let common_err = match serde_json::from_value::<EngineCommandCommon>(command.clone()) {
+        Ok(_) => return Ok(()),
+        Err(err) => err,
+    };
+
+    let specific_result = if is_3d {
+        serde_json::from_value::<EngineCommand3dOnly>(command.clone()).map(|_| ())
+    } else {
+        serde_json::from_value::<EngineCommand2dOnly>(command.clone()).map(|_| ())
+    };
+
+    match specific_result {
+        Ok(()) => Ok(()),
+        Err(specific_err) => {
+            let common_msg = common_err.to_string();
+            let specific_msg = specific_err.to_string();
+            let chosen = if is_unknown_variant(&common_msg) {
+                // Not a shared command; prefer the active-engine specific error.
+                // If both are unknown-variant, the specific error is still useful.
+                if is_unknown_variant(&specific_msg) {
+                    format!(
+                        "unknown command for {} engine: {specific_msg}",
+                        if is_3d { "3D" } else { "2D" }
+                    )
+                } else {
+                    specific_msg
+                }
+            } else {
+                // Shared command name but invalid/missing fields.
+                common_msg
+            };
+            Err(format!(
+                "invalid {} engine command: {chosen}",
+                if is_3d { "3D" } else { "2D" }
+            ))
+        }
+    }
+}
+
+fn is_unknown_variant(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("unknown variant")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_engine_command;
+    use serde_json::json;
+
+    #[test]
+    fn accepts_common_3d_command() {
+        let cmd = json!({"cmd":"set_transform","id":1,"position":[0.0,0.0,0.0]});
+        assert!(validate_engine_command(true, &cmd).is_ok());
+    }
+
+    #[test]
+    fn accepts_2d_command() {
+        let cmd = json!({"cmd":"export_save_snapshot"});
+        assert!(validate_engine_command(false, &cmd).is_ok());
+    }
+
+    #[test]
+    fn accepts_3d_only_command() {
+        let cmd = json!({"cmd":"clear_scene_content"});
+        assert!(validate_engine_command(true, &cmd).is_ok());
+    }
+
+    #[test]
+    fn rejects_missing_cmd() {
+        let err = validate_engine_command(true, &json!({"id":1})).unwrap_err();
+        assert!(err.contains("cmd"));
+    }
+
+    #[test]
+    fn rejects_non_object() {
+        let err = validate_engine_command(false, &json!("nope")).unwrap_err();
+        assert!(err.contains("object"));
+    }
+
+    #[test]
+    fn rejects_unknown_3d_command_with_useful_message() {
+        let err = validate_engine_command(true, &json!({"cmd":"definitely_not_real"})).unwrap_err();
+        assert!(err.contains("invalid 3D engine command"));
+        assert!(
+            err.to_ascii_lowercase().contains("unknown variant") || err.contains("unknown command")
+        );
+    }
+
+    #[test]
+    fn missing_required_common_field_reports_field() {
+        let err = validate_engine_command(true, &json!({"cmd":"set_transform"})).unwrap_err();
+        assert!(err.contains("invalid 3D engine command"));
+        assert!(err.contains("missing field") || err.contains("id"));
+    }
+
+    #[test]
+    fn three_d_only_command_rejected_on_2d_with_useful_message() {
+        let err = validate_engine_command(false, &json!({"cmd":"spawn_editor_box","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]})).unwrap_err();
+        assert!(err.contains("invalid 2D engine command"));
+        assert!(
+            err.to_ascii_lowercase().contains("unknown variant") || err.contains("unknown command")
+        );
+    }
+}

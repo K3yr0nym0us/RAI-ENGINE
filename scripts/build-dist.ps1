@@ -55,18 +55,27 @@ Invoke-ReleaseBuild @(
     "--bin", "rai_engine_launcher"
 )
 
+Write-Host "==> cargo build rai_engine_mcp (release)"
+Invoke-ReleaseBuild @(
+    "build", "--manifest-path", $manifest, "--release", "-p", "rai-engine-mcp",
+    "--bin", "rai_engine_mcp"
+)
+
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $dist "assets") -Force | Out-Null
 
 $releaseDir = Join-Path $target "release"
 Copy-Item (Join-Path $releaseDir "rai_engine_launcher.exe") $dist
 Copy-Item (Join-Path $releaseDir "rai_engine_editor.exe") $dist
+# MCP bridge (stdio <-> editor loopback HTTP) shipped next to the editor.
+Copy-Item (Join-Path $releaseDir "rai_engine_mcp.exe") $dist
 Copy-Item (Join-Path $root "assets\Models") (Join-Path $dist "Models") -Recurse
 Copy-Item (Join-Path $root "assets\Brick_Wall_BaseColor.jpg") (Join-Path $dist "assets")
 Copy-Item (Join-Path $root "assets\FootBall_BaseColor.jpg") (Join-Path $dist "assets")
 
 # The assistant docs ship next to the editor exe: the packaged editor reads
 # docs/ai from its own directory (see docs_ai_source in plugin_runtime.rs).
+# The MCP bridge (rai_engine_mcp.exe) is also bundled next to the editor.
 Copy-Item (Join-Path $root "docs\ai") (Join-Path $dist "docs\ai") -Recurse
 
 # Bundle OpenCode inside the package, next to rai_engine_editor.exe, so a

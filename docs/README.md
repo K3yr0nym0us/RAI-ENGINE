@@ -23,6 +23,7 @@
 - `yaml/scripting/`: API Rhai y programación visual.
 - `yaml/editor/`: modales, propiedades, UI del jugador, sockets y física de huesos.
 - `yaml/plugins/`: sistema de plugins.
+- `yaml/mcp/`: servidor MCP para control del editor/motor.
 - `ai/`: asistente RAI-AGENT (OpenCode) y prompts de contexto.
 - `I18N_AND_TEXT.md`: contrato transversal de idiomas, catálogos, HUD y `cosmic-text`.
 - `ENGINE_LIMITS.md`: límites aceptados (horneado por tier, atlas de splats, UV en `f16`, decode `.raiasset`/imágenes/Rhai/FFI) y notas de mantenimiento (`.save` obsoletos, skinning del jugador, convención de logs, `.spv`).
@@ -129,6 +130,14 @@ El alcance actual es el editor y el preview de juego; guardar `.raisave` no equi
 | Documento | Contenido |
 |-----------|-----------|
 | [Plugins_Model.yaml](./yaml/plugins/Plugins_Model.yaml) | Plugins descargables: RAI-AGENT y World Generator |
+
+---
+
+## yaml/mcp/ — MCP
+
+| Documento | Contenido |
+|-----------|-----------|
+| [Engine_MCP.yaml](./yaml/mcp/Engine_MCP.yaml) | MCP server del editor/motor: endpoint loopback, discovery, bridge stdio y herramientas `rai_engine_*` |
 
 ---
 

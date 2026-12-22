@@ -1,0 +1,102 @@
+# RAI-ENGINE - MCP server for editor/engine control
+# Reference for AIs and contributors.
+
+version: 1
+updated: 2026-12-22
+
+summary: |
+  Exclusive MCP server for the running RAI-ENGINE editor and its in-process 2D/3D engine.
+  The editor hosts a loopback-only JSON-RPC/MCP HTTP endpoint (127.0.0.1, random port,
+  random bearer token, streamable POST /mcp). A standalone stdio bridge binary
+  (`rai_engine_mcp`, shipped next to the editor executable) reads the discovery file and
+  forwards MCP stdio to that endpoint so any MCP client can connect by launching the bridge.
+
+architecture:
+  editor_endpoint:
+    bind: 127.0.0.1 (loopback only)
+    port: random ephemeral port chosen at editor startup
+    auth: random bearer token (Authorization: Bearer <token>)
+    transport: streamable HTTP, POST /mcp, JSON-RPC/MCP payloads
+    body_limit_bytes: 8388608
+    lifecycle: available while the editor is running; discovery file is written on start
+  discovery_file:
+    path: "{userData}/runtime/rai-engine-mcp.json"
+    fields: [url, token, pid, project, workspace, startedAtMs]
+    purpose: lets local bridges/clients locate the active editor endpoint (bearer token auth)
+  bridge:
+    binary_windows: rai_engine_mcp.exe
+    binary_other: rai_engine_mcp
+    location: next to rai_engine_editor executable (packaged/dev target dir)
+    config_resolution:
+      - RAI_MCP_DISCOVERY env var (explicit discovery file path)
+      - RAI_MCP_URL + RAI_MCP_TOKEN env vars (direct endpoint override)
+      - default discovery file under userData/runtime/rai-engine-mcp.json
+    behavior: stdio MCP server that proxies tool calls to editor HTTP endpoint
+
+default_integrated_opencode:
+  config_file: "{assistant workspace}/opencode.jsonc"
+  server_name: rai_engine
+  shape:
+    mcp:
+      servers:
+        rai_engine:
+          type: local
+          command: ["<path-to-rai_engine_mcp>"]
+          environment:
+            RAI_MCP_DISCOVERY: "<path-to-rai-engine-mcp.json>"
+          codemode: false
+          protocol: legacy
+  tool_name_prefix: "rai_engine_" # OpenCode exposes MCP tools as <server>_<tool>
+  permissions:
+    allow: ["rai_engine_*", "docs/ai/** read/glob/grep"]
+    deny: ["*"]
+
+any_agent_usage:
+  stdio_bridge: |
+    Point an MCP client at the `rai_engine_mcp` command. Optionally set
+    RAI_MCP_DISCOVERY to the discovery JSON path, or set RAI_MCP_URL and RAI_MCP_TOKEN.
+  direct_http: |
+    Read {userData}/runtime/rai-engine-mcp.json and POST MCP JSON-RPC requests to `url`
+    with `Authorization: Bearer <token>`. This is for trusted local tooling only.
+
+tools:
+  - name: state
+    purpose: Inspect editor/runtime state (project, scene, selection, play state, capabilities).
+    input: optional `sections` array.
+  - name: engine_command
+    purpose: Dispatch raw engine IPC command(s), optionally waiting for a result event.
+    input: '`{"command": {...}}` or `{"commands": [...]}` plus optional `wait_for`, `match`, `timeout_ms`.'
+    notes: |
+      Commands are validated against the active engine's typed IPC contract before dispatch.
+      Supports the full 2D and 3D command surface exposed by the running engine.
+      `wait_for` applies here (and to editor_action); on timeout the result sets timedOut/isError.
+  - name: engine_events
+    purpose: Read-only snapshot of recent engine/editor events.
+    input: optional `limit`, `after_seq`, `event`.
+    notes: |
+      Read-only filter/snapshot (no wait_for). Use after async operations or to inspect command outcomes.
+  - name: eval_rhai
+    purpose: Evaluate Rhai in the live engine context for inspection or controlled mutation.
+    input: '`{"source":"..."}` plus optional `timeout_ms`.'
+    notes: waits implicitly for `rhai_snippet_result`.
+  - name: editor_action
+    purpose: Perform editor UI/project actions.
+    actions: [open_panel, save_project]
+    input: '`{"action":"...", "args":{...}}` plus optional `wait_for`, `match`, `timeout_ms`.'
+  - name: engine_catalog
+    purpose: Return active engine command names by category for discovery and validation.
+    notes: names only (not full JSON schemas).
+
+security_and_limits:
+  - Loopback-only bind (127.0.0.1); no remote listen.
+  - Random bearer token required per editor run.
+  - Request body cap 8 MiB.
+  - Raw engine commands validated against active engine typed contract before dispatch.
+  - 2D/3D command separation preserved by the active engine contract.
+  - No new unsafe required by the MCP control surface; handlers reuse existing editor/engine paths.
+  - Filesystem sandbox for assistant remains docs/ai/**; MCP tools are the control surface.
+
+tests:
+  - Engine command validation tests use shipped engine IPC contracts / synthetic payloads.
+  - Discovery/config path tests use synthetic paths and do not touch real user data.
+  - Bridge/editor endpoint tests use loopback fixtures where present.

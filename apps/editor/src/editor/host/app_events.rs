@@ -43,8 +43,12 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                     }
                 }
 
-                // La UI se pinta ya; el motor se construye en un hilo y avisa al terminar.
+                // La UI se pinta ya; inicia el MCP local y luego carga el motor.
                 if let Some(editor) = self.editor.as_mut() {
+                    let project = editor.app.cli.save_path.as_ref().cloned();
+                    if let Err(message) = crate::editor::mcp::start(self.proxy.clone(), project) {
+                        log::warn!("[editor] MCP server not started: {message}");
+                    }
                     editor.app.proxy = Some(self.proxy.clone());
                     editor.app.engine_loading = true;
                     editor.app.engine_error = None;
@@ -68,7 +72,17 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
+            UserEvent::Mcp(call) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    let result = editor.execute_mcp_call(&call.tool, &call.arguments);
+                    let _ = call.reply.send(result);
+                    editor.window.request_redraw();
+                } else {
+                    let _ = call.reply.send(Err("editor window is not ready".into()));
+                }
+            }
             UserEvent::EngineEvent(value) => {
+                crate::editor::mcp::record_engine_event(&value);
                 // Las miniaturas llevan píxeles RGBA: se enrutan al backend de
                 // previews y no pasan por el log ni por el handler general.
                 if value.get("event").and_then(Value::as_str) == Some("model_thumbnail") {
@@ -117,7 +131,19 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
             }
             UserEvent::SaveFinished(result) => {
-                let success = result.is_ok();
+                let ok = result.is_ok();
+                let error = result.as_ref().err().cloned();
+                let path = result
+                    .as_ref()
+                    .ok()
+                    .map(|s| s.save_path.to_string_lossy().into_owned());
+                crate::editor::mcp::record_editor_event(serde_json::json!({
+                    "event": "editor_save_finished",
+                    "ok": ok,
+                    "error": error,
+                    "path": path,
+                }));
+                let success = ok;
                 if let Some(editor) = self.editor.as_mut() {
                     editor.app.complete_save(result);
                     editor.window.request_redraw();
@@ -145,6 +171,10 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
             }
             UserEvent::EngineReady(state) => {
+                crate::editor::mcp::record_editor_event(serde_json::json!({
+                    "event": "editor_engine_ready",
+                    "projectType": "3d",
+                }));
                 if let Some(editor) = self.editor.as_mut() {
                     editor.attach_engine(*state);
                     editor
@@ -153,11 +183,19 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
             }
             UserEvent::Engine2dReady(state) => {
+                crate::editor::mcp::record_editor_event(serde_json::json!({
+                    "event": "editor_engine_ready",
+                    "projectType": "2d",
+                }));
                 if let Some(editor) = self.editor.as_mut() {
                     editor.attach_engine2d(*state);
                 }
             }
             UserEvent::EngineFailed(message) => {
+                crate::editor::mcp::record_editor_event(serde_json::json!({
+                    "event": "editor_engine_failed",
+                    "message": message,
+                }));
                 if let Some(editor) = self.editor.as_mut() {
                     editor.fail_engine(message);
                 }

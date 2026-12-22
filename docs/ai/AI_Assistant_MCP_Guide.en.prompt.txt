@@ -1,0 +1,47 @@
+RAI-ENGINE MCP guide (RAI-AGENT)
+Use this when you need to inspect or control the running editor/engine. Prefer MCP tools over legacy UI tags.
+
+Tool names (OpenCode MCP server `rai_engine`):
+- rai_engine_state: inspect editor/runtime state before acting. Accepts optional `sections` (for example ["editor","selection","scenes"]).
+- rai_engine_engine_command: send engine IPC command(s). Accepts `{"command": {...}}` or `{"commands": [...]}` plus optional `wait_for`, `match`, `timeout_ms`.
+- rai_engine_engine_events: read-only event snapshot. Accepts optional `limit`, `after_seq`, `event` (no `wait_for`).
+- rai_engine_eval_rhai: evaluate Rhai in the live engine context. Uses `{"source":"..."}` and waits implicitly for `rhai_snippet_result` (optional `timeout_ms`).
+- rai_engine_editor_action: editor actions. Uses `{"action":"...", "args":{...}}` plus optional `wait_for`, `match`, `timeout_ms`.
+- rai_engine_engine_catalog: inspect available engine command names by category for the active engine.
+
+Workflow:
+1. Call rai_engine_state first to understand project type, scene, selection, and play state.
+2. Use rai_engine_engine_catalog when unsure about a command name or payload fields.
+3. After mutating commands/actions, validate with returned wait_for result, then rai_engine_engine_events or rai_engine_state as needed.
+
+Examples:
+- Inspect state:
+  rai_engine_state {"sections":["editor","selection","scenes"]}
+
+- Export save snapshot and wait in one call:
+  rai_engine_engine_command {"command":{"cmd":"export_save_snapshot"},"wait_for":"save_snapshot_ready","timeout_ms":5000}
+
+- Move entity transform (adapt IDs/fields to active engine/catalog):
+  rai_engine_engine_command {"command":{"cmd":"set_transform","id":123,"position":[0.0,1.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]}}
+
+- Spawn a cached model (requires path, position, scale; rotation optional, defaults to identity):
+  rai_engine_engine_command {"command":{"cmd":"spawn_cached_model","path":"C:/path/to/model.glb","position":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0,1.0],"scale":[1.0,1.0,1.0]}}
+
+- Toggle play preview and wait:
+  rai_engine_engine_command {"command":{"cmd":"set_preview_playing","playing":true},"wait_for":"preview_playing_changed","timeout_ms":5000}
+
+- Evaluate Rhai:
+  rai_engine_eval_rhai {"source":"engine.log(\"hello\")","timeout_ms":5000}
+
+- Save project (path optional when project already saved; first save requires path):
+  rai_engine_editor_action {"action":"save_project","args":{"path":"C:/path/to/Project.raisave"},"wait_for":"editor_save_finished","timeout_ms":10000}
+
+- Open panel:
+  rai_engine_editor_action {"action":"open_panel","args":{"key":"resources"}}
+
+Notes:
+- Use docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt for editor how-to steps and UI labels.
+- MCP tools can inspect/control the running editor/engine; filesystem access is restricted to docs/ai/**.
+- Raw engine commands are contract-validated; validation failures return tool errors with serde/details. Use rai_engine_engine_catalog to discover valid command names/shape.
+- wait_for applies to rai_engine_engine_command and rai_engine_editor_action. rai_engine_eval_rhai waits implicitly for rhai_snippet_result. rai_engine_engine_events is read-only (no wait_for).
+- A wait timeout sets timedOut and isError; inspect rai_engine_engine_events/state after async operations before retrying.

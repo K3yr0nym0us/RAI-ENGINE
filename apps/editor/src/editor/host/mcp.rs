@@ -1,0 +1,143 @@
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+
+use super::EditorWindow;
+use crate::editor::mcp::UiResult;
+use crate::editor::mcp::events;
+use crate::editor::mcp::state;
+use crate::editor::mcp::validate::validate_engine_command;
+
+impl EditorWindow {
+    pub(super) fn execute_mcp_call(
+        &mut self,
+        tool: &str,
+        args: &Value,
+    ) -> Result<UiResult, String> {
+        match tool {
+            "state" => {
+                let sections = state::parse_sections(args.get("sections"));
+                let baseline_seq = events::current_seq();
+                let value = state::snapshot(&self.app, self.engine.is_some(), sections.as_deref());
+                Ok(UiResult {
+                    value,
+                    baseline_seq,
+                })
+            }
+            "engine_command" => self.execute_engine_command(args),
+            "eval_rhai" => self.execute_eval_rhai(args),
+            "editor_action" => self.execute_editor_action(args),
+            _ => Err(format!("unknown MCP tool: {tool}")),
+        }
+    }
+
+    fn execute_engine_command(&mut self, args: &Value) -> Result<UiResult, String> {
+        let mut commands: Vec<Value> = Vec::new();
+        if let Some(command) = args.get("command") {
+            if !command.is_object() {
+                return Err("engine_command.command must be a JSON object".into());
+            }
+            commands.push(command.clone());
+        }
+        if let Some(items) = args.get("commands") {
+            let arr = items
+                .as_array()
+                .ok_or_else(|| "engine_command.commands must be an array".to_string())?;
+            for item in arr {
+                if !item.is_object() {
+                    return Err("every engine command must be a JSON object".into());
+                }
+                commands.push(item.clone());
+            }
+        }
+        if commands.is_empty() {
+            return Err("engine_command requires 'command' or 'commands'".into());
+        }
+        if self.engine.is_none() {
+            return Err("engine is not ready yet".into());
+        }
+
+        let is_3d = self.app.cli.context.is_3d();
+        for command in &commands {
+            validate_engine_command(is_3d, command)?;
+        }
+
+        let baseline_seq = events::current_seq();
+        crate::editor::blueprint_inheritance::process_commands(&mut self.app, &mut commands);
+        for command in &commands {
+            self.app.apply_engine_command(command);
+            self.handle_engine_command(command);
+        }
+
+        Ok(UiResult {
+            value: json!({
+                "accepted": commands.len(),
+                "commands": commands,
+            }),
+            baseline_seq,
+        })
+    }
+
+    fn execute_eval_rhai(&mut self, args: &Value) -> Result<UiResult, String> {
+        let source = args
+            .get("source")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "eval_rhai requires 'source' string".to_string())?;
+        if source.trim().is_empty() {
+            return Err("eval_rhai requires a non-empty 'source'".into());
+        }
+        let command = json!({
+            "cmd": "eval_rhai_snippet",
+            "source": source,
+        });
+        self.execute_engine_command(&json!({ "command": command }))
+    }
+
+    fn execute_editor_action(&mut self, args: &Value) -> Result<UiResult, String> {
+        let baseline_seq = events::current_seq();
+        let action = args
+            .get("action")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "editor_action requires 'action'".to_string())?;
+        let action_args = args.get("args").cloned().unwrap_or_else(|| json!({}));
+
+        match action {
+            "open_panel" => {
+                let key = action_args
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "open_panel requires args.key".to_string())?;
+                let command = crate::editor::assistant::CommandKind::open_panel(key)
+                    .ok_or_else(|| format!("unknown panel key: {key}"))?;
+                command.apply(&mut self.app)?;
+                Ok(UiResult {
+                    value: json!({ "ok": true, "action": "open_panel", "key": key }),
+                    baseline_seq,
+                })
+            }
+            "save_project" => {
+                let path = action_args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let request_id = if let Some(path) = path {
+                    self.app.begin_save_as(PathBuf::from(path))
+                } else if self.app.save_path.is_some() {
+                    self.app.begin_save(false)
+                } else {
+                    return Err("path is required for the first save".into());
+                };
+                let request_id = request_id.ok_or_else(|| {
+                    "project cannot be saved now (engine not ready or a save is already running)"
+                        .to_string()
+                })?;
+                Ok(UiResult {
+                    value: json!({ "ok": true, "action": "save_project", "requestId": request_id }),
+                    baseline_seq,
+                })
+            }
+            _ => Err(format!("unknown editor action: {action}")),
+        }
+    }
+}

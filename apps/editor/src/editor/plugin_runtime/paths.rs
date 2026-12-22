@@ -10,6 +10,11 @@ const OPENCODE_EXE_NAME: &str = "opencode.exe";
 #[cfg(not(windows))]
 const OPENCODE_EXE_NAME: &str = "opencode";
 
+#[cfg(windows)]
+const MCP_EXE_NAME: &str = "rai_engine_mcp.exe";
+#[cfg(not(windows))]
+const MCP_EXE_NAME: &str = "rai_engine_mcp";
+
 // ---------------------------------------------------------------------------
 // Rutas
 // ---------------------------------------------------------------------------
@@ -66,6 +71,22 @@ pub(super) fn opencode_exe() -> PathBuf {
     resolved_opencode_exe().unwrap_or_else(user_opencode_exe)
 }
 
+/// Bundled MCP bridge shipped next to the editor executable.
+pub(super) fn bundled_mcp_exe() -> PathBuf {
+    exe_dir().join(MCP_EXE_NAME)
+}
+
+/// Resolution order: bundled bridge next to the editor, then the legacy
+/// assistant bin dir.
+pub(super) fn resolved_mcp_exe() -> Option<PathBuf> {
+    let bundled = bundled_mcp_exe();
+    if bundled.is_file() {
+        return Some(bundled);
+    }
+    let legacy = assistant_bin_dir().join(MCP_EXE_NAME);
+    legacy.is_file().then_some(legacy)
+}
+
 pub(super) fn workspace_dir() -> PathBuf {
     plugin_dir(ASSISTANT_ID).join("workspace")
 }
@@ -92,6 +113,37 @@ pub(super) fn docs_ai_source() -> Option<PathBuf> {
 // Workspace del asistente
 // ---------------------------------------------------------------------------
 
+pub(super) fn opencode_config(mcp_exe: &Path, discovery: &Path) -> String {
+    let config = serde_json::json!({
+        "$schema": "https://opencode.ai/config.json",
+        "default_agent": "rai-assistant",
+        "update": "disable",
+        "snapshots": false,
+        "formatter": false,
+        "mcp": {
+            "servers": {
+                "rai_engine": {
+                    "type": "local",
+                    "command": [mcp_exe],
+                    "environment": {
+                        "RAI_MCP_DISCOVERY": discovery
+                    },
+                    "codemode": false,
+                    "protocol": "legacy"
+                }
+            }
+        },
+        "permissions": [
+            { "action": "*", "resource": "*", "effect": "deny" },
+            { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
+            { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
+            { "action": "grep", "resource": "docs/ai/**", "effect": "allow" },
+            { "action": "rai_engine_*", "resource": "*", "effect": "allow" }
+        ]
+    });
+    serde_json::to_string_pretty(&config).unwrap_or_else(|_| "{}".to_string())
+}
+
 pub(super) fn prepare_workspace() -> Result<(), String> {
     let workspace = workspace_dir();
     fs::create_dir_all(&workspace).map_err(|error| error.to_string())?;
@@ -100,23 +152,25 @@ pub(super) fn prepare_workspace() -> Result<(), String> {
     for legacy in ["rai-assistant-es.md", "rai-assistant-en.md"] {
         let _ = fs::remove_file(workspace.join(".opencode/agents").join(legacy));
     }
+    // Remove stale legacy UI-plugin bridge so old tools disappear.
+    let _ = fs::remove_dir_all(workspace.join(".opencode/plugins/rai-ui"));
+    let _ = fs::remove_file(workspace.join("ui-actions.log"));
+
+    let mcp_exe = resolved_mcp_exe().unwrap_or_else(bundled_mcp_exe);
+    let discovery = rai_engine_mcp::discovery::discovery_path();
+    let config = opencode_config(&mcp_exe, &discovery);
+
     let files = [
-        ("opencode.jsonc", PROJECT_CONFIG),
-        (".opencode/agents/rai-assistant.md", AGENT),
-        (".opencode/plugins/rai-ui/index.ts", RAI_UI_PLUGIN),
+        ("opencode.jsonc", config),
+        (".opencode/agents/rai-assistant.md", AGENT.to_string()),
     ];
     for (relative, content) in files {
         let path = workspace.join(relative);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        fs::write(
-            path,
-            content.replace("__LOG__", &ui_actions_log().to_string_lossy()),
-        )
-        .map_err(|error| error.to_string())?;
+        fs::write(path, content).map_err(|error| error.to_string())?;
     }
-    fs::write(workspace.join("ui-actions.log"), "").map_err(|error| error.to_string())?;
     if let Some(source) = docs_ai_source() {
         let target = workspace.join("docs/ai");
         if target.exists() {
@@ -129,10 +183,6 @@ pub(super) fn prepare_workspace() -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     fs::write(global, GLOBAL_CONFIG).map_err(|error| error.to_string())
-}
-
-pub(super) fn ui_actions_log() -> PathBuf {
-    workspace_dir().join("ui-actions.log")
 }
 
 pub(super) fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
@@ -157,59 +207,4 @@ const GLOBAL_CONFIG: &str = r#"{
 }
 "#;
 
-const PROJECT_CONFIG: &str = r#"{
-  "$schema": "https://opencode.ai/config.json",
-  "default_agent": "rai-assistant",
-  "update": "disable",
-  "snapshots": false,
-  "formatter": false,
-  "plugins": ["./.opencode/plugins/rai-ui"],
-  "permissions": [
-    { "action": "*", "resource": "*", "effect": "deny" },
-    { "action": "read", "resource": "docs/ai/**", "effect": "allow" },
-    { "action": "glob", "resource": "docs/ai/**", "effect": "allow" },
-    { "action": "grep", "resource": "docs/ai/**", "effect": "allow" },
-    { "action": "rai_ui_*", "resource": "*", "effect": "allow" }
-  ]
-}
-"#;
-
-const AGENT: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor (docs/ai only)\nmode: primary\nsteps: 10\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. The documentation in docs/ai is in English and is your only knowledge source (e.g. docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt). Always answer in the language the user writes in their message (the language of the conversation), whatever language the editor is configured in ÔÇö translating the guide's guidance into that language as needed. Never switch the reply language because of the editor's configured language or because of quoted UI labels: button and menu names are quoted exactly as they appear on screen (see the guide's label lists), while the conversation stays in the user's language. Always read with relative paths inside docs/ai; never use absolute paths, permissions only allow docs/ai/**.\n";
-
-// ---------------------------------------------------------------------------
-// Servidor OpenCode
-// ---------------------------------------------------------------------------
-
-pub(super) const RAI_UI_PLUGIN: &str = r#"import { appendFile } from 'node:fs/promises'
-import { Plugin } from '@opencode/plugin'
-
-const LOG_FILE = '__LOG__'
-
-async function record(entry) {
-  await appendFile(LOG_FILE, JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n', 'utf8')
-  return 'OK'
-}
-
-export default Plugin.define({
-  id: 'rai-ui',
-  async setup(ctx) {
-    await ctx.tool.transform((editor) => {
-      editor.namespace({ name: 'rai_ui', description: 'Acciones de UI del editor RAI-ENGINE' })
-      editor.add({
-        name: 'open_accordion',
-        description: 'Abre un acordeón del panel izquierdo del editor RAI-ENGINE',
-        input: { type: 'object', properties: { accordionKey: { type: 'string' } }, required: ['accordionKey'] },
-        options: { namespace: 'rai_ui', codemode: false },
-        execute: async (input) => ({ content: await record({ tool: 'open_accordion', accordionKey: input.accordionKey }) }),
-      })
-      editor.add({
-        name: 'highlight',
-        description: 'Resalta un control de la UI del editor RAI-ENGINE',
-        input: { type: 'object', properties: { targetId: { type: 'string' } }, required: ['targetId'] },
-        options: { namespace: 'rai_ui', codemode: false },
-        execute: async (input) => ({ content: await record({ tool: 'highlight', targetId: input.targetId }) }),
-      })
-    })
-  },
-})
-"#;
+const AGENT: &str = "---\ndescription: RAI-AGENT assistant for the RAI-ENGINE editor and in-process engine (docs/ai + MCP control)\nmode: primary\nsteps: 30\n---\n\nYou are RAI-AGENT, the official assistant of the RAI-ENGINE editor. The documentation in docs/ai is in English and is your only knowledge source (e.g. docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt and docs/ai/AI_Assistant_MCP_Guide.en.prompt.txt). Always answer in the language the user writes in their message (the language of the conversation), whatever language the editor is configured in — translating the guide's guidance into that language as needed. Never switch the reply language because of the editor's configured language or because of quoted UI labels: button and menu names are quoted exactly as they appear on screen (see the guide's label lists), while the conversation stays in the user's language. Always read with relative paths inside docs/ai; never use absolute paths, permissions only allow docs/ai/**.\n\nYou can inspect and control the running RAI-ENGINE editor and in-process engine through the `rai_engine_*` MCP tools (`rai_engine_state`, `rai_engine_engine_command`, `rai_engine_engine_events`, `rai_engine_eval_rhai`, `rai_engine_editor_action`, `rai_engine_engine_catalog`). Use `rai_engine_state` before acting, read `docs/ai/AI_Assistant_MCP_Guide.en.prompt.txt` for examples, and validate results with `rai_engine_engine_events` / wait_for. Filesystem access is still restricted to docs/ai/**; MCP tools are the only way to inspect or mutate the editor/engine.\n";

@@ -13,6 +13,7 @@ pub(crate) mod control_bindings;
 mod entity_properties;
 pub(crate) mod hud_editor;
 mod i18n;
+pub(crate) mod mcp;
 mod modal_window;
 pub(crate) mod model_split;
 pub(crate) mod model_thumbnails;

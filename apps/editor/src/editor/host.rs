@@ -26,6 +26,7 @@ mod app;
 mod app_events;
 mod app_window_handlers;
 mod editor_window;
+mod mcp;
 #[cfg(test)]
 mod tests;
 mod window_sync;
@@ -202,7 +203,8 @@ pub(super) fn initial_viewport_size(window: &Window) -> PhysicalSize<u32> {
 /// El `Drop` del `State`/Vulkan tarda ~3 s (debug) en destruir cientos de recursos;
 /// tras confirmar la salida o escribir el `.save` no hay nada pendiente que perder.
 pub(super) fn exit_editor_now(temp_extract_dir: Option<&std::path::Path>) -> ! {
-    // process::exit runs no Drop: stop this session's OpenCode server first.
+    // process::exit runs no Drop: stop this session's MCP/OpenCode servers first.
+    crate::editor::mcp::shutdown_for_exit();
     crate::editor::plugin_runtime::shutdown_for_exit();
     // Limpieza al cerrar: fuera el extract temporal propio (uno externo de
     // `--extract-dir` nunca se toca) y los artefactos que esta sesión quemó
@@ -428,6 +430,7 @@ pub(super) struct EditorApplication {
 
 impl Drop for EditorApplication {
     fn drop(&mut self) {
+        crate::editor::mcp::shutdown_for_exit();
         if let Some(dir) = self.cli.temp_extract_dir.take() {
             let _ = std::fs::remove_dir_all(dir);
         }

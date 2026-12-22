@@ -309,3 +309,60 @@ fn service_port_detection_requires_serve_service_and_exact_port() {
         "4096"
     ));
 }
+
+#[test]
+fn opencode_config_emits_mcp_bridge_and_permissions() {
+    let mcp_exe = Path::new("C:/tools/rai_engine_mcp.exe");
+    let discovery =
+        Path::new("C:/Users/test/AppData/Roaming/RAI-ENGINE/runtime/rai-engine-mcp.json");
+    let value: serde_json::Value =
+        serde_json::from_str(&super::paths::opencode_config(mcp_exe, discovery))
+            .expect("config json");
+
+    assert_eq!(value["default_agent"], "rai-assistant");
+    assert_eq!(value["mcp"]["servers"]["rai_engine"]["type"], "local");
+    assert_eq!(
+        value["mcp"]["servers"]["rai_engine"]["command"][0],
+        "C:/tools/rai_engine_mcp.exe"
+    );
+    assert_eq!(
+        value["mcp"]["servers"]["rai_engine"]["environment"]["RAI_MCP_DISCOVERY"],
+        "C:/Users/test/AppData/Roaming/RAI-ENGINE/runtime/rai-engine-mcp.json"
+    );
+    assert_eq!(value["mcp"]["servers"]["rai_engine"]["codemode"], false);
+    assert_eq!(value["mcp"]["servers"]["rai_engine"]["protocol"], "legacy");
+
+    let permissions = value["permissions"].as_array().expect("permissions array");
+    assert!(permissions.iter().any(|entry| {
+        entry["action"] == "rai_engine_*" && entry["resource"] == "*" && entry["effect"] == "allow"
+    }));
+    assert!(permissions.iter().any(|entry| {
+        entry["action"] == "read" && entry["resource"] == "docs/ai/**" && entry["effect"] == "allow"
+    }));
+    assert!(
+        !permissions
+            .iter()
+            .any(|entry| entry["action"] == "rai_ui_*")
+    );
+    assert!(value.get("plugins").is_none());
+    let serialized = value.to_string();
+    assert!(!serialized.contains("rai-ui"));
+}
+
+#[test]
+fn opencode_config_preserves_windows_style_paths() {
+    let mcp_exe = Path::new(r"C:\Program Files\RAI-ENGINE\rai_engine_mcp.exe");
+    let discovery =
+        Path::new(r"C:\Users\tester\AppData\Roaming\RAI-ENGINE\runtime\rai-engine-mcp.json");
+    let value: serde_json::Value =
+        serde_json::from_str(&super::paths::opencode_config(mcp_exe, discovery))
+            .expect("config json");
+    assert_eq!(
+        value["mcp"]["servers"]["rai_engine"]["command"][0],
+        r"C:\Program Files\RAI-ENGINE\rai_engine_mcp.exe"
+    );
+    assert_eq!(
+        value["mcp"]["servers"]["rai_engine"]["environment"]["RAI_MCP_DISCOVERY"],
+        r"C:\Users\tester\AppData\Roaming\RAI-ENGINE\runtime\rai-engine-mcp.json"
+    );
+}

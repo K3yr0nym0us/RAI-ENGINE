@@ -62,16 +62,23 @@ echo "==> cargo build rai_engine_launcher (release)"
 release_build build --manifest-path "$manifest" --release -p rai-launcher \
     --bin rai_engine_launcher
 
+echo "==> cargo build rai_engine_mcp (release)"
+release_build build --manifest-path "$manifest" --release -p rai-engine-mcp \
+    --bin rai_engine_mcp
+
 rm -rf "$dist"
 mkdir -p "$dist/assets"
 cp "$target/release/rai_engine_launcher" "$dist/"
 cp "$target/release/rai_engine_editor" "$dist/"
+# MCP bridge (stdio <-> editor loopback HTTP) shipped next to the editor.
+cp "$target/release/rai_engine_mcp" "$dist/"
 cp -R "assets/Models" "$dist/Models"
 cp "assets/Brick_Wall_BaseColor.jpg" "$dist/assets/"
 cp "assets/FootBall_BaseColor.jpg" "$dist/assets/"
 
 # The assistant docs ship next to the editor exe: the packaged editor reads
 # docs/ai from its own directory (see docs_ai_source in plugin_runtime.rs).
+# The MCP bridge (rai_engine_mcp) is also bundled next to the editor.
 mkdir -p "$dist/docs/ai"
 cp -R "docs/ai/." "$dist/docs/ai/"
 

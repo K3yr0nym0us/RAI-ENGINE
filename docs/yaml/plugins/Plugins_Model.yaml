@@ -28,7 +28,7 @@ catalog:
     notes: |
       Runtime OpenCode como binario autocontenido (Windows x64 validado; artefacto Linux planificado/no empaquetado).
       Se ejecuta en 127.0.0.1 con autenticación Basic y perfil XDG aislado.
-      Sandbox con copia de docs/ai y permisos restringidos (sin acceso externo: solo lectura de docs, glob/grep y herramientas rai_ui_*).
+      Sandbox con copia de docs/ai y permisos restringidos (sin acceso externo: solo lectura de docs, glob/grep) mas servidor MCP `rai_engine_*` para control total del editor/motor por MCP.
       Catálogo de modelos gratuitos o de pago seleccionable desde la modal de plugins.
       No toca el render Vulkan (el pipeline de render sigue siendo 100 % Vulkan nativo).
   - id: world-gen

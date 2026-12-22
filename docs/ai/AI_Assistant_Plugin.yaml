@@ -47,13 +47,15 @@ assistant:
     Upscale), not the assistant. On Linux the binary is not included yet:
     place it next to the editor executable and that's it.
   proposals: |
-    If you ask for something that opens an editor panel, the assistant
-    proposes it on a card and it only runs if you confirm with Run. Nothing
-    runs on its own, and there is no other typeable command besides `/models`:
-    the model can only propose opening panels, always confirmed.
+    The assistant can inspect and control the running editor and in-process engine
+    through the `rai_engine_*` MCP tools (state, commands, events, Rhai, editor
+    actions, catalog). It can open panels, save projects, inspect/change scenes,
+    entities, HUD, materials, scripts and play state by issuing validated MCP
+    actions. It should check state before acting and validate results with events.
   limits:
-    - No creating entities or running engine actions without your confirmation.
-    - No reading anything outside docs/ai, no shell and no access to your disk.
+    - No reading anything outside docs/ai; filesystem access stays sandboxed to docs/ai/**.
+    - No shell access to your disk from the assistant workspace.
+    - MCP tools are the control surface for editor/engine inspection and mutation; render remains Vulkan-native.
     - Cancelling a reply also starts the next conversation from scratch
       (without server context).
 
