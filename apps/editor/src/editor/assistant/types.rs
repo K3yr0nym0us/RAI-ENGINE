@@ -1,6 +1,6 @@
 use crate::editor::cli::Locale;
 
-use super::{CommandKind, parse_reply};
+use super::parse_reply;
 
 /// Cap on retained chat bubbles; the oldest turn is dropped first.
 pub const MAX_MESSAGES: usize = 200;
@@ -77,8 +77,6 @@ impl ChatStatus {
 pub enum AssistantEvent {
     /// Append text to the streaming assistant bubble.
     Delta(String),
-    /// The assistant wants to run a catalog command (user confirmation pending).
-    Command(CommandKind),
     /// The turn ended: `Ok` normally, `Err` with the backend error.
     Finished(Result<(), String>),
 }

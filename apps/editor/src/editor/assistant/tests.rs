@@ -1,6 +1,6 @@
 use super::backend::{
     ChatSession, acquire_session, chronological_assistant, finish_error, message_has_pending_tools,
-    message_text, session_matches, tool_command, turn_finished,
+    message_text, session_matches, turn_finished,
 };
 use super::*;
 use crate::editor::app::EditorApp;
@@ -324,18 +324,12 @@ fn turn_finishes_only_with_finish_and_no_pending_tools() {
         "finish": "tool-calls",
         "content": [{
             "type": "tool",
-            "name": "rai_ui_open_accordion",
-            "state": { "status": "running", "input": { "accordionKey": "scenes" } }
+            "name": "some_tool",
+            "state": { "status": "running", "input": { "path": "docs/ai/x.md" } }
         }]
     });
     assert!(!turn_finished(&pending));
     assert!(message_has_pending_tools(&pending));
-    assert_eq!(
-        tool_command(&pending["content"][0]),
-        Some(CommandKind::OpenPanel {
-            key: "scenes".to_string()
-        })
-    );
 
     // tool-calls with every tool completed is NOT final: more steps
     // are coming (the stuck-turn bug: ending here dropped the answer).

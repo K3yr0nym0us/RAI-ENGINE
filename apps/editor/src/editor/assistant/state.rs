@@ -323,7 +323,6 @@ impl AssistantState {
                         self.trim_history();
                     }
                 }
-                AssistantEvent::Command(command) => self.proposals.push_back(command),
                 AssistantEvent::Finished(result) => {
                     self.finish_streaming_message();
                     let answered = self

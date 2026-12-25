@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -10,7 +10,7 @@ use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::plugin_runtime;
 
-use super::{AssistantBackend, AssistantEvent, CommandKind, canonical_panel_key};
+use super::{AssistantBackend, AssistantEvent};
 
 const POLL_INTERVAL_MS: u64 = 800;
 /// Finalizes a turn when the reply stopped growing.
@@ -240,7 +240,6 @@ fn run_turn_inner(
     let started = Instant::now();
     let mut last_growth = Instant::now();
     let mut emitted_text: HashMap<String, usize> = HashMap::new();
-    let mut emitted_tools: HashSet<String> = HashSet::new();
     let mut last_count = 0;
     let mut failures = 0;
 
@@ -278,7 +277,6 @@ fn run_turn_inner(
         }
 
         for message in turn {
-            emit_tools(sender, message, &mut emitted_tools);
             if !emit_text(sender, message, &mut emitted_text, &mut last_growth) {
                 return Ok(());
             }
@@ -505,46 +503,6 @@ pub(super) fn finish_error(message: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .map(str::to_string)
         .or_else(|| Some("The assistant reported an error".to_string()))
-}
-
-/// Maps a `rai_ui_*` tool call to a catalog command.
-pub(super) fn tool_command(part: &Value) -> Option<CommandKind> {
-    let name = part.get("name").and_then(Value::as_str)?;
-    if !name.ends_with("open_accordion") {
-        return None;
-    }
-    let key = part
-        .get("state")?
-        .get("input")?
-        .get("accordionKey")?
-        .as_str()?;
-    canonical_panel_key(key).and_then(CommandKind::open_panel)
-}
-
-fn emit_tools(sender: &Sender<AssistantEvent>, message: &Value, emitted: &mut HashSet<String>) {
-    let Some(id) = message.get("id").and_then(Value::as_str) else {
-        return;
-    };
-    let Some(parts) = message.get("content").and_then(Value::as_array) else {
-        return;
-    };
-    for part in parts {
-        if part.get("type").and_then(Value::as_str) != Some("tool") {
-            continue;
-        }
-        let name = part.get("name").and_then(Value::as_str).unwrap_or("");
-        let input = part
-            .get("state")
-            .and_then(|state| state.get("input"))
-            .cloned()
-            .unwrap_or(Value::Null);
-        if !emitted.insert(format!("{id}:{name}:{input}")) {
-            continue;
-        }
-        if let Some(command) = tool_command(part) {
-            let _ = sender.send(AssistantEvent::Command(command));
-        }
-    }
 }
 
 /// Emits the new text of one message. Returns `false` when the UI is gone.
