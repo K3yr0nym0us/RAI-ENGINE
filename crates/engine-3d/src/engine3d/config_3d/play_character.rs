@@ -561,6 +561,8 @@ impl State {
                 if !self.scenario_entities.contains(&id) {
                     self.scenario_entities.push(id);
                 }
+                // El jugador nunca puede ser NPC.
+                self.entity_is_npc.remove(&id);
                 return id;
             }
         }
@@ -583,6 +585,8 @@ impl State {
         self.character_entities.push(id);
         self.scenario_entities.push(id);
         self.play_character_entity = Some(id);
+        // El jugador nunca puede ser NPC.
+        self.entity_is_npc.remove(&id);
         self.play_character_mesh_forward_xz = glam::Vec2::new(0.0, 1.0);
         self.play_character_mesh_extents = None;
         self.init_play_character_common_state(id);

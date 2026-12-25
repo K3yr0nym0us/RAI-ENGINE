@@ -44,6 +44,8 @@ pub enum TextureCompressionProfile {
     Bc7Alpha,
     /// BC5 (8 bpp, dos canales): normal maps (`x`/`y`; la `z` se reconstruye).
     Bc5,
+    /// ASTC 6×6 LDR (8 bpp, 128-bit block). Perfil Android (cook CLI).
+    Astc6x6,
 }
 
 impl TextureCompressionProfile {
@@ -55,6 +57,7 @@ impl TextureCompressionProfile {
             TextureCompressionProfile::Bc7Opaque => TextureFormat::Bc7Unorm,
             TextureCompressionProfile::Bc7Alpha => TextureFormat::Bc7Unorm,
             TextureCompressionProfile::Bc5 => TextureFormat::Bc5Unorm,
+            TextureCompressionProfile::Astc6x6 => TextureFormat::Astc6x6Unorm,
         }
     }
 }
@@ -165,6 +168,85 @@ pub fn decode_bc7_level(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
     out
 }
 
+/// Comprime un nivel RGBA8 a ASTC 6x6 LDR (bloques 6×6 de 16 B).
+///
+/// Usado por el perfil de cook Android (CLI). Perfil lineal LDR: los bytes
+/// fuente se tratan como valores UNORM y el encoder optimiza para decodificación
+/// UNORM8.
+pub fn encode_astc6x6_level(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let width = width.max(1);
+    let height = height.max(1);
+    let blocks_x = width.div_ceil(6);
+    let blocks_y = height.div_ceil(6);
+    let out_len = (blocks_x as usize) * (blocks_y as usize) * 16;
+    let mut out = vec![0u8; out_len];
+    let config = match ctt_astcenc::config_init(
+        ctt_astcenc::Profile::Ldr,
+        6,
+        6,
+        1,
+        ctt_astcenc::Preset::Medium,
+        ctt_astcenc::Flags::USE_DECODE_UNORM8,
+    ) {
+        Ok(config) => config,
+        Err(_) => return out,
+    };
+    let mut context = match ctt_astcenc::Context::new(&config) {
+        Ok(context) => context,
+        Err(_) => return out,
+    };
+    let mut data = rgba.to_vec();
+    let slice: *mut std::ffi::c_void = data.as_mut_ptr().cast();
+    let mut slices = [slice];
+    let mut image = ctt_astcenc::bindings::astcenc_image {
+        dim_x: width,
+        dim_y: height,
+        dim_z: 1,
+        data_type: ctt_astcenc::bindings::astcenc_type_ASTCENC_TYPE_U8,
+        data: slices.as_mut_ptr(),
+    };
+    if context
+        .compress(&mut image, ctt_astcenc::Swizzle::IDENTITY, &mut out)
+        .is_err()
+    {
+        out.fill(0);
+    }
+    out
+}
+
+/// Decodifica bloques ASTC 6x6 LDR a RGBA8 exacto (`width`×`height`).
+pub fn decode_astc6x6_level(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let width = width.max(1);
+    let height = height.max(1);
+    let mut out = vec![0u8; (width as usize) * (height as usize) * 4];
+    let config = match ctt_astcenc::config_init(
+        ctt_astcenc::Profile::Ldr,
+        6,
+        6,
+        1,
+        ctt_astcenc::Preset::Medium,
+        ctt_astcenc::Flags::USE_DECODE_UNORM8,
+    ) {
+        Ok(config) => config,
+        Err(_) => return out,
+    };
+    let mut context = match ctt_astcenc::Context::new(&config) {
+        Ok(context) => context,
+        Err(_) => return out,
+    };
+    let slice: *mut std::ffi::c_void = out.as_mut_ptr().cast();
+    let mut slices = [slice];
+    let mut image = ctt_astcenc::bindings::astcenc_image {
+        dim_x: width,
+        dim_y: height,
+        dim_z: 1,
+        data_type: ctt_astcenc::bindings::astcenc_type_ASTCENC_TYPE_U8,
+        data: slices.as_mut_ptr(),
+    };
+    let _ = context.decompress(blocks, &mut image, ctt_astcenc::Swizzle::IDENTITY);
+    out
+}
+
 /// Decodifica los bloques BC5 de un mip a RGBA8 exacto (`width`×`height`):
 /// `bcdec_rs` devuelve RG8; la `z` se reconstruye del vector unitario con la
 /// misma curva sRGB del shader y el alfa se rellena a opaco.
@@ -236,6 +318,7 @@ pub fn decode_bc_level(
         TextureFormat::Bc1Unorm => Some(decode_bc1_level(blocks, width, height)),
         TextureFormat::Bc7Unorm => Some(decode_bc7_level(blocks, width, height)),
         TextureFormat::Bc5Unorm => Some(decode_bc5_level(blocks, width, height)),
+        TextureFormat::Astc6x6Unorm => Some(decode_astc6x6_level(blocks, width, height)),
     }
 }
 
@@ -299,6 +382,7 @@ pub fn compress_rtex_image(
                 encode_bc7_level(level, w, h, Bc7AlphaMode::Alpha)
             }
             TextureCompressionProfile::Bc5 => encode_bc5_level(level, w, h),
+            TextureCompressionProfile::Astc6x6 => encode_astc6x6_level(level, w, h),
         });
         w = (w / 2).max(1);
         h = (h / 2).max(1);
@@ -355,7 +439,7 @@ pub fn pack_orm(
 
 /// Cadena de mips RGBA completa (mip0 = la imagen dada) por caja 2×2 hasta
 /// 1×1. La comparte el transcodificador cuando una textura trae un solo nivel.
-pub(crate) fn rgba_mip_chain(rgba: &[u8], width: u32, height: u32) -> Vec<Vec<u8>> {
+pub fn rgba_mip_chain(rgba: &[u8], width: u32, height: u32) -> Vec<Vec<u8>> {
     let (mut w, mut h) = (width.max(1), height.max(1));
     let mut chain: Vec<Vec<u8>> = vec![rgba.to_vec()];
     while w > 1 || h > 1 {

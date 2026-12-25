@@ -7394,7 +7394,7 @@
       "template": {
         "text": "左键升高 · 右键降低 · 滚轮缩放 · Q/E 旋转 · Esc 退出"
       }
-    },
+    },
     {
       "id": {
         "namespace": "ui",
@@ -8143,6 +8143,36 @@
       "source": "Waiting for the source model to load. The clip will be available when it is ready.",
       "template": {
         "text": "正在等待源模型加载。就绪后该片段将可用。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC"
+      },
+      "source": "NPC",
+      "template": {
+        "text": "NPC"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC (Non-Player Character)"
+      },
+      "source": "NPC (Non-Player Character)",
+      "template": {
+        "text": "NPC（非玩家角色）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mark this entity as NPC"
+      },
+      "source": "Mark this entity as NPC",
+      "template": {
+        "text": "将此实体标记为NPC"
       }
     }
   ]

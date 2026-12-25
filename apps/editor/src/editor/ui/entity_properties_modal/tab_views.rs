@@ -136,12 +136,17 @@ pub(super) fn visible_views(
     has_embedded: bool,
     can_have_bone_physics: bool,
     is_projectile: bool,
+    is_editor_camera: bool,
+    is_player: bool,
 ) -> Vec<PropTab> {
     if is_particle {
         // Un emisor solo ofrece transform, sus props y programación.
         return vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting];
     }
     let mut list = vec![PropTab::Transform];
+    if is_3d && !is_editor_camera && !is_player {
+        list.push(PropTab::Npc);
+    }
     if !is_collider && !is_execution_area {
         list.push(PropTab::Physics);
     }
@@ -189,6 +194,7 @@ pub(super) fn tabs(
         .is_some_and(|e| e.animations.iter().any(|a| a.embedded_in_model));
     let is_multi = state.multi_ids.len() > 1;
 
+    let is_editor_camera = state.is_editor_camera && is_3d;
     let tabs = visible_views(
         state.particle_draft.is_some(),
         state.is_collider,
@@ -198,6 +204,8 @@ pub(super) fn tabs(
         has_embedded,
         state.can_have_bone_physics,
         state.is_projectile,
+        is_editor_camera,
+        state.is_player,
     );
     state.active_tab = resolve_active_tab(&tabs, state.active_tab);
 
@@ -212,6 +220,7 @@ pub(super) fn tabs(
             PropTab::Bones => t(locale, "Bones"),
             PropTab::Projectile => t(locale, "Projectile"),
             PropTab::Tooltips => t(locale, "Interaction tooltips"),
+            PropTab::Npc => t(locale, "NPC (Non-Player Character)"),
         })
         .collect();
     // El Select no necesita el ancho de la fila de pestañas: la ventana se
@@ -275,6 +284,7 @@ pub(super) fn tabs(
             sidebar,
             tooltip_modal_open,
         ),
+        PropTab::Npc => npc_tab(ui, state, locale, commands),
     }
 }
 
@@ -589,5 +599,27 @@ pub(super) fn transform_tab(
                 });
             }
         });
+    }
+}
+
+pub(super) fn npc_tab(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let Some(id) = state.entity.as_ref().map(|entity| entity.id) else {
+        return;
+    };
+    section_label(ui, &t(locale, "NPC"));
+    ui.add_space(4.0);
+    let mut is_npc = state.is_npc;
+    if super::super::components::switch_value(
+        ui,
+        &mut is_npc,
+        &t(locale, "Mark this entity as NPC"),
+    ) {
+        state.is_npc = is_npc;
+        commands.push(json!({ "cmd": "set_entity_npc", "id": id, "is_npc": is_npc }));
     }
 }

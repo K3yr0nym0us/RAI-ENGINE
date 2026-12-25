@@ -318,6 +318,7 @@ pub fn build_entity_3d_snapshot(
         bone_physics,
         projectile,
         interactable: state.world.get::<Interactable>(id).cloned(),
+        is_npc: state.entity_is_npc_for(id),
     }
 }
 

@@ -242,6 +242,32 @@ impl EditorApp {
         self.build_modal_open = true;
     }
 
+    fn missing_texture_tiers_for_build(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        for model in &self.assets.models {
+            let Some(model_id) = model.model_id.as_deref() else {
+                continue;
+            };
+            if !model.is_visible_in_scene(self.project_state.active_scene_id.unwrap_or_default()) {
+                continue;
+            }
+            let missing = crate::editor::save::pack::missing_required_texture_tiers_for_model(
+                None,
+                model_id,
+                model.asset.as_deref(),
+            );
+            if !missing.is_empty() {
+                let sides = missing
+                    .iter()
+                    .map(|side| side.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                problems.push(format!("{model_id} (faltan: {sides})"));
+            }
+        }
+        problems
+    }
+
     /// Confirmación de la modal: empaqueta el estado actual a un temporal y,
     /// al terminar ese guardado, arranca el job de cook+instalador.
     pub fn begin_build_from_modal(&mut self) -> bool {
@@ -250,6 +276,17 @@ impl EditorApp {
             || out_dir.as_os_str().is_empty()
             || !self.build_platform.available_on_host()
         {
+            return false;
+        }
+        let missing_tiers = self.missing_texture_tiers_for_build();
+        if !missing_tiers.is_empty() {
+            self.push_log(
+                format!(
+                    "[Build] error: faltan tiers de textura para el build (se requieren 512/1024/2048/4096): {}. Espera a que termine el bake o reimporta el modelo.",
+                    missing_tiers.join("; ")
+                ),
+                true,
+            );
             return false;
         }
         let temp_save = std::env::temp_dir().join(format!(
@@ -276,9 +313,7 @@ impl EditorApp {
     /// reenvía su salida línea a línea. Sin cancelación: el patrón de jobs
     /// del editor no expone un Child compartido seguro y el cook es acotado.
     pub fn start_build_job(&mut self, temp_save: PathBuf, pending: PendingBuild) {
-        let PendingBuild {
-            platform, out_dir, ..
-        } = pending;
+        let PendingBuild { platform, out_dir } = pending;
         let Some(script) = resolve_build_script() else {
             self.push_log(
                 "[Build] error: no se encontró scripts/build-game.ps1 (define RAI_BUILD_GAME_SCRIPT o ejecuta el editor desde el repo)".to_string(),

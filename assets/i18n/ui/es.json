@@ -7644,7 +7644,7 @@
       "template": {
         "text": "Click izquierdo subir · Click derecho bajar · Rueda redimensionar · Q/E girar · Esc salir"
       }
-    },
+    },
     {
       "id": {
         "namespace": "ui",
@@ -8393,6 +8393,36 @@
       "source": "Waiting for the source model to load. The clip will be available when it is ready.",
       "template": {
         "text": "Esperando a que se cargue el modelo origen. El clip estará disponible cuando esté listo."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC"
+      },
+      "source": "NPC",
+      "template": {
+        "text": "NPC"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC (Non-Player Character)"
+      },
+      "source": "NPC (Non-Player Character)",
+      "template": {
+        "text": "NPC (Personaje no jugable)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mark this entity as NPC"
+      },
+      "source": "Mark this entity as NPC",
+      "template": {
+        "text": "Marcar esta entidad como NPC"
       }
     }
   ]

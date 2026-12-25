@@ -14,46 +14,52 @@
 use std::collections::HashMap;
 
 use super::bcn::{
-    Bc7AlphaMode, decode_rtex_mips_rgba, encode_bc1_level, encode_bc5_level, encode_bc7_level,
-    mip_dimensions, rgba_mip_chain,
+    Bc7AlphaMode, decode_rtex_mips_rgba, encode_astc6x6_level, encode_bc1_level, encode_bc5_level,
+    encode_bc7_level, mip_dimensions,
 };
 use super::raiasset::{ChunkEntry, ChunkType, RaiassetFile, read_material_chunk, read_raiasset};
 use super::rtex::{RtexData, TextureFormat, read_rtex, write_rtex};
 
-/// Plataforma destino del artefacto de build. Hoy Windows y Linux comparten
-/// el esquema BC (Vulkan); el enum queda abierto a perfiles futuros (p. ej.
-/// ASTC si se abre Android).
+/// Plataforma destino del artefacto de build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformTextureProfile {
     /// Windows (Vulkan): albedo BC7, normal BC5, resto BC7 opaco.
     WindowsVulkan,
     /// Linux (Vulkan/X11/Wayland): mismo esquema que Windows.
     LinuxVulkan,
+    /// Android (ASTC 6x6 LDR). Perfil de cook CLI only: no hay runtime/export
+    /// Android en este repo; se verifica inspeccionando el payload.
+    AndroidAstc,
 }
 
 impl PlatformTextureProfile {
-    /// Nombre corto para CLI/logs (`windows` / `linux`).
+    /// Nombre corto para CLI/logs (`windows` / `linux` / `android`).
     pub fn name(self) -> &'static str {
         match self {
             PlatformTextureProfile::WindowsVulkan => "windows",
             PlatformTextureProfile::LinuxVulkan => "linux",
+            PlatformTextureProfile::AndroidAstc => "android",
         }
     }
 
-    /// Formato BC destino de una textura según su rol. El modo BC7 con/sin
-    /// alfa lo decide la presencia de alfa en la imagen, no este método.
+    /// `true` si el perfil es una plataforma de juego construible end-to-end
+    /// por los scripts de build de este repo.
+    pub fn is_build_target(self) -> bool {
+        matches!(self, Self::WindowsVulkan | Self::LinuxVulkan)
+    }
+
+    /// Formato destino de una textura segun plataforma y rol.
+    ///
     pub(crate) fn format_for(self, role: TextureRole) -> TextureFormat {
         match self {
-            // Windows y Linux comparten esquema en esta tanda.
             PlatformTextureProfile::WindowsVulkan | PlatformTextureProfile::LinuxVulkan => {
                 match role {
-                    TextureRole::Albedo => TextureFormat::Bc7Unorm,
-                    TextureRole::MetallicRoughness => TextureFormat::Bc7Unorm,
-                    TextureRole::Occlusion => TextureFormat::Bc7Unorm,
-                    TextureRole::Emissive => TextureFormat::Bc7Unorm,
                     TextureRole::Normal => TextureFormat::Bc5Unorm,
+                    _ => TextureFormat::Bc7Unorm,
                 }
             }
+            // Android: ASTC 6x6 para todos los roles (formato del perfil).
+            PlatformTextureProfile::AndroidAstc => TextureFormat::Astc6x6Unorm,
         }
     }
 }
@@ -112,6 +118,8 @@ impl TextureRole {
 /// Entrada inválida (magic, chunks o texturas corruptas) → `Err` con el
 /// contexto del chunk; nunca entra en pánico. Los metadatos no-textura
 /// quedan byte-idénticos salvo payloads de textura y offsets/tamaños.
+/// Transcodifica las texturas RGBA8 de un `.raiasset` a los formatos de
+/// `platform`. Función pura: no toca disco.
 pub fn transcode_raiasset_textures(
     input: &[u8],
     platform: PlatformTextureProfile,
@@ -211,7 +219,76 @@ fn read_texture_body(file: &RaiassetFile, entry: &ChunkEntry) -> Result<RtexData
         .map_err(|e| format!("textura {} inválida: {e}", entry.chunk_index))
 }
 
-/// Una textura RTEX → bytes RTEX en el formato destino del rol.
+/// Cuenta de mips de una cadena completa hasta 1x1.
+fn full_mip_count(width: u32, height: u32) -> usize {
+    let (mut w, mut h) = (width.max(1), height.max(1));
+    let mut count = 1usize;
+    while w > 1 || h > 1 {
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+        count += 1;
+    }
+    count
+}
+
+/// Completa una cadena de mips RGBA parcial generando los niveles faltantes
+/// desde el último mip disponible hasta 1x1.
+fn complete_mip_chain(mut levels: Vec<Vec<u8>>, width: u32, height: u32) -> Vec<Vec<u8>> {
+    let expected = full_mip_count(width, height);
+    if levels.is_empty() {
+        return levels;
+    }
+    if levels.len() >= expected {
+        levels.truncate(expected);
+        return levels;
+    }
+    // Extiende desde el último nivel disponible.
+    let mut last_index = levels.len() - 1;
+    let (mut w, mut h) = mip_dimensions(width, height, last_index);
+    while levels.len() < expected {
+        let next = downsample_rgba_box2(&levels[last_index], w, h);
+        levels.push(next);
+        last_index += 1;
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+    }
+    levels
+}
+
+fn downsample_rgba_box2(src: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let nw = (w / 2).max(1);
+    let nh = (h / 2).max(1);
+    let mut out = vec![0u8; (nw as usize) * (nh as usize) * 4];
+    for y in 0..nh {
+        for x in 0..nw {
+            let mut accum = [0u32; 4];
+            let mut count = 0u32;
+            for oy in 0..2u32 {
+                for ox in 0..2u32 {
+                    let sx = (x * 2 + ox).min(w - 1);
+                    let sy = (y * 2 + oy).min(h - 1);
+                    let i = ((sy * w + sx) * 4) as usize;
+                    if let Some(px) = src.get(i..i + 4) {
+                        accum[0] += px[0] as u32;
+                        accum[1] += px[1] as u32;
+                        accum[2] += px[2] as u32;
+                        accum[3] += px[3] as u32;
+                        count += 1;
+                    }
+                }
+            }
+            let di = ((y * nw + x) * 4) as usize;
+            let c = count.max(1);
+            out[di] = (accum[0] / c) as u8;
+            out[di + 1] = (accum[1] / c) as u8;
+            out[di + 2] = (accum[2] / c) as u8;
+            out[di + 3] = (accum[3] / c) as u8;
+        }
+    }
+    out
+}
+
+/// Una textura RTEX -> bytes RTEX en el formato destino.
 fn transcode_texture(
     rtex: &RtexData,
     platform: PlatformTextureProfile,
@@ -223,48 +300,97 @@ fn transcode_texture(
             rtex.width, rtex.height
         ));
     }
-    // Ya en BC (bake del editor): pasa intacta, sin una segunda pérdida al
-    // re-codificar. Solo se valida que los mips decodifiquen completos.
-    if rtex.texture_format.is_block_compressed() {
+    let role = role.unwrap_or(TextureRole::Albedo);
+    let target_format = platform.format_for(role);
+    let source_format = rtex.texture_format;
+
+    // Mismo formato comprimido: conserva los bloques existentes byte-identicos.
+    // Solo completa mips faltantes (decodifica para generar los nuevos).
+    if source_format.is_block_compressed() && source_format == target_format {
         decode_rtex_mips_rgba(rtex)
             .ok_or_else(|| "textura truncada: un mip no decodifica a RGBA".to_string())?;
-        let mut bytes = Vec::new();
-        write_rtex(&mut bytes, rtex)
-            .map_err(|e| format!("no se pudo serializar la textura: {e}"))?;
-        return Ok(bytes);
+
+        let width = rtex.width;
+        let height = rtex.height;
+        let mut mips = rtex.mips.clone();
+        let expected = full_mip_count(width, height);
+        if mips.len() < expected {
+            let decode_src = RtexData {
+                width,
+                height,
+                texture_format: source_format,
+                compression_type: super::rtex::CompressionType::None,
+                mips: mips.clone(),
+            };
+            let decoded = decode_rtex_mips_rgba(&decode_src)
+                .ok_or_else(|| "textura truncada: un mip no decodifica a RGBA".to_string())?;
+            let completed = complete_mip_chain(decoded, width, height);
+            let has_alpha = completed[0].as_chunks::<4>().0.iter().any(|px| px[3] < 255);
+            for (level, rgba) in completed.iter().enumerate().skip(mips.len()) {
+                let (w, h) = mip_dimensions(width, height, level);
+                mips.push(encode_level(target_format, role, has_alpha, rgba, w, h));
+            }
+        } else if mips.len() > expected {
+            mips.truncate(expected);
+        }
+
+        if mips.len() == rtex.mips.len() {
+            return write_rtex_data(width, height, target_format, rtex.mips.clone());
+        }
+        return write_rtex_data(width, height, target_format, mips);
     }
-    let role = role.unwrap_or(TextureRole::Albedo);
+
+    // Formato distinto o fuente RGBA: decodifica, completa, re-codifica.
     let decoded = decode_rtex_mips_rgba(rtex)
         .ok_or_else(|| "textura truncada: un mip no decodifica a RGBA".to_string())?;
-    // Sin cadena (un nivel): se genera completa, como hace `compress_rtex_image`.
-    let levels: Vec<Vec<u8>> = if decoded.len() == 1 {
-        rgba_mip_chain(&decoded[0], rtex.width, rtex.height)
-    } else {
-        decoded
-    };
-    let has_alpha = levels[0].as_chunks::<4>().0.iter().any(|px| px[3] < 255);
-    let format = platform.format_for(role);
+    let levels = complete_mip_chain(decoded, rtex.width, rtex.height);
+    let width = rtex.width;
+    let height = rtex.height;
+    let has_alpha = levels
+        .first()
+        .is_some_and(|mip0| mip0.as_chunks::<4>().0.iter().any(|px| px[3] < 255));
     let mut mips = Vec::with_capacity(levels.len());
     for (level, rgba) in levels.iter().enumerate() {
-        let (w, h) = mip_dimensions(rtex.width, rtex.height, level);
-        mips.push(match format {
-            TextureFormat::Rgba8UnormSrgb => rgba.clone(),
-            TextureFormat::Bc1Unorm => encode_bc1_level(rgba, w, h),
-            TextureFormat::Bc5Unorm => encode_bc5_level(rgba, w, h),
-            TextureFormat::Bc7Unorm => {
-                let alpha = if role == TextureRole::Albedo && has_alpha {
-                    Bc7AlphaMode::Alpha
-                } else {
-                    Bc7AlphaMode::Opaque
-                };
-                encode_bc7_level(rgba, w, h, alpha)
-            }
-        });
+        let (w, h) = mip_dimensions(width, height, level);
+        mips.push(encode_level(target_format, role, has_alpha, rgba, w, h));
     }
+    write_rtex_data(width, height, target_format, mips)
+}
+
+fn encode_level(
+    format: TextureFormat,
+    role: TextureRole,
+    has_alpha: bool,
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> Vec<u8> {
+    match format {
+        TextureFormat::Rgba8UnormSrgb => rgba.to_vec(),
+        TextureFormat::Bc1Unorm => encode_bc1_level(rgba, width, height),
+        TextureFormat::Bc5Unorm => encode_bc5_level(rgba, width, height),
+        TextureFormat::Bc7Unorm => {
+            let alpha = if role == TextureRole::Albedo && has_alpha {
+                Bc7AlphaMode::Alpha
+            } else {
+                Bc7AlphaMode::Opaque
+            };
+            encode_bc7_level(rgba, width, height, alpha)
+        }
+        TextureFormat::Astc6x6Unorm => encode_astc6x6_level(rgba, width, height),
+    }
+}
+
+fn write_rtex_data(
+    width: u32,
+    height: u32,
+    texture_format: TextureFormat,
+    mips: Vec<Vec<u8>>,
+) -> Result<Vec<u8>, String> {
     let out = RtexData {
-        width: rtex.width,
-        height: rtex.height,
-        texture_format: format,
+        width,
+        height,
+        texture_format,
         compression_type: super::rtex::CompressionType::None,
         mips,
     };
@@ -641,6 +767,226 @@ mod tests {
         bad_magic[0] = b'X';
         assert!(
             transcode_raiasset_textures(&bad_magic, PlatformTextureProfile::WindowsVulkan).is_err()
+        );
+    }
+
+    #[test]
+    fn android_astc_profile_transcodes_and_roundtrips() {
+        let (input, src) = five_slot_input();
+        let out = transcode_raiasset_textures(&input, PlatformTextureProfile::AndroidAstc)
+            .expect("transcodificar android");
+        let file = read_raiasset(out).expect("read out");
+        for idx in 0..5 {
+            let tex = texture_of(&file, idx);
+            assert_eq!(
+                tex.texture_format,
+                TextureFormat::Astc6x6Unorm,
+                "chunk {idx}"
+            );
+            assert_eq!(tex.mips.len(), 6, "cadena completa chunk {idx}");
+            for (level, mip) in tex.mips.iter().enumerate() {
+                let (w, h) = mip_dimensions(tex.width, tex.height, level);
+                assert_eq!(
+                    mip.len(),
+                    TextureFormat::Astc6x6Unorm.mip_len(w, h),
+                    "mip {level} chunk {idx}"
+                );
+            }
+        }
+        let albedo = decode_rtex_mips_rgba(&texture_of(&file, 0)).expect("decode albedo");
+        let e = mae(&src[0], &albedo[0], &[0, 1, 2]);
+        eprintln!("android astc albedo MAE RGB: {e:.2}");
+        assert!(e < 25.0, "astc albedo RGB: {e:.2}");
+    }
+
+    #[test]
+    fn partial_mip_chain_is_completed() {
+        let side = 32u32;
+        let rgba = gradient(side, side, false);
+        // Two mips only (32x32 and 16x16) - partial chain.
+        let partial = RtexData {
+            width: side,
+            height: side,
+            texture_format: TextureFormat::Rgba8UnormSrgb,
+            compression_type: CompressionType::None,
+            mips: vec![rgba.clone(), downsample_rgba_box2(&rgba, 32, 32)],
+        };
+        let input = build_input(vec![partial], Vec::new());
+        let out = transcode_raiasset_textures(&input, PlatformTextureProfile::LinuxVulkan)
+            .expect("transcodificar parcial");
+        let file = read_raiasset(out).expect("read out");
+        let tex = texture_of(&file, 0);
+        assert_eq!(tex.texture_format, TextureFormat::Bc7Unorm);
+        assert_eq!(tex.mips.len(), 6, "debe completar hasta 1x1");
+        let (w, h) = mip_dimensions(tex.width, tex.height, tex.mips.len() - 1);
+        assert_eq!((w, h), (1, 1));
+    }
+
+    #[test]
+    fn platform_changes_packing_without_touching_input() {
+        let (input, _) = five_slot_input();
+        let original = input.clone();
+        let win = transcode_raiasset_textures(&input, PlatformTextureProfile::WindowsVulkan)
+            .expect("win");
+        let android = transcode_raiasset_textures(&input, PlatformTextureProfile::AndroidAstc)
+            .expect("android");
+        assert_eq!(input, original, "input no debe mutar");
+        assert_ne!(win, android, "platform debe cambiar packing");
+
+        let win_file = read_raiasset(win).expect("win");
+        let android_file = read_raiasset(android).expect("android");
+        assert_eq!(
+            texture_of(&win_file, 1).texture_format,
+            TextureFormat::Bc7Unorm
+        );
+        assert_eq!(
+            texture_of(&android_file, 1).texture_format,
+            TextureFormat::Astc6x6Unorm
+        );
+    }
+
+    fn baked_bc7_bc5_input() -> (Vec<u8>, RtexData, RtexData) {
+        let side = 32u32;
+        let albedo_bc7 = compress_rtex_image(
+            &gradient(side, side, true),
+            side,
+            side,
+            super::super::bcn::TextureCompressionProfile::Bc7Alpha,
+        )
+        .expect("bc7 baked");
+        // Normal con gradiente no trivial para verificar reconstruccion de Z.
+        let mut normal_rgba = Vec::new();
+        for y in 0..side {
+            for x in 0..side {
+                normal_rgba.extend_from_slice(&[
+                    (100 + x * 3) as u8,
+                    (100 + y * 2) as u8,
+                    200,
+                    255,
+                ]);
+            }
+        }
+        let normal_bc5 = compress_rtex_image(
+            &normal_rgba,
+            side,
+            side,
+            super::super::bcn::TextureCompressionProfile::Bc5,
+        )
+        .expect("bc5 baked");
+        let input = build_input(
+            vec![albedo_bc7.clone(), normal_bc5.clone()],
+            vec![desc(0, u32::MAX, u32::MAX, u32::MAX, 1)],
+        );
+        (input, albedo_bc7, normal_bc5)
+    }
+
+    #[test]
+    fn baked_bc7_bc5_to_android_astc_reencodes() {
+        let (input, albedo_bc7, normal_bc5) = baked_bc7_bc5_input();
+        let out = transcode_raiasset_textures(&input, PlatformTextureProfile::AndroidAstc)
+            .expect("cook android");
+        let file = read_raiasset(out).expect("read out");
+        let albedo = texture_of(&file, 0);
+        let normal = texture_of(&file, 1);
+        assert_eq!(albedo.texture_format, TextureFormat::Astc6x6Unorm);
+        assert_eq!(normal.texture_format, TextureFormat::Astc6x6Unorm);
+        assert_eq!(albedo.mips.len(), albedo_bc7.mips.len());
+        assert_eq!(normal.mips.len(), normal_bc5.mips.len());
+
+        // El contenido sigue siendo valido (no basura). Comparamos contra la
+        // decodificacion de la fuente BC original.
+        let src_albedo = decode_rtex_mips_rgba(&albedo_bc7).expect("src albedo");
+        let out_albedo = decode_rtex_mips_rgba(&albedo).expect("out albedo");
+        let e = mae(&src_albedo[0], &out_albedo[0], &[0, 1, 2]);
+        assert!(e < 25.0, "android albedo from bc7: {e:.2}");
+
+        let src_normal = decode_rtex_mips_rgba(&normal_bc5).expect("src normal");
+        let out_normal = decode_rtex_mips_rgba(&normal).expect("out normal");
+        let e = mae(&src_normal[0], &out_normal[0], &[0, 1, 2]);
+        assert!(e < 25.0, "android normal from bc5 (z reconstruida): {e:.2}");
+    }
+
+    #[test]
+    fn baked_bc7_partial_chain_is_completed_without_reencoding_existing_mips() {
+        let side = 32u32;
+        let src = gradient(side, side, true);
+        let full = compress_rtex_image(
+            &src,
+            side,
+            side,
+            super::super::bcn::TextureCompressionProfile::Bc7Alpha,
+        )
+        .expect("bc7 full");
+        // Cadena parcial: solo los 2 primeros mips.
+        let partial = RtexData {
+            width: side,
+            height: side,
+            texture_format: TextureFormat::Bc7Unorm,
+            compression_type: CompressionType::None,
+            mips: full.mips[..2].to_vec(),
+        };
+        let input = build_input(
+            vec![partial.clone()],
+            vec![desc(0, u32::MAX, u32::MAX, u32::MAX, u32::MAX)],
+        );
+        let out = transcode_raiasset_textures(&input, PlatformTextureProfile::WindowsVulkan)
+            .expect("cook");
+        let file = read_raiasset(out).expect("read out");
+        let tex = texture_of(&file, 0);
+        assert_eq!(tex.texture_format, TextureFormat::Bc7Unorm);
+        assert_eq!(tex.mips.len(), full.mips.len(), "debe completar cadena");
+        // Los mips existentes quedan byte-identicos.
+        assert_eq!(tex.mips[0], partial.mips[0]);
+        assert_eq!(tex.mips[1], partial.mips[1]);
+        // Los mips nuevos decodifican correctamente.
+        let decoded = decode_rtex_mips_rgba(&tex).expect("decode");
+        assert_eq!(decoded.len(), full.mips.len());
+        let (lw, lh) = mip_dimensions(side, side, decoded.len() - 1);
+        assert_eq!((lw, lh), (1, 1));
+    }
+
+    #[test]
+    fn baked_bc5_partial_chain_completes_with_reconstructed_z() {
+        let side = 16u32;
+        let mut normal_rgba = Vec::new();
+        for y in 0..side {
+            for x in 0..side {
+                normal_rgba.extend_from_slice(&[(80 + x * 8) as u8, (90 + y * 6) as u8, 200, 255]);
+            }
+        }
+        let full = compress_rtex_image(
+            &normal_rgba,
+            side,
+            side,
+            super::super::bcn::TextureCompressionProfile::Bc5,
+        )
+        .expect("bc5 full");
+        let partial = RtexData {
+            width: side,
+            height: side,
+            texture_format: TextureFormat::Bc5Unorm,
+            compression_type: CompressionType::None,
+            mips: full.mips[..1].to_vec(),
+        };
+        let input = build_input(
+            vec![partial.clone()],
+            vec![desc(u32::MAX, u32::MAX, u32::MAX, u32::MAX, 0)],
+        );
+        let out =
+            transcode_raiasset_textures(&input, PlatformTextureProfile::LinuxVulkan).expect("cook");
+        let file = read_raiasset(out).expect("read out");
+        let tex = texture_of(&file, 0);
+        assert_eq!(tex.texture_format, TextureFormat::Bc5Unorm);
+        assert_eq!(tex.mips.len(), full.mips.len());
+        assert_eq!(tex.mips[0], partial.mips[0], "mip existente byte-identico");
+        let decoded = decode_rtex_mips_rgba(&tex).expect("decode");
+        // Z reconstruida: canal azul no es cero y alfa opaco.
+        let mip0 = &decoded[0];
+        assert!(
+            mip0.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|px| px[2] > 0 && px[3] == 255)
         );
     }
 }

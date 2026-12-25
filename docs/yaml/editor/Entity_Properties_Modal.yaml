@@ -58,6 +58,7 @@ state_EntityPropertiesState:
 
 tabs:
   - transform
+  - npc              # solo 3D, no editor camera, no player, no particle (NPC = Non-Player Character)
   - particles        # solo para entidades emisor (pestaña condicional)
   - physics
   - animations
@@ -76,9 +77,22 @@ commands:
   - set_entity_name
   - set_transform
   - set_physics / set_animation / set_animation_root_motion / load_script
-  - set_projectile_config / set_entity_hardness
+  - set_projectile_config / set_entity_hardness / set_entity_npc
   - set_retarget_source / remove_retarget_source
   - remove_entity
+
+3d_identity:
+  npc:
+    meaning: "NPC = Non-Player Character (Personaje no jugable)"
+    location: "NPC (Non-Player Character) tab (3D entities only; hidden for editor camera and player character)"
+    control: catalog switch (`Mark this entity as NPC`)
+    command: set_entity_npc { id, is_npc }
+    persistence: SavedEntity3D.is_npc / SaveEntity3DSnapshot.is_npc + entity_meta.isNpc; old saves default false
+    behavior: property only, no gameplay/AI effect
+    rules:
+      - player character can never be NPC: option hidden for the player entity
+      - engine refuses set_entity_npc for the player (including MCP)
+      - if an entity flagged NPC becomes the player, or a save carries the flag on the player, the flag is cleared
 
 persistence:
   entity_meta: fuente de verdad en Rust; el manifest la inyecta al guardar

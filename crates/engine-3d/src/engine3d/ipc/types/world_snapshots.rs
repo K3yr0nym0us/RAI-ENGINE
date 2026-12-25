@@ -379,6 +379,9 @@ pub struct SaveEntity3DSnapshot {
     /// Config de interacción (tooltip/prompt sobre la entidad en play).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
+    /// Marks this entity as an NPC (gameplay-agnostic role flag).
+    #[serde(default)]
+    pub is_npc: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

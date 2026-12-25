@@ -520,13 +520,11 @@ else
     [ -f "$source_exe" ] || { echo "cargo build no produjo $source_exe" >&2; exit 1; }
 fi
 
-# Texture transcode for the target platform (card #16-bis API): same seam as
-# Invoke-TextureCookStep in build-game.ps1. Editor-baked BC7/BC5 model textures
-# pass through untouched; RGBA8 leftovers (legacy projects, <64px) become BC7
-# (albedo/MR/AO/emissive) / BC5 (normal) via the `texture_cook` CLI (core
-# `transcode_raiasset_textures`). Runs only on the staged copy under the output
-# dir, never on project files. Loose payload images stay as saved
-# (compression_type 0 in build.json).
+# Texture transcode for the target platform (core API via texture_cook CLI).
+# Editor-baked BC7/BC5 model textures pass through untouched; RGBA8 leftovers
+# (legacy projects, <64px) are encoded by role/platform and partial mip chains
+# are completed. Runs only on the staged copy under the output dir, never on
+# project files. Loose payload images stay as saved (compression_type 0).
 transcoded_list="$stage/transcoded.txt"
 : > "$transcoded_list"
 texture_profile="none"
@@ -552,9 +550,8 @@ invoke_texture_cook_step() {
         [ -f "$target/release/texture_cook" ] && cook_bin="$target/release/texture_cook"
     fi
     if [ -z "$cook_bin" ]; then
-        echo "[build-game] hay ${#models[@]} .raiasset pero no hay texture_cook disponible (compilalo sin --no-build o pasa --texture-cook-bin); profile: none" >&2
-        texture_profile="none"
-        return 0
+        echo "[build-game] hay ${#models[@]} .raiasset pero no hay texture_cook disponible (compilalo sin --no-build o pasa --texture-cook-bin); abortando para no empaquetar texturas RGBA sin perfil (profile:none prohibido)" >&2
+        exit 1
     fi
     for model_path in "${models[@]}"; do
         "$cook_bin" "$model_path" "$model_path.cooking.tmp" --platform "$platform_final"

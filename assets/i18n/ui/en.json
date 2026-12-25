@@ -7644,7 +7644,7 @@
       "template": {
         "text": "Left click raise · Right click lower · Wheel resize · Q/E rotate · Esc exit"
       }
-    },
+    },
     {
       "id": {
         "namespace": "ui",
@@ -8393,6 +8393,36 @@
       "source": "Waiting for the source model to load. The clip will be available when it is ready.",
       "template": {
         "text": "Waiting for the source model to load. The clip will be available when it is ready."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC"
+      },
+      "source": "NPC",
+      "template": {
+        "text": "NPC"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC (Non-Player Character)"
+      },
+      "source": "NPC (Non-Player Character)",
+      "template": {
+        "text": "NPC (Non-Player Character)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mark this entity as NPC"
+      },
+      "source": "Mark this entity as NPC",
+      "template": {
+        "text": "Mark this entity as NPC"
       }
     }
   ]

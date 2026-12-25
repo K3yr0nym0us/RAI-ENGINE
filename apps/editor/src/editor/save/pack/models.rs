@@ -211,6 +211,74 @@ pub(super) fn model_raiasset_files_with_bundled_dir(
     files
 }
 
+/// Lados de tier que un build de juego debe incluir para modelos por tier.
+pub(super) const REQUIRED_TEXTURE_TIER_SIDES: [u32; 4] = [512, 1024, 2048, 4096];
+
+/// Tiers requeridos que faltan para empaquetar `model_id` en un build.
+///
+/// - modelo demo/bundled omitido por el save: ninguno.
+/// - archivo legado/full-chain único (`<id>.raiasset`, sin `_t*`): ninguno.
+/// - modelo por tiers: cualquier lado de `REQUIRED_TEXTURE_TIER_SIDES` sin archivo.
+pub(super) fn missing_required_texture_tiers(
+    extract_dir: Option<&Path>,
+    model_id: &str,
+    rel: Option<&str>,
+) -> Vec<u32> {
+    let bundled_dir = bundled_models_dir();
+    missing_required_texture_tiers_with_bundled_dir(
+        extract_dir,
+        model_id,
+        rel,
+        bundled_dir.as_deref(),
+    )
+}
+
+pub(super) fn missing_required_texture_tiers_with_bundled_dir(
+    extract_dir: Option<&Path>,
+    model_id: &str,
+    rel: Option<&str>,
+    bundled_dir: Option<&Path>,
+) -> Vec<u32> {
+    if is_bundled_demo_model_id(model_id) {
+        return Vec::new();
+    }
+    let files = model_raiasset_files_with_bundled_dir(extract_dir, model_id, rel, bundled_dir);
+    if files.is_empty() {
+        // El error real de asset faltante lo reporta el empaquetado.
+        return Vec::new();
+    }
+    let has_legacy = files.iter().any(|path| {
+        path.file_name().and_then(|name| name.to_str())
+            == Some(format!("{model_id}.raiasset").as_str())
+    });
+    let has_tier = files.iter().any(|path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| tier_side_from_file_name(model_id, name).is_some())
+    });
+    if !has_tier && has_legacy {
+        return Vec::new();
+    }
+    if !has_tier
+        && model_id == DEFAULT_PLAY_CHARACTER_MODEL_ID
+        && files.iter().any(|path| {
+            path.file_name().and_then(|name| name.to_str()) == Some(DEFAULT_PLAY_CHARACTER_RAIASSET)
+        })
+    {
+        return Vec::new();
+    }
+    REQUIRED_TEXTURE_TIER_SIDES
+        .into_iter()
+        .filter(|side| {
+            !files.iter().any(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| tier_side_from_file_name(model_id, name) == Some(*side))
+            })
+        })
+        .collect()
+}
+
 /// `true` si `name` es un `.raiasset` de `model_id`: por tier
 /// (`<id>_t<lado>.raiasset`), legado/empaquetado (`<id>.raiasset`) o, solo
 /// para el jugador por defecto, el nombre bundled (`player_demo_model.raiasset`).

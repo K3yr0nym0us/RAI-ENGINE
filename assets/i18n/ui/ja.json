@@ -7394,7 +7394,7 @@
       "template": {
         "text": "左クリックで上げる · 右クリックで下げる · ホイールでサイズ変更 · Q/Eで回転 · Escで終了"
       }
-    },
+    },
     {
       "id": {
         "namespace": "ui",
@@ -8143,6 +8143,36 @@
       "source": "Waiting for the source model to load. The clip will be available when it is ready.",
       "template": {
         "text": "ソースモデルの読み込みを待っています。準備ができ次第クリップが利用可能になります。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC"
+      },
+      "source": "NPC",
+      "template": {
+        "text": "NPC"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "NPC (Non-Player Character)"
+      },
+      "source": "NPC (Non-Player Character)",
+      "template": {
+        "text": "NPC（ノンプレイヤーキャラクター）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Mark this entity as NPC"
+      },
+      "source": "Mark this entity as NPC",
+      "template": {
+        "text": "このエンティティをNPCとしてマーク"
       }
     }
   ]

@@ -109,6 +109,30 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 
     for command in &commands {
+        if command.get("cmd").and_then(Value::as_str) != Some("set_entity_npc") {
+            continue;
+        }
+        let Some(id) = command.get("id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(is_npc) = command.get("is_npc").and_then(Value::as_bool) else {
+            continue;
+        };
+        let is_player = app.entity_properties.is_player
+            && app.entity_properties.entity().is_some_and(|e| e.id == id);
+        let effective = if is_player { false } else { is_npc };
+        let key = id.to_string();
+        let meta = app
+            .project_state
+            .entity_meta
+            .entry(key)
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(obj) = meta.as_object_mut() {
+            obj.insert("isNpc".to_string(), serde_json::json!(effective));
+        }
+    }
+
+    for command in &commands {
         if command.get("cmd").and_then(Value::as_str) != Some("remove_retarget_source") {
             continue;
         }

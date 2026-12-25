@@ -140,23 +140,33 @@ fn baking_tiers_selection_survives_the_next_frame() {
 #[test]
 fn tooltips_view_only_for_3d_non_collider_single_selection() {
     // (is_particle, is_collider, is_execution_area, is_multi, is_3d,
-    // has_embedded, can_have_bone_physics, is_projectile)
-    let base = visible_views(false, false, false, false, true, false, false, false);
+    // has_embedded, can_have_bone_physics, is_projectile, is_editor_camera, is_player)
+    let base = visible_views(
+        false, false, false, false, true, false, false, false, false, false,
+    );
     assert!(base.contains(&PropTab::Tooltips), "3D normal: {base:?}");
 
-    let collider = visible_views(false, true, false, false, true, false, false, false);
+    let collider = visible_views(
+        false, true, false, false, true, false, false, false, false, false,
+    );
     assert!(
         !collider.contains(&PropTab::Tooltips),
         "collider: {collider:?}"
     );
 
-    let multi = visible_views(false, false, false, true, true, false, false, false);
+    let multi = visible_views(
+        false, false, false, true, true, false, false, false, false, false,
+    );
     assert!(!multi.contains(&PropTab::Tooltips), "multi: {multi:?}");
 
-    let flat_2d = visible_views(false, false, false, false, false, false, false, false);
+    let flat_2d = visible_views(
+        false, false, false, false, false, false, false, false, false, false,
+    );
     assert!(!flat_2d.contains(&PropTab::Tooltips), "2D: {flat_2d:?}");
 
-    let particle = visible_views(true, false, false, false, true, false, false, false);
+    let particle = visible_views(
+        true, false, false, false, true, false, false, false, false, false,
+    );
     assert_eq!(
         particle,
         vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting]
@@ -167,19 +177,83 @@ fn tooltips_view_only_for_3d_non_collider_single_selection() {
 fn active_tab_falls_back_when_it_leaves_the_visible_list() {
     // La entidad cambia (p. ej. de 3D normal a collider): la vista
     // Tooltips desaparece y la activa cae a la primera de la lista.
-    let collider_views = visible_views(false, true, false, false, true, false, false, false);
+    let collider_views = visible_views(
+        false, true, false, false, true, false, false, false, false, false,
+    );
     assert_eq!(
         resolve_active_tab(&collider_views, PropTab::Tooltips),
         PropTab::Transform
     );
     // Si sigue visible, se conserva tal cual.
-    let normal_views = visible_views(false, false, false, false, true, false, false, false);
+    let normal_views = visible_views(
+        false, false, false, false, true, false, false, false, false, false,
+    );
     assert_eq!(
         resolve_active_tab(&normal_views, PropTab::Tooltips),
         PropTab::Tooltips
     );
     assert_eq!(
         resolve_active_tab(&[], PropTab::Tooltips),
+        PropTab::Transform
+    );
+}
+
+#[test]
+fn npc_view_only_for_3d_non_editor_camera_non_particle() {
+    // (is_particle, is_collider, is_execution_area, is_multi, is_3d,
+    // has_embedded, can_have_bone_physics, is_projectile, is_editor_camera, is_player)
+    let base = visible_views(
+        false, false, false, false, true, false, false, false, false, false,
+    );
+    assert!(base.contains(&PropTab::Npc), "3D normal: {base:?}");
+
+    let editor_camera = visible_views(
+        false, false, false, false, true, false, false, false, true, false,
+    );
+    assert!(
+        !editor_camera.contains(&PropTab::Npc),
+        "editor camera: {editor_camera:?}"
+    );
+
+    let player = visible_views(
+        false, false, false, false, true, false, false, false, false, true,
+    );
+    assert!(
+        !player.contains(&PropTab::Npc),
+        "player must never be NPC: {player:?}"
+    );
+
+    let particle = visible_views(
+        true, false, false, false, true, false, false, false, false, false,
+    );
+    assert!(!particle.contains(&PropTab::Npc), "particle: {particle:?}");
+
+    let flat_2d = visible_views(
+        false, false, false, false, false, false, false, false, false, false,
+    );
+    assert!(!flat_2d.contains(&PropTab::Npc), "2D: {flat_2d:?}");
+}
+
+#[test]
+fn npc_tab_falls_back_when_entity_no_longer_supports_it() {
+    let with_npc = visible_views(
+        false, false, false, false, true, false, false, false, false, false,
+    );
+    assert_eq!(resolve_active_tab(&with_npc, PropTab::Npc), PropTab::Npc);
+
+    let without_npc = visible_views(
+        false, false, false, false, false, false, false, false, false, false,
+    );
+    assert_eq!(
+        resolve_active_tab(&without_npc, PropTab::Npc),
+        PropTab::Transform
+    );
+
+    let player = visible_views(
+        false, false, false, false, true, false, false, false, false, true,
+    );
+    assert_eq!(
+        resolve_active_tab(&player, PropTab::Npc),
         PropTab::Transform
     );
 }

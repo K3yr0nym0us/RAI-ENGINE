@@ -336,6 +336,7 @@ impl State {
                 self.entity_blueprint_ids.remove(&id);
                 self.entity_colision.remove(&id);
                 self.entity_hardness.remove(&id);
+                self.entity_is_npc.remove(&id);
                 self.entity_projectile_config.remove(&id);
                 self.active_projectiles.retain(|p| p.entity_id != id);
                 self.clear_entity_attachments_for_removed(id);
@@ -371,6 +372,9 @@ impl State {
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetEntityHardness { id, hardness }) => {
                 self.set_entity_hardness(id, hardness);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetEntityNpc { id, is_npc }) => {
+                self.set_entity_npc(id, is_npc);
             }
             EngineCommand::Common(EngineCommandCommon::ApplyEntityRestore {
                 id,

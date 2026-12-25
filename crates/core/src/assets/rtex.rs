@@ -4,9 +4,9 @@ use std::io::{Read, Write};
 
 pub const RTEX_MAGIC: &[u8; 4] = b"RTEX";
 /// Versión que escribe [`write_rtex`]. La cabecera no cambia de tamaño respecto
-/// a la v1: la v2 solo añade el `texture_format` 3 (BC1), que la v1 nunca
-/// escribió (los ids 3..5 estaban retirados del formato).
-pub const RTEX_VERSION: u16 = 2;
+/// a la v1/v2: v2 añadió BC1 (`texture_format` 3) y v3 añade ASTC 6x6
+/// (`texture_format` 4, perfil de cook Android).
+pub const RTEX_VERSION: u16 = 3;
 /// Versión más antigua que [`read_rtex`] sigue aceptando.
 pub const RTEX_VERSION_MIN: u16 = 1;
 
@@ -23,6 +23,11 @@ pub enum TextureFormat {
     /// cook/build para texturas opacas donde BC7 no compensa; el editor nunca
     /// lo escribe en el `.raiasset` (hornea BC7/BC5/RGBA8).
     Bc1Unorm = 3,
+    /// ASTC 6×6 LDR (bloques 6×6 de 16 B, 128 bits). Perfil de cook para
+    /// Android. El editor/PC no lo hornea ni el runtime de escritorio lo
+    /// sube directo a GPU; se expone por la CLI de cook y se verifica por
+    /// inspección del payload.
+    Astc6x6Unorm = 4,
 }
 
 impl TextureFormat {
@@ -41,6 +46,12 @@ impl TextureFormat {
                 let blocks_x = (width.max(1) as usize).div_ceil(4);
                 let blocks_y = (height.max(1) as usize).div_ceil(4);
                 blocks_x * blocks_y * 8
+            }
+            // ASTC 6×6: bloque 6×6 de 16 B (128 bits).
+            TextureFormat::Astc6x6Unorm => {
+                let blocks_x = (width.max(1) as usize).div_ceil(6);
+                let blocks_y = (height.max(1) as usize).div_ceil(6);
+                blocks_x * blocks_y * 16
             }
         }
     }
@@ -61,10 +72,15 @@ impl TextureFormat {
                 let blocks_y = (height.max(1) as usize).div_ceil(4);
                 blocks_x.checked_mul(blocks_y)?.checked_mul(8)
             }
+            TextureFormat::Astc6x6Unorm => {
+                let blocks_x = (width.max(1) as usize).div_ceil(6);
+                let blocks_y = (height.max(1) as usize).div_ceil(6);
+                blocks_x.checked_mul(blocks_y)?.checked_mul(16)
+            }
         }
     }
 
-    /// `true` si los mips son bloques BC (BC1/BC5/BC7) y no RGBA8.
+    /// `true` si los mips son bloques comprimidos (BC/ASTC) y no RGBA8.
     pub fn is_block_compressed(self) -> bool {
         !matches!(self, TextureFormat::Rgba8UnormSrgb)
     }
@@ -145,6 +161,7 @@ pub fn read_rtex(r: &mut impl Read) -> std::io::Result<RtexData> {
         1 => TextureFormat::Bc7Unorm,
         2 => TextureFormat::Bc5Unorm,
         3 => TextureFormat::Bc1Unorm,
+        4 => TextureFormat::Astc6x6Unorm,
         other => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -331,6 +348,28 @@ mod tests {
 
         let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
         assert_eq!(back.texture_format, TextureFormat::Bc1Unorm);
+        assert_eq!(back.mips, data.mips);
+    }
+
+    #[test]
+    fn rtex_roundtrip_astc6x6_uses_block_sizes() {
+        let data = RtexData {
+            width: 12,
+            height: 12,
+            texture_format: TextureFormat::Astc6x6Unorm,
+            compression_type: CompressionType::None,
+            // 12×12 = 2×2 bloques de 16 B; 6×6, 3×3, 1×1 = un bloque cada uno.
+            mips: vec![vec![1u8; 64], vec![2u8; 16], vec![3u8; 16], vec![4u8; 16]],
+        };
+        assert_eq!(TextureFormat::Astc6x6Unorm.mip_len(12, 12), 64);
+        assert_eq!(TextureFormat::Astc6x6Unorm.mip_len(6, 6), 16);
+        assert_eq!(TextureFormat::Astc6x6Unorm.mip_len(1, 1), 16);
+        assert!(TextureFormat::Astc6x6Unorm.is_block_compressed());
+
+        let mut buf = Vec::new();
+        write_rtex(&mut buf, &data).unwrap();
+        let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
+        assert_eq!(back.texture_format, TextureFormat::Astc6x6Unorm);
         assert_eq!(back.mips, data.mips);
     }
 

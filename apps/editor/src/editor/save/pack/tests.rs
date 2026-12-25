@@ -2,6 +2,7 @@ use super::assets::{
     asset_prefix, is_model_source, unique_name, walk_manifest_strings, walk_strings,
 };
 use super::catalogs::{copy_catalogs, safe_catalog_name};
+use super::missing_required_texture_tiers_for_model;
 use super::models::{
     copy_raiasset_models, copy_raiasset_models_with_bundled_dir, is_model_raiasset,
     model_raiasset_files, model_raiasset_files_with_bundled_dir,
@@ -482,4 +483,72 @@ fn unique_model_id(tag: &str) -> String {
             .unwrap()
             .as_nanos()
     )
+}
+
+#[test]
+fn build_requires_all_texture_tiers_for_per_tier_models() {
+    let root = std::env::temp_dir().join(format!(
+        "rai-build-tiers-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let models = root.join("imported").join("models");
+    fs::create_dir_all(&models).unwrap();
+    let id = "model_demo_abcd12";
+    // Only two tiers present.
+    fs::write(models.join(format!("{id}_t512.raiasset")), b"x").unwrap();
+    fs::write(models.join(format!("{id}_t1024.raiasset")), b"x").unwrap();
+
+    let missing = missing_required_texture_tiers_for_model(Some(&root), id, None);
+    assert_eq!(missing, vec![2048, 4096]);
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn build_accepts_legacy_full_chain_model_without_tiers() {
+    let root = std::env::temp_dir().join(format!(
+        "rai-build-tiers-legacy-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let models = root.join("imported").join("models");
+    fs::create_dir_all(&models).unwrap();
+    let id = "model_demo_legacy";
+    fs::write(models.join(format!("{id}.raiasset")), b"x").unwrap();
+
+    let missing = missing_required_texture_tiers_for_model(Some(&root), id, None);
+    assert!(
+        missing.is_empty(),
+        "legacy full-chain should be accepted: {missing:?}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn build_accepts_complete_per_tier_model() {
+    let root = std::env::temp_dir().join(format!(
+        "rai-build-tiers-ok-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let models = root.join("imported").join("models");
+    fs::create_dir_all(&models).unwrap();
+    let id = "model_demo_full";
+    for side in [512u32, 1024, 2048, 4096] {
+        fs::write(models.join(format!("{id}_t{side}.raiasset")), b"x").unwrap();
+    }
+    let missing = missing_required_texture_tiers_for_model(Some(&root), id, None);
+    assert!(missing.is_empty(), "all tiers present: {missing:?}");
+    let _ = fs::remove_dir_all(&root);
 }

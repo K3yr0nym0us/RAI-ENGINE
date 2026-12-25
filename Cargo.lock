@@ -776,6 +776,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctt-astcenc"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8411a77c93f85191f606f9fad3af3f36ba4702f690d8d222571f274fc8af59c6"
+dependencies = [
+ "bitflags 2.13.2",
+ "cc",
+ "paste",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2938,6 +2949,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3308,6 +3325,7 @@ dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
  "cosmic-text",
+ "ctt-astcenc",
  "fixed_decimal",
  "fontdb",
  "glam 0.33.1",

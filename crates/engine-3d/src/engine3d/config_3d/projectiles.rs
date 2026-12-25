@@ -177,6 +177,31 @@ impl State {
         self.entity_hardness.insert(entity_id, hardness);
     }
 
+    pub fn entity_is_npc_for(&self, entity_id: EntityId) -> bool {
+        self.entity_is_npc.get(&entity_id).copied().unwrap_or(false)
+    }
+
+    /// El personaje jugador nunca puede ser NPC.
+    pub(crate) fn sanitize_entity_npc_flag(is_player: bool, requested_npc: bool) -> bool {
+        !is_player && requested_npc
+    }
+
+    pub fn set_entity_npc(&mut self, entity_id: EntityId, is_npc: bool) {
+        let is_player = self.play_character_entity == Some(entity_id);
+        let effective = Self::sanitize_entity_npc_flag(is_player, is_npc);
+        if is_player && is_npc {
+            log::warn!(
+                "[NPC] set_entity_npc rechazado: la entidad {} es el jugador",
+                entity_id
+            );
+        }
+        if effective {
+            self.entity_is_npc.insert(entity_id, true);
+        } else {
+            self.entity_is_npc.remove(&entity_id);
+        }
+    }
+
     pub fn is_runtime_projectile(&self, entity_id: EntityId) -> bool {
         self.active_projectiles
             .iter()
@@ -538,5 +563,22 @@ impl State {
             id,
             kind: "model".to_string(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn player_can_never_be_npc() {
+        // Player + requested NPC => must be cleared/refused.
+        assert!(!State::sanitize_entity_npc_flag(true, true));
+        // Player + not NPC => stays cleared.
+        assert!(!State::sanitize_entity_npc_flag(true, false));
+        // Non-player can be NPC.
+        assert!(State::sanitize_entity_npc_flag(false, true));
+        // Non-player can be not NPC.
+        assert!(!State::sanitize_entity_npc_flag(false, false));
     }
 }

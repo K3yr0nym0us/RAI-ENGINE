@@ -410,6 +410,11 @@ pub enum EngineCommand3dOnly {
         id: u32,
         hardness: u32,
     },
+    /// Marks an entity as an NPC (gameplay-agnostic role flag).
+    SetEntityNpc {
+        id: u32,
+        is_npc: bool,
+    },
     /// Configura el prompt/tooltip de interacción de una entidad.
     SetInteractable {
         id: u32,

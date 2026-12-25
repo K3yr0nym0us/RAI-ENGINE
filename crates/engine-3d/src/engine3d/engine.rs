@@ -187,6 +187,8 @@ pub struct State {
     pub entity_colision: std::collections::HashMap<EntityId, bool>,
     /// Dureza de gameplay por entidad (0 = no afecta proyectiles).
     pub entity_hardness: std::collections::HashMap<EntityId, u32>,
+    /// Marks this entity as an NPC (gameplay-agnostic role flag).
+    pub entity_is_npc: std::collections::HashMap<EntityId, bool>,
     /// Hijo → ancla + transform local (fusión de entidades o socket en editor).
     pub entity_attachments: std::collections::HashMap<
         EntityId,

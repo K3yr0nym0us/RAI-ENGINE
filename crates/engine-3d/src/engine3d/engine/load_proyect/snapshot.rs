@@ -99,6 +99,7 @@ pub fn saved_scene_from_snapshot_payload(
             bone_physics: e.bone_physics.clone(),
             projectile: e.projectile.clone(),
             interactable: e.interactable.clone(),
+            is_npc: e.is_npc,
         }
     }
 
@@ -282,6 +283,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             physics_type: Some("static".to_string()),
             colision: true,
             hardness: 0,
+            is_npc: false,
             animations: None,
             scripts: None,
             controls: None,
@@ -314,6 +316,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             physics_type: Some("static".to_string()),
             colision: true,
             hardness: 0,
+            is_npc: false,
             animations: None,
             scripts: None,
             controls: None,
@@ -348,6 +351,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         physics_type: Some("dynamic".to_string()),
         colision: true,
         hardness: 0,
+        is_npc: false,
         animations: None,
         scripts: None,
         controls: None,

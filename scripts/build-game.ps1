@@ -289,15 +289,11 @@ function Invoke-TextureCookStep {
         [string[]]$Textures,
         [string]$Platform
     )
-    # Texture transcode for the target platform (card #16-bis API):
-    # `rai_engine_core::assets::transcode_raiasset_textures`, driven here via
-    # its CLI (`texture_cook <in> <out> --platform windows|linux`): editor-baked
-    # BC7/BC5 model textures pass through untouched; RGBA8 leftovers (legacy
-    # projects, <64px) become BC7 (albedo/MR/AO/emissive) / BC5 (normal). This
-    # runs only on the staged payload copy under $Out, never on project files.
-    # Loose payload images (png/jpg...) are
-    # already encoded by the editor and stay as saved (compression_type 0 in
-    # build.json); only .raiasset payloads are transcoded.
+    # Texture transcode for the target platform (core API via texture_cook CLI).
+    # Editor-baked BC7/BC5 model textures pass through untouched; RGBA8 leftovers
+    # (legacy projects, <64px) are encoded by role/platform and partial mip chains
+    # are completed. Runs only on the staged payload copy under $Out, never on
+    # project files. Loose payload images stay as saved (compression_type 0).
     $models = @(
         Get-ChildItem $PayloadDir -Recurse -File -Filter "*.raiasset" | ForEach-Object {
             $_.FullName.Substring($PayloadDir.Length + 1).Replace("\", "/")
@@ -326,8 +322,7 @@ function Invoke-TextureCookStep {
         }
     }
     if (-not $cookBin) {
-        Write-Warning "[build-game] hay $($models.Count) .raiasset pero no hay texture_cook disponible (compilalo sin -NoBuild o pasa -TextureCookBin); texturas sin transcodificar (profile: none)"
-        return "none"
+        throw "[build-game] hay $($models.Count) .raiasset pero no hay texture_cook disponible (compilalo sin -NoBuild o pasa -TextureCookBin); abortando para no empaquetar texturas RGBA sin perfil (profile:none prohibido)"
     }
 
     foreach ($relative in $models) {

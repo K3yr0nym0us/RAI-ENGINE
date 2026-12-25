@@ -233,6 +233,7 @@ impl State {
             entity_blueprint_ids: HashMap::new(),
             entity_colision: HashMap::new(),
             entity_hardness: HashMap::new(),
+            entity_is_npc: HashMap::new(),
             entity_attachments: HashMap::new(),
             entity_sockets: HashMap::new(),
             bone_index_cache: HashMap::new(),

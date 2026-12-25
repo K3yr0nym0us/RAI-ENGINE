@@ -22,6 +22,15 @@ use self::assets::pack_into_staging;
 use self::catalogs::{copy_catalogs, rewrite_catalog_paths};
 use self::models::copy_raiasset_models;
 
+/// Tiers de textura faltantes para un modelo en un build de juego.
+pub fn missing_required_texture_tiers_for_model(
+    extract_dir: Option<&Path>,
+    model_id: &str,
+    rel: Option<&str>,
+) -> Vec<u32> {
+    models::missing_required_texture_tiers(extract_dir, model_id, rel)
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PackReport {
     pub files: usize,

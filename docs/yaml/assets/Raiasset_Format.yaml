@@ -82,50 +82,50 @@ editor_contract:
     modelo. Reject no toca ningún archivo del modelo (solo PNG temporales).
 
 build_cook:
-  # Compresión en el paso de build (card #16): el cook convierte a BC por
-  # plataforma y rol las texturas RGBA8 que queden en el `.raiasset` (proyectos
-  # legados del bake sin compresión y assets <64 px) y deja intactas las que
-  # ya vienen en BC del bake del editor. Opera solo sobre copias de
+  # Compresión en el paso de build: el cook convierte a BC/ASTC por
+  # plataforma/rol las texturas RGBA8 que queden en el `.raiasset`
+  # (proyectos legados o assets <64 px). Opera solo sobre copias de
   # staging/dist (`scripts/build-game.*`); el editable nunca se toca.
   api: |
     core (`crates/core/src/assets/transcode.rs` + `bcn.rs`, reexportado en `assets`):
-      transcode_raiasset_textures(input: &[u8], platform) -> Result<Vec<u8>, String>
+      transcode_raiasset_textures(input, platform)
+        -> Result<Vec<u8>, String>
         Parsea el `.raiasset`, asigna cada textura RGBA8 a su rol desde los
-        chunks `Material`, la convierte a BC, genera los mips que falten y
-        reempaqueta. Las texturas ya en BC pasan intactas, sin re-codificar. Los
-        chunks no-textura se copian byte a byte (misma forma almacenada);
-        solo cambian payloads de textura y offsets/tamaños del directorio.
-        Entrada inválida -> Err con contexto, nunca pánico.
-      PlatformTextureProfile: WindowsVulkan | LinuxVulkan (mismo esquema hoy;
-        enum abierto a un futuro ASTC si se abre Android).
-      CLI: `texture_cook <in.raiasset> <out.raiasset> --platform windows|linux`
-        (binario `crates/core/src/bin/texture_cook.rs`; exit 0 ok, 1 E/S o
-        transcodificación, 2 uso incorrecto) para los scripts de build.
+        chunks `Material`, la convierte al formato destino, completa cadenas
+        de mips parciales hasta 1x1 y reempaqueta. Las texturas ya en bloque
+        (BC/ASTC) pasan intactas tras validar decode. Los chunks no-textura se
+        copian byte a byte (misma forma almacenada); solo cambian payloads de
+        textura y offsets/tamaños del directorio. Entrada inválida -> Err.
+      PlatformTextureProfile: WindowsVulkan | LinuxVulkan | AndroidAstc.
+      CLI: `texture_cook <in.raiasset> <out.raiasset> --platform windows|linux|android`
+        (crates/core/src/bin/texture_cook.rs; exit 0 ok, 1 E/S/transcode, 2 uso).
       Por nivel/perfil: compress_rtex_image + TextureCompressionProfile
-        (Uncompressed | Bc1 | Bc5 | Bc7Opaque | Bc7Alpha), encode_bc1_level /
-        encode_bc5_level / encode_bc7_level, decode_*_level,
-        decode_rtex_mips_rgba, pack_orm.
-    Ajustes BC del cook: `intel_tex_2` *basic* + relleno por replicación de
-    borde a múltiplos de 4 (los mismos del histórico bake BC de engine-3d).
+        (Uncompressed | Bc1 | Bc5 | Bc7Opaque | Bc7Alpha | Astc6x6).
+    BC: `intel_tex_2` basic + relleno por replicación de borde a múltiplos de 4.
+    ASTC 6x6: `ctt-astcenc` (vendored ARM astcenc), profile LDR + UNORM8 decode.
   platform_profiles:
     windows_vulkan:
-      albedo: "BC7 (Alpha si algún texel tiene alfa < 255; si no, Opaque) — sRGB"
-      normal: "BC5 (x/y; la z se reconstruye al decodificar/muestrear) — lineal"
-      metallic_roughness: "BC7 Opaque (G=rugosidad, B=metalicidad) — lineal"
-      occlusion: "BC7 Opaque (R=AO) — lineal"
+      albedo: "BC7 (Alpha si algun texel tiene alfa < 255; si no, Opaque)"
+      normal: "BC5 (x/y; z reconstruida) lineal"
+      metallic_roughness: "BC7 Opaque (G=rugosidad, B=metalicidad) lineal"
+      occlusion: "BC7 Opaque (R=AO) lineal"
       emissive: "BC7 Opaque"
-    linux_vulkan: "mismo esquema que Windows (sin cambios en esta tanda)"
-    unreferenced_texture: "sin rol en ningún Material -> se trata como albedo (chunk 0 es el albedo por defecto del loader)"
+    linux_vulkan: "mismo esquema que Windows."
+    android_astc:
+      status: "cook CLI only (sin export/runtime/build Android en repo)"
+      all_roles: "ASTC 6x6 LDR (128-bit block). Verificación por inspección de payload/roundtrip."
+    unreferenced_texture: "sin rol en ningún Material -> se trata como albedo"
     shared_texture: "si una textura se referencia en dos ranuras, manda la más restrictiva (Normal > MR > AO > emisivo > albedo)"
+  behavior:
+    full_resolution: "El cook conserva la cadena completa de mips (no descarta el mip superior). La calidad de texturas la selecciona el jugador en runtime."
   profiles:
     Bc7Alpha: albedo con alfa. BC7 es el perfil completo de escritorio.
     Bc7Opaque: MR, AO y emisivo (sin alfa; decodifica con alfa 255).
     Bc5: normal maps (dos canales; x/y exactos, z reconstruida).
-    Bc1: texturas opacas de presupuesto estrecho (4 bpp), solo vía perfil
-      suelto; el transcodificador por plataforma no lo asigna a ningún rol.
-      Error medio medido en tests (foto sintética 64x64) — BC1 ≈ 3,7 y
-      BC7 ≈ 2,2 niveles/canal RGB; en el transcodificado — albedo ≈ 1,6,
-      MR (G/B) ≈ 0,1, normal (x/y) ≈ 0.
+    Bc1: codec legacy (4 bpp). El cook desktop no lo asigna (el runtime de
+      escritorio lo decodificaría a RGBA8 y aumentaría VRAM); se conserva para
+      decodificar artefactos antiguos.
+    Astc6x6: perfil Android (cook CLI). Sin ruta GPU en el runtime de escritorio.
     Uncompressed: respaldo RGBA8 dentro del mismo contenedor.
   orm:
     layout: "R = AO, G = rugosidad, B = metalicidad, A = 255 (util pack_orm)"
@@ -136,7 +136,7 @@ build_cook:
       perfil de cocinado es `Bc7Opaque`. El albedo sí es dato sRGB; normal,
       MR y AO también son dato lineal.
     bc4_deviation: |
-      La checklist pedía «ORM BC4», pero BC4 es de un solo canal (dual RG a
+      La checklist pedía “ORM BC4”, pero BC4 es de un solo canal (dual RG a
       lo sumo en BC5) y el pipeline NO guarda una textura ORM única: guarda
       metallic-roughness (G+B) y oclusión (R) como texturas separadas,
       muestreadas así por el shader. BC4 no puede portar metallic-roughness
@@ -145,12 +145,12 @@ build_cook:
       Opaque (16 B/bloque). BC3 tampoco se añade (BC7 cubre el alfa).
   runtime: |
     engine-3d sube BC7/BC5 directos a sus arrays GPU cuando la cadena es
-    válida; todo lo demás (RGBA8 <64 px o de proyectos legados, y BC1) se
-    decodifica a RGBA en el loader (`decode_rtex_mips`, con BC1 vía core). Los
-    `.raiasset` RGBA8 de proyectos del bake sin compresión siguen cargando
-    igual (necesitan un reimport en el editor para volver a BC). No hay array BC1: la subida
-    directa BC1 a GPU queda fuera de alcance. engine-2d no lee RTEX (no
-    hornea `.raiasset` de modelos).
+    válida; todo lo demás (RGBA8 <64 px o de proyectos legados, y BC1/ASTC en
+    escritorio) se decodifica a RGBA en el loader (`decode_rtex_mips`, con
+    BC1/ASTC vía core). Los `.raiasset` RGBA8 de proyectos del bake sin
+    compresión siguen cargando igual (necesitan un reimport en el editor para
+    volver a BC). No hay array BC1: la subida directa BC1 a GPU queda fuera de
+    alcance. engine-2d no lee RTEX (no hornea `.raiasset` de modelos).
 
 raiasset:
   magic: RAIA
@@ -285,21 +285,21 @@ tier_bake:
 
 rtex:
   magic: RTEX
-  version: 2
+  version: 3
   layout_bytes: |
     [4]  magic "RTEX"
-    [2]  version u16 LE (escribe 2; el lector acepta 1 y 2, misma cabecera)
+    [2]  version u16 LE (escribe 3; el lector acepta 1..3, misma cabecera)
     [4]  width u32 LE
     [4]  height u32 LE
     [1]  mip_count
     [1]  texture_format
     [1]  compression_type
     [2]  reserved (0)
-    […]  mip0 .. mipN concatenados (bloques o RGBA8 según texture_format),
-         cada mip con `ceil(w/4) · ceil(h/4) · bytes_por_bloque` (BC) o
-         `w·h·4` (RGBA8); las dimensiones se parten por nivel con
-         `(w/2).max(1)`. Al codificar, los bordes no múltiplos de 4 se
-         rellenan replicando el píxel de borde; al decodificar se recortan.
+    [.]  mip0 .. mipN concatenados (bloques o RGBA8 según texture_format).
+         BC1/5/7: `ceil(w/4) × ceil(h/4) × bytes_por_bloque` (bordes rellenados
+         por replicación al codificar, recortados al decodificar). ASTC 6x6:
+         `ceil(w/6) × ceil(h/6) × 16`. RGBA8: `w×h×4`. Dimensiones por nivel
+         con `(w/2).max(1)`.
 
   texture_format:
     0:
@@ -316,21 +316,29 @@ rtex:
       note: normal maps tangentes del bake del editor y del artefacto de build; dos canales, `z` reconstruida al muestrear.
     3:
       id: Bc1Unorm
-      status: build_cook_only
+      status: build_cook_only_legacy
       note: |
-        BC1/DXT1 (bloques 4x4 de 8 B, 4 bpp, sin alfa útil). Lo escribe solo
-        el cook de build (perfil `Bc1` de core); el bake del editor nunca lo
-        emite. El runtime 3D lo decodifica a RGBA (sin array BC1 en GPU).
-        La v1 nunca escribió el id 3 (estaba retirado), así que reutilizarlo
-        no pisa ningún archivo existente.
+        BC1/DXT1 (bloques 4x4 de 8 B, 4 bpp, sin alfa util). El codec existe
+        (encode/decode) pero el cook desktop no lo selecciona: el runtime 3D
+        no tiene ruta BC1 en GPU y lo decodifica a RGBA8 (aumentaría VRAM).
+        El cook desktop emite BC7/BC5 conservando la cadena de mips completa.
+        El loader sigue decodificando BC1 a RGBA para compatibilidad con
+        artefactos antiguos.
+    4:
+      id: Astc6x6Unorm
+      status: build_cook_cli_only
+      note: |
+        ASTC 6x6 LDR (bloques 6x6 de 16 B, 128-bit). Perfil de cook Android,
+        expuesto solo por la CLI `texture_cook` (sin export/runtime/build
+        Android end-to-end en el repo). No hay subida/runtime ASTC en el
+        runtime de escritorio; se verifica por inspección del payload y tests
+        de roundtrip en core.
     rule: |
-      ASTC/BC6H siguen fuera: ASTC solo tendría sentido con Android
-      (fuera de alcance en esta tanda) y BC6H no tiene consumidor. BC4
-      tampoco entra: el pipeline guarda MR (2 canales) y AO (1) por
-      separado y BC4 no porta MR; ver la desviación en build_cook.orm.
-      El códec se selecciona SOLO con `texture_format`, nunca con
-      `compression_type` (ver abajo): así los `.raiasset` BC antiguos, con
-      `compression_type = 0`, se siguen leyendo igual que los RGBA8 legados.
+      BC6H sigue fuera (sin consumidor). BC4 tampoco entra: el pipeline guarda
+      MR (2 canales) y AO (1) por separado y BC4 no porta MR; ver la desviación
+      en build_cook.orm. El códec se selecciona SOLO con `texture_format`,
+      nunca con `compression_type` (ver abajo): así los `.raiasset` BC
+      antiguos, con `compression_type = 0`, se siguen leyendo igual.
 
   compression_type:
     0:
@@ -359,9 +367,9 @@ manifest_reference:
 implementation:
   rtex: crates/core/src/assets/rtex.rs
   raiasset: crates/core/src/assets/raiasset.rs
-  bcn_core: crates/core/src/assets/bcn.rs (codec BC1/BC5/BC7, perfiles de cook, pack_orm)
+  bcn_core: crates/core/src/assets/bcn.rs (codec BC1/BC5/BC7/ASTC6x6, perfiles de cook, pack_orm)
   transcode_core: crates/core/src/assets/transcode.rs (transcode_raiasset_textures + perfiles de plataforma)
-  texture_cook_cli: crates/core/src/bin/texture_cook.rs
+  texture_cook_cli: crates/core/src/bin/texture_cook.rs (platform windows|linux|android)
   bcn: crates/engine-3d/src/engine3d/assets/bcn.rs (reusa helpers BC5/BC7/padding de rai-engine-core; conserva encode BC7/BC5 del bake, decode BC7/BC5/BC1 al cargar, cadenas/caché y tests en caliente)
   tier_bake: crates/engine-3d/src/engine3d/assets/tier_bake.rs
   registry: crates/engine-3d/src/engine3d/assets/registry.rs

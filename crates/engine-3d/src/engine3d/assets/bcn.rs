@@ -117,6 +117,9 @@ pub fn decode_rtex_mips(rtex: &RtexData) -> Vec<Vec<u8>> {
         TextureFormat::Bc5Unorm => decode_bc5,
         // BC1 no tiene array GPU propio: siempre se decodifica a RGBA (core).
         TextureFormat::Bc1Unorm => decode_bc1,
+        // ASTC 6x6: perfil de cook Android (CLI). Sin ruta GPU en escritorio;
+        // se decodifica a RGBA si aparece.
+        TextureFormat::Astc6x6Unorm => decode_astc6x6,
         TextureFormat::Rgba8UnormSrgb => return rtex.mips.clone(),
     };
     let (mut w, mut h) = (rtex.width, rtex.height);
@@ -146,6 +149,12 @@ pub(crate) fn decode_bc7(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
 /// decodifica con el lector compartido de core, sin array BC1 en GPU.
 pub(crate) fn decode_bc1(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
     rai_engine_core::assets::decode_bc1_level(blocks, width, height)
+}
+
+/// Decodifica los bloques de un mip ASTC 6x6 a RGBA8 exacto (`width`×`height`).
+/// Perfil de cook Android (CLI); sin ruta GPU en el runtime de escritorio.
+pub(crate) fn decode_astc6x6(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
+    rai_engine_core::assets::decode_astc6x6_level(blocks, width, height)
 }
 
 /// Decodifica los bloques de un mip BC5 a RGBA8 exacto (`width`×`height`).
@@ -561,8 +570,8 @@ mod tests {
     #[test]
     fn core_bc7_level_matches_engine_encoder_bytes() {
         // El encoder del bake y el del cook de core deben coincidir: mismos
-        // ajustes *basic* y mismo relleno de borde ⇒ mismos bytes BC7, y el
-        // decoder de este módulo (el del loader) lee los bloques del cook.
+        // ajustes *basic* y mismo relleno de borde => mismos bytes BC7, y el
+        // decoder de este modulo (el del loader) lee los bloques del cook.
         let side = 64u32;
         let rgba = synthetic_normal_map(side);
         let cooked = rai_engine_core::assets::encode_bc7_level(

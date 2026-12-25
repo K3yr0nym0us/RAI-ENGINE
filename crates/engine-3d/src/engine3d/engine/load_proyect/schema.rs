@@ -271,6 +271,8 @@ pub struct SavedEntity3D {
     #[serde(default)]
     pub hardness: u32,
     #[serde(default)]
+    pub is_npc: bool,
+    #[serde(default)]
     pub animations: Option<Vec<SavedAnimation>>,
     #[serde(default)]
     pub scripts: Option<Vec<SavedScript>>,
@@ -392,6 +394,7 @@ pub struct PendingRestore {
     pub physics_type: String,
     pub colision: bool,
     pub hardness: u32,
+    pub is_npc: bool,
     pub animations: Option<Vec<SavedAnimation>>,
     pub scripts: Option<Vec<SavedScript>>,
     pub control_bindings: Option<ControlBindingsData>,
@@ -501,5 +504,27 @@ mod tests {
             Some("model_male_base_mesh")
         );
         assert_eq!(partial.retarget_clip, None);
+    }
+
+    #[test]
+    fn npc_flag_defaults_to_false_and_roundtrips() {
+        let without: SavedEntity3D =
+            serde_json::from_str(&entity_json("")).expect("entity without npc key");
+        assert!(!without.is_npc);
+
+        let with_npc: SavedEntity3D =
+            serde_json::from_str(&entity_json(r#","is_npc":true"#)).expect("entity with npc");
+        assert!(with_npc.is_npc);
+
+        let serialized = serde_json::to_value(&with_npc).expect("serialize entity");
+        assert_eq!(
+            serialized
+                .get("is_npc")
+                .and_then(serde_json::Value::as_bool),
+            Some(true)
+        );
+        let roundtrip: SavedEntity3D =
+            serde_json::from_value(serialized).expect("deserialize serialized entity");
+        assert!(roundtrip.is_npc);
     }
 }

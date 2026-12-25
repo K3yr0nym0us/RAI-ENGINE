@@ -21,6 +21,7 @@ pub(crate) enum PropTab {
     Bones,
     Projectile,
     Tooltips,
+    Npc,
 }
 
 /// Acción pendiente de una confirmación mostrada dentro de la ventana.
@@ -318,6 +319,7 @@ pub(crate) struct EntityPropertiesState {
     pub is_execution_area: bool,
     pub is_from_blueprint: bool,
     pub is_projectile: bool,
+    pub is_npc: bool,
     /// Categoría 3D de la entidad (`environment`, `weapon`, `object`, …): la
     /// modal de propiedades filtra el selector de modelos con ella.
     pub entity_category: Option<String>,
@@ -400,6 +402,7 @@ impl Default for EntityPropertiesState {
             is_execution_area: Default::default(),
             is_from_blueprint: Default::default(),
             is_projectile: Default::default(),
+            is_npc: Default::default(),
             entity_category: Default::default(),
             current_model_path: Default::default(),
             reopen_after_model_picker: Default::default(),
@@ -500,14 +503,22 @@ impl EntityPropertiesState {
             || category3d == "projectile"
             || is_projectile_name(name);
 
+        let path = str_field(&meta, "path");
+        let path_marker = path.rsplit(['/', '\\']).next().unwrap_or(path.as_str());
+
         self.is_character = kind == "character" || category == "character";
         self.is_environment = kind == "scenario"
             || kind == "environment"
             || category == "environment"
             || category3d == "environment";
-        self.is_player =
-            kind == "player" || category == "player" || name.eq_ignore_ascii_case("player");
-        self.is_editor_camera = kind == "editor_camera" || category == "editor_camera";
+        self.is_player = kind == "player"
+            || category == "player"
+            || category3d == "player"
+            || path_marker == "[Player]"
+            || name.eq_ignore_ascii_case("player");
+        self.is_editor_camera = kind == "editor_camera"
+            || category == "editor_camera"
+            || path_marker == "[EditorCamera]";
         self.is_collider = kind == "collider";
         self.is_execution_area = kind == "execution_area";
         let blueprint_id = str_field(&meta, "blueprintId");
@@ -523,6 +534,11 @@ impl EntityPropertiesState {
             None
         };
         self.is_projectile = is_projectile;
+        self.is_npc = meta
+            .get("isNpc")
+            .and_then(Value::as_bool)
+            .or_else(|| meta.get("is_npc").and_then(Value::as_bool))
+            .unwrap_or(false);
         self.entity_category = if category3d.is_empty() {
             (!category.is_empty()).then(|| category.clone())
         } else {
