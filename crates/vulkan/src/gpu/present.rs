@@ -13,7 +13,7 @@ use super::super::error::{VulkanError, vk_error};
 use super::frame::create_frames;
 use super::frame_driver::FrameDriver;
 use super::swapchain::create_swapchain;
-use super::{FrameAcquire, FrameTarget, SharedGpu};
+use super::{FRAMES_IN_FLIGHT, FrameAcquire, FrameTarget, SharedGpu};
 pub struct PresentTarget {
     gpu: SharedGpu,
     surface_loader: ash::khr::surface::Instance,
@@ -80,7 +80,10 @@ impl PresentTarget {
         }
         .map_err(|error| vk_error("crear el command pool de la ventana secundaria", error))?;
         let frames = unsafe { create_frames(gpu.device(), command_pool)? };
-        let stream = gpu.register_frame_stream();
+        // Copy fence handles before moving frames into the driver so the retirement
+        // queue can poll this secondary stream when it goes idle.
+        let fences: [vk::Fence; FRAMES_IN_FLIGHT] = std::array::from_fn(|i| frames[i].fence);
+        let stream = gpu.register_frame_stream(fences);
         let driver = FrameDriver::new(swapchain_loader, swapchain, frames, stream, "ventana extra");
 
         Ok(Self {
@@ -140,6 +143,13 @@ impl Drop for PresentTarget {
             self.gpu.flush_retired_after_idle();
         }
         let stream = self.driver.stream();
+        // Unregister before destroying fences: note_frame_boundary may poll
+        // registered fence handles (get_fence_status is read-only). The device is
+        // idle and retired resources were flushed above, so no pending mark needs
+        // this stream.
+        self.gpu.unregister_frame_stream(stream);
+        // SAFETY: device is idle (or teardown is already failing), no in-flight
+        // work references these handles, and the stream is no longer registered.
         unsafe {
             self.driver.destroy(self.gpu.device());
             self.gpu
@@ -147,6 +157,5 @@ impl Drop for PresentTarget {
                 .destroy_command_pool(self.command_pool, None);
             self.surface_loader.destroy_surface(self.surface, None);
         }
-        self.gpu.unregister_frame_stream(stream);
     }
 }

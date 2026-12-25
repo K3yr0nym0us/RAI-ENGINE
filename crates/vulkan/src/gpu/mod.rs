@@ -98,6 +98,10 @@ struct GpuInner {
     one_shot_command: vk::CommandBuffer,
     /// Recursos cuyo handle se soltó mientras podían seguir referenciados por frames en vuelo.
     retire: Mutex<RetirementQueue<RetiredResource>>,
+    /// Fences por stream/slot para sondear streams secundarios inactivos y no
+    /// retener VRAM cuando dejaron de redibujar (los handles son válidos mientras
+    /// el stream esté registrado; el unregister ocurre antes de destruir el driver).
+    stream_fences: Mutex<std::collections::BTreeMap<FrameStreamId, [vk::Fence; FRAMES_IN_FLIGHT]>>,
     accel: Option<ash::khr::acceleration_structure::Device>,
     rt_pipeline: Option<ash::khr::ray_tracing_pipeline::Device>,
     rt_props: Option<RtProperties>,
@@ -122,6 +126,35 @@ impl GpuInner {
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner());
             retire.note_frame_boundary(stream, slot);
+            // Poll idle secondary streams whose fences signaled but never went
+            // through begin_frame again (e.g. a modal that stopped redrawing).
+            // We only observe state (get_fence_status, non-blocking) and only mark
+            // slots still flagged in_flight to avoid double-counting.
+            let in_flight = retire.in_flight_slots();
+            if !in_flight.is_empty() {
+                let fences = self
+                    .stream_fences
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner());
+                for (polled_stream, polled_slot) in in_flight {
+                    if polled_stream == stream && polled_slot == slot {
+                        continue;
+                    }
+                    let Some(stream_fences) = fences.get(&polled_stream) else {
+                        continue;
+                    };
+                    let Some(&fence) = stream_fences.get(polled_slot) else {
+                        continue;
+                    };
+                    // SAFETY: fence handle belongs to a registered FrameDriver.
+                    // PresentTarget unregisters before destroying its driver/fences,
+                    // and unregister takes the same locks, so the handle is valid here.
+                    let signaled = unsafe { self.device.get_fence_status(fence) } == Ok(true);
+                    if signaled {
+                        retire.note_frame_boundary_if_in_flight(polled_stream, polled_slot);
+                    }
+                }
+            }
             retire.take_ready()
         };
         destroy_retired_resources(&self.device, &self.allocator, ready);
@@ -324,21 +357,39 @@ impl SharedGpu {
             .retire(resource);
     }
 
-    /// Registers a secondary frame stream (`PresentTarget`).
-    pub(super) fn register_frame_stream(&self) -> FrameStreamId {
-        self.inner
+    /// Registers a secondary frame stream (`PresentTarget`) and its per-slot
+    /// fences so idle streams can be polled for completion.
+    pub(super) fn register_frame_stream(
+        &self,
+        fences: [vk::Fence; FRAMES_IN_FLIGHT],
+    ) -> FrameStreamId {
+        let mut retire = self
+            .inner
             .retire
             .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let id = retire.register_stream();
+        self.inner
+            .stream_fences
+            .lock()
             .unwrap_or_else(|poison| poison.into_inner())
-            .register_stream()
+            .insert(id, fences);
+        id
     }
 
     pub(super) fn unregister_frame_stream(&self, stream: FrameStreamId) {
-        self.inner
+        // Lock order: retire -> stream_fences (matches note_frame_boundary).
+        let mut retire = self
+            .inner
             .retire
             .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        self.inner
+            .stream_fences
+            .lock()
             .unwrap_or_else(|poison| poison.into_inner())
-            .unregister_stream(stream);
+            .remove(&stream);
+        retire.unregister_stream(stream);
     }
 
     /// Drains retired resources after a successful `device_wait_idle`.

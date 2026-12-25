@@ -600,6 +600,7 @@ impl SharedGpu {
                 one_shot_command,
                 one_shot_lock: Mutex::new(()),
                 retire: Mutex::new(RetirementQueue::new()),
+                stream_fences: Mutex::new(std::collections::BTreeMap::new()),
                 accel,
                 rt_pipeline,
                 rt_props,
