@@ -26,6 +26,7 @@ pub type LiveFrameMetrics = (
 // ---------------------------------------------------------------------------
 pub struct App {
     pub(super) state: Option<crate::engine3d::engine::State>,
+    pub(super) touch_controls: crate::engine3d::touch_controls::TouchControlsState,
     // ── Cámara orbital (MMB + modificadores)
     pub(super) mouse_middle: bool,
     /// ── Cámara libre del editor: RMB mantiene pulsado el "mirar alrededor".
@@ -76,6 +77,7 @@ impl App {
     pub fn new_in_editor(state: crate::engine3d::engine::State) -> Self {
         Self {
             state: Some(state),
+            touch_controls: crate::engine3d::touch_controls::TouchControlsState::default(),
             mouse_middle: false,
             mouse_right: false,
             editor_keys: HashSet::new(),

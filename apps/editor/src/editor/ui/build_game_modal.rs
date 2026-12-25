@@ -8,6 +8,7 @@
 use egui::RichText;
 use egui_phosphor::regular as icons;
 
+use crate::editor::app::AndroidPreflightStatus;
 use crate::editor::app::{BuildPlatform, EditorApp};
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
@@ -37,6 +38,8 @@ const BUTTON_H: f32 = 30.0;
 const BROWSE_BUTTON_W: f32 = 120.0;
 /// Hueco siempre reservado para la nota de host (alto fijo de ventana).
 const HOST_NOTE_H: f32 = 24.0;
+/// Bloque de preflight Android (título + estado + lista acotada + acción).
+const ANDROID_PREFLIGHT_H: f32 = 180.0;
 const SEPARATOR_H: f32 = 9.0;
 /// Holgura sobre la suma de filas para que ningún footer quede recortado.
 const HEIGHT_SLACK: f32 = 12.0;
@@ -67,6 +70,8 @@ pub const WINDOW_HEIGHT: f64 = (2.0 * PANEL_PAD
     + 4.0
     + BUTTON_H
     + 10.0
+    + ANDROID_PREFLIGHT_H
+    + 10.0
     + SEPARATOR_H
     + 8.0
     + BUTTON_H
@@ -92,7 +97,7 @@ fn platform_description(locale: Locale, platform: BuildPlatform) -> &'static str
         BuildPlatform::Windows => tr(locale, "Velopack Setup.exe installer"),
         BuildPlatform::Linux => tr(locale, "Velopack package for Linux"),
         BuildPlatform::MacOS => tr(locale, "No toolchain yet"),
-        BuildPlatform::Android => tr(locale, "Not opened yet"),
+        BuildPlatform::Android => tr(locale, "Debug APK (Android SDK/NDK)"),
         BuildPlatform::Xbox | BuildPlatform::PlayStation | BuildPlatform::NintendoSwitch => {
             tr(locale, "No SDK yet")
         }
@@ -238,6 +243,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     let mut confirm = false;
     let mut browse = false;
+    let mut recheck_android = false;
 
     ui_kit::modal_panel(ui, |ui| {
         ui.vertical_centered(|ui| {
@@ -306,13 +312,80 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
 
         ui.add_space(10.0);
+        ui_kit::caption(ui, tr(locale, "Build requirements"));
+        ui.add_space(4.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), ANDROID_PREFLIGHT_H - CAPTION_H - 4.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                if app.build_platform == BuildPlatform::Android {
+                    match &app.build_android_preflight {
+                        AndroidPreflightStatus::Idle | AndroidPreflightStatus::Checking => {
+                            ui_kit::note(ui, tr(locale, "Checking Android build requirements..."));
+                        }
+                        AndroidPreflightStatus::Error(err) => {
+                            ui_kit::note(ui, tr(locale, "Could not verify Android requirements."));
+                            ui.add_space(4.0);
+                            ui_kit::body_text(ui, err);
+                        }
+                        AndroidPreflightStatus::Done(report) if report.ok => {
+                            ui_kit::note(ui, tr(locale, "All Android requirements are ready."));
+                        }
+                        AndroidPreflightStatus::Done(report) => {
+                            ui_kit::note(
+                                ui,
+                                tr(
+                                    locale,
+                                    "Missing requirements for the current host. Install them, then re-check.",
+                                ),
+                            );
+                            ui.add_space(6.0);
+                            egui::ScrollArea::vertical()
+                                .id_salt("android_preflight_missing")
+                                .max_height(96.0)
+                                .show(ui, |ui| {
+                                    for item in &report.missing {
+                                        let line = format!("• {} — {}", item.message, item.install);
+                                        ui_kit::body_text(ui, &line);
+                                        ui.add_space(4.0);
+                                    }
+                                });
+                        }
+                    }
+                    ui.add_space(6.0);
+                    let can_recheck =
+                        !matches!(app.build_android_preflight, AndroidPreflightStatus::Checking);
+                    if ui_kit::wide_button_click_sized(
+                        ui,
+                        140.0,
+                        icons::ARROWS_CLOCKWISE,
+                        tr(locale, "Re-check"),
+                        "",
+                        theme::TEXT,
+                    ) && can_recheck
+                    {
+                        recheck_android = true;
+                    }
+                } else {
+                    ui_kit::note(ui, tr(locale, "No extra requirements to check for this platform."));
+                }
+            },
+        );
+
+        ui.add_space(10.0);
         ui.separator();
         ui.add_space(8.0);
+        let android_ready = match app.build_platform {
+            BuildPlatform::Android => matches!(
+                &app.build_android_preflight,
+                AndroidPreflightStatus::Done(report) if report.ok
+            ),
+            _ => true,
+        };
         let can_build = app.build_platform.available_on_host()
             && !app.build_out_draft.trim().is_empty()
-            && app.can_build();
-        // Única acción del footer, a todo el ancho: `modal_button` pinta
-        // icono + etiqueta centrados en su rect.
+            && app.can_build()
+            && android_ready;
         let width = ui.available_width();
         if ui_kit::modal_button(
             ui,
@@ -332,6 +405,10 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             .pick_folder()
     {
         app.build_out_draft = path.to_string_lossy().into_owned();
+    }
+
+    if recheck_android {
+        app.start_android_preflight_check();
     }
 
     if confirm {

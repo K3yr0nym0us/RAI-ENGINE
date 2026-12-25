@@ -8174,6 +8174,76 @@
       "template": {
         "text": "将此实体标记为NPC"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Build requirements"
+      },
+      "source": "Build requirements",
+      "template": {
+        "text": "构建要求"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Checking Android build requirements..."
+      },
+      "source": "Checking Android build requirements...",
+      "template": {
+        "text": "正在检查 Android 构建要求..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not verify Android requirements."
+      },
+      "source": "Could not verify Android requirements.",
+      "template": {
+        "text": "无法验证 Android 要求。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All Android requirements are ready."
+      },
+      "source": "All Android requirements are ready.",
+      "template": {
+        "text": "所有 Android 要求均已就绪。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Missing requirements for the current host. Install them, then re-check."
+      },
+      "source": "Missing requirements for the current host. Install them, then re-check.",
+      "template": {
+        "text": "当前主机缺少要求。安装后重新检查。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Re-check"
+      },
+      "source": "Re-check",
+      "template": {
+        "text": "重新检查"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No extra requirements to check for this platform."
+      },
+      "source": "No extra requirements to check for this platform.",
+      "template": {
+        "text": "此平台没有需要检查的额外要求。"
+      }
     }
   ]
 }

@@ -18,6 +18,7 @@ pub struct EguiHudInput {
     /// Claves ya avisadas por log (el snapshot corre cada frame).
     warned: HashSet<String>,
     /// Portapapeles del SO perezoso (arboard); `None` si no está disponible.
+    #[cfg(not(target_os = "android"))]
     clipboard: Option<arboard::Clipboard>,
     /// Último texto copiado por el HUD (respaldo si el SO no responde).
     clipboard_fallback: String,
@@ -39,6 +40,7 @@ impl Default for EguiHudInput {
             ppp: 1.0,
             focused: true,
             warned: HashSet::new(),
+            #[cfg(not(target_os = "android"))]
             clipboard: None,
             clipboard_fallback: String::new(),
             hovered_button_key: None,
@@ -62,17 +64,24 @@ impl EguiHudInput {
     /// Texto del portapapeles del SO para pegar (Ctrl/Cmd+V); si el SO no
     /// responde se usa el último copiado dentro del HUD.
     fn read_clipboard(&mut self) -> Option<String> {
-        if self.clipboard.is_none() {
-            self.clipboard = arboard::Clipboard::new().ok();
-        }
-        if let Some(clipboard) = self.clipboard.as_mut()
-            && let Ok(text) = clipboard.get_text()
-            && !text.is_empty()
+        #[cfg(target_os = "android")]
         {
-            self.clipboard_fallback.clone_from(&text);
-            return Some(text);
+            (!self.clipboard_fallback.is_empty()).then(|| self.clipboard_fallback.clone())
         }
-        (!self.clipboard_fallback.is_empty()).then(|| self.clipboard_fallback.clone())
+        #[cfg(not(target_os = "android"))]
+        {
+            if self.clipboard.is_none() {
+                self.clipboard = arboard::Clipboard::new().ok();
+            }
+            let clipboard = self.clipboard.as_mut()?;
+            if let Ok(text) = clipboard.get_text()
+                && !text.is_empty()
+            {
+                self.clipboard_fallback.clone_from(&text);
+                return Some(text);
+            }
+            (!self.clipboard_fallback.is_empty()).then(|| self.clipboard_fallback.clone())
+        }
     }
 
     /// Texto a pegar para una tecla física: solo Ctrl/Cmd+V pulsado.
@@ -90,11 +99,14 @@ impl EguiHudInput {
     /// Escribe al portapapeles del SO lo que egui copió (`CopyText`).
     pub fn write_clipboard(&mut self, text: &str) {
         self.clipboard_fallback = text.to_owned();
-        if self.clipboard.is_none() {
-            self.clipboard = arboard::Clipboard::new().ok();
-        }
-        if let Some(clipboard) = self.clipboard.as_mut() {
-            let _ = clipboard.set_text(text.to_owned());
+        #[cfg(not(target_os = "android"))]
+        {
+            if self.clipboard.is_none() {
+                self.clipboard = arboard::Clipboard::new().ok();
+            }
+            if let Some(clipboard) = self.clipboard.as_mut() {
+                let _ = clipboard.set_text(text.to_owned());
+            }
         }
     }
 

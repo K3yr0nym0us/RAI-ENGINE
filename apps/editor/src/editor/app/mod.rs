@@ -10,7 +10,7 @@ mod state;
 mod tests;
 mod types;
 
-pub use self::build::{BuildEvent, BuildPlatform, PendingBuild};
+pub use self::build::{AndroidPreflightStatus, BuildEvent, BuildPlatform, PendingBuild};
 pub use self::events::{ControlSummary, DebugMetrics, PlayView, SelectedEntity};
 pub use self::logs::LogEntry;
 #[cfg(test)]

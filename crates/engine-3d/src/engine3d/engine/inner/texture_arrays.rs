@@ -242,7 +242,7 @@ impl State {
             &self.vulkan,
             side,
             4,
-            crate::engine3d::texture::TextureArray::BC7_FORMAT,
+            crate::engine3d::texture::TextureArray::preferred_model_block_format(),
         ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
@@ -265,7 +265,12 @@ impl State {
         }
         use crate::engine3d::texture::TextureArray;
         let side = crate::engine3d::texture::array_side_for_cap(self.texture_source_cap());
-        match TextureArray::new_with_format(&self.vulkan, side, 4, TextureArray::BC5_FORMAT) {
+        match TextureArray::new_with_format(
+            &self.vulkan,
+            side,
+            4,
+            TextureArray::preferred_normal_block_format(),
+        ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
                 self.normal_texture_array = Some(array);
@@ -290,7 +295,7 @@ impl State {
             &self.vulkan,
             side,
             4,
-            crate::engine3d::texture::TextureArray::BC7_FORMAT,
+            crate::engine3d::texture::TextureArray::preferred_model_block_format(),
         ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
@@ -312,7 +317,12 @@ impl State {
         }
         use crate::engine3d::texture::TextureArray;
         let side = crate::engine3d::texture::MID_TEXTURE_SIZE;
-        match TextureArray::new_with_format(&self.vulkan, side, 4, TextureArray::BC5_FORMAT) {
+        match TextureArray::new_with_format(
+            &self.vulkan,
+            side,
+            4,
+            TextureArray::preferred_normal_block_format(),
+        ) {
             Ok(mut array) => {
                 array.set_max_source_dim(self.texture_source_cap());
                 self.mid_normal_texture_array = Some(array);

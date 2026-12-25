@@ -474,11 +474,15 @@ impl State {
                 crate::engine3d::texture::MID_TEXTURE_SIZE
             }
         };
+        let block_dim = match chain.format {
+            rai_engine_core::assets::TextureFormat::Astc6x6Unorm => 6,
+            _ => 4,
+        };
         encoded_window_for_array(
             chain.side,
             chain.levels(),
             side,
-            block_array_mip_levels(side),
+            block_array_mip_levels(side, block_dim),
         )
         .is_some()
     }

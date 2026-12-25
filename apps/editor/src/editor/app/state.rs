@@ -137,6 +137,11 @@ pub struct EditorApp {
     pub build_platform: BuildPlatform,
     /// Borrador de la carpeta de salida del instalador (campo de la modal).
     pub build_out_draft: String,
+    /// Preflight de Android (comprobación en hilo aparte vía script CheckOnly).
+    pub build_android_preflight: crate::editor::app::build::AndroidPreflightStatus,
+    /// Canal del resultado del preflight de Android.
+    pub build_android_preflight_rx:
+        Option<std::sync::mpsc::Receiver<crate::editor::app::build::AndroidPreflightStatus>>,
     /// Proxy del event loop para el timeout de guardado.
     pub proxy: Option<EventLoopProxy<UserEvent>>,
     pub left_sidebar: SidebarLeftState,
@@ -338,6 +343,8 @@ impl EditorApp {
             build_modal_open: false,
             build_platform: BuildPlatform::host_default(),
             build_out_draft: String::new(),
+            build_android_preflight: crate::editor::app::build::AndroidPreflightStatus::default(),
+            build_android_preflight_rx: None,
             proxy: None,
             left_sidebar: SidebarLeftState::default(),
             right_sidebar: SidebarRightState::default(),

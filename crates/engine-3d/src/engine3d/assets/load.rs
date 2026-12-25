@@ -824,6 +824,17 @@ mod skinned_load_tests {
     }
 
     #[test]
+    fn missing_raiasset_read_reports_error() {
+        let err = match load_raiasset_cpu(std::path::Path::new(
+            "definitely_missing_player_mesh.raiasset",
+        )) {
+            Ok(_) => panic!("missing asset must fail"),
+            Err(err) => err,
+        };
+        assert!(!err.is_empty());
+    }
+
+    #[test]
     fn header_exposes_the_source_fingerprint_it_was_baked_from() {
         // La huella (tamaño + mtime de la fuente) viaja en la cabecera para que
         // una sesión nueva pueda reconocer tiers horneados desde otra fuente

@@ -23,16 +23,26 @@ impl State {
     }
 
     pub fn load_play_character_cpu_parts_from_raiasset(
-        &self,
+        &mut self,
         cache_key: &str,
     ) -> Option<Vec<CpuModelMeshPart>> {
         let entry = self.imported_model_registry.get(cache_key)?;
         if !entry.state.is_usable() {
             return None;
         }
-        load_raiasset_cpu(&entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension()))
-            .ok()
-            .and_then(|loaded| loaded.play_parts)
+        let raiasset_path = entry.raiasset_for_tier(self.graphics_texture_tier.max_dimension());
+        match load_raiasset_cpu(&raiasset_path) {
+            Ok(loaded) => loaded.play_parts,
+            Err(error) => {
+                log::error!(
+                    "[jugador] no se pudo leer el .raiasset para la malla base «{cache_key}» ({}): {error}",
+                    raiasset_path.display()
+                );
+                self.imported_model_registry
+                    .set_state(cache_key, rai_engine_core::assets::AssetState::Failed);
+                None
+            }
+        }
     }
 
     pub fn ensure_play_character_model_cached(&mut self, path: &str) -> Result<(), String> {

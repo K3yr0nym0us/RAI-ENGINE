@@ -66,7 +66,6 @@ impl BuildPlatform {
         matches!(
             self,
             BuildPlatform::MacOS
-                | BuildPlatform::Android
                 | BuildPlatform::Xbox
                 | BuildPlatform::PlayStation
                 | BuildPlatform::NintendoSwitch
@@ -82,9 +81,13 @@ impl BuildPlatform {
         )
     }
 
-    /// Solo se construye desde su host (sin cross-build fingido).
+    /// Solo se construye desde su host (sin cross-build fingido), excepto Android
+    /// que se empaqueta por cross-compilación con Android SDK/NDK.
     pub fn available_on_host(self) -> bool {
-        BuildPlatform::host_platform() == Some(self)
+        match self {
+            BuildPlatform::Android => cfg!(target_os = "windows") || cfg!(target_os = "linux"),
+            _ => BuildPlatform::host_platform() == Some(self),
+        }
     }
 
     /// Argumento `--platform` del script de cook (vacío si no aplica).
@@ -92,6 +95,7 @@ impl BuildPlatform {
         match self {
             BuildPlatform::Windows => "windows",
             BuildPlatform::Linux => "linux",
+            BuildPlatform::Android => "android",
             _ => "",
         }
     }
@@ -120,6 +124,33 @@ pub struct PendingBuild {
 pub enum BuildEvent {
     Line(String),
     Finished(Result<String, String>),
+}
+
+/// One missing Android build requirement reported by the preflight script.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct AndroidPreflightMissing {
+    pub id: String,
+    pub message: String,
+    pub install: String,
+}
+
+/// Result of the Android build preflight (`--check-only` / `-CheckOnly`).
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct AndroidPreflightReport {
+    pub ok: bool,
+    pub missing: Vec<AndroidPreflightMissing>,
+}
+
+/// UI state for the Android preflight check.
+#[derive(Debug, Clone, Default)]
+pub enum AndroidPreflightStatus {
+    #[default]
+    Idle,
+    Checking,
+    Done(AndroidPreflightReport),
+    Error(String),
 }
 
 fn temp_nonce() -> u128 {
@@ -167,10 +198,16 @@ fn build_script_name() -> &'static str {
     }
 }
 
-/// Localiza `scripts/build-game.*`: `RAI_BUILD_GAME_SCRIPT` o subiendo desde
-/// el ejecutable / el directorio actual (desarrollo en el repo).
-fn resolve_build_script() -> Option<PathBuf> {
-    if let Ok(value) = std::env::var("RAI_BUILD_GAME_SCRIPT")
+fn build_android_script_name() -> &'static str {
+    if cfg!(windows) {
+        "build-android-game.ps1"
+    } else {
+        "build-android-game.sh"
+    }
+}
+
+fn resolve_named_script(name: &str, env_var: &str) -> Option<PathBuf> {
+    if let Ok(value) = std::env::var(env_var)
         && !value.trim().is_empty()
     {
         let path = PathBuf::from(value);
@@ -178,7 +215,6 @@ fn resolve_build_script() -> Option<PathBuf> {
             return Some(path);
         }
     }
-    let name = build_script_name();
     let starts: Vec<PathBuf> = [
         std::env::current_exe()
             .ok()
@@ -202,6 +238,63 @@ fn resolve_build_script() -> Option<PathBuf> {
     None
 }
 
+fn resolve_build_android_script() -> Option<PathBuf> {
+    resolve_named_script(build_android_script_name(), "RAI_BUILD_ANDROID_GAME_SCRIPT")
+}
+
+fn run_android_preflight_script(script: &Path) -> AndroidPreflightStatus {
+    let mut command = if cfg!(windows) {
+        let mut cmd = Command::new("pwsh");
+        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+        cmd.arg(script);
+        cmd.arg("-CheckOnly");
+        cmd
+    } else {
+        let mut cmd = Command::new("bash");
+        cmd.arg(script);
+        cmd.arg("--check-only");
+        cmd
+    };
+    apply_no_window(&mut command);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let output = match command.output() {
+        Ok(output) => output,
+        Err(error) => {
+            return AndroidPreflightStatus::Error(format!(
+                "No se pudo ejecutar el preflight de Android ({}): {error}",
+                script.display()
+            ));
+        }
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let json_line = stdout
+        .lines()
+        .rev()
+        .find(|line| line.trim_start().starts_with('{'))
+        .unwrap_or(stdout.trim());
+    match serde_json::from_str::<AndroidPreflightReport>(json_line) {
+        Ok(report) => AndroidPreflightStatus::Done(report),
+        Err(error) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = if stderr.trim().is_empty() {
+                stdout.trim().to_string()
+            } else {
+                stderr.trim().to_string()
+            };
+            AndroidPreflightStatus::Error(format!(
+                "Preflight de Android inválido ({}): {error}. {detail}",
+                script.display()
+            ))
+        }
+    }
+}
+
+/// Localiza `scripts/build-game.*`: `RAI_BUILD_GAME_SCRIPT` o subiendo desde
+/// el ejecutable / el directorio actual (desarrollo en el repo).
+fn resolve_build_script() -> Option<PathBuf> {
+    resolve_named_script(build_script_name(), "RAI_BUILD_GAME_SCRIPT")
+}
+
 /// Decisión pura de selección de card: solo cambia si la plataforma es
 /// construible desde este host (las deshabilitadas nunca seleccionan).
 pub fn selectable_platform(current: BuildPlatform, clicked: BuildPlatform) -> BuildPlatform {
@@ -215,7 +308,11 @@ pub fn selectable_platform(current: BuildPlatform, clicked: BuildPlatform) -> Bu
 impl EditorApp {
     /// Selecciona la plataforma de una card pulsada (ignora las deshabilitadas).
     pub fn select_build_platform(&mut self, platform: BuildPlatform) {
+        let before = self.build_platform;
         self.build_platform = selectable_platform(self.build_platform, platform);
+        if self.build_platform == BuildPlatform::Android && before != BuildPlatform::Android {
+            self.ensure_android_preflight_for_selected_platform();
+        }
     }
 
     pub fn can_build(&self) -> bool {
@@ -240,6 +337,69 @@ impl EditorApp {
             self.build_out_draft = self.default_build_out_dir().to_string_lossy().into_owned();
         }
         self.build_modal_open = true;
+        self.ensure_android_preflight_for_selected_platform();
+    }
+
+    /// Starts (or restarts) the Android preflight check off the UI thread.
+    pub fn start_android_preflight_check(&mut self) {
+        let script = resolve_build_android_script();
+        let (tx, rx) = mpsc::channel::<AndroidPreflightStatus>();
+        self.build_android_preflight = AndroidPreflightStatus::Checking;
+        self.build_android_preflight_rx = Some(rx);
+        std::thread::Builder::new()
+            .name("android-preflight".into())
+            .spawn(move || {
+                let result = match script {
+                    Some(script) => run_android_preflight_script(&script),
+                    None => AndroidPreflightStatus::Error(format!(
+                        "No se encontró scripts/{} (ejecuta el editor desde el repo).",
+                        build_android_script_name()
+                    )),
+                };
+                let _ = tx.send(result);
+            })
+            .ok();
+    }
+
+    /// Drains the background preflight result (called every frame).
+    pub fn poll_android_preflight(&mut self) {
+        let mut received = None;
+        let mut disconnected = false;
+        if let Some(rx) = self.build_android_preflight_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(status) => received = Some(status),
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => disconnected = true,
+            }
+        }
+        if let Some(status) = received {
+            self.build_android_preflight = status;
+            self.build_android_preflight_rx = None;
+        } else if disconnected {
+            if matches!(
+                self.build_android_preflight,
+                AndroidPreflightStatus::Checking
+            ) {
+                self.build_android_preflight = AndroidPreflightStatus::Error(
+                    "Se perdió el canal del preflight de Android.".to_string(),
+                );
+            }
+            self.build_android_preflight_rx = None;
+        }
+    }
+
+    /// Ensures a preflight exists when Android is the selected build platform.
+    pub fn ensure_android_preflight_for_selected_platform(&mut self) {
+        if self.build_platform != BuildPlatform::Android {
+            return;
+        }
+        if matches!(
+            self.build_android_preflight,
+            AndroidPreflightStatus::Idle | AndroidPreflightStatus::Error(_)
+        ) && self.build_android_preflight_rx.is_none()
+        {
+            self.start_android_preflight_check();
+        }
     }
 
     fn missing_texture_tiers_for_build(&self) -> Vec<String> {
@@ -314,9 +474,20 @@ impl EditorApp {
     /// del editor no expone un Child compartido seguro y el cook es acotado.
     pub fn start_build_job(&mut self, temp_save: PathBuf, pending: PendingBuild) {
         let PendingBuild { platform, out_dir } = pending;
-        let Some(script) = resolve_build_script() else {
+        let is_android = platform == BuildPlatform::Android;
+        let script = if is_android {
+            resolve_build_android_script()
+        } else {
+            resolve_build_script()
+        };
+        let Some(script) = script else {
+            let name = if is_android {
+                build_android_script_name()
+            } else {
+                build_script_name()
+            };
             self.push_log(
-                "[Build] error: no se encontró scripts/build-game.ps1 (define RAI_BUILD_GAME_SCRIPT o ejecuta el editor desde el repo)".to_string(),
+                format!("[Build] error: no se encontró scripts/{name} (ejecuta el editor desde el repo o define la variable de entorno correspondiente)"),
                 true,
             );
             let _ = std::fs::remove_file(&temp_save);
@@ -351,7 +522,34 @@ impl EditorApp {
                     let temp_arg = temp_save_for_thread.to_string_lossy().into_owned();
                     let staging_arg = staging.to_string_lossy().into_owned();
                     let out_arg = out_dir.to_string_lossy().into_owned();
-                    let mut command = if cfg!(windows) {
+                    let mut command = if platform == BuildPlatform::Android {
+                        // APK Android: script dedicado (cook + transcode ASTC + cargo ndk + aapt2 + firma debug).
+                        if cfg!(windows) {
+                            let mut cmd = Command::new("pwsh");
+                            cmd.args([
+                                "-NoProfile",
+                                "-ExecutionPolicy",
+                                "Bypass",
+                                "-File",
+                                script_arg.as_str(),
+                                "-Save",
+                                temp_arg.as_str(),
+                                "-Out",
+                                out_arg.as_str(),
+                            ]);
+                            cmd
+                        } else {
+                            let mut cmd = Command::new("bash");
+                            cmd.args([
+                                script_arg.as_str(),
+                                "--save",
+                                temp_arg.as_str(),
+                                "--out",
+                                out_arg.as_str(),
+                            ]);
+                            cmd
+                        }
+                    } else if cfg!(windows) {
                         let mut cmd = Command::new("pwsh");
                         cmd.args([
                             "-NoProfile",
@@ -531,7 +729,6 @@ mod tests {
     fn coming_soon_platforms_never_build() {
         for platform in [
             BuildPlatform::MacOS,
-            BuildPlatform::Android,
             BuildPlatform::Xbox,
             BuildPlatform::PlayStation,
             BuildPlatform::NintendoSwitch,
@@ -543,6 +740,14 @@ mod tests {
             assert_eq!(platform.script_arg(), "");
             assert!(!platform.available_on_host());
         }
+        // Android: cross-build empaquetado (APK). Seleccionable en hosts desktop;
+        // el script valida SDK/NDK/target y falla con error claro si faltan.
+        assert!(!BuildPlatform::Android.is_coming_soon());
+        assert_eq!(BuildPlatform::Android.script_arg(), "android");
+        assert_eq!(
+            BuildPlatform::Android.available_on_host(),
+            cfg!(target_os = "windows") || cfg!(target_os = "linux")
+        );
         assert_eq!(BuildPlatform::Windows.script_arg(), "windows");
         assert_eq!(BuildPlatform::Linux.script_arg(), "linux");
     }
@@ -583,6 +788,100 @@ mod tests {
                     "{platform:?} deshabilitada no debe cambiar la selección"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn android_preflight_report_parses_captured_sample() {
+        let json = r#"{"ok":false,"missing":[{"id":"android_sdk","message":"Android SDK no encontrado en 'C:\\nope\\missing-sdk'.","install":"Instala Android Studio / command-line tools y define ANDROID_HOME o pasa -AndroidSdk."},{"id":"android_ndk","message":"Android NDK no encontrado.","install":"Instala un NDK desde SDK Manager y define ANDROID_NDK_HOME o pasa -Ndk."}]}"#;
+        let report: super::AndroidPreflightReport =
+            serde_json::from_str(json).expect("parse preflight JSON");
+        assert!(!report.ok);
+        assert_eq!(report.missing.len(), 2);
+        assert_eq!(report.missing[0].id, "android_sdk");
+        assert!(report.missing[0].message.contains("missing-sdk"));
+        assert_eq!(report.missing[1].id, "android_ndk");
+
+        let ok_json = r#"{"ok":true,"missing":[]}"#;
+        let ok: super::AndroidPreflightReport =
+            serde_json::from_str(ok_json).expect("parse ok preflight JSON");
+        assert!(ok.ok);
+        assert!(ok.missing.is_empty());
+    }
+
+    fn repo_android_script() -> std::path::PathBuf {
+        let from_cwd = std::path::PathBuf::from("scripts").join(super::build_android_script_name());
+        if from_cwd.exists() {
+            return from_cwd;
+        }
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scripts")
+            .join(super::build_android_script_name())
+    }
+
+    #[test]
+    fn android_preflight_script_runs_and_reports_missing_android_home() {
+        let script = repo_android_script();
+        assert!(script.exists(), "script missing: {}", script.display());
+
+        let mut command = if cfg!(windows) {
+            let mut cmd = std::process::Command::new("pwsh");
+            cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+            cmd.arg(&script);
+            cmd.arg("-CheckOnly");
+            cmd
+        } else {
+            let mut cmd = std::process::Command::new("bash");
+            cmd.arg(&script);
+            cmd.arg("--check-only");
+            cmd
+        };
+        command.env("ANDROID_HOME", "C:\\nope\\missing-sdk");
+        command.env("ANDROID_SDK_ROOT", "C:\\nope\\missing-sdk");
+        command.env_remove("ANDROID_NDK_HOME");
+        command.env_remove("ANDROID_NDK_ROOT");
+        command.env_remove("NDK_HOME");
+
+        let output = command.output().expect("run preflight script");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let json_line = stdout
+            .lines()
+            .rev()
+            .find(|line| line.trim_start().starts_with('{'))
+            .unwrap_or(stdout.trim());
+        let report: super::AndroidPreflightReport =
+            serde_json::from_str(json_line).unwrap_or_else(|error| {
+                panic!(
+                    "invalid JSON ({error}): stdout={stdout} stderr={}",
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            });
+        assert!(!report.ok, "bogus ANDROID_HOME should be reported missing");
+        assert!(
+            report.missing.iter().any(|item| item.id == "android_sdk"),
+            "missing android_sdk entry: {json_line}"
+        );
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "missing preflight should exit 2"
+        );
+    }
+
+    #[test]
+    fn android_preflight_script_checkonly_parses_via_editor_runner() {
+        let script = repo_android_script();
+        assert!(script.exists(), "script missing: {}", script.display());
+        // Same invocation shape the editor uses (run_android_preflight_script).
+        let status = super::run_android_preflight_script(&script);
+        match status {
+            super::AndroidPreflightStatus::Done(report) => {
+                let _ = report.ok;
+            }
+            super::AndroidPreflightStatus::Error(err) => {
+                panic!("editor preflight runner failed to parse script output: {err}");
+            }
+            other => panic!("unexpected preflight status: {other:?}"),
         }
     }
 }

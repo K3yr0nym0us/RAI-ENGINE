@@ -26,6 +26,13 @@ pub fn is_bundled_demo_model_id(model_id: &str) -> bool {
 
 /// Carpeta `Models` junto al binario del motor (dev: `Engine/Models`, empaquetado: `resources/engine/Models`).
 pub fn resolve_engine_models_dir() -> Option<PathBuf> {
+    // Build Android / build empaquetado: assets extraídos junto al build.
+    if let Some(build_dir) = rai_engine_core::startup_config::build_dir() {
+        let from_build = build_dir.join("assets").join("Models");
+        if from_build.is_dir() {
+            return Some(from_build);
+        }
+    }
     let exe = std::env::current_exe().ok()?;
     let parent = exe.parent()?;
     let packaged = parent.join("Models");
@@ -35,6 +42,14 @@ pub fn resolve_engine_models_dir() -> Option<PathBuf> {
     let dev = parent.parent()?.parent()?.join("assets/Models");
     if dev.is_dir() {
         return Some(dev);
+    }
+    // Android/internal storage fallback: some launchers set cwd near assets.
+    let cwd = std::env::current_dir().ok();
+    if let Some(cwd) = cwd {
+        let p = cwd.join("assets").join("Models");
+        if p.is_dir() {
+            return Some(p);
+        }
     }
     None
 }

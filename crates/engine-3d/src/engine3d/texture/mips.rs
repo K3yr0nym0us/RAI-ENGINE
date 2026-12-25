@@ -157,26 +157,40 @@ pub fn block_format_for(format: vk::Format) -> Option<TextureFormat> {
     match format {
         TextureArray::BC7_FORMAT => Some(TextureFormat::Bc7Unorm),
         TextureArray::BC5_FORMAT => Some(TextureFormat::Bc5Unorm),
+        TextureArray::ASTC6X6_SRGB_FORMAT => Some(TextureFormat::Astc6x6Unorm),
+        TextureArray::ASTC6X6_UNORM_FORMAT => Some(TextureFormat::Astc6x6Unorm),
         _ => None,
     }
 }
 
-/// Niveles de mip de un array de bloques de lado `side`: la cadena se corta en
-/// 4×4 (por debajo no hay bloque completo y los comprimidos no se pueden blitear
-/// para generarlos). Es la ventana que `encoded_window_for_array` espera de una
-/// cadena codificada.
-pub fn block_array_mip_levels(side: u32) -> u32 {
-    mip_level_count(side).saturating_sub(2).max(1)
+/// Block dimension in pixels for a compressed Vulkan format (4 for BC, 6 for ASTC 6x6).
+pub(super) fn block_dim_for(format: vk::Format) -> u32 {
+    match format {
+        TextureArray::ASTC6X6_SRGB_FORMAT | TextureArray::ASTC6X6_UNORM_FORMAT => 6,
+        _ => 4,
+    }
+}
+
+/// Niveles de mip de un array de bloques de lado side: la cadena se corta en
+/// el tamaño de bloque (4x4 BC, 6x6 ASTC). Debajo no hay bloque completo.
+pub fn block_array_mip_levels(side: u32, block_dim: u32) -> u32 {
+    let block_dim = block_dim.max(1);
+    let mut levels = 0u32;
+    let mut dim = side.max(block_dim);
+    while dim >= block_dim {
+        levels += 1;
+        if dim == block_dim {
+            break;
+        }
+        dim = (dim / 2).max(1);
+    }
+    levels.max(1)
 }
 
 /// Geometría pura (sin GPU) de un array cuadrado: extent y niveles de mip.
-/// La usa `new_sized` para crear la imagen y los tests para comprobar el tamaño.
-/// Extent y niveles de mip. En un formato de bloque (BC7/BC5) la cadena se corta
-/// en 4×4: por debajo no hay bloque completo y los formatos comprimidos no se
-/// pueden blitear para generarlos.
 pub(super) fn array_geometry_for(size: u32, format: vk::Format) -> (vk::Extent2D, u32) {
     let levels = if block_format_for(format).is_some() {
-        block_array_mip_levels(size)
+        block_array_mip_levels(size, block_dim_for(format))
     } else {
         mip_level_count(size)
     };
@@ -189,22 +203,7 @@ pub(super) fn array_geometry_for(size: u32, format: vk::Format) -> (vk::Extent2D
     )
 }
 
-/// Bloque BC7 blanco (4×4). Los bloques son independientes, así que se repite
-/// para rellenar una capa entera.
-pub(super) fn solid_white_bc7_block() -> Vec<u8> {
-    let rgba = [255u8; 4 * 4 * 4];
-    let surface = intel_tex_2::RgbaSurface {
-        data: &rgba,
-        width: 4,
-        height: 4,
-        stride: 4 * 4,
-    };
-    intel_tex_2::bc7::compress_blocks(&intel_tex_2::bc7::alpha_basic_settings(), &surface)
-}
-
-/// Bloque 4×4 de relleno del formato de bloque indicado. En BC5 no hay blanco
-/// útil (255,255 da z=0): se usa el normal plano canónico lineal (128,128,255)
-/// para que la capa de fallback del array de normales sea un normal válido.
+/// Bloque de relleno para el formato indicado.
 pub(super) fn solid_white_block(format: Option<TextureFormat>) -> Vec<u8> {
     match format {
         Some(TextureFormat::Bc5Unorm) => crate::engine3d::assets::bcn::encode_bc5_level(
@@ -212,7 +211,22 @@ pub(super) fn solid_white_block(format: Option<TextureFormat>) -> Vec<u8> {
             4,
             4,
         ),
-        _ => solid_white_bc7_block(),
+        Some(TextureFormat::Astc6x6Unorm) => {
+            // Bloque blanco (fallback genérico). Para normales la capa 0 es fallback;
+            // el normal plano ideal sería (128,128,255) pero TextureFormat no distingue
+            // color/normal en ASTC. Blanco es seguro para albedo.
+            rai_engine_core::assets::encode_astc6x6_level(&[255, 255, 255, 255].repeat(6 * 6), 6, 6)
+        }
+        _ => {
+            let rgba = [255u8; 4 * 4 * 4];
+            let surface = intel_tex_2::RgbaSurface {
+                data: &rgba,
+                width: 4,
+                height: 4,
+                stride: 4 * 4,
+            };
+            intel_tex_2::bc7::compress_blocks(&intel_tex_2::bc7::alpha_basic_settings(), &surface)
+        }
     }
 }
 
@@ -223,13 +237,18 @@ pub(super) fn white_block_chain(
     levels: u32,
 ) -> Vec<(u32, u32, Vec<u8>)> {
     let block = solid_white_block(format);
+    let block_dim = match format {
+        Some(TextureFormat::Astc6x6Unorm) => 6u32,
+        _ => 4u32,
+    };
     let mut chain = Vec::with_capacity(levels as usize);
     let mut side = side;
     for _ in 0..levels {
-        let dimension = side.max(4);
-        let blocks = (dimension / 4) as usize * (dimension / 4) as usize;
-        chain.push((dimension, dimension, block.repeat(blocks)));
-        side = (side / 2).max(4);
+        let dimension = side.max(block_dim);
+        let blocks_w = dimension.div_ceil(block_dim) as usize;
+        let blocks_h = dimension.div_ceil(block_dim) as usize;
+        chain.push((dimension, dimension, block.repeat(blocks_w * blocks_h)));
+        side = (side / 2).max(block_dim);
     }
     chain
 }
@@ -372,17 +391,22 @@ pub(super) fn block_regions_for_window(
     levels: u32,
     array_side: u32,
 ) -> Option<Vec<(u32, u32, &[u8])>> {
+    let block_dim = match chain.format {
+        TextureFormat::Astc6x6Unorm => 6usize,
+        _ => 4usize,
+    };
     let mut regions = Vec::with_capacity(levels as usize);
-    let mut side = array_side.max(4);
+    let mut side = array_side.max(block_dim as u32);
     for level in start..start + levels as usize {
         let blocks = chain.mips.get(level)?;
-        let row_blocks = (side as usize) / 4;
-        let needed = row_blocks * row_blocks * 16;
+        let blocks_w = (side as usize).div_ceil(block_dim);
+        let blocks_h = (side as usize).div_ceil(block_dim);
+        let needed = blocks_w * blocks_h * 16;
         if blocks.len() < needed {
             return None;
         }
         regions.push((side, side, &blocks[..needed]));
-        side = (side / 2).max(4);
+        side = (side / 2).max(block_dim as u32);
     }
     Some(regions)
 }
@@ -393,7 +417,7 @@ pub(super) fn block_regions_for_window(
 pub(super) fn encoded_sample_level(chain: &EncodedMipChain, cap: u32) -> Option<(usize, u32)> {
     if !matches!(
         chain.format,
-        TextureFormat::Bc7Unorm | TextureFormat::Bc5Unorm
+        TextureFormat::Bc7Unorm | TextureFormat::Bc5Unorm | TextureFormat::Astc6x6Unorm
     ) || chain.mips.is_empty()
     {
         return None;
@@ -417,6 +441,9 @@ pub(super) fn encoded_sample_level(chain: &EncodedMipChain, cap: u32) -> Option<
 pub(super) fn decode_block_level(format: TextureFormat, blocks: &[u8], side: u32) -> Vec<u8> {
     if format == TextureFormat::Bc5Unorm {
         return crate::engine3d::assets::bcn::decode_bc5(blocks, side, side);
+    }
+    if matches!(format, TextureFormat::Astc6x6Unorm) {
+        return rai_engine_core::assets::decode_astc6x6_level(blocks, side, side);
     }
     let side = side.max(1);
     let side_usize = side as usize;

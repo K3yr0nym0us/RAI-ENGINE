@@ -9,6 +9,7 @@ workspace = true
 
 [lib]
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "rai_engine_3d"
@@ -53,7 +54,6 @@ gpu-allocator.workspace = true
 # mantiene su propio tema mínimo de juego en `player_ui/egui_hud.rs`. Directo,
 # sin feature.
 egui.workspace = true
-arboard.workspace = true
 rai-engine-core = { path = "../core" }
 rai-engine-ui = { path = "../ui" }
 rai-engine-vulkan = { path = "../vulkan" }
@@ -62,5 +62,13 @@ puffin = { workspace = true, optional = true }
 rai-plugin-api = { path = "../plugin-api" }
 rai-plugin-host = { path = "../plugin-host" }
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard.workspace = true
+
 [target.'cfg(target_os = "windows")'.dependencies]
 windows.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+ndk-context = "0.1"
+android_logger = "0.14"

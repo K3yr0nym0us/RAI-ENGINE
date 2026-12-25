@@ -799,37 +799,11 @@ impl State {
         self.static_model_cache.contains_key(&play_key)
     }
 
-    /// Camino **bloqueante** de último recurso: restauración desde `.save` y
-    /// spawn del jugador, donde la malla base tiene que existir ya. El reemplazo
-    /// interactivo del modelo no lo usa: pasa por
-    /// [`Self::queue_play_character_model_swap`] sin congelar el hilo del motor.
-    ///
-    /// Solo se llama cuando la variante ya está en GPU ([`Self::play_character_visual_cached`]):
-    /// en frío la lectura del `.raiasset` y la subida se aplazan por la cola.
-    pub fn wait_for_play_character_model_gpu(&mut self, model_id: &str) -> bool {
-        use std::time::{Duration, Instant};
-
-        let started = Instant::now();
-        let timeout = Duration::from_secs(60);
-        while started.elapsed() < timeout {
-            if self.ensure_play_character_model_cached(model_id).is_ok() {
-                self.ensure_play_character_model_assets_cached(model_id);
-                return true;
-            }
-            if self
-                .imported_model_registry
-                .get(model_id)
-                .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Failed)
-            {
-                return false;
-            }
-            self.poll_and_advance_model_preloads(
-                crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_DURING_SAVE_LOAD,
-            );
-            std::thread::yield_now();
-        }
-        log::warn!("Tiempo agotado esperando mesh base del jugador: {model_id}");
-        false
+    /// Comprueba si el asset del jugador está marcado como fallido.
+    pub fn play_character_model_failed(&self, model_id: &str) -> bool {
+        self.imported_model_registry
+            .get(model_id)
+            .is_some_and(|e| e.state == rai_engine_core::assets::AssetState::Failed)
     }
 
     fn apply_play_character_visual_install(
@@ -873,13 +847,21 @@ impl State {
         let Some(model_id) =
             crate::engine3d::assets::bundled::ensure_bundled_default_player_model(self)
         else {
+            log::error!("[jugador] no se encontró el modelo base empaquetado del jugador");
             return false;
         };
-        // En frío, leer el `.raiasset` y subirlo aquí congela el frame: la entidad
-        // nace con su transform y la malla se instala por la misma cola diferida
-        // que el reemplazo interactivo.
+        // En frío, la malla se instala por la cola diferida para no congelar el frame.
         if !self.play_character_visual_cached(&model_id) {
+            if self.play_character_model_failed(&model_id) {
+                log::error!(
+                    "[jugador] mesh base del jugador no disponible (asset fallido): {model_id}"
+                );
+                return false;
+            }
             if !self.queue_play_character_model_swap(id, &model_id) {
+                log::error!(
+                    "[jugador] no se pudo encolar la malla base del jugador (sin asset importado): {model_id}"
+                );
                 return false;
             }
             self.init_play_character_entity_core(id, feet);
@@ -887,12 +869,10 @@ impl State {
             log::info!("Jugador creado sin esperar mesh base (instalación diferida): {model_id}");
             return true;
         }
-        if !self.wait_for_play_character_model_gpu(&model_id) {
-            return false;
-        }
 
         self.init_play_character_entity_core(id, feet);
         if !self.apply_play_character_visual_install(id, &model_id, feet) {
+            log::error!("[jugador] no se pudo instalar la malla base cacheada: {model_id}");
             return false;
         }
         self.finish_play_character_entity_setup(id);

@@ -190,6 +190,92 @@ impl App {
 
             // ── Eventos de ventana ───────────────────────────────────────────────
             match event {
+                WindowEvent::Touch(touch) => {
+                    use crate::engine3d::touch_controls::{
+                        self, TouchEvent, TouchLayout, TouchPhase,
+                    };
+                    let size = state.window().inner_size();
+                    let layout = TouchLayout::new(size.width as f32, size.height as f32);
+                    let phase = match touch.phase {
+                        winit::event::TouchPhase::Started => TouchPhase::Started,
+                        winit::event::TouchPhase::Moved => TouchPhase::Moved,
+                        winit::event::TouchPhase::Ended => TouchPhase::Ended,
+                        winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
+                    };
+                    let ev = TouchEvent {
+                        id: touch.id,
+                        phase,
+                        x: touch.location.x as f32,
+                        y: touch.location.y as f32,
+                    };
+                    // remember pre-state
+                    let was_jump = self
+                        .touch_controls
+                        .pressed
+                        .contains(&touch_controls::TouchAction::Jump);
+                    let was_action = self
+                        .touch_controls
+                        .pressed
+                        .contains(&touch_controls::TouchAction::Action);
+                    let was_pause = self.touch_controls.pause_requested;
+                    touch_controls::apply_touch_event(&mut self.touch_controls, layout, ev);
+                    if self.touch_controls.pause_requested && !was_pause {
+                        state.toggle_runtime_touch_pause_menu();
+                        self.touch_controls.pause_requested = false;
+                        // clear movement on pause toggle
+                        self.keyboard_mouse_pressed.remove("A");
+                        self.keyboard_mouse_pressed.remove("D");
+                        self.keyboard_mouse_pressed.remove("W");
+                        self.keyboard_mouse_pressed.remove("S");
+                        return false;
+                    }
+                    // When menu is open, let egui handle the touch (it already received it).
+                    if state.ui_menu_open() {
+                        return false;
+                    }
+                    let is_jump = self
+                        .touch_controls
+                        .pressed
+                        .contains(&touch_controls::TouchAction::Jump);
+                    let is_action = self
+                        .touch_controls
+                        .pressed
+                        .contains(&touch_controls::TouchAction::Action);
+                    if is_jump && !was_jump {
+                        state.dispatch_on_press("keyboard_mouse", "SPACE");
+                        state.dispatch_on_keep_key_down("SPACE");
+                    }
+                    if !is_jump && was_jump {
+                        state.dispatch_on_keep_key_up("keyboard_mouse", "SPACE");
+                    }
+                    if is_action && !was_action {
+                        state.dispatch_on_press("keyboard_mouse", "E");
+                        state.dispatch_on_keep_key_down("E");
+                    }
+                    if !is_action && was_action {
+                        state.dispatch_on_keep_key_up("keyboard_mouse", "E");
+                    }
+                    // Look delta.
+                    let (dx, dy) = touch_controls::take_look_delta(&mut self.touch_controls);
+                    if dx != 0.0 || dy != 0.0 {
+                        state.apply_fps_mouse_look(dx, dy);
+                    }
+                    // Movement keys synth.
+                    let (mx, my) = touch_controls::movement_axes(&self.touch_controls);
+                    let set_key =
+                        |pressed: &mut std::collections::HashSet<String>, key: &str, on: bool| {
+                            if on {
+                                pressed.insert(key.to_string());
+                            } else {
+                                pressed.remove(key);
+                            }
+                        };
+                    set_key(&mut self.keyboard_mouse_pressed, "A", mx < 0.0);
+                    set_key(&mut self.keyboard_mouse_pressed, "D", mx > 0.0);
+                    set_key(&mut self.keyboard_mouse_pressed, "W", my > 0.0);
+                    set_key(&mut self.keyboard_mouse_pressed, "S", my < 0.0);
+                    return false;
+                }
                 WindowEvent::CloseRequested => {
                     return true;
                 }

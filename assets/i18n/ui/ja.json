@@ -8174,6 +8174,76 @@
       "template": {
         "text": "このエンティティをNPCとしてマーク"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Build requirements"
+      },
+      "source": "Build requirements",
+      "template": {
+        "text": "ビルド要件"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Checking Android build requirements..."
+      },
+      "source": "Checking Android build requirements...",
+      "template": {
+        "text": "Androidビルド要件を確認中..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not verify Android requirements."
+      },
+      "source": "Could not verify Android requirements.",
+      "template": {
+        "text": "Android要件を確認できませんでした。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All Android requirements are ready."
+      },
+      "source": "All Android requirements are ready.",
+      "template": {
+        "text": "Androidの要件はすべて満たされています。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Missing requirements for the current host. Install them, then re-check."
+      },
+      "source": "Missing requirements for the current host. Install them, then re-check.",
+      "template": {
+        "text": "現在のホストに不足している要件があります。インストールして再確認してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Re-check"
+      },
+      "source": "Re-check",
+      "template": {
+        "text": "再確認"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No extra requirements to check for this platform."
+      },
+      "source": "No extra requirements to check for this platform.",
+      "template": {
+        "text": "このプラットフォームで確認する追加要件はありません。"
+      }
     }
   ]
 }

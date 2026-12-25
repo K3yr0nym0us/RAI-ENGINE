@@ -223,8 +223,17 @@ impl State {
         if !crate::engine3d::assets::load::raiasset_has_skinned(&raiasset_path) {
             return false;
         }
-        let Ok(loaded) = crate::engine3d::assets::load::load_raiasset_cpu(&raiasset_path) else {
-            return false;
+        let loaded = match crate::engine3d::assets::load::load_raiasset_cpu(&raiasset_path) {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                log::error!(
+                    "[assets] no se pudo leer el .raiasset para animación «{model_id}» ({}): {error}",
+                    raiasset_path.display()
+                );
+                self.imported_model_registry
+                    .set_state(model_id, rai_engine_core::assets::AssetState::Failed);
+                return false;
+            }
         };
         let Some(asset) = loaded.anim_asset else {
             return false;

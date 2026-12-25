@@ -510,7 +510,7 @@ fn encoded_window_rejects_sources_smaller_than_the_array() {
     // El caso del congelón: una fuente 2K en el array 4K de Ultra no se puede
     // subir como bloques, y el camino anterior la recomprimía a 4K.
     assert_eq!(
-        encoded_window_for_array(2048, 12, 4096, block_array_mip_levels(4096)),
+        encoded_window_for_array(2048, 12, 4096, block_array_mip_levels(4096, 4)),
         None
     );
     // Una cadena que no llega a 4×4 tampoco sirve.
@@ -539,7 +539,7 @@ fn a_tier_switch_always_finds_a_block_window_without_encoding() {
                 chain_side,
                 mip_level_count(chain_side),
                 array_side,
-                block_array_mip_levels(array_side),
+                block_array_mip_levels(array_side, 4),
             )
             .is_some(),
             "cadena {chain_side} en array {array_side}: la ventana debe existir sin escalar"

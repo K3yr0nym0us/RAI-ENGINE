@@ -355,10 +355,194 @@ impl SharedGpu {
                 "El adaptador no expone Vulkan 1.3 (dynamic rendering / synchronization2).",
             ));
         }
+        // --- Preflight de capacidades (requisito: reportar antes de crear renderer) ---
+        let props = instance.get_physical_device_properties(physical);
+        let device_name = cstr_lossy(props.device_name.as_ptr());
+        let core_features = instance.get_physical_device_features(physical);
+        let mut required_missing: Vec<String> = Vec::new();
+        let mut optional_missing: Vec<String> = Vec::new();
+
+        let req = |ok: bool, name: &str, required_missing: &mut Vec<String>| {
+            if !ok {
+                required_missing.push(name.to_string());
+            }
+        };
+        let opt = |ok: bool, name: &str, optional_missing: &mut Vec<String>| {
+            if !ok {
+                optional_missing.push(name.to_string());
+            }
+        };
+
+        req(
+            queried_13.dynamic_rendering != vk::FALSE,
+            "Vulkan 1.3 dynamicRendering",
+            &mut required_missing,
+        );
+        req(
+            queried_13.synchronization2 != vk::FALSE,
+            "Vulkan 1.3 synchronization2",
+            &mut required_missing,
+        );
+        req(
+            core_features.sampler_anisotropy != vk::FALSE,
+            "samplerAnisotropy",
+            &mut required_missing,
+        );
+        req(
+            core_features.shader_sampled_image_array_dynamic_indexing != vk::FALSE,
+            "shaderSampledImageArrayDynamicIndexing",
+            &mut required_missing,
+        );
+        let fill_mode_non_solid = core_features.fill_mode_non_solid != vk::FALSE;
+        let fragment_stores_and_atomics = core_features.fragment_stores_and_atomics != vk::FALSE;
+        // Not used by the 3D runtime (no LINE polygon pipelines, no fragment
+        // image stores/atomics). Keep required on desktop; optional on Android
+        // where some mobile GPUs lack them.
+        if cfg!(target_os = "android") {
+            opt(
+                fill_mode_non_solid,
+                "fillModeNonSolid (unused by game runtime)",
+                &mut optional_missing,
+            );
+            opt(
+                fragment_stores_and_atomics,
+                "fragmentStoresAndAtomics (unused by game runtime)",
+                &mut optional_missing,
+            );
+        } else {
+            req(
+                fill_mode_non_solid,
+                "fillModeNonSolid",
+                &mut required_missing,
+            );
+            req(
+                fragment_stores_and_atomics,
+                "fragmentStoresAndAtomics",
+                &mut required_missing,
+            );
+        }
+        req(
+            queried_12.descriptor_indexing != vk::FALSE,
+            "descriptorIndexing",
+            &mut required_missing,
+        );
+        req(
+            queried_12.runtime_descriptor_array != vk::FALSE,
+            "runtimeDescriptorArray",
+            &mut required_missing,
+        );
+        req(
+            queried_12.shader_sampled_image_array_non_uniform_indexing != vk::FALSE,
+            "shaderSampledImageArrayNonUniformIndexing",
+            &mut required_missing,
+        );
+        req(
+            queried_12.shader_storage_buffer_array_non_uniform_indexing != vk::FALSE,
+            "shaderStorageBufferArrayNonUniformIndexing",
+            &mut required_missing,
+        );
+        req(
+            queried_12.descriptor_binding_partially_bound != vk::FALSE,
+            "descriptorBindingPartiallyBound",
+            &mut required_missing,
+        );
+        req(
+            queried_12.scalar_block_layout != vk::FALSE,
+            "scalarBlockLayout",
+            &mut required_missing,
+        );
+        opt(
+            core_features.independent_blend != vk::FALSE,
+            "independentBlend (WBOIT partículas)",
+            &mut optional_missing,
+        );
+        opt(
+            queried_13.shader_demote_to_helper_invocation != vk::FALSE,
+            "shaderDemoteToHelperInvocation",
+            &mut optional_missing,
+        );
+        opt(
+            core_features.shader_int64 != vk::FALSE,
+            "shaderInt64 (RT hardware)",
+            &mut optional_missing,
+        );
+        opt(
+            core_features.image_cube_array != vk::FALSE,
+            "imageCubeArray (reflection probes array)",
+            &mut optional_missing,
+        );
+        opt(
+            queried_12.buffer_device_address != vk::FALSE,
+            "bufferDeviceAddress (RT hardware)",
+            &mut optional_missing,
+        );
+
+        // Formatos de texturas: BC para desktop, ASTC para Android.
+        let bc7 =
+            instance.get_physical_device_format_properties(physical, vk::Format::BC7_UNORM_BLOCK);
+        let bc5 =
+            instance.get_physical_device_format_properties(physical, vk::Format::BC5_UNORM_BLOCK);
+        let astc = instance
+            .get_physical_device_format_properties(physical, vk::Format::ASTC_6X6_SRGB_BLOCK);
+        let bc_ok = bc7
+            .optimal_tiling_features
+            .contains(vk::FormatFeatureFlags::SAMPLED_IMAGE)
+            && bc5
+                .optimal_tiling_features
+                .contains(vk::FormatFeatureFlags::SAMPLED_IMAGE);
+        let astc_ok = astc
+            .optimal_tiling_features
+            .contains(vk::FormatFeatureFlags::SAMPLED_IMAGE);
+        if cfg!(target_os = "android") {
+            req(
+                astc_ok,
+                "ASTC_6x6 sampled (texturas Android)",
+                &mut required_missing,
+            );
+            if !bc_ok {
+                optional_missing.push("BC7/BC5 sampled (solo desktop)".to_string());
+            }
+        } else {
+            opt(astc_ok, "ASTC_6x6 sampled (Android)", &mut optional_missing);
+            if !bc_ok {
+                optional_missing.push("BC7/BC5 sampled".to_string());
+            }
+        }
+
+        log::info!("[vulkan] GPU: {device_name}");
+        log::info!(
+            "[vulkan] Requisitos renderer: dynamicRendering+sync2, descriptorIndexing/runtime arrays/nonUniform/partiallyBound, scalarBlockLayout, samplerAnisotropy, shaderSampledImageArrayDynamicIndexing, swapchain; texturas BC7/BC5 (desktop) o ASTC 6x6 (Android). En desktop también fillModeNonSolid+fragmentStoresAndAtomics; en Android son opcionales (sin uso en runtime)."
+        );
+        log::info!(
+            "[vulkan] Opcionales (degradan): independentBlend(WBOIT), shaderDemoteToHelperInvocation, imageCubeArray, RT(hardware: bufferDeviceAddress+accelerationStructure+rayTracingPipeline+shaderInt64)."
+        );
+        if !optional_missing.is_empty() {
+            log::warn!(
+                "[vulkan] Opcionales no disponibles: {}",
+                optional_missing.join(", ")
+            );
+        }
+        if !required_missing.is_empty() {
+            let msg = format!(
+                "GPU no compatible con el renderer 3D ({device_name}). Faltan requisitos: {}. Opcionales ausentes: {}.",
+                required_missing.join(", "),
+                if optional_missing.is_empty() {
+                    "ninguno".to_string()
+                } else {
+                    optional_missing.join(", ")
+                }
+            );
+            log::error!("[vulkan] {msg}");
+            return Err(VulkanError::new(msg));
+        }
+
+        // RT es opcional: en móvil/desktop sin soporte degradamos a BVH por software
+        // en vez de abortar la inicialización (el 3D lo pide por defecto).
         if options.ray_tracing && queried_12.buffer_device_address == vk::FALSE {
-            return Err(VulkanError::new(
-                "El adaptador no expone buffer device address, necesario para el trazado.",
-            ));
+            log::warn!(
+                "[vulkan] el adaptador no expone buffer device address: se usará el BVH por software."
+            );
+            hw_rt = false;
         }
         if hw_rt
             && (queried_as.acceleration_structure == vk::FALSE
@@ -369,6 +553,8 @@ impl SharedGpu {
             );
             hw_rt = false;
         }
+        let buffer_device_address =
+            options.ray_tracing && queried_12.buffer_device_address != vk::FALSE && hw_rt;
 
         let mut enabled_as = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
             .acceleration_structure(true);
@@ -376,9 +562,8 @@ impl SharedGpu {
             vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default().ray_tracing_pipeline(true);
         let mut enabled_11 = vk::PhysicalDeviceVulkan11Features::default().multiview(multiview);
         let mut enabled_12 = vk::PhysicalDeviceVulkan12Features::default()
-            // Solo el motor que traza necesita direcciones de dispositivo; activarla sin soporte
-            // haría fallar `create_device`, así que sigue a la opción del motor.
-            .buffer_device_address(options.ray_tracing)
+            // Solo se activa si RT queda efectivamente habilitado y el adaptador lo soporta.
+            .buffer_device_address(buffer_device_address)
             .descriptor_indexing(true)
             .runtime_descriptor_array(true)
             .shader_sampled_image_array_non_uniform_indexing(true)
@@ -417,25 +602,33 @@ impl SharedGpu {
                 "[vulkan] el adaptador no expone independentBlend: el pase WBOIT de partículas no podrá crearse."
             );
         }
+        let image_cube_array = if options.image_cube_array {
+            if core_features.image_cube_array == vk::TRUE {
+                vk::TRUE
+            } else {
+                log::warn!(
+                    "[vulkan] el adaptador no expone imageCubeArray: se desactiva (reflejos por probes limitados)."
+                );
+                vk::FALSE
+            }
+        } else {
+            vk::FALSE
+        };
         let base_features = vk::PhysicalDeviceFeatures {
-            sampler_anisotropy: vk::TRUE,
-            shader_sampled_image_array_dynamic_indexing: vk::TRUE,
-            fill_mode_non_solid: vk::TRUE,
-            fragment_stores_and_atomics: vk::TRUE,
+            sampler_anisotropy: core_features.sampler_anisotropy,
+            shader_sampled_image_array_dynamic_indexing: core_features
+                .shader_sampled_image_array_dynamic_indexing,
+            fill_mode_non_solid: core_features.fill_mode_non_solid,
+            fragment_stores_and_atomics: core_features.fragment_stores_and_atomics,
             shader_int64: core_features.shader_int64,
             independent_blend: if independent_blend {
                 vk::TRUE
             } else {
                 vk::FALSE
             },
-            // Las probes del 3D usan un `texture_cube_array` (6 caras por ranura) y el forward lo
-            // muestrea con `samplerCubeArray`: sin la feature la vista y el muestreo quedan
-            // indefinidos (reflejos duplicados / basura). El 2D no la pide.
-            image_cube_array: if options.image_cube_array {
-                vk::TRUE
-            } else {
-                vk::FALSE
-            },
+            // Las probes del 3D usan un 	exture_cube_array (6 caras por ranura) y el forward lo
+            // muestrea con samplerCubeArray: se pide cuando el adaptador lo soporta.
+            image_cube_array,
             ..vk::PhysicalDeviceFeatures::default()
         };
 
@@ -473,7 +666,7 @@ impl SharedGpu {
             device: device.clone(),
             physical_device: physical,
             debug_settings: Default::default(),
-            buffer_device_address: options.ray_tracing,
+            buffer_device_address,
             allocation_sizes: Default::default(),
         })
         .map_err(|error| {

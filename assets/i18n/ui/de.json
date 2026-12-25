@@ -8174,6 +8174,76 @@
       "template": {
         "text": "Diese Entität als NPC markieren"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Build requirements"
+      },
+      "source": "Build requirements",
+      "template": {
+        "text": "Build-Anforderungen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Checking Android build requirements..."
+      },
+      "source": "Checking Android build requirements...",
+      "template": {
+        "text": "Android-Build-Anforderungen werden geprüft..."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Could not verify Android requirements."
+      },
+      "source": "Could not verify Android requirements.",
+      "template": {
+        "text": "Android-Anforderungen konnten nicht geprüft werden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "All Android requirements are ready."
+      },
+      "source": "All Android requirements are ready.",
+      "template": {
+        "text": "Alle Android-Anforderungen sind erfüllt."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Missing requirements for the current host. Install them, then re-check."
+      },
+      "source": "Missing requirements for the current host. Install them, then re-check.",
+      "template": {
+        "text": "Fehlende Anforderungen für den aktuellen Host. Installieren und erneut prüfen."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Re-check"
+      },
+      "source": "Re-check",
+      "template": {
+        "text": "Erneut prüfen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No extra requirements to check for this platform."
+      },
+      "source": "No extra requirements to check for this platform.",
+      "template": {
+        "text": "Für diese Plattform sind keine zusätzlichen Anforderungen zu prüfen."
+      }
     }
   ]
 }

@@ -372,6 +372,8 @@ impl State {
                 "[jugador] .raiasset ausente para «{cache_key}»: {}",
                 raiasset_path.display()
             );
+            self.imported_model_registry
+                .set_state(cache_key, rai_engine_core::assets::AssetState::Failed);
             return false;
         }
 

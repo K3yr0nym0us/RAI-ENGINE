@@ -53,12 +53,34 @@ impl TextureArray {
     pub const MAX_LAYERS: u32 = 256;
 
     pub const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
-    /// Array de modelos: BC7 (bloques 4×4 de 16 B, un cuarto de memoria que RGBA8).
+    /// Array de modelos: BC7 (bloques 4x4 de 16 B, un cuarto de memoria que RGBA8).
     pub const BC7_FORMAT: vk::Format = vk::Format::BC7_UNORM_BLOCK;
     /// Array de normales: BC5 (dos canales, mismos bloques de 16 B que BC7).
-    /// El hardware devuelve los bytes crudos (`BC5_UNORM` no tiene variante sRGB)
-    /// y el shader reconstruye la `z`.
+    /// El hardware devuelve los bytes crudos (BC5_UNORM no tiene variante sRGB)
+    /// y el shader reconstruye la z.
     pub const BC5_FORMAT: vk::Format = vk::Format::BC5_UNORM_BLOCK;
+    /// Array de modelos en Android: ASTC 6x6 LDR (16 B por bloque 6x6).
+    pub const ASTC6X6_SRGB_FORMAT: vk::Format = vk::Format::ASTC_6X6_SRGB_BLOCK;
+    /// Array de normales en Android: ASTC 6x6 LDR lineal.
+    pub const ASTC6X6_UNORM_FORMAT: vk::Format = vk::Format::ASTC_6X6_UNORM_BLOCK;
+
+    /// Formato de bloque para albedo/modelo según plataforma objetivo.
+    pub const fn preferred_model_block_format() -> vk::Format {
+        if cfg!(target_os = "android") {
+            Self::ASTC6X6_SRGB_FORMAT
+        } else {
+            Self::BC7_FORMAT
+        }
+    }
+
+    /// Formato de bloque para normales según plataforma objetivo.
+    pub const fn preferred_normal_block_format() -> vk::Format {
+        if cfg!(target_os = "android") {
+            Self::ASTC6X6_UNORM_FORMAT
+        } else {
+            Self::BC5_FORMAT
+        }
+    }
 
     pub fn new(gpu: &SharedGpu) -> Result<Self, VulkanError> {
         Self::new_sized(gpu, Self::TEXTURE_SIZE, Self::INITIAL_LAYERS)

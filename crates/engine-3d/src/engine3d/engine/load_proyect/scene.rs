@@ -122,6 +122,29 @@ fn resolve_player_restore_model_id(state: &mut State, player: &SavedEntity3D) ->
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RestoreVisualAction {
+    InstallNow,
+    Defer,
+    MissingFailed,
+    MissingNotQueued,
+}
+
+fn restore_visual_action(visual_cold: bool, queued: bool, failed: bool) -> RestoreVisualAction {
+    if failed {
+        return RestoreVisualAction::MissingFailed;
+    }
+    if visual_cold {
+        if queued {
+            RestoreVisualAction::Defer
+        } else {
+            RestoreVisualAction::MissingNotQueued
+        }
+    } else {
+        RestoreVisualAction::InstallNow
+    }
+}
+
 /// Restaura jugador 3D desde manifest: mesh sin auto-escala, transform y cámara del save.
 pub fn restore_player_from_manifest(
     state: &mut State,
@@ -136,19 +159,11 @@ pub fn restore_player_from_manifest(
     let cache_key = resolve_player_restore_model_id(state, player);
     let feet = player_manifest_position_as_feet(state, player);
     let feet_v = glam::Vec3::from_array(feet);
-    // En frío, precargar la malla aquí lee y sube el `.raiasset` entero en el hilo
-    // del motor. Se decide antes de crear la entidad: caliente se instala como
-    // siempre; frío se encola y la malla llega por el camino diferido del swap.
+    // En frío no se lee/sube el `.raiasset` en el hilo del motor: se encola y la
+    // malla llega por el camino diferido del swap. Caliente se instala al momento.
     let visual_cold = cache_key
         .as_deref()
         .is_some_and(|model_id| !state.play_character_visual_cached(model_id));
-
-    if !visual_cold
-        && let Some(ref id) = cache_key
-        && !state.wait_for_play_character_model_gpu(id)
-    {
-        log::warn!("[restore] no se pudo precargar modelo jugador: {id}");
-    }
 
     let id = state.ensure_play_character_shell(
         &player.name,
@@ -168,17 +183,35 @@ pub fn restore_player_from_manifest(
 
     let mut visual_deferred = false;
     if let Some(ref model_id) = cache_key {
-        visual_deferred = visual_cold && state.queue_play_character_model_restore(id, model_id);
-        if !visual_deferred {
-            // Caliente, o la cola rechazó el asset (ruta suelta): camino síncrono.
-            if visual_cold {
-                let _ = state.wait_for_play_character_model_gpu(model_id);
+        let failed = state.play_character_model_failed(model_id);
+        let queued =
+            visual_cold && !failed && state.queue_play_character_model_restore(id, model_id);
+        match restore_visual_action(visual_cold, queued, failed) {
+            RestoreVisualAction::MissingFailed => {
+                log::error!(
+                    "[restore] mesh base del jugador no disponible (asset fallido): {model_id}"
+                );
             }
-            match state.install_play_character_visual_from_path(id, model_id) {
-                Ok(asset_key) => {
-                    state.emit_entity_model_replaced_for_play_character(id, &asset_key);
+            RestoreVisualAction::Defer => {
+                visual_deferred = true;
+            }
+            RestoreVisualAction::MissingNotQueued => {
+                log::error!(
+                    "[restore] no se pudo encolar la malla base del jugador (sin asset importado o ruta suelta): {model_id}"
+                );
+            }
+            RestoreVisualAction::InstallNow => {
+                // Caliente: la variante ya está en GPU, instalación directa sin espera.
+                match state.install_play_character_visual_from_path(id, model_id) {
+                    Ok(asset_key) => {
+                        state.emit_entity_model_replaced_for_play_character(id, &asset_key);
+                    }
+                    Err(e) => {
+                        log::error!(
+                            "[restore] no se pudo instalar mesh base del jugador «{model_id}»: {e}"
+                        )
+                    }
                 }
-                Err(e) => log::error!("[restore] mesh jugador: {e}"),
             }
         }
     }
@@ -997,7 +1030,10 @@ pub fn apply_loaded_proyect_3d_with_scene(
 
 #[cfg(test)]
 mod tests {
-    use super::{load_may_seed_demo_plane_walls, load_may_seed_placeholder_template};
+    use super::{
+        RestoreVisualAction, load_may_seed_demo_plane_walls, load_may_seed_placeholder_template,
+        restore_visual_action,
+    };
 
     #[test]
     fn saved_project_load_never_seeds_the_demo_template() {
@@ -1030,5 +1066,41 @@ mod tests {
         // Switch en memoria: el snapshot puede traer los muros o no traerlos;
         // en ambos casos la siembra demo sigue como antes.
         assert!(load_may_seed_demo_plane_walls(true));
+    }
+
+    #[test]
+    fn restore_visual_action_defers_cold_model_without_blocking() {
+        assert_eq!(
+            restore_visual_action(true, true, false),
+            RestoreVisualAction::Defer
+        );
+    }
+
+    #[test]
+    fn restore_visual_action_installs_hot_cached_model() {
+        assert_eq!(
+            restore_visual_action(false, false, false),
+            RestoreVisualAction::InstallNow
+        );
+    }
+
+    #[test]
+    fn restore_visual_action_reports_failed_asset_immediately() {
+        assert_eq!(
+            restore_visual_action(true, false, true),
+            RestoreVisualAction::MissingFailed
+        );
+        assert_eq!(
+            restore_visual_action(false, false, true),
+            RestoreVisualAction::MissingFailed
+        );
+    }
+
+    #[test]
+    fn restore_visual_action_reports_missing_when_queue_rejected() {
+        assert_eq!(
+            restore_visual_action(true, false, false),
+            RestoreVisualAction::MissingNotQueued
+        );
     }
 }

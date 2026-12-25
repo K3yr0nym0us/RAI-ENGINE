@@ -56,6 +56,7 @@ impl EditorApp {
             );
         }
         self.poll_build_events();
+        self.poll_android_preflight();
         crate::editor::ui::show(ui, self);
     }
 

@@ -45,3 +45,13 @@ pub mod engine;
 pub mod shadow_audit_tests;
 
 pub mod host;
+pub mod touch_controls;
+
+#[cfg(target_os = "android")]
+pub mod android_bootstrap;
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(app: android_activity::AndroidApp) {
+    host::run_android(app);
+}

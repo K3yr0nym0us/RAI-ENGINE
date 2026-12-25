@@ -10,4 +10,7 @@ mod runner;
 mod window_event;
 
 pub use app_state::{App, LiveFrameMetrics};
+#[cfg(not(target_os = "android"))]
 pub use runner::run;
+#[cfg(target_os = "android")]
+pub use runner::{run, run_android};

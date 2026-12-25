@@ -18,6 +18,18 @@ Releases/
 *.nupkg
 *.delta.nupkg
 
+# Game build outputs (scripts create these inside the repo by default)
+game-build/
+game-build-*/
+game-build-android/
+
+# Android signing / packages (never commit)
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+
 # Quality / tooling local reports (repo root only — never commit)
 /*-out.txt
 /*-err.txt
