@@ -466,7 +466,7 @@ pub unsafe extern "C" fn rai_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i3
         capabilities: PLUGIN_CAPABILITY_WORLDGEN,
         id: PluginStr::from_bytes(b"world-gen"),
         name: PluginStr::from_bytes(b"World Generator"),
-        version: PluginStr::from_bytes(b"2.0.0"),
+        version: PluginStr::from_bytes(b"0.0.1"),
         worldgen: &WORLDGEN_API,
         texture_upscale: std::ptr::null(),
         ui_modal: std::ptr::null(),

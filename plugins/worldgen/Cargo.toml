@@ -1,6 +1,6 @@
 [package]
 name = "rai-worldgen"
-version = "2.0.0"
+version = "0.0.1"
 edition.workspace = true
 rust-version.workspace = true
 description = "Generación procedural de mundos 3D para RAI-ENGINE: campo de densidad, Marching Cubes, chunks, biomas y distribución de blueprints. Crate independiente del motor (lógica pura) con fachada FFI C para el plugin instalable."

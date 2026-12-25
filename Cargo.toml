@@ -105,7 +105,7 @@ egui_code_editor = "=0.4.2"
 # Diálogos de archivo nativos (launcher/editor).
 rfd = "0.18"
 # Auto-actualización del launcher (Velopack).
-velopack = "1.2"
+velopack = "=1.3.39-g8d2844f"
 # Profiling opcional (puffin); rev fijada para compartir GlobalProfiler con egui 0.36.
 puffin = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86" }
 puffin_egui = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5e3839f516f3e56fe2d9e9649b5bdea86" }
