@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/RAI-ENGINE-LOGO.png" alt="RAI-ENGINE-LOGO" width="250">
+  <img src="assets/RAI-ENGINE-LOGO.png" alt="RAI-ENGINE-LOGO" width="200">
   <p><strong>Motor de videojuegos 2D y 3D con editor nativo e IA integrada</strong></p>
   <p>
     <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust"></a>
