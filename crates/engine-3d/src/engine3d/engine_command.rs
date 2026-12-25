@@ -538,6 +538,12 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         rotation: f32,
     },
+    /// Lista entidades de la escena activa (respuesta: `entity_list`).
+    ListEntities,
+    /// Captura el último viewport 3D renderizado a PNG (respuesta: `viewport_captured`).
+    CaptureViewport {
+        path: String,
+    },
 }
 
 fn default_particle_material() -> String {
@@ -699,6 +705,28 @@ mod tests {
                 assert_eq!(view, "ssr_debug");
             }
             other => panic!("expected Only3d SetReflectionDebugView, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserialize_list_entities_command() {
+        let json = r#"{"cmd":"list_entities"}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("list_entities IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::ListEntities) => {}
+            other => panic!("expected Only3d ListEntities, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deserialize_capture_viewport_command() {
+        let json = r#"{"cmd":"capture_viewport","path":"C:\\tmp\\shot.png"}"#;
+        let cmd: EngineCommand = serde_json::from_str(json).expect("capture_viewport IPC");
+        match cmd {
+            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path }) => {
+                assert_eq!(path, "C:\\tmp\\shot.png");
+            }
+            other => panic!("expected Only3d CaptureViewport, got {other:?}"),
         }
     }
 }

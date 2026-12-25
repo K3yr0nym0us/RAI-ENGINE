@@ -45,8 +45,50 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::ClearEditorUndoRedo) => {
                 self.clear_editor_undo_redo();
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::ListEntities) => {
+                self.send_entity_list();
+            }
             other => return Some(other),
         }
         None
+    }
+
+    fn send_entity_list(&self) {
+        const MAX_ENTITIES: usize = 4096;
+        let mut entities = Vec::new();
+        for &id in self.world.entities().iter().take(MAX_ENTITIES) {
+            let name = self.world.name(id).unwrap_or("Entity").to_string();
+            let transform = self
+                .world
+                .get::<crate::engine3d::ecs::Transform>(id)
+                .cloned()
+                .unwrap_or_default();
+            let save_meta = self.resolve_entity_save_meta(id);
+            let has_script = self
+                .save_registry
+                .script_sources
+                .get(&id)
+                .is_some_and(|sources| !sources.is_empty());
+            entities.push(crate::engine3d::ipc::EntityListItem {
+                id,
+                name,
+                category: save_meta
+                    .as_ref()
+                    .and_then(|meta| meta.entity_category.clone()),
+                kind: save_meta.as_ref().map(|meta| meta.kind.clone()),
+                position: transform.position.to_array(),
+                rotation: [
+                    transform.rotation.x,
+                    transform.rotation.y,
+                    transform.rotation.z,
+                    transform.rotation.w,
+                ],
+                scale: transform.scale.to_array(),
+                model_path: save_meta.as_ref().and_then(|meta| meta.model_path()),
+                has_script,
+                physics_enabled: self.physics.has_physics(id),
+            });
+        }
+        send_event(&EngineEvent::EntityList { entities });
     }
 }

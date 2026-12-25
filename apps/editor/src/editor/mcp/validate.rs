@@ -14,7 +14,6 @@ pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "engine command requires a non-empty \"cmd\" string".to_string())?;
-    let _ = cmd;
 
     let common_err = match serde_json::from_value::<EngineCommandCommon>(command.clone()) {
         Ok(_) => return Ok(()),
@@ -48,7 +47,7 @@ pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<()
                 common_msg
             };
             Err(format!(
-                "invalid {} engine command: {chosen}",
+                "invalid {} engine command: {chosen}. Use describe_command for fields/example (cmd: \"{cmd}\").",
                 if is_3d { "3D" } else { "2D" }
             ))
         }

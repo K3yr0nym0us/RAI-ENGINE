@@ -805,6 +805,18 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         screen_id: Option<String>,
     },
+    /// Lista de entidades de la escena activa.
+    EntityList {
+        entities: Vec<EntityListItem>,
+    },
+    /// Resultado de capturar el viewport 3D a PNG.
+    ViewportCaptured {
+        path: String,
+        width: u32,
+        height: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
     /// Emitido cada 15 minutos cuando el autosave está activo.
     AutosaveTick,
     /// Respuesta a `export_save_snapshot`: escena activa lista para el `.save`.
@@ -850,4 +862,64 @@ pub enum EngineEvent {
         #[serde(default)]
         demo_entities: u32,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entity_list_event_serializes_shape() {
+        let event = EngineEvent::EntityList {
+            entities: vec![EntityListItem {
+                id: 7,
+                name: "Box".to_string(),
+                category: Some("object".to_string()),
+                kind: Some("model".to_string()),
+                position: [1.0, 2.0, 3.0],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                scale: [1.0, 1.0, 1.0],
+                model_path: Some("assets/box.glb".to_string()),
+                has_script: true,
+                physics_enabled: false,
+            }],
+        };
+        let json = serde_json::to_value(&event).expect("serialize entity_list");
+        assert_eq!(json["event"], "entity_list");
+        assert_eq!(json["entities"][0]["id"], 7);
+        assert_eq!(json["entities"][0]["name"], "Box");
+        assert_eq!(json["entities"][0]["category"], "object");
+        assert_eq!(json["entities"][0]["kind"], "model");
+        assert_eq!(json["entities"][0]["has_script"], true);
+        assert_eq!(json["entities"][0]["physics_enabled"], false);
+    }
+
+    #[test]
+    fn viewport_captured_event_serializes_shape() {
+        let event = EngineEvent::ViewportCaptured {
+            path: "C:/tmp/shot.png".to_string(),
+            width: 1280,
+            height: 720,
+            error: None,
+        };
+        let json = serde_json::to_value(&event).expect("serialize viewport_captured");
+        assert_eq!(json["event"], "viewport_captured");
+        assert_eq!(json["path"], "C:/tmp/shot.png");
+        assert_eq!(json["width"], 1280);
+        assert_eq!(json["height"], 720);
+        assert!(json.get("error").is_none());
+    }
+
+    #[test]
+    fn viewport_captured_event_includes_error() {
+        let event = EngineEvent::ViewportCaptured {
+            path: "C:/tmp/shot.png".to_string(),
+            width: 0,
+            height: 0,
+            error: Some("boom".to_string()),
+        };
+        let json = serde_json::to_value(&event).expect("serialize viewport_captured error");
+        assert_eq!(json["event"], "viewport_captured");
+        assert_eq!(json["error"], "boom");
+    }
 }

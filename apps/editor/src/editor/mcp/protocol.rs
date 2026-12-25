@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use base64::Engine as _;
 use serde_json::{Value, json};
 
 use super::UiResult;
@@ -8,6 +9,7 @@ use super::events::EventLog;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const LATEST_PROTOCOL: &str = "2025-11-25";
+const MAX_SCREENSHOT_BYTES: u64 = 8 * 1024 * 1024;
 
 pub(crate) fn handle_rpc_with_log<F>(
     message: &Value,
@@ -119,7 +121,7 @@ fn handle_initialize(params: &Value) -> Value {
             "name": "rai-engine",
             "version": env!("CARGO_PKG_VERSION")
         },
-        "instructions": "RAI-ENGINE MCP server. Use state to inspect the running editor/engine, engine_command to send raw validated 2D/3D IPC commands, engine_events to read recent events, eval_rhai to run Rhai in the live engine, editor_action for editor UI actions, and engine_catalog to list supported engine commands."
+        "instructions": "RAI-ENGINE MCP server. Use state to inspect the running editor/engine, engine_command to send raw validated 2D/3D IPC commands, engine_events to read recent events, logs to read recent engine/editor logs, describe_command for command fields/examples, list_entities/screenshot for 3D observation, list_asset_files to browse assets, eval_rhai to run Rhai in the live engine, editor_action for editor UI actions, and engine_catalog to list supported engine commands."
     })
 }
 
@@ -161,11 +163,31 @@ where
             let value = log.snapshot(after_seq, limit, event_filter);
             Ok(tool_ok(value, false))
         }
+        "logs" => {
+            let limit = args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(super::logs::default_limit() as u64) as usize;
+            let after_seq = args.get("after_seq").and_then(Value::as_u64).unwrap_or(0);
+            let min_level = args.get("min_level").and_then(Value::as_str);
+            match super::logs::snapshot(after_seq, limit, min_level) {
+                Ok(value) => Ok(tool_ok(value, false)),
+                Err(err) => Ok(tool_error(err)),
+            }
+        }
         "engine_catalog" => {
             let category = args.get("category").and_then(Value::as_str);
             Ok(tool_ok(catalog::engine_catalog(category), false))
         }
-        "state" | "engine_command" | "eval_rhai" | "editor_action" => {
+        "list_asset_files" => {
+            let dir = args.get("dir").and_then(Value::as_str).unwrap_or("");
+            match super::asset_files::list_asset_files(dir) {
+                Ok(value) => Ok(tool_ok(value, false)),
+                Err(err) => Ok(tool_error(err)),
+            }
+        }
+        "state" | "engine_command" | "eval_rhai" | "editor_action" | "describe_command"
+        | "list_entities" | "screenshot" => {
             let ui = match call_ui(name, &args) {
                 Ok(v) => v,
                 Err(err) => return Ok(tool_error(err)),
@@ -194,6 +216,20 @@ fn apply_wait(
                 .unwrap_or(5000),
             true,
         ),
+        "list_entities" => (
+            Some("entity_list".to_string()),
+            args.get("timeout_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(5000),
+            false,
+        ),
+        "screenshot" => (
+            Some("viewport_captured".to_string()),
+            args.get("timeout_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(5000),
+            false,
+        ),
         "engine_command" | "editor_action" => (
             args.get("wait_for")
                 .and_then(Value::as_str)
@@ -209,12 +245,38 @@ fn apply_wait(
     let mut value = ui.value;
     let mut is_error = false;
     if let Some(wait_for) = wait_for {
-        let match_fields = args.get("match").and_then(Value::as_object);
+        let mut match_fields = args
+            .get("match")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if name == "screenshot"
+            && let Some(path) = value.get("path").and_then(Value::as_str)
+        {
+            match_fields
+                .entry("path".to_string())
+                .or_insert_with(|| Value::String(path.to_string()));
+        }
+        let match_fields = if match_fields.is_empty() {
+            None
+        } else {
+            Some(&match_fields)
+        };
         let timeout = Duration::from_millis(timeout_ms.min(120_000));
         let outcome = log.wait_for(&wait_for, match_fields, ui.baseline_seq, timeout);
         let timed_out = outcome.timed_out;
         let event = outcome.matched;
-        if is_eval {
+        if name == "screenshot" {
+            return screenshot_result(value, event, timed_out);
+        }
+        if name == "list_entities" {
+            let event_error = event
+                .as_ref()
+                .and_then(|v| v.get("error"))
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+            is_error = timed_out || event_error;
+        } else if is_eval {
             let has_error = event
                 .as_ref()
                 .and_then(|v| v.get("error"))
@@ -236,9 +298,115 @@ fn apply_wait(
                 "waitFor": wait_for,
             });
         }
+    } else if name == "engine_command" {
+        // No explicit wait: surface immediate engine "error" events emitted during dispatch.
+        let errors = log.snapshot(ui.baseline_seq, 20, Some("error"));
+        let error_events = errors
+            .get("events")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        if !error_events.is_empty() {
+            is_error = true;
+            if let Value::Object(map) = &mut value {
+                map.insert("engineErrors".into(), Value::Array(error_events));
+            } else {
+                value = json!({"result": value, "engineErrors": error_events});
+            }
+        }
     }
 
     Ok(tool_ok(value, is_error))
+}
+
+fn screenshot_result(
+    mut value: Value,
+    event: Option<Value>,
+    timed_out: bool,
+) -> Result<Value, JsonRpcError> {
+    let Some(event) = event else {
+        let path = value
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        if let Some(path) = path {
+            let _ = std::fs::remove_file(&path);
+        }
+        if let Value::Object(map) = &mut value {
+            map.insert("event".into(), Value::Null);
+            map.insert("timedOut".into(), Value::Bool(true));
+            map.insert("waitFor".into(), Value::String("viewport_captured".into()));
+        }
+        return Ok(tool_ok(value, true));
+    };
+
+    let event_error = event
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let path = event
+        .get("path")
+        .and_then(Value::as_str)
+        .or_else(|| value.get("path").and_then(Value::as_str))
+        .unwrap_or_default()
+        .to_string();
+
+    if let Some(err) = event_error {
+        if !path.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        }
+        return Ok(tool_error(format!("viewport capture failed: {err}")));
+    }
+    if path.is_empty() {
+        return Ok(tool_error("viewport_captured event missing path".into()));
+    }
+
+    let meta = match std::fs::metadata(&path) {
+        Ok(m) => m,
+        Err(err) => {
+            let _ = std::fs::remove_file(&path);
+            return Ok(tool_error(format!("screenshot file not readable: {err}")));
+        }
+    };
+    if meta.len() > MAX_SCREENSHOT_BYTES {
+        let _ = std::fs::remove_file(&path);
+        return Ok(tool_error(format!(
+            "screenshot too large: {} bytes (max {})",
+            meta.len(),
+            MAX_SCREENSHOT_BYTES
+        )));
+    }
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(err) => {
+            let _ = std::fs::remove_file(&path);
+            return Ok(tool_error(format!("screenshot read failed: {err}")));
+        }
+    };
+    let _ = std::fs::remove_file(&path);
+    let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let width = event.get("width").and_then(Value::as_u64);
+    let height = event.get("height").and_then(Value::as_u64);
+    let text = serde_json::to_string_pretty(&json!({
+        "ok": true,
+        "path": path,
+        "width": width,
+        "height": height,
+        "bytes": bytes.len(),
+        "timedOut": timed_out,
+        "event": "viewport_captured"
+    }))
+    .unwrap_or_else(|_| "{\"ok\":true}".to_string());
+
+    Ok(json!({
+        "content": [
+            {"type":"text","text": text},
+            {"type":"image","data": data, "mimeType": "image/png"}
+        ],
+        "isError": false
+    }))
 }
 
 fn tool_ok(value: Value, is_error: bool) -> Value {
@@ -294,6 +462,11 @@ mod tests {
         let resp = handle_rpc_with_log(&req, &mut call, &log).unwrap();
         let tools = resp["result"]["tools"].as_array().unwrap();
         assert!(tools.iter().any(|t| t["name"] == "state"));
+        assert!(tools.iter().any(|t| t["name"] == "logs"));
+        assert!(tools.iter().any(|t| t["name"] == "describe_command"));
+        assert!(tools.iter().any(|t| t["name"] == "list_entities"));
+        assert!(tools.iter().any(|t| t["name"] == "screenshot"));
+        assert!(tools.iter().any(|t| t["name"] == "list_asset_files"));
     }
 
     #[test]

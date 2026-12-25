@@ -251,6 +251,21 @@ pub struct ModelStoreEntry {
     pub raiasset_path: Option<String>,
 }
 
+/// Item de la lista de entidades de la escena activa (`entity_list`).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct EntityListItem {
+    pub id: u32,
+    pub name: String,
+    pub category: Option<String>,
+    pub kind: Option<String>,
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+    pub scale: [f32; 3],
+    pub model_path: Option<String>,
+    pub has_script: bool,
+    pub physics_enabled: bool,
+}
+
 /// Información básica de un modelo 3D en el almacén de recursos.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ModelInfo {

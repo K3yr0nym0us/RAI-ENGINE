@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -27,6 +28,9 @@ impl EditorWindow {
             "engine_command" => self.execute_engine_command(args),
             "eval_rhai" => self.execute_eval_rhai(args),
             "editor_action" => self.execute_editor_action(args),
+            "describe_command" => self.execute_describe_command(args),
+            "list_entities" => self.execute_list_entities(),
+            "screenshot" => self.execute_screenshot(),
             _ => Err(format!("unknown MCP tool: {tool}")),
         }
     }
@@ -59,6 +63,12 @@ impl EditorWindow {
 
         let is_3d = self.app.cli.context.is_3d();
         for command in &commands {
+            if command.get("cmd").and_then(Value::as_str) == Some("capture_viewport") {
+                return Err(
+                    "capture_viewport is not allowed via engine_command; use the screenshot MCP tool"
+                        .into(),
+                );
+            }
             validate_engine_command(is_3d, command)?;
         }
 
@@ -91,6 +101,66 @@ impl EditorWindow {
             "source": source,
         });
         self.execute_engine_command(&json!({ "command": command }))
+    }
+
+    fn execute_describe_command(&self, args: &Value) -> Result<UiResult, String> {
+        let cmd = args
+            .get("cmd")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "describe_command requires 'cmd' string".to_string())?;
+        let is_3d = self.app.cli.context.is_3d();
+        let value = crate::editor::mcp::command_catalog::describe(cmd, is_3d)?;
+        Ok(UiResult {
+            value,
+            baseline_seq: events::current_seq(),
+        })
+    }
+
+    fn execute_list_entities(&mut self) -> Result<UiResult, String> {
+        if !self.app.cli.context.is_3d() {
+            return Err("list_entities is only available for 3D projects".into());
+        }
+        if self.engine.is_none() {
+            return Err("engine is not ready yet".into());
+        }
+        let command = json!({"cmd":"list_entities"});
+        validate_engine_command(true, &command)?;
+        let baseline_seq = events::current_seq();
+        self.app.apply_engine_command(&command);
+        self.handle_engine_command(&command);
+        Ok(UiResult {
+            value: json!({"ok": true, "requested": "list_entities"}),
+            baseline_seq,
+        })
+    }
+
+    fn execute_screenshot(&mut self) -> Result<UiResult, String> {
+        if !self.app.cli.context.is_3d() {
+            return Err("screenshot is only available for 3D projects".into());
+        }
+        if self.engine.is_none() {
+            return Err("engine is not ready yet".into());
+        }
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "rai-editor-viewport-{}-{}.png",
+            std::process::id(),
+            nanos
+        ));
+        let path_str = path.to_string_lossy().to_string();
+        let command = json!({"cmd":"capture_viewport","path": path_str});
+        // capture_viewport is intentionally rejected for raw engine_command; the
+        // screenshot tool is the controlled path (editor-picked temp file).
+        let baseline_seq = events::current_seq();
+        self.app.apply_engine_command(&command);
+        self.handle_engine_command(&command);
+        Ok(UiResult {
+            value: json!({"ok": true, "path": path_str}),
+            baseline_seq,
+        })
     }
 
     fn execute_editor_action(&mut self, args: &Value) -> Result<UiResult, String> {

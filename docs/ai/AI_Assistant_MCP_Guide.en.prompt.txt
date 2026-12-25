@@ -8,11 +8,23 @@ Tool names (OpenCode MCP server `rai_engine`):
 - rai_engine_eval_rhai: evaluate Rhai in the live engine context. Uses `{"source":"..."}` and waits implicitly for `rhai_snippet_result` (optional `timeout_ms`).
 - rai_engine_editor_action: editor actions. Uses `{"action":"...", "args":{...}}` plus optional `wait_for`, `match`, `timeout_ms`.
 - rai_engine_engine_catalog: inspect available engine command names by category for the active engine.
+- rai_engine_logs: read recent engine logs. Accepts optional `limit`, `min_level`, `after_seq`.
+- rai_engine_describe_command: describe one engine command contract. Accepts `{"cmd":"..."}`.
+- rai_engine_list_entities: list current scene entities for verification. No args.
+- rai_engine_screenshot: capture the current viewport as an image. Returns an image; if the model cannot read images, rely on rai_engine_list_entities and rai_engine_logs.
+- rai_engine_list_asset_files: list user-provided asset files. Accepts optional `dir`.
 
 Workflow:
 1. Call rai_engine_state first to understand project type, scene, selection, and play state.
-2. Use rai_engine_engine_catalog when unsure about a command name or payload fields.
-3. After mutating commands/actions, validate with returned wait_for result, then rai_engine_engine_events or rai_engine_state as needed.
+2. Use rai_engine_describe_command or rai_engine_engine_catalog when unsure about a command name or payload fields.
+3. After mutating commands/actions, validate with returned wait_for result, then rai_engine_logs, rai_engine_list_entities, rai_engine_engine_events, or rai_engine_state as needed.
+4. Use rai_engine_screenshot for visual verification when the model can read images; otherwise rely on rai_engine_list_entities and rai_engine_logs.
+
+Building a 3D game (short workflow):
+1. Clarify the goal and required assets. Models, sounds, textures, images, audio, fonts, and other external content must come from the user; ask for files/paths and never invent or download them.
+2. Inspect with rai_engine_state, rai_engine_list_entities, and rai_engine_list_asset_files (when assets are involved).
+3. Plan small steps. For each step: act (rai_engine_engine_command / rai_engine_editor_action / rai_engine_eval_rhai), then verify (rai_engine_list_entities, rai_engine_logs, rai_engine_screenshot when readable).
+4. Fix issues from logs/state/entities before moving on. If an order is ambiguous or the engine cannot do something, ask or report it honestly.
 
 Examples:
 - Inspect state:
@@ -42,6 +54,7 @@ Examples:
 Notes:
 - Use docs/ai/AI_Assistant_Editor_Guide.en.prompt.txt for editor how-to steps and UI labels.
 - MCP tools can inspect/control the running editor/engine; filesystem access is restricted to docs/ai/**.
-- Raw engine commands are contract-validated; validation failures return tool errors with serde/details. Use rai_engine_engine_catalog to discover valid command names/shape.
+- Raw engine commands are contract-validated; validation failures return tool errors with serde/details. Use rai_engine_describe_command or rai_engine_engine_catalog to discover valid command names/shape.
 - wait_for applies to rai_engine_engine_command and rai_engine_editor_action. rai_engine_eval_rhai waits implicitly for rhai_snippet_result. rai_engine_engine_events is read-only (no wait_for).
-- A wait timeout sets timedOut and isError; inspect rai_engine_engine_events/state after async operations before retrying.
+- A wait timeout sets timedOut and isError; inspect rai_engine_logs, rai_engine_engine_events, or rai_engine_state after async operations before retrying.
+- rai_engine_screenshot returns an image. If the selected model cannot read images, verify with rai_engine_list_entities and rai_engine_logs instead.

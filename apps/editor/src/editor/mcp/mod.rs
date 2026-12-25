@@ -1,5 +1,8 @@
+pub(crate) mod asset_files;
 pub(crate) mod catalog;
+pub(crate) mod command_catalog;
 pub(crate) mod events;
+pub(crate) mod logs;
 pub(crate) mod protocol;
 pub(crate) mod server;
 pub(crate) mod state;

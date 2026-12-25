@@ -91,8 +91,146 @@ impl State {
                 self.resend_all_model_clips_ready();
             }
             EngineCommand::Common(EngineCommandCommon::Shutdown) => {}
+            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path }) => {
+                self.capture_viewport_to_png(&path);
+            }
             other => return Some(other),
         }
         None
+    }
+
+    fn capture_viewport_to_png(&self, path: &str) {
+        let result = self.capture_viewport_to_png_result(path);
+        match result {
+            Ok((width, height)) => send_event(&EngineEvent::ViewportCaptured {
+                path: path.to_string(),
+                width,
+                height,
+                error: None,
+            }),
+            Err(error) => {
+                log::error!("[viewport] no se pudo capturar '{}': {}", path, error);
+                send_event(&EngineEvent::ViewportCaptured {
+                    path: path.to_string(),
+                    width: 0,
+                    height: 0,
+                    error: Some(error),
+                });
+            }
+        }
+    }
+
+    fn capture_viewport_to_png_result(&self, path: &str) -> Result<(u32, u32), String> {
+        validate_capture_png_path(path)?;
+        let renderer = self.frame_renderer.as_ref().ok_or_else(|| {
+            "El renderer 3D no está disponible para capturar el viewport".to_string()
+        })?;
+        let (width, height, rgba) = renderer
+            .capture_presented_rgba8()
+            .map_err(|error| error.to_string())?;
+        let (out_w, out_h, out_rgba) = downscale_rgba8_max_side(&rgba, width, height, 1280);
+        let image = image::RgbaImage::from_raw(out_w, out_h, out_rgba)
+            .ok_or_else(|| "No se pudo construir la imagen RGBA para el PNG".to_string())?;
+        if let Some(parent) = std::path::Path::new(path).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                format!(
+                    "No se pudo crear el directorio de captura '{}': {e}",
+                    parent.display()
+                )
+            })?;
+        }
+        image
+            .save_with_format(path, image::ImageFormat::Png)
+            .map_err(|e| format!("No se pudo escribir el PNG '{}': {e}", path))?;
+        Ok((out_w, out_h))
+    }
+}
+
+fn validate_capture_png_path(path: &str) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("La ruta de captura está vacía".to_string());
+    }
+    let is_png = std::path::Path::new(trimmed)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
+    if !is_png {
+        return Err("La captura del viewport solo admite rutas .png".to_string());
+    }
+    Ok(())
+}
+
+fn downscale_rgba8_max_side(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    max_side: u32,
+) -> (u32, u32, Vec<u8>) {
+    if width == 0 || height == 0 || max_side == 0 {
+        return (0, 0, Vec::new());
+    }
+    let max_dim = width.max(height);
+    if max_dim <= max_side {
+        return (width, height, rgba.to_vec());
+    }
+    let scale = max_side as f32 / max_dim as f32;
+    let out_w = ((width as f32 * scale).round() as u32).max(1);
+    let out_h = ((height as f32 * scale).round() as u32).max(1);
+    let mut out = vec![0u8; (out_w as usize) * (out_h as usize) * 4];
+    for y in 0..out_h {
+        let src_y = ((y as u64 * height as u64) / out_h as u64) as u32;
+        for x in 0..out_w {
+            let src_x = ((x as u64 * width as u64) / out_w as u64) as u32;
+            let src_idx = ((src_y as usize * width as usize) + src_x as usize) * 4;
+            let dst_idx = ((y as usize * out_w as usize) + x as usize) * 4;
+            if src_idx + 4 <= rgba.len() && dst_idx + 4 <= out.len() {
+                out[dst_idx..dst_idx + 4].copy_from_slice(&rgba[src_idx..src_idx + 4]);
+            }
+        }
+    }
+    (out_w, out_h, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{downscale_rgba8_max_side, validate_capture_png_path};
+
+    #[test]
+    fn validate_capture_png_path_accepts_png_case_insensitive() {
+        assert!(validate_capture_png_path("C:/tmp/shot.png").is_ok());
+        assert!(validate_capture_png_path("C:/tmp/shot.PNG").is_ok());
+    }
+
+    #[test]
+    fn validate_capture_png_path_rejects_non_png() {
+        assert!(validate_capture_png_path("C:/tmp/shot.jpg").is_err());
+        assert!(validate_capture_png_path("C:/tmp/shot").is_err());
+        assert!(validate_capture_png_path("").is_err());
+    }
+
+    #[test]
+    fn downscale_rgba8_max_side_keeps_small_image() {
+        let rgba = vec![1u8, 2, 3, 4, 5, 6, 7, 8];
+        let (w, h, out) = downscale_rgba8_max_side(&rgba, 2, 1, 1280);
+        assert_eq!((w, h), (2, 1));
+        assert_eq!(out, rgba);
+    }
+
+    #[test]
+    fn downscale_rgba8_max_side_limits_largest_side() {
+        let rgba = vec![255u8; (2000usize * 1000usize) * 4];
+        let (w, h, out) = downscale_rgba8_max_side(&rgba, 2000, 1000, 1280);
+        assert_eq!((w, h), (1280, 640));
+        assert_eq!(out.len(), (1280usize * 640usize) * 4);
+    }
+
+    #[test]
+    fn downscale_rgba8_max_side_handles_zero() {
+        let (w, h, out) = downscale_rgba8_max_side(&[], 0, 0, 1280);
+        assert_eq!((w, h), (0, 0));
+        assert!(out.is_empty());
     }
 }

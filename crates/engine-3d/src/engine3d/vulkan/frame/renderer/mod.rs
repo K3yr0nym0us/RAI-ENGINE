@@ -14,6 +14,7 @@ use super::types::*;
 use super::volumetric::VolumetricState;
 use crate::engine3d::vulkan::gpu::{FrameTarget, GpuBuffer, GpuImage, SharedGpu, write_combined};
 
+mod capture;
 mod init;
 mod record;
 
@@ -94,6 +95,9 @@ pub struct FrameRenderer {
     pub(super) taa_history_valid: bool,
     /// Última combinación SSR/RT (bit 0 = SSR, bit 1 = RT) para invalidar el historial TAA.
     pub(super) last_reflection_mode: u8,
+    /// Última imagen realmente presentada al swapchain (tras TAA/debug). `None` si aún no
+    /// se ha renderizado ningún frame o si los targets se recrearon.
+    pub(super) last_presented: Option<PresentedImage>,
     /// Escala de resolución del target de reflejos RT (del tier RTX).
     pub(super) rt_scale: f32,
     /// Escala de resolución del target SSR (del tier SSR).
@@ -165,6 +169,12 @@ pub struct FrameRenderer {
 /// aún en vuelo mientras la CPU actualizaba el mismo set, y actualizar un set ya enlazado
 /// invalida todo el command buffer (VVL: "destroyed or updated without UPDATE_AFTER_BIND").
 /// `empty` queda compartido porque no se reescribe después de la inicialización.
+#[derive(Clone, Copy)]
+pub(in crate::engine3d::vulkan::frame) struct PresentedImage {
+    pub image: vk::Image,
+    pub extent: vk::Extent2D,
+}
+
 pub struct DescriptorSets {
     pub(super) scene: [vk::DescriptorSet; FRAMES],
     pub(super) albedo: [vk::DescriptorSet; FRAMES],

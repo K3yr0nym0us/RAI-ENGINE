@@ -21,7 +21,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "engine_command",
-            "description": "Send raw engine IPC command(s) to the running in-process 2D/3D engine. Commands are validated against the active engine before dispatch. Use wait_for/match/timeout_ms to wait for a resulting engine event (for example save_snapshot_ready, entity_selected, rhai_snippet_result, editor_scenes_updated).",
+            "description": "Send raw engine IPC command(s) to the running in-process 2D/3D engine. Commands are validated against the active engine before dispatch. Use describe_command for field/schema details. Use wait_for/match/timeout_ms to wait for a resulting engine event (for example save_snapshot_ready, entity_selected, rhai_snippet_result, editor_scenes_updated).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -44,6 +44,65 @@ pub(crate) fn tools() -> Vec<Value> {
                     "after_seq": {"type": "integer", "minimum": 0},
                     "event": {"type": "string"}
                 },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "logs",
+            "description": "Read recent engine/editor log lines (includes Rhai runtime warnings). Bounded ring buffer.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
+                    "min_level": {"type": "string", "enum": ["error", "warn", "info", "debug", "trace"]},
+                    "after_seq": {"type": "integer", "minimum": 0}
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "describe_command",
+            "description": "Describe an engine IPC command for the active engine: fields, types, required/optional and an example. Use before engine_command.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cmd": {"type": "string"}
+                },
+                "required": ["cmd"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "list_entities",
+            "description": "List scene entities from the running 3D engine. Sends list_entities and waits for entity_list. Returns a clear error on 2D.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "screenshot",
+            "description": "Capture the editor viewport as a PNG image (3D only). The editor chooses the temp path; returns MCP image content.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "list_asset_files",
+            "description": "Read-only listing of asset files under a directory. Allowed extensions: model/texture/image/sound/font. Bounded depth and count.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "dir": {"type": "string"}
+                },
+                "required": ["dir"],
                 "additionalProperties": false
             }
         }),
@@ -101,6 +160,7 @@ pub(crate) fn engine_catalog(category: Option<&str>) -> Value {
             "Missing/invalid fields are returned as MCP tool errors with the serde validation message.",
             "Use engine_command.command for one command or engine_command.commands for a batch.",
             "Use wait_for/match/timeout_ms to wait for a resulting engine event after dispatch.",
+            "Use describe_command for per-command fields/types/example.",
             "Examples: {\"cmd\":\"export_save_snapshot\"} or {\"cmd\":\"set_transform\",\"id\":1,\"position\":[0,0,0]}."
         ],
         "examples": [
@@ -351,6 +411,11 @@ mod tests {
         assert!(names.contains("state"));
         assert!(names.contains("engine_command"));
         assert!(names.contains("engine_events"));
+        assert!(names.contains("logs"));
+        assert!(names.contains("describe_command"));
+        assert!(names.contains("list_entities"));
+        assert!(names.contains("screenshot"));
+        assert!(names.contains("list_asset_files"));
         assert!(names.contains("eval_rhai"));
         assert!(names.contains("editor_action"));
         assert!(names.contains("engine_catalog"));

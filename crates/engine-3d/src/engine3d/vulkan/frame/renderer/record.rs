@@ -42,25 +42,30 @@ pub(super) fn record_frame(
             .ensure_ms(&renderer.gpu, renderer.msaa_samples, renderer.gbuffer_mask)?;
         renderer.shadow_size = crate::engine3d::engine::SHADOW_MAP_SIZE;
         renderer.rewrite_target_descriptors()?;
+        renderer.last_presented = None;
     }
     // Resolución RTX: se reasigna solo el target de reflejos, sin tocar el G-buffer.
     if (renderer.rt_scale - input.rtx.resolution_scale).abs() > 1e-4 {
         renderer.rt_scale = input.rtx.resolution_scale.clamp(0.1, 1.0);
         let extent = renderer.rt_extent();
         renderer.targets.resize_rt(&renderer.gpu, extent)?;
+        renderer.last_presented = None;
     } else if renderer.targets.reflection.extent != renderer.rt_extent() {
         // Tras un recreate de targets el reflection vuelve al extent base.
         let extent = renderer.rt_extent();
         renderer.targets.resize_rt(&renderer.gpu, extent)?;
+        renderer.last_presented = None;
     }
     // Resolución SSR: se reasigna solo su target, sin tocar el G-buffer ni el de RT.
     if (renderer.ssr_scale - input.ssr_preset.resolution_scale).abs() > 1e-4 {
         renderer.ssr_scale = input.ssr_preset.resolution_scale.clamp(0.1, 1.0);
         let extent = renderer.ssr_extent();
         renderer.targets.resize_ssr(&renderer.gpu, extent)?;
+        renderer.last_presented = None;
     } else if renderer.targets.ssr.extent != renderer.ssr_extent() {
         let extent = renderer.ssr_extent();
         renderer.targets.resize_ssr(&renderer.gpu, extent)?;
+        renderer.last_presented = None;
     }
     // El tier de sombras exige otra resolución: se reasigna SOLO el shadow map.
     // `begin_frame` espera el fence de ESTE slot; con el solapamiento normal

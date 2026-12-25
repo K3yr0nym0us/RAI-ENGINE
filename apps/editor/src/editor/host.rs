@@ -502,6 +502,8 @@ pub(super) fn install_log_sink(proxy: EventLoopProxy<UserEvent>) {
     use rai_engine_core::logging::LogLine;
 
     rai_engine_core::logging::set_sink(Some(Arc::new(move |line: LogLine| {
+        // MCP ring buffer (bounded) for agent observation; independent of console.
+        crate::editor::mcp::logs::record(&line);
         // Los avisos no son errores: se marcan como `[WARN]` (amarillo) para no
         // pintar en rojo, p. ej., los avisos benignos del validador de Vulkan.
         let text = format!("[{}] {}", line.tag, line.text);

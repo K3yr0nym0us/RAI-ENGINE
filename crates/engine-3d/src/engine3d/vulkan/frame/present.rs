@@ -169,7 +169,7 @@ impl FrameRenderer {
             c: [near, far, SSR_ORIGIN_BIAS_M, width],
             d: [height, width / height.max(1.0), 0.0, 0.0],
         };
-        let source = if input.reflections {
+        let (source, source_image) = if input.reflections {
             if ssr {
                 // Forward color outputs -> fragment SSR. La depth ya transita a READ_ONLY en
                 // `forward_pass`; aquí sincronizamos los adjuntos de color que muestrea SSR.
@@ -433,11 +433,14 @@ impl FrameRenderer {
                 // composite -> TAA (o -> present si TAA está apagado), solo en la ruta SSR.
                 color_write_to_shader_read(device, cmd, self.targets.history[slot].image);
             }
-            self.targets.history[slot].view
+            (
+                self.targets.history[slot].view,
+                self.targets.history[slot].image,
+            )
         } else {
-            self.targets.scene.view
+            (self.targets.scene.view, self.targets.scene.image)
         };
-        let present_source = if input.taa_enabled {
+        let (present_source, present_image) = if input.taa_enabled {
             let history = self.history_slot ^ 1;
             let (history_view, target, target_image) = if input.reflections {
                 (
@@ -528,20 +531,33 @@ impl FrameRenderer {
                 // TAA -> present. No se añade ninguna barrera nueva a la ruta RT.
                 color_write_to_shader_read(device, cmd, target_image);
             }
-            target
+            (target, target_image)
         } else {
-            source
+            (source, source_image)
         };
         self.taa_history_valid = input.taa_enabled;
         // Vista de debug del editor: se presenta la imagen SSR/trazada en crudo, sin composite ni
         // TAA encima, para ver qué devuelve realmente el pase de reflejos.
-        let present_source = if input.debug_rt_view && input.raytracing {
-            self.targets.reflection.view
-        } else if input.debug_ssr_view && ssr {
-            self.targets.ssr.view
-        } else {
-            present_source
-        };
+        let (present_source, presented_image, presented_extent) =
+            if input.debug_rt_view && input.raytracing {
+                (
+                    self.targets.reflection.view,
+                    self.targets.reflection.image,
+                    self.rt_extent(),
+                )
+            } else if input.debug_ssr_view && ssr {
+                (
+                    self.targets.ssr.view,
+                    self.targets.ssr.image,
+                    self.ssr_extent(),
+                )
+            } else {
+                (present_source, present_image, extent)
+            };
+        self.last_presented = Some(crate::engine3d::vulkan::frame::renderer::PresentedImage {
+            image: presented_image,
+            extent: presented_extent,
+        });
         write_combined(
             device,
             self.sets.present[slot],
