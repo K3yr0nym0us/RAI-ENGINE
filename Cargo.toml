@@ -13,7 +13,7 @@ resolver = "2"
 rstar = { path = "vendor/rstar" }
 
 [workspace.package]
-version = "0.1.0"
+version = "0.0.1"
 edition = "2024"
 # MSRV real: egui 0.36/0.37 exigen 1.95. La toolchain activa se fija en
 # rust-toolchain.toml en la raíz del repo (1.100.0).

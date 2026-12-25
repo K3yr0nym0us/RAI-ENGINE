@@ -270,7 +270,7 @@ async function ensureOpenCodeNextToEditor() {
 const WORLDGEN_ID = 'world-gen'
 // Debe coincidir con `version` en plugins/worldgen/Cargo.toml y
 // WORLDGEN_VERSION en crates/plugin-host/src/releases.rs.
-const WORLDGEN_VERSION = '2.0.0'
+const WORLDGEN_VERSION = '0.0.1'
 const WORLDGEN_LIBRARY_NAME =
   process.platform === 'win32' ? 'rai_worldgen.dll' : 'librai_worldgen.so'
 
@@ -415,7 +415,7 @@ function seedWorldgenDevInstall() {
 const TEXTURE_UPSCALE_ID = 'texture-upscale'
 // Debe coincidir con `version` en plugins/ai-upscale/Cargo.toml y
 // TEXTURE_UPSCALE_VERSION en crates/plugin-host/src/releases.rs.
-const TEXTURE_UPSCALE_VERSION = '1.0.0'
+const TEXTURE_UPSCALE_VERSION = '0.0.1'
 const TEXTURE_UPSCALE_LIBRARY_NAME =
   process.platform === 'win32' ? 'rai_ai_upscale.dll' : 'librai_ai_upscale.so'
 

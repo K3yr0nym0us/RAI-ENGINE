@@ -132,7 +132,7 @@ pub struct PluginDescriptorV1 {
     /// tail field null and keep loading. That is why `PLUGIN_API_VERSION`
     /// stays at 1 and the new table carries its own
     /// [`TEXTURE_UPSCALE_ABI_VERSION`] instead of breaking the published
-    /// worldgen 2.0.0 plugin.
+    /// worldgen 0.0.1 plugin.
     pub texture_upscale: *const TextureUpscaleApiV1,
     /// UI modal API when [`PLUGIN_CAPABILITY_UI_MODAL`] is set; otherwise null.
     ///

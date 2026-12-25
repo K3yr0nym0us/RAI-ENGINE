@@ -12,7 +12,7 @@
 # oficial y este script lo reverifica en cada ensamblado).
 #
 # Uso:
-#   powershell -File scripts\publish-ai-upscale.ps1 [-Version "1.1.0"]
+#   powershell -File scripts\publish-ai-upscale.ps1 [-Version "0.0.1"]
 #
 # Después: subir el ZIP a un release de GitHub (tag `ai-upscale-v<Version>`)
 # y copiar el SHA-256/tamaño que imprime este script a releases.rs
@@ -25,7 +25,7 @@
 # instalación en Linux sigue deshabilitada en releases.rs (sha256 = None).
 
 param(
-    [string]$Version = "1.1.0"
+    [string]$Version = "0.0.1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -106,9 +106,8 @@ Invoke-WebRequest -Uri "https://raw.githubusercontent.com/xinntao/Real-ESRGAN-nc
 $manifest = [ordered]@{
     id           = "texture-upscale"
     # Visible name without the "(Real-ESRGAN)" suffix (user adjustment after
-    # v1.1.0). Changing this changes plugin.json, so the NEXT published ZIP
-    # gets a new SHA-256 to pin in releases.rs; the v1.1.0 ZIP already
-    # published locally keeps the old internal name (not user-visible).
+    # v0.0.1). Changing this changes plugin.json, so the published ZIP
+    # gets a new SHA-256 to pin in releases.rs.
     name         = "AI Texture Upscale"
     version      = $Version
     api_version  = 1

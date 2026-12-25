@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to package (for example 0.1.0). Defaults to the workspace version."
+        description: "Version to package (for example 0.0.1). Defaults to the workspace version."
         required: false
         type: string
 

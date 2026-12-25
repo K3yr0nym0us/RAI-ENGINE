@@ -412,17 +412,16 @@ fn icon_slot(ui: &mut egui::Ui, id: &str, glyph: &str) {
     );
 }
 
-/// ZIP size of the published texture-upscale v1.1.0 artifact (bytes,
-/// measured from `dist/ai-upscale/rai-texture-upscale-1.1.0-win-x64.zip`:
-/// compressed entries sum 41 965 124 + ZIP headers).
-pub(super) const TEXTURE_UPSCALE_DOWNLOAD_BYTES: u64 = 41_966_848;
+/// ZIP size of the published texture-upscale v0.0.1 artifact (bytes,
+/// measured from `dist/ai-upscale/rai-texture-upscale-0.0.1-win-x64.zip`).
+pub(super) const TEXTURE_UPSCALE_DOWNLOAD_BYTES: u64 = 3_834_061;
 /// Installed size of the same artifact (sum of uncompressed entries:
-/// exe 6 161 408 + vcomp140 182 704 + x4plus 33 540 549 + anime 8 973 790
-/// + plugin DLL 1 109 504 + licenses/json 10 515).
-pub(super) const TEXTURE_UPSCALE_INSTALLED_BYTES: u64 = 49_978_470;
+/// exe 6 161 408 + vcomp140 182 704 + x2 model 1 247 368 + x2 param 3 173
+/// + plugin DLL 1 217 536 + licenses/json 10 565).
+pub(super) const TEXTURE_UPSCALE_INSTALLED_BYTES: u64 = 8_822_754;
 
 /// Decimal MB with `~` prefix, matching the catalog size label basis
-/// (41 966 848 B = ~42 MB download; 49 978 470 B = ~50 MB installed).
+/// (3 834 061 B = ~4 MB download; 8 822 754 B = ~9 MB installed).
 pub(super) fn format_mb_decimal(bytes: u64) -> String {
     format!("~{:.0} MB", bytes as f64 / 1_000_000.0)
 }

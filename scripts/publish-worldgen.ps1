@@ -11,7 +11,7 @@
 # copiar el SHA-256 al campo `artifact.sha256` del catálogo.
 
 param(
-    [string]$Version = "2.0.0",
+    [string]$Version = "0.0.1",
     [switch]$IncludeTerrain
 )
 

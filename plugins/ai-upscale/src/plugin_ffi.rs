@@ -181,7 +181,7 @@ pub unsafe extern "C" fn rai_plugin_entry_v1(out: *mut PluginDescriptorV1) -> i3
         capabilities: PLUGIN_CAPABILITY_TEXTURE_UPSCALE,
         id: PluginStr::from_bytes(b"texture-upscale"),
         name: PluginStr::from_bytes(b"AI Texture Upscale"),
-        version: PluginStr::from_bytes(b"1.1.0"),
+        version: PluginStr::from_bytes(b"0.0.1"),
         worldgen: std::ptr::null(),
         texture_upscale: &TEXTURE_UPSCALE_API,
         ui_modal: std::ptr::null(),

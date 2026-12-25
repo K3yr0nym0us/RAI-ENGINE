@@ -17,7 +17,7 @@ o reiniciar el proceso.
 ## 1. Dónde vive la versión
 
 La versión es la del workspace: `version` en `[workspace.package]` del
-`Cargo.toml` raíz (hoy `0.1.0`). Todos los crates la heredan
+`Cargo.toml` raíz (hoy `0.0.1`). Todos los crates la heredan
 (`version.workspace = true`; en el launcher, `apps/launcher/Cargo.toml:3`).
 
 Para publicar otra versión sin tocar el fichero:

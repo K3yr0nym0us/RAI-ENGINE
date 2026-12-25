@@ -104,12 +104,12 @@ fn texture_upscale_info_tooltip_states_ai_and_measured_sizes() {
     // What it does + which AI it is.
     assert!(tooltip.contains("Real-ESRGAN (ncnn-Vulkan)"), "{tooltip}");
     assert!(tooltip.contains("realesr-animevideov3"), "{tooltip}");
-    // Measured from the real v1.1.0 ZIP: 41 966 848 B download,
-    // 49 978 470 B installed (decimal MB, same basis as the badge).
-    assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_DOWNLOAD_BYTES), "~42 MB");
-    assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_INSTALLED_BYTES), "~50 MB");
-    assert!(tooltip.contains("~42 MB"), "{tooltip}");
-    assert!(tooltip.contains("~50 MB"), "{tooltip}");
+    // Measured from the real v0.0.1 ZIP: 3 834 061 B download,
+    // 8 822 754 B installed (decimal MB, same basis as the badge).
+    assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_DOWNLOAD_BYTES), "~4 MB");
+    assert_eq!(format_mb_decimal(TEXTURE_UPSCALE_INSTALLED_BYTES), "~9 MB");
+    assert!(tooltip.contains("~4 MB"), "{tooltip}");
+    assert!(tooltip.contains("~9 MB"), "{tooltip}");
     // Multiline capsule (four blocks separated by blank lines).
     assert_eq!(tooltip.split("\n\n").count(), 4);
 }
