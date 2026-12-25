@@ -1,0 +1,13 @@
+[advisories]
+ignore = [
+    # bincode 1.3.3 is unmaintained (RUSTSEC-2025-0141) but comes transitively
+    # from puffin (pinned git rev for egui 0.36 profiling). No fixed puffin
+    # release removes it yet; profiling is optional and bincode is not used by
+    # RAI-ENGINE code. Revisit when puffin drops/replaces bincode.
+    "RUSTSEC-2025-0141",
+    # ttf-parser 0.25.1 is unmaintained (RUSTSEC-2026-0192) but comes
+    # transitively from fontdb 0.23 <- cosmic-text 0.19 (latest release). No
+    # released cosmic-text uses fontdb 0.24 (which drops ttf-parser) yet.
+    # Revisit when cosmic-text releases with fontdb 0.24+.
+    "RUSTSEC-2026-0192",
+]
