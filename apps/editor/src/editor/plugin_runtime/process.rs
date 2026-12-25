@@ -7,8 +7,9 @@ use std::{
 
 use base64::Engine as _;
 use serde_json::{Value, json};
-
+#[cfg(windows)]
 use super::super::process::apply_no_window;
+
 use super::ASSISTANT_ID;
 use super::paths::service_json;
 

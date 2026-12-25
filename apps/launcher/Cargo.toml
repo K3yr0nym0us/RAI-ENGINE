@@ -29,6 +29,7 @@ rfd.workspace = true
 velopack.workspace = true
 # Background OpenCode check at startup (opencode_updater.rs): HTTPS download,
 # ZIP extraction and SHA-256 comparison. Same workspace pins as plugin-host.
+[target.'cfg(windows)'.dependencies]
 ureq.workspace = true
 zip.workspace = true
 sha2.workspace = true
