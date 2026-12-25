@@ -163,9 +163,7 @@ fn specs() -> &'static [CommandSpec] {
                 f("position", "[f32;3]", true, "Position."),
                 f("scale", "[f32;3]", true, "Scale."),
             ],
-            example: || {
-                json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]})
-            },
+            example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}),
         },
         CommandSpec {
             cmd: "set_world_bounds",
@@ -178,9 +176,7 @@ fn specs() -> &'static [CommandSpec] {
                 f("west", "f32", true, "West bound."),
                 f("height", "f32", false, "Optional world height."),
             ],
-            example: || {
-                json!({"cmd":"set_world_bounds","north":10.0,"south":-10.0,"east":10.0,"west":-10.0})
-            },
+            example: || json!({"cmd":"set_world_bounds","north":10.0,"south":-10.0,"east":10.0,"west":-10.0}),
         },
         CommandSpec {
             cmd: "get_models_list",
