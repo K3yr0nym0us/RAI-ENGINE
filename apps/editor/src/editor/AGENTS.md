@@ -30,7 +30,5 @@ use egui_phosphor::regular as icons;
 - English identifiers; UI strings via `tr(locale, "English source")` backed by `assets/i18n/ui/<locale>.json`. Do not restyle existing views unless requested.
 
 ## Guardrails
-- No TypeScript mirrors: all types and state live in Rust.
-- **Startup config:** never call `std::env::set_var`/`remove_var` at runtime; install `rai_engine_core::startup_config` (`configure`) before spawning engine threads, read via getters (legacy env fallback read-only). Tests use `configure_scoped` + mutex.
-- **GPU/FFI lifetimes:** `EditorWindow` and `ModalWindow` keep `window: Arc<Window>` as the LAST field; `GpuBuffer`/`GpuImage` retire via `SharedGpu` (never direct in-flight `destroy_*`); no safe fn/`Drop` hides a precondition that enables UB; validate untrusted FFI before raw slices, `catch_unwind` across `extern "C"`, free outputs once via guard, keep plugin DLLs loaded while fn pointers/handles/workers exist.
-- Use `codegraph` before reading; quality: `cargo check --manifest-path Cargo.toml -p rai-editor`; FFI/Vulkan/lifetime changes need targeted pure-helper tests, debug validation layer when runnable, `clippy -D warnings`, no `#[allow]` hiding warnings.
+- Package `rai-editor`. All authoring state lives here, in Rust.
+- `EditorWindow` and `ModalWindow` keep `window: Arc<Window>` as the LAST field. GPU changes: read `crates/vulkan/AGENTS.md`.

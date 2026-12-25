@@ -2,10 +2,12 @@
 
 Este documento fija el contrato tecnico actual del motor 3D para que el codigo no siga siendo la unica fuente de verdad implicita. Las tareas de producto pendientes no viven en un checklist aparte: estan marcadas en el codigo (`pendiente`, `not ported`) y en las secciones `status: pendiente` de `docs/`.
 
+**Índice** (lee solo la sección que necesites, búscala por su título): Terminologia (modo 3D y camara) · Relacion con el motor 2D · Decisiones de arquitectura · Ventana única (editor) · Politica GPU · Tiers de calidad gráfica (qué hace cada uno de verdad) · Ventana standalone · Archivos fuente de verdad · Mapa de modulos (Fase 6) · Soporte interno 3D (no es IPC del otro motor) · Modos de camara y render · Contratos operativos (3D) · Worldgen (plugin).
+
 ## Terminologia (modo 3D y camara)
 
 - **Proyecto 3D**: tipo en manifest (`type: "3D"`). Al crearlo, el editor abre directo; no hay pantalla de «estilo de juego».
-- **`gameStyle` en manifest**: **modo de cámara** 3D (`first-person`, `third-person`, …). El usuario lo elige en el acordeón **Camera** del renderer.
+- **`gameStyle` en manifest**: **modo de cámara** 3D (`first-person`, `third-person`, …). El usuario lo elige en el acordeón **Camera** del editor.
 - **`first-person`**: valor de `gameStyle` para el tipo de cámara «vista desde los ojos» (opción del select Camera).
 - **Play character / vista play character**: jugador `[Player]` + IPC `set_play_character_view` / `play_character_view_changed`.
 
@@ -71,7 +73,7 @@ Runtime 3D: camara orbital en editor, play con jugador `[Player]`, Rapier3D, mal
   `VK_KHR_acceleration_structure` y `VK_KHR_deferred_host_operations`. Si falta alguna
   extensión o sus features, `hw_rt = false` y los reflejos usan el BVH por software
   (`src/engine3d/bvh.rs` + `shaders/bvh/trace.comp`).
-- Fallo de inicializacion Vulkan → `EngineEvent::Error`; el renderer muestra `EngineGpuErrorOverlay`.
+- Fallo de inicializacion Vulkan → `EngineEvent::Error`; el editor muestra `EngineGpuErrorOverlay`.
 
 ## Tiers de calidad gráfica (qué hace cada uno de verdad)
 
@@ -197,7 +199,7 @@ submodulo, no el arbol completo:
 | `src/engine3d/config_3d/` (raíz) | `mod.rs` (declaraciones), `helpers`, `model_ops`, `picking`, `gizmo_drag` |
 | `src/engine3d/engine/render/` | `mod` (frame), `batches`, `rt`, `skinned`, `frustum` |
 | `src/engine3d/ipc/` | `types` (payloads), `events` (EngineEvent y transporte) |
-| `core/vulkan/gpu/` (crate `core`) | `context`, `swapchain`, `memory`, `frame` |
+| `crates/vulkan/src/gpu/` | `context`, `swapchain`, `memory`, `frame` |
 | `core/src/player_ui/text_input/` (crate `core`) | `mod` (macro `impl_player_ui_text_input!`), `methods/{state,edit,drag,emit}` (sub-macros `__rai_player_ui_text_*!`) |
 | `src/engine2d/` | `host`, `engine/` (estado, IPC, fisica), `config_2d/` (escena y player UI), `vulkan/` (renderer Ash), `ipc.rs`, `texture.rs` |
 
@@ -242,7 +244,7 @@ codigo no cambia. Las reglas de cada split:
 
 #### Vista play character autoritativa (IPC)
 
-El frontend **no** debe derivar centro de cuerpo, quaterniones ni forward de malla. Solo envia intencion y refleja lo que el motor confirma.
+El editor **no** debe derivar centro de cuerpo, quaterniones ni forward de malla. Solo envia intencion y refleja lo que el motor confirma.
 
 | Direccion | JSON (`snake_case`) | Responsabilidad |
 |-----------|---------------------|-----------------|
@@ -259,7 +261,7 @@ El motor emite `play_character_view_changed` tras, entre otros:
 - `set_camera_fov` / `set_play_editor_frustum_distance` con personaje activo,
 - `replace_entity_model` del jugador.
 
-El renderer **no** arma `playerTransform` del `.save` desde refs locales: lo incluye el snapshot (`export_save_snapshot`). La vista en editor sigue `play_character_view_changed` (`position` = pies). Ver `src/engine3d/renderer/ARCHITECTURE.md`.
+El editor **no** arma `playerTransform` del `.save` desde refs locales: lo incluye el snapshot (`export_save_snapshot`). La vista en editor sigue `play_character_view_changed` (`position` = pies).
 
 #### Persistencia de escena (`.save`)
 
@@ -268,12 +270,12 @@ El renderer **no** arma `playerTransform` del `.save` desde refs locales: lo inc
 | Editor → motor | `export_save_snapshot` | El motor serializa mundo, entidades, jugador FP, camara, almacenes de assets y scripts. |
 | Motor → Editor | `save_snapshot_ready` | Payload `scene` listo para empaquetar en ZIP (el editor sigue escribiendo el `.save`). |
 
-Registro de rutas/tipos: `entity_save_meta` + actualizacion en spawn/load/replace. El front solo fusiona escenas inactivas, blueprints, idioma y `blueprint_id` por entidad.
+Registro de rutas/tipos: `entity_save_meta` + actualizacion en spawn/load/replace. El editor solo fusiona escenas inactivas, blueprints, idioma y `blueprint_id` por entidad.
 
 ### Scripting
 
 - `update_scripts()` solo ejecuta el tick Rhai de entidades cuando `preview_playing` es true. Los control scripts (`on_press` / `on_keep`) ya estaban acotados a play.
-- Callbacks Rhai usan **invoke pattern** en `core/src/scripting/script_engine.rs` (mismo contrato que 2D).
+- Callbacks Rhai usan **invoke pattern** en `crates/core/src/scripting/script_engine.rs` (mismo contrato que 2D).
 - **Triggers 3D:** `on_trigger_enter(trigger, actor)` en execution areas planas; detección en `execution_areas_3d.rs`.
 - **Control scripts play character:** tras ejecutar el script del binding, `engine/scripts.rs` auto-inyecta `fp_press_key` con la tecla del binding cuando el script no lo hace. Scripts típicos: solo `fp_set_walk_speed`, `fp_set_sprint_multiplier`, `fp_jump`.
 - Referencia: [`docs/yaml/scripting/RHAI_API.yaml`](../../../../docs/yaml/scripting/RHAI_API.yaml).
@@ -298,9 +300,9 @@ Herramientas del acordeón **Tools** en proyectos 3D (no son el dibujo por punto
 | Foco | El motor vive en la ventana del editor; al colocar la herramienta se devuelve el foco al viewport winit. |
 | `.save` | Posición, escala y **rotación** (quaternion) en snapshot; restauración vía `restore_*_plane_from_save` + `apply_entity_restore`. |
 | Render | `render_kind = 0.25`: iluminación normal, sin recibir ni proyectar sombras (excluidos del shadow pass). |
-| Play | `update_execution_areas_3d` en tick; eventos `trigger_entered` / `trigger_exited`; panel front `[trigger]` con `has_attached_script`. |
+| Play | `update_execution_areas_3d` en tick; eventos `trigger_entered` / `trigger_exited`; panel del editor `[trigger]` con `has_attached_script`. |
 
-Implementación front: `usePlaneToolPlacement`, `PlaneToolContext`, botones `ColliderToolButton` / `ExecutionAreaToolButton`.
+Implementación de UI: `apps/editor`.
 
 ### Ghost de colocación 3D (Crear entidad / Quick Build)
 
@@ -329,7 +331,7 @@ Implementación front: `usePlaneToolPlacement`, `PlaneToolContext`, botones `Col
 ### IPC
 
 - Comandos del protocolo compartido que solo aplican al binario 2D: stub o `warn` en este crate (`config_compat`).
-- Proyectos 3D en el frontend no deben depender de variantes solo 2D.
+- Proyectos 3D en el editor no deben depender de variantes solo 2D.
 
 ### Assets
 
@@ -341,7 +343,7 @@ Implementación front: `usePlaneToolPlacement`, `PlaneToolContext`, botones `Col
 
 ### Player UI HUD (editor y play)
 
-Sistema de **pantallas HUD** para el jugador en proyectos **3D** (cámara play character). Clave de almacenamiento `scope:screen_id` (p. ej. `player:<uuid>`). El renderer edita vía acordeón **UI del jugador**; el motor es autoritativo en geometría NDC, capas y persistencia.
+Sistema de **pantallas HUD** para el jugador en proyectos **3D** (cámara play character). Clave de almacenamiento `scope:screen_id` (p. ej. `player:<uuid>`). El editor edita vía acordeón **UI del jugador**; el motor es autoritativo en geometría NDC, capas y persistencia.
 
 | Modo | Comportamiento |
 |------|----------------|

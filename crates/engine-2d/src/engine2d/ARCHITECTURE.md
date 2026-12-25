@@ -60,7 +60,7 @@ Los modulos bajo `src/engine2d/config_compat/` son shims minimos **dentro de est
 | Editor → motor | `export_save_snapshot` | Serializa mundo, entidades (scenario/character/collider/execution_area), jugador `[Player]`, camara 2D, almacenes de assets, animaciones y scripts. |
 | Motor → editor | `save_snapshot_ready` | Payload `scene` listo para el ZIP (el editor escribe el `.save`). |
 
-Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMarker`. El renderer solo fusiona escenas inactivas, blueprints e idioma. Ver `src/renderer/ARCHITECTURE.md`.
+Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMarker`. El editor solo fusiona escenas inactivas, blueprints e idioma.
 
 ## Plantilla por defecto (proyecto nuevo)
 
@@ -82,7 +82,7 @@ Registro: `entity_save_meta` + inferencia desde `ScenarioMarker` / `CharacterMar
 
 ## Atlas de texturas
 
-- Si el atlas 4096×4096 no puede empacar una imagen, el motor emite `atlas_exhausted` (una vez hasta `reset` del atlas) y el front lo muestra en la consola de log.
+- Si el atlas 4096×4096 no puede empacar una imagen, el motor emite `atlas_exhausted` (una vez hasta `reset` del atlas) y el editor lo muestra en la consola de log.
 
 ## Contratos operativos que hoy deben respetarse
 

@@ -9,3 +9,6 @@
 * **`rai-plugin-host` (`crates/plugin-host`):** estado, descarga, verificación, instalación y carga dinámica de plugins.
 * **`rai-engine-2d` / `rai-engine-3d` (`crates/engine-2d`, `crates/engine-3d`):** motores independientes; shaders compartidos en `shaders/`.
 * **`rai-worldgen` (`plugins/worldgen`):** primer plugin nativo instalable (`cdylib`); su única export pública es `rai_plugin_entry_v1`.
+* **`rai-engine-player-ui` (`crates/player-ui`):** HUD del jugador.
+* **`rai-engine-mcp` (`crates/mcp`):** puente stdio `rai_engine_mcp` hacia el MCP del editor.
+* **`rai-ai-upscale` (`plugins/ai-upscale`):** plugin de reescalado de texturas.
