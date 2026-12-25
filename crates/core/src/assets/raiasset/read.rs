@@ -6,7 +6,8 @@ use crate::assets::rtex::{RtexData, read_rtex};
 use super::codec::read_pod_vec;
 use super::types::{
     ASSET_HEADER_SIZE, AssetFlags, AssetHeader, CHUNK_ENTRY_SIZE, ChunkEntry, ChunkType,
-    LZ4_SIZE_PREFIX_BYTES, MAX_DECOMPRESSED_CHUNK_BYTES, RAIA_MAGIC, SourceExt,
+    LZ4_SIZE_PREFIX_BYTES, MAX_DECOMPRESSED_CHUNK_BYTES, MAX_DECOMPRESSED_TOTAL_BYTES, RAIA_MAGIC,
+    SourceExt,
 };
 
 #[derive(Clone, Debug)]
@@ -16,6 +17,17 @@ pub struct RaiassetFile {
     pub raw_bytes: Vec<u8>,
     /// Cuerpos descomprimidos por LZ4, indexados por `ChunkEntry::offset`.
     decompressed: HashMap<u64, Vec<u8>>,
+}
+
+/// Computes the cumulative decompressed total after adding `chunk_bytes`, enforcing a hard budget.
+/// Returns `None` on overflow or when the budget would be exceeded.
+pub(super) fn checked_decompressed_total(
+    used: u64,
+    chunk_bytes: usize,
+    budget: u64,
+) -> Option<u64> {
+    let next = used.checked_add(u64::try_from(chunk_bytes).ok()?)?;
+    (next <= budget).then_some(next)
 }
 
 pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
@@ -133,8 +145,12 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
     // Descomprime una sola vez los chunks comprimidos: el resto de la API sigue
     // viendo `&[u8]` con el cuerpo en claro.
     let mut decompressed: HashMap<u64, Vec<u8>> = HashMap::new();
+    let mut total_decompressed: u64 = 0;
     for entry in &chunks {
         if !entry.compressed {
+            continue;
+        }
+        if decompressed.contains_key(&entry.offset) {
             continue;
         }
         let start = usize::try_from(entry.offset).map_err(|_| {
@@ -183,6 +199,19 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
                 "chunk LZ4 declara un tamaño imposible para su bloque",
             ));
         }
+        total_decompressed = checked_decompressed_total(
+            total_decompressed,
+            expected,
+            MAX_DECOMPRESSED_TOTAL_BYTES,
+        )
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "total descomprimido LZ4 supera el tope de {MAX_DECOMPRESSED_TOTAL_BYTES} bytes"
+                ),
+            )
+        })?;
         let mut raw = vec![0u8; expected];
         let written = lz4_flex::decompress_into(payload, &mut raw).map_err(|error| {
             std::io::Error::new(

@@ -29,6 +29,10 @@ pub const CHUNK_ENTRY_SIZE: usize = 32;
 /// comprimido más grande del repo ronda 0,5 MiB) y evita que un prefijo LZ4
 /// corrupto reserve memoria arbitraria antes de descomprimir.
 pub const MAX_DECOMPRESSED_CHUNK_BYTES: usize = 64 * 1024 * 1024;
+/// Tope estricto del total descomprimido acumulado de todos los chunks LZ4 de un
+/// `.raiasset`. Evita que muchos chunks individuales válidos (cada uno bajo el
+/// tope por chunk) expandan a memoria excesiva en conjunto.
+pub const MAX_DECOMPRESSED_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// Prefijo `u32` LE con el tamaño sin comprimir que añade `compress_prepend_size`.
 pub(super) const LZ4_SIZE_PREFIX_BYTES: usize = 4;
 

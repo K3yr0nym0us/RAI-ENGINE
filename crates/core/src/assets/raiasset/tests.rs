@@ -263,3 +263,19 @@ fn malformed_chunk_bounds_are_rejected_as_invalid_data() {
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidData, "{error}");
     }
 }
+
+#[test]
+fn decompressed_total_budget_is_checked_without_allocating() {
+    use super::read::checked_decompressed_total;
+    use super::types::MAX_DECOMPRESSED_TOTAL_BYTES;
+
+    let budget = MAX_DECOMPRESSED_TOTAL_BYTES;
+    assert_eq!(budget, 2 * 1024 * 1024 * 1024);
+    assert_eq!(checked_decompressed_total(0, 1024, budget), Some(1024));
+    assert_eq!(
+        checked_decompressed_total(budget - 10, 10, budget),
+        Some(budget)
+    );
+    assert_eq!(checked_decompressed_total(budget - 10, 11, budget), None);
+    assert_eq!(checked_decompressed_total(u64::MAX - 1, 4, budget), None);
+}

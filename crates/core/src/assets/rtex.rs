@@ -45,6 +45,25 @@ impl TextureFormat {
         }
     }
 
+    /// Como [`Self::mip_len`], pero devuelve `None` si la aritmética desborda.
+    pub fn checked_mip_len(self, width: u32, height: u32) -> Option<usize> {
+        match self {
+            TextureFormat::Rgba8UnormSrgb => (width as usize)
+                .checked_mul(height as usize)?
+                .checked_mul(4),
+            TextureFormat::Bc7Unorm | TextureFormat::Bc5Unorm => {
+                let blocks_x = (width.max(1) as usize).div_ceil(4);
+                let blocks_y = (height.max(1) as usize).div_ceil(4);
+                blocks_x.checked_mul(blocks_y)?.checked_mul(16)
+            }
+            TextureFormat::Bc1Unorm => {
+                let blocks_x = (width.max(1) as usize).div_ceil(4);
+                let blocks_y = (height.max(1) as usize).div_ceil(4);
+                blocks_x.checked_mul(blocks_y)?.checked_mul(8)
+            }
+        }
+    }
+
     /// `true` si los mips son bloques BC (BC1/BC5/BC7) y no RGBA8.
     pub fn is_block_compressed(self) -> bool {
         !matches!(self, TextureFormat::Rgba8UnormSrgb)
@@ -143,16 +162,65 @@ pub fn read_rtex(r: &mut impl Read) -> std::io::Result<RtexData> {
         }
     };
 
-    let mut mips = Vec::with_capacity(mip_count);
+    if width == 0 || height == 0 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "dimensiones RTEX inválidas: ancho/alto no puede ser 0",
+        ));
+    }
+    let max_side = super::image_decode::MAX_IMAGE_SIDE;
+    if width > max_side || height > max_side {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("dimensiones RTEX inválidas: {width}x{height} supera el límite de {max_side}"),
+        ));
+    }
+    let max_mips = (u32::BITS - width.max(height).leading_zeros()) as usize;
+    if mip_count > max_mips {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "mip_count RTEX inválido: {mip_count} supera el máximo {max_mips} para {width}x{height}"
+            ),
+        ));
+    }
+
+    let mut mip_lens = Vec::with_capacity(mip_count);
+    let mut total_bytes: u64 = 0;
     let mut w = width;
     let mut h = height;
     for _ in 0..mip_count {
-        let byte_len = texture_format.mip_len(w, h);
+        let byte_len = texture_format.checked_mip_len(w, h).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "tamaño de mip RTEX desborda al calcular",
+            )
+        })?;
+        total_bytes = total_bytes.checked_add(byte_len as u64).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "tamaño total de mips RTEX desborda",
+            )
+        })?;
+        if total_bytes > super::image_decode::MAX_IMAGE_ALLOC_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "tamaño total de mips RTEX excede el límite de {} bytes",
+                    super::image_decode::MAX_IMAGE_ALLOC_BYTES
+                ),
+            ));
+        }
+        mip_lens.push(byte_len);
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+    }
+
+    let mut mips = Vec::with_capacity(mip_count);
+    for byte_len in mip_lens {
         let mut buf = vec![0u8; byte_len];
         r.read_exact(&mut buf)?;
         mips.push(buf);
-        w = (w / 2).max(1);
-        h = (h / 2).max(1);
     }
 
     Ok(RtexData {
@@ -282,5 +350,60 @@ mod tests {
         let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
         assert_eq!(back.texture_format, TextureFormat::Bc7Unorm);
         assert_eq!(back.mips, vec![vec![7u8; 16], vec![8u8; 16]]);
+    }
+
+    fn rtex_header(width: u32, height: u32, mip_count: u8, format: u8) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(RTEX_MAGIC);
+        buf.extend_from_slice(&RTEX_VERSION.to_le_bytes());
+        buf.extend_from_slice(&width.to_le_bytes());
+        buf.extend_from_slice(&height.to_le_bytes());
+        buf.extend_from_slice(&[mip_count, format, 0, 0, 0]);
+        buf
+    }
+
+    #[test]
+    fn rtex_rejects_zero_dimensions() {
+        for (w, h) in [(0u32, 4u32), (4, 0), (0, 0)] {
+            let buf = rtex_header(w, h, 1, 0);
+            let err = read_rtex(&mut std::io::Cursor::new(buf)).unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
+    fn rtex_rejects_oversized_dimensions() {
+        let over = super::super::image_decode::MAX_IMAGE_SIDE + 1;
+        for (w, h) in [(over, 1u32), (1, over)] {
+            let buf = rtex_header(w, h, 1, 0);
+            let err = read_rtex(&mut std::io::Cursor::new(buf)).unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
+    fn rtex_rejects_mip_count_larger_than_dimensions_allow() {
+        // 4x4 permite como máximo 3 mips (4, 2, 1).
+        let buf = rtex_header(4, 4, 4, 0);
+        let err = read_rtex(&mut std::io::Cursor::new(buf)).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn rtex_accepts_zero_mip_count() {
+        let buf = rtex_header(4, 4, 0, 0);
+        let back = read_rtex(&mut std::io::Cursor::new(buf)).unwrap();
+        assert_eq!(back.width, 4);
+        assert_eq!(back.height, 4);
+        assert!(back.mips.is_empty());
+    }
+
+    #[test]
+    fn rtex_rejects_total_mips_over_limit() {
+        // 16384x16384 RGBA8: mip0 solo son 1 GiB, por encima del límite de 512 MiB.
+        let side = super::super::image_decode::MAX_IMAGE_SIDE;
+        let buf = rtex_header(side, side, 1, 0);
+        let err = read_rtex(&mut std::io::Cursor::new(buf)).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 }
