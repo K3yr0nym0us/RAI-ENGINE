@@ -101,17 +101,54 @@ jobs:
           path: Releases/
           if-no-files-found: error
 
+  publish:
+    name: Publish GitHub release
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            version="${{ inputs.version }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download Velopack artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: velopack-*-${{ steps.version.outputs.version }}
+          path: Releases
+          merge-multiple: true
+
+      - name: List release assets
+        shell: bash
+        run: ls -la Releases
+
       - name: Publish GitHub release
         shell: bash
         env:
-          VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          vpk upload github \
-            --repoUrl "${{ github.server_url }}/${{ github.repository }}" \
-            --token "$VPK_TOKEN" \
-            --outputDir Releases \
-            --publish \
-            --merge \
-            --tag "v${{ steps.version.outputs.version }}" \
-            --releaseName "RAI-ENGINE v${{ steps.version.outputs.version }}" \
-            --targetCommitish "${{ github.sha }}"
+          set -euo pipefail
+          tag="v${{ steps.version.outputs.version }}"
+          title="RAI-ENGINE ${tag}"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; replacing uploaded assets for rerun safety."
+          else
+            gh release create "$tag" --draft --title "$title" --target "${{ github.sha }}"
+          fi
+
+          gh release upload "$tag" Releases/* --clobber
+          gh release edit "$tag" --title "$title" --draft=false

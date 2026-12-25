@@ -113,6 +113,7 @@ vpk pack \
     --packTitle "RAI-ENGINE" \
     --packAuthors "Kevin Martinez" \
     --categories Development \
+    --icon "$root/assets/RAI-ENGINE-LOGO.png" \
     --outputDir "$releases"
 
 echo "==> paquetes Velopack en $releases"
