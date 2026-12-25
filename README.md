@@ -7,7 +7,7 @@
     <a href="docs/ai/AI_Assistant_Plugin.yaml"><img src="https://img.shields.io/badge/AI%20Assistant-412991" alt="AI Assistant"></a>
     <a href="https://opencode.ai"><img src="https://img.shields.io/badge/OpenCode-000000" alt="OpenCode"></a>
     <a href="https://velopack.io"><img src="https://img.shields.io/badge/Velopack-2E7D32?logo=github&logoColor=white" alt="Velopack"></a>
-    <a href="#licencia"><img src="https://img.shields.io/badge/License-MIT-green" alt="License MIT"></a>
+    <a href="#licencia"><img src="https://img.shields.io/badge/License-MIT%20%2B%20Commons%20Clause-green" alt="License MIT + Commons Clause"></a>
   </p>
   <p>
     <img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows">
@@ -126,4 +126,11 @@ El trabajo pendiente y las ideas a futuro se gestionan en Trello:
 
 ## Licencia
 
-Distribuido bajo la licencia **MIT**.
+Código disponible bajo **MIT + Commons Clause** con condiciones adicionales ([LICENSE](LICENSE)):
+
+* Puedes usar, modificar y compartir el motor.
+* Puedes vender los juegos y obras creados con él.
+* No puedes vender el motor, su editor ni sus herramientas, con o sin cambios.
+* Puedes crear y compartir plugins gratuitos; la venta de plugins queda reservada al autor.
+
+Para contribuir, consulta [CONTRIBUTING.md](CONTRIBUTING.md).

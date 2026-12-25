@@ -1,0 +1,72 @@
+RAI-ENGINE License: MIT with Commons Clause and additional terms
+
+Copyright (c) 2026 K3yr0nym0us
+
+The sections "Commons Clause", "Games and other works" and "Plugins" below
+prevail over the MIT text where they conflict with it.
+
+--------------------------------------------------------------------------------
+"Commons Clause" License Condition v1.0
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under the
+License will not include, and the License does not grant to you, the right to
+Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the rights
+granted to you under the License to provide to third parties, for a fee or
+other consideration (including without limitation fees for hosting or
+consulting/support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of the
+Software. Any license notice or attribution required by the License must also
+include this Commons Clause License Condition notice.
+
+Software: RAI-ENGINE
+
+License: MIT
+
+Licensor: K3yr0nym0us
+
+--------------------------------------------------------------------------------
+Games and other works (additional permission)
+
+Games and other works created with RAI-ENGINE may be sold, including any engine
+code they need to run. This permission does not extend to selling the engine,
+its editor or its development tools, modified or not.
+
+--------------------------------------------------------------------------------
+Plugins (additional condition)
+
+The right to sell plugins for RAI-ENGINE is reserved to the Licensor. You may
+create, use and share plugins free of charge. You may not sell them or offer
+them for a fee or other consideration without prior written permission from the
+Licensor.
+
+--------------------------------------------------------------------------------
+Third-party components
+
+Third-party code and assets included in or used by this repository keep their
+own licenses.
+
+--------------------------------------------------------------------------------
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
