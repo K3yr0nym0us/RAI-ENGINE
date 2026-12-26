@@ -45,7 +45,15 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         state
             .scenes
             .iter()
-            .map(|tab| merge_scene(tab, &active_scene, active_scene_id))
+            .map(|tab| {
+                if scene_id(tab) == Some(active_scene_id) {
+                    return merge_scene(tab, Some(&active_scene));
+                }
+                let captured = other_scene(engine_scene, scene_id(tab))
+                    .filter(|scene| supersedes_tab(scene, tab))
+                    .map(|raw| map_captured_scene(raw, state, input.project_type == "3D"));
+                merge_scene(tab, captured.as_ref())
+            })
             .collect()
     };
 
@@ -242,33 +250,58 @@ pub(super) fn scene_id(scene: &Value) -> Option<u64> {
     scene.get("id").and_then(Value::as_u64)
 }
 
-/// Sustituye la escena activa por el snapshot del motor conservando id/nombre y
-/// dejando `models` vacío (los modelos viven en `resources.models`).
-fn merge_scene(tab: &Value, active_scene: &Value, active_scene_id: u64) -> Value {
-    if scene_id(tab) == Some(active_scene_id) {
-        let mut merged = tab.clone();
-        if let (Some(target), Some(source)) = (merged.as_object_mut(), active_scene.as_object()) {
-            for (key, value) in source {
+fn other_scene(engine_scene: &Value, id: Option<u64>) -> Option<&Value> {
+    engine_scene
+        .get("other_scenes")?
+        .as_array()?
+        .iter()
+        .find(|scene| scene_id(scene) == id)
+}
+
+/// An untouched scene does not replace a tab loaded from the manifest (the only
+/// tabs carrying `world`), which may hold keys the engine does not know.
+pub fn supersedes_tab(captured: &Value, tab: &Value) -> bool {
+    captured.get("untouched").and_then(Value::as_bool) != Some(true) || tab.get("world").is_none()
+}
+
+/// A non-active scene arrives already in manifest shape; only the editor-side
+/// entity metadata is missing.
+fn map_captured_scene(scene: &Value, state: &ProjectState, is_3d: bool) -> Value {
+    let mut scene = scene.clone();
+    if let Some(object) = scene.as_object_mut() {
+        object.remove("untouched");
+    }
+    if let Some(entities) = scene.get_mut("entities").and_then(Value::as_array_mut) {
+        for entity in entities {
+            *entity = map_engine_entity(entity, state, is_3d);
+        }
+    }
+    if let Some(player) = scene.get_mut("player")
+        && player.is_object()
+    {
+        *player = map_engine_entity(player, state, is_3d);
+    }
+    scene
+}
+
+/// Sustituye el contenido de la pesta�a por el capturado en el motor (si lo
+/// hay) conservando id/nombre y dejando `models` vac�o (los modelos viven en
+/// `resources.models`).
+fn merge_scene(tab: &Value, content: Option<&Value>) -> Value {
+    let mut merged = tab.clone();
+    let Some(target) = merged.as_object_mut() else {
+        return merged;
+    };
+    if let Some(source) = content.and_then(Value::as_object) {
+        for (key, value) in source {
+            if key != "id" && key != "name" {
                 target.insert(key.clone(), value.clone());
             }
         }
-        if let Some(obj) = merged.as_object_mut() {
-            obj.insert("id".into(), json!(scene_id(tab).unwrap_or(active_scene_id)));
-            if let Some(name) = tab.get("name") {
-                obj.insert("name".into(), name.clone());
-            }
-            obj.insert("models".into(), json!([]));
-        }
-        merged
-    } else {
-        let mut clone = tab.clone();
-        if let Some(obj) = clone.as_object_mut() {
-            obj.insert("models".into(), json!([]));
-        }
-        clone
     }
+    target.insert("models".into(), json!([]));
+    merged
 }
-
 fn engine_scene_to_saved_scene(
     scene: &Value,
     id: u64,

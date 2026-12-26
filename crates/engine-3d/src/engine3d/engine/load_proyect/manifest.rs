@@ -63,6 +63,15 @@ pub fn load_project_from_extract_dir(extract_path: &str) -> Result<ProjectSaveDa
 
     let raw = fs::read(&manifest_path).map_err(|e| e.to_string())?;
     let manifest: serde_json::Value = rai_engine_core::save_format::decode_value(&raw)?;
+    parse_project_manifest(manifest)
+}
+
+/// Rejects a manifest this engine would not be able to open.
+pub fn validate_manifest(manifest: &serde_json::Value) -> Result<(), String> {
+    parse_project_manifest(manifest.clone()).map(|_| ())
+}
+
+fn parse_project_manifest(manifest: serde_json::Value) -> Result<ProjectSaveData, String> {
     crate::i18n::validate_project_manifest(&manifest)?;
     let project: ProjectSaveData = serde_json::from_value(manifest).map_err(|e| e.to_string())?;
     if project.r#type.is_empty() || project.gameStyle.is_empty() {
@@ -262,6 +271,25 @@ mod tests {
             }),
         );
         assert_eq!(resolve_project_root(&dir.to_string_lossy(), "3D"), dir);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn project_loader_opens_scenes_saved_without_world() {
+        // Shape written by editors before every scene was exported in full.
+        let dir = manifest_dir(
+            "no-world",
+            json!({
+                "type": "3D",
+                "gameStyle": "third-person",
+                "i18n": { "defaultLanguage": "en", "fallbackLanguage": "en" },
+                "scenes": [{ "id": 1, "name": "Scene-01", "entities": [], "models": [] }]
+            }),
+        );
+        let project = load_project_from_extract_dir(&dir.to_string_lossy())
+            .expect("a scene without world must open");
+        assert!(project.scenes[0].world.worldWidth > 0.0);
+        assert!(project.scenes[0].world.gridCellSize > 0.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

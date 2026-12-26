@@ -47,6 +47,13 @@ pub fn write_save(
         project_type,
         game_style,
     });
+    // A save that cannot be reopened must fail instead of replacing a good file.
+    let validation = if project_type == "3D" {
+        rai_engine_3d::engine::load_proyect::manifest::validate_manifest(&document)
+    } else {
+        rai_engine_2d::engine::load_proyect::validate_manifest(&document)
+    };
+    validation.map_err(|error| format!("el proyecto no se podr�a volver a abrir: {error}"))?;
     let report = pack::pack_and_write(&mut document, extract_dir, save_path)?;
 
     Ok(SaveSuccess {

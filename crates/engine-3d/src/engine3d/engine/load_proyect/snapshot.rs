@@ -40,6 +40,15 @@ pub fn saved_scene_from_snapshot_payload(
 ) -> SavedScene {
     use crate::engine3d::ipc::SaveEntity3DSnapshot;
 
+    fn map_scripts(list: &[crate::engine3d::ipc::SaveScriptSnapshot]) -> Vec<SavedScript> {
+        list.iter()
+            .map(|s| SavedScript {
+                name: s.name.clone(),
+                source: s.source.clone(),
+            })
+            .collect()
+    }
+
     fn map_entity(e: &SaveEntity3DSnapshot) -> SavedEntity3D {
         SavedEntity3D {
             id: e.id,
@@ -57,8 +66,37 @@ pub fn saved_scene_from_snapshot_payload(
             physics_type: e.physics_type.clone(),
             colision: e.colision,
             hardness: e.hardness,
-            animations: None,
-            scripts: None,
+            animations: e.animations.as_ref().map(|list| {
+                list.iter()
+                    .map(|a| SavedAnimation {
+                        name: a.name.clone(),
+                        fps: a.fps,
+                        r#loop: a.loop_,
+                        is_default: a.is_default,
+                        facing_right: a.facing_right,
+                        logical_w: a.logical_w,
+                        logical_h: a.logical_h,
+                        audio_path: a.audio_path.clone(),
+                        frames: a
+                            .frames
+                            .iter()
+                            .map(|f| SavedAnimationFrame {
+                                path: f.path.clone(),
+                                pivot_x: f.pivot_x,
+                                pivot_y: f.pivot_y,
+                                src_x: f.src_x,
+                                src_y: f.src_y,
+                                src_w: f.src_w,
+                                src_h: f.src_h,
+                            })
+                            .collect(),
+                        scripts: (!a.scripts.is_empty()).then(|| map_scripts(&a.scripts)),
+                        is_cancelable: a.is_cancelable,
+                        root_motion: a.root_motion,
+                    })
+                    .collect()
+            }),
+            scripts: e.scripts.as_deref().map(map_scripts),
             controls: e.controls.as_ref().map(|c| SavedControlBindings {
                 keyboard_mouse: c
                     .keyboard_mouse
@@ -497,5 +535,31 @@ mod tests {
             .and_then(serde_json::Value::as_array)
             .expect("emitters array");
         assert!(emitters.is_empty());
+    }
+
+    #[test]
+    fn captured_scene_keeps_scripts_and_animations() {
+        let payload: crate::engine3d::ipc::SaveSceneSnapshotPayload =
+            serde_json::from_value(serde_json::json!({
+                "world": { "world_radius": 5.0, "world_width": 10.0, "world_height": 10.0,
+                           "world_depth": 10.0, "grid_visible": true, "grid_cell_size": 1.0,
+                           "gravity": 9.8, "target_fps": 60 },
+                "entities": [{
+                    "id": 3, "name": "Door", "category": "object", "model": "[EditorBox]",
+                    "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0],
+                    "scale": [1.0, 1.0, 1.0], "colision": true,
+                    "scripts": [{ "name": "open.rhai", "source": "fn on_update(dt) {}" }],
+                    "animations": [{ "name": "idle", "fps": 12, "loop_": true,
+                                     "logical_w": 1, "logical_h": 1, "frames": [], "scripts": [] }]
+                }],
+                "sprites": [], "models": [], "sounds": [], "backgrounds": [],
+                "player_ui_text_inputs": [], "player_ui_ranges": [], "player_ui_selects": [],
+                "player_ui_radios": [], "player_ui_life_bars": []
+            }))
+            .expect("snapshot");
+        let scene = saved_scene_from_snapshot_payload(&payload, 1, "Scene-01");
+        let door = &scene.entities[0];
+        assert_eq!(door.scripts.as_ref().expect("scripts")[0].name, "open.rhai");
+        assert!(door.animations.as_ref().expect("animations")[0].r#loop);
     }
 }

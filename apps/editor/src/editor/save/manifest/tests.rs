@@ -1042,3 +1042,60 @@ fn global_player_life_is_saved_at_the_project_root() {
     assert_eq!(manifest["playerLife"]["max_health"], json!(250.0));
     assert!(manifest["scenes"][0].get("playerLife").is_none());
 }
+
+#[test]
+fn non_active_scenes_are_written_with_their_engine_content() {
+    let mut state = state();
+    // Tabs as the editor creates them for scenes added after loading.
+    state.scenes = vec![
+        json!({ "id": 1, "name": "Intro" }),
+        json!({ "id": 2, "name": "Level" }),
+    ];
+    state.active_scene_id = Some(2);
+    let mut engine_scene = engine_scene();
+    engine_scene["other_scenes"] = json!([{
+        "id": 1,
+        "name": "Intro",
+        "world": { "worldWidth": 30.0, "worldHeight": 56.0, "gridCellSize": 1.0, "targetFps": 0.0 },
+        "entities": [{ "id": 9, "name": "Ground", "category": "ground", "model": "[Ground]",
+                       "position": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] }],
+        "player": null
+    }]);
+    let document = build_manifest(&ManifestInput {
+        engine_scene: &engine_scene,
+        state: &state,
+        project_type: "3D",
+        game_style: "third-person",
+    });
+    let intro = &document["scenes"][0];
+    assert_eq!(intro["name"], "Intro");
+    assert_eq!(intro["world"]["worldWidth"], 30.0);
+    assert_eq!(intro["entities"][0]["name"], "Ground");
+}
+
+#[test]
+fn an_untouched_scene_keeps_the_manifest_tab_and_fills_a_bare_one() {
+    let captured = json!([
+        { "id": 1, "untouched": true, "world": { "worldWidth": 30.0 }, "entities": [] },
+        { "id": 2, "untouched": true, "world": { "worldWidth": 40.0 }, "entities": [] }
+    ]);
+    let mut state = state();
+    state.scenes = vec![
+        json!({ "id": 1, "name": "Loaded", "world": { "worldWidth": 99.0 }, "extra": true }),
+        json!({ "id": 2, "name": "Bare" }),
+        json!({ "id": 3, "name": "Active" }),
+    ];
+    state.active_scene_id = Some(3);
+    let mut engine_scene = engine_scene();
+    engine_scene["other_scenes"] = captured;
+    let document = build_manifest(&ManifestInput {
+        engine_scene: &engine_scene,
+        state: &state,
+        project_type: "3D",
+        game_style: "third-person",
+    });
+    assert_eq!(document["scenes"][0]["world"]["worldWidth"], 99.0);
+    assert_eq!(document["scenes"][0]["extra"], true);
+    assert_eq!(document["scenes"][1]["world"]["worldWidth"], 40.0);
+    assert!(document["scenes"][1].get("untouched").is_none());
+}

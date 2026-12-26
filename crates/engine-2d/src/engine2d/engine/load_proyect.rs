@@ -21,6 +21,7 @@ pub(in crate::engine2d::engine) fn load_project_from_extract_dir(
 ) -> Result<manifest::ProjectSaveData, String> {
     resolve::load_project_from_extract_dir(path)
 }
+pub use self::resolve::validate_manifest;
 use self::resolve::{built_game_root, resolve_loaded_paths, resolve_project_root};
 
 impl State {

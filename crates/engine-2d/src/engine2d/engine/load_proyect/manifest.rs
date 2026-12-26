@@ -87,7 +87,7 @@ pub(in crate::engine2d::engine) struct ProjectSaveData {
 }
 
 #[allow(non_snake_case)]
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedWorldConfig {
     pub(in crate::engine2d::engine) worldWidth: f32,
     pub(in crate::engine2d::engine) worldHeight: f32,
@@ -102,25 +102,31 @@ pub(in crate::engine2d::engine) struct SavedWorldConfig {
 }
 
 #[allow(non_snake_case)]
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedCamera2d {
     pub(in crate::engine2d::engine) x: f32,
     pub(in crate::engine2d::engine) y: f32,
     pub(in crate::engine2d::engine) halfH: f32,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct NamedPath {
     pub(in crate::engine2d::engine) name: String,
     pub(in crate::engine2d::engine) path: String,
 }
 
+fn default_saved_world() -> SavedWorldConfig {
+    super::scene_store::build_empty_saved_scene(0, "").world
+}
+
 #[allow(non_snake_case)]
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedScene {
     pub(in crate::engine2d::engine) id: u32,
     #[serde(default)]
     pub(in crate::engine2d::engine) name: String,
+    /// Absent in saves that only mirrored the entities of a non-active scene.
+    #[serde(default = "default_saved_world")]
     pub(in crate::engine2d::engine) world: SavedWorldConfig,
     #[serde(default)]
     pub(in crate::engine2d::engine) backgroundPath: Option<String>,
@@ -137,7 +143,7 @@ pub(in crate::engine2d::engine) struct SavedScene {
 }
 
 #[allow(non_snake_case)]
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub(in crate::engine2d::engine) struct SavedEntity {
     pub(in crate::engine2d::engine) id: u32,
     #[serde(default)]

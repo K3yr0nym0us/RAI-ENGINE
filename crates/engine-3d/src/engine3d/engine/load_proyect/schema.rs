@@ -222,6 +222,8 @@ pub struct SavedScene {
     pub id: u32,
     #[serde(default)]
     pub name: String,
+    /// Absent in saves that only mirrored the entities of a non-active scene.
+    #[serde(default = "default_saved_world")]
     pub world: SavedWorldConfig,
     #[serde(default)]
     pub backgroundPath: Option<String>,
@@ -419,6 +421,10 @@ pub struct PendingRestore {
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     /// Id estable del manifest; debe coincidir al spawnear para restaurar fusiones.
     pub saved_entity_id: u32,
+}
+
+fn default_saved_world() -> SavedWorldConfig {
+    super::snapshot::build_fp_placeholder_saved_scene(0, "").world
 }
 
 pub fn default_colision_on() -> bool {

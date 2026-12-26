@@ -132,6 +132,15 @@ pub(in crate::engine2d::engine) fn load_project_from_extract_dir(
 
     let raw = fs::read(&manifest_path).map_err(|e| e.to_string())?;
     let manifest: serde_json::Value = rai_engine_core::save_format::decode_value(&raw)?;
+    parse_project_manifest(manifest)
+}
+
+/// Rejects a manifest this engine would not be able to open.
+pub fn validate_manifest(manifest: &serde_json::Value) -> Result<(), String> {
+    parse_project_manifest(manifest.clone()).map(|_| ())
+}
+
+fn parse_project_manifest(manifest: serde_json::Value) -> Result<ProjectSaveData, String> {
     crate::i18n::validate_project_manifest(&manifest)?;
     let project: ProjectSaveData = serde_json::from_value(manifest).map_err(|e| e.to_string())?;
     if project.r#type.is_empty() || project.gameStyle.is_empty() {

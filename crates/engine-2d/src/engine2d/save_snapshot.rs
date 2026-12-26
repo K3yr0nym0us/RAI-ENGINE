@@ -12,7 +12,8 @@ use crate::engine2d::ipc::{
 
 impl State {
     pub fn export_save_snapshot(&self) {
-        let scene = self.build_save_scene_snapshot();
+        let mut scene = self.build_save_scene_snapshot();
+        scene.other_scenes = self.editor_scenes.other_scenes_for_save();
         send_event(&EngineEvent::SaveSnapshotReady {
             scene: Box::new(scene),
         });
@@ -57,6 +58,7 @@ impl State {
                 target_fps: self.target_fps,
             },
             background_path: self.background_path.clone(),
+            other_scenes: Vec::new(),
             entities,
             player,
             player_transform,

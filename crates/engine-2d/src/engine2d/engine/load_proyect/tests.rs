@@ -273,6 +273,7 @@ fn legacy_character_entity_is_promoted_to_player() {
 #[test]
 fn scene_snapshot_roundtrip_preserves_player() {
     let snapshot = crate::engine2d::ipc::SaveSceneSnapshotPayload {
+        other_scenes: Vec::new(),
         world: crate::engine2d::ipc::SaveWorldSnapshot {
             world_width: 100.0,
             world_height: 50.0,

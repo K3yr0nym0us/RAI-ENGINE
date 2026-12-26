@@ -513,4 +513,7 @@ pub struct SaveSceneSnapshotPayload {
     pub player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player_life: Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,
+    /// Manifest-shaped content of the non-active editor scenes (export only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_scenes: Vec<serde_json::Value>,
 }

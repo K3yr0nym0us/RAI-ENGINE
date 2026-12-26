@@ -81,6 +81,30 @@ impl EditorApp {
                 }
             }
         }
+        // The other scenes too, so their entity metadata is not pruned below.
+        for captured in scene
+            .get("other_scenes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let id = captured.get("id").and_then(Value::as_u64);
+            let Some(tab) = self
+                .project_state
+                .scenes
+                .iter_mut()
+                .find(|tab| tab.get("id").and_then(Value::as_u64) == id)
+                .filter(|tab| crate::editor::save::manifest::supersedes_tab(captured, tab))
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+            for key in ["entities", "player"] {
+                if let Some(value) = captured.get(key).filter(|value| !value.is_null()) {
+                    tab.insert(key.into(), value.clone());
+                }
+            }
+        }
         self.prune_orphan_entity_meta();
         self.world_sync_pending = false;
         log::info!(

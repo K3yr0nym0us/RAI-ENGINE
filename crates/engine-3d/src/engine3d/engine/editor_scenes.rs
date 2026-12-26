@@ -62,6 +62,32 @@ impl EditorSceneStore {
     }
 }
 
+impl EditorSceneStore {
+    /// Manifest-shaped content of every non-active scene. `untouched` marks the
+    /// ones loaded from disk and never visited, for which the editor may hold a
+    /// richer copy of the original manifest entry.
+    pub fn other_scenes_for_save(&self) -> Vec<serde_json::Value> {
+        let mut ids: Vec<u32> = self.records.keys().copied().collect();
+        ids.sort_unstable();
+        ids.into_iter()
+            .filter(|id| *id != self.active_scene_id)
+            .filter_map(|id| {
+                let record = &self.records[&id];
+                let untouched = record.committed.is_none()
+                    && record.baseline_kind == BaselineKind::SavedManifest;
+                let scene = record.committed.as_ref().unwrap_or(&record.baseline);
+                let mut value = serde_json::to_value(scene)
+                    .map_err(|error| log::error!("[save] escena {id} no serializable: {error}"))
+                    .ok()?;
+                if untouched {
+                    value["untouched"] = serde_json::Value::Bool(true);
+                }
+                Some(value)
+            })
+            .collect()
+    }
+}
+
 impl State {
     pub fn editor_scene_list_items(&self) -> Vec<EditorSceneListItem> {
         self.editor_scenes.list_items(!self.undo_stack.is_empty())

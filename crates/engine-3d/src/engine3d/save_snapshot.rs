@@ -11,7 +11,8 @@ use crate::engine3d::save_entity_3d::{
 
 impl State {
     pub fn export_save_snapshot(&self) {
-        let scene = self.build_save_scene_snapshot();
+        let mut scene = self.build_save_scene_snapshot();
+        scene.other_scenes = self.editor_scenes.other_scenes_for_save();
         send_event(&EngineEvent::SaveSnapshotReady {
             scene: Box::new(scene),
         });
@@ -96,6 +97,7 @@ impl State {
             config_editor_camera: build_config_editor_camera_snapshot(self),
             camera2d: None,
             sprites: Vec::new(),
+            other_scenes: Vec::new(),
             models: self
                 .model_store
                 .iter()
