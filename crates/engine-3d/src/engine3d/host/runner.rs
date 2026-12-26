@@ -170,6 +170,7 @@ fn build_app() -> App {
         ctrl_held: false,
         shift_held: false,
         keyboard_mouse_pressed: HashSet::new(),
+        injected_taps: Vec::new(),
         gilrs: Gilrs::new().ok(),
         gamepad_pressed: HashSet::new(),
         next_frame_at: std::time::Instant::now(),

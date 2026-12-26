@@ -3,6 +3,7 @@ pub(crate) mod authoring;
 pub(crate) mod catalog;
 pub(crate) mod command_catalog;
 pub(crate) mod events;
+pub(crate) mod input;
 pub(crate) mod logs;
 pub(crate) mod protocol;
 pub(crate) mod schema;

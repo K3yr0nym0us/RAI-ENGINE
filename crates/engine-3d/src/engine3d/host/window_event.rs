@@ -18,6 +18,7 @@ use super::input::{
     is_plane_tool_rotate_key, key_code_from_physical, map_gamepad_control_key,
     map_keyboard_control_key, map_mouse_control_key, qe_rotate_key,
 };
+use super::input_injection::{play_game_key, play_menu_key};
 
 impl App {
     /// Movimiento relativo del ratón (DeviceEvent::MouseMotion) durante play.
@@ -102,6 +103,7 @@ impl App {
             // WASD/Space/C para recorrer el mapa en edición.
             state.apply_editor_fly_input(&self.editor_keys, state.delta_time);
         }
+        self.release_injected_taps();
     }
 
     /// Input de mando y limpieza de teclas al salir de play. Una vez por frame.
@@ -153,6 +155,7 @@ impl App {
             }
         } else {
             self.keyboard_mouse_pressed.clear();
+            self.injected_taps.clear();
             self.gamepad_pressed.clear();
         }
     }
@@ -842,10 +845,7 @@ impl App {
                             return false;
                         }
                         if let Some(key) = map_keyboard_control_key(code) {
-                            if pressed && !repeat && state.handle_ui_menu_key(&key) {
-                                return false;
-                            }
-                            if !pressed && state.ui_menu_open() {
+                            if play_menu_key(state, &key, pressed, repeat) {
                                 return false;
                             }
                         } else if state.ui_menu_open() {
@@ -864,25 +864,14 @@ impl App {
                         return false;
                     }
                     if state.is_preview_playing() {
-                        // El host solo registra la tecla; la entidad mirada decide
-                        // si le corresponde al resolver su tooltip.
-                        if pressed
-                            && !repeat
-                            && let Some(key) = map_keyboard_control_key(code)
-                        {
-                            state.queue_interact_key(key);
-                        }
                         if let Some(control_key) = map_keyboard_control_key(code) {
-                            if pressed {
-                                self.keyboard_mouse_pressed.insert(control_key.clone());
-                                if !repeat {
-                                    state.dispatch_on_press("keyboard_mouse", &control_key);
-                                    state.dispatch_on_keep_key_down(&control_key);
-                                }
-                            } else {
-                                self.keyboard_mouse_pressed.remove(&control_key);
-                                state.dispatch_on_keep_key_up("keyboard_mouse", &control_key);
-                            }
+                            play_game_key(
+                                state,
+                                &mut self.keyboard_mouse_pressed,
+                                &control_key,
+                                pressed,
+                                repeat,
+                            );
                         }
                     } else if pressed
                         && !repeat

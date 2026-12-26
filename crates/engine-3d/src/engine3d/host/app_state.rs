@@ -50,6 +50,8 @@ pub struct App {
     pub(super) ctrl_held: bool,  // Ctrl izquierdo o derecho presionado
     pub(super) shift_held: bool, // Shift izquierdo o derecho presionado
     pub(super) keyboard_mouse_pressed: HashSet<String>,
+    /// Simulated taps still held, released after the next frame.
+    pub(super) injected_taps: Vec<String>,
     // Input de mando (gamepad)
     pub(super) gilrs: Option<Gilrs>,
     pub(super) gamepad_pressed: HashSet<GamepadButton>,
@@ -91,6 +93,7 @@ impl App {
             ctrl_held: false,
             shift_held: false,
             keyboard_mouse_pressed: HashSet::new(),
+            injected_taps: Vec::new(),
             gilrs: Gilrs::new().ok(),
             gamepad_pressed: HashSet::new(),
             next_frame_at: std::time::Instant::now(),

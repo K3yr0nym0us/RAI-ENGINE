@@ -420,6 +420,23 @@ impl State {
         }
     }
 
+    /// Clicks a button of the open menu by its key, as the pointer would.
+    pub(crate) fn click_ui_menu_button(&mut self, key: &str) -> Result<(), String> {
+        if !self.ui_menu_open() {
+            return Err("no UI menu is open".into());
+        }
+        let keys = self.ui_menu_button_keys();
+        if !keys.iter().any(|candidate| candidate == key) {
+            return Err(format!(
+                "the open menu has no button '{key}'; buttons: {}",
+                keys.join(", ")
+            ));
+        }
+        self.run_ui_menu_click(key);
+        self.rebuild_player_ui_overlay();
+        Ok(())
+    }
+
     fn focus_first_ui_menu_button(&mut self) {
         let first = self.ui_menu_button_keys().into_iter().next();
         self.player_ui_menu_focused_key = first;

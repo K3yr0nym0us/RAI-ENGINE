@@ -207,6 +207,17 @@ impl EditorWindow {
                     baseline_seq,
                 })
             }
+            "simulate_input" => {
+                let input = crate::editor::mcp::input::parse(&action_args)?;
+                let Some(super::InProcessEngine::Three(engine)) = self.engine.as_mut() else {
+                    return Err("simulate_input needs a running 3D engine".into());
+                };
+                engine.inject_input(input)?;
+                Ok(UiResult {
+                    value: json!({ "ok": true, "action": "simulate_input" }),
+                    baseline_seq,
+                })
+            }
             _ => {
                 let value =
                     crate::editor::mcp::authoring::run(&mut self.app, action, &action_args)?;
