@@ -210,3 +210,23 @@ fn variables_and_inventory_are_shared_until_play_resets_them() {
         .unwrap();
     assert_eq!(value.unwrap(), "true");
 }
+
+#[test]
+fn level_functions_are_3d_and_accept_mixed_numbers() {
+    use crate::scripting::script_cmd::ScriptCmd;
+
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    let (_, commands) = engine
+        .eval_console_snippet("engine.teleport(3, 1, 2.5, -4); engine.restart_level();")
+        .unwrap();
+    assert!(matches!(
+        commands[..],
+        [
+            ScriptCmd::Teleport {
+                id: 3,
+                position: [1.0, 2.5, -4.0]
+            },
+            ScriptCmd::RestartLevel
+        ]
+    ));
+}

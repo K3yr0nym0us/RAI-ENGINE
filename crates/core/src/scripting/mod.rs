@@ -7,6 +7,7 @@ pub mod play_script_input;
 pub mod scene_scripts;
 pub mod script_cmd;
 pub mod script_engine;
+pub mod script_level;
 pub mod script_state;
 pub mod script_world;
 

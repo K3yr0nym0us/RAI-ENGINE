@@ -1,6 +1,7 @@
 use rhai::{Engine, INT};
 
 use crate::scripting::script_cmd::ScriptCmd;
+use crate::scripting::script_level::register_level_api;
 use crate::scripting::script_state::register_state_api;
 use crate::scripting::script_world::register_world_api;
 
@@ -768,6 +769,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         register_particle_emitter_fn!(engine, ctx, "__engine_add_particle_emitter");
 
         register_projectile_fn!(engine, ctx, "__engine_fire_projectile");
+        register_level_api(engine, ctx);
     }
 
     // Vida global del jugador: API disponible en ambos motores (2D y 3D), por eso el

@@ -329,6 +329,16 @@ engine_3d_only:
     En 3D las animaciones por frames 2D no son el foco; el personaje jugable en play usa
     cápsula cinemática (no el mismo pipeline que move_entity en XY de un sprite).
   functions:
+    - function: engine.teleport(id, x, y, z)
+      description: |
+        Lleva cualquier entidad, jugador incluido, a una posición absoluta. Las coordenadas
+        son las de engine.get_position. Al detener Play vuelve a su sitio.
+    - function: engine.restart_level()
+      description: |
+        Vuelve a empezar la escena actual al final del frame: entidades, jugador, NPC, vida,
+        variables, inventario y HUD como al iniciar Play, y los scripts ejecutan on_start de
+        nuevo. Se conservan idioma y gráficos elegidos.
+        Ejemplo (botón Reintentar): `fn on_click() { engine.restart_level(); }`
     - function: engine.fp_press_key(key)
       description: |
         Simula tecla pulsada en play (mismos nombres que el input: "W", "S", "A", "D",

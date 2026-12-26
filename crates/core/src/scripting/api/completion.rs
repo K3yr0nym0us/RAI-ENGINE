@@ -80,6 +80,15 @@ pub fn console_completion_candidates(
             });
         }
     }
+    if profile == ScriptEngineProfile::Engine3d {
+        for member in ["teleport", "restart_level"] {
+            out.push(ConsoleCompletionCandidate {
+                label: format!("engine.{member}"),
+                name: member.to_string(),
+                is_function: true,
+            });
+        }
+    }
     out
 }
 
@@ -222,7 +231,7 @@ mod completion_catalog_tests {
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
             (ScriptEngineProfile::Engine2d, 53usize),
-            (ScriptEngineProfile::Engine3d, 83usize),
+            (ScriptEngineProfile::Engine3d, 85usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

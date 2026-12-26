@@ -612,6 +612,13 @@ impl State {
                         self.rebuild_player_ui_overlay();
                     }
                 }
+                ScriptCmd::Teleport { id, position } => {
+                    self.teleport_entity(id, glam::Vec3::from_array(position));
+                }
+                // Applied once the frame ends: scripts are still running.
+                ScriptCmd::RestartLevel => {
+                    self.restart_requested = self.preview_playing;
+                }
                 ScriptCmd::UiShowMenu { screen_id } => {
                     self.open_ui_menu(&screen_id);
                 }

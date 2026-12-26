@@ -648,6 +648,7 @@ impl State {
                 | ScriptCmd::SetRtTier { .. }
                 | ScriptCmd::SetReflectionMode { .. }
                 | ScriptCmd::SetShadowTier { .. } => {}
+                ScriptCmd::Teleport { .. } | ScriptCmd::RestartLevel => {}
                 ScriptCmd::ShowInventory { labels } => {
                     if self.preview_playing && show_inventory(&mut self.player_ui_buttons, &labels)
                     {

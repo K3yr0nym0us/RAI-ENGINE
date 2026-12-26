@@ -130,6 +130,13 @@ pub enum ScriptCmd {
     SetShadowTier {
         tier: String,
     },
+    /// Absolute move on the three axes, player included (3D).
+    Teleport {
+        id: u32,
+        position: [f32; 3],
+    },
+    /// Run the current level again from the start (3D).
+    RestartLevel,
     /// Inventory labels to write into the HUD slots.
     ShowInventory {
         labels: Vec<String>,

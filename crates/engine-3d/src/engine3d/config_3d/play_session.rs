@@ -14,7 +14,7 @@ use rai_engine_core::player_ui::{
 use super::reflection_graphics::{ReflectionMode, ReflectionTier};
 use super::shadow_graphics::ShadowTier;
 use super::texture_graphics::TextureGraphicsTier;
-use crate::engine3d::ecs::{EntityId, Interactable, SuspendedEntity};
+use crate::engine3d::ecs::{EntityId, Interactable, SuspendedEntity, Transform};
 use crate::engine3d::engine::{State, UndoAction};
 use crate::engine3d::ipc::{ControlBindingsData, EngineCommand, EngineCommandCommon};
 use crate::engine3d::particles::EmitterConfig;
@@ -108,16 +108,7 @@ impl State {
             sun_hidden: self.sun_hidden,
             language: self.i18n.active_language().clone(),
             locale: self.i18n.formatting_locale().clone(),
-            graphics: GraphicsBaseline {
-                camera_filters: self.camera_filters,
-                vsync: self.vsync_enabled,
-                taa: (self.taa_enabled, self.taa_blend, self.taa_jitter_scale),
-                textures: self.graphics_texture_tier,
-                reflection_tier: self.reflection_tier,
-                reflection_mode: self.reflection_mode,
-                rt_tier: self.rt_tier,
-                shadow_tier: self.shadow_tier,
-            },
+            graphics: self.graphics_baseline(),
             hud: HudBaseline {
                 text_boxes: self.player_ui_text_boxes.clone(),
                 buttons: self.player_ui_buttons.clone(),
@@ -135,6 +126,66 @@ impl State {
             undo_len: self.undo_stack.len(),
             redo_stack: std::mem::take(&mut self.redo_stack),
         }));
+    }
+
+    fn graphics_baseline(&self) -> GraphicsBaseline {
+        GraphicsBaseline {
+            camera_filters: self.camera_filters,
+            vsync: self.vsync_enabled,
+            taa: (self.taa_enabled, self.taa_blend, self.taa_jitter_scale),
+            textures: self.graphics_texture_tier,
+            reflection_tier: self.reflection_tier,
+            reflection_mode: self.reflection_mode,
+            rt_tier: self.rt_tier,
+            shadow_tier: self.shadow_tier,
+        }
+    }
+
+    /// Runs the level again as if play had just started, keeping the settings
+    /// the player chose (language and graphics).
+    pub(crate) fn restart_level(&mut self) {
+        if !self.preview_playing {
+            return;
+        }
+        let mut graphics = self.graphics_baseline();
+        let language = self.i18n.active_language().clone();
+        let locale = self.i18n.formatting_locale().clone();
+        for playing in [false, true] {
+            self.handle_command(EngineCommand::Common(
+                EngineCommandCommon::SetPreviewPlaying { playing },
+            ));
+        }
+        // Camera filters are game effects, not settings: the level resets them.
+        graphics.camera_filters = self.camera_filters;
+        self.restore_play_graphics(graphics);
+        self.set_active_language(language);
+        self.set_formatting_locale(locale);
+        log::info!("[play] nivel reiniciado");
+    }
+
+    /// Script teleport: the entity ends up at `position`, the player included.
+    pub(crate) fn teleport_entity(&mut self, id: EntityId, position: glam::Vec3) {
+        if !position.is_finite() {
+            log::warn!("[script] teleport: posición no válida para la entidad {id}");
+            return;
+        }
+        let Some(from) = self.world.get::<Transform>(id).map(|t| t.position) else {
+            return;
+        };
+        if self.play_character_entity == Some(id) {
+            let feet = self.play_character_feet_position() + (position - from);
+            self.set_play_character_feet_position(feet);
+            self.reset_play_controller_motion();
+            return;
+        }
+        if let Some(t) = self.world.get_mut::<Transform>(id) {
+            t.position = position;
+        }
+        if let Some(saved) = self.anim_saved_transforms.get_mut(&id) {
+            saved.0 = position;
+        }
+        self.sync_entity_physics_collider(id);
+        self.sync_attached_children_of(id);
     }
 
     /// Removal requested by gameplay. The entity only leaves the running game:
