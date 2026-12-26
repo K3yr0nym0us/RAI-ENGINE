@@ -162,7 +162,11 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             // el alto de la fila: el apilado sigue usando VIEWPORT_PILL_HEIGHT).
             if !app.engine_loading
                 && app.engine_error.is_none()
-                && camera_pill_visible(app.preview_playing, app.debug_mode)
+                && camera_pill_visible(
+                    app.preview_playing,
+                    app.debug_mode,
+                    hud_edit_controls_visible(app),
+                )
                 && let Some(position) = app.camera_position
             {
                 let is_3d = app.cli.context.is_3d();
@@ -360,9 +364,10 @@ const COPY_BUTTON_GAP: f32 = 6.0;
 const COPY_BUTTON_ICON_SIZE: f32 = 22.0;
 
 /// Visibilidad pura de la píldora «CAM …»: siempre en edición; en play solo
-/// con el modo debug activo (botón Debug/F3, `app.debug_mode`).
-fn camera_pill_visible(preview_playing: bool, debug_mode: bool) -> bool {
-    !preview_playing || debug_mode
+/// con el modo debug activo (botón Debug/F3, `app.debug_mode`). Nunca durante
+/// la edición HUD: estorba al colocar elementos.
+fn camera_pill_visible(preview_playing: bool, debug_mode: bool, hud_edit_active: bool) -> bool {
+    !hud_edit_active && (!preview_playing || debug_mode)
 }
 
 /// Coordenadas tal cual se copian al portapapeles, sin prefijo:
@@ -528,11 +533,20 @@ mod tests {
     #[test]
     fn camera_pill_visible_in_edit_and_only_with_debug_in_play() {
         // Edición: siempre visible, con o sin debug.
-        assert!(camera_pill_visible(false, false));
-        assert!(camera_pill_visible(false, true));
+        assert!(camera_pill_visible(false, false, false));
+        assert!(camera_pill_visible(false, true, false));
         // Play: oculta salvo con el modo debug (botón Debug/F3) activo.
-        assert!(!camera_pill_visible(true, false));
-        assert!(camera_pill_visible(true, true));
+        assert!(!camera_pill_visible(true, false, false));
+        assert!(camera_pill_visible(true, true, false));
+    }
+
+    #[test]
+    fn camera_pill_hidden_while_editing_the_hud() {
+        for preview_playing in [false, true] {
+            for debug_mode in [false, true] {
+                assert!(!camera_pill_visible(preview_playing, debug_mode, true));
+            }
+        }
     }
 
     #[test]
