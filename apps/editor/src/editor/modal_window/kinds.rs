@@ -116,7 +116,11 @@ impl NativeModal {
                 | Self::ExitConfirm
                 | Self::RemoveAsset
                 | Self::DeleteScene
+                | Self::CreateScene
                 | Self::DeleteUiScreen
+                | Self::CreateUiScreen
+                | Self::RenameUiScreen
+                | Self::ConvertToBlueprint
                 | Self::RemoveTooltipScript
         )
     }

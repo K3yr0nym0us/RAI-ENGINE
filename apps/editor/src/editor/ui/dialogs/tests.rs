@@ -67,3 +67,16 @@ fn window_titles_follow_the_state() {
     assert_eq!(kind, NativeModal::Form(FormDialog::HudPicker));
     assert_eq!(title(&app, kind), "Add image");
 }
+
+#[test]
+fn every_question_and_form_window_blocks_the_editor() {
+    for kind in [
+        NativeModal::CreateScene,
+        NativeModal::CreateUiScreen,
+        NativeModal::RenameUiScreen,
+        NativeModal::ConvertToBlueprint,
+        NativeModal::DeleteScene,
+    ] {
+        assert!(kind.blocks_editor(), "{kind:?}");
+    }
+}
