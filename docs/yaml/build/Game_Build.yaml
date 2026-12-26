@@ -115,7 +115,7 @@ editor_flow:
     label: "«Build game» (icono PACKAGE; solo icono en ancho compacto)"
     enabled: "motor listo y sin guardado ni build en curso; el tooltip explica el motivo si no"
   platform_modal:
-    file: apps/editor/src/editor/ui/build_game_modal.rs (overlay egui::Modal)
+    file: apps/editor/src/editor/ui/build_game_modal.rs (ventana nativa NativeModal::BuildGame)
     default_platform: "la del host actual (Windows en Windows, Linux en Linux)"
     platforms:
       Windows: "habilitada solo en host Windows; en otro host se explica «Windows builds require a Windows host» y el botón confirmar queda deshabilitado"

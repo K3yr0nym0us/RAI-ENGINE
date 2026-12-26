@@ -300,8 +300,8 @@ sidebar_native:
         para que también aparezca con spinner en el selector «Reemplazar modelo»
         del modal de propiedades; se habilita al llegar `model_asset_loaded`.
     globalize_model:
-      file: apps/editor/src/editor/ui/globalize_model_modal.rs
-      engine: egui::Modal (nativo, no Electron)
+      file: apps/editor/src/editor/ui/dialogs/confirm.rs
+      engine: ventana nativa (ui/dialogs)
       trigger: |
         Recursos → Modelos → icono globo (solo modelos de la escena activa): el
         sidebar guarda un `GlobalizeModelDraft` en
@@ -313,7 +313,7 @@ sidebar_native:
         descartan el borrador sin tocar la biblioteca.
     load_from_scene:
       file: apps/editor/src/editor/ui/load_from_scene_modal.rs
-      engine: egui::Modal (nativo, no Electron)
+      engine: ventana nativa (ui/dialogs)
       trigger: |
         Recursos → Modelos → «Cargar desde otra escena» (3D): abre
         `SidebarLeftState::load_from_scene_open`.
@@ -323,8 +323,8 @@ sidebar_native:
         borrador del modelo: misma confirmación y mismo comando que el botón
         globo. No se duplica el recurso por escena ni se reimporta.
     switch_scene:
-      file: apps/editor/src/editor/ui/switch_scene_modal.rs
-      engine: egui::Modal (nativo, no Electron)
+      file: apps/editor/src/editor/ui/dialogs/confirm.rs
+      engine: ventana nativa (ui/dialogs)
       trigger: |
         Escenas → icono de cargar en una escena no activa: el sidebar guarda
         `SceneSwitchDraft { id, name }` en `SidebarLeftState::pending_scene_switch`
@@ -334,8 +334,8 @@ sidebar_native:
         Confirmar llama a `begin_switch` + `switch_editor_scene { scene_id }`;
         cancelar o Esc no cambian de escena.
     clear_scene:
-      file: apps/editor/src/editor/ui/clear_scene_modal.rs
-      engine: egui::Modal (nativo, no Electron)
+      file: apps/editor/src/editor/ui/dialogs/confirm.rs
+      engine: ventana nativa (ui/dialogs)
       trigger: |
         Escenas (arriba de la lista) → botón «Limpiar escena»
         (`LeftAction::ClearScene` → `SidebarLeftState::pending_clear_scene`).

@@ -32,7 +32,7 @@ native_windows:
     - editor/ui/remove_asset_modal.rs      # confirmar borrado de recurso
     - editor/ui/delete_scene_modal.rs      # confirmar borrado de escena (o aviso de unica escena)
     - editor/ui/create_scene_modal.rs      # nombre de escena nueva
-    - editor/ui/switch_scene_modal.rs      # confirmar cambio de escena
+    - editor/ui/dialogs/                   # confirmaciones y formularios pequeños
     - editor/ui/delete_ui_screen_modal.rs  # confirmar borrado de pantalla UI
     - editor/ui/create_ui_screen_modal.rs  # alta de HUD/menu; id y sync en Rust
     - editor/ui/rename_ui_screen_modal.rs  # renombrar menu UI
@@ -51,13 +51,18 @@ native_windows:
     content: figure buttons only; no figure preselected
     options: edited in entity properties (right click on the entity, then Properties)
     size: narrow (3 cards per row); height fits all rows, scrolls if the editor or screen is shorter
-  submodales_egui: |
-    Algunas confirmaciones se pintan como `egui::Modal` dentro del viewport
-    (clear_scene_modal, globalize_model_modal, load_from_scene_modal,
-    font_details_modal, model_split_modal, vulkan_restart_modal y el editor de
-    emisores de partículas). Comparten estado nativo y comandos in-process.
+  dialogs: |
+    Internal (in-window) modals are forbidden. Confirmations and notices
+    (`ConfirmSource`, apps/editor/src/editor/ui/dialogs/confirm.rs) and small
+    forms (`FormDialog`, ui/dialogs/mod.rs: load from another scene, font
+    details, particle emitter, control script, entity script/animation, HUD
+    font/image/texture pickers) each use a native window in their own slot, so
+    the window that asked stays open. They are centred over the editor, take
+    focus, block the other windows and cancel on Esc or close.
+    Guard test: apps/editor/tests/no_internal_modals.rs.
 
 do_not:
+  - Usar egui::Modal o una ventana/área de egui como diálogo
   - Reintroducir un registro central de modales o un componentKey
   - Abrir una modal en otro proceso o por canales IPC dedicados
   - Delegar acciones de una modal nativa a otro proceso

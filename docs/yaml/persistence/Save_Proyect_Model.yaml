@@ -336,7 +336,7 @@ manifest_layers:
     globalize: |
       Botón globo (tooltip «Globalizar modelo») junto a la papelera en
       Resources → Models, solo para modelos de la escena activa. Abre una modal
-      nativa egui (`globalize_model_modal.rs`) que confirma que el modelo pasará
+      nativa egui (`ui/dialogs/confirm.rs`) que confirma que el modelo pasará
       a estar disponible en todas las escenas; al confirmar envía
       globalize_model { path }: quita el `model_id` de `model_scene_ids`, lo
       marca en `State.globalized_models` y reemite models_list (sin `scene_id`).
@@ -355,7 +355,7 @@ manifest_layers:
       Botón "+ Cargar desde otra escena" (Resources → Models, 3D) → modal NATIVA
       egui (`load_from_scene_modal.rs`) que lista SOLO modelos de OTRAS escenas.
       Al elegir uno se abre la confirmación de globalización
-      (`globalize_model_modal.rs`, misma lógica que el botón globo): el recurso
+      (`ui/dialogs/confirm.rs`, misma lógica que el botón globo): el recurso
       NO se duplica por escena, pasa a la biblioteca global y queda disponible en
       los selectores de todas (comando globalize_model { path }, que además carga
       la GPU desde el `.raiasset`).

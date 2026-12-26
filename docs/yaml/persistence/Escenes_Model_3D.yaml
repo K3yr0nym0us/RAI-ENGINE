@@ -103,7 +103,7 @@ ui_scenes_accordion:
     note: "SceneImportLoadingOverlay («Loading scene…») durante sceneImportLoading (apertura .save y switch)."
 
 modales_cambio_escena:
-  registro: "editor/ui/switch_scene_modal.rs (confirmación nativa egui); el bloqueo por cambios sin guardar muestra la modal de guardar (editor/ui/scene_switch_blocked_modal.rs) y no escribe en la consola (editor_scene_switch_blocked)"
+  registro: "editor/ui/dialogs/confirm.rs (ventana nativa de confirmación); el bloqueo por cambios sin guardar muestra la modal de guardar (ConfirmSource::SwitchBlocked) y no escribe en la consola (editor_scene_switch_blocked)"
   sin_cambios_dirty_false:
     - "Usuario pulsa cargar escena en otra fila."
     - "Modal confirmación: «¿Cargar la escena «nombre»?» → Cargar escena / Cancelar."

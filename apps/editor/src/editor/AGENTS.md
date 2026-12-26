@@ -27,7 +27,7 @@ use egui_phosphor::regular as icons;
 
 **Forbidden in new views:** `ui.button`, `egui::Button`, `Checkbox`, `Slider`, `CollapsingHeader`, `ui.heading`, ad-hoc `Color32::from_rgb`, nested `egui::Window`. If a control is missing, add it in `crates/ui/src/widgets/<component>.rs` (one component per file, re-exported from `widgets/mod.rs`) and export from `components`; no inline lookalikes.
 
-- Native extra window: `editor/modal_window.rs` (`NativeModal`). Viewport overlay: `egui::Modal` (see `clear_scene_modal.rs`).
+- **Internal modals are forbidden** (`egui::Modal`, an `egui::Window`/`Area` used as a dialog). Every dialog is a native OS window: `editor/modal_window.rs` (`NativeModal`). Questions (confirm, notice, three-way) are a `ConfirmSource` in `ui/dialogs/confirm.rs`; small forms over the editor or one of its windows are a `FormDialog` in `ui/dialogs/mod.rs`. Both block the editor and cancel on Esc/close. Only context menus, combo popups, tooltips and viewport pills stay in-window. `tests/no_internal_modals.rs` enforces it.
 - English identifiers; UI strings via `tr(locale, "English source")` backed by `assets/i18n/ui/<locale>.json`. Do not restyle existing views unless requested.
 
 ## Guardrails

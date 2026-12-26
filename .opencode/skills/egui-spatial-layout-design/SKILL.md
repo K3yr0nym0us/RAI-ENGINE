@@ -29,7 +29,8 @@ in the view) is **overridden** by this repo wherever they conflict.
 | Surface | Copy skeleton from |
 |---|---|
 | Native modal (form or confirm) | `ui/create_scene_modal.rs`, `ui/delete_scene_modal.rs` + `ui_kit::modal_panel` |
-| Overlay modal on the viewport | `ui/clear_scene_modal.rs` (`egui::Modal`, called after the panels) |
+| Confirmation, notice or three-way question | `ui/dialogs/confirm.rs` (`ConfirmSource`, no view of its own) |
+| Small form over the editor or one of its windows | `ui/dialogs/mod.rs` (`FormDialog`) + `ui/load_from_scene_modal.rs` |
 | Sidebar section | `ui/sidebar_left/mod.rs` (`section()`/`sub_at()` → `accordion::item`+`header`) |
 | Top toolbar | `ui/top_bar.rs` (`ui.columns(3)`) |
 | Bottom console | `ui/bottom_bar.rs` |
@@ -62,9 +63,9 @@ capture `let width = ui.available_width();` **after** entering the container and
 pass it to the `*_sized` catalog variants. Outer containers, by surface:
 
 - **Native modal:** `ui_kit::modal_panel(ui, …)` — `PANEL_BG` fill, 16 px inner margin. Never a hand-made `Frame` with invented colors.
-- **Overlay modal:** `egui::Modal::new(egui::Id::new("<unique_id>"))` with
-  `Frame::popup(&ctx.style_of(Theme::Dark)).fill(theme::SIDEBAR_BG).stroke(1.0, theme::BORDER).inner_margin(Margin::same(16))`,
-  then `ui.set_width(<named const>)` (see template B).
+- **Internal modals are forbidden.** No `egui::Modal`, no `egui::Window`/`Area` used
+  as a dialog, in the editor or the launcher: every dialog is a native OS window
+  (`apps/editor/tests/no_internal_modals.rs` fails otherwise).
 - **Card:** `egui::Frame::new().stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(6).inner_margin(Margin{left:12,right:12,top:8,bottom:12})`,
   content width = card width − 26 (the horizontal margins + border), actions full width.
 - **Sidebar section:** `accordion::item` + `accordion::header` (header and body touch
@@ -123,7 +124,7 @@ radius 4–6) live inside the catalog widgets — do not set them per view.
   (confirm/create/apply) or `Danger` (destructive — always through a confirm
   modal, never a bare inline delete). `Secondary` = cancel/close.
 - Order inside `right_to_left`: primary **first** so it lands rightmost, then
-  secondary to its left (templates A/B). Widths in the 100–130 range used by the
+  secondary to its left (template A). Widths in the 100–130 range used by the
   reference modals (Danger 110, Cancel 100, Create 130); keep footer buttons on
   the same helper (`modal_button`) so heights match.
 - Disabled is a parameter (`enabled: false`), not omission: the button stays
@@ -205,37 +206,18 @@ ui_kit::modal_panel(ui, |ui| {
 });
 ```
 
-### B. Overlay modal — destructive confirm (`clear_scene_modal.rs` pattern)
+### B. Native confirmation (`ui/dialogs/confirm.rs`)
 
-```rust
-let modal = egui::Modal::new(egui::Id::new("editor_<my>_modal"))
-    .frame(egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-        .fill(theme::SIDEBAR_BG)
-        .stroke(egui::Stroke::new(1.0, theme::BORDER))
-        .inner_margin(egui::Margin::same(16)))
-    .show(ctx, |ui| {
-        ui.set_width(MODAL_WIDTH); // named const at file top
-        ui_kit::modal_title(ui, tr(locale, "Clear scene"));
-        ui.add_space(8.0);
-        ui_kit::body_text(ui, tr(locale, "…"));
-        ui.add_space(10.0);
-        ui.separator();
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Primary FIRST in right_to_left → lands rightmost.
-                if ui_kit::modal_button(ui, icons::TRASH, tr(locale, "Delete"),
-                        ModalButtonStyle::Danger, 110.0, true) { confirm = true; }
-                if ui_kit::modal_button(ui, icons::X, tr(locale, "Cancel"),
-                        ModalButtonStyle::Secondary, 100.0, true) { cancel = true; }
-            });
-        });
-    });
-if modal.should_close() { cancel = true; } // Esc / click outside
-```
+Do not write a view or a window type. Record the question in `EditorApp` state,
+then add one `ConfirmSource` variant (`modal_window/kinds.rs`) and:
 
-For a blocked/empty confirm state, follow `delete_scene_modal.rs`: `body_text`,
-`add_space(6.0)`, `note`, and an early return — no footer.
+- `pending`: the state that opens it (and the parent window it depends on).
+- `content`: title, lines (`Body`, `Subject`, `Note`) and buttons, primary first.
+  A disabled button needs a `Note` saying why.
+- `apply`: clear the state for every choice; act only on `Accept`/`Alternative`.
+
+The host sizes the window from the translated text, centres it over the editor,
+focuses it, blocks the other windows and cancels on Esc or close.
 
 ### C. Sidebar section (inside `sidebar_left`/`sidebar_right`)
 
