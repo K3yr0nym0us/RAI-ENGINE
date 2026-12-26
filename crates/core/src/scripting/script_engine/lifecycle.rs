@@ -10,6 +10,7 @@ use super::super::api::{
 use super::super::i18n::{I18nChange, ScriptI18nSnapshot};
 use super::super::interaction::InteractionState;
 use super::super::play_script_input::PlayScriptInput;
+use super::super::script_world::ScriptWorld;
 use super::{
     AttachedScript, SCRIPT_MAX_ARRAY_LEN, SCRIPT_MAX_CALL_LEVELS, SCRIPT_MAX_MAP_ENTRIES,
     SCRIPT_MAX_OPERATIONS, SCRIPT_MAX_STRING_BYTES, ScriptEngine, ScriptResult,
@@ -200,6 +201,15 @@ impl ScriptEngine {
         if let Ok(mut guard) = self.api_ctx.play_input.lock() {
             *guard = input;
         }
+    }
+
+    /// Publishes entity names and positions for `engine.find_entity` and friends.
+    pub fn set_world(&self, world: ScriptWorld) {
+        *self
+            .api_ctx
+            .world
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = world;
     }
 
     /// Publica el estado de interacción para que la API Rhai lo lea.

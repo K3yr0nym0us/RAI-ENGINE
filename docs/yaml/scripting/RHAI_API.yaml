@@ -74,8 +74,8 @@ entity_fields:
   fields:
     - name: id
       description: ID numérico
-    - name: x, y
-      description: "Posición en el plano de juego (2D: mundo XY; 3D: uso principal en XZ del suelo)"
+    - name: x, y, z
+      description: "Posición (2D: mundo XY, z = 0; 3D: suelo en XZ, altura en y)"
     - name: scale_x, scale_y
       description: Escala
     - name: animations
@@ -133,6 +133,26 @@ common_api:
     - function: engine.set_physics(id, enabled, body_type?)
       description: |
         Activa/desactiva Rapier. body_type: "dynamic" (por defecto) o "static".
+
+  other_entities:
+    description: |
+      Disponibles en scripts de entidad, control, escena, UI y consola (2D y 3D). Los ids se
+      guardan con el proyecto y no cambian al recargarlo. Los datos son los del inicio del frame.
+    functions:
+      - function: engine.find_entity(name)
+        description: Id de la entidad con ese nombre exacto, o -1.
+      - function: engine.player_id()
+        description: Id del jugador, o -1.
+      - function: engine.get_position(id)
+        description: "Mapa #{ x, y, z } de la entidad, o () si no existe."
+    example: |
+      fn update(entity, dt) {
+          let player = engine.get_position(engine.player_id());
+          let door = engine.find_entity("Puerta");
+          if player != () && door != -1 && player.x > 4.0 {
+              engine.despawn_entity(door);
+          }
+      }
 
   utility:
     - function: engine.log(message)

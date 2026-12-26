@@ -51,7 +51,7 @@ pub fn console_completion_candidates(
             }
         }
     }
-    // Vida: natives globales por aridad (sin clave en el mapa, ver el
+    // Vida y consultas del mundo: natives globales por aridad (sin clave en el mapa, ver el
     // registro en `register_native_api`); se listan explícitamente para que
     // el catálogo siga mostrando los mismos nombres en ambos perfiles.
     for member in [
@@ -60,6 +60,9 @@ pub fn console_completion_candidates(
         "set_life",
         "set_max_life",
         "life",
+        "find_entity",
+        "get_position",
+        "player_id",
     ] {
         let label = format!("engine.{member}");
         if seen.insert(label.clone()) {
@@ -211,8 +214,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 43usize),
-            (ScriptEngineProfile::Engine3d, 73usize),
+            (ScriptEngineProfile::Engine2d, 46usize),
+            (ScriptEngineProfile::Engine3d, 76usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

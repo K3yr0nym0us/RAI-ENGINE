@@ -439,7 +439,7 @@ impl State {
         out
     }
 
-    fn find_player_entity(&self) -> Option<u32> {
+    pub(crate) fn find_player_entity(&self) -> Option<u32> {
         if let Some(id) = self.player_entity
             && self.world.get::<Transform>(id).is_some()
         {

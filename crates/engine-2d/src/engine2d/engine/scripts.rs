@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use rai_engine_core::i18n::{I18nConfig, LocaleId};
-use rai_engine_core::scripting::I18nChange;
+use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
 use crate::engine2d::ecs::Transform;
 use crate::engine2d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
@@ -180,11 +180,24 @@ impl State {
         false
     }
 
+    /// Publishes entity names and positions for the script lookups.
+    pub fn sync_script_world(&self) {
+        let mut world = ScriptWorld::default();
+        for &id in self.world.entities() {
+            if let Some(t) = self.world.get::<Transform>(id) {
+                world.add(id, self.world.name(id), t.position.to_array());
+            }
+        }
+        world.set_player(self.find_player_entity());
+        self.script_engine.set_world(world);
+    }
+
     pub fn update_scripts(&mut self) {
         self.drain_i18n_changes();
         if !self.preview_playing {
             return;
         }
+        self.sync_script_world();
 
         let entity_ids = self.script_engine.entity_ids();
         self.script_snapshots

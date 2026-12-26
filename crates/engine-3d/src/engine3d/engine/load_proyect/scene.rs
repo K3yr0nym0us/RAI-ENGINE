@@ -669,10 +669,15 @@ pub fn apply_loaded_proyect_3d_with_scene(
 
     let mut model_load_queue: Vec<(String, PendingRestore)> = Vec::new();
 
+    state
+        .world
+        .reserve_ids(view.entities.iter().chain(view.player.iter()).map(|e| e.id));
     for entity in &view.entities {
         state.poll_and_advance_model_preloads(MODEL_GPU_PARTS_DURING_SAVE_LOAD);
         let transform = resolve_saved_entity_transform(entity);
         let pending = build_generic_pending_restore(entity, transform, blueprints);
+        // Primitives are rebuilt with `spawn`; they take their saved id too.
+        state.world.set_next_id(Some(pending.saved_entity_id));
 
         match restore_route(entity) {
             "player" => {
@@ -920,6 +925,8 @@ pub fn apply_loaded_proyect_3d_with_scene(
             }
         }
     }
+
+    state.world.set_next_id(None);
 
     log_load_step(
         load_started_at,

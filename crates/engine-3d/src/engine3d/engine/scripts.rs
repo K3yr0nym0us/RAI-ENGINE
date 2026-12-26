@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use rai_engine_core::i18n::{I18nConfig, LocaleId};
-use rai_engine_core::scripting::I18nChange;
+use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
 use crate::engine3d::ecs::Transform;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent, send_event};
@@ -110,6 +110,18 @@ impl State {
     }
 
     /// Ejecuta un tick del motor de scripting y aplica los comandos generados.
+    /// Publishes entity names and positions for the script lookups.
+    pub fn sync_script_world(&self) {
+        let mut world = ScriptWorld::default();
+        for &id in self.world.entities() {
+            if let Some(t) = self.world.get::<Transform>(id) {
+                world.add(id, self.world.name(id), t.position.to_array());
+            }
+        }
+        world.set_player(self.play_character_entity);
+        self.script_engine.set_world(world);
+    }
+
     pub fn update_scripts(&mut self) {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/update_scripts");
@@ -117,6 +129,7 @@ impl State {
         if !self.preview_playing {
             return;
         }
+        self.sync_script_world();
 
         let entity_ids = self.script_engine.entity_ids();
         self.script_snapshots

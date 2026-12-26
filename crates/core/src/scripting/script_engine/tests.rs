@@ -169,3 +169,20 @@ fn only_an_undefined_callback_counts_as_missing() {
         "update"
     ));
 }
+
+#[test]
+fn scripts_look_up_other_entities() {
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine2d).unwrap();
+    let mut world = crate::scripting::ScriptWorld::default();
+    world.add(7, Some("Door"), [1.0, 2.0, 3.0]);
+    world.set_player(Some(7));
+    engine.set_world(world);
+
+    let (value, _) = engine
+        .eval_console_snippet(
+            r#"let p = engine.get_position(engine.find_entity("Door"));
+               [p.z, engine.player_id(), engine.find_entity("None"), engine.get_position(1) == ()]"#,
+        )
+        .unwrap();
+    assert_eq!(value.unwrap(), "[3.0, 7, -1, true]");
+}

@@ -7,6 +7,7 @@ pub mod play_script_input;
 pub mod scene_scripts;
 pub mod script_cmd;
 pub mod script_engine;
+pub mod script_world;
 
 pub use api::{ConsoleCompletionCandidate, ScriptEngineProfile, console_completion_candidates};
 pub use control::ControlScriptDispatch;
@@ -16,3 +17,4 @@ pub use interaction::InteractionState;
 pub use play_script_input::PlayScriptInput;
 pub use script_cmd::ScriptCmd;
 pub use script_engine::{ScriptEngine, ScriptResult};
+pub use script_world::ScriptWorld;

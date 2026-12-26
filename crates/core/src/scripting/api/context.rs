@@ -4,6 +4,7 @@ use crate::scripting::i18n::ScriptI18nState;
 use crate::scripting::interaction::InteractionState;
 use crate::scripting::play_script_input::PlayScriptInput;
 use crate::scripting::script_cmd::ScriptCmd;
+use crate::scripting::script_world::ScriptWorld;
 
 /// Dirección XY estándar para una tecla de control (2D / side-scroller).
 pub(super) fn control_key_move_dir(key: &str) -> (f32, f32) {
@@ -46,6 +47,8 @@ pub struct ScriptApiContext {
     pub particle_emitters: Arc<Mutex<Vec<u64>>>,
     /// Catálogos y selección de idioma compartidos por todas las funciones Rhai.
     pub i18n: Arc<Mutex<ScriptI18nState>>,
+    /// Entity names and positions, writable by the engine.
+    pub world: Arc<Mutex<ScriptWorld>>,
     pub profile: ScriptEngineProfile,
 }
 
@@ -67,6 +70,7 @@ impl ScriptApiContext {
             interaction: Arc::new(Mutex::new(InteractionState::default())),
             particle_emitters: Arc::new(Mutex::new(Vec::new())),
             i18n: Arc::new(Mutex::new(ScriptI18nState::default())),
+            world: Arc::new(Mutex::new(ScriptWorld::default())),
             profile,
         }
     }

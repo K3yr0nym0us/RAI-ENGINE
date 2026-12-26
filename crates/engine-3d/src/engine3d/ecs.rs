@@ -390,6 +390,9 @@ pub struct World {
     alive: Vec<EntityId>,
     alive_ids: HashSet<EntityId>,
     free_ids: Vec<EntityId>,
+    /// Ids of saved entities: never handed out at random.
+    reserved_ids: HashSet<EntityId>,
+    next_id: Option<EntityId>,
     storages: HashMap<TypeId, Box<dyn AnyStorage>>,
 }
 
@@ -399,6 +402,8 @@ impl Default for World {
             alive: Vec::new(),
             alive_ids: HashSet::new(),
             free_ids: Vec::new(),
+            reserved_ids: HashSet::new(),
+            next_id: None,
             storages: HashMap::new(),
         };
         // Registrar almacenamientos estÃ¡ndar
@@ -429,12 +434,33 @@ impl World {
     // â”€â”€ Entidades â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     fn alloc_entity_id(&mut self) -> EntityId {
+        if let Some(id) = self.next_id.take()
+            && id != 0
+            && !self.alive_ids.contains(&id)
+        {
+            return id;
+        }
         while let Some(id) = self.free_ids.pop() {
-            if id != 0 && !self.alive_ids.contains(&id) {
+            if id != 0 && !self.alive_ids.contains(&id) && !self.reserved_ids.contains(&id) {
                 return id;
             }
         }
-        new_entity_id(&self.alive_ids)
+        loop {
+            let id = new_entity_id(&self.alive_ids);
+            if !self.reserved_ids.contains(&id) {
+                return id;
+            }
+        }
+    }
+
+    /// Keeps saved ids free for the entities that own them.
+    pub fn reserve_ids(&mut self, ids: impl IntoIterator<Item = EntityId>) {
+        self.reserved_ids.extend(ids);
+    }
+
+    /// Id the next [`World::spawn`] takes if free, to rebuild a saved entity.
+    pub fn set_next_id(&mut self, id: Option<EntityId>) {
+        self.next_id = id;
     }
 
     /// Crea una nueva entidad con Transform por defecto y nombre opcional.
@@ -513,6 +539,8 @@ impl World {
         self.alive.clear();
         self.alive_ids.clear();
         self.free_ids.clear();
+        self.reserved_ids.clear();
+        self.next_id = None;
     }
 
     // â”€â”€ Componentes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -630,6 +658,18 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_ids_survive_a_reload() {
+        let mut world = World::new();
+        let stale = world.spawn(None);
+        world.despawn(stale);
+        world.reserve_ids([stale, 42]);
+        assert_ne!(world.spawn(None), stale, "kept for its owner");
+        world.set_next_id(Some(42));
+        assert_eq!(world.spawn(Some("Box")), 42);
+        assert_ne!(world.spawn(None), 42);
+    }
 
     #[test]
     fn suspended_entity_resumes_with_its_components_and_keeps_its_id() {
