@@ -90,6 +90,25 @@ impl State {
                     self.spawn_user_box(&name, position, scale);
                 }
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SpawnPlaneArea {
+                kind,
+                position,
+                size,
+                yaw_degrees,
+                rotation,
+                name,
+            }) => {
+                if let Err(message) = self.spawn_plane_area(
+                    &kind,
+                    position,
+                    size,
+                    yaw_degrees,
+                    rotation,
+                    name.as_deref(),
+                ) {
+                    send_event(&EngineEvent::Error { message });
+                }
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnSun {
                 name,
                 position,

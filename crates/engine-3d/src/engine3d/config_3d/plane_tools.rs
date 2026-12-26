@@ -115,6 +115,35 @@ pub const DEMO_PLANE_WALLS: &[DemoPlaneWallSpec] = &[
     },
 ];
 
+fn plane_area_kind(kind: &str) -> Result<PlaneToolKind, String> {
+    match kind {
+        "wall" => Ok(PlaneToolKind::Collider),
+        "trigger" => Ok(PlaneToolKind::ExecutionArea),
+        _ => Err(format!("kind must be wall or trigger, got '{kind}'")),
+    }
+}
+
+fn validate_plane_area(
+    position: [f32; 3],
+    size: [f32; 2],
+    yaw_degrees: f32,
+    rotation: Option<[f32; 4]>,
+) -> Result<(), String> {
+    if !position.iter().all(|v| v.is_finite()) || !yaw_degrees.is_finite() {
+        return Err("position and yaw_degrees must be finite".into());
+    }
+    if !size.iter().all(|v| v.is_finite() && *v > 0.0) {
+        return Err("size must be two positive numbers".into());
+    }
+    if rotation.is_some_and(|q| {
+        let length = q.iter().map(|v| v * v).sum::<f32>();
+        !length.is_finite() || length < 1e-6
+    }) {
+        return Err("rotation must be a non-zero quaternion".into());
+    }
+    Ok(())
+}
+
 pub fn plane_tool_scale_from_preview(preview_scale: Option<[f32; 3]>) -> [f32; 3] {
     let [w, h, _] = preview_scale.unwrap_or([
         DEFAULT_PLANE_WIDTH,
@@ -507,6 +536,31 @@ impl State {
         )
     }
 
+    /// Wall or trigger created from numbers instead of a viewport click.
+    pub fn spawn_plane_area(
+        &mut self,
+        kind: &str,
+        position: [f32; 3],
+        size: [f32; 2],
+        yaw_degrees: f32,
+        rotation: Option<[f32; 4]>,
+        name: Option<&str>,
+    ) -> Result<EntityId, String> {
+        let kind = plane_area_kind(kind)?;
+        validate_plane_area(position, size, yaw_degrees, rotation)?;
+        self.spawn_plane_entity_at(
+            kind,
+            position,
+            [size[0], size[1], 1.0],
+            None,
+            name,
+            true,
+            Some(yaw_degrees.to_radians()),
+            rotation,
+        )
+        .ok_or_else(|| "could not create the area".to_string())
+    }
+
     /// Construcción y spawn exactos de las herramientas de muro/trigger, con
     /// marcador de persistencia sustituible. Los muros demo pasan su marcador
     /// propio y `emit_created_event = false` (la siembra/carga no debe anunciar
@@ -722,6 +776,15 @@ impl State {
 #[cfg(test)]
 mod demo_plane_wall_tests {
     use super::*;
+
+    #[test]
+    fn plane_area_arguments_are_validated() {
+        assert!(plane_area_kind("trigger").is_ok());
+        assert!(plane_area_kind("door").is_err());
+        assert!(validate_plane_area([0.0; 3], [2.0, 1.0], 90.0, None).is_ok());
+        assert!(validate_plane_area([0.0; 3], [0.0, 1.0], 0.0, None).is_err());
+        assert!(validate_plane_area([0.0; 3], [1.0; 2], 0.0, Some([0.0; 4])).is_err());
+    }
     use crate::engine3d::entity_save_meta::is_demo_entity_path;
 
     #[test]

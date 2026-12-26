@@ -105,6 +105,12 @@ const RANGES: &[(&str, &str, &str)] = &[
     ("set_interactable", "tooltip_distance", "0.5..100 m"),
     ("set_interactable", "trigger", "press|hold"),
     ("spawn_editor_box", "steps", "1..64"),
+    ("spawn_plane_area", "kind", "wall|trigger"),
+    (
+        "spawn_plane_area",
+        "size",
+        "[width,height] in metres, each > 0 (min 0.05)",
+    ),
     ("spawn_editor_box", "scale", "each >= 0.05 m"),
     ("set_shadow_tier", "tier", "off|low|medium|high|ultra"),
     ("set_msaa_tier", "tier", "low|medium|high|ultra"),

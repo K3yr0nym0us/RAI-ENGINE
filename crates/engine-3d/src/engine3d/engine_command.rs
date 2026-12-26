@@ -133,6 +133,24 @@ pub enum EngineCommand3dOnly {
         id: u32,
         shape: crate::engine3d::ipc::BoxShapeSnapshot,
     },
+    /// Creates an invisible wall or a trigger area as the viewport tools do
+    /// (answers `collider_created` / `execution_area_created`).
+    SpawnPlaneArea {
+        /// `wall` or `trigger`.
+        kind: String,
+        /// Centre of the plane in world metres.
+        position: [f32; 3],
+        /// Width and height in metres.
+        size: [f32; 2],
+        /// Turn about +Y in degrees; ignored when `rotation` is given.
+        #[serde(default)]
+        yaw_degrees: f32,
+        /// Quaternion [x,y,z,w].
+        #[serde(default)]
+        rotation: Option<[f32; 4]>,
+        #[serde(default)]
+        name: Option<String>,
+    },
     SpawnSun {
         name: String,
         position: [f32; 3],

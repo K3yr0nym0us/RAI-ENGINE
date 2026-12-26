@@ -328,6 +328,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "clear_scene_content",
         "set_world_bounds",
         "spawn_editor_box",
+        "spawn_plane_area",
         "spawn_sun",
         "spawn_ground",
         "world_gen_set_library_path",
