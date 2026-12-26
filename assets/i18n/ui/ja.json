@@ -8754,6 +8754,46 @@
       "template": {
         "text": "次のものは削除できません:"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Properties"
+      },
+      "source": "Properties",
+      "template": {
+        "text": "プロパティ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The camera cannot be deleted"
+      },
+      "source": "The camera cannot be deleted",
+      "template": {
+        "text": "カメラは削除できません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The sun cannot be deleted"
+      },
+      "source": "The sun cannot be deleted",
+      "template": {
+        "text": "太陽は削除できません"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merged entities cannot become blueprints yet: their geometry would be lost."
+      },
+      "source": "Merged entities cannot become blueprints yet: their geometry would be lost.",
+      "template": {
+        "text": "結合したエンティティはまだブループリントに変換できません。ジオメトリが失われます。"
+      }
     }
   ]
 }

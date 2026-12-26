@@ -531,8 +531,8 @@ impl App {
                                 if state.terraform_is_active() {
                                     state.terraform_release();
                                 }
-                                // Click derecho sin arrastre sobre una entidad → seleccionar
-                                // y abrir su modal de propiedades.
+                                // Right click without drag: entity context menu, or
+                                // the properties of a particle emitter.
                                 if !state.is_preview_playing()
                                     && !state.player_ui_edit_active
                                     && !state.terraform_is_active()
@@ -545,24 +545,12 @@ impl App {
                                         let dy = (cur.1 - start.1).abs();
                                         if dx < ENTITY_CLICK_DRAG_THRESHOLD_PX
                                             && dy < ENTITY_CLICK_DRAG_THRESHOLD_PX
+                                            && !state.open_viewport_context_menu(cur.0, cur.1)
+                                            && let Some(id) = state.emitter_at_pixel(cur.0, cur.1)
                                         {
-                                            // Entidad: seleccionar y abrir propiedades;
-                                            // emisor de partículas: abrir sus propiedades.
-                                            if state.open_viewport_context_menu(cur.0, cur.1) {
-                                            } else if let Some(id) =
-                                                state.entity_at_pixel(cur.0, cur.1)
-                                            {
-                                                state.pick_entity(cur.0, cur.1);
-                                                crate::engine3d::ipc::send_event(
-                                                    &EngineEvent::EntityPropertiesOpen { id },
-                                                );
-                                            } else if let Some(id) =
-                                                state.emitter_at_pixel(cur.0, cur.1)
-                                            {
-                                                crate::engine3d::ipc::send_event(
-                                                    &EngineEvent::EmitterPicked { id },
-                                                );
-                                            }
+                                            crate::engine3d::ipc::send_event(
+                                                &EngineEvent::EmitterPicked { id },
+                                            );
                                         }
                                     }
                                 }

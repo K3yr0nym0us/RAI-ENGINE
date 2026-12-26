@@ -194,6 +194,23 @@ pub(super) fn model_actions(
                 Some(action_width),
             );
             ui.label(RichText::new("").size(1.0)).on_hover_text(tooltip);
+        } else if state.is_merged {
+            let label = t(locale, "Convert to Blueprint");
+            ui.scope(|ui| {
+                outline_button(
+                    ui,
+                    CONVERT_BLUEPRINT_ICON,
+                    &label,
+                    theme::OUTLINE_SECONDARY,
+                    false,
+                    Some(action_width),
+                );
+            })
+            .response
+            .on_hover_text(t(
+                locale,
+                "Merged entities cannot become blueprints yet: their geometry would be lost.",
+            ));
         } else {
             let label = t(locale, "Convert to Blueprint");
             if outline_button(

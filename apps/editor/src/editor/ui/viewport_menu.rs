@@ -1,5 +1,5 @@
-//! Right-click menu of the 3D viewport (merge, copy, paste, delete) and the
-//! editor metadata that follows copied or merged entities.
+//! Right-click menu of the 3D viewport (merge, properties, copy, paste, delete)
+//! and the editor metadata that follows copied or merged entities.
 
 use std::collections::HashMap;
 
@@ -11,8 +11,9 @@ use crate::editor::app::EditorApp;
 use crate::editor::entity_properties::ConfirmDialog;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
+use rai_engine_3d::engine3d::merge::MERGED_MARKER;
 
-use super::entity_delete::{DeleteTarget, delete_command, group_dialog};
+use super::entity_delete::{DeleteTarget, delete_command, group_dialog, protection_reason};
 use super::widgets::{self, ModalButtonStyle};
 
 const MENU_WIDTH: f32 = 190.0;
@@ -29,6 +30,7 @@ const GEOMETRY_KEYS: [&str; 5] = [
 #[derive(Debug, Clone)]
 struct Target {
     entity: DeleteTarget,
+    can_copy: bool,
     can_fuse: bool,
 }
 
@@ -66,8 +68,12 @@ pub(crate) fn on_context_menu(app: &mut EditorApp, event: &Value) {
                         entity: DeleteTarget {
                             id: target.get("id")?.as_u64()?,
                             name: target.get("name")?.as_str()?.to_string(),
-                            is_player: target.get("is_player")?.as_bool()?,
+                            blocked: target
+                                .get("protection")
+                                .and_then(Value::as_str)
+                                .map(protection_reason),
                         },
+                        can_copy: target.get("can_copy")?.as_bool()?,
                         can_fuse: target.get("can_fuse")?.as_bool()?,
                     })
                 })
@@ -105,20 +111,31 @@ pub(crate) fn on_entities_pasted(app: &mut EditorApp, event: &Value) {
             app.viewport_menu.clipboard_meta.get(&source).cloned()
         } else {
             // A merge removes its sources first, so their meta is archived.
-            app.project_state
+            let inherited = app
+                .project_state
                 .entity_meta_for(source)
-                .or_else(|| app.removed_entity_meta.get(&source))
-                .cloned()
+                .or_else(|| app.removed_entity_meta.get(&source));
+            Some(merged_meta(inherited))
         };
-        let Some(mut meta) = meta else {
+        let Some(meta) = meta else {
             continue;
         };
-        if !from_clipboard && let Some(object) = meta.as_object_mut() {
-            object.retain(|key, _| !GEOMETRY_KEYS.contains(&key.as_str()));
-        }
         app.project_state.entity_meta.insert(new.to_string(), meta);
     }
     app.request_world_sync();
+}
+
+/// Metadata of a merged entity: the first source's, minus its geometry, plus the
+/// marker the properties window reads.
+fn merged_meta(source: Option<&Value>) -> Value {
+    let mut meta = source
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    meta.retain(|key, _| !GEOMETRY_KEYS.contains(&key.as_str()));
+    meta.entry("kind").or_insert_with(|| json!("model"));
+    meta.insert("path".to_string(), json!(MERGED_MARKER));
+    Value::Object(meta)
 }
 
 /// One menu row; returns whether it was clicked.
@@ -167,7 +184,10 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     let ids: Vec<u64> = menu.targets.iter().map(|t| t.entity.id).collect();
     let mut command = None;
     let mut delete = false;
+    let mut properties = None;
     let mut close = false;
+    let can_copy = menu.targets.iter().any(|t| t.can_copy);
+    let can_delete = menu.targets.iter().any(|t| t.entity.blocked.is_none());
 
     let area = egui::Area::new(egui::Id::new("editor_viewport_menu"))
         .order(egui::Order::Foreground)
@@ -194,7 +214,18 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
                             command = Some(json!({ "cmd": "fuse_entities", "ids": ids }));
                         }
                     }
-                    if !menu.targets.is_empty()
+                    if let [target] = menu.targets.as_slice()
+                        && row(
+                            ui,
+                            icons::SLIDERS_HORIZONTAL,
+                            tr(locale, "Properties"),
+                            ModalButtonStyle::Secondary,
+                            None,
+                        )
+                    {
+                        properties = Some(target.entity.id);
+                    }
+                    if can_copy
                         && row(
                             ui,
                             icons::COPY,
@@ -216,7 +247,7 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
                     {
                         command = Some(json!({ "cmd": "paste_entities", "screen": menu.point }));
                     }
-                    if !menu.targets.is_empty() {
+                    if can_delete {
                         ui.separator();
                         delete = row(
                             ui,
@@ -242,6 +273,10 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     if delete {
         let targets: Vec<DeleteTarget> = menu.targets.into_iter().map(|t| t.entity).collect();
         app.viewport_menu.confirm = Some(group_dialog(locale, &targets));
+        close = true;
+    }
+    if let Some(id) = properties {
+        app.open_entity_properties(id);
         close = true;
     }
     if let Some(command) = command {

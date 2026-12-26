@@ -59,7 +59,7 @@ impl State {
         }
     }
 
-    fn can_copy(&self, id: EntityId) -> bool {
+    pub(crate) fn can_copy(&self, id: EntityId) -> bool {
         if self.play_character_entity == Some(id)
             || self.editor_camera_entity == Some(id)
             || self.sun_entity == Some(id)
@@ -117,13 +117,12 @@ impl State {
     fn remove_for_group(&mut self, ids: &[EntityId]) -> Vec<UndoAction> {
         let mut actions = Vec::new();
         for &id in ids {
-            if self.play_character_entity == Some(id) {
-                error("The player cannot be deleted");
+            if let Some(protection) = self.delete_protection(id) {
+                error(format!("The {protection} cannot be deleted"));
                 continue;
             }
             let snapshot = self.capture_entity_undo_snapshot(id);
             self.remove_entity_now(id);
-            // Entities without a snapshot (sun) are removed for good.
             actions.extend(snapshot.map(|snapshot| UndoAction::RestoreEntity { snapshot }));
         }
         actions

@@ -278,7 +278,7 @@ pub(super) fn multi_selection(
             .map(|&id| DeleteTarget {
                 id,
                 name: format!("#{id}"),
-                is_player: false,
+                blocked: None,
             })
             .collect();
         state.confirm = Some(group_dialog(locale, &targets));

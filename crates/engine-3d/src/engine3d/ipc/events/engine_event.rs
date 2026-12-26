@@ -104,10 +104,6 @@ pub enum EngineEvent {
         pairs: Vec<[u32; 2]>,
         from_clipboard: bool,
     },
-    /// Doble click izquierdo sobre una entidad: abrir propiedades en el editor.
-    EntityPropertiesOpen {
-        id: u32,
-    },
     /// Emitido cuando el cursor pasa por encima de una entidad (solo cuando cambia).
     EntityHovered {
         id: u32,

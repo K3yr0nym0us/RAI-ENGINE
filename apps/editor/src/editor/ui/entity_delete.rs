@@ -12,7 +12,8 @@ use crate::editor::i18n::tr;
 pub(crate) struct DeleteTarget {
     pub id: u64,
     pub name: String,
-    pub is_player: bool,
+    /// Why it cannot be deleted (catalog key), if it cannot.
+    pub blocked: Option<&'static str>,
 }
 
 /// State of a delete button: always visible, disabled for the Player.
@@ -24,10 +25,13 @@ pub(crate) fn player_delete_button(is_player: bool) -> (bool, &'static str) {
     }
 }
 
-/// Why `target` cannot be deleted, or `None` when it can.
-pub(crate) fn delete_block_reason(target: &DeleteTarget) -> Option<&'static str> {
-    let (enabled, reason) = player_delete_button(target.is_player);
-    (!enabled).then_some(reason)
+/// Catalog reason for a protection reported by the engine.
+pub(crate) fn protection_reason(protection: &str) -> &'static str {
+    match protection {
+        "camera" => "The camera cannot be deleted",
+        "sun" => "The sun cannot be deleted",
+        _ => player_delete_button(true).1,
+    }
 }
 
 fn confirm_label(locale: Locale) -> String {
@@ -55,7 +59,7 @@ pub(crate) fn group_dialog(locale: Locale, targets: &[DeleteTarget]) -> ConfirmD
     let mut allowed = Vec::new();
     let mut blocked = String::new();
     for target in targets {
-        match delete_block_reason(target) {
+        match target.blocked {
             Some(reason) => {
                 blocked.push_str(&format!("\n• {}: {}", target.name, tr(locale, reason)));
             }
@@ -110,10 +114,11 @@ mod tests {
     use super::*;
 
     fn target(id: u64, is_player: bool) -> DeleteTarget {
+        let blocked = is_player.then(|| protection_reason("player"));
         DeleteTarget {
             id,
             name: format!("e{id}"),
-            is_player,
+            blocked,
         }
     }
 

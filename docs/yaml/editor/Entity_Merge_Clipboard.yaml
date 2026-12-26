@@ -2,14 +2,17 @@ feature: entity_merge_clipboard
 scope: 3D editor only
 
 context_menu:
-  trigger: right click without camera drag
-  on_marked_selection: # Ctrl-marked entities, or any selection of two or more
+  trigger: right click without camera drag (emitters keep opening their properties)
+  target: # desktop convention; the engine shows the target as selected
+    - a selected entity keeps the whole selection
+    - any other entity replaces the selection with it
+    - empty space keeps it, and offers paste only (non-empty clipboard)
+  options_in_order:
     - merge_entities: only with two or more; disabled unless all are figures or merged
-    - copy
+    - properties: only with exactly one target
+    - copy: only if some target is copyable
     - paste: only with a non-empty clipboard
-    - delete: last, separated; own confirmation modal
-  on_empty_space_or_ground: paste only, with a non-empty clipboard
-  otherwise: entity or emitter properties, as before
+    - delete: last, separated, only if some target is deletable; own confirmation modal
   keyboard: Ctrl+C copies the selection, Ctrl+V pastes at the cursor
 
 merge:
@@ -29,8 +32,10 @@ clipboard:
 undo: merge, paste and grouped delete are one Ctrl+Z / Ctrl+Y step each
 
 delete:
-  protected: player
+  protected: [player, editor camera, sun] # viewport menu and delete_entities
   command: delete_entities (undoable); the single button of the properties window still uses remove_entity
+
+blueprints: merged entities cannot be converted (the action is disabled, the mesh would be lost)
 
 manifest:
   marker: "[Merged]"

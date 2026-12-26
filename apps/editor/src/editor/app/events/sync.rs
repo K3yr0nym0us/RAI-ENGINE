@@ -88,6 +88,21 @@ impl EditorApp {
         );
     }
 
+    /// Opens the properties window of `id`, or waits for its selection event.
+    pub(crate) fn open_entity_properties(&mut self, id: u64) {
+        if self
+            .selected_entity
+            .as_ref()
+            .is_some_and(|entity| entity.id == id)
+        {
+            self.pending_properties = None;
+            self.entity_properties.open = true;
+            send_animation_play_state_query(self, id);
+        } else {
+            self.pending_properties = Some(id);
+        }
+    }
+
     /// Drops editor metadata for an entity removed from the engine so a
     /// reused `EntityId` never inherits retarget/scripts/animations from the
     /// deleted entity.

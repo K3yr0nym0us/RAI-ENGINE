@@ -266,15 +266,8 @@ impl EditorApp {
                 crate::editor::ui::viewport_menu::on_entities_pasted(self, event);
             }
             "entity_properties_open" => {
-                let id = event.get("id").and_then(Value::as_u64);
-                match (id, self.selected_entity.as_ref()) {
-                    (Some(id), Some(entity)) if entity.id == id => {
-                        self.pending_properties = None;
-                        self.entity_properties.open = true;
-                        send_animation_play_state_query(self, id);
-                    }
-                    (Some(id), _) => self.pending_properties = Some(id),
-                    _ => {}
+                if let Some(id) = event.get("id").and_then(Value::as_u64) {
+                    self.open_entity_properties(id);
                 }
             }
             "entity_deselected" => {

@@ -541,7 +541,9 @@ pub struct SaveSceneSnapshotPayload {
 pub struct ContextMenuTarget {
     pub id: u32,
     pub name: String,
-    pub is_player: bool,
+    /// `player`, `camera` or `sun` when it cannot be deleted.
+    pub protection: Option<String>,
+    pub can_copy: bool,
     /// Figures and merged entities can be fused.
     pub can_fuse: bool,
 }

@@ -49,7 +49,7 @@ native_windows:
   figures_tool:
     window: native external (winit), top-left of the editor
     content: figure buttons only; no figure preselected
-    options: edited in entity properties via right click on the entity
+    options: edited in entity properties (right click on the entity, then Properties)
     size: narrow (3 cards per row); height fits all rows, scrolls if the editor or screen is shorter
   submodales_egui: |
     Algunas confirmaciones se pintan como `egui::Modal` dentro del viewport

@@ -22,7 +22,9 @@ open_triggers:
   viewport_right_click:
     where: host nativo Rust del motor (engine3d/host.rs y engine2d/host.rs)
     behavior: |
-      Click derecho sobre una entidad, sin arrastrar: el motor hace picking,
+      Click derecho sobre una entidad, sin arrastrar. En 3D abre el menú
+      contextual (ver Entity_Merge_Clipboard.yaml) y su opción «Properties»
+      abre la ventana. En 2D el motor hace picking,
       la selecciona y emite `entity_properties_open`; el editor nativo marca
       `app.entity_properties.open` y el host crea la ventana.
     edit_only: |

@@ -8754,6 +8754,46 @@
       "template": {
         "text": "Diese können nicht gelöscht werden:"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Properties"
+      },
+      "source": "Properties",
+      "template": {
+        "text": "Eigenschaften"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The camera cannot be deleted"
+      },
+      "source": "The camera cannot be deleted",
+      "template": {
+        "text": "Die Kamera kann nicht gelöscht werden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The sun cannot be deleted"
+      },
+      "source": "The sun cannot be deleted",
+      "template": {
+        "text": "Die Sonne kann nicht gelöscht werden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merged entities cannot become blueprints yet: their geometry would be lost."
+      },
+      "source": "Merged entities cannot become blueprints yet: their geometry would be lost.",
+      "template": {
+        "text": "Zusammengeführte Entitäten können noch nicht in Blueprints umgewandelt werden: Ihre Geometrie ginge verloren."
+      }
     }
   ]
 }

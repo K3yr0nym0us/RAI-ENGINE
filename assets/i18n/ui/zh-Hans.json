@@ -8754,6 +8754,46 @@
       "template": {
         "text": "以下对象无法删除："
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Properties"
+      },
+      "source": "Properties",
+      "template": {
+        "text": "属性"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The camera cannot be deleted"
+      },
+      "source": "The camera cannot be deleted",
+      "template": {
+        "text": "无法删除摄像机"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The sun cannot be deleted"
+      },
+      "source": "The sun cannot be deleted",
+      "template": {
+        "text": "无法删除太阳"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merged entities cannot become blueprints yet: their geometry would be lost."
+      },
+      "source": "Merged entities cannot become blueprints yet: their geometry would be lost.",
+      "template": {
+        "text": "合并后的实体暂时无法转换为蓝图：其几何体将会丢失。"
+      }
     }
   ]
 }

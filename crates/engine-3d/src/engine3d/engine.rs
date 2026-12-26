@@ -129,8 +129,6 @@ pub struct State {
     pub physics: PhysicsWorld,
     pub selected_entity: Option<EntityId>,
     pub selected_entities: Vec<EntityId>,
-    /// The last viewport pick marked entities with Ctrl.
-    pub marked_with_ctrl: bool,
     pub entity_clipboard: Vec<crate::engine3d::merge::ops::ClipboardEntry>,
     pub hovered_entity: Option<EntityId>,
     /// Emisor de partículas bajo el cursor (resaltado del viewport, F5).

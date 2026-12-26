@@ -165,8 +165,9 @@ sidebar_native:
       `DeviceEvent::MouseMotion`; como con `Locked` el cursor no se desplaza,
       `handle_device_motion` acumula esos deltas para distinguir la órbita de un
       click (mismo umbral que `CursorMoved`). Al soltar RMB se libera el clip y
-      vuelve a aparecer el cursor. Un click derecho sin arrastre abre las
-      propiedades de la entidad o del emisor bajo el cursor. Si se pierde el
+      vuelve a aparecer el cursor. Un click derecho sin arrastre abre el
+      menú contextual de la entidad (2D: sus propiedades) o las propiedades
+      del emisor bajo el cursor. Si se pierde el
       foco con RMB pulsado, se libera el cursor y se descarta el estado del
       botón y del click armado.
     controls_hint: |

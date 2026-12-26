@@ -9004,6 +9004,46 @@
       "template": {
         "text": "Estas no se pueden eliminar:"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Properties"
+      },
+      "source": "Properties",
+      "template": {
+        "text": "Propiedades"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The camera cannot be deleted"
+      },
+      "source": "The camera cannot be deleted",
+      "template": {
+        "text": "La cámara no se puede eliminar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The sun cannot be deleted"
+      },
+      "source": "The sun cannot be deleted",
+      "template": {
+        "text": "El sol no se puede eliminar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Merged entities cannot become blueprints yet: their geometry would be lost."
+      },
+      "source": "Merged entities cannot become blueprints yet: their geometry would be lost.",
+      "template": {
+        "text": "Las entidades fusionadas aún no se pueden convertir en blueprint: se perdería su geometría."
+      }
     }
   ]
 }
