@@ -42,6 +42,9 @@ pub(super) fn native_window_resizable(kind: NativeModal) -> bool {
             | NativeModal::TextureUpscaleReview
             | NativeModal::TextureUpscaleProgress
             | NativeModal::PluginUi
+            // Windows ignores `request_inner_size` on fixed windows.
+            | NativeModal::Confirm(_)
+            | NativeModal::Form(_)
     )
 }
 
@@ -50,7 +53,10 @@ pub(super) fn native_window_resizable(kind: NativeModal) -> bool {
 /// progreso de texturas; el selector de modelos solo conserva la X.
 pub(super) fn native_window_buttons(kind: NativeModal) -> WindowButtons {
     match kind {
-        NativeModal::ModelPicker | NativeModal::ShapeTool => WindowButtons::CLOSE,
+        NativeModal::ModelPicker
+        | NativeModal::ShapeTool
+        | NativeModal::Confirm(_)
+        | NativeModal::Form(_) => WindowButtons::CLOSE,
         NativeModal::HudEditor | NativeModal::TextureUpscaleProgress => {
             WindowButtons::CLOSE | WindowButtons::MINIMIZE
         }

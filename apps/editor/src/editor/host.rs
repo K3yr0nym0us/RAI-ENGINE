@@ -25,6 +25,7 @@ pub(super) use rai_engine_vulkan::VulkanOptions;
 mod app;
 mod app_events;
 mod app_window_handlers;
+mod dialog_window;
 mod editor_window;
 mod mcp;
 #[cfg(test)]
@@ -253,6 +254,8 @@ pub(super) struct EditorWindow {
     occluded: bool,
     /// Ventana nativa aparte para las modales (borrar recurso / salida).
     modal_window: Option<ModalWindow>,
+    /// Confirmation or small form over the editor and its windows (`ui::dialogs`).
+    dialog_window: Option<ModalWindow>,
     /// Selector de modelos: ventana aparte abierta desde propiedades de entidad,
     /// para que pueda permanecer abierta junto al inspector (como en la UI nativa).
     model_picker_window: Option<ModalWindow>,

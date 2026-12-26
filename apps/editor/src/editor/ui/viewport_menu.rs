@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 
-use egui::RichText;
 use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
 
@@ -13,8 +12,8 @@ use crate::editor::i18n::tr;
 use crate::editor::theme;
 use rai_engine_3d::engine3d::merge::MERGED_MARKER;
 
-use super::entity_delete::{DeleteTarget, delete_command, group_dialog, protection_reason};
-use super::widgets::{self, ModalButtonStyle};
+use super::entity_delete::{DeleteTarget, group_dialog, protection_reason};
+use super::widgets;
 
 const MENU_WIDTH: f32 = 190.0;
 
@@ -47,6 +46,17 @@ pub(crate) struct ViewportMenuState {
     open: Option<OpenMenu>,
     confirm: Option<ConfirmDialog>,
     clipboard_meta: HashMap<u64, Value>,
+}
+
+impl ViewportMenuState {
+    /// Delete question waiting for its native confirmation window.
+    pub(crate) fn confirm(&self) -> Option<&ConfirmDialog> {
+        self.confirm.as_ref()
+    }
+
+    pub(crate) fn take_confirm(&mut self) -> Option<ConfirmDialog> {
+        self.confirm.take()
+    }
 }
 
 fn ids(value: Option<&Value>) -> Vec<u64> {
@@ -142,11 +152,6 @@ fn merged_meta(source: Option<&Value>) -> Value {
 }
 
 pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
-    show_menu(ctx, app);
-    show_confirm(ctx, app);
-}
-
-fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     let Some(menu) = app.viewport_menu.open.clone() else {
         return;
     };
@@ -270,67 +275,5 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     }
     if close {
         app.viewport_menu.open = None;
-    }
-}
-
-fn show_confirm(ctx: &egui::Context, app: &mut EditorApp) {
-    let Some(dialog) = app.viewport_menu.confirm.clone() else {
-        return;
-    };
-    let locale = app.cli.locale;
-    let mut confirm = false;
-    let mut cancel = false;
-    let modal = egui::Modal::new(egui::Id::new("editor_viewport_delete_modal"))
-        .frame(
-            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-                .fill(theme::SIDEBAR_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(16)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(380.0);
-            ui.label(
-                RichText::new(&dialog.title)
-                    .size(15.0)
-                    .strong()
-                    .color(theme::TEXT),
-            );
-            ui.add_space(8.0);
-            ui.label(RichText::new(&dialog.message).size(13.0).color(theme::TEXT));
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !dialog.confirm_label.is_empty()
-                        && widgets::modal_button(
-                            ui,
-                            icons::TRASH,
-                            &dialog.confirm_label,
-                            ModalButtonStyle::Danger,
-                            130.0,
-                            true,
-                        )
-                    {
-                        confirm = true;
-                    }
-                    if widgets::modal_button(
-                        ui,
-                        icons::X,
-                        tr(locale, "Cancel"),
-                        ModalButtonStyle::Secondary,
-                        100.0,
-                        true,
-                    ) {
-                        cancel = true;
-                    }
-                });
-            });
-        });
-    if confirm && let Some(command) = delete_command(&dialog.action) {
-        app.send_engine(command);
-    }
-    if confirm || cancel || modal.should_close() {
-        app.viewport_menu.confirm = None;
     }
 }

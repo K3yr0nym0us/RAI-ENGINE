@@ -15,6 +15,7 @@ use winit::window::{Window, WindowId};
 use super::super::app::EditorApp;
 use super::super::cli::Locale;
 use super::super::theme;
+use super::super::ui::dialogs::{self, Choice};
 
 use super::kinds::*;
 use super::layout::*;
@@ -48,6 +49,8 @@ pub(crate) struct ModalWindow {
     locale: Locale,
     /// `WindowEvent::Occluded`: DWM no va a completar un present FIFO de esta surface.
     occluded: bool,
+    /// Button clicked (or Esc pressed) in a confirmation window, taken by the host.
+    choice: Option<Choice>,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive `present` (swapchain/surface) and the other Vulkan resources.
     window: Arc<Window>,
@@ -152,6 +155,7 @@ impl ModalWindow {
             }
             NativeModal::InteractionTooltip => (TOOLTIP_WIDTH, TOOLTIP_HEIGHT),
             NativeModal::PluginUi => (520.0, 360.0),
+            NativeModal::Confirm(_) | NativeModal::Form(_) => (dialogs::width(kind), 320.0),
             _ => (INNER_WIDTH, 320.0),
         };
         // Plugins (flex) puede auto-ajustarse a menos de 320 px (1 card +
@@ -309,7 +313,17 @@ impl ModalWindow {
             kind,
             locale: Locale::parse("en"),
             occluded: false,
+            choice: None,
         })
+    }
+
+    pub(crate) fn take_choice(&mut self) -> Option<Choice> {
+        self.choice.take()
+    }
+
+    pub(crate) fn focus(&self) {
+        self.window.set_minimized(false);
+        self.window.focus_window();
     }
 
     pub(crate) fn kind(&self) -> NativeModal {
@@ -419,120 +433,147 @@ impl ModalWindow {
         } else {
             None
         };
-        let mut plugins_content_height: Option<f32> = None;
-        let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| match kind {
-            NativeModal::EntityProperties => {
-                crate::editor::ui::entity_properties_modal::show_in_window(ui, app)
+        let mut content_height: Option<f32> = None;
+        let mut choice = None;
+        let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| {
+            // Read before the body draws: an open combo takes Esc for itself.
+            if kind.blocks_editor()
+                && !egui::Popup::is_any_open(ui.ctx())
+                && ui.input(|input| input.key_pressed(egui::Key::Escape))
+            {
+                choice = Some(Choice::Cancel);
             }
-            NativeModal::ModelPicker => {
-                crate::editor::ui::entity_properties_modal::model_picker_window(ui, app)
-            }
-            NativeModal::ConvertToBlueprint => {
-                crate::editor::ui::convert_blueprint_modal::show_in_window(ui, app)
-            }
-            NativeModal::AnimationSend => {
-                crate::editor::ui::animation_send_modal::show_in_window(ui, app)
-            }
-            NativeModal::RemoveAsset => {
-                crate::editor::ui::remove_asset_modal::show_in_window(ui, app)
-            }
-            NativeModal::ExitConfirm => {
-                crate::editor::ui::exit_confirm_modal::show_in_window(ui, app)
-            }
-            NativeModal::DeleteScene => {
-                crate::editor::ui::delete_scene_modal::show_in_window(ui, app)
-            }
-            NativeModal::CreateScene => {
-                crate::editor::ui::create_scene_modal::show_in_window(ui, app)
-            }
-            NativeModal::DeleteUiScreen => {
-                crate::editor::ui::delete_ui_screen_modal::show_in_window(ui, app)
-            }
-            NativeModal::CreateUiScreen => {
-                crate::editor::ui::create_ui_screen_modal::show_in_window(ui, app)
-            }
-            NativeModal::RenameUiScreen => {
-                crate::editor::ui::rename_ui_screen_modal::show_in_window(ui, app)
-            }
-            NativeModal::ControlBindings => {
-                crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
-            }
-            NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
-            NativeModal::WorldGenBiomeTexturePreview => {
-                crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
-            }
-            NativeModal::BuildGame => crate::editor::ui::build_game_modal::show_in_window(ui, app),
-            NativeModal::TextureUpscale => {
-                crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)
-            }
-            NativeModal::TextureUpscaleReview => {
-                crate::editor::ui::texture_upscale_modal::show_review_in_window(ui, app)
-            }
-            NativeModal::TextureUpscaleProgress => {
-                crate::editor::ui::texture_upscale_modal::show_progress_in_window(ui, app)
-            }
-            NativeModal::Plugins => {
-                let layout = plugins_layout
-                    .unwrap_or_else(|| crate::editor::ui::plugins_modal::initial_layout(f32::MAX));
-                plugins_content_height = Some(crate::editor::ui::plugins_modal::show_in_window(
-                    ui, app, layout,
-                ));
-            }
-            NativeModal::HudEditor => crate::editor::ui::hud_editor_modal::show_in_window(ui, app),
-            NativeModal::ElementConfig => {
-                crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
-            }
-            NativeModal::QuickBuild => {
-                crate::editor::ui::quick_build_modal::show_in_window(ui, app)
-            }
-            NativeModal::ModelLibrary => {
-                crate::editor::ui::model_library_modal::show_in_window(ui, app)
-            }
-            NativeModal::CreateEntity => {
-                crate::editor::ui::create_entity_modal::show_in_window(ui, app)
-            }
-            NativeModal::ModelSplit => {
-                crate::editor::ui::model_split_modal::show_in_window(ui, app)
-            }
-            NativeModal::SocketConfig => {
-                crate::editor::ui::socket_config_modal::show_in_window(ui, app)
-            }
-            NativeModal::TerraformShape => {
-                crate::editor::ui::terraform_modal::show_in_window(ui, app)
-            }
-            NativeModal::ShapeTool => crate::editor::ui::shape_tool_modal::show_in_window(ui, app),
-            NativeModal::PluginUi => crate::editor::ui::plugin_ui_modal::show_in_window(ui, app),
-            NativeModal::SceneScript => {
-                crate::editor::ui::scene_script_modal::show_in_window(ui, app)
-            }
-            NativeModal::UiScreenScript => {
-                crate::editor::ui::ui_screen_script_modal::show_in_window(ui, app)
-            }
-            NativeModal::SceneVisualScript => {
-                crate::editor::ui::visual_script_modal::show_in_window(ui, app)
-            }
-            NativeModal::InteractionTooltip => {
-                crate::editor::ui::interaction_tooltip_modal::show_in_window(ui, app)
-            }
-            NativeModal::TooltipScriptEditor => {
-                crate::editor::ui::tooltip_script_editor_modal::show_in_window(ui, app)
-            }
-            NativeModal::RemoveTooltipScript => {
-                crate::editor::ui::remove_tooltip_script_modal::show_in_window(ui, app)
-            }
-            // Widget upstream alojado tal cual en este `egui_ctx` propio: sus
-            // etiquetas internas siguen en inglés (limitación de puffin_egui);
-            // el título de la ventana nativa sí va localizado vía i18n.
-            NativeModal::Profiler => {
-                #[cfg(feature = "profiling")]
-                puffin_egui::profiler_ui(ui);
+            match kind {
+                NativeModal::EntityProperties => {
+                    crate::editor::ui::entity_properties_modal::show_in_window(ui, app)
+                }
+                NativeModal::ModelPicker => {
+                    crate::editor::ui::entity_properties_modal::model_picker_window(ui, app)
+                }
+                NativeModal::ConvertToBlueprint => {
+                    crate::editor::ui::convert_blueprint_modal::show_in_window(ui, app)
+                }
+                NativeModal::AnimationSend => {
+                    crate::editor::ui::animation_send_modal::show_in_window(ui, app)
+                }
+                NativeModal::RemoveAsset => {
+                    crate::editor::ui::remove_asset_modal::show_in_window(ui, app)
+                }
+                NativeModal::ExitConfirm => {
+                    crate::editor::ui::exit_confirm_modal::show_in_window(ui, app)
+                }
+                NativeModal::DeleteScene => {
+                    crate::editor::ui::delete_scene_modal::show_in_window(ui, app)
+                }
+                NativeModal::CreateScene => {
+                    crate::editor::ui::create_scene_modal::show_in_window(ui, app)
+                }
+                NativeModal::DeleteUiScreen => {
+                    crate::editor::ui::delete_ui_screen_modal::show_in_window(ui, app)
+                }
+                NativeModal::CreateUiScreen => {
+                    crate::editor::ui::create_ui_screen_modal::show_in_window(ui, app)
+                }
+                NativeModal::RenameUiScreen => {
+                    crate::editor::ui::rename_ui_screen_modal::show_in_window(ui, app)
+                }
+                NativeModal::ControlBindings => {
+                    crate::editor::ui::control_bindings_modal::show_in_window(ui, app)
+                }
+                NativeModal::WorldGen => crate::editor::ui::worldgen_modal::show_in_window(ui, app),
+                NativeModal::WorldGenBiomeTexturePreview => {
+                    crate::editor::ui::worldgen_modal::show_texture_preview_in_window(ui, app)
+                }
+                NativeModal::BuildGame => {
+                    crate::editor::ui::build_game_modal::show_in_window(ui, app)
+                }
+                NativeModal::TextureUpscale => {
+                    crate::editor::ui::texture_upscale_modal::show_in_window(ui, app)
+                }
+                NativeModal::TextureUpscaleReview => {
+                    crate::editor::ui::texture_upscale_modal::show_review_in_window(ui, app)
+                }
+                NativeModal::TextureUpscaleProgress => {
+                    crate::editor::ui::texture_upscale_modal::show_progress_in_window(ui, app)
+                }
+                NativeModal::Plugins => {
+                    let layout = plugins_layout.unwrap_or_else(|| {
+                        crate::editor::ui::plugins_modal::initial_layout(f32::MAX)
+                    });
+                    content_height = Some(crate::editor::ui::plugins_modal::show_in_window(
+                        ui, app, layout,
+                    ));
+                }
+                NativeModal::HudEditor => {
+                    crate::editor::ui::hud_editor_modal::show_in_window(ui, app)
+                }
+                NativeModal::ElementConfig => {
+                    crate::editor::ui::hud_editor_modal::show_element_mini_in_window(ui, app)
+                }
+                NativeModal::QuickBuild => {
+                    crate::editor::ui::quick_build_modal::show_in_window(ui, app)
+                }
+                NativeModal::ModelLibrary => {
+                    crate::editor::ui::model_library_modal::show_in_window(ui, app)
+                }
+                NativeModal::CreateEntity => {
+                    crate::editor::ui::create_entity_modal::show_in_window(ui, app)
+                }
+                NativeModal::ModelSplit => {
+                    crate::editor::ui::model_split_modal::show_in_window(ui, app)
+                }
+                NativeModal::SocketConfig => {
+                    crate::editor::ui::socket_config_modal::show_in_window(ui, app)
+                }
+                NativeModal::TerraformShape => {
+                    crate::editor::ui::terraform_modal::show_in_window(ui, app)
+                }
+                NativeModal::ShapeTool => {
+                    crate::editor::ui::shape_tool_modal::show_in_window(ui, app)
+                }
+                NativeModal::PluginUi => {
+                    crate::editor::ui::plugin_ui_modal::show_in_window(ui, app)
+                }
+                NativeModal::SceneScript => {
+                    crate::editor::ui::scene_script_modal::show_in_window(ui, app)
+                }
+                NativeModal::UiScreenScript => {
+                    crate::editor::ui::ui_screen_script_modal::show_in_window(ui, app)
+                }
+                NativeModal::SceneVisualScript => {
+                    crate::editor::ui::visual_script_modal::show_in_window(ui, app)
+                }
+                NativeModal::InteractionTooltip => {
+                    crate::editor::ui::interaction_tooltip_modal::show_in_window(ui, app)
+                }
+                NativeModal::TooltipScriptEditor => {
+                    crate::editor::ui::tooltip_script_editor_modal::show_in_window(ui, app)
+                }
+                NativeModal::RemoveTooltipScript => {
+                    crate::editor::ui::remove_tooltip_script_modal::show_in_window(ui, app)
+                }
+                // Widget upstream alojado tal cual en este `egui_ctx` propio: sus
+                // etiquetas internas siguen en inglés (limitación de puffin_egui);
+                // el título de la ventana nativa sí va localizado vía i18n.
+                NativeModal::Profiler => {
+                    #[cfg(feature = "profiling")]
+                    puffin_egui::profiler_ui(ui);
+                }
+                NativeModal::Confirm(_) | NativeModal::Form(_) => {
+                    let scroll = egui::ScrollArea::vertical()
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| dialogs::show_in_window(ui, app, kind));
+                    content_height = Some(scroll.content_size.y);
+                    choice = choice.or(scroll.inner);
+                }
             }
         });
+        self.choice = choice.or(self.choice);
         let texture_sets = std::mem::take(&mut full_output.textures_delta.set);
         let texture_frees = std::mem::take(&mut full_output.textures_delta.free);
         self.egui_state
             .handle_platform_output(self.window.as_ref(), full_output.platform_output);
-        self.fit_to_content(app, plugins_content_height);
+        self.fit_to_content(app, content_height);
 
         let mut primitives = self
             .egui_ctx
@@ -630,8 +671,8 @@ impl ModalWindow {
     /// pintadas, pero si el usuario lo redimensiona a mano ese ancho se
     /// respeta (columnas desde el ancho vigente) hasta que cambie el
     /// contenido; su alto sale siempre del contenido medido.
-    fn fit_to_content(&mut self, app: &EditorApp, plugins_content_height: Option<f32>) {
-        if !self.fit_to_content && !self.dynamic_size {
+    fn fit_to_content(&mut self, app: &EditorApp, content_height: Option<f32>) {
+        if !self.fit_to_content && !self.dynamic_size && !dialogs::is_dialog(self.kind) {
             return;
         }
         if self.fit_to_content && self.fitted && self.kind != NativeModal::Plugins {
@@ -642,7 +683,7 @@ impl ModalWindow {
         let (width, height) = if self.kind == NativeModal::Plugins {
             let max_width = (f64::from(self.parent_outer.width) / scale * 0.9) as f32;
             let layout = crate::editor::ui::plugins_modal::layout_for_app(app, max_width);
-            let height = plugins_content_height
+            let height = content_height
                 .map(|measured| f64::from(measured).ceil())
                 .unwrap_or_else(|| f64::from(layout.estimated_height));
             // Flex: en manual el ancho es el vigente (no se pide otro); el
@@ -653,6 +694,10 @@ impl ModalWindow {
                 f64::from(layout.width)
             };
             (width, height.max(MIN_INNER_HEIGHT))
+        } else if dialogs::is_dialog(self.kind) {
+            let measured = f64::from(content_height.unwrap_or_default()).ceil();
+            let floor = dialogs::min_height(self.kind).max(MIN_INNER_HEIGHT);
+            (self.base_width, measured.max(floor))
         } else if self.dynamic_size {
             dynamic_content_size(app, self.kind, self.base_width, current_width)
         } else {

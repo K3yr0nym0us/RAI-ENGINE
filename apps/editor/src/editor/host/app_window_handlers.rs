@@ -153,7 +153,8 @@ impl EditorApplication {
             Some(NativeModal::ElementConfig) => {
                 editor.app.hud_editor.mini_element = None;
             }
-            None => {}
+            // Dialog slot kinds never reach the main one.
+            Some(NativeModal::Confirm(_) | NativeModal::Form(_)) | None => {}
         }
     }
 
@@ -360,6 +361,15 @@ impl EditorApplication {
                 }
             }
             _ => {}
+        }
+
+        // Esc on its confirmation is the same as closing the window.
+        let escaped = editor
+            .tooltip_window
+            .as_mut()
+            .is_some_and(|window| window.take_choice().is_some());
+        if escaped {
+            self.handle_tooltip_window_event(WindowEvent::CloseRequested);
         }
     }
 
@@ -623,6 +633,7 @@ impl EditorApplication {
             self.cancel_modal_window();
             return;
         }
+        let mut escaped = false;
 
         let Some(editor) = self.editor.as_mut() else {
             return;
@@ -676,9 +687,13 @@ impl EditorApplication {
                     if let Err(error) = modal.render(&mut editor.app) {
                         log::error!("[editor] ventana modal: {error}");
                     }
+                    escaped = modal.take_choice().is_some();
                 }
                 _ => {}
             }
+        }
+        if escaped {
+            self.cancel_modal_window();
         }
     }
 }

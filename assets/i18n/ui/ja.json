@@ -5215,6 +5215,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Stop play mode to save the project."
+      },
+      "source": "Stop play mode to save the project.",
+      "template": {
+        "text": "プロジェクトを保存するにはプレイモードを停止してください。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "A save is already in progress."
+      },
+      "source": "A save is already in progress.",
+      "template": {
+        "text": "保存はすでに実行中です。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "The engine is not ready, so the project cannot be saved."
+      },
+      "source": "The engine is not ready, so the project cannot be saved.",
+      "template": {
+        "text": "エンジンの準備ができていないため、プロジェクトを保存できません。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Save project"
       },
       "source": "Save project",

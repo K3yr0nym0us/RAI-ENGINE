@@ -1,26 +1,23 @@
 use egui_phosphor::regular as icons;
 
 use crate::editor::app::EditorApp;
-use crate::editor::hud_editor::{self, HudNested};
+use crate::editor::hud_editor;
 use crate::editor::i18n::tr;
 
 use super::super::components as ui_kit;
 use super::creation::{
     add_button, add_image, add_object, add_radio, add_range, add_select, add_text, add_text_input,
-    creation_button, nested_modal, screen_elements,
+    creation_button, screen_elements,
 };
 use super::mini_editor::mini_element_card;
 
 /// Contenido de la ventana NATIVA de config de un elemento HUD colocado.
 ///
-/// Misma lógica que la antigua mini interna (resolución del alta pendiente,
-/// diálogos anidados, tarjeta `mini_element_card` con scroll —una columna
-/// para ventana angosta) pero dentro
-/// del `egui_ctx` propio de `NativeModal::ElementConfig`: sin `egui::Window`
-/// interna. El host la crea/destruye con `mini_element` (slot coexistente) y
-/// su X nativa limpia el estado vía el handler del host. Los anidados
-/// (fuente/textura/borrar) se pintan sobre este ctx con `nested_modal`, y el
-/// selector de imagen del alta también (con la modal grande ya cerrada).
+/// Tarjeta `mini_element_card` con scroll (una columna para ventana angosta)
+/// dentro del `egui_ctx` propio de `NativeModal::ElementConfig`. El host la
+/// crea/destruye con `mini_element` (slot coexistente) y su X nativa limpia el
+/// estado vía el handler del host. Los selectores y confirmaciones que abre
+/// viven en su propia ventana (`ui::dialogs`).
 /// Mide el alto del cuerpo para el ajuste dinámico de la ventana nativa.
 pub(crate) fn show_element_mini_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // Solo pinta: la resolución del alta vive en `hud_editor::resolve_creation`
@@ -30,15 +27,6 @@ pub(crate) fn show_element_mini_in_window(ui: &mut egui::Ui, app: &mut EditorApp
     // a la vez: el de la ventana que lo abrió (ver `nested_modal`).
     if app.preview_playing {
         return;
-    }
-
-    // Un solo anidado activo: el de la ventana que lo abrió. Con la grande
-    // abierta, `AddImage` vive en su ctx (`show_in_window`), no aquí; los de
-    // la tarjeta mini (fuente/textura/borrar) solo llegan por esta ventana
-    // mientras su anidado es el activo en `app.hud_editor.nested`.
-    let nested_before = app.hud_editor.nested.clone();
-    if nested_before.is_some() && !matches!(nested_before, Some(HudNested::AddImage)) {
-        nested_modal(ui, app);
     }
 
     let Some((kind, id)) = app.hud_editor.mini_element else {
@@ -201,6 +189,4 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     app.hud_editor.content_height = content_height.max(panel.response.rect.height());
     // Los borradores de elemento se limpian en `begin_edit`/`end_edit`; esta
     // ventana ya no lista elementos, así que aquí no se poda nada.
-
-    nested_modal(ui, app);
 }

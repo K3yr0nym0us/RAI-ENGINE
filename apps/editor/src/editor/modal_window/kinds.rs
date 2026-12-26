@@ -70,6 +70,54 @@ pub(crate) enum NativeModal {
     ShapeTool,
     /// Generic host-managed modal declared by a plugin (ui-modal capability).
     PluginUi,
+    /// Generic confirmation window (`ui::dialogs`), in the dialog slot.
+    Confirm(ConfirmSource),
+    /// Small form opened over the editor or one of its windows, same slot.
+    Form(FormDialog),
+}
+
+/// What a confirmation window is asking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConfirmSource {
+    VulkanRestart,
+    SwitchBlocked,
+    SwitchScene,
+    ClearScene,
+    GlobalizeModel,
+    ViewportDelete,
+    EntityAction,
+    TooltipDelete,
+    BiomeTexture,
+    HudElement,
+    Blueprint,
+}
+
+/// Forms of the dialog slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormDialog {
+    LoadFromScene,
+    FontDetails,
+    ParticleEmitter,
+    ControlScript,
+    EntityEditor,
+    HudPicker,
+}
+
+impl NativeModal {
+    /// Questions and dialog forms block the editor and every other window until
+    /// closed; Esc cancels them.
+    pub(crate) fn blocks_editor(self) -> bool {
+        matches!(
+            self,
+            Self::Confirm(_)
+                | Self::Form(_)
+                | Self::ExitConfirm
+                | Self::RemoveAsset
+                | Self::DeleteScene
+                | Self::DeleteUiScreen
+                | Self::RemoveTooltipScript
+        )
+    }
 }
 
 /// Ancho interior (puntos egui), alineado con el diseño de las modales nativas.

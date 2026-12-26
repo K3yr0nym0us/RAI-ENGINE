@@ -323,102 +323,41 @@ pub(super) fn tooltips_tab(
     }
 }
 
-/// Ancho del overlay de confirmación de borrado de tooltip.
-pub(super) const TOOLTIP_DELETE_WIDTH: f32 = 360.0;
-
-/// Confirmación de borrado de un tooltip propio, en overlay (patrón local de
-/// confirmación de la ventana). Al confirmar sale del registro + sync, y si
-/// era el activo de esta entidad su asignación se limpia con su commit.
-pub(super) fn tooltip_delete_overlay(
-    ctx: &egui::Context,
-    app: &mut EditorApp,
-    commands: &mut Vec<Value>,
-) {
-    let Some(definition_id) = app.entity_properties.tooltip_delete_pending.clone() else {
-        return;
-    };
-    let locale = app.cli.locale;
-    let entity_id = app
-        .entity_properties
-        .entity
-        .as_ref()
-        .map(|entity| entity.id)
-        .unwrap_or(0);
-    let name = app
-        .project_state
+/// Nombre visible de un tooltip del registro.
+pub(crate) fn tooltip_name(app: &EditorApp, definition_id: &str) -> String {
+    app.project_state
         .interaction_tooltips
         .iter()
-        .find(|tooltip| tooltip_def_id(tooltip) == Some(definition_id.as_str()))
+        .find(|tooltip| tooltip_def_id(tooltip) == Some(definition_id))
         .and_then(|tooltip| tooltip.get("name").and_then(Value::as_str))
         .unwrap_or("Tooltip")
-        .to_string();
-    let mut confirm = false;
-    let mut cancel = false;
-    let modal = egui::Modal::new(egui::Id::new("entity_props_tooltip_delete"))
-        .frame(
-            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-                .fill(theme::PANEL_BG)
-                .stroke(Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(16)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(TOOLTIP_DELETE_WIDTH);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(body(
-                    &t(locale, "Are you sure you want to delete the tooltip"),
-                    13.0,
-                ));
-                ui.label(RichText::new(&name).size(13.0).strong().color(theme::TEXT));
-            });
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::modal_button(
-                        ui,
-                        icons::TRASH,
-                        &t(locale, "Delete"),
-                        widgets::ModalButtonStyle::Danger,
-                        110.0,
-                        true,
-                    ) {
-                        confirm = true;
-                    }
-                    if widgets::modal_button(
-                        ui,
-                        icons::X,
-                        &t(locale, "Cancel"),
-                        widgets::ModalButtonStyle::Secondary,
-                        100.0,
-                        true,
-                    ) {
-                        cancel = true;
-                    }
-                });
-            });
-        });
+        .to_string()
+}
 
-    if modal.should_close() || cancel {
-        app.entity_properties.tooltip_delete_pending = None;
-        return;
-    }
-    if confirm {
-        app.project_state
-            .interaction_tooltips
-            .retain(|item| tooltip_def_id(item) != Some(definition_id.as_str()));
-        app.send_engine(crate::editor::ui::sidebar_left::sync_command(app));
-        app.entity_properties.tooltip_delete_pending = None;
-        app.push_log("[Tooltip] Eliminado", false);
-        if app
+/// Borra un tooltip confirmado: sale del registro + sync y, si era el activo de
+/// esta entidad, su asignación se limpia con su commit.
+pub(crate) fn delete_tooltip(app: &mut EditorApp, definition_id: &str) {
+    app.project_state
+        .interaction_tooltips
+        .retain(|item| tooltip_def_id(item) != Some(definition_id));
+    app.send_engine(crate::editor::ui::sidebar_left::sync_command(app));
+    app.push_log("[Tooltip] Eliminado", false);
+    if app
+        .entity_properties
+        .interaction_tooltip_id_draft
+        .as_deref()
+        == Some(definition_id)
+    {
+        app.entity_properties.interaction_tooltip_id_draft = None;
+        let entity_id = app
             .entity_properties
-            .interaction_tooltip_id_draft
-            .as_deref()
-            == Some(definition_id.as_str())
-        {
-            app.entity_properties.interaction_tooltip_id_draft = None;
-            commit_interaction(&app.entity_properties, entity_id, commands);
-        }
+            .entity
+            .as_ref()
+            .map(|entity| entity.id)
+            .unwrap_or(0);
+        let mut commands = Vec::new();
+        commit_interaction(&app.entity_properties, entity_id, &mut commands);
+        super::window::dispatch_commands(app, commands);
     }
 }
 

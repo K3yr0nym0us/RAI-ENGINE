@@ -13,6 +13,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::hud_editor;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
+use crate::editor::ui::components as ui_kit;
 
 use super::sidebar_left::{FontPreviewCache, SidebarLeftState};
 use super::widgets;
@@ -150,8 +151,9 @@ fn clear_font_preview(ctx: &egui::Context, state: &mut SidebarLeftState) {
     ctx.set_fonts(definitions);
 }
 
-/// Dibuja el detalle sobre el editor si hay una fuente seleccionada.
-pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
+/// Dibuja el detalle de la fuente seleccionada en su ventana nativa.
+pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
+    let ctx = &ui.ctx().clone();
     let Some(asset) = app.left_sidebar.font_details.clone() else {
         return;
     };
@@ -166,156 +168,150 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     let mut close = false;
     let mut use_in_hud = false;
 
-    let modal = egui::Modal::new(egui::Id::new("editor_font_details_modal"))
-        .frame(
-            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-                .fill(theme::PANEL_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(16)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(560.0);
-            ui.label(
-                RichText::new(format!(
-                    "{}  {}",
-                    icons::TEXT_AA,
-                    tr(locale, "Font details")
-                ))
-                .size(15.0)
+    ui_kit::modal_panel(ui, |ui| {
+        ui.label(
+            RichText::new(&asset.name)
+                .size(16.0)
                 .strong()
                 .color(theme::TEXT),
-            );
-            ui.add_space(8.0);
+        );
+        ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new(&asset.name)
-                    .size(16.0)
-                    .strong()
-                    .color(theme::TEXT),
-            );
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(tr(locale, "Path:"))
-                        .size(11.0)
-                        .color(theme::TEXT_MUTED),
-                );
-                ui.label(
-                    RichText::new(if asset.path.is_empty() { "—" } else { &asset.path })
-                        .size(11.0)
-                        .color(theme::TEXT_MUTED),
-                );
-            });
-            ui.add_space(8.0);
-            ui.separator();
-
-            widgets::caption(
-                ui,
-                tr(locale, "Primary HUD font"),
-            );
-            ui.label(
-                RichText::new(tr(locale, "New HUD text created with this font uses it as the primary font."))
-                .size(12.0)
-                .color(theme::TEXT),
-            );
-            ui.add_space(6.0);
-
-            widgets::caption(
-                ui,
-                tr(locale, "Built-in automatic fallback"),
-            );
-            ui.label(
-                RichText::new(BUILTIN_FALLBACKS.join(" · "))
-                    .size(12.0)
-                    .color(theme::INFO),
-            );
-            widgets::hint(ui, tr(locale, "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts."));
-            ui.add_space(8.0);
-
-            widgets::caption(
-                ui,
-                tr(locale, "Primary font preview"),
-            );
-            widgets::hint(ui, tr(locale, "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing."));
-            if let Some(error) = preview_error {
-                let warning = ui.label(
-                    RichText::new(format!(
-                        "{}  {}",
-                        icons::WARNING,
-                        tr(locale, "Could not load the font for the preview; using the default font.")
-                    ))
+                RichText::new(tr(locale, "Path:"))
                     .size(11.0)
-                    .color(theme::WARNING),
-                );
-                warning.on_hover_text(error);
-            }
-            egui::Frame::new()
-                .fill(theme::ACCORDION_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .corner_radius(4)
-                .inner_margin(egui::Margin::same(10))
-                .show(ui, |ui| {
-                    for (language, sample) in MULTILINGUAL_PREVIEW {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(language)
-                                    .size(11.0)
-                                    .strong()
-                                    .color(theme::TEXT_MUTED),
-                            );
-                            let rtl = matches!(language, "العربية" | "עברית");
-                            ui.with_layout(
-                                if rtl {
-                                    egui::Layout::right_to_left(egui::Align::Center)
-                                } else {
-                                    egui::Layout::left_to_right(egui::Align::Center)
-                                },
-                                |ui| {
-                                    let mut text = RichText::new(sample)
-                                        .size(15.0)
-                                        .color(theme::TEXT);
-                                    if let Some(family) = &preview_family {
-                                        text = text.family(egui::FontFamily::Name(
-                                            family.clone().into(),
-                                        ));
-                                    }
-                                    ui.label(text);
-                                },
-                            );
-                        });
-                    }
-                });
-            if !has_hud {
-                ui.add_space(8.0);
-                widgets::note(
-                    ui,
-                    tr(locale, "Create a HUD screen under User interface to use this font in new text."),
-                );
-            }
-            ui.add_space(12.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::modal_button(
-                    ui,
-                    icons::X,
-                    tr(locale, "Close"),
-                    widgets::ModalButtonStyle::Secondary,
-                    100.0,
-                    true,
-                ) {
-                    close = true;
-                }
-                if widgets::modal_button(
-                    ui,
-                    icons::TEXT_AA,
-                    tr(locale, "Use in HUD"),
-                    widgets::ModalButtonStyle::Primary,
-                    140.0,
-                    has_hud,
-                ) {
-                    use_in_hud = true;
+                    .color(theme::TEXT_MUTED),
+            );
+            ui.label(
+                RichText::new(if asset.path.is_empty() {
+                    "—"
+                } else {
+                    &asset.path
+                })
+                .size(11.0)
+                .color(theme::TEXT_MUTED),
+            );
+        });
+        ui.add_space(8.0);
+        ui.separator();
+
+        widgets::caption(ui, tr(locale, "Primary HUD font"));
+        ui.label(
+            RichText::new(tr(
+                locale,
+                "New HUD text created with this font uses it as the primary font.",
+            ))
+            .size(12.0)
+            .color(theme::TEXT),
+        );
+        ui.add_space(6.0);
+
+        widgets::caption(ui, tr(locale, "Built-in automatic fallback"));
+        ui.label(
+            RichText::new(BUILTIN_FALLBACKS.join(" · "))
+                .size(12.0)
+                .color(theme::INFO),
+        );
+        widgets::hint(
+            ui,
+            tr(
+                locale,
+                "If the primary font is missing a glyph, the HUD uses the built-in fallback. A custom font does not necessarily cover all of these scripts.",
+            ),
+        );
+        ui.add_space(8.0);
+
+        widgets::caption(ui, tr(locale, "Primary font preview"));
+        widgets::hint(
+            ui,
+            tr(
+                locale,
+                "This preview uses the selected font as the primary font. In the HUD, the built-in fallback is applied automatically when a glyph is missing.",
+            ),
+        );
+        if let Some(error) = preview_error {
+            let warning = ui.label(
+                RichText::new(format!(
+                    "{}  {}",
+                    icons::WARNING,
+                    tr(
+                        locale,
+                        "Could not load the font for the preview; using the default font."
+                    )
+                ))
+                .size(11.0)
+                .color(theme::WARNING),
+            );
+            warning.on_hover_text(error);
+        }
+        egui::Frame::new()
+            .fill(theme::ACCORDION_BG)
+            .stroke(egui::Stroke::new(1.0, theme::BORDER))
+            .corner_radius(4)
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                for (language, sample) in MULTILINGUAL_PREVIEW {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(language)
+                                .size(11.0)
+                                .strong()
+                                .color(theme::TEXT_MUTED),
+                        );
+                        let rtl = matches!(language, "العربية" | "עברית");
+                        ui.with_layout(
+                            if rtl {
+                                egui::Layout::right_to_left(egui::Align::Center)
+                            } else {
+                                egui::Layout::left_to_right(egui::Align::Center)
+                            },
+                            |ui| {
+                                let mut text = RichText::new(sample).size(15.0).color(theme::TEXT);
+                                if let Some(family) = &preview_family {
+                                    text =
+                                        text.family(egui::FontFamily::Name(family.clone().into()));
+                                }
+                                ui.label(text);
+                            },
+                        );
+                    });
                 }
             });
+        if !has_hud {
+            ui.add_space(8.0);
+            widgets::note(
+                ui,
+                tr(
+                    locale,
+                    "Create a HUD screen under User interface to use this font in new text.",
+                ),
+            );
+        }
+        ui.add_space(12.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::modal_button(
+                ui,
+                icons::X,
+                tr(locale, "Close"),
+                widgets::ModalButtonStyle::Secondary,
+                100.0,
+                true,
+            ) {
+                close = true;
+            }
+            if widgets::modal_button(
+                ui,
+                icons::TEXT_AA,
+                tr(locale, "Use in HUD"),
+                widgets::ModalButtonStyle::Primary,
+                140.0,
+                has_hud,
+            ) {
+                use_in_hud = true;
+            }
         });
+    });
 
-    if modal.should_close() || close {
+    if close {
         app.left_sidebar.font_details = None;
         clear_font_preview(ctx, &mut app.left_sidebar);
     } else if use_in_hud {

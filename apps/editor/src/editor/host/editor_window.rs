@@ -40,6 +40,7 @@ impl EditorWindow {
             occluded: false,
             engine_held_buttons: Default::default(),
             modal_window: None,
+            dialog_window: None,
             model_picker_window: None,
             texture_progress_window: None,
             tooltip_window: None,
@@ -511,6 +512,7 @@ impl EditorWindow {
         #[cfg(feature = "profiling")]
         {
             self.modal_window.is_some()
+                || self.dialog_window.is_some()
                 || self.model_picker_window.is_some()
                 || self.texture_progress_window.is_some()
                 || self.tooltip_window.is_some()
@@ -522,6 +524,7 @@ impl EditorWindow {
         #[cfg(not(feature = "profiling"))]
         {
             self.modal_window.is_some()
+                || self.dialog_window.is_some()
                 || self.model_picker_window.is_some()
                 || self.texture_progress_window.is_some()
                 || self.tooltip_window.is_some()
@@ -544,6 +547,7 @@ impl EditorWindow {
             paused: _,
             occluded: _,
             modal_window: _,
+            dialog_window: _,
             model_picker_window: _,
             texture_progress_window: _,
             tooltip_window: _,

@@ -453,7 +453,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 });
         });
 
-    // Al pulsar la papelera se prepara el dialogo anidado de confirmacion.
+    // La papelera pide confirmación en una ventana nativa (`ui::dialogs`).
     if let Some(blueprint) = delete_clicked {
         let count = app
             .project_state
@@ -465,161 +465,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             blueprint: blueprint.raw,
             linked_count: count,
         });
-    }
-
-    // Dialogo anidado: mismo flujo que el InlineNestedDialog del renderer.
-    let draft = app.left_sidebar.quick_build_delete.take();
-    if let Some(draft) = draft {
-        let name = text_field(&draft.blueprint, "name");
-        let count = draft.linked_count;
-        let mut mode: Option<&'static str> = None;
-        let mut dismiss = false;
-        let modal = egui::Modal::new(egui::Id::new("quick_build_delete_dialog"))
-            .frame(
-                egui::Frame::popup(&ui.ctx().style_of(egui::Theme::Dark))
-                    .fill(theme::PANEL_BG)
-                    .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                    .inner_margin(egui::Margin::same(16)),
-            )
-            .show(ui.ctx(), |ui| {
-                ui.label(
-                    RichText::new(tr(locale, "Delete blueprint"))
-                        .size(15.0)
-                        .strong()
-                        .color(theme::TEXT),
-                );
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(tr(locale, "This action will delete the blueprint"))
-                        .size(13.0)
-                        .color(theme::TEXT),
-                    );
-                    ui.label(RichText::new(&name).size(13.0).strong().color(theme::TEXT));
-                });
-                ui.add_space(8.0);
-                if count > 0 {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            RichText::new(tr(locale, "There are"))
-                                .size(13.0)
-                                .color(theme::TEXT),
-                        );
-                        ui.label(RichText::new(count.to_string()).size(13.0).strong().color(theme::TEXT));
-                        ui.label(
-                            RichText::new(tr(locale, "entities based on this blueprint. What do you want to do with them?"))
-                            .size(13.0)
-                            .color(theme::TEXT),
-                        );
-                    });
-                    ui.add_space(12.0);
-                    let delete_all_label = format!(
-                        "{} ({})",
-                        tr(locale, "Delete all entities"),
-                        count
-                    );
-                    if widgets::modal_button(
-                        ui,
-                        icons::TRASH,
-                        &delete_all_label,
-                        widgets::ModalButtonStyle::Danger,
-                        220.0,
-                        true,
-                    ) {
-                        mode = Some("with_entities");
-                    }
-                    ui.add_space(6.0);
-                    if widgets::modal_button(
-                        ui,
-                        icons::ARROW_RIGHT,
-                        tr(locale, "Convert to standalone entities"),
-                        widgets::ModalButtonStyle::Primary,
-                        220.0,
-                        true,
-                    ) {
-                        mode = Some("keep_entities");
-                    }
-                } else {
-                    ui.label(
-                        RichText::new(tr(locale, "Cannot be undone."))
-                            .size(12.0)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    ui.add_space(12.0);
-                    if widgets::modal_button(
-                        ui,
-                        icons::TRASH,
-                        tr(locale, "Delete"),
-                        widgets::ModalButtonStyle::Danger,
-                        110.0,
-                        true,
-                    ) {
-                        mode = Some("with_entities");
-                    }
-                }
-                ui.add_space(10.0);
-                if widgets::modal_button(
-                    ui,
-                    icons::X,
-                    tr(locale, "Cancel"),
-                    widgets::ModalButtonStyle::Secondary,
-                    100.0,
-                    true,
-                ) {
-                    dismiss = true;
-                }
-            });
-        if modal.should_close() {
-            dismiss = true;
-        }
-        if let Some(mode) = mode {
-            // Borrado 100% nativo: entidades y catálogo los gestiona el editor.
-            let bp = &draft.blueprint;
-            let bp_id = value_id(bp.get("id")).unwrap_or_default();
-            if mode == "with_entities" {
-                let ids: Vec<u64> = app
-                    .project_state
-                    .entity_meta
-                    .iter()
-                    .filter(|(_, meta)| value_id(meta.get("blueprintId")) == Some(bp_id.clone()))
-                    .filter_map(|(id, _)| id.parse::<u64>().ok())
-                    .collect();
-                for id in ids {
-                    app.send_engine(json!({ "cmd": "remove_entity", "id": id }));
-                }
-            } else {
-                for meta in app.project_state.entity_meta.values_mut() {
-                    if value_id(meta.get("blueprintId")) != Some(bp_id.clone()) {
-                        continue;
-                    }
-                    for (source, target) in [
-                        ("physics_enabled", "physicsEnabled"),
-                        ("physics_type", "physicsType"),
-                        ("animations", "animations"),
-                        ("scripts", "scripts"),
-                        ("control_bindings", "controlBindings"),
-                    ] {
-                        if let Some(value) = bp.get(source) {
-                            meta[target] = value.clone();
-                        }
-                    }
-                    crate::editor::retarget::copy_retarget_keys(bp, meta);
-                    if let Some(object) = meta.as_object_mut() {
-                        object.remove("blueprintId");
-                        object.remove("blueprintOverrides");
-                        object.remove("blueprintSource");
-                    }
-                }
-            }
-            app.project_state
-                .blueprints
-                .retain(|entry| value_id(entry.get("id")) != Some(bp_id.clone()));
-            if app.quick_build_active.as_deref() == Some(bp_id.as_str()) {
-                app.quick_build_active = None;
-            }
-        } else if !dismiss {
-            app.left_sidebar.quick_build_delete = Some(draft);
-        }
     }
 
     if let Some(blueprint) = selected {
@@ -642,6 +487,58 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         app.left_sidebar.quick_build_open = false;
     }
     app.left_sidebar.quick_build_tab = tab;
+}
+
+/// Borra un blueprint confirmado: con sus entidades o dejándolas sueltas.
+/// Entidades y catálogo los gestiona el editor.
+pub(crate) fn delete_blueprint(
+    app: &mut EditorApp,
+    draft: &QuickBuildDeleteDraft,
+    with_entities: bool,
+) {
+    let bp = &draft.blueprint;
+    let bp_id = value_id(bp.get("id")).unwrap_or_default();
+    if with_entities {
+        let ids: Vec<u64> = app
+            .project_state
+            .entity_meta
+            .iter()
+            .filter(|(_, meta)| value_id(meta.get("blueprintId")) == Some(bp_id.clone()))
+            .filter_map(|(id, _)| id.parse::<u64>().ok())
+            .collect();
+        for id in ids {
+            app.send_engine(json!({ "cmd": "remove_entity", "id": id }));
+        }
+    } else {
+        for meta in app.project_state.entity_meta.values_mut() {
+            if value_id(meta.get("blueprintId")) != Some(bp_id.clone()) {
+                continue;
+            }
+            for (source, target) in [
+                ("physics_enabled", "physicsEnabled"),
+                ("physics_type", "physicsType"),
+                ("animations", "animations"),
+                ("scripts", "scripts"),
+                ("control_bindings", "controlBindings"),
+            ] {
+                if let Some(value) = bp.get(source) {
+                    meta[target] = value.clone();
+                }
+            }
+            crate::editor::retarget::copy_retarget_keys(bp, meta);
+            if let Some(object) = meta.as_object_mut() {
+                object.remove("blueprintId");
+                object.remove("blueprintOverrides");
+                object.remove("blueprintSource");
+            }
+        }
+    }
+    app.project_state
+        .blueprints
+        .retain(|entry| value_id(entry.get("id")) != Some(bp_id.clone()));
+    if app.quick_build_active.as_deref() == Some(bp_id.as_str()) {
+        app.quick_build_active = None;
+    }
 }
 
 #[cfg(test)]

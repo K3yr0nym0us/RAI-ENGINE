@@ -5,6 +5,7 @@ impl EditorApplication {
         if let Some(editor) = self.editor.as_mut() {
             editor.sync_particle_window(event_loop);
             editor.sync_modal_window(event_loop);
+            editor.sync_dialog_window(event_loop);
             editor.sync_model_picker_window(event_loop);
             editor.sync_texture_progress_window(event_loop);
             editor.sync_tooltip_window(event_loop);
@@ -18,6 +19,7 @@ impl EditorApplication {
             }
             #[cfg(feature = "profiling")]
             let has_aux = editor.modal_window.is_some()
+                || editor.dialog_window.is_some()
                 || editor.model_picker_window.is_some()
                 || editor.texture_progress_window.is_some()
                 || editor.tooltip_window.is_some()
@@ -27,6 +29,7 @@ impl EditorApplication {
                 || editor.profiler_window.is_some();
             #[cfg(not(feature = "profiling"))]
             let has_aux = editor.modal_window.is_some()
+                || editor.dialog_window.is_some()
                 || editor.model_picker_window.is_some()
                 || editor.texture_progress_window.is_some()
                 || editor.tooltip_window.is_some()
@@ -40,6 +43,9 @@ impl EditorApplication {
                         now + Duration::from_nanos(1_000_000_000 / AUX_WINDOW_FPS);
                     if let Some(modal) = editor.modal_window.as_ref() {
                         modal.request_redraw();
+                    }
+                    if let Some(dialog) = editor.dialog_window.as_ref() {
+                        dialog.request_redraw();
                     }
                     if let Some(picker) = editor.model_picker_window.as_ref() {
                         picker.request_redraw();

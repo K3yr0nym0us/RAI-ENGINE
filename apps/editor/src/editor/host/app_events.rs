@@ -254,6 +254,18 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        if self.block_for_confirmation(window_id, &event) {
+            return;
+        }
+        if self
+            .editor
+            .as_ref()
+            .and_then(|editor| editor.dialog_window.as_ref())
+            .is_some_and(|window| window.window_id() == window_id)
+        {
+            self.handle_dialog_window_event(event);
+            return;
+        }
         let is_model_picker = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .model_picker_window
@@ -531,6 +543,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }
                 editor.sync_particle_window(event_loop);
                 editor.sync_modal_window(event_loop);
+                editor.sync_dialog_window(event_loop);
                 editor.sync_model_picker_window(event_loop);
                 editor.sync_texture_progress_window(event_loop);
                 editor.sync_tooltip_window(event_loop);

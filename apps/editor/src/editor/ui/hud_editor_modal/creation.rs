@@ -5,7 +5,6 @@ use serde_json::json;
 use crate::editor::app::EditorApp;
 use crate::editor::hud_editor::{self, HudElement, HudElementKind, HudNested};
 use crate::editor::i18n::tr;
-use crate::editor::theme;
 
 use super::super::components as ui_kit;
 
@@ -275,95 +274,51 @@ pub(super) fn texture_selector(ui: &mut egui::Ui, app: &mut EditorApp, element_i
     });
 }
 
-pub(super) fn nested_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
-    let locale = app.cli.locale;
+/// Título de la ventana del selector (fuente, imagen o textura).
+pub(crate) fn picker_title(app: &EditorApp) -> String {
+    let title = match app.hud_editor.nested {
+        Some(HudNested::SelectFont) => "Add text",
+        Some(HudNested::SelectFontFor(_, _)) => "Font",
+        Some(HudNested::AddImage) => "Add image",
+        Some(HudNested::AssignTexture(_)) => "Assign texture",
+        Some(HudNested::ConfirmDelete(..)) | None => return String::new(),
+    };
+    tr(app.cli.locale, title).to_string()
+}
+
+/// Selector anidado del editor HUD, en su ventana nativa.
+pub(crate) fn show_picker(ui: &mut egui::Ui, app: &mut EditorApp) {
     let Some(nested) = app.hud_editor.nested.clone() else {
         return;
     };
-    let (id, title) = match &nested {
-        HudNested::SelectFont => ("hud_select_font", tr(locale, "Add text").to_string()),
-        HudNested::SelectFontFor(_, _) => ("hud_select_font_for", tr(locale, "Font").to_string()),
-        HudNested::AddImage => ("hud_add_image", tr(locale, "Add image").to_string()),
-        HudNested::AssignTexture(_) => (
-            "hud_assign_texture",
-            tr(locale, "Assign texture").to_string(),
-        ),
-        HudNested::ConfirmDelete(_, _, label) => (
-            "hud_confirm_delete",
-            format!("{}: {label}", tr(locale, "Confirm deletion")),
-        ),
+    ui_kit::modal_panel(ui, |ui| match nested {
+        HudNested::SelectFont => asset_selector(ui, app, true, None),
+        HudNested::SelectFontFor(kind, element_id) => {
+            asset_selector(ui, app, true, Some((kind, element_id)))
+        }
+        HudNested::AddImage => asset_selector(ui, app, false, None),
+        HudNested::AssignTexture(element_id) => texture_selector(ui, app, element_id),
+        HudNested::ConfirmDelete(..) => {}
+    });
+}
+
+/// Borra un elemento confirmado; su mini se cierra porque ya no existe. Salir
+/// de edición sigue siendo solo por ESC.
+pub(crate) fn delete_element(app: &mut EditorApp, kind: HudElementKind, element_id: u32) {
+    let command = match kind {
+        HudElementKind::Text => "remove_player_ui_text_box",
+        HudElementKind::Button => "remove_player_ui_button",
+        HudElementKind::Image => "remove_player_ui_image",
+        HudElementKind::Object => "remove_player_ui_object",
+        HudElementKind::TextInput => "remove_player_ui_text_input",
+        HudElementKind::Range => "remove_player_ui_range",
+        HudElementKind::Select => "remove_player_ui_select",
+        HudElementKind::Radio => "remove_player_ui_radio_group",
+        HudElementKind::LifeBar => "remove_player_ui_life_bar",
     };
-    let modal = egui::Modal::new(egui::Id::new(id))
-        .frame(
-            egui::Frame::popup(&ui.ctx().style_of(egui::Theme::Dark))
-                .fill(theme::PANEL_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(16)),
-        )
-        .show(ui, |ui| {
-            ui.set_width(320.0);
-            ui_kit::modal_title(ui, &title);
-            ui.add_space(10.0);
-            match &nested {
-                HudNested::SelectFont => asset_selector(ui, app, true, None),
-                HudNested::SelectFontFor(kind, element_id) => {
-                    asset_selector(ui, app, true, Some((*kind, *element_id)))
-                }
-                HudNested::AddImage => asset_selector(ui, app, false, None),
-                HudNested::AssignTexture(element_id) => {
-                    texture_selector(ui, app, *element_id);
-                }
-                HudNested::ConfirmDelete(kind, element_id, _) => {
-                    let kind = *kind;
-                    let element_id = *element_id;
-                    ui_kit::body_text(ui, tr(locale, "Delete this element?"));
-                    ui.add_space(12.0);
-                    dialog_actions(ui, |ui| {
-                        if ui_kit::modal_button(
-                            ui,
-                            icons::TRASH,
-                            tr(locale, "Delete"),
-                            ui_kit::ModalButtonStyle::Danger,
-                            110.0,
-                            true,
-                        ) {
-                            let command = match kind {
-                                HudElementKind::Text => "remove_player_ui_text_box",
-                                HudElementKind::Button => "remove_player_ui_button",
-                                HudElementKind::Image => "remove_player_ui_image",
-                                HudElementKind::Object => "remove_player_ui_object",
-                                HudElementKind::TextInput => "remove_player_ui_text_input",
-                                HudElementKind::Range => "remove_player_ui_range",
-                                HudElementKind::Select => "remove_player_ui_select",
-                                HudElementKind::Radio => "remove_player_ui_radio_group",
-                                HudElementKind::LifeBar => "remove_player_ui_life_bar",
-                            };
-                            app.send_engine(json!({ "cmd": command, "id": element_id }));
-                            // Borrado (desde cualquier ventana): el elemento ya
-                            // no existe, así que su mini se cierra; salir de
-                            // edición es solo por ESC (la edición continúa y
-                            // la grande, si está abierta, se queda abierta).
-                            if app.hud_editor.mini_element == Some((kind, element_id)) {
-                                app.hud_editor.mini_element = None;
-                            }
-                            app.hud_editor.nested = None;
-                        }
-                        if ui_kit::modal_button(
-                            ui,
-                            icons::X,
-                            tr(locale, "Cancel"),
-                            ui_kit::ModalButtonStyle::Secondary,
-                            100.0,
-                            true,
-                        ) {
-                            app.hud_editor.nested = None;
-                        }
-                    });
-                }
-            }
-        });
-    if modal.should_close() {
-        app.hud_editor.nested = None;
+    app.send_engine(json!({ "cmd": command, "id": element_id }));
+    if app.hud_editor.mini_element == Some((kind, element_id)) {
+        app.hud_editor.mini_element = None;
     }
 }
 

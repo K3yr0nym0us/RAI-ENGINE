@@ -42,7 +42,7 @@
 //! | Acordeón de sidebar | [`accordion_item`] + [`accordion_header`] | `CollapsingHeader` |
 //! | Fila de tarjetas de distinta altura | [`top_row`] | `ui.horizontal` (escalera) |
 //! | Tarjeta de herramienta | [`tool_card_click`] | `egui::Button` grande |
-//! | Aviso sobre el viewport | [`viewport_notification`] | `egui::Window` flotante |
+//! | Aviso sobre el viewport | [`viewport_notification`] | una ventana flotante de egui |
 //! | Aviso flotante animado | [`floating_toast`] + [`ToastKind`] | `ui.label` de estado |
 //! | Idioma | [`language_combo`] | botón o `ComboBox` genérico |
 //! | Color | `crate::editor::theme::*` | `Color32::from_rgb` nuevo |
@@ -55,7 +55,9 @@
 //! - Draft numérico: `editor/ui/number_draft.rs`.
 //! - Paleta: `editor/theme.rs`.
 //! - Modal nativa (ventana winit): `editor/modal_window.rs` + `NativeModal`.
-//! - Modal overlay sobre el viewport: `egui::Modal` como en `clear_scene_modal`.
+//! - Las modales internas están **prohibidas** (`egui::Modal`, `egui::Window`
+//!   o `Area` como diálogo): confirmaciones y formularios pequeños van en
+//!   `editor/ui/dialogs/`, cada uno en su ventana nativa.
 //!
 //! # Layout permitido de egui
 //!

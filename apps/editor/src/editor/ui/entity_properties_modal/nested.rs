@@ -1,13 +1,11 @@
-use egui::{Align2, Stroke, Vec2};
 use egui_code_editor::CodeEditor;
 use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
-use crate::editor::cli::Locale;
 use crate::editor::entity_properties::{ConfirmAction, EntityPropertiesState, NativeNested};
-use crate::editor::theme;
 
+use super::super::components as ui_kit;
 use super::super::scene_script_modal::{RAI_THEME, rhai_syntax};
 use super::super::widgets;
 use super::common::*;
@@ -76,19 +74,9 @@ pub(super) fn on_keep(entity) {\n\
     // Tu lógica aquí\n\
 }\n";
 
-/// Submodales nativos: editor Rhai, editor de animación y editor de nodos.
-pub(super) fn nested_dialog(
-    ctx: &egui::Context,
-    app: &mut EditorApp,
-    locale: Locale,
-    commands: &mut Vec<Value>,
-) {
-    let Some(nested) = app.entity_properties.nested.clone() else {
-        return;
-    };
-
-    // El editor de nodos es una ventana nativa aparte: solo hay que configurarla.
-    if let NativeNested::VisualScript = nested {
+/// El editor de nodos es una ventana nativa aparte: solo hay que configurarla.
+pub(super) fn redirect_visual_script(app: &mut EditorApp) {
+    if let Some(NativeNested::VisualScript) = app.entity_properties.nested {
         let id = app
             .entity_properties
             .entity
@@ -108,29 +96,38 @@ pub(super) fn nested_dialog(
         app.visual_script.loaded = false;
         app.visual_script.error = None;
         app.entity_properties.nested = None;
-        return;
     }
+}
 
-    let (modal_id, title) = match &nested {
-        NativeNested::ScriptEditor { name, .. } => (
-            "entity_props_script_editor",
-            if name.is_empty() {
-                t(locale, "New script (Rhai)")
-            } else {
-                format!("{}: {name}", t(locale, "Edit script"))
-            },
-        ),
-        NativeNested::Animation { index, .. } => (
-            "entity_props_animation_editor",
+/// Título de la ventana del editor de script o animación.
+pub(crate) fn nested_editor_title(app: &EditorApp) -> String {
+    let locale = app.cli.locale;
+    match &app.entity_properties.nested {
+        Some(NativeNested::ScriptEditor { name, .. }) if name.is_empty() => {
+            t(locale, "New script (Rhai)")
+        }
+        Some(NativeNested::ScriptEditor { name, .. }) => {
+            format!("{}: {name}", t(locale, "Edit script"))
+        }
+        Some(NativeNested::Animation { index, .. }) => {
             if index.is_some() {
                 t(locale, "Edit animation")
             } else {
                 t(locale, "New animation")
-            },
-        ),
-        NativeNested::VisualScript => unreachable!(),
-    };
+            }
+        }
+        Some(NativeNested::VisualScript) | None => String::new(),
+    }
+}
 
+/// Editor Rhai o de animación, en su ventana nativa.
+pub(crate) fn show_nested_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
+    let Some(nested) = app.entity_properties.nested.clone() else {
+        return;
+    };
+    let locale = app.cli.locale;
+    let mut commands: Vec<Value> = Vec::new();
+    let mut can_save = false;
     let mut save = false;
     let mut cancel = false;
     let syntax = rhai_syntax();
@@ -141,130 +138,117 @@ pub(super) fn nested_dialog(
         .map(|sprite| (sprite.path.clone(), sprite.name.clone()))
         .collect();
 
-    let modal = egui::Modal::new(egui::Id::new(modal_id))
-        .frame(
-            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-                .fill(theme::PANEL_BG)
-                .stroke(Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(12)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(440.0);
-            ui.label(body(&title, 14.0));
-            ui.add_space(8.0);
-            match &mut app.entity_properties.nested {
-                Some(NativeNested::ScriptEditor { name, source }) => {
-                    ui.add(
-                        egui::TextEdit::singleline(name)
-                            .desired_width(f32::INFINITY)
-                            .hint_text(t(locale, "Script name")),
-                    );
-                    ui.add_space(6.0);
-                    CodeEditor::default()
-                        .id_source("entity_props_rhai")
-                        .with_rows(16)
-                        .with_fontsize(13.0)
-                        .with_theme(RAI_THEME)
-                        .with_numlines(true)
-                        .desired_width(ui.available_width())
-                        .show(ui, source, &syntax);
-                    save = !name.trim().is_empty();
-                }
-                Some(NativeNested::Animation {
-                    name,
-                    sprite,
-                    fps,
-                    loop_,
-                    columns,
-                    rows,
-                    ..
-                }) => {
-                    egui::ComboBox::from_id_salt("entity_props_anim_sprite")
-                        .selected_text(
-                            sprites
-                                .iter()
-                                .find(|(path, _)| path == sprite)
-                                .map(|(_, name)| name.clone())
-                                .unwrap_or_else(|| sprite.clone()),
-                        )
-                        .width(ui.available_width())
-                        .show_ui(ui, |ui| {
-                            for (path, label) in &sprites {
-                                ui.selectable_value(sprite, path.clone(), label);
-                            }
-                        });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.label(muted(&t(locale, "Name"), 12.0));
-                        ui.add(egui::TextEdit::singleline(name).desired_width(180.0));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(muted(&t(locale, "FPS"), 12.0));
-                        u32_number_stepper(
-                            ui,
-                            ANIMATION_STEPPER_WIDTH,
-                            fps,
-                            1.0,
-                            60.0,
-                            "entity_props_anim_fps",
-                        );
-                        ui.toggle_value(loop_, t(locale, "Loop"));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(muted(&t(locale, "Columns"), 12.0));
-                        u32_number_stepper(
-                            ui,
-                            ANIMATION_STEPPER_WIDTH,
-                            columns,
-                            1.0,
-                            32.0,
-                            "entity_props_anim_columns",
-                        );
-                        ui.label(muted(&t(locale, "Rows"), 12.0));
-                        u32_number_stepper(
-                            ui,
-                            ANIMATION_STEPPER_WIDTH,
-                            rows,
-                            1.0,
-                            32.0,
-                            "entity_props_anim_rows",
-                        );
-                    });
-                    save = !name.trim().is_empty() && !sprite.is_empty();
-                }
-                _ => {}
+    ui_kit::modal_panel(ui, |ui| {
+        match &mut app.entity_properties.nested {
+            Some(NativeNested::ScriptEditor { name, source }) => {
+                ui.add(
+                    egui::TextEdit::singleline(name)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(t(locale, "Script name")),
+                );
+                ui.add_space(6.0);
+                CodeEditor::default()
+                    .id_source("entity_props_rhai")
+                    .with_rows(16)
+                    .with_fontsize(13.0)
+                    .with_theme(RAI_THEME)
+                    .with_numlines(true)
+                    .desired_width(ui.available_width())
+                    .show(ui, source, &syntax);
+                can_save = !name.trim().is_empty();
             }
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::modal_button(
-                        ui,
-                        icons::FLOPPY_DISK,
-                        &t(locale, "Save"),
-                        widgets::ModalButtonStyle::Primary,
-                        100.0,
-                        save,
-                    ) {
-                        save = true;
-                    }
-                    ui.add_space(6.0);
-                    if widgets::modal_button(
-                        ui,
-                        icons::X,
-                        &t(locale, "Cancel"),
-                        widgets::ModalButtonStyle::Secondary,
-                        100.0,
-                        true,
-                    ) {
-                        cancel = true;
-                    }
+            Some(NativeNested::Animation {
+                name,
+                sprite,
+                fps,
+                loop_,
+                columns,
+                rows,
+                ..
+            }) => {
+                egui::ComboBox::from_id_salt("entity_props_anim_sprite")
+                    .selected_text(
+                        sprites
+                            .iter()
+                            .find(|(path, _)| path == sprite)
+                            .map(|(_, name)| name.clone())
+                            .unwrap_or_else(|| sprite.clone()),
+                    )
+                    .width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for (path, label) in &sprites {
+                            ui.selectable_value(sprite, path.clone(), label);
+                        }
+                    });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(muted(&t(locale, "Name"), 12.0));
+                    ui.add(egui::TextEdit::singleline(name).desired_width(180.0));
                 });
+                ui.horizontal(|ui| {
+                    ui.label(muted(&t(locale, "FPS"), 12.0));
+                    u32_number_stepper(
+                        ui,
+                        ANIMATION_STEPPER_WIDTH,
+                        fps,
+                        1.0,
+                        60.0,
+                        "entity_props_anim_fps",
+                    );
+                    ui.toggle_value(loop_, t(locale, "Loop"));
+                });
+                ui.horizontal(|ui| {
+                    ui.label(muted(&t(locale, "Columns"), 12.0));
+                    u32_number_stepper(
+                        ui,
+                        ANIMATION_STEPPER_WIDTH,
+                        columns,
+                        1.0,
+                        32.0,
+                        "entity_props_anim_columns",
+                    );
+                    ui.label(muted(&t(locale, "Rows"), 12.0));
+                    u32_number_stepper(
+                        ui,
+                        ANIMATION_STEPPER_WIDTH,
+                        rows,
+                        1.0,
+                        32.0,
+                        "entity_props_anim_rows",
+                    );
+                });
+                can_save = !name.trim().is_empty() && !sprite.is_empty();
+            }
+            _ => {}
+        }
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::modal_button(
+                    ui,
+                    icons::FLOPPY_DISK,
+                    &t(locale, "Save"),
+                    widgets::ModalButtonStyle::Primary,
+                    100.0,
+                    can_save,
+                ) {
+                    save = true;
+                }
+                ui.add_space(6.0);
+                if widgets::modal_button(
+                    ui,
+                    icons::X,
+                    &t(locale, "Cancel"),
+                    widgets::ModalButtonStyle::Secondary,
+                    100.0,
+                    true,
+                ) {
+                    cancel = true;
+                }
             });
         });
+    });
 
-    if modal.should_close() {
-        cancel = true;
-    }
     if cancel {
         app.entity_properties.nested = None;
         return;
@@ -366,117 +350,82 @@ pub(super) fn nested_dialog(
         NativeNested::VisualScript => {}
     }
     app.entity_properties.nested = None;
+    super::window::dispatch_commands(app, commands);
 }
 
-pub(super) fn confirm_dialog(
-    ctx: &egui::Context,
-    app: &mut EditorApp,
-    locale: Locale,
-    commands: &mut Vec<Value>,
-) {
-    let Some(dialog) = app.entity_properties.confirm.clone() else {
-        return;
-    };
-    let mut close = false;
-    let mut confirmed = false;
-    egui::Window::new(&dialog.title)
-        .id(egui::Id::new("entity_properties_confirm"))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-        .show(ctx, |ui| {
-            ui.set_min_width(280.0);
-            ui.label(body(&dialog.message, 13.0));
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let cancel = t(locale, "Cancel");
-                    let confirm = dialog.confirm_label.clone();
-                    if outline_button(ui, "", &confirm, theme::DANGER, true, None) {
-                        confirmed = true;
-                    }
-                    if outline_button(ui, "", &cancel, theme::OUTLINE_SECONDARY, true, None) {
-                        close = true;
-                    }
-                });
-            });
-        });
-    if confirmed {
-        match dialog.action.clone() {
-            ConfirmAction::RemoveEntity(_) | ConfirmAction::RemoveMultiple(_) => {
-                commands.extend(crate::editor::ui::entity_delete::delete_command(
-                    &dialog.action,
-                ));
+/// Ejecuta el borrado confirmado desde el inspector.
+pub(crate) fn run_confirm_action(app: &mut EditorApp, action: &ConfirmAction) {
+    let mut commands: Vec<Value> = Vec::new();
+    match action.clone() {
+        ConfirmAction::RemoveEntity(_) | ConfirmAction::RemoveMultiple(_) => {
+            commands.extend(crate::editor::ui::entity_delete::delete_command(action));
+        }
+        ConfirmAction::DeleteAnimation(index) => {
+            if let Some(anim) = app
+                .entity_properties
+                .entity()
+                .and_then(|e| e.animations.get(index))
+            {
+                let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
+                commands.push(json!({ "cmd": "stop_animation", "id": id }));
+                commands.push(json!({
+                    "cmd": "remove_animation", "id": id, "name": anim.name.clone()
+                }));
             }
-            ConfirmAction::DeleteAnimation(index) => {
-                if let Some(anim) = app
-                    .entity_properties
-                    .entity()
-                    .and_then(|e| e.animations.get(index))
-                {
-                    let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
-                    commands.push(json!({ "cmd": "stop_animation", "id": id }));
+        }
+        ConfirmAction::DeleteScript(name) => {
+            let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
+            let remaining: Vec<Value> = app
+                .entity_properties
+                .scripts
+                .iter()
+                .filter(|s| s.name != name)
+                .map(|s| json!({ "name": s.name, "source": s.source }))
+                .collect();
+            if remaining.is_empty() {
+                commands.push(json!({ "cmd": "unload_script", "id": id }));
+            } else {
+                commands.push(json!({ "cmd": "unload_script", "id": id }));
+                for script in &remaining {
                     commands.push(json!({
-                        "cmd": "remove_animation", "id": id, "name": anim.name.clone()
+                        "cmd": "load_script", "id": id,
+                        "path": script["name"], "source": script["source"]
                     }));
                 }
             }
-            ConfirmAction::DeleteScript(name) => {
-                let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
-                let remaining: Vec<Value> = app
-                    .entity_properties
-                    .scripts
-                    .iter()
-                    .filter(|s| s.name != name)
-                    .map(|s| json!({ "name": s.name, "source": s.source }))
-                    .collect();
-                if remaining.is_empty() {
-                    commands.push(json!({ "cmd": "unload_script", "id": id }));
-                } else {
-                    commands.push(json!({ "cmd": "unload_script", "id": id }));
-                    for script in &remaining {
-                        commands.push(json!({
-                            "cmd": "load_script", "id": id,
-                            "path": script["name"], "source": script["source"]
-                        }));
-                    }
-                }
-                if let Some(meta) = app.project_state.entity_meta.get_mut(&id.to_string()) {
-                    meta["scripts"] = json!(remaining);
-                }
-            }
-            ConfirmAction::RemoveRetargetClip {
-                entity_id,
-                clip_name,
-                source_model_id,
-            } => {
-                commands.push(crate::editor::retarget::remove_command(
-                    entity_id,
-                    &source_model_id,
-                    Some(&clip_name),
-                ));
-            }
-            ConfirmAction::RemoveAllRetarget => {
-                let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
-                let source = app
-                    .project_state
-                    .entity_meta_for(id)
-                    .and_then(|meta| {
-                        meta.get("retarget_source_model_id")
-                            .and_then(Value::as_str)
-                            .map(str::to_string)
-                            .or_else(|| {
-                                crate::editor::retarget::entries(meta)
-                                    .first()
-                                    .map(|entry| entry.source_model_id.clone())
-                            })
-                    })
-                    .unwrap_or_default();
-                commands.push(crate::editor::retarget::remove_command(id, &source, None));
+            if let Some(meta) = app.project_state.entity_meta.get_mut(&id.to_string()) {
+                meta["scripts"] = json!(remaining);
             }
         }
+        ConfirmAction::RemoveRetargetClip {
+            entity_id,
+            clip_name,
+            source_model_id,
+        } => {
+            commands.push(crate::editor::retarget::remove_command(
+                entity_id,
+                &source_model_id,
+                Some(&clip_name),
+            ));
+        }
+        ConfirmAction::RemoveAllRetarget => {
+            let id = app.entity_properties.entity().map(|e| e.id).unwrap_or(0);
+            let source = app
+                .project_state
+                .entity_meta_for(id)
+                .and_then(|meta| {
+                    meta.get("retarget_source_model_id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .or_else(|| {
+                            crate::editor::retarget::entries(meta)
+                                .first()
+                                .map(|entry| entry.source_model_id.clone())
+                        })
+                })
+                .unwrap_or_default();
+            commands.push(crate::editor::retarget::remove_command(id, &source, None));
+        }
     }
-    if confirmed || close {
-        app.entity_properties.confirm = None;
-    }
+    super::window::dispatch_commands(app, commands);
 }

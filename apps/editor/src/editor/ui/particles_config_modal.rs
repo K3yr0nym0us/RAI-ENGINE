@@ -1,5 +1,4 @@
-//! Cuerpo del editor de emisores de partículas (F5), pintado como modal flotante
-//! de egui dentro de la ventana principal del editor.
+//! Cuerpo del editor de emisores de partículas (F5), en su ventana nativa.
 //!
 //! Dos modos:
 //! - Alta nueva (`modal_is_new`): solo elige el material; al confirmar se activa
@@ -16,6 +15,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
+use crate::editor::ui::components as ui_kit;
 use crate::editor::ui::number_draft::NumberDraft;
 use crate::editor::ui::sidebar_right::particles::{
     EmitterRow, FieldRange, MATERIAL_OPTIONS, field_mask, field_ranges, next_ui_id, preset_values,
@@ -26,53 +26,12 @@ use super::widgets;
 /// Ancho reservado a la etiqueta de cada slider; el resto es pista + valor.
 const SLIDER_LABEL_WIDTH: f32 = 124.0;
 
-/// Dibuja el editor como modal flotante de egui sobre la ventana principal.
-/// Los popups (material/color) viven en el mismo viewport, así que pueden
-/// desplegarse fuera del rect de la modal sin recortarse.
-pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
+/// Dibuja el editor en su ventana nativa.
+pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if app.right_sidebar.particles.modal.is_none() {
         return;
     }
-    let locale = app.cli.locale;
-    let id = egui::Id::new("editor_particle_emitter_modal");
-    // Area propia en vez de `Modal::default_area`: ese área usa `anchor(CENTER_CENTER)`,
-    // que fija la posición. Con `pivot` + `default_pos` + `movable` la modal se puede
-    // arrastrar, empezando centrada en el viewport.
-    let area = egui::Area::new(id)
-        .kind(egui::UiKind::Modal)
-        .order(egui::Order::Foreground)
-        .interactable(true)
-        .movable(true)
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center());
-    let modal = egui::Modal::new(id)
-        .area(area)
-        // Sin el velo negro sobre el viewport del motor; el backdrop sigue
-        // capturando clics para cerrar, pero no oscurece la escena.
-        .backdrop_color(egui::Color32::TRANSPARENT)
-        .frame(
-            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-                // Mismo fondo que las ventanas modales nativas (PANEL_BG / clear_color),
-                // no el SIDEBAR_BG oscuro de los paneles laterales.
-                .fill(theme::PANEL_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(16)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(430.0);
-            ui.label(
-                RichText::new(tr(locale, "Particle emitter editor"))
-                .size(15.0)
-                .strong()
-                .color(theme::TEXT),
-            );
-            ui.add_space(8.0);
-            show_body(ui, app);
-        });
-    if modal.should_close() {
-        // ESC/clic fuera: el body ya conserva el draft si no hubo acción.
-        app.right_sidebar.particles.modal = None;
-    }
+    ui_kit::modal_panel(ui, |ui| show_body(ui, app));
 }
 
 /// Campos editables de un emisor, filtrados por el material (`field_mask`).

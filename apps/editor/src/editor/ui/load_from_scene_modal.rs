@@ -1,7 +1,7 @@
-//! Modal nativa (egui) «Cargar desde otra escena».
+//! Contenido de la ventana nativa «Cargar desde otra escena».
 //!
 //! Lista SOLO los modelos que pertenecen a otras escenas. Al elegir uno se abre
-//! la confirmación de globalización (`globalize_model_modal`): el recurso deja
+//! la confirmación de globalización (`ConfirmSource::GlobalizeModel`): el recurso deja
 //! de duplicarse por escena y pasa a la biblioteca global, disponible en todas.
 
 use egui::RichText;
@@ -11,6 +11,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::assets::AssetEntry;
 use crate::editor::i18n::tr;
 use crate::editor::theme;
+use crate::editor::ui::components as ui_kit;
 use crate::editor::ui::model_library_modal::ModelCategory;
 use crate::editor::ui::sidebar_left::GlobalizeModelDraft;
 
@@ -94,8 +95,8 @@ fn empty_message(
     })
 }
 
-/// Dibuja la modal si está abierta. Debe llamarse después de los paneles.
-pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
+/// Dibuja el cuerpo en su ventana nativa.
+pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if !app.left_sidebar.load_from_scene_open {
         return;
     }
@@ -112,90 +113,71 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     // Modelos por escena que NO son la activa (ya están cargados) y están listos.
     let scenes = scene_model_list(&app.assets.models, active_scene_id, category);
 
-    let modal = egui::Modal::new(egui::Id::new("editor_load_from_scene_modal"))
-        .frame(
-            egui::Frame::popup(&ctx.style_of(egui::Theme::Dark))
-                .fill(theme::SIDEBAR_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(16)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(380.0);
+    ui_kit::modal_panel(ui, |ui| {
+        widgets::hint(
+            ui,
+            tr(
+                locale,
+                "Pick a model from another scene: it becomes global and usable in every scene.",
+            ),
+        );
+        if let Some(category) = category {
+            widgets::caption(ui, tr(locale, category.title()));
+        }
+        ui.add_space(10.0);
 
-            ui.label(
-                RichText::new(tr(locale, "Load from another scene"))
-                    .size(15.0)
-                    .strong()
-                    .color(theme::TEXT),
-            );
-            widgets::hint(
-                ui,
-                tr(
-                    locale,
-                    "Pick a model from another scene: it becomes global and usable in every scene.",
-                ),
-            );
-            if let Some(category) = category {
-                widgets::caption(ui, tr(locale, category.title()));
-            }
-            ui.add_space(10.0);
-
-            if let Some(message) = empty_message(&scenes, category, locale) {
-                widgets::note(ui, message);
-            } else {
-                egui::ScrollArea::vertical()
-                    .max_height(320.0)
-                    .show(ui, |ui| {
-                        for (scene_id, models) in &scenes.groups {
-                            let scene_name = app
-                                .scenes
-                                .scenes
-                                .iter()
-                                .find(|scene| scene.id == u64::from(*scene_id))
-                                .map(|scene| scene.name.clone())
-                                .unwrap_or_else(|| format!("Scene {scene_id}"));
-                            ui.add_space(4.0);
-                            widgets::caption(ui, &scene_name);
-                            for (name, model_id) in models {
-                                if ui
-                                    .selectable_label(
-                                        false,
-                                        RichText::new(*name).size(13.0).color(theme::TEXT),
-                                    )
-                                    .clicked()
-                                {
-                                    picked = Some(GlobalizeModelDraft {
-                                        path: (*model_id).to_string(),
-                                        name: (*name).to_string(),
-                                    });
-                                }
+        if let Some(message) = empty_message(&scenes, category, locale) {
+            widgets::note(ui, message);
+        } else {
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .show(ui, |ui| {
+                    for (scene_id, models) in &scenes.groups {
+                        let scene_name = app
+                            .scenes
+                            .scenes
+                            .iter()
+                            .find(|scene| scene.id == u64::from(*scene_id))
+                            .map(|scene| scene.name.clone())
+                            .unwrap_or_else(|| format!("Scene {scene_id}"));
+                        ui.add_space(4.0);
+                        widgets::caption(ui, &scene_name);
+                        for (name, model_id) in models {
+                            if ui
+                                .selectable_label(
+                                    false,
+                                    RichText::new(*name).size(13.0).color(theme::TEXT),
+                                )
+                                .clicked()
+                            {
+                                picked = Some(GlobalizeModelDraft {
+                                    path: (*model_id).to_string(),
+                                    name: (*name).to_string(),
+                                });
                             }
                         }
-                    });
-            }
-
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::modal_button(
-                        ui,
-                        icons::X,
-                        tr(locale, "Close"),
-                        widgets::ModalButtonStyle::Secondary,
-                        100.0,
-                        true,
-                    ) {
-                        close = true;
                     }
                 });
+        }
+
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::modal_button(
+                    ui,
+                    icons::X,
+                    tr(locale, "Close"),
+                    widgets::ModalButtonStyle::Secondary,
+                    100.0,
+                    true,
+                ) {
+                    close = true;
+                }
             });
         });
-
-    if modal.should_close() {
-        close = true;
-    }
+    });
 
     if let Some(draft) = picked {
         app.left_sidebar.load_from_scene_open = false;

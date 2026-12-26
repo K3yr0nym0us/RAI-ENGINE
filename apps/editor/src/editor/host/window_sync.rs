@@ -373,6 +373,9 @@ impl EditorWindow {
                 }
             }
             NativeModal::Profiler => tr(locale, "Profiler").to_string(),
+            NativeModal::Confirm(_) | NativeModal::Form(_) => {
+                crate::editor::ui::dialogs::title(app, kind)
+            }
             NativeModal::ElementConfig => {
                 match app.hud_editor.mini_element.and_then(|(kind, id)| {
                     app.hud_elements
@@ -750,6 +753,7 @@ impl EditorWindow {
                     NativeModal::ElementConfig => {
                         self.app.hud_editor.mini_element = None;
                     }
+                    NativeModal::Confirm(_) | NativeModal::Form(_) => {}
                 }
             }
         }

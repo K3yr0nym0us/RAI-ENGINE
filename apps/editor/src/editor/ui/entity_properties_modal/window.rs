@@ -10,8 +10,7 @@ use crate::editor::ui::entity_delete::{DeleteTarget, delete_button, group_dialog
 
 use super::common::*;
 use super::model_picker::model_actions;
-use super::nested::{confirm_dialog, nested_dialog};
-use super::scripting_tooltips::tooltip_delete_overlay;
+use super::nested::redirect_visual_script;
 use super::tab_views::tabs;
 
 /// Dibuja la ventana completa.
@@ -23,7 +22,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 
     let locale = app.cli.locale;
-    let ctx = ui.ctx().clone();
     let mut commands: Vec<Value> = Vec::new();
     // La modal debe usar la biblioteca viva del motor (`models_list` /
     // `model_asset_loaded`), no el snapshot del manifest: `project_state.models`
@@ -77,12 +75,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // el alto inicial aunque la vista activa fuera corta.
     app.entity_properties.content_height = measured_content_height + 24.0;
 
-    // Diálogos anidados: se pintan encima de todo el contenido. El selector de
-    // modelos NO está aquí: es una ventana nativa aparte (`NativeModal::ModelPicker`).
-    confirm_dialog(&ctx, app, locale, &mut commands);
-    nested_dialog(&ctx, app, locale, &mut commands);
-    tooltip_delete_overlay(&ctx, app, &mut commands);
+    redirect_visual_script(app);
+    dispatch_commands(app, commands);
+}
 
+/// Refleja en el `.save` lo que el motor no guarda y le envía los comandos.
+/// Lo usan el inspector y sus ventanas de diálogo.
+pub(super) fn dispatch_commands(app: &mut EditorApp, commands: Vec<Value>) {
     // El checkbox de root motion vive en `entityMeta[id].animations[]`; el motor
     // recibe el comando, y el editor actualiza la fuente de verdad del `.save`.
     for command in &commands {

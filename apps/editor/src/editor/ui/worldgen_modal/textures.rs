@@ -406,74 +406,16 @@ pub(super) fn biome_texture_name(index: usize, locale: crate::editor::cli::Local
     }
 }
 
-pub(super) fn show_biome_texture_modals(ui: &mut egui::Ui, app: &mut EditorApp) {
-    let locale = app.cli.locale;
-
-    if let Some(index) = app.worldgen.biome_texture_remove_confirm {
-        let mut close = false;
-        let mut confirm = false;
-        let name = biome_texture_name(index, locale);
-        let modal = egui::Modal::new(egui::Id::new(("worldgen_biome_remove_modal", index)))
-            .show(ui.ctx(), |ui| {
-                ui.set_width(320.0);
-                widgets::modal_title(ui, crate::editor::i18n::tr(locale, "Remove texture"));
-                ui.add_space(8.0);
-                widgets::body_text(
-                    ui,
-                    crate::editor::i18n::tr(
-                        locale,
-                        "Remove the assigned texture for this biome? The slot will show a placeholder.",
-                    ),
-                );
-                ui.add_space(6.0);
-                widgets::caption(ui, &name);
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::modal_button(
-                            ui,
-                            icons::TRASH,
-                            crate::editor::i18n::tr(locale, "Remove"),
-                            widgets::ModalButtonStyle::Danger,
-                            110.0,
-                            true,
-                        ) {
-                            confirm = true;
-                        }
-                        if widgets::modal_button(
-                            ui,
-                            icons::X,
-                            crate::editor::i18n::tr(locale, "Cancel"),
-                            widgets::ModalButtonStyle::Secondary,
-                            100.0,
-                            true,
-                        ) {
-                            close = true;
-                        }
-                    });
-                });
-            });
-        if modal.should_close() {
-            close = true;
-        }
-        if confirm {
-            set_biome_texture_override(app, index, Some(String::new()));
-            // Sin textura asociada: bloquear/desactivar bioma.
-            if let Some(enabled) = app.worldgen.panel.biomes.get_mut(index) {
-                *enabled = false;
-            }
-            app.worldgen.panel.biome_shares = worldgen::normalize_biome_shares(
-                &app.worldgen.panel.biome_shares,
-                &app.worldgen.panel.biomes,
-            );
-            close = true;
-        }
-        if close {
-            app.worldgen.biome_texture_remove_confirm = None;
-        }
+/// Quita la textura asignada a un bioma, que queda desactivado.
+pub(crate) fn remove_biome_texture(app: &mut EditorApp, index: usize) {
+    set_biome_texture_override(app, index, Some(String::new()));
+    if let Some(enabled) = app.worldgen.panel.biomes.get_mut(index) {
+        *enabled = false;
     }
+    app.worldgen.panel.biome_shares = worldgen::normalize_biome_shares(
+        &app.worldgen.panel.biome_shares,
+        &app.worldgen.panel.biomes,
+    );
 }
 
 pub(crate) fn show_texture_preview_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {

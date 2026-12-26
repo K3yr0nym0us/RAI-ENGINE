@@ -101,7 +101,7 @@ fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text
 /// se dispara si un widget de texto tiene el foco
 /// (`egui_wants_keyboard_input`, el mismo criterio que usa `host.rs` para no
 /// robar el teclado al motor), si hay una modal abierta por encima
-/// (`egui::Modal` no da foco, así que las F dispararían tras el backdrop), ni
+/// (una capa modal de egui no da foco, así que las F dispararían detrás), ni
 /// con la repetición de tecla mantenida (solo el flanco de pulsación).
 fn handle_shortcuts(ui: &egui::Ui, app: &mut EditorApp) {
     if ui.ctx().memory(|memory| memory.top_modal_layer().is_some()) {

@@ -7,7 +7,6 @@ pub(crate) mod assistant_chat;
 mod bottom_bar;
 /// Cuerpo de la ventana nativa del selector de plataforma del build de juego.
 pub(crate) mod build_game_modal;
-mod clear_scene_modal;
 /// Catálogo de widgets del editor. Cualquier vista nueva importa de aquí.
 pub(crate) mod components;
 /// Cuerpo de la ventana nativa de configuración de controles.
@@ -25,6 +24,8 @@ pub(crate) mod create_ui_screen_modal;
 pub(crate) mod delete_scene_modal;
 /// Cuerpo de la ventana nativa de confirmación de borrado de pantalla UI.
 pub(crate) mod delete_ui_screen_modal;
+/// Confirmation and form dialogs, each in its own native window.
+pub(crate) mod dialogs;
 /// Entity deletion rules shared by the properties window and the viewport menu.
 pub(crate) mod entity_delete;
 /// Cuerpo de la ventana nativa de propiedades de entidad.
@@ -32,13 +33,12 @@ pub(crate) mod entity_properties_modal;
 /// Cuerpo de la ventana nativa de confirmación de salida del editor.
 pub(crate) mod exit_confirm_modal;
 /// Detalle ligero de una fuente del proyecto y su uso en el HUD.
-mod font_details_modal;
+pub(crate) mod font_details_modal;
 mod frame;
-mod globalize_model_modal;
 /// Cuerpo de la ventana nativa del editor de HUD.
 pub(crate) mod hud_editor_modal;
 pub(crate) mod interaction_tooltip_modal;
-mod load_from_scene_modal;
+pub(crate) mod load_from_scene_modal;
 /// Overlay de métricas sobre el viewport del motor.
 pub(crate) mod metrics_overlay;
 /// Cuerpo de la ventana nativa de la biblioteca de modelos.
@@ -46,7 +46,7 @@ pub(crate) mod model_library_modal;
 pub(crate) mod model_split_modal;
 mod number_draft;
 /// Modal flotante del editor de emisores de partículas (F5), dentro del viewport.
-mod particles_config_modal;
+pub(crate) mod particles_config_modal;
 pub(crate) mod plugin_ui_modal;
 /// Cuerpo de la ventana nativa del catálogo de plugins.
 pub(crate) mod plugins_modal;
@@ -59,14 +59,11 @@ pub(crate) mod remove_tooltip_script_modal;
 pub(crate) mod rename_ui_screen_modal;
 /// Cuerpo de la ventana nativa del script Rhai de escena.
 pub(crate) mod scene_script_modal;
-/// Modal de cambio de escena bloqueado por cambios sin guardar.
-mod scene_switch_blocked_modal;
 pub(crate) mod shape_tool_modal;
 pub(crate) mod sidebar_left;
 pub(crate) mod sidebar_right;
 /// Cuerpo de la ventana nativa de configuración de sockets.
 pub(crate) mod socket_config_modal;
-mod switch_scene_modal;
 pub(crate) mod terraform_modal;
 pub(crate) mod texture_upscale_modal;
 pub(crate) mod tooltip_script_editor_modal;
@@ -76,7 +73,6 @@ pub(crate) mod ui_screen_script_modal;
 pub(crate) mod viewport_menu;
 /// Cuerpo de la ventana nativa del editor visual de lógica (nodos).
 pub(crate) mod visual_script_modal;
-mod vulkan_restart_modal;
 mod widgets;
 /// Cuerpo de la ventana nativa del generador de mundo.
 pub(crate) mod worldgen_modal;
@@ -96,17 +92,8 @@ pub(crate) fn truncated_name(name: &str) -> String {
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     frame::show(ui, app);
     // Flotante sobre todos los paneles: el chat sigue disponible sobre la
-    // escena y las sidebars, y las modales (orden superior) lo tapan.
+    // escena y las sidebars.
     let ctx = ui.ctx().clone();
     assistant_chat::show(&ctx, app);
-    // Modal flotante (backdrop sobre toda la ventana): tras los paneles.
-    font_details_modal::show(&ctx, app);
-    load_from_scene_modal::show(&ctx, app);
-    globalize_model_modal::show(&ctx, app);
-    switch_scene_modal::show(&ctx, app);
-    scene_switch_blocked_modal::show(&ctx, app);
-    clear_scene_modal::show(&ctx, app);
-    vulkan_restart_modal::show(&ctx, app);
-    particles_config_modal::show(&ctx, app);
     viewport_menu::show(&ctx, app);
 }

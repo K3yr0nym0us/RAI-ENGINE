@@ -17,6 +17,7 @@ use crate::editor::control_bindings::{
 use crate::editor::i18n::tr;
 use crate::editor::theme;
 
+use super::components as ui_kit;
 use super::scene_script_modal::{RAI_THEME, rhai_syntax};
 use super::widgets;
 
@@ -256,10 +257,20 @@ fn count_badge(ui: &mut egui::Ui, count: usize) {
         });
 }
 
-/// Editor Rhai anidado, con la misma distribución que `ScriptEditorModalBody`.
-fn script_editor_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
+/// Título de la ventana del editor Rhai.
+pub(crate) fn script_editor_title(app: &EditorApp) -> String {
+    let key = app
+        .control_bindings
+        .editor
+        .as_ref()
+        .map(|draft| draft.control_key.as_str())
+        .unwrap_or_default();
+    format!("Script para {key} ({})", character_label(app))
+}
+
+/// Editor Rhai en su ventana nativa, con la distribución de `ScriptEditorModalBody`.
+pub(crate) fn show_script_editor(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
-    let label = character_label(app);
     let mode = app.control_bindings.mode;
     let Some(mut draft) = app.control_bindings.editor.take() else {
         return;
@@ -268,69 +279,54 @@ fn script_editor_modal(ui: &mut egui::Ui, app: &mut EditorApp) {
     let mut save = false;
     let mut cancel = false;
     let syntax = rhai_syntax();
-    let title = format!("Script para {} ({})", draft.control_key, label);
 
-    let modal = egui::Modal::new(egui::Id::new("control_bindings_script_editor"))
-        .frame(
-            egui::Frame::popup(&ui.ctx().style_of(egui::Theme::Dark))
-                .fill(theme::PANEL_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(14)),
-        )
-        .show(ui, |ui| {
-            ui.set_width(720.0);
-            ui.label(RichText::new(title).size(14.0).strong().color(theme::TEXT));
-            ui.add_space(8.0);
+    ui_kit::modal_panel(ui, |ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut draft.name)
+                .desired_width(f32::INFINITY)
+                .hint_text(tr(locale, "Script name")),
+        );
+        ui.add_space(8.0);
 
-            ui.add(
-                egui::TextEdit::singleline(&mut draft.name)
-                    .desired_width(f32::INFINITY)
-                    .hint_text(tr(locale, "Script name")),
-            );
-            ui.add_space(8.0);
+        let editor_width = ui.available_width();
+        CodeEditor::default()
+            .id_source("control_bindings_rhai_editor")
+            .with_rows(18)
+            .with_fontsize(13.0)
+            .with_theme(RAI_THEME)
+            .with_numlines(true)
+            .vscroll(false)
+            .desired_width(editor_width)
+            .show(ui, &mut draft.source, &syntax);
 
-            let editor_width = ui.available_width();
-            CodeEditor::default()
-                .id_source("control_bindings_rhai_editor")
-                .with_rows(18)
-                .with_fontsize(13.0)
-                .with_theme(RAI_THEME)
-                .with_numlines(true)
-                .vscroll(false)
-                .desired_width(editor_width)
-                .show(ui, &mut draft.source, &syntax);
-
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if widgets::modal_button(
-                        ui,
-                        icons::FLOPPY_DISK,
-                        tr(locale, "Save script"),
-                        widgets::ModalButtonStyle::Primary,
-                        130.0,
-                        !draft.name.trim().is_empty(),
-                    ) {
-                        save = true;
-                    }
-                    ui.add_space(6.0);
-                    if widgets::modal_button(
-                        ui,
-                        icons::X,
-                        tr(locale, "Cancel"),
-                        widgets::ModalButtonStyle::Secondary,
-                        100.0,
-                        true,
-                    ) {
-                        cancel = true;
-                    }
-                });
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::modal_button(
+                    ui,
+                    icons::FLOPPY_DISK,
+                    tr(locale, "Save script"),
+                    widgets::ModalButtonStyle::Primary,
+                    130.0,
+                    !draft.name.trim().is_empty(),
+                ) {
+                    save = true;
+                }
+                ui.add_space(6.0);
+                if widgets::modal_button(
+                    ui,
+                    icons::X,
+                    tr(locale, "Cancel"),
+                    widgets::ModalButtonStyle::Secondary,
+                    100.0,
+                    true,
+                ) {
+                    cancel = true;
+                }
             });
         });
+    });
 
-    if modal.should_close() {
-        cancel = true;
-    }
     if save {
         set_binding(
             app,
@@ -418,6 +414,4 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
             source,
         });
     }
-
-    script_editor_modal(ui, app);
 }

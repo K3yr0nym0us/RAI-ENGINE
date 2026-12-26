@@ -12,7 +12,6 @@ use super::common::{
     Btn, DANGER_BG, DANGER_TEXT, bootstrap_button, generation_progress, localize_toast, t,
 };
 use super::terrain::terrain_configuration;
-use super::textures::show_biome_texture_modals;
 
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     // Sync overrides desde proyecto cargado (persistencia).
@@ -191,8 +190,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if toast_expired {
         app.worldgen.toast = None;
     }
-
-    show_biome_texture_modals(ui, app);
 
     worldgen::flush_commands(app);
 }

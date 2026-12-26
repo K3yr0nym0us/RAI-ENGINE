@@ -10,5 +10,7 @@ mod terrain;
 mod textures;
 mod window;
 
-pub(crate) use textures::{biome_texture_name_for_host, show_texture_preview_in_window};
+pub(crate) use textures::{
+    biome_texture_name_for_host, remove_biome_texture, show_texture_preview_in_window,
+};
 pub(crate) use window::show_in_window;
