@@ -262,6 +262,7 @@ fn common_commands() -> &'static [&'static str] {
         "set_player_ui_object_draw",
         "remove_player_ui_object",
         "set_player_ui_hud_element_props",
+        "list_player_ui_elements",
         "set_player_ui_life_bar_script",
         "set_player_ui_button_script",
         "set_player_ui_object_style",

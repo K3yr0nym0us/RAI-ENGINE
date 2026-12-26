@@ -57,7 +57,9 @@ pub use hud_layers::{
     HudLayerKind, HudLayerRef, hud_draw_order, hud_draw_order_all, hud_hit_test_order,
     hud_hit_test_order_all, next_z_index_for_screen,
 };
-pub use hud_props::{BUTTON_SHAPE_TYPES, HudElementStyleProps, is_supported_button_shape_type};
+pub use hud_props::{
+    BUTTON_SHAPE_TYPES, HudElementStyleProps, is_supported_button_shape_type, validate_hud_geometry,
+};
 pub use hud_text_helpers::{
     TextCaretLineNdc, hud_pixel_size, hud_text_cache_key, text_caret_line_ndc,
 };

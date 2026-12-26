@@ -15,7 +15,10 @@ macro_rules! player_ui_hud_props_impl {
                 name_key: Option<String>,
                 visible: Option<bool>,
                 style: &rai_engine_core::player_ui::HudElementStyleProps,
+                center: Option<[f32; 2]>,
+                size: Option<[f32; 2]>,
             ) -> Result<(), String> {
+                rai_engine_core::player_ui::validate_hud_geometry(center, size)?;
                 if !self.player_ui_edit_active {
                     return Err("modo edición UI inactivo".into());
                 }
@@ -24,6 +27,8 @@ macro_rules! player_ui_hud_props_impl {
                     && text.is_none()
                     && name_key.is_none()
                     && visible.is_none()
+                    && center.is_none()
+                    && size.is_none()
                     && style.is_empty()
                 {
                     return Err("sin cambios".into());
@@ -275,6 +280,11 @@ macro_rules! player_ui_hud_props_impl {
                     }
                 }
 
+                // Last, so an explicit size wins over the fit to content.
+                if center.is_some() || size.is_some() {
+                    self.__hud_props_apply_geometry(&key, element_kind, id, center, size)?;
+                }
+
                 if locked == Some(true) {
                     if self.player_ui_selected_text_id == Some(id) && element_kind == "text" {
                         self.player_ui_selected_text_id = None;
@@ -322,5 +332,6 @@ macro_rules! player_ui_hud_props_impl {
         $crate::__rai_player_ui_hud_props_apply_kinds_a!($state);
         $crate::__rai_player_ui_hud_props_apply_kinds_b!($state);
         $crate::__rai_player_ui_hud_props_extras!($state);
+        $crate::__rai_player_ui_hud_geometry!($state);
     };
 }

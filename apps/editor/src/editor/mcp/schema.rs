@@ -65,6 +65,16 @@ const RANGES: &[(&str, &str, &str)] = &[
         "shape_type",
         "rect|circle|diamond|triangle",
     ),
+    (
+        "set_player_ui_hud_element_props",
+        "center",
+        "each -2..2 (NDC, screen is -1..1, +y up)",
+    ),
+    (
+        "set_player_ui_hud_element_props",
+        "size",
+        "each > 0 and <= 4 (NDC, 2 = whole screen)",
+    ),
     ("set_player_ui_hud_element_props", "round", "0..64 px"),
     (
         "set_player_ui_hud_element_props",

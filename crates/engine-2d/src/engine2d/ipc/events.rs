@@ -230,6 +230,9 @@ pub enum EngineEvent {
     PlayerUiTextBoxRemoved {
         id: u32,
     },
+    PlayerUiElements {
+        elements: Vec<serde_json::Value>,
+    },
     PlayerUiTextBoxesList {
         scope: String,
         screen_id: String,

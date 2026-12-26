@@ -379,6 +379,12 @@ pub enum EngineCommandCommon {
     SetPlayerUiHudElementProps {
         element_kind: String,
         id: u32,
+        /// Centre in NDC (screen is -1..1, +y up). Needs edit mode.
+        #[serde(default)]
+        center: Option<[f32; 2]>,
+        /// Width and height in NDC (2 = the whole screen).
+        #[serde(default)]
+        size: Option<[f32; 2]>,
         #[serde(default)]
         locked: Option<bool>,
         #[serde(default)]
@@ -530,6 +536,9 @@ pub enum EngineCommandCommon {
         #[serde(default, alias = "skipUndo")]
         skip_undo: bool,
     },
+    /// Lists the elements of every screen with their geometry
+    /// (answers `player_ui_elements`).
+    ListPlayerUiElements,
     SyncPlayerUiScreens {
         screens: Vec<PlayerUiScreenInfo>,
     },

@@ -777,6 +777,9 @@ pub enum EngineEvent {
         id: u32,
     },
     /// Lista de cuadros de la pantalla UI al entrar en edición (sincroniza sidebar).
+    PlayerUiElements {
+        elements: Vec<serde_json::Value>,
+    },
     PlayerUiTextBoxesList {
         scope: String,
         screen_id: String,

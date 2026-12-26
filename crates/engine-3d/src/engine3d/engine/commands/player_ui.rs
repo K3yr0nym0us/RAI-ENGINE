@@ -144,9 +144,16 @@ impl State {
                     let _ = self.remove_player_ui_object(object_id);
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::ListPlayerUiElements) => {
+                send_event(&EngineEvent::PlayerUiElements {
+                    elements: self.player_ui_elements(),
+                });
+            }
             EngineCommand::Common(EngineCommandCommon::SetPlayerUiHudElementProps {
                 element_kind,
                 id,
+                center,
+                size,
                 locked,
                 z_index,
                 text,
@@ -233,6 +240,8 @@ impl State {
                     key,
                     visible,
                     &style,
+                    center,
+                    size,
                 ) {
                     Ok(()) => {
                         if let Some(direction) = preview_animation {
