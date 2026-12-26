@@ -674,7 +674,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
         let transform = resolve_saved_entity_transform(entity);
         let pending = build_generic_pending_restore(entity, transform, blueprints);
 
-        match entity.category.as_str() {
+        match restore_route(entity) {
             "player" => {
                 log::warn!(
                     "manifest: entidad player en entities ignorada; usar objeto player del manifest"

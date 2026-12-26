@@ -1,9 +1,8 @@
 use super::*;
 
-pub fn entity_path_marker(p: &str) -> Option<&'static str> {
-    let marker = p.split(['/', '\\']).next_back().unwrap_or(p);
-    ENTITY_MARKERS.iter().copied().find(|m| *m == marker)
-}
+// The same marker list the save side uses: one missing here would be resolved
+// as a file path on load.
+pub use crate::engine3d::entity_save_meta::entity_path_marker;
 
 pub fn is_parkour_cylinder_path(p: &str) -> bool {
     entity_path_marker(p) == Some("[ParkourCylinder]")
@@ -60,6 +59,15 @@ pub fn is_3d_model_file_entity(entity: &SavedEntity3D) -> bool {
     }
     entity_path_marker(&entity.model).is_none()
         && !matches!(entity.category.as_str(), "sun" | "ground" | "player")
+}
+
+/// Key that selects how a saved entity is restored: primitives are told apart
+/// by category, merged entities by the marker stored as their model.
+pub fn restore_route(entity: &SavedEntity3D) -> &str {
+    if entity_path_marker(&entity.model) == Some(crate::engine3d::merge::MERGED_MARKER) {
+        return crate::engine3d::merge::MERGED_MARKER;
+    }
+    entity.category.as_str()
 }
 
 /// Clave GPU (`model_id`) para spawn / caché al abrir `.save`.
@@ -442,5 +450,21 @@ mod tests {
         assert!(is_box_path("[Box]"));
         assert!(!is_box_path("[EditorBox]"));
         assert!(is_reflection_probe_path("[ReflectionProbe]"));
+    }
+
+    #[test]
+    fn a_saved_merged_entity_is_restored_as_merged() {
+        let entity: SavedEntity3D = serde_json::from_value(serde_json::json!({
+            "id": 4, "name": "Key", "category": "object", "model": "[Merged]",
+            "position": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]
+        }))
+        .expect("entity");
+        // Opening a project resolves every asset path against the extract dir.
+        let loaded = resolve_entity_3d(&entity, Path::new("extracted"));
+        assert_eq!(loaded.model, "[Merged]");
+        assert_eq!(
+            restore_route(&loaded),
+            crate::engine3d::merge::MERGED_MARKER
+        );
     }
 }
