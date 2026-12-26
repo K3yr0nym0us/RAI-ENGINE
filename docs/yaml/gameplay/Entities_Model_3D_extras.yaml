@@ -141,6 +141,11 @@ editor_flow_3d:
 
 box_shapes_editor:
   applies_to: Entidades procedurales `[Box]` creadas con la herramienta Shapes (cubo/cilindro/esfera/rampa/escaleras/prismas/etc.)
+  placement:
+    picker: ventana nativa "Figures" (solo tarjetas, hover resaltado)
+    pick: cierra la ventana y el fantasma sigue al cursor libre
+    controls: clic coloca una figura, Q/E mantenidas giran, Esc sale; la cámara se mueve como en el resto del editor
+    after: al colocar o salir la ventana vuelve a abrirse (ToolCancelled)
   inspector:
     view: Shape (solo entidades shape, en el selector de vistas del modal de propiedades)
     editable: shape, width/height/depth, color RGBA, texture image path, tiling U/V, steps, collision

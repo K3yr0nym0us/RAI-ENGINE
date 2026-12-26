@@ -28,6 +28,8 @@ pub mod msaa_settings;
 pub mod npc_ai;
 pub mod pbr_presets;
 pub mod physics_3d;
+pub mod placement_ghost;
+pub mod placement_solid;
 pub mod plane_tool_rotate_dbg;
 pub mod plane_tools;
 pub mod play_character;

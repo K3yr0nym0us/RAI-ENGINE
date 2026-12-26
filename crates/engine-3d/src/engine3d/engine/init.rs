@@ -218,6 +218,7 @@ impl State {
             plane_tool_ghost_id: None,
             plane_tool_preview_scale: None,
             plane_tool_tex_cache: HashMap::new(),
+            box_shape_rotate_held: Default::default(),
             plane_tool_rotate_left: false,
             plane_tool_rotate_right: false,
             engine_window_focused: true,

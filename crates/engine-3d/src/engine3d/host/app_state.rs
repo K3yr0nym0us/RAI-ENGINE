@@ -138,6 +138,18 @@ impl App {
         state.player_ui_resize_handle_at(px, py)
     }
 
+    /// Moves the engine pointer without waiting for an OS event (the editor
+    /// warps the cursor), so a placement ghost appears under it right away.
+    pub fn point_cursor_at(&mut self, pixel_x: f32, pixel_y: f32) {
+        self.last_cursor = Some((pixel_x, pixel_y));
+        if let Some(state) = self.state.as_mut()
+            && !state.is_preview_playing()
+            && crate::engine3d::config_compat::is_editor_placement_tool(&state.active_tool)
+        {
+            state.update_tool_overlay_cursor_3d(pixel_x, pixel_y);
+        }
+    }
+
     /// Radio del mundo 3D, si el estado ya está creado.
     /// Solo lo consulta el editor tras `world_gen_start`.
     pub fn world_radius(&self) -> Option<f32> {

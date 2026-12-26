@@ -3,7 +3,7 @@ use crate::engine3d::platform::{query_key_e_held_os, query_key_q_held_os};
 
 use glam::{Quat, Vec3};
 
-use crate::engine3d::config_3d::quick_build::{GHOST_OFFSCREEN, snap_axis_edges_to_grid};
+use crate::engine3d::config_3d::quick_build::GHOST_OFFSCREEN;
 use crate::engine3d::config_compat::ActiveTool;
 use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, Transform};
 use crate::engine3d::engine::State;
@@ -128,10 +128,6 @@ fn plane_tool_visual_scale(width: f32, height: f32) -> [f32; 3] {
     [width.max(0.05), height.max(0.05), 1.0]
 }
 
-fn plane_center_on_surface(hit: [f32; 3], height: f32) -> [f32; 3] {
-    [hit[0], hit[1] + height * 0.5, hit[2]]
-}
-
 impl State {
     pub fn ensure_plane_tool_wall_mesh(&mut self) -> usize {
         if let Some(idx) = self.plane_tool_wall_mesh_idx {
@@ -181,21 +177,24 @@ impl State {
         ]
     }
 
-    fn plane_tool_snap_position(&self, pos: [f32; 3]) -> [f32; 3] {
-        if !self.ctrl_held {
-            return pos;
-        }
-        let cell = self.grid_config.cell_size.max(0.05);
-        let scale = self.plane_tool_effective_scale();
-        let half_x = scale[0] * 0.5;
-        let half_z = PLANE_TOOL_PHYSICS_DEPTH * 0.5;
-        [
-            snap_axis_edges_to_grid(pos[0], half_x, cell),
-            pos[1],
-            snap_axis_edges_to_grid(pos[2], half_z, cell),
-        ]
+    /// Size of the solid box of a wall or trigger plane drawn with `scale`.
+    pub(crate) fn plane_tool_solid_size(&self, scale: Vec3) -> Vec3 {
+        Vec3::from_array(self.plane_tool_physics_half_extents(scale.x.abs(), scale.y.abs())) * 2.0
     }
 
+    /// Spot under the pixel for the wall or trigger ghost.
+    fn plane_tool_spot(&mut self, pixel_x: f32, pixel_y: f32) -> Option<[f32; 3]> {
+        let size = self.plane_tool_solid_size(Vec3::from_array(self.plane_tool_effective_scale()));
+        let rotation = Quat::from_rotation_y(self.plane_tool_yaw());
+        self.solve_ghost_spot(
+            pixel_x,
+            pixel_y,
+            ([-0.5; 3], [0.5; 3]),
+            rotation,
+            size,
+            self.ctrl_held,
+        )
+    }
     pub fn activate_plane_tool(&mut self, kind: PlaneToolKind, size: [f32; 2]) {
         self.clear_plane_tool_rotate_held();
         if let Some(ghost_id) = self.plane_tool_ghost_id.take() {
@@ -272,6 +271,7 @@ impl State {
         {
             t.rotation = Quat::from_rotation_y(new_yaw);
         }
+        self.refresh_tool_ghost();
     }
 
     pub fn clear_plane_tool_rotate_held(&mut self) {
@@ -385,28 +385,23 @@ impl State {
             return;
         }
 
-        let Some(raw) = self.raycast_plane_tool_point(pixel_x, pixel_y) else {
+        let Some(spot) = self.plane_tool_spot(pixel_x, pixel_y) else {
             return;
         };
         let scale = self.plane_tool_effective_scale();
-        let snapped = self.plane_tool_snap_position(plane_center_on_surface(raw, scale[1]));
         let yaw = self.plane_tool_yaw();
 
         if let ActiveTool::PlacePlaneTool { cursor_world, .. } = &mut self.active_tool {
-            *cursor_world = Some(snapped);
+            *cursor_world = Some(spot);
         }
 
         if let Some(ghost_id) = self.plane_tool_ghost_id
             && let Some(t) = self.world.get_mut::<Transform>(ghost_id)
         {
             t.scale = Vec3::from_array(scale);
-            t.position = Vec3::from_array(snapped);
+            t.position = Vec3::from_array(spot);
             t.rotation = Quat::from_rotation_y(yaw);
         }
-    }
-
-    fn raycast_plane_tool_point(&mut self, pixel_x: f32, pixel_y: f32) -> Option<[f32; 3]> {
-        self.raycast_placement_point(pixel_x, pixel_y)
     }
 
     pub fn place_plane_tool_at_cursor(&mut self, pixels: Option<(f32, f32)>) -> bool {
@@ -415,32 +410,15 @@ impl State {
             _ => return false,
         };
 
-        let fit_to_grid = self.ctrl_held;
         let stored = match &self.active_tool {
             ActiveTool::PlacePlaneTool { cursor_world, .. } => *cursor_world,
             _ => None,
         };
-
-        let position = if let Some((px, py)) = pixels {
-            if fit_to_grid {
-                self.raycast_plane_tool_point(px, py)
-                    .map(|p| {
-                        let scale = self.plane_tool_effective_scale();
-                        self.plane_tool_snap_position(plane_center_on_surface(p, scale[1]))
-                    })
-                    .or(stored)
-            } else {
-                stored.or_else(|| {
-                    self.raycast_plane_tool_point(px, py).map(|p| {
-                        let scale = self.plane_tool_effective_scale();
-                        plane_center_on_surface(p, scale[1])
-                    })
-                })
-            }
-        } else {
-            stored
-        };
-
+        // The click places exactly where the ghost is shown.
+        let position = stored.or_else(|| {
+            let (px, py) = pixels?;
+            self.plane_tool_spot(px, py)
+        });
         let Some(pos) = position else {
             send_event(&EngineEvent::Error {
                 message: "[plane_tool] sin posición (apunta al suelo o una superficie)".into(),

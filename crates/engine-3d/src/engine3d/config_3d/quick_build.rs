@@ -2,6 +2,7 @@
 
 use glam::{Vec3, Vec4};
 
+use crate::engine3d::config_3d::placement_ghost::shape_local_bounds;
 use crate::engine3d::config_3d::{is_fbx_model_path, is_gltf_model_path};
 use crate::engine3d::config_compat::ActiveTool;
 use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, Transform};
@@ -14,6 +15,7 @@ use crate::engine3d::ipc::{
     BlueprintPlacementMeta, EngineCommand, EngineCommand3dOnly, EngineCommandCommon, EngineEvent,
     SaveAnimationSnapshot, SaveScriptSnapshot, send_event,
 };
+use crate::engine3d::mesh::BoxShapeKind;
 use rai_engine_core::editor_defaults::entity_label_for_category;
 
 pub const GHOST_OFFSCREEN: f32 = -99999.0;
@@ -248,6 +250,8 @@ impl State {
         Some((ray_origin, world_dir))
     }
 
+    /// World surface under the pixel (terraform brush; ghosts use
+    /// `solve_ghost_spot`).
     pub fn raycast_placement_point(&mut self, pixel_x: f32, pixel_y: f32) -> Option<[f32; 3]> {
         let (origin, dir) = self.viewport_ray(pixel_x, pixel_y)?;
 
@@ -260,23 +264,6 @@ impl State {
         }
 
         Some(raycast_ground_point(origin, dir, 0.0).to_array())
-    }
-
-    fn quick_build_snap_position_3d(&self, pos: [f32; 3]) -> [f32; 3] {
-        if !self.ctrl_held {
-            return pos;
-        }
-        let cell = self.grid_config.cell_size.max(0.05);
-        let scale = self
-            .quick_build_effective_scale_3d()
-            .unwrap_or([1.0, 1.0, 1.0]);
-        let half_x = scale[0].abs() * 0.5;
-        let half_z = scale[2].abs() * 0.5;
-        [
-            snap_axis_edges_to_grid(pos[0], half_x, cell),
-            pos[1],
-            snap_axis_edges_to_grid(pos[2], half_z, cell),
-        ]
     }
 
     fn quick_build_effective_scale_3d(&self) -> Option<[f32; 3]> {
@@ -349,6 +336,7 @@ impl State {
         }
         let scale = self.quick_build_preview_scale.unwrap_or([1.0, 1.0, 1.0]);
         self.quick_build_ghost_id = self.load_quick_build_ghost_3d(&path, scale);
+        self.refresh_tool_ghost();
     }
 
     pub fn update_tool_overlay_cursor_3d(&mut self, pixel_x: f32, pixel_y: f32) {
@@ -364,43 +352,84 @@ impl State {
             return;
         }
 
-        let is_particle = matches!(self.active_tool, ActiveTool::PlaceParticleEmitter { .. });
-        if !matches!(
-            self.active_tool,
-            ActiveTool::QuickBuildPlace { .. } | ActiveTool::PlaceParticleEmitter { .. }
-        ) {
-            return;
-        }
-
-        let Some(raw) = self.raycast_placement_point(pixel_x, pixel_y) else {
+        let Some(spot) = self.quick_build_spot(pixel_x, pixel_y) else {
             return;
         };
-        let ground = self.quick_build_snap_position_3d(raw);
-        let target = if self.pending_box_shape.is_some() {
-            self.shape_ground_to_placement_pos(ground)
-        } else {
-            ground
-        };
-        let scale = if is_particle {
-            None
-        } else {
-            self.quick_build_effective_scale_3d()
-        };
-
         match &mut self.active_tool {
             ActiveTool::QuickBuildPlace { cursor_world }
-            | ActiveTool::PlaceParticleEmitter { cursor_world } => *cursor_world = Some(ground),
-            _ => {}
+            | ActiveTool::PlaceParticleEmitter { cursor_world } => {
+                *cursor_world = Some(spot);
+            }
+            _ => return,
         }
-
+        let rotation = self.quick_build_ghost_rotation();
+        let scale = self.quick_build_effective_scale_3d();
         if let Some(ghost_id) = self.quick_build_ghost_id
             && let Some(t) = self.world.get_mut::<Transform>(ghost_id)
         {
             if let Some(scale) = scale {
-                t.scale = Vec3::new(scale[0], scale[1], scale[2]);
+                t.scale = Vec3::from_array(scale);
             }
-            t.position = Vec3::new(target[0], target[1], target[2]);
+            t.rotation = rotation;
+            t.position = Vec3::from_array(spot);
         }
+    }
+
+    /// Re-aims the ghost without a mouse move (it rotated, or the scene changed).
+    pub fn refresh_tool_ghost(&mut self) {
+        if let Some((x, y)) = self.tool_cursor_pixels {
+            self.update_tool_overlay_cursor_3d(x, y);
+        }
+    }
+
+    fn quick_build_ghost_rotation(&self) -> glam::Quat {
+        if self.pending_box_shape.is_some() {
+            self.pending_box_shape_rotation_quat()
+        } else if matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
+            let [x, y, z, w] = self
+                .quick_build_blueprint
+                .as_ref()
+                .map_or(DEFAULT_ROTATION, |blueprint| blueprint.rotation);
+            glam::Quat::from_xyzw(x, y, z, w).normalize()
+        } else {
+            glam::Quat::IDENTITY
+        }
+    }
+
+    /// Spot under the pixel for the active model, figure or emitter ghost.
+    fn quick_build_spot(&mut self, pixel_x: f32, pixel_y: f32) -> Option<[f32; 3]> {
+        let (bounds, scale) = match self.active_tool {
+            ActiveTool::QuickBuildPlace { .. } => {
+                let scale = self
+                    .quick_build_effective_scale_3d()
+                    .unwrap_or([1.0, 1.0, 1.0]);
+                let bounds = match (&self.pending_box_shape, &self.quick_build_preview_path) {
+                    (Some(shape), _) => Some(shape_local_bounds(BoxShapeKind::parse(&shape.shape))),
+                    (None, Some(path)) => self.cached_model_bounds(path),
+                    (None, None) => None,
+                };
+                (bounds, Vec3::from_array(scale))
+            }
+            ActiveTool::PlaceParticleEmitter { .. } => {
+                let scale = self
+                    .quick_build_ghost_id
+                    .and_then(|id| self.world.get::<Transform>(id))
+                    .map_or(Vec3::ONE, |t| t.scale);
+                (None, scale)
+            }
+            _ => return None,
+        };
+        let snap =
+            self.ctrl_held || (self.pending_box_shape.is_some() && self.pending_box_shape_snap);
+        let rotation = self.quick_build_ghost_rotation();
+        self.solve_ghost_spot(
+            pixel_x,
+            pixel_y,
+            bounds.unwrap_or(([-0.5; 3], [0.5; 3])),
+            rotation,
+            scale,
+            snap,
+        )
     }
 
     pub fn handle_tool_click_3d(&mut self, pixel_x: f32, pixel_y: f32) -> bool {
@@ -408,19 +437,13 @@ impl State {
             return false;
         }
 
-        let fit_to_grid = self.ctrl_held;
         let cursor_world = match &self.active_tool {
             ActiveTool::QuickBuildPlace { cursor_world } => *cursor_world,
             _ => None,
         };
 
-        let position = if fit_to_grid {
-            self.raycast_placement_point(pixel_x, pixel_y)
-                .map(|p| self.quick_build_snap_position_3d(p))
-                .or(cursor_world)
-        } else {
-            cursor_world.or_else(|| self.raycast_placement_point(pixel_x, pixel_y))
-        };
+        // What the ghost shows is what gets placed.
+        let position = cursor_world.or_else(|| self.quick_build_spot(pixel_x, pixel_y));
 
         let Some([cx, cy, cz]) = position else {
             log::warn!(
@@ -654,29 +677,27 @@ impl State {
             ActiveTool::PlaceParticleEmitter { cursor_world } => *cursor_world,
             _ => None,
         };
-        let position = if let Some((px, py)) = pixels {
-            let raw = self.raycast_placement_point(px, py);
-            if self.ctrl_held {
-                raw.map(|p| self.quick_build_snap_position_3d(p)).or(stored)
-            } else {
-                stored.or(raw)
-            }
-        } else {
-            stored
-        };
+        let position = stored.or_else(|| {
+            let (px, py) = pixels?;
+            self.quick_build_spot(px, py)
+        });
         let Some([x, y, z]) = position else {
             send_event(&EngineEvent::Error {
                 message: "[partículas] sin posición (mueve el ghost sobre el suelo)".into(),
             });
             return false;
         };
-        // El punto del raycast apoya sobre la superficie: su altura es el suelo
-        // que el emisor debe usar como plano de colisión (snapshot del ghost).
+        // El ghost apoya sobre la superficie: su base es el suelo que el
+        // emisor debe usar como plano de colisión.
+        let half = self
+            .quick_build_ghost_id
+            .and_then(|id| self.world.get::<Transform>(id))
+            .map_or(0.0, |t| t.scale.y.abs() * 0.5);
         send_event(&EngineEvent::ParticleEmitterPlaced {
             x,
             y,
             z,
-            ground_y: y,
+            ground_y: y - half,
         });
         true
     }
@@ -685,23 +706,15 @@ impl State {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
             return false;
         }
-        let fit_to_grid =
-            self.ctrl_held || (self.pending_box_shape.is_some() && self.pending_box_shape_snap);
         let stored = match &self.active_tool {
             ActiveTool::QuickBuildPlace { cursor_world } => *cursor_world,
             _ => None,
         };
-        let position = if let Some((px, py)) = pixels {
-            if fit_to_grid {
-                self.raycast_placement_point(px, py)
-                    .map(|p| self.quick_build_snap_position_3d(p))
-                    .or(stored)
-            } else {
-                stored.or_else(|| self.raycast_placement_point(px, py))
-            }
-        } else {
-            stored
-        };
+        // The click places exactly where the ghost is shown.
+        let position = stored.or_else(|| {
+            let (px, py) = pixels?;
+            self.quick_build_spot(px, py)
+        });
         let Some(pos) = position else {
             send_event(&EngineEvent::Error {
                 message: "[quick_build] sin posición (mueve el ghost sobre el suelo)".into(),
@@ -713,23 +726,21 @@ impl State {
             shape.width = shape.width.abs().max(0.05);
             shape.height = shape.height.abs().max(0.05);
             shape.depth = shape.depth.abs().max(0.05);
-            let place_pos = self.shape_ground_to_placement_pos(pos);
+
             let rot = self.pending_box_shape_rotation_quat();
             let name = if self.pending_box_shape_name.trim().is_empty() {
                 "Box".to_string()
             } else {
                 self.pending_box_shape_name.trim().to_string()
             };
-            let _id = self.spawn_user_box_with_shape(
-                &name,
-                place_pos,
-                [rot.x, rot.y, rot.z, rot.w],
-                shape,
-            );
+            let _id =
+                self.spawn_user_box_with_shape(&name, pos, [rot.x, rot.y, rot.z, rot.w], shape);
             // Keep placing (shape tool stays active) unless explicitly place-once.
             if self.quick_build_place_once {
                 self.finish_place_once_if_needed();
             }
+            // The ghost now overlaps what was just placed: move it out.
+            self.refresh_tool_ghost();
             return true;
         }
         let scale = self
@@ -738,6 +749,7 @@ impl State {
         let placed = self.place_quick_build_model_at(pos, scale).is_some();
         if placed {
             self.finish_place_once_if_needed();
+            self.refresh_tool_ghost();
         }
         placed
     }
@@ -756,15 +768,6 @@ impl State {
         )
     }
 
-    /// Shapes are unit-centered meshes; raise placement by half height so they rest on the surface.
-    pub fn shape_ground_to_placement_pos(&self, ground: [f32; 3]) -> [f32; 3] {
-        let half_h = self
-            .pending_box_shape
-            .as_ref()
-            .map(|s| s.height.abs().max(0.05) * 0.5)
-            .unwrap_or(0.0);
-        [ground[0], ground[1] + half_h, ground[2]]
-    }
     pub fn rotate_pending_box_shape(&mut self, delta_deg: f32) {
         if self.pending_box_shape.is_none() {
             return;
@@ -778,6 +781,22 @@ impl State {
             && let Some(t) = self.world.get_mut::<Transform>(ghost_id)
         {
             t.rotation = quat;
+        }
+        // Its extents changed: keep it outside the other entities.
+        self.refresh_tool_ghost();
+    }
+
+    /// Turns the figure ghost while Q or E stays pressed.
+    pub fn box_shape_rotate_tick(&mut self) {
+        if self.pending_box_shape.is_none() {
+            self.box_shape_rotate_held.clear();
+            return;
+        }
+        let direction = self.box_shape_rotate_held.direction();
+        if direction != 0.0 {
+            // Q turns one way and E the other, at the terraform brush speed.
+            let speed = rai_engine_core::terraform::TERRAFORM_ROTATE_SPEED_RAD_PER_S.to_degrees();
+            self.rotate_pending_box_shape(-direction * speed * self.delta_time.clamp(0.0, 0.05));
         }
     }
 

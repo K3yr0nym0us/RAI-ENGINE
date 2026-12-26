@@ -165,7 +165,29 @@ quick_build:
       - Colocación: spawn con blueprint_id, scripts/animaciones/física de plantilla
       - apply_blueprint_instance_metadata aplica default animation y root motion
       - Nombre instancia incremental (Environment_05, Object_02, …)
-      - Spawn usa transform_position_for_visual_center (centro mesh en punto de click)
+      - Spawn en la posición exacta del fantasma (ver placement_solver)
+  placement_solver:
+    applies_to: >-
+      Todos los fantasmas 3D: figuras, blueprints, modelos, Crear entidad (incluidos personajes),
+      emisor de partículas/agua y planos de colisión/área de ejecución. El pincel de
+      terraformación queda fuera (trabaja sobre el terreno). El 2D no cambia.
+    files:
+      - crates/engine-3d/src/engine3d/config_3d/placement_solid.rs (geometría pura + tests)
+      - crates/engine-3d/src/engine3d/config_3d/placement_ghost.rs (obstáculos y puntería)
+    rules:
+      - La cara bajo el rayo del ratón decide el lado; el fantasma la toca por fuera y desliza con el ratón
+      - Extensiones reales del fantasma (mesh, rotación, escala, pivote descentrado)
+      - Nunca solapa una entidad sólida; se desliza por la superficie y, si no hay hueco, se aleja o sube
+      - No baja del suelo por defecto
+      - La rejilla (Ctrl o snap de la figura) solo ajusta tangencialmente
+      - El clic coloca exactamente donde se muestra el fantasma
+      - La edición manual de posición en propiedades no está restringida
+    obstacles: >-
+      Cajas orientadas de las entidades con malla. No bloquean fantasmas, suelo, terreno, agua,
+      áreas de ejecución, cámara, luces ni probes.
+    limitations:
+      - Figuras huecas o inclinadas (torus, tubo, arco, rampa, escaleras) cuentan como su caja
+      - Un modelo grande que envuelve espacio (habitación, escenario completo) también es su caja
   events:
     - quick_build_ghost_ready
     - entity_created { id, blueprint_id } → el editor registra la instancia y sus overrides

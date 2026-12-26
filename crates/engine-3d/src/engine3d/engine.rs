@@ -160,6 +160,8 @@ pub struct State {
     pub plane_tool_preview_scale: Option<[f32; 3]>,
     pub plane_tool_tex_cache: std::collections::HashMap<[u8; 4], usize>,
     /// Reservado (obsoleto): rotación Q/E solo vía polling OS en el tick del motor.
+    /// Q/E held while placing a figure.
+    pub box_shape_rotate_held: rai_engine_core::terraform::TerraformRotateHeld,
     pub plane_tool_rotate_left: bool,
     pub plane_tool_rotate_right: bool,
     /// Ventana nativa con foco: rotación vía OS. Sin foco: flags IPC (sidebar nativa).

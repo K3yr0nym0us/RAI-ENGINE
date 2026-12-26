@@ -801,11 +801,13 @@ impl App {
                             state.active_tool,
                             crate::engine3d::config_compat::ActiveTool::QuickBuildPlace { .. }
                         )
-                        && let Some(is_q) = qe_rotate_key(physical_key, text.as_deref())
+                        && let Some(q) = qe_rotate_key(physical_key, text.as_deref())
                     {
-                        if pressed && !repeat {
-                            let delta = if is_q { -15.0 } else { 15.0 };
-                            state.rotate_pending_box_shape(delta);
+                        // Held keys: the tick turns the ghost until the keyup.
+                        if pressed {
+                            state.box_shape_rotate_held.press(q, repeat);
+                        } else {
+                            state.box_shape_rotate_held.release(q);
                         }
                         return false;
                     }
@@ -1021,6 +1023,7 @@ impl App {
                         // `pressed` de teclado quedaría colgado.
                         state.clear_ui_menu_pressed();
                         state.clear_plane_tool_rotate_held();
+                        state.box_shape_rotate_held.clear();
                         state.terraform_release();
                         state.terraform_clear_rotate_held();
                         if self.cursor_captured {
