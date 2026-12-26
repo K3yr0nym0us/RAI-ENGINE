@@ -38,6 +38,7 @@ impl EditorWindow {
             app,
             paused: false,
             occluded: false,
+            engine_held_buttons: Default::default(),
             modal_window: None,
             model_picker_window: None,
             texture_progress_window: None,
@@ -358,6 +359,12 @@ impl EditorWindow {
         // sostenido del arrastre. En preview los eventos de rat├│n no pasan
         // por el gate (ver `mouse_bypasses_egui_gate_in_preview`); egui sigue
         // recibiendo el evento por su camino normal.
+        if ends_engine_press(&mut self.engine_held_buttons, event) {
+            if let Some(engine) = self.engine.as_mut() {
+                engine.handle_window_event(event.clone());
+            }
+            return;
+        }
         let preview_early = self
             .engine
             .as_ref()
@@ -424,6 +431,14 @@ impl EditorWindow {
                     .is_some_and(|(rect, position)| rect.contains(position));
                 if !cursor_inside && !preview {
                     return;
+                }
+                if let WindowEvent::MouseInput {
+                    state: winit::event::ElementState::Pressed,
+                    button,
+                    ..
+                } = event
+                {
+                    self.engine_held_buttons.insert(*button);
                 }
                 engine.handle_window_event(event.clone());
             }
@@ -539,6 +554,7 @@ impl EditorWindow {
             element_config_window: _,
             particle_placement_active: _,
             play_ui_menu_open: _,
+            engine_held_buttons: _,
             window,
         } = self;
 

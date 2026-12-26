@@ -281,6 +281,8 @@ pub(super) struct EditorWindow {
     /// sin edición HUD el ESC se reenvía siempre, abierto o cerrado); se
     /// conserva como espejo del estado del menú del motor.
     play_ui_menu_open: bool,
+    /// Mouse buttons whose press reached the engine: their release must too.
+    engine_held_buttons: std::collections::HashSet<winit::event::MouseButton>,
     /// Kept last: fields drop in declaration order, so the native window must
     /// outlive the embedded engine `State` and its GPU/surface teardown.
     window: Arc<Window>,
@@ -303,6 +305,23 @@ pub(super) fn forward_event_kind(event: &WindowEvent) -> ForwardEventKind {
         WindowEvent::MouseWheel { .. } => ForwardEventKind::MouseWheel,
         _ => ForwardEventKind::Other,
     }
+}
+
+/// `true` when `event` releases a button the engine saw pressed. It must be
+/// delivered wherever the pointer is, or a drag released over a side bar stays
+/// stuck in the engine.
+pub(super) fn ends_engine_press(
+    held: &mut std::collections::HashSet<winit::event::MouseButton>,
+    event: &WindowEvent,
+) -> bool {
+    matches!(
+        event,
+        WindowEvent::MouseInput {
+            state: winit::event::ElementState::Released,
+            button,
+            ..
+        } if held.remove(button)
+    )
 }
 
 /// En play el ratón pertenece a la superficie del juego: sus eventos no

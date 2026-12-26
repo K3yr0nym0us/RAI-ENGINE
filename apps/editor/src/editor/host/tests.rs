@@ -252,3 +252,23 @@ fn viewport_centre_matches_the_scene_coordinates_of_forwarded_events() {
     assert_eq!((window.x, window.y), (750.0, 425.0));
     assert_eq!((scene.x, scene.y), (500.0, 375.0));
 }
+
+#[test]
+fn a_release_follows_the_press_the_engine_received() {
+    use winit::event::{DeviceId, ElementState, MouseButton};
+
+    let input = |state, button| WindowEvent::MouseInput {
+        device_id: DeviceId::dummy(),
+        state,
+        button,
+    };
+    let release = input(ElementState::Released, MouseButton::Left);
+    let mut held = std::collections::HashSet::from([MouseButton::Left]);
+
+    let press = input(ElementState::Pressed, MouseButton::Left);
+    assert!(!ends_engine_press(&mut held, &press));
+    let other = input(ElementState::Released, MouseButton::Right);
+    assert!(!ends_engine_press(&mut held, &other));
+    assert!(ends_engine_press(&mut held, &release));
+    assert!(!ends_engine_press(&mut held, &release));
+}
