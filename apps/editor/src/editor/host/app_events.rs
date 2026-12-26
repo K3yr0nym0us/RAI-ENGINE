@@ -316,6 +316,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_shapes_window_event(event);
             return;
         }
+        let is_assistant = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .assistant_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_assistant {
+            self.handle_assistant_window_event(event);
+            return;
+        }
         let is_element_config = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .element_config_window
@@ -548,6 +558,7 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 editor.sync_texture_progress_window(event_loop);
                 editor.sync_tooltip_window(event_loop);
                 editor.sync_terraform_window(event_loop);
+                editor.sync_assistant_window(event_loop);
                 editor.sync_element_config_window(event_loop);
                 #[cfg(feature = "profiling")]
                 editor.sync_profiler_window(event_loop);

@@ -46,6 +46,7 @@ impl EditorWindow {
             tooltip_window: None,
             terraform_window: None,
             shapes_window: None,
+            assistant_window: None,
             #[cfg(feature = "profiling")]
             profiler_window: None,
             element_config_window: None,
@@ -518,6 +519,7 @@ impl EditorWindow {
                 || self.tooltip_window.is_some()
                 || self.terraform_window.is_some()
                 || self.shapes_window.is_some()
+                || self.assistant_window.is_some()
                 || self.element_config_window.is_some()
                 || self.profiler_window.is_some()
         }
@@ -530,6 +532,7 @@ impl EditorWindow {
                 || self.tooltip_window.is_some()
                 || self.terraform_window.is_some()
                 || self.shapes_window.is_some()
+                || self.assistant_window.is_some()
                 || self.element_config_window.is_some()
         }
     }
@@ -553,6 +556,7 @@ impl EditorWindow {
             tooltip_window: _,
             terraform_window: _,
             shapes_window: _,
+            assistant_window: _,
             #[cfg(feature = "profiling")]
                 profiler_window: _,
             element_config_window: _,

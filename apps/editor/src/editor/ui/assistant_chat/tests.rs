@@ -367,11 +367,15 @@ fn mascot_click_closes_settings_and_opens_chat() {
     // Closing the popup re-arms exactly one bootstrap on next open.
     assert!(!state.settings_bootstrap_attempted);
 
-    // Gear close path resets it too (and never opens chat).
+    // A second gear click focuses the open window instead of closing it.
     let mut state = AssistantState::default();
     state.settings_open = true;
-    state.settings_bootstrap_attempted = true;
     on_gear_clicked(&mut state);
+    assert!(state.settings_open && state.settings_focus_requested);
+
+    // Closing the window resets the gate too (and never opens chat).
+    state.settings_bootstrap_attempted = true;
+    close_settings_state(&mut state);
     assert!(!state.settings_open);
     assert!(!state.open);
     assert!(!state.settings_bootstrap_attempted);

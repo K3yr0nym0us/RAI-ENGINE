@@ -1,4 +1,4 @@
-use egui::{Align, Layout, RichText};
+use egui::RichText;
 use egui_phosphor::regular as icons;
 use serde_json::json;
 
@@ -10,56 +10,50 @@ use crate::editor::plugins;
 use crate::editor::theme;
 use crate::editor::ui::components::{self as ui_kit, ModalButtonStyle};
 
-use super::state::*;
+use super::state::close_settings_state;
 
-/// Settings popup opened from the mascot gear. Anchored where the chat
-/// bubble sits (left of the pet), drawn last so it stays on top. Opening
-/// it never downloads or installs anything: the binary ships next to the
-/// editor (build time) and the server auto-starts at editor startup.
-pub(super) fn settings_area(ctx: &egui::Context, app: &mut EditorApp, pet: egui::Rect) {
-    let locale = app.cli.locale;
-    let size = egui::vec2(SETTINGS_WIDTH, SETTINGS_HEIGHT_ESTIMATE);
-    let (pos, _) = bubble_placement(pet, size, ctx.content_rect());
-    egui::Area::new(egui::Id::new("editor_assistant_settings"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(pos)
-        .movable(false)
-        .show(ctx, |ui| {
-            egui::Frame::new()
-                .fill(theme::PANEL_BG)
-                .stroke(egui::Stroke::new(1.5, theme::BORDER))
-                .corner_radius(14)
-                .inner_margin(egui::Margin::same(12))
-                .show(ui, |ui| {
-                    ui.set_width(SETTINGS_WIDTH - BUBBLE_MARGIN * 2.0);
-                    settings_body(ui, app, locale);
-                });
-        });
+const DISCONNECT_WIDTH: f32 = 130.0;
+const CONNECT_WIDTH: f32 = 110.0;
+
+/// Closes the settings window (X, Esc or footer button).
+pub(crate) fn close_settings(app: &mut EditorApp) {
+    close_settings_state(&mut app.assistant);
 }
 
-pub(super) fn settings_body(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
-    ui.horizontal(|ui| {
-        ui_kit::modal_title(ui, tr(locale, "Assistant settings"));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui_kit::icon_action(ui, icons::X, 22.0, theme::TEXT, tr(locale, "Close")) {
-                app.assistant.settings_open = false;
-                app.assistant.settings_bootstrap_attempted = false;
+/// Body of the native settings window. Opening it never downloads or installs
+/// anything: the binary ships next to the editor (build time) and the server
+/// auto-starts at editor startup.
+pub(crate) fn show_settings_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
+    let locale = app.cli.locale;
+    ui_kit::modal_panel(ui, |ui| {
+        connection_section(ui, app, locale);
+        if app.assistant.settings_busy {
+            ui.add_space(6.0);
+            ui_kit::inline_loader(ui, tr(locale, "Loading…"));
+        }
+        if let Some(error) = &app.assistant.settings_error {
+            ui.add_space(6.0);
+            ui.label(RichText::new(error).size(11.0).color(theme::DANGER));
+        }
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(8.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            if ui_kit::modal_button(
+                ui,
+                icons::X,
+                tr(locale, "Close"),
+                ModalButtonStyle::Secondary,
+                CONNECT_WIDTH,
+                true,
+            ) {
+                close_settings(app);
             }
         });
     });
-    ui.add_space(6.0);
-    connection_section(ui, app, locale);
-    if app.assistant.settings_busy {
-        ui.add_space(6.0);
-        ui_kit::inline_loader(ui, tr(locale, "Loading…"));
-    }
-    if let Some(error) = &app.assistant.settings_error {
-        ui.add_space(6.0);
-        ui.label(RichText::new(error).size(11.0).color(theme::DANGER));
-    }
 }
 
-pub(super) fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
+fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale: Locale) {
     let running = plugin_runtime::server_running();
     let busy = app.assistant.settings_busy;
     if app.assistant.settings_go_connected {
@@ -83,7 +77,7 @@ pub(super) fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale:
                 icons::X,
                 tr(locale, "Disconnect"),
                 ModalButtonStyle::Secondary,
-                110.0,
+                DISCONNECT_WIDTH,
                 running && !busy,
             ) {
                 plugins::action(app, "disconnect_go", json!({}));
@@ -100,8 +94,8 @@ pub(super) fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale:
             // No password variant exists in the widget catalog: mirror the
             // old panel's password field, sized to the remaining row width
             // and matched to the 30px Connect button height, with a solid
-            // visible border (OUTLINE_SECONDARY reads on the dark popup).
-            let width = (ui.available_width() - 92.0).max(110.0);
+            // visible border (OUTLINE_SECONDARY reads on the dark panel).
+            let width = (ui.available_width() - CONNECT_WIDTH - 8.0).max(110.0);
             egui::Frame::new()
                 .fill(theme::INPUT_BG)
                 .stroke(egui::Stroke::new(1.5, theme::OUTLINE_SECONDARY))
@@ -123,7 +117,7 @@ pub(super) fn connection_section(ui: &mut egui::Ui, app: &mut EditorApp, locale:
                 icons::PLUG,
                 tr(locale, "Connect"),
                 ModalButtonStyle::Primary,
-                84.0,
+                CONNECT_WIDTH,
                 running && !busy && app.assistant.settings_token.trim().len() >= 8,
             ) {
                 let key = app.assistant.settings_token.trim().to_string();

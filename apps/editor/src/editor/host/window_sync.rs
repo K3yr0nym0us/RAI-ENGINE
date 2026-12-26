@@ -118,6 +118,46 @@ impl EditorWindow {
         }
     }
 
+    /// RAI-AGENT settings window (auxiliary, coexists). The gear asks to
+    /// focus it when it is already open.
+    pub(super) fn sync_assistant_window(&mut self, event_loop: &ActiveEventLoop) {
+        let wants = self.app.assistant.settings_open;
+        let focus = std::mem::take(&mut self.app.assistant.settings_focus_requested);
+        if !wants {
+            self.assistant_window = None;
+            return;
+        }
+        let locale = self.app.cli.locale;
+        if let Some(window) = self.assistant_window.as_mut() {
+            if window.locale() != locale {
+                let title = Self::modal_title(NativeModal::AssistantSettings, &self.app);
+                window.set_locale(locale, title);
+            }
+            if focus {
+                window.focus();
+            }
+            return;
+        }
+        let title = Self::modal_title(NativeModal::AssistantSettings, &self.app);
+        match ModalWindow::open(
+            event_loop,
+            self.gpu.shared_gpu(),
+            self.window.as_ref(),
+            app_window_icon(),
+            NativeModal::AssistantSettings,
+            title.clone(),
+        ) {
+            Ok(mut window) => {
+                window.set_locale(locale, title);
+                self.assistant_window = Some(window);
+            }
+            Err(error) => {
+                log::error!("[editor] ventana de ajustes del asistente: {error}");
+                crate::editor::ui::assistant_chat::close_settings(&mut self.app);
+            }
+        }
+    }
+
     /// Figure picker window: native auxiliary (coexists). Opens at the top-left
     /// corner of the editor window.
     pub(super) fn sync_shapes_window(&mut self, event_loop: &ActiveEventLoop) {
@@ -373,6 +413,7 @@ impl EditorWindow {
                 }
             }
             NativeModal::Profiler => tr(locale, "Profiler").to_string(),
+            NativeModal::AssistantSettings => tr(locale, "Assistant settings").to_string(),
             NativeModal::Confirm(_) | NativeModal::Form(_) => {
                 crate::editor::ui::dialogs::title(app, kind)
             }
@@ -752,6 +793,9 @@ impl EditorWindow {
                     // si llegara, equivale a cerrar la mini sin m├ís.
                     NativeModal::ElementConfig => {
                         self.app.hud_editor.mini_element = None;
+                    }
+                    NativeModal::AssistantSettings => {
+                        crate::editor::ui::assistant_chat::close_settings(&mut self.app);
                     }
                     NativeModal::Confirm(_) | NativeModal::Form(_) => {}
                 }

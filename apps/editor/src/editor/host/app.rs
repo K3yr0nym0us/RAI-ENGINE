@@ -11,6 +11,7 @@ impl EditorApplication {
             editor.sync_tooltip_window(event_loop);
             editor.sync_terraform_window(event_loop);
             editor.sync_shapes_window(event_loop);
+            editor.sync_assistant_window(event_loop);
             editor.sync_element_config_window(event_loop);
             #[cfg(feature = "profiling")]
             editor.sync_profiler_window(event_loop);
@@ -25,6 +26,7 @@ impl EditorApplication {
                 || editor.tooltip_window.is_some()
                 || editor.terraform_window.is_some()
                 || editor.shapes_window.is_some()
+                || editor.assistant_window.is_some()
                 || editor.element_config_window.is_some()
                 || editor.profiler_window.is_some();
             #[cfg(not(feature = "profiling"))]
@@ -35,6 +37,7 @@ impl EditorApplication {
                 || editor.tooltip_window.is_some()
                 || editor.terraform_window.is_some()
                 || editor.shapes_window.is_some()
+                || editor.assistant_window.is_some()
                 || editor.element_config_window.is_some();
             if has_aux {
                 let now = Instant::now();
@@ -61,6 +64,9 @@ impl EditorApplication {
                     }
                     if let Some(shapes) = editor.shapes_window.as_ref() {
                         shapes.request_redraw();
+                    }
+                    if let Some(assistant) = editor.assistant_window.as_ref() {
+                        assistant.request_redraw();
                     }
                     if let Some(config) = editor.element_config_window.as_ref() {
                         config.request_redraw();

@@ -270,6 +270,8 @@ pub(super) struct EditorWindow {
     terraform_window: Option<ModalWindow>,
     /// Figure picker: native auxiliary window (coexists with the editor).
     shapes_window: Option<ModalWindow>,
+    /// RAI-AGENT settings (auxiliary, coexists and never blocks).
+    assistant_window: Option<ModalWindow>,
     /// Panel de profiling de puffin: ventana nativa auxiliar independiente del
     /// `egui_ctx` principal, creada/destruida con el toggle «Profiler».
     #[cfg(feature = "profiling")]

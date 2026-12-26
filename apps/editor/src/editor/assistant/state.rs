@@ -93,6 +93,8 @@ pub struct AssistantState {
     pub icon_pointing: Option<egui::TextureHandle>,
     /// Settings popup (gear in the bubble header) visible.
     pub settings_open: bool,
+    /// The gear was clicked with the settings window already open.
+    pub settings_focus_requested: bool,
     /// Models fetched from the running server for the settings combo.
     pub settings_models: Vec<super::AssistantModelOption>,
     /// Model persisted in plugin preferences, mirrored for the combo.
@@ -149,6 +151,7 @@ impl Default for AssistantState {
             icon_thinking: None,
             icon_pointing: None,
             settings_open: false,
+            settings_focus_requested: false,
             settings_models: Vec::new(),
             settings_selected_model: None,
             settings_go_connected: false,

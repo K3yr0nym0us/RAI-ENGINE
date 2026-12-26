@@ -82,13 +82,6 @@ pub(super) const VISUAL_MASCOT_LEFT: f32 = 0.2041;
 pub(super) const VISUAL_MASCOT_TOP: f32 = 0.2051;
 pub(super) const VISUAL_MASCOT_RIGHT: f32 = 0.8115;
 pub(super) const VISUAL_MASCOT_BOTTOM: f32 = 0.7539;
-/// Width of the assistant settings popup.
-pub(super) const SETTINGS_WIDTH: f32 = 360.0;
-/// Estimated height of the slimmed settings popup (title/X row 30 +
-/// token label ~15 + field/Connect row 30 + stored-token hint ~28 over
-/// 2 lines + login button 30 + frame margins 24 + ~5x6 item spacing),
-/// used to place it next to the pet like the chat bubble.
-pub(super) const SETTINGS_HEIGHT_ESTIMATE: f32 = 210.0;
 /// Delay after the visibility gate opens (engine `Ready` with no
 /// OpenCode update running) before the mascot spawns at all: it is not
 /// drawn (nor hit-tested) while the accumulated presented-frame time
@@ -709,16 +702,22 @@ pub(super) fn on_mascot_clicked(state: &mut AssistantState) -> MascotClickAction
     MascotClickAction::Open
 }
 
-/// Gear click: toggles the settings popup; opening it also dismisses the
-/// greeting permanently. Closing it resets the per-open bootstrap gate.
+/// Gear click: opens the settings window, or focuses it when already open.
+/// Opening it also dismisses the greeting permanently.
 pub(super) fn on_gear_clicked(state: &mut AssistantState) {
-    state.settings_open = !state.settings_open;
     if state.settings_open {
-        state.greeting_dismissed = true;
-        close_models_picker(state);
-    } else {
-        state.settings_bootstrap_attempted = false;
+        state.settings_focus_requested = true;
+        return;
     }
+    state.settings_open = true;
+    state.greeting_dismissed = true;
+    close_models_picker(state);
+}
+
+/// Closes the settings window and re-arms the per-open bootstrap gate.
+pub(super) fn close_settings_state(state: &mut AssistantState) {
+    state.settings_open = false;
+    state.settings_bootstrap_attempted = false;
 }
 
 /// Edge length (px) of the prefiltered mascot texture for a given

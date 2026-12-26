@@ -155,6 +155,7 @@ impl ModalWindow {
             }
             NativeModal::InteractionTooltip => (TOOLTIP_WIDTH, TOOLTIP_HEIGHT),
             NativeModal::PluginUi => (520.0, 360.0),
+            NativeModal::AssistantSettings => (ASSISTANT_SETTINGS_WIDTH, 260.0),
             NativeModal::Confirm(_) | NativeModal::Form(_) => (dialogs::width(kind), 320.0),
             _ => (INNER_WIDTH, 320.0),
         };
@@ -437,7 +438,7 @@ impl ModalWindow {
         let mut choice = None;
         let mut full_output = self.egui_ctx.run_ui(raw_input, |ui| {
             // Read before the body draws: an open combo takes Esc for itself.
-            if kind.blocks_editor()
+            if (kind.blocks_editor() || kind == NativeModal::AssistantSettings)
                 && !egui::Popup::is_any_open(ui.ctx())
                 && ui.input(|input| input.key_pressed(egui::Key::Escape))
             {
@@ -559,6 +560,14 @@ impl ModalWindow {
                     #[cfg(feature = "profiling")]
                     puffin_egui::profiler_ui(ui);
                 }
+                NativeModal::AssistantSettings => {
+                    let scroll = egui::ScrollArea::vertical()
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            crate::editor::ui::assistant_chat::show_settings_in_window(ui, app)
+                        });
+                    content_height = Some(scroll.content_size.y);
+                }
                 NativeModal::Confirm(_) | NativeModal::Form(_) => {
                     let scroll = egui::ScrollArea::vertical()
                         .auto_shrink([false, true])
@@ -672,7 +681,10 @@ impl ModalWindow {
     /// respeta (columnas desde el ancho vigente) hasta que cambie el
     /// contenido; su alto sale siempre del contenido medido.
     fn fit_to_content(&mut self, app: &EditorApp, content_height: Option<f32>) {
-        if !self.fit_to_content && !self.dynamic_size && !dialogs::is_dialog(self.kind) {
+        // Sized from the height measured around the body every frame.
+        let measured_body =
+            dialogs::is_dialog(self.kind) || self.kind == NativeModal::AssistantSettings;
+        if !self.fit_to_content && !self.dynamic_size && !measured_body {
             return;
         }
         if self.fit_to_content && self.fitted && self.kind != NativeModal::Plugins {
@@ -694,7 +706,7 @@ impl ModalWindow {
                 f64::from(layout.width)
             };
             (width, height.max(MIN_INNER_HEIGHT))
-        } else if dialogs::is_dialog(self.kind) {
+        } else if measured_body {
             let measured = f64::from(content_height.unwrap_or_default()).ceil();
             let floor = dialogs::min_height(self.kind).max(MIN_INNER_HEIGHT);
             (self.base_width, measured.max(floor))

@@ -11,7 +11,6 @@ use crate::editor::plugins;
 use crate::editor::theme;
 
 use super::bubble::{bubble_area, speech_tail};
-use super::settings::settings_area;
 use super::state::*;
 
 pub(super) fn ensure_mood_icon(ctx: &egui::Context, state: &mut AssistantState, mood: PetMood) {
@@ -345,7 +344,7 @@ pub(super) fn ensure_icon(
     }
 }
 
-/// Draws the mascot, the chat bubble and (when open) the settings popup.
+/// Draws the mascot and the chat bubble.
 /// Called every frame: streaming continues even when the bubble is closed,
 /// so reopening it shows the reply. Painting is gated on
 /// [`assistant_pet_visible`] (engine ready, no OpenCode update running);
@@ -452,7 +451,4 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     let pet = pet_area(ctx, app, fade_alpha);
     greeting_area(ctx, app, pet, fade_alpha);
     bubble_area(ctx, app, pet);
-    if app.assistant.settings_open {
-        settings_area(ctx, app, pet);
-    }
 }

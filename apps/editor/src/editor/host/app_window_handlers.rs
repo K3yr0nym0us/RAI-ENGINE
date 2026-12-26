@@ -153,6 +153,10 @@ impl EditorApplication {
             Some(NativeModal::ElementConfig) => {
                 editor.app.hud_editor.mini_element = None;
             }
+            // Auxiliary slot: never the main modal.
+            Some(NativeModal::AssistantSettings) => {
+                crate::editor::ui::assistant_chat::close_settings(&mut editor.app);
+            }
             // Dialog slot kinds never reach the main one.
             Some(NativeModal::Confirm(_) | NativeModal::Form(_)) | None => {}
         }
@@ -559,6 +563,67 @@ impl EditorApplication {
             WindowEvent::RedrawRequested => {
                 if let Err(error) = window.render(&mut editor.app) {
                     log::error!("[editor] ventana config elemento HUD: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Assistant settings window events: X and Esc close it.
+    pub(super) fn handle_assistant_window_event(&mut self, event: WindowEvent) {
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        if matches!(event, WindowEvent::CloseRequested) {
+            crate::editor::ui::assistant_chat::close_settings(&mut editor.app);
+            editor.assistant_window = None;
+            return;
+        }
+        let Some(window) = editor.assistant_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana ajustes del asistente: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana ajustes del asistente: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(error) = window.render(&mut editor.app) {
+                    log::error!("[editor] ventana ajustes del asistente: {error}");
+                }
+                if window.take_choice().is_some() {
+                    crate::editor::ui::assistant_chat::close_settings(&mut editor.app);
+                    editor.assistant_window = None;
                 }
             }
             _ => {}

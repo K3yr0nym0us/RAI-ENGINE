@@ -20,7 +20,7 @@ assistant:
     mascot. One click on the mascot opens the chat (and closes the greeting);
     another click closes it. You can drag it anywhere and it stays there; if
     you don't drag it, it follows the corner when you resize or maximize the
-    window. The round gear on the mascot opens the assistant settings.
+    window. The round gear on the mascot opens the assistant settings window.
   chat: |
     Type your question and send it with Enter or the send button. The only
     command you can type is `/models`: as you type `/m…` the suggestion

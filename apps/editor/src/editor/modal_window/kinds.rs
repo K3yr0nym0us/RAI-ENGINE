@@ -70,6 +70,8 @@ pub(crate) enum NativeModal {
     ShapeTool,
     /// Generic host-managed modal declared by a plugin (ui-modal capability).
     PluginUi,
+    /// RAI-AGENT settings: auxiliary window of its own, never blocks.
+    AssistantSettings,
     /// Generic confirmation window (`ui::dialogs`), in the dialog slot.
     Confirm(ConfirmSource),
     /// Small form opened over the editor or one of its windows, same slot.
@@ -122,6 +124,8 @@ impl NativeModal {
 
 /// Ancho interior (puntos egui), alineado con el diseño de las modales nativas.
 pub(super) const INNER_WIDTH: f64 = 380.0;
+/// Fits the token field + Connect row and the longest translated hint.
+pub(super) const ASSISTANT_SETTINGS_WIDTH: f64 = 480.0;
 pub(super) const MIN_INNER_HEIGHT: f64 = 120.0;
 /// Ancho mínimo del modal de propiedades: lo suficiente para una pestaña y sus
 /// campos. El ancho real lo manda `content_width` (solo las pestañas visibles).
