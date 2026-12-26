@@ -15,25 +15,27 @@ use serde_json::json;
 use crate::editor::app::{EditorApp, EditorStatus};
 use crate::editor::i18n::{Text, tr};
 use crate::editor::screen_preview::ScreenPreview;
-use crate::editor::ui::components as ui_kit;
 
 /// Below this width of the central column the buttons drop their labels.
 const COMPACT_WIDTH: f32 = 720.0;
 /// Minimum gap between the center group and the side groups.
 const GROUP_GAP: f32 = 8.0;
-/// Spacing between the pills of the screen selector.
-const SCREEN_PILL_GAP: f32 = 2.0;
+/// The orientation button is the first to drop its label: it sits next to
+/// Play and Debug and would run into the title.
+const ORIENTATION_LABEL_WIDTH: f32 = 980.0;
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     handle_shortcuts(ui, app);
     let text = app.text();
     let bar = ui.max_rect();
     let compact = ui.available_width() < COMPACT_WIDTH;
+    let short_orientation = ui.available_width() < ORIENTATION_LABEL_WIDTH;
 
     let (left_edge, right_edge) = ui.columns(3, |columns| {
         let left = columns[0].with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add_space(8.0);
             left_group(ui, app, compact, &text);
+            orientation_button(ui, app, short_orientation);
         });
 
         let right = columns[2].with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -201,17 +203,12 @@ fn center_group(ui: &mut egui::Ui, app: &mut EditorApp, center_x: f32, gap: egui
             .width()
     }) + 16.0; // badge margins (7+7) + border (1+1)
     let spacing = ui.spacing().item_spacing.x;
-    let selector_width = ui_kit::PILL_ICON_WIDTH * 3.0 + SCREEN_PILL_GAP * 2.0;
-    // Narrow bars drop the title first, then the badge; the selector stays.
-    let show_badge = selector_width + spacing + badge_width <= gap.width();
-    let with_badge = selector_width + spacing + badge_width;
-    let show_title = with_badge + spacing + title_width <= gap.width();
+    // Narrow bars drop the title first; the badge stays.
+    let show_title = badge_width + spacing + title_width <= gap.width();
     let content_width = if show_title {
-        with_badge + spacing + title_width
-    } else if show_badge {
-        with_badge
+        badge_width + spacing + title_width
     } else {
-        selector_width
+        badge_width
     };
     let x = (center_x - content_width * 0.5)
         .min(gap.right() - content_width)
@@ -233,51 +230,43 @@ fn center_group(ui: &mut egui::Ui, app: &mut EditorApp, center_x: f32, gap: egui
                         .color(crate::editor::theme::ACCENT),
                 );
             }
-            if show_badge {
-                badge(
-                    ui,
-                    project_type,
-                    crate::editor::theme::BADGE_GREEN_BG,
-                    crate::editor::theme::BADGE_GREEN_TEXT,
-                    Some(crate::editor::theme::BADGE_GREEN_BORDER),
-                );
-            }
-            screen_selector(ui, app);
+            badge(
+                ui,
+                project_type,
+                crate::editor::theme::BADGE_GREEN_BG,
+                crate::editor::theme::BADGE_GREEN_TEXT,
+                Some(crate::editor::theme::BADGE_GREEN_BORDER),
+            );
         });
     });
 }
 
-/// Which screen the viewport previews.
-fn screen_selector(ui: &mut egui::Ui, app: &mut EditorApp) {
+/// Flips the previewed screen; the icon shows the one in use.
+fn orientation_button(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool) {
     let locale = app.cli.locale;
-    let choices = [
-        (
-            ScreenPreview::Monitor,
-            icons::MONITOR,
-            false,
-            tr(locale, "Preview on a monitor"),
-        ),
-        (
-            ScreenPreview::PhonePortrait,
+    let (icon, tooltip) = match app.screen_preview {
+        ScreenPreview::Monitor => (icons::MONITOR, tr(locale, "Preview on a monitor")),
+        ScreenPreview::PhonePortrait => (
             icons::DEVICE_MOBILE,
-            false,
             tr(locale, "Preview on a phone (portrait)"),
         ),
-        (
-            ScreenPreview::PhoneLandscape,
-            icons::DEVICE_MOBILE,
-            true,
-            tr(locale, "Preview on a phone (landscape)"),
-        ),
-    ];
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = SCREEN_PILL_GAP;
-        for (mode, icon, turned, hint) in choices {
-            if ui_kit::pill_icon_click(ui, icon, turned, app.screen_preview == mode, hint) {
-                app.screen_preview = mode;
-            }
-        }
-    });
+    };
+    let label = if compact {
+        ""
+    } else {
+        tr(locale, "Change orientation")
+    };
+    if labeled_button(
+        ui,
+        icon,
+        label,
+        Some(tooltip),
+        true,
+        app.screen_preview != ScreenPreview::Monitor,
+        crate::editor::theme::INFO,
+    ) {
+        app.screen_preview = app.screen_preview.toggled();
+    }
 }
 
 fn right_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {

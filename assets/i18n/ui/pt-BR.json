@@ -605,16 +605,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Preview on a phone (landscape)"
-      },
-      "source": "Preview on a phone (landscape)",
-      "template": {
-        "text": "Pré-visualizar em um celular (paisagem)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Preview on a phone (portrait)"
       },
       "source": "Preview on a phone (portrait)",
@@ -8853,6 +8843,16 @@
       "source": "Restore sun",
       "template": {
         "text": "Restaurar o sol"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Change orientation"
+      },
+      "source": "Change orientation",
+      "template": {
+        "text": "Mudar orientação"
       }
     }
   ]

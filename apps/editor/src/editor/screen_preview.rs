@@ -14,15 +14,21 @@ pub enum ScreenPreview {
     #[default]
     Monitor,
     PhonePortrait,
-    PhoneLandscape,
 }
 
 impl ScreenPreview {
+    /// The other screen: the top bar button flips between both.
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Monitor => Self::PhonePortrait,
+            Self::PhonePortrait => Self::Monitor,
+        }
+    }
+
     fn aspect(self) -> Option<f32> {
         match self {
             Self::Monitor => None,
             Self::PhonePortrait => Some(PHONE_ASPECT.recip()),
-            Self::PhoneLandscape => Some(PHONE_ASPECT),
         }
     }
 
@@ -113,15 +119,9 @@ mod tests {
     }
 
     #[test]
-    fn landscape_uses_the_full_width_and_centres_vertically() {
-        let screen = ScreenPreview::PhoneLandscape.fit(area(780.0, 600.0), 1.0);
-        assert_eq!(screen.size(), egui::vec2(780.0, 360.0));
-        assert_eq!(screen.min, pos2(268.0, 46.0 + 120.0));
-    }
-
-    #[test]
     fn screen_stays_inside_small_and_scaled_areas() {
-        for mode in [ScreenPreview::PhonePortrait, ScreenPreview::PhoneLandscape] {
+        let mode = ScreenPreview::PhonePortrait;
+        {
             for pixels_per_point in [1.0, 1.25, 1.5, 1.75] {
                 for (width, height) in [(364.0, 160.0), (101.0, 700.0), (1.0, 1.0), (1384.0, 701.0)]
                 {
@@ -137,6 +137,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_button_flips_between_both_screens() {
+        let phone = ScreenPreview::Monitor.toggled();
+        assert_eq!(phone, ScreenPreview::PhonePortrait);
+        assert_eq!(phone.toggled(), ScreenPreview::Monitor);
     }
 
     #[test]

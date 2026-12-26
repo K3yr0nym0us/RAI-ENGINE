@@ -155,10 +155,10 @@ sidebar_native:
       de la entidad. `u.flags` también resalta el hover y el eje activo. Al soltar
       el arrastre NO se recentra la cámara en la selección: solo se guarda el undo.
     screen_preview: |
-      The top bar selector (monitor, phone portrait, phone landscape) is an
+      The top bar button next to Debug (monitor <-> phone portrait) is an
       editor-only session setting (default monitor): not saved in the project
       nor applied to builds. In a phone mode `app.viewport_rect` is the
-      largest 9:19.5 / 19.5:9 rect centred in the central panel, on whole
+      largest 9:19.5 rect centred in the central panel, on whole
       physical pixels (`editor/screen_preview.rs`), so both engines render,
       lay out the HUD, pick and capture at that size. `app.central_rect` is
       the whole panel: it gets the neutral bars, hints, pills, metrics and
