@@ -464,7 +464,9 @@ impl State {
                         }
                     }
                 }
-                ScriptCmd::Log { .. } => {}
+                ScriptCmd::Log { message } => {
+                    log::info!("[script/log] {message}");
+                }
                 ScriptCmd::PlayControllerPressKey { key } => {
                     self.play_controller_script_input.insert(key);
                 }
