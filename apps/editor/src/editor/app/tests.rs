@@ -721,3 +721,23 @@ fn a_rejected_request_does_not_block_saving() {
     app.handle_engine_event(&error);
     assert!(app.can_save());
 }
+
+#[test]
+fn scripts_loaded_by_command_replace_the_saved_copy() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.project_state.entity_meta.insert(
+        "7".to_string(),
+        json!({ "scripts": [{ "name": "door.rhai", "source": "v1" }] }),
+    );
+    let load = |name: &str, source: &str| json!({ "cmd": "load_script", "id": 7, "path": name, "source": source });
+
+    app.apply_engine_command(&load("door.rhai", "v2"));
+    app.apply_engine_command(&load("extra.rhai", "x"));
+    assert_eq!(
+        app.project_state.entity_meta["7"]["scripts"],
+        json!([{ "name": "door.rhai", "source": "v2" }, { "name": "extra.rhai", "source": "x" }])
+    );
+
+    app.apply_engine_command(&json!({ "cmd": "unload_script", "id": 7 }));
+    assert!(app.project_state.entity_meta["7"].get("scripts").is_none());
+}
