@@ -33,6 +33,8 @@ pub const ACCORDION_HEADER_BG: Color32 = Color32::from_rgb(0x12, 0x16, 0x2b);
 pub const ACCORDION_HEADER_HOVER: Color32 = Color32::from_rgb(0x1a, 0x1f, 0x3a);
 pub const ACCORDION_OPEN_BG: Color32 = Color32::from_rgb(0x16, 0x1b, 0x34);
 pub const BORDER: Color32 = Color32::from_rgb(0x2c, 0x31, 0x52);
+/// Neutral bars around the phone screen preview of the editor viewport.
+pub const PREVIEW_BARS: Color32 = Color32::from_rgb(0x16, 0x16, 0x18);
 pub const ACCENT: Color32 = Color32::from_rgb(0x03, 0x55, 0xc4);
 pub const TEXT: Color32 = Color32::from_rgb(0xee, 0xf2, 0xff);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(0xc5, 0xc9, 0xe8);

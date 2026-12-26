@@ -595,6 +595,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Preview on a monitor"
+      },
+      "source": "Preview on a monitor",
+      "template": {
+        "text": "Vorschau auf einem Monitor"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview on a phone (landscape)"
+      },
+      "source": "Preview on a phone (landscape)",
+      "template": {
+        "text": "Vorschau auf einem Smartphone (Querformat)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview on a phone (portrait)"
+      },
+      "source": "Preview on a phone (portrait)",
+      "template": {
+        "text": "Vorschau auf einem Smartphone (Hochformat)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "assignments"
       },
       "source": "assignments",

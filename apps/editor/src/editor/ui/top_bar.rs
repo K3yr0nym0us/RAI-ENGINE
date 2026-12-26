@@ -13,38 +13,58 @@ use egui_phosphor::regular as icons;
 use serde_json::json;
 
 use crate::editor::app::{EditorApp, EditorStatus};
-use crate::editor::i18n::Text;
+use crate::editor::i18n::{Text, tr};
+use crate::editor::screen_preview::ScreenPreview;
+use crate::editor::ui::components as ui_kit;
+
+/// Below this width of the central column the buttons drop their labels.
+const COMPACT_WIDTH: f32 = 720.0;
+/// Minimum gap between the center group and the side groups.
+const GROUP_GAP: f32 = 8.0;
+/// Spacing between the pills of the screen selector.
+const SCREEN_PILL_GAP: f32 = 2.0;
 
 pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     handle_shortcuts(ui, app);
     let text = app.text();
-    let compact = ui.available_width() < 600.0;
+    let bar = ui.max_rect();
+    let compact = ui.available_width() < COMPACT_WIDTH;
 
-    ui.columns(3, |columns| {
-        columns[0].with_layout(Layout::left_to_right(Align::Center), |ui| {
+    let (left_edge, right_edge) = ui.columns(3, |columns| {
+        let left = columns[0].with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add_space(8.0);
-            left_group(ui, app, &text);
+            left_group(ui, app, compact, &text);
         });
 
-        columns[1].with_layout(Layout::left_to_right(Align::Center), |ui| {
-            // El `horizontal` limita la altura al de una fila; sin él el badge
-            // se estiraría para ocupar toda la altura de la barra.
-            ui.horizontal(|ui| center_group(ui, app, compact));
-        });
-
-        columns[2].with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let right = columns[2].with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(8.0);
             right_group(ui, app, compact, &text);
         });
+        (left.response.rect.right(), right.response.rect.left())
     });
+
+    // The center group goes in whatever the side groups actually left free.
+    let gap = egui::Rect::from_x_y_ranges(
+        (left_edge + GROUP_GAP)..=(right_edge - GROUP_GAP),
+        bar.y_range(),
+    );
+    center_group(ui, app, bar.center().x, gap);
 }
 
-fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, text: &Text) {
+fn left_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
     let can_use = app.status == EditorStatus::Ready;
     let play_tip = format!("{} · F2", text.play_game);
     let debug_tip = format!("{} · F3", text.debug_hint);
-    let play_label = format!("{} (F2)", text.play_game);
-    let debug_label = format!("{} (F3)", text.debug);
+    let play_label = if compact {
+        String::new()
+    } else {
+        format!("{} (F2)", text.play_game)
+    };
+    let debug_label = if compact {
+        String::new()
+    } else {
+        format!("{} (F3)", text.debug)
+    };
 
     // En juego el cursor está capturado: este botón solo sirve para entrar,
     // para salir se usa F2 (ver handle_shortcuts).
@@ -158,23 +178,18 @@ fn bold_font(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name("rai-bold".into()))
 }
 
-fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
-    let project_type = app.cli.context.project_type.as_str();
+fn center_group(ui: &mut egui::Ui, app: &mut EditorApp, center_x: f32, gap: egui::Rect) {
+    let project_type = app.cli.context.project_type;
+    let project_type = project_type.as_str();
 
     let title_font = egui::FontId::new(16.0, egui::FontFamily::Name("rai-bold".into()));
 
-    // `ui.horizontal` ocuparía todo el ancho de la columna, así que medimos el
-    // contenido y añadimos el espacio izquierdo necesario para centrarlo.
-    let title_width = if compact {
-        0.0
-    } else {
-        ui.ctx().fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap("RAI-ENGINE".to_owned(), title_font.clone(), Color32::WHITE)
-                .rect
-                .width()
-        })
-    };
+    let title_width = ui.ctx().fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap("RAI-ENGINE".to_owned(), title_font.clone(), Color32::WHITE)
+            .rect
+            .width()
+    });
     let badge_width = ui.ctx().fonts_mut(|fonts| {
         fonts
             .layout_no_wrap(
@@ -184,29 +199,85 @@ fn center_group(ui: &mut egui::Ui, app: &EditorApp, compact: bool) {
             )
             .rect
             .width()
-    }) + 16.0; // márgenes del badge (7+7) + borde (1+1)
-    let content_width = if compact {
-        badge_width
+    }) + 16.0; // badge margins (7+7) + border (1+1)
+    let spacing = ui.spacing().item_spacing.x;
+    let selector_width = ui_kit::PILL_ICON_WIDTH * 3.0 + SCREEN_PILL_GAP * 2.0;
+    // Narrow bars drop the title first, then the badge; the selector stays.
+    let show_badge = selector_width + spacing + badge_width <= gap.width();
+    let with_badge = selector_width + spacing + badge_width;
+    let show_title = with_badge + spacing + title_width <= gap.width();
+    let content_width = if show_title {
+        with_badge + spacing + title_width
+    } else if show_badge {
+        with_badge
     } else {
-        title_width + ui.spacing().item_spacing.x + badge_width
+        selector_width
     };
-    ui.add_space(((ui.available_width() - content_width) * 0.5).max(0.0));
-
-    if !compact {
-        ui.label(
-            RichText::new("RAI-ENGINE")
-                .font(title_font)
-                .color(crate::editor::theme::ACCENT),
-        );
-    }
-
-    badge(
-        ui,
-        project_type,
-        crate::editor::theme::BADGE_GREEN_BG,
-        crate::editor::theme::BADGE_GREEN_TEXT,
-        Some(crate::editor::theme::BADGE_GREEN_BORDER),
+    let x = (center_x - content_width * 0.5)
+        .min(gap.right() - content_width)
+        .max(gap.left());
+    let row = egui::Rect::from_min_size(
+        egui::pos2(x, gap.top()),
+        egui::vec2(content_width, gap.height()),
     );
+    let builder = egui::UiBuilder::new()
+        .max_rect(row)
+        .layout(Layout::left_to_right(Align::Center));
+    ui.scope_builder(builder, |ui| {
+        // A row of its own height, or the badge stretches to the whole bar.
+        ui.horizontal(|ui| {
+            if show_title {
+                ui.label(
+                    RichText::new("RAI-ENGINE")
+                        .font(title_font)
+                        .color(crate::editor::theme::ACCENT),
+                );
+            }
+            if show_badge {
+                badge(
+                    ui,
+                    project_type,
+                    crate::editor::theme::BADGE_GREEN_BG,
+                    crate::editor::theme::BADGE_GREEN_TEXT,
+                    Some(crate::editor::theme::BADGE_GREEN_BORDER),
+                );
+            }
+            screen_selector(ui, app);
+        });
+    });
+}
+
+/// Which screen the viewport previews.
+fn screen_selector(ui: &mut egui::Ui, app: &mut EditorApp) {
+    let locale = app.cli.locale;
+    let choices = [
+        (
+            ScreenPreview::Monitor,
+            icons::MONITOR,
+            false,
+            tr(locale, "Preview on a monitor"),
+        ),
+        (
+            ScreenPreview::PhonePortrait,
+            icons::DEVICE_MOBILE,
+            false,
+            tr(locale, "Preview on a phone (portrait)"),
+        ),
+        (
+            ScreenPreview::PhoneLandscape,
+            icons::DEVICE_MOBILE,
+            true,
+            tr(locale, "Preview on a phone (landscape)"),
+        ),
+    ];
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = SCREEN_PILL_GAP;
+        for (mode, icon, turned, hint) in choices {
+            if ui_kit::pill_icon_click(ui, icon, turned, app.screen_preview == mode, hint) {
+                app.screen_preview = mode;
+            }
+        }
+    });
 }
 
 fn right_group(ui: &mut egui::Ui, app: &mut EditorApp, compact: bool, text: &Text) {
@@ -250,7 +321,12 @@ fn labeled_button(
         fill
     };
 
-    let text = RichText::new(format!("{}  {}", icon, label))
+    let content = if label.is_empty() {
+        icon.to_owned()
+    } else {
+        format!("{icon}  {label}")
+    };
+    let text = RichText::new(content)
         .font(bold_font(14.0))
         .color(Color32::WHITE);
     let button = egui::Button::new(text)

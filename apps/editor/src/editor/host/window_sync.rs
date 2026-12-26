@@ -277,13 +277,13 @@ impl EditorWindow {
     }
 
     /// Esquina superior izquierda del viewport en p├¡xeles de pantalla:
-    /// posici├│n exterior de la ventana padre + `viewport_rect` (puntos
+    /// posici├│n exterior de la ventana padre + `central_rect` (puntos
     /// egui relativos al interior) ├ù escala, m├ís 12 px l├│gicos de margen.
     pub(super) fn element_config_initial_position(
         &self,
     ) -> Option<winit::dpi::PhysicalPosition<i32>> {
         let parent = self.window.inner_position().ok()?;
-        let viewport = self.app.viewport_rect?;
+        let viewport = self.app.central_rect?;
         let scale = self.window.scale_factor();
         let margin = 12.0 * scale;
         Some(winit::dpi::PhysicalPosition::new(

@@ -174,7 +174,8 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     let area = egui::Area::new(egui::Id::new("editor_viewport_menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(position)
-        .constrain_to(viewport)
+        // A phone screen can be narrower than the menu.
+        .constrain_to(app.central_rect.unwrap_or(viewport))
         .show(ctx, |ui| {
             widgets::menu_frame().show(ui, |ui| {
                 ui.set_width(MENU_WIDTH);

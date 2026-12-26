@@ -9,6 +9,7 @@
 
 use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
+use crate::editor::screen_preview;
 use egui_phosphor::regular as icons;
 
 use super::{bottom_bar, sidebar_left, sidebar_right, top_bar, widgets};
@@ -67,11 +68,14 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {
-            let rect = ui.max_rect();
-            app.viewport_rect = Some(rect);
+            let central = ui.max_rect();
+            let screen = app.screen_preview.fit(central, ui.ctx().pixels_per_point());
+            app.viewport_rect = Some(screen);
+            app.central_rect = Some(central);
+            screen_preview::paint_bars(ui.painter(), central, screen);
             if app.engine_loading {
                 // Spinner + texto centrados solo en el área del viewport.
-                let center = rect.center();
+                let center = central.center();
                 let spinner = egui::Rect::from_center_size(
                     center - egui::vec2(0.0, 22.0),
                     egui::vec2(28.0, 28.0),
@@ -86,7 +90,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 );
             } else if let Some(error) = app.engine_error.as_deref() {
                 ui.painter().text(
-                    rect.center(),
+                    central.center(),
                     egui::Align2::CENTER_CENTER,
                     format!("{}: {error}", text.engine_error),
                     egui::FontId::proportional(16.0),
@@ -103,8 +107,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::CENTER_CENTER,
-                    viewport_bottom_hint_pos(rect),
-                    rect.width() - 16.0,
+                    viewport_bottom_hint_pos(central),
+                    central.width() - 16.0,
                     hud_edit_hint(app.cli.locale),
                     egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::TEXT,
@@ -122,8 +126,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 widgets::viewport_notification_with_alpha(
                     ui,
                     egui::Align2::CENTER_CENTER,
-                    viewport_bottom_hint_pos(rect),
-                    rect.width() - 16.0,
+                    viewport_bottom_hint_pos(central),
+                    central.width() - 16.0,
                     hint,
                     egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::TEXT,
@@ -140,8 +144,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::LEFT_TOP,
-                    rect.min + egui::vec2(12.0, 12.0),
-                    rect.width().min(420.0),
+                    central.min + egui::vec2(12.0, 12.0),
+                    central.width().min(420.0),
                     snap_hint_text(app.cli.locale),
                     egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
                     crate::editor::theme::INFO,
@@ -162,12 +166,13 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 && let Some(position) = app.camera_position
             {
                 let is_3d = app.cli.context.is_3d();
-                let pos = camera_pill_pos(rect, snap_pill_drawn);
+                let pos = camera_pill_pos(central, snap_pill_drawn);
                 let font = egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into()));
                 let text = camera_pill_text(position, is_3d);
                 // Presupuesto total (texto + segmento del botón), como el snap.
-                let max_width =
-                    (rect.width().min(420.0) - (VIEWPORT_PILL_HEIGHT + COPY_BUTTON_GAP)).max(1.0);
+                let max_width = (central.width().min(420.0)
+                    - (VIEWPORT_PILL_HEIGHT + COPY_BUTTON_GAP))
+                    .max(1.0);
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::LEFT_TOP,
@@ -188,7 +193,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                     .min(max_width)
                     .max(1.0);
                 let segment = camera_copy_button_rect(pos, pill_width);
-                if segment.right() <= rect.max.x {
+                if segment.right() <= central.max.x {
                     ui.painter().rect_filled(
                         segment,
                         egui::CornerRadius::same(6),
@@ -229,8 +234,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                 widgets::viewport_notification(
                     ui,
                     egui::Align2::CENTER_CENTER,
-                    viewport_bottom_hint_pos(rect),
-                    rect.width() - 16.0,
+                    viewport_bottom_hint_pos(central),
+                    central.width() - 16.0,
                     nav_hint,
                     // Familia bold registrada en `theme::install_fonts`.
                     egui::FontId::new(13.0, egui::FontFamily::Name("rai-bold".into())),
@@ -241,7 +246,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
             // Métricas en la esquina superior derecha del viewport, como un HUD
             // de juego. El check de la consola controla su visibilidad.
             if app.show_metrics && !app.engine_loading && app.engine_error.is_none() {
-                super::metrics_overlay::show(ui, rect, app.metrics, app.cli.locale);
+                super::metrics_overlay::show(ui, central, app.metrics, app.cli.locale);
             }
         });
 }

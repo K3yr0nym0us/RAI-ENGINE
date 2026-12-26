@@ -22,6 +22,7 @@
 //! | Botón de icono sólido | [`solid_icon_button_click`] | `egui::Button` relleno a mano |
 //! | Icono de fila (escenas, assets) | [`icon_action`] / [`icon_action_response`] si el tooltip deshabilitado manda; [`icon_action_with_glyph_size`] si el glifo debe ir a la par del texto sin encoger la caja | `egui::Button` |
 //! | Pastilla / tier (Low/Med/High) | [`pill_button_click`] / [`tier_row_choice`] | `RadioButton`, `SelectableLabel` |
+//! | Pastilla de solo icono (opcionalmente girado 90 grados) | [`pill_icon_click`] | `egui::Button` |
 //! | Interruptor on/off | [`switch_value`] | `egui::Checkbox` |
 //! | Toggle cuadrado con icono | [`icon_toggle_value`] | `egui::Button` |
 //! | Slider | [`range_slider`] / [`range_slider_no_tooltip`] + [`range_end_labels`] | `egui::Slider` |

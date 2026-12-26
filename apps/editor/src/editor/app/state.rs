@@ -156,6 +156,11 @@ pub struct EditorApp {
     pub model_thumbnails: crate::editor::model_thumbnails::ModelThumbnailCache,
     /// Rectángulo central (en puntos) donde el motor dibuja la escena.
     pub viewport_rect: Option<egui::Rect>,
+    /// Whole central panel; editor overlays are laid out on it, since the
+    /// viewport is narrower than it in a phone preview.
+    pub central_rect: Option<egui::Rect>,
+    /// Screen the viewport previews. Editor session only, never saved.
+    pub screen_preview: crate::editor::screen_preview::ScreenPreview,
     /// Canal de comandos hacia el motor in-process (se drena en cada frame).
     pub pending_engine: std::cell::RefCell<Vec<Value>>,
     /// El motor del proyecto se está construyendo; el viewport muestra un placeholder.
@@ -357,6 +362,8 @@ impl EditorApp {
             model_split: crate::editor::model_split::ModelSplitState::default(),
             model_thumbnails: crate::editor::model_thumbnails::ModelThumbnailCache::default(),
             viewport_rect: None,
+            central_rect: None,
+            screen_preview: Default::default(),
             pending_engine: std::cell::RefCell::new(Vec::new()),
             engine_loading: false,
             engine_error: None,

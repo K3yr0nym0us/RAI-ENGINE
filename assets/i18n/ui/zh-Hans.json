@@ -595,6 +595,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Preview on a monitor"
+      },
+      "source": "Preview on a monitor",
+      "template": {
+        "text": "在显示器上预览"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview on a phone (landscape)"
+      },
+      "source": "Preview on a phone (landscape)",
+      "template": {
+        "text": "在手机（横屏）上预览"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Preview on a phone (portrait)"
+      },
+      "source": "Preview on a phone (portrait)",
+      "template": {
+        "text": "在手机（竖屏）上预览"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "assignments"
       },
       "source": "assignments",
