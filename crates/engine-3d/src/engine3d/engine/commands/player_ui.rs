@@ -381,6 +381,7 @@ impl State {
                     self.capture_play_session_rotation_baselines();
                     self.snap_play_character_onto_generated_terrain();
                     self.run_scene_script_on_play_start();
+                    self.start_npc_ai();
                 } else {
                     self.clear_active_projectiles();
                     self.script_engine.reset_scene_play_state();
@@ -398,6 +399,7 @@ impl State {
                         self.show_first_frame_of_animation(entity_id, &anim_name);
                     }
                     self.stop_audio_internal();
+                    self.stop_npc_ai();
                     self.commit_play_session_to_editor();
                     self.clear_preview_editor_snapshots();
                     self.reset_play_controller_motion();

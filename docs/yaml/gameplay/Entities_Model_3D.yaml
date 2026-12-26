@@ -28,7 +28,8 @@ common: # FORMATO COMUN DE LAS ENTIDADES
   blueprint_id: optional string # Si tiene significa que es una instancia de una blueprint existente
   controls: optional # WASD / gamepad → Rhai en preview; (Solo para Player)
   colision: boolean # Colisiones de la entidad (Malla fisica del ultimo modelo 3D cargado on/off default:on)
-  is_npc: boolean # NPC = Non-Player Character. Marca de rol (solo metadata/editor; sin comportamiento de gameplay). Default:false; saves antiguos sin campo cargan como false. El personaje jugador nunca puede ser NPC: el motor rechaza set_entity_npc para el jugador y limpia el flag si una entidad NPC pasa a ser jugador o un save lo trae en el jugador.
+  is_npc: boolean # NPC = Non-Player Character. Marca de rol; el comportamiento en play lo define npc_ai. Default:false; saves antiguos sin campo cargan como false. El personaje jugador nunca puede ser NPC: el motor rechaza set_entity_npc para el jugador y limpia el flag si una entidad NPC pasa a ser jugador o un save lo trae en el jugador.
+  npc_ai: optional # Solo NPC: { behavior: idle|patrol|chase, speed, vision_range, patrol_radius, damage } - docs/yaml/editor/Entity_Properties_Modal.yaml
   projectile: optional # Solo category projectile: { speed, lifetime_s, affected_by_gravity, gravity_scale, align_to_velocity, muzzle_socket, max_bounces, bounce_speed_loss, hardness } — docs/yaml/gameplay/Projectiles_3D.yaml
   interactable: optional # { enabled, tooltip_id } — tooltip anclado en play; el resto se configura en interactionTooltips[]
 

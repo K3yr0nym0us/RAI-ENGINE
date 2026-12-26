@@ -56,6 +56,9 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
+        is_npc: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
         /// Categoría real de la entidad en el motor (`character`, `environment`,
         /// `weapon`, `animal`, …). El editor la usa para agrupar blueprints.

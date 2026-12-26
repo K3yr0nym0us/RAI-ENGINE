@@ -321,6 +321,11 @@ pub(crate) struct EntityPropertiesState {
     pub is_from_blueprint: bool,
     pub is_projectile: bool,
     pub is_npc: bool,
+    pub npc_ai: rai_engine_3d::engine3d::config_3d::npc_ai::NpcAiConfig,
+    /// Speed, vision range, patrol distance and damage fields.
+    pub npc_drafts: [rai_engine_ui::number_draft::NumberDraft; 4],
+    /// Width, height, depth, tiling U/V and steps fields of the Shape view.
+    pub shape_drafts: [rai_engine_ui::number_draft::NumberDraft; 6],
     pub is_shape: bool,
     /// Procedural shape config for `[Box]` entities (editable in Shape view).
     pub box_shape: Option<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>,
@@ -407,6 +412,9 @@ impl Default for EntityPropertiesState {
             is_from_blueprint: Default::default(),
             is_projectile: Default::default(),
             is_npc: Default::default(),
+            npc_ai: Default::default(),
+            npc_drafts: Default::default(),
+            shape_drafts: Default::default(),
             is_shape: Default::default(),
             box_shape: Default::default(),
             entity_category: Default::default(),
@@ -479,7 +487,11 @@ impl EntityPropertiesState {
                 e.physics_type.as_str()
             )),
             meta.as_ref().map(|m| m.to_string()).unwrap_or_default(),
-            selected.as_ref().and_then(|e| e.box_shape.as_ref()),
+            (
+                selected.as_ref().and_then(|e| e.box_shape.as_ref()),
+                selected.as_ref().and_then(|e| e.npc_ai.as_ref()),
+                selected.as_ref().is_some_and(|e| e.is_npc),
+            ),
         );
         if signature == self.signature {
             return;
@@ -541,11 +553,13 @@ impl EntityPropertiesState {
             None
         };
         self.is_projectile = is_projectile;
-        self.is_npc = meta
-            .get("isNpc")
-            .and_then(Value::as_bool)
-            .or_else(|| meta.get("is_npc").and_then(Value::as_bool))
-            .unwrap_or(false);
+        self.is_npc = selected.as_ref().is_some_and(|e| e.is_npc);
+        self.npc_ai = selected
+            .as_ref()
+            .and_then(|e| e.npc_ai.clone())
+            .or_else(|| meta.get("npc_ai").cloned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
         // The engine's selection event is authoritative: figures placed in this
         // session have no project meta yet.
         self.box_shape = selected

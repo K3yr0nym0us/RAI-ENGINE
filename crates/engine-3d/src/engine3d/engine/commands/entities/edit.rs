@@ -291,6 +291,8 @@ impl State {
                         physics_enabled,
                         physics_type,
                         box_shape: save_meta.as_ref().and_then(|meta| meta.box_shape.clone()),
+                        npc_ai: self.entity_npc_ai_for(id),
+                        is_npc: self.entity_is_npc_for(id),
                         blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
                         entity_category: save_meta
                             .as_ref()
@@ -364,6 +366,8 @@ impl State {
                 self.entity_colision.remove(&id);
                 self.entity_hardness.remove(&id);
                 self.entity_is_npc.remove(&id);
+                self.entity_npc_ai.remove(&id);
+                self.npc_runtime.remove(&id);
                 self.entity_projectile_config.remove(&id);
                 self.active_projectiles.retain(|p| p.entity_id != id);
                 self.clear_entity_attachments_for_removed(id);
@@ -402,6 +406,15 @@ impl State {
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetEntityNpc { id, is_npc }) => {
                 self.set_entity_npc(id, is_npc);
+                if self.selected_entity == Some(id) {
+                    self.send_entity_selected_event(id);
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetNpcAi { id, config }) => {
+                self.set_npc_ai(id, config);
+                if self.selected_entity == Some(id) {
+                    self.send_entity_selected_event(id);
+                }
             }
             EngineCommand::Common(EngineCommandCommon::ApplyEntityRestore {
                 id,

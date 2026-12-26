@@ -318,6 +318,8 @@ mod tests {
         let mut app = EditorApp::new(Cli::default());
         app.selected_entity = Some(crate::editor::app::SelectedEntity {
             box_shape: None,
+            npc_ai: None,
+            is_npc: false,
             id: 7,
             name: "Hero".to_string(),
             position: [0.0; 3],
@@ -349,6 +351,8 @@ mod tests {
         let mut app = EditorApp::new(Cli::default());
         app.selected_entity = Some(crate::editor::app::SelectedEntity {
             box_shape: None,
+            npc_ai: None,
+            is_npc: false,
             id: 9,
             name: "Environment_01".to_string(),
             position: [0.0; 3],

@@ -8814,6 +8814,86 @@
       "template": {
         "text": "Haz clic en la escena para colocar. Q/E giran, Esc sale"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Behavior"
+      },
+      "source": "Behavior",
+      "template": {
+        "text": "Comportamiento"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stand still"
+      },
+      "source": "Stand still",
+      "template": {
+        "text": "Quieto"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol"
+      },
+      "source": "Patrol",
+      "template": {
+        "text": "Patrullar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chase the player"
+      },
+      "source": "Chase the player",
+      "template": {
+        "text": "Perseguir al jugador"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed"
+      },
+      "source": "Speed",
+      "template": {
+        "text": "Velocidad"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vision range"
+      },
+      "source": "Vision range",
+      "template": {
+        "text": "Alcance de visión"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol distance"
+      },
+      "source": "Patrol distance",
+      "template": {
+        "text": "Distancia de patrulla"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Damage per hit"
+      },
+      "source": "Damage per hit",
+      "template": {
+        "text": "Daño por golpe"
+      }
     }
   ]
 }

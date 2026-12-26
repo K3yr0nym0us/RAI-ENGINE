@@ -8564,6 +8564,86 @@
       "template": {
         "text": "In die Szene klicken zum Platzieren. Q/E drehen, Esc beendet"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Behavior"
+      },
+      "source": "Behavior",
+      "template": {
+        "text": "Verhalten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stand still"
+      },
+      "source": "Stand still",
+      "template": {
+        "text": "Stehen bleiben"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol"
+      },
+      "source": "Patrol",
+      "template": {
+        "text": "Patrouillieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chase the player"
+      },
+      "source": "Chase the player",
+      "template": {
+        "text": "Spieler verfolgen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed"
+      },
+      "source": "Speed",
+      "template": {
+        "text": "Geschwindigkeit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vision range"
+      },
+      "source": "Vision range",
+      "template": {
+        "text": "Sichtweite"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol distance"
+      },
+      "source": "Patrol distance",
+      "template": {
+        "text": "Patrouillendistanz"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Damage per hit"
+      },
+      "source": "Damage per hit",
+      "template": {
+        "text": "Schaden pro Treffer"
+      }
     }
   ]
 }

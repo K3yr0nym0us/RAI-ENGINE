@@ -184,6 +184,8 @@ fn entity_removed_drops_meta_and_retarget_state() {
     );
     app.selected_entity = Some(SelectedEntity {
         box_shape: None,
+        npc_ai: None,
+        is_npc: false,
         id: 42,
         name: "Target".to_string(),
         position: [0.0; 3],

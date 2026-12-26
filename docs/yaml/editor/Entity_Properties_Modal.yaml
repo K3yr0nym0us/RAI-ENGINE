@@ -77,7 +77,7 @@ commands:
   - set_entity_name
   - set_transform
   - set_physics / set_animation / set_animation_root_motion / load_script
-  - set_projectile_config / set_entity_hardness / set_entity_npc
+  - set_projectile_config / set_entity_hardness / set_entity_npc / set_npc_ai
   - set_retarget_source / remove_retarget_source
   - remove_entity
 
@@ -88,7 +88,17 @@ commands:
     control: catalog switch (`Mark this entity as NPC`)
     command: set_entity_npc { id, is_npc }
     persistence: SavedEntity3D.is_npc / SaveEntity3DSnapshot.is_npc + entity_meta.isNpc; old saves default false
-    behavior: property only, no gameplay/AI effect
+    behavior: the switch alone has no gameplay effect; behaviour comes from set_npc_ai
+    ai:
+      command: set_npc_ai { id, config } (3D; also marks the entity as NPC, refused for the player)
+      config: "{ behavior: idle|patrol|chase, speed, vision_range, patrol_radius, damage } (missing fields take defaults)"
+      persistence: SavedEntity3D.npc_ai + entity_meta.npc_ai
+      play:
+        - patrol walks to both sides along the facing direction and turns at walls
+        - chase follows the player once seen (range + line of sight), goes to the last seen point, then resumes
+        - damage is applied once per second on contact to the HUD life bar (no life bar = no effect)
+        - same capsule collision as the player; no pathfinding and no animation switching yet
+        - stopping play restores the editor position
     rules:
       - player character can never be NPC: option hidden for the player entity
       - engine refuses set_entity_npc for the player (including MCP)

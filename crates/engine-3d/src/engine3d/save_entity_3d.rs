@@ -320,6 +320,7 @@ pub fn build_entity_3d_snapshot(
         interactable: state.world.get::<Interactable>(id).cloned(),
         box_shape: meta.box_shape.clone(),
         is_npc: state.entity_is_npc_for(id),
+        npc_ai: state.entity_npc_ai_for(id),
     }
 }
 

@@ -193,6 +193,21 @@ fn specs() -> &'static [CommandSpec] {
             example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[2.0,1.0,2.0],"shape":"cube","collision":true}),
         },
         CommandSpec {
+            cmd: "set_npc_ai",
+            scope: "3d",
+            summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact (needs a HUD life bar). Marks the entity as NPC.",
+            fields: &[
+                f("id", "u32", true, "Entity id."),
+                f(
+                    "config",
+                    "object",
+                    true,
+                    "{behavior: idle|patrol|chase, speed m/s, vision_range m, patrol_radius m, damage per hit}. Missing fields take defaults.",
+                ),
+            ],
+            example: || json!({"cmd":"set_npc_ai","id":1,"config":{"behavior":"chase","speed":2.5,"vision_range":10.0,"damage":10.0}}),
+        },
+        CommandSpec {
             cmd: "set_box_shape",
             scope: "3d",
             summary: "Update a placed shape entity (shape/size/color/texture/tiling/steps/collision). Rebuilds mesh and collider live.",

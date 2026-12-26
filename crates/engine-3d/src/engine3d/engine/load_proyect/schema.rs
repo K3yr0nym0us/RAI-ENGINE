@@ -273,6 +273,8 @@ pub struct SavedEntity3D {
     #[serde(default)]
     pub is_npc: bool,
     #[serde(default)]
+    pub npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
+    #[serde(default)]
     pub animations: Option<Vec<SavedAnimation>>,
     #[serde(default)]
     pub scripts: Option<Vec<SavedScript>>,
@@ -397,6 +399,7 @@ pub struct PendingRestore {
     pub colision: bool,
     pub hardness: u32,
     pub is_npc: bool,
+    pub npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
     pub animations: Option<Vec<SavedAnimation>>,
     pub scripts: Option<Vec<SavedScript>>,
     pub control_bindings: Option<ControlBindingsData>,

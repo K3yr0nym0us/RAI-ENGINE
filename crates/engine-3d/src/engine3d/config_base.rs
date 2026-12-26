@@ -38,6 +38,8 @@ impl State {
             physics_enabled,
             physics_type,
             box_shape: save_meta.as_ref().and_then(|meta| meta.box_shape.clone()),
+            npc_ai: self.entity_npc_ai_for(id),
+            is_npc: self.entity_is_npc_for(id),
             blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
             entity_category: save_meta
                 .as_ref()
@@ -169,6 +171,8 @@ impl State {
         self.entity_colision.clear();
         self.entity_hardness.clear();
         self.entity_is_npc.clear();
+        self.entity_npc_ai.clear();
+        self.npc_runtime.clear();
         self.entity_attachments.clear();
         self.entity_sockets.clear();
         self.bone_index_cache.clear();
@@ -752,6 +756,8 @@ impl State {
         self.entity_colision.clear();
         self.entity_hardness.clear();
         self.entity_is_npc.clear();
+        self.entity_npc_ai.clear();
+        self.npc_runtime.clear();
         self.entity_attachments.clear();
         self.entity_sockets.clear();
         self.bone_index_cache.clear();

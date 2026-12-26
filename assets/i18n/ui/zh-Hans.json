@@ -8564,6 +8564,86 @@
       "template": {
         "text": "点击场景放置。Q/E 旋转，Esc 退出"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Behavior"
+      },
+      "source": "Behavior",
+      "template": {
+        "text": "行为"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stand still"
+      },
+      "source": "Stand still",
+      "template": {
+        "text": "原地不动"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol"
+      },
+      "source": "Patrol",
+      "template": {
+        "text": "巡逻"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chase the player"
+      },
+      "source": "Chase the player",
+      "template": {
+        "text": "追击玩家"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed"
+      },
+      "source": "Speed",
+      "template": {
+        "text": "速度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vision range"
+      },
+      "source": "Vision range",
+      "template": {
+        "text": "视野范围"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol distance"
+      },
+      "source": "Patrol distance",
+      "template": {
+        "text": "巡逻距离"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Damage per hit"
+      },
+      "source": "Damage per hit",
+      "template": {
+        "text": "每次伤害"
+      }
     }
   ]
 }

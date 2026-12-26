@@ -25,6 +25,7 @@ pub mod model_asset_fbx;
 pub mod model_lod;
 pub mod msaa_graphics;
 pub mod msaa_settings;
+pub mod npc_ai;
 pub mod pbr_presets;
 pub mod physics_3d;
 pub mod plane_tool_rotate_dbg;

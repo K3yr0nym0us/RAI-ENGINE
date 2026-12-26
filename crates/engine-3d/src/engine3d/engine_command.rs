@@ -441,6 +441,11 @@ pub enum EngineCommand3dOnly {
         id: u32,
         is_npc: bool,
     },
+    /// Play-mode behaviour of an NPC; also marks the entity as NPC.
+    SetNpcAi {
+        id: u32,
+        config: crate::engine3d::config_3d::npc_ai::NpcAiConfig,
+    },
     /// Configura el prompt/tooltip de interacción de una entidad.
     SetInteractable {
         id: u32,

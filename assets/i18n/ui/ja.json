@@ -8564,6 +8564,86 @@
       "template": {
         "text": "シーンをクリックして配置。Q/E で回転、Esc で終了"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Behavior"
+      },
+      "source": "Behavior",
+      "template": {
+        "text": "行動"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stand still"
+      },
+      "source": "Stand still",
+      "template": {
+        "text": "その場に留まる"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol"
+      },
+      "source": "Patrol",
+      "template": {
+        "text": "巡回"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chase the player"
+      },
+      "source": "Chase the player",
+      "template": {
+        "text": "プレイヤーを追跡"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed"
+      },
+      "source": "Speed",
+      "template": {
+        "text": "速度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vision range"
+      },
+      "source": "Vision range",
+      "template": {
+        "text": "視界の範囲"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol distance"
+      },
+      "source": "Patrol distance",
+      "template": {
+        "text": "巡回距離"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Damage per hit"
+      },
+      "source": "Damage per hit",
+      "template": {
+        "text": "1回のダメージ"
+      }
     }
   ]
 }

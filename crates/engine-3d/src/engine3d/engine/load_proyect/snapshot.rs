@@ -100,6 +100,7 @@ pub fn saved_scene_from_snapshot_payload(
             projectile: e.projectile.clone(),
             interactable: e.interactable.clone(),
             is_npc: e.is_npc,
+            npc_ai: e.npc_ai,
             box_shape: e.box_shape.clone(),
         }
     }
@@ -285,6 +286,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             colision: true,
             hardness: 0,
             is_npc: false,
+            npc_ai: None,
             animations: None,
             scripts: None,
             controls: None,
@@ -319,6 +321,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             colision: true,
             hardness: 0,
             is_npc: false,
+            npc_ai: None,
             animations: None,
             scripts: None,
             controls: None,
@@ -355,6 +358,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         colision: true,
         hardness: 0,
         is_npc: false,
+        npc_ai: None,
         animations: None,
         scripts: None,
         controls: None,

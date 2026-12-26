@@ -26,12 +26,20 @@ pub struct SelectedEntity {
     pub interactable_enabled: bool,
     /// Definición de la figura (solo entidades de la herramienta Figuras).
     pub box_shape: Option<Value>,
+    /// Comportamiento de NPC que guarda el motor.
+    pub npc_ai: Option<Value>,
+    pub is_npc: bool,
 }
 
 impl SelectedEntity {
     pub(super) fn from_event(event: &Value) -> Option<Self> {
         Some(Self {
             box_shape: event.get("box_shape").filter(|v| v.is_object()).cloned(),
+            npc_ai: event.get("npc_ai").filter(|v| v.is_object()).cloned(),
+            is_npc: event
+                .get("is_npc")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             id: event.get("id")?.as_u64()?,
             name: event
                 .get("name")

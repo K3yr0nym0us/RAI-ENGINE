@@ -196,6 +196,12 @@ pub struct State {
     pub entity_hardness: std::collections::HashMap<EntityId, u32>,
     /// Marks this entity as an NPC (gameplay-agnostic role flag).
     pub entity_is_npc: std::collections::HashMap<EntityId, bool>,
+    /// Behaviour of NPC entities (persisted).
+    pub entity_npc_ai:
+        std::collections::HashMap<EntityId, crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
+    /// Live NPC state, only while playing.
+    pub npc_runtime:
+        std::collections::HashMap<EntityId, crate::engine3d::config_3d::npc_ai::NpcRuntime>,
     /// Hijo → ancla + transform local (fusión de entidades o socket en editor).
     pub entity_attachments: std::collections::HashMap<
         EntityId,

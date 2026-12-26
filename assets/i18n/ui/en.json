@@ -8814,6 +8814,86 @@
       "template": {
         "text": "Click the scene to place. Q/E rotate, Esc exits"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Behavior"
+      },
+      "source": "Behavior",
+      "template": {
+        "text": "Behavior"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stand still"
+      },
+      "source": "Stand still",
+      "template": {
+        "text": "Stand still"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol"
+      },
+      "source": "Patrol",
+      "template": {
+        "text": "Patrol"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Chase the player"
+      },
+      "source": "Chase the player",
+      "template": {
+        "text": "Chase the player"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Speed"
+      },
+      "source": "Speed",
+      "template": {
+        "text": "Speed"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Vision range"
+      },
+      "source": "Vision range",
+      "template": {
+        "text": "Vision range"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Patrol distance"
+      },
+      "source": "Patrol distance",
+      "template": {
+        "text": "Patrol distance"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Damage per hit"
+      },
+      "source": "Damage per hit",
+      "template": {
+        "text": "Damage per hit"
+      }
     }
   ]
 }

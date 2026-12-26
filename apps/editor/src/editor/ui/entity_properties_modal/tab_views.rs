@@ -1,5 +1,6 @@
 use egui::{FontId, Vec2};
 use egui_phosphor::regular as icons;
+use rai_engine_3d::engine3d::config_3d::npc_ai::NpcBehavior;
 use serde_json::{Value, json};
 
 use crate::editor::assets::AssetEntry;
@@ -629,6 +630,95 @@ pub(super) fn npc_tab(
         state.is_npc = is_npc;
         commands.push(json!({ "cmd": "set_entity_npc", "id": id, "is_npc": is_npc }));
     }
+    if state.is_npc {
+        npc_behavior(ui, state, id, locale, commands);
+    }
+}
+
+fn npc_behavior(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    id: u64,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    const BEHAVIORS: [(NpcBehavior, &str); 3] = [
+        (NpcBehavior::Idle, "Stand still"),
+        (NpcBehavior::Patrol, "Patrol"),
+        (NpcBehavior::Chase, "Chase the player"),
+    ];
+    let mut config = state.npc_ai;
+    let width = ui.available_width();
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Behavior"));
+    ui.add_space(4.0);
+    let labels: Vec<String> = BEHAVIORS.iter().map(|(_, key)| t(locale, key)).collect();
+    let mut selected = BEHAVIORS
+        .iter()
+        .position(|(behavior, _)| *behavior == config.behavior)
+        .unwrap_or(0);
+    if widgets::select_index(ui, "entity_npc_behavior", width, &labels, &mut selected) {
+        config.behavior = BEHAVIORS[selected].0;
+    }
+
+    let walks = config.behavior != NpcBehavior::Idle;
+    let chases = config.behavior == NpcBehavior::Chase;
+    let [speed, vision, patrol, damage] = &mut state.npc_drafts;
+    for (shown, key, draft, value, max, step, salt) in [
+        (
+            walks,
+            "Speed",
+            speed,
+            &mut config.speed,
+            20.0,
+            0.5,
+            "npc_speed",
+        ),
+        (
+            chases,
+            "Vision range",
+            vision,
+            &mut config.vision_range,
+            200.0,
+            1.0,
+            "npc_vision",
+        ),
+        (
+            walks,
+            "Patrol distance",
+            patrol,
+            &mut config.patrol_radius,
+            100.0,
+            0.5,
+            "npc_patrol",
+        ),
+        (
+            true,
+            "Damage per hit",
+            damage,
+            &mut config.damage,
+            10_000.0,
+            5.0,
+            "npc_damage",
+        ),
+    ] {
+        if !shown {
+            continue;
+        }
+        ui.add_space(4.0);
+        ui.label(body(&t(locale, key), 11.0));
+        if let Some(next) =
+            widgets::number_input_stepper(ui, width, draft, *value, 0.0, max, step, salt)
+        {
+            *value = next;
+        }
+    }
+
+    if config != state.npc_ai {
+        state.npc_ai = config;
+        commands.push(json!({ "cmd": "set_npc_ai", "id": id, "config": config }));
+    }
 }
 pub(super) fn shape_tab(
     ui: &mut egui::Ui,
@@ -685,12 +775,10 @@ pub(super) fn shape_tab(
     ui.add_space(4.0);
     let w = ui.available_width();
     ui.label(body(&t(locale, "Width"), 11.0));
-    let mut width_draft = crate::editor::ui::number_draft::NumberDraft::default();
-    width_draft.force(shape.width);
     if let Some(v) = widgets::number_input_stepper(
         ui,
         w,
-        &mut width_draft,
+        &mut state.shape_drafts[0],
         shape.width,
         0.05,
         9999.0,
@@ -702,12 +790,10 @@ pub(super) fn shape_tab(
     }
     ui.add_space(4.0);
     ui.label(body(&t(locale, "Height"), 11.0));
-    let mut height_draft = crate::editor::ui::number_draft::NumberDraft::default();
-    height_draft.force(shape.height);
     if let Some(v) = widgets::number_input_stepper(
         ui,
         w,
-        &mut height_draft,
+        &mut state.shape_drafts[1],
         shape.height,
         0.05,
         9999.0,
@@ -719,12 +805,10 @@ pub(super) fn shape_tab(
     }
     ui.add_space(4.0);
     ui.label(body(&t(locale, "Depth"), 11.0));
-    let mut depth_draft = crate::editor::ui::number_draft::NumberDraft::default();
-    depth_draft.force(shape.depth);
     if let Some(v) = widgets::number_input_stepper(
         ui,
         w,
-        &mut depth_draft,
+        &mut state.shape_drafts[2],
         shape.depth,
         0.05,
         9999.0,
@@ -792,12 +876,10 @@ pub(super) fn shape_tab(
     section_label(ui, &t(locale, "Tiling"));
     ui.add_space(4.0);
     ui.label(body("U", 11.0));
-    let mut ru_draft = crate::editor::ui::number_draft::NumberDraft::default();
-    ru_draft.force(shape.texture_repeat[0]);
     if let Some(v) = widgets::number_input_stepper(
         ui,
         w,
-        &mut ru_draft,
+        &mut state.shape_drafts[3],
         shape.texture_repeat[0],
         0.01,
         999.0,
@@ -809,12 +891,10 @@ pub(super) fn shape_tab(
     }
     ui.add_space(4.0);
     ui.label(body("V", 11.0));
-    let mut rv_draft = crate::editor::ui::number_draft::NumberDraft::default();
-    rv_draft.force(shape.texture_repeat[1]);
     if let Some(v) = widgets::number_input_stepper(
         ui,
         w,
-        &mut rv_draft,
+        &mut state.shape_drafts[4],
         shape.texture_repeat[1],
         0.01,
         999.0,
@@ -829,12 +909,10 @@ pub(super) fn shape_tab(
         ui.add_space(10.0);
         section_label(ui, &t(locale, "Steps"));
         ui.add_space(4.0);
-        let mut steps_draft = crate::editor::ui::number_draft::NumberDraft::default();
-        steps_draft.force(shape.steps as f32);
         if let Some(v) = widgets::number_input_stepper(
             ui,
             w,
-            &mut steps_draft,
+            &mut state.shape_drafts[5],
             shape.steps as f32,
             1.0,
             64.0,

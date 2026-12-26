@@ -422,6 +422,8 @@ pub struct SaveEntity3DSnapshot {
     /// Marks this entity as an NPC (gameplay-agnostic role flag).
     #[serde(default)]
     pub is_npc: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npc_ai: Option<crate::engine3d::config_3d::npc_ai::NpcAiConfig>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
