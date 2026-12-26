@@ -118,6 +118,20 @@ impl State {
                 }
 
                 self.preview_playing = playing;
+                if playing {
+                    self.script_hud.begin_play(
+                        &self.player_ui_buttons,
+                        &self.player_ui_text_boxes,
+                        &self.player_ui_images,
+                    );
+                } else {
+                    self.script_hud.end_play(
+                        &mut self.player_ui_buttons,
+                        &mut self.player_ui_text_boxes,
+                        &mut self.player_ui_images,
+                    );
+                }
+                self.script_engine.reset_game_state();
                 self.reset_player_life();
                 if !playing {
                     // Un menú abierto nunca sobrevive al fin de play.

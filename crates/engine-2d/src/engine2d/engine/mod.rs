@@ -182,6 +182,8 @@ pub struct State {
         Option<crate::engine2d::config_2d::player_ui::object::PlayerUiObjectDrawSession>,
     pub player_ui_object_draw_overlay: GizmoBuffer,
     pub player_ui_text_next_id: u32,
+    /// HUD changes made by scripts during play.
+    pub script_hud: rai_engine_core::player_ui::script_hud::ScriptHud,
     pub player_ui_text_overlay_buffer: GizmoBuffer,
     pub player_ui_text_atlas: crate::engine2d::screen_hud_image::ScreenHudAtlas,
     pub player_ui_hud_texture_cache:

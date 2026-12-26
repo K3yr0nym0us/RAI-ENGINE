@@ -332,6 +332,8 @@ impl State {
                     self.begin_play_session();
                 }
                 self.preview_playing = playing;
+                self.script_hud = Default::default();
+                self.script_engine.reset_game_state();
                 self.reset_player_life();
                 if !playing {
                     // Un menú abierto nunca sobrevive al fin de play.

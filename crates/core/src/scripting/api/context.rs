@@ -4,6 +4,7 @@ use crate::scripting::i18n::ScriptI18nState;
 use crate::scripting::interaction::InteractionState;
 use crate::scripting::play_script_input::PlayScriptInput;
 use crate::scripting::script_cmd::ScriptCmd;
+use crate::scripting::script_state::GameState;
 use crate::scripting::script_world::ScriptWorld;
 
 /// Dirección XY estándar para una tecla de control (2D / side-scroller).
@@ -49,6 +50,8 @@ pub struct ScriptApiContext {
     pub i18n: Arc<Mutex<ScriptI18nState>>,
     /// Entity names and positions, writable by the engine.
     pub world: Arc<Mutex<ScriptWorld>>,
+    /// Variables and inventory of the play session.
+    pub game: Arc<Mutex<GameState>>,
     pub profile: ScriptEngineProfile,
 }
 
@@ -71,6 +74,7 @@ impl ScriptApiContext {
             particle_emitters: Arc::new(Mutex::new(Vec::new())),
             i18n: Arc::new(Mutex::new(ScriptI18nState::default())),
             world: Arc::new(Mutex::new(ScriptWorld::default())),
+            game: Arc::new(Mutex::new(GameState::default())),
             profile,
         }
     }
@@ -82,7 +86,7 @@ impl ScriptApiContext {
             .unwrap_or_default()
     }
 
-    pub(super) fn push(&self, cmd: ScriptCmd) {
+    pub(in crate::scripting) fn push(&self, cmd: ScriptCmd) {
         if let Ok(mut g) = self.cmds.lock() {
             g.push(cmd);
         }

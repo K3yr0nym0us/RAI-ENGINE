@@ -1,6 +1,7 @@
 use rhai::{Engine, INT};
 
 use crate::scripting::script_cmd::ScriptCmd;
+use crate::scripting::script_state::register_state_api;
 use crate::scripting::script_world::register_world_api;
 
 use super::context::{ScriptApiContext, ScriptEngineProfile, control_key_move_dir};
@@ -227,6 +228,7 @@ macro_rules! register_projectile_fn {
 pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     register_i18n_api(engine, ctx);
     register_world_api(engine, &ctx.world);
+    register_state_api(engine, ctx);
 
     let c = ctx.clone();
     engine.register_fn("__engine_log", move |msg: String| {

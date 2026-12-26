@@ -154,6 +154,39 @@ common_api:
           }
       }
 
+  game_state:
+    description: |
+      Variables e inventario compartidos por todos los scripts (2D y 3D). Empiezan vacíos al
+      iniciar Play, se descartan al detenerlo y se conservan al cambiar o reiniciar escena.
+    functions:
+      - function: engine.set_var(name, value)
+        description: Guarda cualquier valor (máximo 1024 variables).
+      - function: engine.get_var(name)
+        description: El valor guardado, o ().
+      - function: engine.give_item(name) / give_item(name, count)
+        description: Añade objetos. Se muestran en las casillas slot_N (Inventory) y belt_N (cinturón).
+      - function: engine.take_item(name) / take_item(name, count)
+        description: Quita objetos y devuelve true; si no hay suficientes devuelve false y no quita nada.
+      - function: engine.item_count(name)
+        description: Cuántos tiene el jugador.
+
+  hud:
+    description: |
+      `target` es la clave de un botón (texto) o el id numérico de un elemento (entero) del HUD o
+      de un menú. Solo en Play; al detenerlo el HUD vuelve a como estaba.
+    functions:
+      - function: engine.hud_set_text(target, text)
+        description: Cambia el texto de botones (clave o id) y cajas de texto (id).
+      - function: engine.hud_set_visible(target, visible)
+        description: Muestra u oculta botones (clave o id), cajas de texto e imágenes (id).
+    example: |
+      fn on_interact(target, actor) {
+          if engine.take_item("Llave") {
+              engine.set_var("door_open", true);
+              engine.hud_set_text("hint", "Puerta abierta");
+          }
+      }
+
   utility:
     - function: engine.log(message)
       description: |

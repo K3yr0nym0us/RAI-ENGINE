@@ -301,6 +301,7 @@ impl State {
             player_ui_focused_text_input_id: None,
             player_ui_object_draw: None,
             player_ui_object_draw_overlay,
+            script_hud: Default::default(),
             player_ui_text_next_id: 1,
             player_ui_text_overlay_buffer,
             player_ui_text_atlas,

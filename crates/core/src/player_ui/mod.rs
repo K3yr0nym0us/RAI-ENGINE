@@ -14,6 +14,7 @@ pub mod hud_undo;
 pub mod ndc_draw;
 pub mod screen_hud_atlas;
 pub mod screens;
+pub mod script_hud;
 pub mod templates;
 pub mod text_input;
 pub mod viewport;

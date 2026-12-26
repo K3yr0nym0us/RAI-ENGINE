@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use rai_engine_core::i18n::{I18nConfig, LocaleId};
+use rai_engine_core::player_ui::script_hud::show_inventory;
 use rai_engine_core::scripting::{I18nChange, ScriptWorld};
 
 use crate::engine2d::ecs::Transform;
@@ -647,6 +648,37 @@ impl State {
                 | ScriptCmd::SetRtTier { .. }
                 | ScriptCmd::SetReflectionMode { .. }
                 | ScriptCmd::SetShadowTier { .. } => {}
+                ScriptCmd::ShowInventory { labels } => {
+                    if self.preview_playing && show_inventory(&mut self.player_ui_buttons, &labels)
+                    {
+                        self.rebuild_player_ui_overlay();
+                    }
+                }
+                ScriptCmd::HudSetText { target, text } => {
+                    if self.preview_playing
+                        && self.script_hud.set_text(
+                            &mut self.player_ui_buttons,
+                            &mut self.player_ui_text_boxes,
+                            &target,
+                            &text,
+                        )
+                    {
+                        self.rebuild_player_ui_overlay();
+                    }
+                }
+                ScriptCmd::HudSetVisible { target, visible } => {
+                    if self.preview_playing
+                        && self.script_hud.set_visible(
+                            &mut self.player_ui_buttons,
+                            &mut self.player_ui_text_boxes,
+                            &mut self.player_ui_images,
+                            &target,
+                            visible,
+                        )
+                    {
+                        self.rebuild_player_ui_overlay();
+                    }
+                }
                 ScriptCmd::UiShowMenu { screen_id } => {
                     self.open_ui_menu(&screen_id);
                 }

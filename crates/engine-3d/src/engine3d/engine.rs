@@ -341,6 +341,8 @@ pub struct State {
         Option<crate::engine3d::config_3d::player_ui::object::PlayerUiObjectDrawSession>,
     pub player_ui_object_draw_overlay: GizmoBuffer,
     pub player_ui_text_next_id: u32,
+    /// HUD changes made by scripts during play.
+    pub script_hud: rai_engine_core::player_ui::script_hud::ScriptHud,
     pub player_ui_text_overlay_buffer: crate::engine3d::gizmo::GizmoBuffer,
 
     /// Atlas Vulkan compartido por texto, botones, imágenes y objetos del HUD.

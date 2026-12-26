@@ -63,6 +63,13 @@ pub fn console_completion_candidates(
         "find_entity",
         "get_position",
         "player_id",
+        "set_var",
+        "get_var",
+        "give_item",
+        "take_item",
+        "item_count",
+        "hud_set_text",
+        "hud_set_visible",
     ] {
         let label = format!("engine.{member}");
         if seen.insert(label.clone()) {
@@ -214,8 +221,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 46usize),
-            (ScriptEngineProfile::Engine3d, 76usize),
+            (ScriptEngineProfile::Engine2d, 53usize),
+            (ScriptEngineProfile::Engine3d, 83usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

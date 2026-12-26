@@ -186,3 +186,27 @@ fn scripts_look_up_other_entities() {
         .unwrap();
     assert_eq!(value.unwrap(), "[3.0, 7, -1, true]");
 }
+
+#[test]
+fn variables_and_inventory_are_shared_until_play_resets_them() {
+    use crate::scripting::script_cmd::ScriptCmd;
+
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    let mut run = |source: &str| engine.eval_console_snippet(source).unwrap();
+    run(r#"engine.set_var("open", true); engine.give_item("Key", 2);"#);
+    let (value, commands) = run(
+        r#"[engine.get_var("open"), engine.take_item("Key", 3), engine.take_item("Key", 2),
+            engine.item_count("Key"), engine.get_var("none") == ()]"#,
+    );
+    assert_eq!(value.unwrap(), "[true, false, true, 0, true]");
+    assert!(matches!(
+        &commands[..],
+        [ScriptCmd::ShowInventory { labels }] if labels == &[String::new()]
+    ));
+
+    engine.reset_game_state();
+    let (value, _) = engine
+        .eval_console_snippet(r#"engine.get_var("open") == ()"#)
+        .unwrap();
+    assert_eq!(value.unwrap(), "true");
+}

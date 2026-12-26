@@ -1,3 +1,5 @@
+use crate::player_ui::script_hud::HudTarget;
+
 /// Comandos que los scripts Rhai pueden solicitar al motor host.
 #[derive(Debug, Clone)]
 pub enum ScriptCmd {
@@ -127,6 +129,18 @@ pub enum ScriptCmd {
     /// Nivel de sombras (solo 3D): "off" | "low" | "medium" | "high" | "ultra".
     SetShadowTier {
         tier: String,
+    },
+    /// Inventory labels to write into the HUD slots.
+    ShowInventory {
+        labels: Vec<String>,
+    },
+    HudSetText {
+        target: HudTarget,
+        text: String,
+    },
+    HudSetVisible {
+        target: HudTarget,
+        visible: bool,
     },
     /// Abre una pantalla UI Menu durante play (solo 3D).
     UiShowMenu {
