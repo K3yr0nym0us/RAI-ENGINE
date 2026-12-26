@@ -16,7 +16,7 @@ pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<()
         .ok_or_else(|| "engine command requires a non-empty \"cmd\" string".to_string())?;
 
     let common_err = match serde_json::from_value::<EngineCommandCommon>(command.clone()) {
-        Ok(_) => return Ok(()),
+        Ok(_) => return crate::editor::mcp::schema::check_unknown_fields(is_3d, command),
         Err(err) => err,
     };
 
@@ -27,7 +27,7 @@ pub(crate) fn validate_engine_command(is_3d: bool, command: &Value) -> Result<()
     };
 
     match specific_result {
-        Ok(()) => Ok(()),
+        Ok(()) => crate::editor::mcp::schema::check_unknown_fields(is_3d, command),
         Err(specific_err) => {
             let common_msg = common_err.to_string();
             let specific_msg = specific_err.to_string();

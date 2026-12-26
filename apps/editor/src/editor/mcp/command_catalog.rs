@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 
+use crate::editor::mcp::schema;
+
 #[derive(Clone, Copy)]
 struct FieldSpec {
     name: &'static str,
-    ty: &'static str,
-    required: bool,
     note: &'static str,
 }
 
@@ -17,13 +17,8 @@ struct CommandSpec {
     example: fn() -> Value,
 }
 
-const fn f(name: &'static str, ty: &'static str, required: bool, note: &'static str) -> FieldSpec {
-    FieldSpec {
-        name,
-        ty,
-        required,
-        note,
-    }
+const fn f(name: &'static str, note: &'static str) -> FieldSpec {
+    FieldSpec { name, note }
 }
 
 fn specs() -> &'static [CommandSpec] {
@@ -47,34 +42,14 @@ fn specs() -> &'static [CommandSpec] {
             scope: "common",
             summary: "Set entity transform (partial updates allowed).",
             fields: &[
-                f("id", "u32", true, "Entity id."),
-                f("position", "[f32;3]", false, "World position."),
-                f("rotation", "[f32;4]", false, "Quaternion xyzw."),
-                f("scale", "[f32;3]", false, "Scale."),
-                f(
-                    "position_axis",
-                    "{axis:u8,value:f32}",
-                    false,
-                    "Single-axis position.",
-                ),
-                f(
-                    "scale_axis",
-                    "{axis:u8,value:f32}",
-                    false,
-                    "Single-axis scale.",
-                ),
-                f(
-                    "rotation_euler_delta",
-                    "{axis:u8,degrees:f32}",
-                    false,
-                    "Euler delta (3D).",
-                ),
-                f(
-                    "rotation_euler_degrees",
-                    "[f32;3]",
-                    false,
-                    "Absolute euler degrees (3D).",
-                ),
+                f("id", "Entity id."),
+                f("position", "World position."),
+                f("rotation", "Quaternion xyzw."),
+                f("scale", "Scale."),
+                f("position_axis", "Single-axis position."),
+                f("scale_axis", "Single-axis scale."),
+                f("rotation_euler_delta", "Euler delta (3D)."),
+                f("rotation_euler_degrees", "Absolute euler degrees (3D)."),
             ],
             example: || json!({"cmd":"set_transform","id":1,"position":[0.0,0.0,0.0]}),
         },
@@ -83,9 +58,9 @@ fn specs() -> &'static [CommandSpec] {
             scope: "common",
             summary: "Rename an entity.",
             fields: &[
-                f("id", "u32", true, "Entity id."),
-                f("name", "string", true, "New name."),
-                f("force", "bool", false, "Force rename."),
+                f("id", "Entity id."),
+                f("name", "New name."),
+                f("force", "Force rename."),
             ],
             example: || json!({"cmd":"set_entity_name","id":1,"name":"Player"}),
         },
@@ -93,7 +68,7 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "remove_entity",
             scope: "common",
             summary: "Remove an entity by id.",
-            fields: &[f("id", "u32", true, "Entity id.")],
+            fields: &[f("id", "Entity id.")],
             example: || json!({"cmd":"remove_entity","id":1}),
         },
         CommandSpec {
@@ -108,9 +83,9 @@ fn specs() -> &'static [CommandSpec] {
             scope: "common",
             summary: "Enable/configure entity physics.",
             fields: &[
-                f("id", "u32", true, "Entity id."),
-                f("enabled", "bool", true, "Physics enabled."),
-                f("body_type", "string", true, "Body type (engine-specific)."),
+                f("id", "Entity id."),
+                f("enabled", "Physics enabled."),
+                f("body_type", "Body type (engine-specific)."),
             ],
             example: || json!({"cmd":"set_physics","id":1,"enabled":true,"body_type":"dynamic"}),
         },
@@ -118,21 +93,21 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "eval_rhai_snippet",
             scope: "common",
             summary: "Evaluate Rhai source in the live engine (engine.* API).",
-            fields: &[f("source", "string", true, "Rhai source code.")],
+            fields: &[f("source", "Rhai source code.")],
             example: || json!({"cmd":"eval_rhai_snippet","source":"1 + 1"}),
         },
         CommandSpec {
             cmd: "set_debug_mode",
             scope: "common",
             summary: "Toggle debug rendering mode.",
-            fields: &[f("show", "bool", true, "Enable debug mode.")],
+            fields: &[f("show", "Enable debug mode.")],
             example: || json!({"cmd":"set_debug_mode","show":true}),
         },
         CommandSpec {
             cmd: "set_preview_playing",
             scope: "common",
             summary: "Start/stop editor preview play mode.",
-            fields: &[f("playing", "bool", true, "Playing state.")],
+            fields: &[f("playing", "Playing state.")],
             example: || json!({"cmd":"set_preview_playing","playing":true}),
         },
         CommandSpec {
@@ -146,12 +121,7 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "capture_viewport",
             scope: "3d",
             summary: "Capture viewport to a PNG path (engine responds with viewport_captured). Prefer the screenshot MCP tool; raw engine_command rejects this.",
-            fields: &[f(
-                "path",
-                "string",
-                true,
-                "Absolute output PNG path chosen by editor.",
-            )],
+            fields: &[f("path", "Absolute output PNG path chosen by editor.")],
             example: || json!({"cmd":"capture_viewport","path":"C:/tmp/viewport.png"}),
         },
         CommandSpec {
@@ -159,36 +129,19 @@ fn specs() -> &'static [CommandSpec] {
             scope: "3d",
             summary: "Spawn a user primitive shape (cube/cylinder/sphere/ramp/stairs). Backward compatible with cube spawn.",
             fields: &[
-                f("name", "string", true, "Entity name."),
-                f("position", "[f32;3]", true, "Position."),
-                f("scale", "[f32;3]", true, "Scale (width,height,depth)."),
+                f("name", "Entity name."),
+                f("position", "Position."),
+                f("scale", "Scale (width,height,depth)."),
                 f(
                     "shape",
-                    "string",
-                    false,
                     "cube|cylinder|sphere|ramp|stairs|cone|pyramid|triangular_prism|hexagonal_prism|capsule|hemisphere|torus|tube|arch (default cube).",
                 ),
-                f("rotation", "[f32;4]", false, "Quaternion [x,y,z,w]."),
-                f("color", "[f32;4]", false, "RGBA 0..1 skin color."),
-                f(
-                    "texture_path",
-                    "string",
-                    false,
-                    "Image texture path for skin.",
-                ),
-                f(
-                    "texture_repeat",
-                    "[f32;2]",
-                    false,
-                    "UV tiling/repeat [u,v].",
-                ),
-                f("steps", "u32", false, "Stairs step count."),
-                f(
-                    "collision",
-                    "bool",
-                    false,
-                    "Collision enabled (default true).",
-                ),
+                f("rotation", "Quaternion [x,y,z,w]."),
+                f("color", "RGBA 0..1 skin color."),
+                f("texture_path", "Image texture path for skin."),
+                f("texture_repeat", "UV tiling/repeat [u,v]."),
+                f("steps", "Stairs step count."),
+                f("collision", "Collision enabled (default true)."),
             ],
             example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[2.0,1.0,2.0],"shape":"cube","collision":true}),
         },
@@ -197,11 +150,9 @@ fn specs() -> &'static [CommandSpec] {
             scope: "3d",
             summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact. Marks the entity as NPC.",
             fields: &[
-                f("id", "u32", true, "Entity id."),
+                f("id", "Entity id."),
                 f(
                     "config",
-                    "object",
-                    true,
                     "{behavior: idle|patrol|chase, speed m/s, vision_range m, patrol_radius m, damage per hit}. Missing fields take defaults.",
                 ),
             ],
@@ -212,11 +163,9 @@ fn specs() -> &'static [CommandSpec] {
             scope: "3d",
             summary: "Update a placed shape entity (shape/size/color/texture/tiling/steps/collision). Rebuilds mesh and collider live.",
             fields: &[
-                f("id", "u32", true, "Entity id."),
+                f("id", "Entity id."),
                 f(
                     "shape",
-                    "object",
-                    true,
                     "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision).",
                 ),
             ],
@@ -228,8 +177,6 @@ fn specs() -> &'static [CommandSpec] {
             summary: "Boolean union of two or more figures (or merged entities) into one entity.",
             fields: &[f(
                 "ids",
-                "u32[]",
-                true,
                 "Entity ids; the first one keeps name and scripts.",
             )],
             example: || json!({"cmd":"fuse_entities","ids":[1,2]}),
@@ -238,7 +185,7 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "copy_entities",
             scope: "3d",
             summary: "Copy figures, merged entities or imported models to the engine clipboard.",
-            fields: &[f("ids", "u32[]", true, "Entity ids.")],
+            fields: &[f("ids", "Entity ids.")],
             example: || json!({"cmd":"copy_entities","ids":[1]}),
         },
         CommandSpec {
@@ -247,8 +194,6 @@ fn specs() -> &'static [CommandSpec] {
             summary: "Paste the clipboard as new entities keeping their layout.",
             fields: &[f(
                 "screen",
-                "[f32;2]",
-                false,
                 "Viewport pixel; omitted = offset from the originals.",
             )],
             example: || json!({"cmd":"paste_entities"}),
@@ -257,14 +202,14 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "delete_entities",
             scope: "3d",
             summary: "Delete several entities as one undo step (player and camera are refused; the sun is only hidden).",
-            fields: &[f("ids", "u32[]", true, "Entity ids.")],
+            fields: &[f("ids", "Entity ids.")],
             example: || json!({"cmd":"delete_entities","ids":[1,2]}),
         },
         CommandSpec {
             cmd: "set_sun_hidden",
             scope: "3d",
             summary: "Hide or restore the sun (no light, shadows or gizmo while hidden).",
-            fields: &[f("hidden", "bool", true, "true hides, false restores.")],
+            fields: &[f("hidden", "true hides, false restores.")],
             example: || json!({"cmd":"set_sun_hidden","hidden":false}),
         },
         CommandSpec {
@@ -272,8 +217,8 @@ fn specs() -> &'static [CommandSpec] {
             scope: "3d",
             summary: "Emit the geometry of a figure or merged entity for its blueprint.",
             fields: &[
-                f("id", "u32", true, "Source entity id."),
-                f("blueprint_id", "string", true, "Blueprint that stores it."),
+                f("id", "Source entity id."),
+                f("blueprint_id", "Blueprint that stores it."),
             ],
             example: || json!({"cmd":"capture_blueprint_geometry","id":1,"blueprint_id":"bp_1"}),
         },
@@ -282,11 +227,11 @@ fn specs() -> &'static [CommandSpec] {
             scope: "3d",
             summary: "Set world bounds.",
             fields: &[
-                f("north", "f32", true, "North bound."),
-                f("south", "f32", true, "South bound."),
-                f("east", "f32", true, "East bound."),
-                f("west", "f32", true, "West bound."),
-                f("height", "f32", false, "Optional world height."),
+                f("north", "North bound."),
+                f("south", "South bound."),
+                f("east", "East bound."),
+                f("west", "West bound."),
+                f("height", "Optional world height."),
             ],
             example: || json!({"cmd":"set_world_bounds","north":10.0,"south":-10.0,"east":10.0,"west":-10.0}),
         },
@@ -294,12 +239,7 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "set_player_max_life",
             scope: "common",
             summary: "Set the global maximum life of the player (play starts full). Works without any HUD life bar; ignored during play.",
-            fields: &[f(
-                "max_health",
-                "f32",
-                true,
-                "Maximum life, greater than 0.",
-            )],
+            fields: &[f("max_health", "Maximum life, greater than 0.")],
             example: || json!({"cmd":"set_player_max_life","max_health":100.0}),
         },
         CommandSpec {
@@ -313,21 +253,21 @@ fn specs() -> &'static [CommandSpec] {
             cmd: "create_editor_scene",
             scope: "3d",
             summary: "Create a new editor scene (3D).",
-            fields: &[f("name", "string", true, "Scene name.")],
+            fields: &[f("name", "Scene name.")],
             example: || json!({"cmd":"create_editor_scene","name":"Scene-01"}),
         },
         CommandSpec {
             cmd: "switch_editor_scene",
             scope: "3d",
             summary: "Switch active editor scene (3D).",
-            fields: &[f("scene_id", "u32", true, "Target scene id.")],
+            fields: &[f("scene_id", "Target scene id.")],
             example: || json!({"cmd":"switch_editor_scene","scene_id":1}),
         },
         CommandSpec {
             cmd: "delete_editor_scene",
             scope: "3d",
             summary: "Delete an editor scene (3D).",
-            fields: &[f("scene_id", "u32", true, "Scene id.")],
+            fields: &[f("scene_id", "Scene id.")],
             example: || json!({"cmd":"delete_editor_scene","scene_id":1}),
         },
     ];
@@ -343,70 +283,73 @@ fn scope_matches(scope: &str, is_3d: bool) -> bool {
     }
 }
 
+/// Fields, types and ranges come from the IPC declarations; the curated specs
+/// only add summaries, notes and examples.
 pub(crate) fn describe(cmd: &str, is_3d: bool) -> Result<Value, String> {
     let cmd = cmd.trim();
     if cmd.is_empty() {
         return Err("describe_command requires a non-empty 'cmd'".into());
     }
-    if let Some(spec) = specs().iter().find(|s| s.cmd == cmd) {
-        if !scope_matches(spec.scope, is_3d) {
-            return Err(format!(
-                "command '{cmd}' is not available for the active {} engine (scope: {})",
-                if is_3d { "3D" } else { "2D" },
-                spec.scope
-            ));
-        }
-        let fields: Vec<Value> = spec
-            .fields
-            .iter()
-            .map(|f| {
-                json!({
-                    "name": f.name,
-                    "type": f.ty,
-                    "required": f.required,
-                    "note": f.note,
-                })
-            })
-            .collect();
-        return Ok(json!({
-            "cmd": spec.cmd,
-            "scope": spec.scope,
-            "engine": if is_3d { "3d" } else { "2d" },
-            "summary": spec.summary,
-            "fields": fields,
-            "example": (spec.example)(),
-        }));
-    }
-
-    // Fallback: accept command names that are real for the active engine.
-    // We validate the minimal {"cmd": name} form; if it fails with unknown-variant,
-    // the command is not supported. If it fails due to missing fields, it is real
-    // but needs fields (we report that honestly).
-    let probe = json!({"cmd": cmd});
-    match crate::editor::mcp::validate::validate_engine_command(is_3d, &probe) {
-        Ok(()) => Ok(json!({
-            "cmd": cmd,
-            "scope": "unknown",
-            "engine": if is_3d { "3d" } else { "2d" },
-            "summary": "Command accepted by the active engine. Use engine_catalog/engine_command for details.",
-            "fields": [],
-            "example": probe,
-            "note": "No curated field spec; minimal form is accepted by validator."
-        })),
-        Err(err) => {
-            let lower = err.to_ascii_lowercase();
-            if lower.contains("unknown variant") || lower.contains("unknown command") {
-                Err(format!(
-                    "unknown command '{cmd}' for active {} engine. Use engine_catalog tool to list commands.",
-                    if is_3d { "3D" } else { "2D" }
-                ))
-            } else {
-                Err(format!(
-                    "command '{cmd}' exists for active {} engine but requires fields: {err}. Use describe_command with a known command or engine_catalog; see engine_command validation.",
-                    if is_3d { "3D" } else { "2D" }
-                ))
+    let engine = if is_3d { "3d" } else { "2d" };
+    let spec = specs()
+        .iter()
+        .find(|s| s.cmd == cmd && scope_matches(s.scope, is_3d));
+    let Some(item) = schema::command(cmd, is_3d) else {
+        return Err(if schema::command(cmd, !is_3d).is_some() {
+            format!("command '{cmd}' is not available for the active {engine} engine")
+        } else {
+            format!(
+                "unknown command '{cmd}' for active {engine} engine. Use engine_catalog tool to list commands."
+            )
+        });
+    };
+    let fields: Vec<Value> = item
+        .fields
+        .iter()
+        .map(|field| {
+            let mut described = schema::describe_field(cmd, field);
+            if let Some(curated) = spec.and_then(|s| s.fields.iter().find(|f| f.name == field.name))
+            {
+                described["note"] = json!(curated.note);
             }
+            described
+        })
+        .collect();
+    let example = spec.map(|s| (s.example)()).unwrap_or_else(|| {
+        let mut example = json!({ "cmd": cmd });
+        for field in item.fields.iter().filter(|f| f.required) {
+            example[&field.name] = placeholder(&field.ty);
         }
+        example
+    });
+    Ok(json!({
+        "cmd": cmd,
+        "scope": schema::scope_of(cmd, is_3d),
+        "engine": engine,
+        "summary": spec.map_or(item.doc.as_str(), |s| s.summary),
+        "fields": fields,
+        "example": example,
+    }))
+}
+
+/// Stand-in value of a field type for generated examples.
+fn placeholder(ty: &str) -> Value {
+    if let Some(inner) = ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+        let (item, len) = inner.split_once(';').unwrap_or((inner, "0"));
+        return Value::Array(vec![
+            placeholder(item.trim());
+            len.trim().parse().unwrap_or(0)
+        ]);
+    }
+    if ty.starts_with("Vec<") {
+        return json!([]);
+    }
+    match ty {
+        "String" => json!("text"),
+        "bool" => json!(true),
+        "u8" | "u16" | "u32" | "u64" | "usize" | "i32" | "i64" => json!(1),
+        "f32" | "f64" => json!(1.0),
+        _ => json!({}),
     }
 }
 
@@ -517,6 +460,43 @@ mod tests {
         let v: Value = describe("undo", true).expect("undo");
         assert_eq!(v["cmd"], "undo");
         assert!(validate_engine_command(true, &v["example"]).is_ok());
+    }
+
+    #[test]
+    fn curated_fields_exist_in_the_ipc_declarations() {
+        for spec in specs() {
+            let item = crate::editor::mcp::schema::command(spec.cmd, spec.scope != "2d")
+                .unwrap_or_else(|| panic!("schema for {}", spec.cmd));
+            for field in spec.fields {
+                assert!(
+                    item.fields.iter().any(|f| f.name == field.name),
+                    "{}.{}",
+                    spec.cmd,
+                    field.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_catalog_command_has_a_schema() {
+        let catalog = crate::editor::mcp::catalog::engine_catalog(None);
+        let mut missing = Vec::new();
+        for (key, engines) in [
+            ("common", &[true, false][..]),
+            ("only2d", &[false][..]),
+            ("only3d", &[true][..]),
+        ] {
+            for cmd in catalog[key].as_array().unwrap() {
+                let cmd = cmd.as_str().unwrap();
+                for is_3d in engines {
+                    if describe(cmd, *is_3d).is_err() {
+                        missing.push(format!("{key}:{cmd}"));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub(crate) mod command_catalog;
 pub(crate) mod events;
 pub(crate) mod logs;
 pub(crate) mod protocol;
+pub(crate) mod schema;
 pub(crate) mod server;
 pub(crate) mod state;
 #[cfg(test)]

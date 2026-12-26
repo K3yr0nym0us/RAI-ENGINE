@@ -304,8 +304,6 @@ fn only2d_commands() -> &'static [&'static str] {
         "set_projectile_config",
         "fire_projectile",
         "set_entity_hardness",
-        "set_entity_npc",
-        "set_npc_ai",
         "create_editor_scene",
         "switch_editor_scene",
         "delete_editor_scene",
