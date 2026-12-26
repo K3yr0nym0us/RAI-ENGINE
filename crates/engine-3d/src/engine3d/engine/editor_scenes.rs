@@ -353,6 +353,8 @@ impl State {
             load_proyect::build_minimal_project_from_store(&self.editor_scenes.game_style, &scenes)
         };
 
+        // Entity scripts belong to the scene being left; the target reloads its own.
+        self.script_engine.clear_entity_scripts();
         match load_proyect::apply_editor_scene_switch(self, &project, &target_scene) {
             Ok(view) => {
                 self.editor_scenes.active_scene_id = target_id;
