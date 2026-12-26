@@ -13,6 +13,8 @@ fi
 manifest="Cargo.toml"
 # Keep checks isolated from debug and release artifacts.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target-ci}"
+# Verification only: incremental data just fills the disk.
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 echo "==> CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
 
 run() {

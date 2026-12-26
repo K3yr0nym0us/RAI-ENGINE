@@ -8,7 +8,9 @@ Los perfiles están separados a propósito: debug → `target-debug`, release �
 
 ```bash
 export CARGO_TARGET_DIR=target-ci       # Linux/macOS
+export CARGO_INCREMENTAL=0              # Linux/macOS
 $env:CARGO_TARGET_DIR = "target-ci"     # Windows PowerShell
+$env:CARGO_INCREMENTAL = "0"             # Windows PowerShell
 ```
 
 ## Comandos

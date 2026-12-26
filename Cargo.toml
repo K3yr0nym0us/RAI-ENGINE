@@ -114,6 +114,14 @@ puffin_egui = { git = "https://github.com/EmbarkStudios/puffin", rev = "c81e9bb5
 
 # Workspace lints: quality scripts deny Clippy warnings with `-D warnings`.
 # `unsafe` is allowed only in justified platform/GPU FFI (see rust-quality.mdc); do not warn-deny it globally.
+# Keeps target directories small: file and line info for our code, none for
+# dependencies. Test builds inherit it.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [workspace.lints.rust]
 
 [workspace.lints.clippy]

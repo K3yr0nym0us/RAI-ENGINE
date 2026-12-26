@@ -2,7 +2,7 @@
  * Builds and launches RAI-ENGINE for local development.
  *
  * Usage:
- *   yarn dev        -> debug build in target-debug
+ *   yarn dev        -> debug build in target-debug (empties target-ci above 60 GB)
  *   yarn start      -> release build in target-release
  *   yarn clean:dev  -> cargo clean + debug build in target-debug
  *   yarn clean:start -> cargo clean + release build in target-release
@@ -59,6 +59,43 @@ let releaseOptLevel = 3
 function fail(message) {
   console.error(`[run] ${message}`)
   process.exit(1)
+}
+
+/** Verification cache: cargo never prunes it, so `yarn dev` caps its size. */
+const CHECK_CACHE_LIMIT_BYTES = 60 * 1024 ** 3
+
+/** True as soon as the files under `dir` add up to more than `limit`. */
+function exceedsSize(dir, limit) {
+  let total = 0
+  const pending = [dir]
+  while (pending.length > 0) {
+    const current = pending.pop()
+    let entries
+    try {
+      entries = readdirSync(current, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name)
+      if (entry.isDirectory()) pending.push(full)
+      else if (entry.isFile()) {
+        total += statSync(full, { throwIfNoEntry: false })?.size ?? 0
+        if (total > limit) return true
+      }
+    }
+  }
+  return false
+}
+
+function pruneCheckCache() {
+  const dir = path.join(root, 'target-ci')
+  if (!existsSync(dir) || !exceedsSize(dir, CHECK_CACHE_LIMIT_BYTES)) return
+  console.log('==> target-ci supera 60 GB: vaciando')
+  // A running check may hold files open: not a reason to stop `yarn dev`.
+  if (invokeCargo(['clean', '--manifest-path', manifest, '--target-dir', dir]) !== 0) {
+    console.warn('[run] no se pudo vaciar target-ci; se intentará la próxima vez')
+  }
 }
 
 function invokeCargo(args) {
@@ -566,6 +603,7 @@ if (skipBuild) {
   }
   console.log('==> reutilizando los artefactos existentes (sin compilar)')
 } else {
+  if (mode === 'dev') pruneCheckCache()
   if (cleanFirst) {
     const cleanArgs = ['clean', '--manifest-path', manifest]
     if (profile === 'release') cleanArgs.push('--release')
