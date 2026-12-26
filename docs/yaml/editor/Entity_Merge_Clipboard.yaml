@@ -4,7 +4,7 @@ scope: 3D editor only
 context_menu:
   trigger: right click without camera drag (emitters keep opening their properties)
   placement: # physical pixels of the click, clamped to the viewport
-    with_targets: centred in the engine viewport; the engine recentres the camera on the selection (not for the sun)
+    with_targets: cursor moves once to the viewport centre and the menu unfolds right/down from it; the engine recentres the camera on the selection (not for the sun)
     empty_space: at the click point
   style: flat rows from the ui_kit context menu (no filled buttons), dividers between groups
   target: # desktop convention; the engine shows the target as selected

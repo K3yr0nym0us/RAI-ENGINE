@@ -66,7 +66,8 @@ pub struct SidebarLeftState {
     pub(crate) shapes_window_open: bool,
     /// A figure is being aimed in the viewport; the picker hides meanwhile.
     pub(crate) figure_placing: bool,
-    /// A figure was just picked: the host moves the cursor to the viewport once.
+    /// A figure was picked or an entity menu opened: the host moves the cursor
+    /// to the viewport centre once.
     pub(crate) viewport_cursor_warp: bool,
     pub(crate) active_ui_screen: Option<String>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.

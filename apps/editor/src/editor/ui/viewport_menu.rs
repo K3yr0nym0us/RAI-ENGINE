@@ -58,7 +58,7 @@ fn ids(value: Option<&Value>) -> Vec<u64> {
 
 pub(crate) fn on_context_menu(app: &mut EditorApp, event: &Value) {
     let number = |key: &str| event.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-    let targets = event
+    let targets: Vec<Target> = event
         .get("targets")
         .and_then(Value::as_array)
         .map(|list| {
@@ -80,6 +80,9 @@ pub(crate) fn on_context_menu(app: &mut EditorApp, event: &Value) {
                 .collect()
         })
         .unwrap_or_default();
+    // Opening on an entity recentres the camera on it, so the cursor follows it
+    // to the middle of the viewport and the menu unfolds from there.
+    app.left_sidebar.viewport_cursor_warp |= !targets.is_empty();
     app.viewport_menu.open = Some(OpenMenu {
         point: [number("x"), number("y")],
         targets,
@@ -161,17 +164,15 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     let can_copy = menu.targets.iter().any(|t| t.can_copy);
     let can_delete = menu.targets.iter().any(|t| t.entity.blocked.is_none());
 
-    // Opening on an entity recentres the camera on it, so the menu goes to the
-    // middle of the viewport. Over empty space nothing moves: stay at the click.
-    let (pivot, position) = if menu.targets.is_empty() {
-        let click = viewport.min + egui::vec2(menu.point[0], menu.point[1]) / scale;
-        (egui::Align2::LEFT_TOP, click)
+    // Like an OS menu, it unfolds right and down from the cursor: at the click
+    // over empty space, at the viewport centre (where the cursor went) otherwise.
+    let position = if menu.targets.is_empty() {
+        viewport.min + egui::vec2(menu.point[0], menu.point[1]) / scale
     } else {
-        (egui::Align2::CENTER_CENTER, viewport.center())
+        viewport.center()
     };
     let area = egui::Area::new(egui::Id::new("editor_viewport_menu"))
         .order(egui::Order::Foreground)
-        .pivot(pivot)
         .fixed_pos(position)
         .constrain_to(viewport)
         .show(ctx, |ui| {
