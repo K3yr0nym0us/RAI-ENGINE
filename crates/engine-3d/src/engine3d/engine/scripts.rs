@@ -617,7 +617,12 @@ impl State {
                 }
                 // Applied once the frame ends: scripts are still running.
                 ScriptCmd::RestartLevel => {
-                    self.restart_requested = self.preview_playing;
+                    self.play_scenes.restart_requested = self.preview_playing;
+                }
+                ScriptCmd::LoadScene { name } => {
+                    if self.preview_playing {
+                        self.play_scenes.requested = Some(name);
+                    }
                 }
                 ScriptCmd::UiShowMenu { screen_id } => {
                     self.open_ui_menu(&screen_id);

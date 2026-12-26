@@ -20,6 +20,7 @@ pub fn active_view_from_saved_scene(scene: &SavedScene) -> ActiveSaveView {
 
 pub fn saved_scene_from_active_view(view: &ActiveSaveView) -> SavedScene {
     SavedScene {
+        sceneScriptRhai: None,
         id: view.sceneId,
         name: view.sceneName.clone(),
         world: view.world.clone(),
@@ -145,6 +146,7 @@ pub fn saved_scene_from_snapshot_payload(
     }
 
     SavedScene {
+        sceneScriptRhai: None,
         id,
         name: name.to_string(),
         world: SavedWorldConfig {
@@ -429,6 +431,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
     };
 
     SavedScene {
+        sceneScriptRhai: None,
         id,
         name: name.to_string(),
         world,

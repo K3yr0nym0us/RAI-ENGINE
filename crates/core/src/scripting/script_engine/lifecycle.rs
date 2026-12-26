@@ -213,6 +213,33 @@ impl ScriptEngine {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = GameState::default();
     }
 
+    #[must_use]
+    pub fn game_state(&self) -> GameState {
+        self.api_ctx
+            .game
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Returns the inventory labels to show in the HUD.
+    pub fn restore_game_state(&self, mut state: GameState) -> Vec<String> {
+        let labels = state.slot_labels();
+        *self
+            .api_ctx
+            .game
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
+        labels
+    }
+
+    /// Drops every entity script, for when the scene that owns them is unloaded.
+    pub fn clear_entity_scripts(&mut self) {
+        self.scripts.clear();
+        self.suspended.clear();
+        self.control_script_cache.clear();
+    }
+
     /// Publishes entity names and positions for `engine.find_entity` and friends.
     pub fn set_world(&self, world: ScriptWorld) {
         *self

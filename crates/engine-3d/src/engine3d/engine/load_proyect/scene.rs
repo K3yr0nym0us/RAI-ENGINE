@@ -1039,44 +1039,46 @@ pub fn apply_loaded_proyect_3d_with_scene(
         None,
         Some(load_started_at.elapsed().as_millis() as u64),
     );
-    state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
-    state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
-    state.import_player_ui_images_from_save(&project.player_ui_images);
-    state.import_player_ui_objects_from_save(&project.player_ui_objects);
-    state.import_player_ui_text_inputs_from_save(&project.player_ui_text_inputs);
-    state.import_player_ui_ranges_from_save(&project.player_ui_ranges);
-    state.import_player_ui_selects_from_save(&project.player_ui_selects);
-    state.import_player_ui_radios_from_save(&project.player_ui_radios);
-    state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
-    // Scene switches keep the current life.
-    if forced_scene.is_none() {
-        let initial_screen = project
+    if !state.keep_player_ui_on_load {
+        state.import_player_ui_text_boxes_from_save(&project.player_ui_text_boxes);
+        state.import_player_ui_buttons_from_save(&project.player_ui_buttons);
+        state.import_player_ui_images_from_save(&project.player_ui_images);
+        state.import_player_ui_objects_from_save(&project.player_ui_objects);
+        state.import_player_ui_text_inputs_from_save(&project.player_ui_text_inputs);
+        state.import_player_ui_ranges_from_save(&project.player_ui_ranges);
+        state.import_player_ui_selects_from_save(&project.player_ui_selects);
+        state.import_player_ui_radios_from_save(&project.player_ui_radios);
+        state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
+        // Scene switches keep the current life.
+        if forced_scene.is_none() {
+            let initial_screen = project
+                .playerUiScreens
+                .iter()
+                .find(|screen| screen.active)
+                .or_else(|| project.playerUiScreens.first())
+                .map(|screen| screen.id.as_str());
+            state.load_player_life(
+                project.player_life,
+                initial_screen,
+                &project.player_ui_life_bars,
+            );
+        }
+        state.ensure_default_3d_player_ui();
+        let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
             .playerUiScreens
             .iter()
-            .find(|screen| screen.active)
-            .or_else(|| project.playerUiScreens.first())
-            .map(|screen| screen.id.as_str());
-        state.load_player_life(
-            project.player_life,
-            initial_screen,
-            &project.player_ui_life_bars,
-        );
+            .map(|s| crate::engine3d::ipc::PlayerUiScreenInfo {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                active: s.active,
+                enabled: s.enabled,
+                script_rhai: s.script_rhai.clone(),
+                open_key: s.open_key.clone(),
+            })
+            .collect();
+        state.sync_player_ui_screens(&player_screens);
+        state.import_ui_menus_from_save(&project.menuUiScreens);
     }
-    state.ensure_default_3d_player_ui();
-    let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
-        .playerUiScreens
-        .iter()
-        .map(|s| crate::engine3d::ipc::PlayerUiScreenInfo {
-            id: s.id.clone(),
-            name: s.name.clone(),
-            active: s.active,
-            enabled: s.enabled,
-            script_rhai: s.script_rhai.clone(),
-            open_key: s.open_key.clone(),
-        })
-        .collect();
-    state.sync_player_ui_screens(&player_screens);
-    state.import_ui_menus_from_save(&project.menuUiScreens);
     if let Some(scene) = forced_scene
         && is_3d_placeholder_saved_scene(scene)
     {

@@ -106,6 +106,7 @@ impl State {
         };
         self.setup_empty_3d();
         self.load_proyect_from_save_path(&root.to_string_lossy());
+        self.load_play_scene_script(self.editor_scenes.active_scene_id);
         true
     }
 }

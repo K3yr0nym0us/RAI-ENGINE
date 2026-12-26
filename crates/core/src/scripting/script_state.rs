@@ -14,7 +14,7 @@ const MAX_VARIABLES: usize = 1024;
 const MAX_ITEM_KINDS: usize = 256;
 
 /// Cleared when play starts and stops; kept across scene changes.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct GameState {
     variables: HashMap<String, Dynamic>,
     /// In the order the player got them.
@@ -77,7 +77,7 @@ impl GameState {
     }
 
     /// One label per slot, blank for the ones that emptied.
-    fn slot_labels(&mut self) -> Vec<String> {
+    pub(super) fn slot_labels(&mut self) -> Vec<String> {
         self.shown_slots = self.shown_slots.max(self.items.len());
         let mut labels: Vec<String> = self
             .items

@@ -1,6 +1,7 @@
-//! `engine.*` functions that move the player around a level or restart it (3D).
+//! `engine.*` functions that move the player around a level, restart it or load
+//! another one (3D).
 
-use rhai::{Dynamic, Engine, INT, Map};
+use rhai::{Dynamic, Engine, INT, ImmutableString, Map};
 
 use super::api::ScriptApiContext;
 use super::script_cmd::ScriptCmd;
@@ -31,6 +32,12 @@ pub(super) fn register_level_api(engine: &mut Engine, ctx: &ScriptApiContext) {
             _ => log::warn!("[script] teleport: argumentos no válidos"),
         },
     );
+    let c = ctx.clone();
+    engine.register_fn("load_scene", move |_engine: Map, name: ImmutableString| {
+        c.push(ScriptCmd::LoadScene {
+            name: name.into_owned(),
+        });
+    });
     let c = ctx.clone();
     engine.register_fn("restart_level", move |_engine: Map| {
         c.push(ScriptCmd::RestartLevel);

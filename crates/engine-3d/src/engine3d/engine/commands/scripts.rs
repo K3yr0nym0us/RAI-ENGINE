@@ -8,6 +8,7 @@ impl State {
                 source,
             }) => {
                 log::info!("[IPC] LoadSceneVisualScript: scene_id={}", scene_id);
+                self.play_scenes.scripts.insert(scene_id, source.clone());
                 if let Err(e) = self.handle_load_scene_visual_script(scene_id, &source) {
                     log::error!("[scene_script] Error: {e}");
                     send_event(&EngineEvent::Error {

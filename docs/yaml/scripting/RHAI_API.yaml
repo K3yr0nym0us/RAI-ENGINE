@@ -333,11 +333,18 @@ engine_3d_only:
       description: |
         Lleva cualquier entidad, jugador incluido, a una posición absoluta. Las coordenadas
         son las de engine.get_position. Al detener Play vuelve a su sitio.
+    - function: engine.load_scene(name)
+      description: |
+        Carga otra escena del proyecto por su nombre al final del frame y sigue en Play.
+        Se conservan vida, variables, inventario, idioma y gráficos; se ejecutan el script de
+        la escena y los de sus entidades. La escena se carga como está diseñada (para recordar
+        lo ya recogido usa variables) y el HUD vuelve al del proyecto. Detener Play regresa a
+        la escena que se estaba editando.
     - function: engine.restart_level()
       description: |
         Vuelve a empezar la escena actual al final del frame: entidades, jugador, NPC, vida,
-        variables, inventario y HUD como al iniciar Play, y los scripts ejecutan on_start de
-        nuevo. Se conservan idioma y gráficos elegidos.
+        variables, inventario y HUD como al entrar en la escena, y los scripts ejecutan on_start
+        de nuevo. Se conservan idioma y gráficos elegidos.
         Ejemplo (botón Reintentar): `fn on_click() { engine.restart_level(); }`
     - function: engine.fp_press_key(key)
       description: |

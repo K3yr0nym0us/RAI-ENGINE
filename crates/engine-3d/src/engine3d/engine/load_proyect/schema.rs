@@ -239,6 +239,9 @@ pub struct SavedScene {
     pub sprites: Vec<NamedPath>,
     #[serde(default)]
     pub models: Vec<NamedPath>,
+    /// Written by the editor; read when a script loads the scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sceneScriptRhai: Option<String>,
 }
 
 #[allow(non_snake_case)]

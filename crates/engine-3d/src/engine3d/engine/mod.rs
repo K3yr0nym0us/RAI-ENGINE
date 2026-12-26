@@ -10,6 +10,7 @@ pub mod init;
 pub mod inner;
 pub mod load_proyect;
 pub mod model_thumbnail;
+pub mod play_scenes;
 pub mod render;
 #[path = "../save_snapshot.rs"]
 pub mod save_snapshot;

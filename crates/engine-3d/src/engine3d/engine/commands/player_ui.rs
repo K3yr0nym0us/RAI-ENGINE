@@ -344,6 +344,9 @@ impl State {
                     self.script_engine.sync_ui_menu_readback(false);
                 }
                 self.apply_player_ui_play_hud(playing);
+                if playing {
+                    self.apply_entry_state();
+                }
 
                 if playing {
                     self.clear_active_projectiles();
@@ -408,6 +411,7 @@ impl State {
                     self.reset_play_controller_motion();
                     self.sync_fps_camera_mode();
                     self.emit_play_character_view_changed(false);
+                    self.finish_play_scenes();
                 }
 
                 self.execution_overlaps.clear();

@@ -41,8 +41,8 @@ struct HudBaseline {
     next_id: u32,
 }
 
-struct GraphicsBaseline {
-    camera_filters: CameraFilters,
+pub(crate) struct GraphicsBaseline {
+    pub(crate) camera_filters: CameraFilters,
     vsync: bool,
     taa: (bool, f32, f32),
     textures: TextureGraphicsTier,
@@ -128,7 +128,7 @@ impl State {
         }));
     }
 
-    fn graphics_baseline(&self) -> GraphicsBaseline {
+    pub(crate) fn graphics_baseline(&self) -> GraphicsBaseline {
         GraphicsBaseline {
             camera_filters: self.camera_filters,
             vsync: self.vsync_enabled,
@@ -139,28 +139,6 @@ impl State {
             rt_tier: self.rt_tier,
             shadow_tier: self.shadow_tier,
         }
-    }
-
-    /// Runs the level again as if play had just started, keeping the settings
-    /// the player chose (language and graphics).
-    pub(crate) fn restart_level(&mut self) {
-        if !self.preview_playing {
-            return;
-        }
-        let mut graphics = self.graphics_baseline();
-        let language = self.i18n.active_language().clone();
-        let locale = self.i18n.formatting_locale().clone();
-        for playing in [false, true] {
-            self.handle_command(EngineCommand::Common(
-                EngineCommandCommon::SetPreviewPlaying { playing },
-            ));
-        }
-        // Camera filters are game effects, not settings: the level resets them.
-        graphics.camera_filters = self.camera_filters;
-        self.restore_play_graphics(graphics);
-        self.set_active_language(language);
-        self.set_formatting_locale(locale);
-        log::info!("[play] nivel reiniciado");
     }
 
     /// Script teleport: the entity ends up at `position`, the player included.
@@ -279,7 +257,7 @@ impl State {
         }
     }
 
-    fn restore_play_graphics(&mut self, saved: GraphicsBaseline) {
+    pub(crate) fn restore_play_graphics(&mut self, saved: GraphicsBaseline) {
         if self.camera_filters != saved.camera_filters {
             self.set_camera_filters_runtime(saved.camera_filters);
         }

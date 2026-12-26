@@ -81,7 +81,7 @@ pub fn console_completion_candidates(
         }
     }
     if profile == ScriptEngineProfile::Engine3d {
-        for member in ["teleport", "restart_level"] {
+        for member in ["teleport", "restart_level", "load_scene"] {
             out.push(ConsoleCompletionCandidate {
                 label: format!("engine.{member}"),
                 name: member.to_string(),
@@ -231,7 +231,7 @@ mod completion_catalog_tests {
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
             (ScriptEngineProfile::Engine2d, 53usize),
-            (ScriptEngineProfile::Engine3d, 85usize),
+            (ScriptEngineProfile::Engine3d, 86usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.

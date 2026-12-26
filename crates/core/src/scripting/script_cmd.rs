@@ -135,6 +135,10 @@ pub enum ScriptCmd {
         id: u32,
         position: [f32; 3],
     },
+    /// Load another scene of the project by name (3D).
+    LoadScene {
+        name: String,
+    },
     /// Run the current level again from the start (3D).
     RestartLevel,
     /// Inventory labels to write into the HUD slots.

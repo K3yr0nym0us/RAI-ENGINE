@@ -343,8 +343,10 @@ pub struct State {
     pub player_ui_text_next_id: u32,
     /// HUD changes made by scripts during play.
     pub script_hud: rai_engine_core::player_ui::script_hud::ScriptHud,
-    /// A script asked to restart the level.
-    pub restart_requested: bool,
+    /// Level changes requested by scripts and the way back to the edited scene.
+    pub play_scenes: crate::engine3d::engine::play_scenes::PlayScenes,
+    /// Set while a scene is loaded during play: the HUD stays as it is.
+    pub keep_player_ui_on_load: bool,
     pub player_ui_text_overlay_buffer: crate::engine3d::gizmo::GizmoBuffer,
 
     /// Atlas Vulkan compartido por texto, botones, imágenes y objetos del HUD.

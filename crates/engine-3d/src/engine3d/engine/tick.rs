@@ -330,9 +330,7 @@ impl State {
         self.box_shape_rotate_tick();
         // Interacción (prompt anclado + callback on_interact) tras el step de física.
         self.update_play_interaction();
-        if std::mem::take(&mut self.restart_requested) {
-            self.restart_level();
-        }
+        self.apply_level_requests();
     }
 
     /// Avisa una sola vez por entidad si la física dejó su transform en NaN/Inf.

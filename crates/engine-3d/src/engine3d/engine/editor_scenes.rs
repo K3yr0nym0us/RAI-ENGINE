@@ -197,6 +197,7 @@ impl State {
             store.next_scene_id = max_id.saturating_add(1);
         }
         self.editor_scenes = store;
+        self.play_scenes = Default::default();
         self.sync_active_editor_scene_committed();
     }
 
@@ -251,9 +252,10 @@ impl State {
             return;
         }
         let was_active = self.editor_scenes.active_scene_id == scene_id;
-        if was_active && self.preview_playing {
+        // Stop needs the edited scene if the game has moved to another one.
+        if self.preview_playing && (was_active || self.play_scenes.has_left_edited_scene()) {
             send_event(&EngineEvent::Error {
-                message: "Stop play before deleting the active scene".to_string(),
+                message: "Stop play before deleting a scene".to_string(),
             });
             return;
         }

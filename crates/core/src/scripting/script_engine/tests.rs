@@ -217,7 +217,9 @@ fn level_functions_are_3d_and_accept_mixed_numbers() {
 
     let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
     let (_, commands) = engine
-        .eval_console_snippet("engine.teleport(3, 1, 2.5, -4); engine.restart_level();")
+        .eval_console_snippet(
+            "engine.teleport(3, 1, 2.5, -4); engine.restart_level(); engine.load_scene(\"Two\");",
+        )
         .unwrap();
     assert!(matches!(
         commands[..],
@@ -226,7 +228,8 @@ fn level_functions_are_3d_and_accept_mixed_numbers() {
                 id: 3,
                 position: [1.0, 2.5, -4.0]
             },
-            ScriptCmd::RestartLevel
+            ScriptCmd::RestartLevel,
+            ScriptCmd::LoadScene { .. }
         ]
     ));
 }
