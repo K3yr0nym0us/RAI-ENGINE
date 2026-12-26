@@ -6,14 +6,37 @@ Tool names (OpenCode MCP server `rai_engine`):
 - rai_engine_engine_command: send engine IPC command(s). Accepts `{"command": {...}}` or `{"commands": [...]}` plus optional `wait_for`, `match`, `timeout_ms`.
 - rai_engine_engine_events: read-only event snapshot. Accepts optional `limit`, `after_seq`, `event` (no `wait_for`).
 - rai_engine_eval_rhai: evaluate Rhai in the live engine context. Uses `{"source":"..."}` and waits implicitly for `rhai_snippet_result` (optional `timeout_ms`).
-- rai_engine_editor_action: editor actions. Uses `{"action":"...", "args":{...}}` plus optional `wait_for`, `match`, `timeout_ms`.
+- rai_engine_editor_action: editor actions (panels, save, UI screens, blueprints, tooltips, simulated game input; see "Editor actions"). Uses `{"action":"...", "args":{...}}` plus optional `wait_for`, `match`, `timeout_ms`.
 - rai_engine_engine_catalog: inspect available engine command names by category for the active engine.
 - rai_engine_logs: read recent engine logs. Accepts optional `limit`, `min_level`, `after_seq`.
 - rai_engine_describe_command: describe one engine command contract. Accepts `{"cmd":"..."}`.
 - rai_engine_list_entities: list current scene entities for verification. No args.
-- rai_engine_screenshot: capture the current viewport as an image. Returns an image; if the model cannot read images, rely on rai_engine_list_entities and rai_engine_logs.
+- rai_engine_screenshot: capture the current viewport as an image (3D only), by default with the game HUD and menus (`include_ui`: false leaves them out). Returns an image; if the model cannot read images, rely on rai_engine_list_entities and rai_engine_logs.
 - rai_engine_list_asset_files: list user-provided asset files. Accepts optional `dir`.
 
+Editor actions:
+- open_panel {key}, save_project {path?}.
+- UI screens: list_screens, create_screen {scope: player|menu, name}, update_screen {id, name?, active? (player), script?, open_key?, enabled? (menu)}, delete_screen {id}, edit_screen {id} (required before adding or positioning HUD elements), end_edit_screen.
+- Blueprints: list_blueprints, create_blueprint {entity_id} (send select_entity first), update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}, delete_blueprint {id}.
+- Interaction tooltips: list_tooltips, create_tooltip {name, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?, entity_id?}, update_tooltip {id, ...}, delete_tooltip {id}. Assign with set_interactable tooltip_id.
+
+Commands worth knowing (check fields with rai_engine_describe_command; unknown fields are rejected):
+- spawn_plane_area {kind: wall|trigger, position, size [width, height], yaw_degrees?, name?}: invisible wall or trigger area (3D).
+- select_entity {id}: selects like a viewport click.
+- list_player_ui_elements: every HUD/menu element with its geometry. set_player_ui_hud_element_props also takes center [x, y] and size [w, h] in NDC (screen -1..1, +y up) while editing the screen.
+
+Testing the game (3D):
+1. set_preview_playing true.
+2. simulate_input {type: key_down|key_up|key_tap|look|click_menu|release_all, key?, yaw_degrees?, pitch_degrees?}. Keys: A-Z, 0-9, SPACE, TAB, ESC, ENTER, UP, DOWN, LEFT, RIGHT, CTRL, SHIFT, ALT, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE; click_menu takes the button key of the open menu. key_down holds until key_up or release_all; interact with key_tap of the interaction key.
+3. Verify with rai_engine_screenshot and rai_engine_logs, then set_preview_playing false (restores the edited scene).
+
+Script API for gameplay (Rhai):
+- Loading a script with the same name on an entity replaces it and runs on_start again. All callbacks are optional.
+- engine.log(message): shows in the console and in rai_engine_logs.
+- Entities: engine.find_entity(name) (id or -1), engine.player_id(), engine.get_position(id) (#{x,y,z} or ()). Entity ids are saved with the project. engine.teleport(id, x, y, z) (3D).
+- Shared state (cleared on Stop, kept across scenes): engine.set_var(name, value), engine.get_var(name), engine.give_item(name[, count]), engine.take_item(name[, count]) (false if not enough), engine.item_count(name). Items show in slot_N and belt_N.
+- HUD (play only): engine.hud_set_text(target, text), engine.hud_set_visible(target, visible); target is a button key or an element id.
+- Levels (3D): engine.load_scene(name) keeps life, variables, inventory, language and graphics; engine.restart_level() restarts the current scene, resetting life, variables and inventory to how they were on entry.
 Workflow:
 1. Call rai_engine_state first to understand project type, scene, selection, and play state.
 2. Use rai_engine_describe_command or rai_engine_engine_catalog when unsure about a command name or payload fields.
