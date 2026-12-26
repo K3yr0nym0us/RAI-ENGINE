@@ -138,7 +138,7 @@ impl State {
                         "[blueprint] registrada id={id} categoría={:?}",
                         blueprint.category
                     );
-                    self.blueprint_registry.insert(id, blueprint);
+                    self.blueprint_registry.insert(id, *blueprint);
                 } else {
                     log::warn!("[blueprint] register_blueprint sin blueprint_id");
                 }
@@ -310,6 +310,8 @@ impl State {
                                 let mut placement_meta =
                                     preview_blueprint.clone().unwrap_or_else(|| {
                                         crate::engine3d::ipc::BlueprintPlacementMeta {
+                                            box_shape: None,
+                                            merged_mesh: None,
                                             category: preview_entity_category.clone(),
                                             model: Some(path.to_string()),
                                             colision: None,
@@ -364,8 +366,16 @@ impl State {
                                 self.quick_build_preview_path = Some(path.to_owned());
                                 self.quick_build_preview_kind = Some(kind.to_owned());
                                 self.quick_build_preview_scale = Some(scale);
-                                self.quick_build_ghost_id =
-                                    self.load_quick_build_ghost_3d(path, scale);
+                                let geometry = self
+                                    .quick_build_blueprint
+                                    .as_ref()
+                                    .and_then(|b| b.geometry.clone());
+                                self.quick_build_ghost_id = match geometry {
+                                    Some(geometry) => {
+                                        Some(self.spawn_geometry_ghost(&geometry, scale))
+                                    }
+                                    None => self.load_quick_build_ghost_3d(path, scale),
+                                };
                                 if self.quick_build_ghost_id.is_none() {
                                     log::warn!(
                                         "[quick_build] no se pudo crear ghost para preview: {path}"

@@ -622,6 +622,8 @@ pub struct State {
     pub texture_lod_last_update: Instant,
     /// Entidad icono del sol (luz direccional).
     pub sun_entity: Option<EntityId>,
+    /// The sun was "deleted": no light, shadows or gizmo.
+    pub sun_hidden: bool,
     /// Ciclo día/noche activo: el sol orbita automáticamente la esfera del cielo.
     pub sun_cycle_enabled: bool,
     /// Cardinal por el que sale el sol (la puesta es el opuesto).

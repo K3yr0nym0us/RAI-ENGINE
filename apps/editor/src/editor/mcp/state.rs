@@ -112,6 +112,7 @@ fn world_section(app: &EditorApp) -> Value {
         "lightAmbient": w.light_ambient,
         "lightIntensity": w.light_intensity,
         "shadowDarkness": w.shadow_darkness,
+        "sunHidden": w.sun_hidden,
         "sunCycle": {
             "enabled": w.sun_cycle_enabled,
             "riseCardinal": w.sun_rise_cardinal,
@@ -162,6 +163,15 @@ fn scenes_section(app: &EditorApp) -> Value {
         "scenes": scenes,
         "projectScenes": app.project_state.scenes,
     })
+}
+
+/// Baked meshes are far too large for a state dump.
+fn blueprints_without_geometry(blueprints: &[Value]) -> Vec<Value> {
+    let mut blueprints = blueprints.to_vec();
+    for blueprint in blueprints.iter_mut().filter_map(Value::as_object_mut) {
+        blueprint.remove("merged_mesh");
+    }
+    blueprints
 }
 
 fn assets_section(app: &EditorApp) -> Value {
@@ -225,7 +235,7 @@ fn project_section(app: &EditorApp) -> Value {
     json!({
         "activeSceneId": app.project_state.active_scene_id,
         "scenes": app.project_state.scenes,
-        "blueprints": app.project_state.blueprints,
+        "blueprints": blueprints_without_geometry(&app.project_state.blueprints),
         "entityMeta": app.project_state.entity_meta,
         "interactionTooltips": app.project_state.interaction_tooltips,
         "sceneScripts": Value::Object(scene_scripts),

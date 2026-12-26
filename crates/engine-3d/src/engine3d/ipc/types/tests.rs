@@ -23,6 +23,7 @@ fn world() -> ProjectLoaded3dWorld {
         lightIntensity: None,
         shadowDarkness: None,
         sunCycleEnabled: None,
+        sunHidden: None,
         sunRiseCardinal: None,
         sunCycleDay: None,
         sunCycleNight: None,

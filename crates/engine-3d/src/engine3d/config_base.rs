@@ -205,6 +205,7 @@ impl State {
         self.play_camera_follow_offset = glam::Vec3::ZERO;
         self.play_camera_follow_offset_local = glam::Vec3::ZERO;
         self.sun_entity = None;
+        self.sun_hidden = false;
         self.sun_icon_mesh_idx = None;
         self.sun_icon_tex_idx = None;
         self.probe_entity_slots.clear();
@@ -790,6 +791,7 @@ impl State {
         self.hovered_emitter = None;
         self.water_clear();
         self.sun_entity = None;
+        self.sun_hidden = false;
         self.sun_icon_mesh_idx = None;
         self.sun_icon_tex_idx = None;
         self.probe_entity_slots.clear();

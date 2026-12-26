@@ -180,17 +180,18 @@ impl State {
         let shadows_enabled = if self.shadow_tier
             == crate::engine3d::config_3d::shadow_graphics::ShadowTier::Off
             || !self.sun_above_horizon()
+            || self.sun_hidden
         {
             0.0
         } else {
             1.0
         };
-        [
-            self.directional_light_color.x,
-            self.directional_light_color.y,
-            self.directional_light_color.z,
-            shadows_enabled,
-        ]
+        let color = if self.sun_hidden {
+            Vec3::ZERO
+        } else {
+            self.directional_light_color
+        };
+        [color.x, color.y, color.z, shadows_enabled]
     }
 
     /// Lado real del shadow map según el tier, en px. Con `Off` no se renderiza ni se muestrea,
@@ -223,7 +224,11 @@ impl State {
         let scale = (size / crate::engine3d::engine::SHADOW_MAP_SIZE as f32).sqrt();
         let day = self.day_factor();
         [
-            self.light_intensity * (0.4 + 0.6 * day),
+            if self.sun_hidden {
+                0.0
+            } else {
+                self.light_intensity * (0.4 + 0.6 * day)
+            },
             self.shadow_darkness,
             1.0 / size,
             pcf_radius * scale,
@@ -453,7 +458,7 @@ impl State {
     pub fn sync_sun_particles(&mut self) {
         use crate::engine3d::particles::SUN_EMITTER_ID;
 
-        let Some(id) = self.sun_entity else {
+        let Some(id) = self.sun_entity.filter(|_| !self.sun_hidden) else {
             self.particles.remove(SUN_EMITTER_ID);
             return;
         };

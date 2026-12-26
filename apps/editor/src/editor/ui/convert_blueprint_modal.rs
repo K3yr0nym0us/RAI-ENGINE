@@ -149,6 +149,15 @@ fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprintDraft) {
     }
     crate::editor::retarget::copy_retarget_keys(&meta, &mut blueprint);
     app.project_state.blueprints.push(blueprint);
+    if app.cli.context.is_3d() {
+        // Figures and merged entities store their own geometry: only the
+        // engine has it, so it answers with lueprint_geometry.
+        app.send_engine(json!({
+            "cmd": "capture_blueprint_geometry",
+            "id": id,
+            "blueprint_id": blueprint_id,
+        }));
+    }
     // Las entidades creadas en la sesión pueden no tener meta todavía: sin
     // insertarla, el `blueprintId` se perdía y la conversión no surtía efecto.
     let entry = app

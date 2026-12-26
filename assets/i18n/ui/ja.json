@@ -8778,21 +8778,21 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "The sun cannot be deleted"
+        "key": "The sun is hidden: it gives no light or shadows."
       },
-      "source": "The sun cannot be deleted",
+      "source": "The sun is hidden: it gives no light or shadows.",
       "template": {
-        "text": "太陽は削除できません"
+        "text": "太陽は非表示です。光も影も生じません。"
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Merged entities cannot become blueprints yet: their geometry would be lost."
+        "key": "Restore sun"
       },
-      "source": "Merged entities cannot become blueprints yet: their geometry would be lost.",
+      "source": "Restore sun",
       "template": {
-        "text": "結合したエンティティはまだブループリントに変換できません。ジオメトリが失われます。"
+        "text": "太陽を復元"
       }
     }
   ]

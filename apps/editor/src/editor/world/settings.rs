@@ -42,6 +42,8 @@ pub struct WorldSettings {
     pub sun_cycle_day: f32,
     /// Duración de la noche en unidades UI (1000 = 1 hora).
     pub sun_cycle_night: f32,
+    /// The sun was "deleted": it gives no light until restored.
+    pub sun_hidden: bool,
     /// Fase del ciclo [0,1), sincronizada desde el motor.
     pub sun_cycle_phase: f32,
     pub graphics_texture_tier: TextureTier,
@@ -110,6 +112,7 @@ impl Default for WorldSettings {
             sun_cycle_night:
                 rai_engine_3d::config_3d::directional_light::SUN_CYCLE_DEFAULT_UI_VALUE,
             sun_cycle_phase: 0.0,
+            sun_hidden: false,
             graphics_texture_tier: TextureTier::Low,
             texture_tier_pending: None,
             texture_tier_apply: None,

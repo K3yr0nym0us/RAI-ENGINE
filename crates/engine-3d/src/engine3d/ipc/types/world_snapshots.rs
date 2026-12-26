@@ -47,6 +47,8 @@ pub struct SaveWorldSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sun_cycle_enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sun_rise_cardinal: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sun_cycle_day: Option<f32>,

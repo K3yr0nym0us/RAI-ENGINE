@@ -88,6 +88,19 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
     },
+    /// The sun was hidden or restored.
+    SunVisibility {
+        hidden: bool,
+    },
+    /// Geometry of the entity a blueprint was made from.
+    BlueprintGeometry {
+        blueprint_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
+        colision: bool,
+    },
     /// Right click that opens the viewport context menu.
     ViewportContextMenu {
         x: f32,

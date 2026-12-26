@@ -37,6 +37,10 @@ pub enum UndoAction {
     RestorePlayerUiHud {
         snapshot: Box<crate::engine3d::config_3d::player_ui::hud_undo::PlayerUiHudUndoSnapshot>,
     },
+    /// Previous visibility of the sun. Only recorded inside a `Group`.
+    SunHidden {
+        hidden: bool,
+    },
     /// Deshacer creación de socket: eliminar el socket creado.
     RemoveEntitySocket {
         entity_id: u32,

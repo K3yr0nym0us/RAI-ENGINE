@@ -56,6 +56,7 @@ impl State {
                 light_intensity: Some(self.light_intensity),
                 shadow_darkness: Some(self.shadow_darkness),
                 sun_cycle_enabled: Some(self.sun_cycle_enabled),
+                sun_hidden: Some(self.sun_hidden),
                 sun_rise_cardinal: Some(self.sun_rise_cardinal.as_str().to_string()),
                 sun_cycle_day: Some(
                     self.sun_cycle_day_secs

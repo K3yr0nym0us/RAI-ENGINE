@@ -323,6 +323,12 @@ pub fn normalize_model_library_category(raw: Option<&str>) -> Option<String> {
 /// Manifest de blueprint activa en construcción rápida (`docs/yaml/gameplay/Blueprints_Model_3D.yaml`).
 #[derive(Debug, Clone, Deserialize)]
 pub struct BlueprintPlacementMeta {
+    /// Figure blueprints.
+    #[serde(default)]
+    pub box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+    /// Merged entity blueprints. Untrusted: validated before use.
+    #[serde(default)]
+    pub merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
     #[serde(default)]
     pub category: Option<String>,
     #[serde(default)]
@@ -390,6 +396,8 @@ pub fn enrich_blueprint_placement_meta(
         if weak && let Some(cat) = reg.category.clone() {
             meta.category = Some(cat);
         }
+        merge_optional_field(&mut meta.box_shape, &reg.box_shape);
+        merge_optional_field(&mut meta.merged_mesh, &reg.merged_mesh);
         merge_optional_field(&mut meta.colision, &reg.colision);
         merge_optional_field(&mut meta.physics_type, &reg.physics_type);
         merge_optional_field(&mut meta.physics_enabled, &reg.physics_enabled);
@@ -514,6 +522,8 @@ pub struct ProjectLoaded3dWorld {
     pub shadowDarkness: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sunCycleEnabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sunHidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sunRiseCardinal: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

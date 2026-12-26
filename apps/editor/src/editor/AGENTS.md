@@ -21,6 +21,7 @@ use egui_phosphor::regular as icons;
 | Wide/icon button | `ui_kit::wide_button_click_sized` / `small_icon_button_click` / `icon_action` |
 | Switch / slider / combo | `ui_kit::switch_value` / `range_slider` / `combo_text` / `combo_u32_labeled` |
 | Text/input | `ui_kit::text_field`, `modal_title`, `body_text`, `caption`, `hint` |
+| Context menu (flat rows) | `ui_kit::menu_frame` + `menu_row` + `menu_divider` |
 | Accordion / modal | `ui_kit::accordion_item` + `accordion_header` / `ui_kit::modal_panel` |
 | Colors/icons | `theme::*` / `icons::*` |
 

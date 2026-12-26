@@ -157,6 +157,8 @@ impl State {
                 self.redo_stack.push(UndoAction::RestoreEntity { snapshot });
             }
             UndoAction::RestoreEntity { .. } => {}
+            // Only recorded inside a group.
+            UndoAction::SunHidden { .. } => {}
             UndoAction::Group(actions) => {
                 let inverse = self.revert_group(actions);
                 self.redo_stack.push(UndoAction::Group(inverse));
@@ -347,6 +349,8 @@ impl State {
                 self.restore_player_ui_hud_undo_snapshot(*snapshot);
             }
             UndoAction::RemoveEntitySocket { .. } => {}
+            // Only recorded inside a group.
+            UndoAction::SunHidden { .. } => {}
             UndoAction::RestoreEntitySocket { entity_id, socket } => {
                 self.undo_stack.push(UndoAction::RemoveEntitySocket {
                     entity_id,

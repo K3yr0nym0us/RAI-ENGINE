@@ -302,6 +302,9 @@ impl State {
         // w del color del sol = factor de luz diurna: el fondo se oscurece
         // al atardecer sin llegar a negro absoluto.
         sky.sun_color[3] = self.day_factor();
+        if self.sun_hidden {
+            sky.sun[3] = 0.0;
+        }
         sky
     }
 

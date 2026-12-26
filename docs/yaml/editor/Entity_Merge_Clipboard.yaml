@@ -3,6 +3,10 @@ scope: 3D editor only
 
 context_menu:
   trigger: right click without camera drag (emitters keep opening their properties)
+  placement: # physical pixels of the click, clamped to the viewport
+    with_targets: centred in the engine viewport; the engine recentres the camera on the selection (not for the sun)
+    empty_space: at the click point
+  style: flat rows from the ui_kit context menu (no filled buttons), dividers between groups
   target: # desktop convention; the engine shows the target as selected
     - a selected entity keeps the whole selection
     - any other entity replaces the selection with it
@@ -32,10 +36,21 @@ clipboard:
 undo: merge, paste and grouped delete are one Ctrl+Z / Ctrl+Y step each
 
 delete:
-  protected: [player, editor camera, sun] # viewport menu and delete_entities
-  command: delete_entities (undoable); the single button of the properties window still uses remove_entity
+  protected: [player, editor camera] # every path, MCP included
+  sun: never deleted; remove_entity and delete_entities only hide it (undoable)
+  command: delete_entities (undoable); the single button of the properties window uses remove_entity
 
-blueprints: merged entities cannot be converted (the action is disabled, the mesh would be lost)
+sun_hidden:
+  effect: no sun light, shadows, sky glow, halo or picking; ambient light is unchanged
+  persisted: world.sunHidden (editor snapshot world.sun_hidden), applied on load, Play and builds
+  restore: button in the "Sun and lighting" section, Ctrl+Z, or set_sun_hidden
+
+blueprints: # figures and merged entities store their own geometry
+  fields: "model/path [Box] + box_shape, or [Merged] + merged_mesh; colision; scale; rotation"
+  capture: capture_blueprint_geometry -> blueprint_geometry event, repeated on set_box_shape of the source
+  placement: ghost and instances built from the geometry; instances are ordinary figures or merged entities
+  not_propagated: shape, color and texture edits do not reach already placed instances
+  untrusted: merged_mesh is validated before use
 
 manifest:
   marker: "[Merged]"
@@ -44,8 +59,8 @@ manifest:
   limits: { vertices: 200000, indices: 600000, submeshes: 64, parts: 512 }
   validation: untrusted on load (finite values, matching lengths, index range)
 
-engine_commands: [fuse_entities, copy_entities, paste_entities, delete_entities]
-engine_events: [viewport_context_menu, entities_copied, entities_pasted]
+engine_commands: [fuse_entities, copy_entities, paste_entities, delete_entities, set_sun_hidden, capture_blueprint_geometry]
+engine_events: [viewport_context_menu, entities_copied, entities_pasted, sun_visibility, blueprint_geometry]
 sources:
   - crates/engine-3d/src/engine3d/merge/
   - apps/editor/src/editor/ui/viewport_menu.rs

@@ -2,10 +2,11 @@
 
 use glam::{Vec3, Vec4};
 
+use crate::engine3d::config_3d::blueprint_geometry::BlueprintGeometry;
 use crate::engine3d::config_3d::placement_ghost::shape_local_bounds;
 use crate::engine3d::config_3d::{is_fbx_model_path, is_gltf_model_path};
 use crate::engine3d::config_compat::ActiveTool;
-use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, Transform};
+use crate::engine3d::ecs::{EntityId, MeshComponent, NonSelectable, StaticModelParts, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::engine::entity_restore::{
     apply_entity_animations_snapshots, apply_entity_scripts_snapshots,
@@ -48,6 +49,8 @@ pub struct QuickBuildBlueprint {
     pub retarget_clip: Option<String>,
     pub retarget_clips: Vec<crate::engine3d::ipc::RetargetClipSource>,
     pub retarget_model_wide_source_model_id: Option<String>,
+    /// Set when the blueprint is a figure or a merged entity.
+    pub geometry: Option<BlueprintGeometry>,
 }
 
 impl QuickBuildBlueprint {
@@ -85,6 +88,10 @@ impl QuickBuildBlueprint {
             retarget_clip: meta.retarget_clip.clone(),
             retarget_clips: meta.retarget_clips.clone(),
             retarget_model_wide_source_model_id: meta.retarget_model_wide_source_model_id.clone(),
+            geometry: BlueprintGeometry::from_parts(
+                meta.box_shape.as_ref(),
+                meta.merged_mesh.as_ref(),
+            ),
         };
         if bp.entity_category.is_none() {
             bp.entity_category =
@@ -129,7 +136,11 @@ fn resolve_quick_build_entity_category(bp: &QuickBuildBlueprint) -> Option<Strin
         .or_else(|| infer_category_from_template(&bp.template_name, bp.category.as_deref()))
 }
 
-fn apply_blueprint_instance_metadata(state: &mut State, id: EntityId, bp: &QuickBuildBlueprint) {
+pub(crate) fn apply_blueprint_instance_metadata(
+    state: &mut State,
+    id: EntityId,
+    bp: &QuickBuildBlueprint,
+) {
     if let Some(cat) = resolve_quick_build_entity_category(bp) {
         if let Some(meta) = state.save_registry.meta.get_mut(&id) {
             meta.entity_category = Some(cat.clone());
@@ -178,7 +189,8 @@ fn apply_blueprint_instance_metadata(state: &mut State, id: EntityId, bp: &Quick
             },
         ));
     }
-    if bp.colision || bp.physics_enabled {
+    // Figures and merged entities already have their own collider.
+    if bp.geometry.is_none() && (bp.colision || bp.physics_enabled) {
         state.reconcile_entity_physics_with_mesh(id);
     }
 }
@@ -406,7 +418,12 @@ impl State {
                     .unwrap_or([1.0, 1.0, 1.0]);
                 let bounds = match (&self.pending_box_shape, &self.quick_build_preview_path) {
                     (Some(shape), _) => Some(shape_local_bounds(BoxShapeKind::parse(&shape.shape))),
-                    (None, Some(path)) => self.cached_model_bounds(path),
+                    (None, Some(path)) => self
+                        .quick_build_blueprint
+                        .as_ref()
+                        .and_then(|b| b.geometry.as_ref())
+                        .map(BlueprintGeometry::local_bounds)
+                        .or_else(|| self.cached_model_bounds(path)),
                     (None, None) => None,
                 };
                 (bounds, Vec3::from_array(scale))
@@ -541,6 +558,21 @@ impl State {
             return Vec::new();
         }
         let model = t.to_matrix();
+        // Merged blueprint ghost: one mesh per material.
+        if let Some(ghost_parts) = self.world.get::<StaticModelParts>(ghost_id) {
+            return ghost_parts
+                .parts
+                .iter()
+                .map(|part| {
+                    let layer = self.texture_layer_for(part.tex_idx);
+                    let albedo = self.albedo_array_for(part.tex_idx);
+                    let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+                    inst.flag_pad[1] = GHOST_ALPHA;
+                    inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
+                    (part.mesh_idx, inst, albedo)
+                })
+                .collect();
+        }
         let Some(parts) = self
             .quick_build_preview_path
             .as_deref()
@@ -596,6 +628,16 @@ impl State {
         position: [f32; 3],
         scale: [f32; 3],
     ) -> Option<EntityId> {
+        if let Some(bp) = self
+            .quick_build_blueprint
+            .clone()
+            .filter(|b| b.geometry.is_some())
+        {
+            let id = self.place_geometry_blueprint(&bp, position, scale)?;
+            self.finish_place_once_if_needed();
+            self.refresh_tool_ghost();
+            return Some(id);
+        }
         let preview_path = self.quick_build_preview_path.clone()?;
         match self.try_ensure_static_model_cached(&preview_path) {
             Ok(crate::engine3d::config_3d::static_model_cache::StaticModelCacheOutcome::Ready) => {}
@@ -975,6 +1017,8 @@ mod tests {
         registry.insert(
             "bp_hero".to_string(),
             BlueprintPlacementMeta {
+                box_shape: None,
+                merged_mesh: None,
                 category: Some("character".to_string()),
                 model: None,
                 colision: None,
@@ -998,6 +1042,8 @@ mod tests {
             },
         );
         let mut meta = BlueprintPlacementMeta {
+            box_shape: None,
+            merged_mesh: None,
             category: Some("character".to_string()),
             model: Some("model_player".to_string()),
             colision: None,

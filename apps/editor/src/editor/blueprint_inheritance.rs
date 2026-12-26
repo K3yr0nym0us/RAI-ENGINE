@@ -37,6 +37,28 @@ impl Field {
     }
 }
 
+/// Stores in a blueprint the geometry the engine captured from its source.
+pub(crate) fn apply_geometry(app: &mut EditorApp, event: &Value) {
+    let Some(id) = event.get("blueprint_id").and_then(Value::as_str) else {
+        return;
+    };
+    let marker = if event.get("merged_mesh").is_some() {
+        rai_engine_3d::engine3d::merge::MERGED_MARKER
+    } else {
+        "[Box]"
+    };
+    let Some(blueprint) = find_blueprint_mut(app, id) else {
+        return;
+    };
+    blueprint["path"] = json!(marker);
+    blueprint["model"] = json!(marker);
+    for key in ["box_shape", "merged_mesh", "colision"] {
+        if let Some(value) = event.get(key) {
+            blueprint[key] = value.clone();
+        }
+    }
+}
+
 /// Registra una instancia recién creada desde construcción rápida y copia los
 /// valores heredados del blueprint a su meta del editor.
 pub(crate) fn ensure_instance_meta(app: &mut EditorApp, id: u64, blueprint_id: &str) {
@@ -69,7 +91,10 @@ pub(crate) fn ensure_instance_meta(app: &mut EditorApp, id: u64, blueprint_id: &
     };
     fill_missing(&mut entry["kind"], json!(kind));
     fill_missing(&mut entry["path"], json!(model));
-    fill_missing(&mut entry["visualModelPath"], json!(model));
+    // "[Box]" and "[Merged]" are markers, not a visual model.
+    if !model.starts_with('[') {
+        fill_missing(&mut entry["visualModelPath"], json!(model));
+    }
     if let Some(category) = category {
         fill_missing(&mut entry["entity3dCategory"], json!(category));
     }
@@ -205,6 +230,20 @@ pub(crate) fn process_commands(app: &mut EditorApp, commands: &mut Vec<Value>) {
     }
 
     let mut extra = Vec::new();
+    // A change of shape, color or texture of the source updates its blueprint.
+    for command in commands.iter() {
+        if command.get("cmd").and_then(Value::as_str) == Some("set_box_shape")
+            && let Some(id) = command.get("id").and_then(Value::as_u64)
+            && is_source(app, id)
+            && let Some(blueprint_id) = linked_blueprint(app, id)
+        {
+            extra.push(json!({
+                "cmd": "capture_blueprint_geometry",
+                "id": id,
+                "blueprint_id": blueprint_id,
+            }));
+        }
+    }
     for (id, fields) in touched {
         let Some(blueprint_id) = linked_blueprint(app, id) else {
             continue;

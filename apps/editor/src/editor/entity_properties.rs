@@ -316,8 +316,8 @@ pub(crate) struct EntityPropertiesState {
     pub is_environment: bool,
     pub is_player: bool,
     pub is_editor_camera: bool,
-    /// Merged entities cannot become blueprints: the geometry would be lost.
-    pub is_merged: bool,
+    /// Deleting the sun only hides it.
+    pub is_sun: bool,
     pub is_collider: bool,
     pub is_execution_area: bool,
     pub is_from_blueprint: bool,
@@ -409,7 +409,7 @@ impl Default for EntityPropertiesState {
             is_environment: Default::default(),
             is_player: Default::default(),
             is_editor_camera: Default::default(),
-            is_merged: Default::default(),
+            is_sun: Default::default(),
             is_collider: Default::default(),
             is_execution_area: Default::default(),
             is_from_blueprint: Default::default(),
@@ -538,10 +538,14 @@ impl EntityPropertiesState {
             || category3d == "player"
             || path_marker == "[Player]"
             || name.eq_ignore_ascii_case("player");
+        let engine_kind = selected
+            .as_ref()
+            .and_then(|entity| entity.entity_kind.as_deref());
+        self.is_sun = engine_kind == Some("directional_light") || path_marker == "[Sun]";
         self.is_editor_camera = kind == "editor_camera"
+            || engine_kind == Some("editor_camera")
             || category == "editor_camera"
             || path_marker == "[EditorCamera]";
-        self.is_merged = path_marker == rai_engine_3d::engine3d::merge::MERGED_MARKER;
         self.is_collider = kind == "collider";
         self.is_execution_area = kind == "execution_area";
         let blueprint_id = str_field(&meta, "blueprintId");

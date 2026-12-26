@@ -318,6 +318,19 @@ impl State {
                 }
             }
             EngineCommand::Common(EngineCommandCommon::RemoveEntity { id }) => {
+                if self.sun_entity == Some(id) {
+                    // Deleting the sun only hides it.
+                    if let Some(step) = self.change_sun_hidden(true) {
+                        self.push_group_undo(vec![step]);
+                    }
+                    return None;
+                }
+                if self.editor_camera_entity == Some(id) {
+                    send_event(&EngineEvent::Error {
+                        message: "The camera cannot be deleted".to_string(),
+                    });
+                    return None;
+                }
                 let removed_kind = if self.collider_entities.contains(&id) {
                     "collider"
                 } else if self.execution_area_entities.contains(&id) {
@@ -371,9 +384,6 @@ impl State {
                 self.entity_projectile_config.remove(&id);
                 self.active_projectiles.retain(|p| p.entity_id != id);
                 self.clear_entity_attachments_for_removed(id);
-                if self.sun_entity == Some(id) {
-                    self.sun_entity = None;
-                }
                 self.world.despawn(id);
                 send_event(&EngineEvent::EntityRemoved {
                     id,
@@ -414,6 +424,17 @@ impl State {
             }
             EngineCommand::Only3d(EngineCommand3dOnly::PasteEntities { screen }) => {
                 self.paste_entities(screen);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetSunHidden { hidden }) => {
+                if let Some(step) = self.change_sun_hidden(hidden) {
+                    self.push_group_undo(vec![step]);
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::CaptureBlueprintGeometry {
+                id,
+                blueprint_id,
+            }) => {
+                self.capture_blueprint_geometry(id, blueprint_id);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::DeleteEntities { ids }) => {
                 self.delete_entities(&ids);

@@ -26,7 +26,7 @@ pub struct MergedSpawn {
 
 impl State {
     /// Uploads one mesh per material and returns them as static model parts.
-    fn upload_merged_mesh(&mut self, mesh: &SharedMergedMesh) -> Vec<StaticModelPart> {
+    pub(crate) fn upload_merged_mesh(&mut self, mesh: &SharedMergedMesh) -> Vec<StaticModelPart> {
         let mut parts = Vec::with_capacity(mesh.submeshes.len());
         for sub in &mesh.submeshes {
             let mut vertices: Vec<Vertex> = sub

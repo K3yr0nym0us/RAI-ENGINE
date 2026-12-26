@@ -138,33 +138,6 @@ fn merged_meta(source: Option<&Value>) -> Value {
     Value::Object(meta)
 }
 
-/// One menu row; returns whether it was clicked.
-fn row(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    style: ModalButtonStyle,
-    disabled_reason: Option<&str>,
-) -> bool {
-    let mut clicked = false;
-    let response = ui
-        .scope(|ui| {
-            clicked = widgets::modal_button(
-                ui,
-                icon,
-                label,
-                style,
-                MENU_WIDTH,
-                disabled_reason.is_none(),
-            );
-        })
-        .response;
-    if let Some(reason) = disabled_reason {
-        response.on_hover_text(reason);
-    }
-    clicked
-}
-
 pub(crate) fn show(ctx: &egui::Context, app: &mut EditorApp) {
     show_menu(ctx, app);
     show_confirm(ctx, app);
@@ -180,7 +153,6 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     };
     let locale = app.cli.locale;
     let scale = ctx.pixels_per_point();
-    let position = viewport.min + egui::vec2(menu.point[0], menu.point[1]) / scale;
     let ids: Vec<u64> = menu.targets.iter().map(|t| t.entity.id).collect();
     let mut command = None;
     let mut delete = false;
@@ -189,77 +161,88 @@ fn show_menu(ctx: &egui::Context, app: &mut EditorApp) {
     let can_copy = menu.targets.iter().any(|t| t.can_copy);
     let can_delete = menu.targets.iter().any(|t| t.entity.blocked.is_none());
 
+    // Opening on an entity recentres the camera on it, so the menu goes to the
+    // middle of the viewport. Over empty space nothing moves: stay at the click.
+    let (pivot, position) = if menu.targets.is_empty() {
+        let click = viewport.min + egui::vec2(menu.point[0], menu.point[1]) / scale;
+        (egui::Align2::LEFT_TOP, click)
+    } else {
+        (egui::Align2::CENTER_CENTER, viewport.center())
+    };
     let area = egui::Area::new(egui::Id::new("editor_viewport_menu"))
         .order(egui::Order::Foreground)
+        .pivot(pivot)
         .fixed_pos(position)
-        .constrain(true)
+        .constrain_to(viewport)
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .fill(theme::SIDEBAR_BG)
-                .stroke(egui::Stroke::new(1.0, theme::BORDER))
-                .inner_margin(egui::Margin::same(6))
-                .show(ui, |ui| {
-                    ui.set_width(MENU_WIDTH);
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    if menu.targets.len() >= 2 {
-                        let reason = (!menu.targets.iter().all(|t| t.can_fuse))
-                            .then(|| tr(locale, "Only figures and merged entities can be merged"));
-                        if row(
-                            ui,
-                            icons::LINK,
-                            tr(locale, "Merge entities"),
-                            ModalButtonStyle::Secondary,
-                            reason,
-                        ) {
-                            command = Some(json!({ "cmd": "fuse_entities", "ids": ids }));
-                        }
+            widgets::menu_frame().show(ui, |ui| {
+                ui.set_width(MENU_WIDTH);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                if menu.targets.len() >= 2 {
+                    let can_fuse = menu.targets.iter().all(|t| t.can_fuse);
+                    let row = widgets::menu_row(
+                        ui,
+                        icons::LINK,
+                        tr(locale, "Merge entities"),
+                        theme::WARNING,
+                        can_fuse,
+                    );
+                    if row.clicked() {
+                        command = Some(json!({ "cmd": "fuse_entities", "ids": ids }));
                     }
-                    if let [target] = menu.targets.as_slice()
-                        && row(
-                            ui,
-                            icons::SLIDERS_HORIZONTAL,
-                            tr(locale, "Properties"),
-                            ModalButtonStyle::Secondary,
-                            None,
-                        )
-                    {
-                        properties = Some(target.entity.id);
+                    if !can_fuse {
+                        row.on_hover_text(tr(
+                            locale,
+                            "Only figures and merged entities can be merged",
+                        ));
                     }
-                    if can_copy
-                        && row(
-                            ui,
-                            icons::COPY,
-                            tr(locale, "Copy"),
-                            ModalButtonStyle::Secondary,
-                            None,
-                        )
-                    {
-                        command = Some(json!({ "cmd": "copy_entities", "ids": ids }));
-                    }
-                    if menu.can_paste
-                        && row(
-                            ui,
-                            icons::CLIPBOARD,
-                            tr(locale, "Paste"),
-                            ModalButtonStyle::Secondary,
-                            None,
-                        )
-                    {
-                        command = Some(json!({ "cmd": "paste_entities", "screen": menu.point }));
-                    }
-                    if can_delete {
-                        ui.separator();
-                        delete = row(
-                            ui,
-                            icons::TRASH,
-                            tr(locale, "Delete"),
-                            ModalButtonStyle::Danger,
-                            None,
-                        );
-                    }
-                });
+                }
+                if let [target] = menu.targets.as_slice()
+                    && widgets::menu_row(
+                        ui,
+                        icons::SLIDERS_HORIZONTAL,
+                        tr(locale, "Properties"),
+                        theme::TEXT,
+                        true,
+                    )
+                    .clicked()
+                {
+                    properties = Some(target.entity.id);
+                }
+                if !menu.targets.is_empty() && (can_copy || menu.can_paste) {
+                    widgets::menu_divider(ui);
+                }
+                if can_copy
+                    && widgets::menu_row(ui, icons::COPY, tr(locale, "Copy"), theme::INFO, true)
+                        .clicked()
+                {
+                    command = Some(json!({ "cmd": "copy_entities", "ids": ids }));
+                }
+                if menu.can_paste
+                    && widgets::menu_row(
+                        ui,
+                        icons::CLIPBOARD,
+                        tr(locale, "Paste"),
+                        theme::SUCCESS,
+                        true,
+                    )
+                    .clicked()
+                {
+                    command = Some(json!({ "cmd": "paste_entities", "screen": menu.point }));
+                }
+                if can_delete {
+                    widgets::menu_divider(ui);
+                    delete = widgets::menu_row(
+                        ui,
+                        icons::TRASH,
+                        tr(locale, "Delete"),
+                        theme::DANGER,
+                        true,
+                    )
+                    .clicked();
+                }
+            });
         });
-
     let pressed_outside = ctx.input(|input| {
         input.pointer.any_pressed()
             && input

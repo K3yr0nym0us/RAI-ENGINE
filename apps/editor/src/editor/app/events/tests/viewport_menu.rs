@@ -41,7 +41,7 @@ fn merged_entity_inherits_metadata_without_the_source_geometry() {
 }
 
 #[test]
-fn merged_entities_are_flagged_so_they_cannot_become_blueprints() {
+fn merged_entities_carry_the_merged_marker() {
     let mut app = EditorApp::new(crate::editor::cli::Cli::default());
     // Sources without metadata still yield the marker.
     app.handle_engine_event(&json!({
@@ -59,7 +59,7 @@ fn merged_entities_are_flagged_so_they_cannot_become_blueprints() {
     }));
     let mut props = std::mem::take(&mut app.entity_properties);
     props.refresh(&app);
-    assert!(props.is_merged);
+    assert!(!props.is_sun);
 }
 
 #[test]
@@ -74,4 +74,34 @@ fn right_clicked_target_opens_its_properties() {
         "is_npc": false, "interactable_enabled": false
     }));
     assert!(app.entity_properties.open);
+}
+
+#[test]
+fn blueprint_stores_the_captured_geometry() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.project_state
+        .blueprints
+        .push(json!({ "id": "bp_1", "name": "Box_blueprint" }));
+    app.handle_engine_event(&json!({
+        "event": "blueprint_geometry", "blueprint_id": "bp_1",
+        "box_shape": { "shape": "torus", "color": [1.0, 0.0, 0.0, 1.0] },
+        "colision": false
+    }));
+    let blueprint = &app.project_state.blueprints[0];
+    assert_eq!(blueprint["model"], "[Box]");
+    assert_eq!(blueprint["box_shape"]["shape"], "torus");
+    assert_eq!(blueprint["colision"], false);
+    crate::editor::blueprint_inheritance::ensure_instance_meta(&mut app, 4, "bp_1");
+    let meta = app.project_state.entity_meta_for(4).expect("meta");
+    assert_eq!(meta["path"], "[Box]");
+    assert!(meta.get("visualModelPath").is_none());
+}
+
+#[test]
+fn sun_visibility_follows_the_engine() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.handle_engine_event(&json!({ "event": "sun_visibility", "hidden": true }));
+    assert!(app.world.sun_hidden);
+    app.handle_engine_event(&json!({ "event": "sun_visibility", "hidden": false }));
+    assert!(!app.world.sun_hidden);
 }

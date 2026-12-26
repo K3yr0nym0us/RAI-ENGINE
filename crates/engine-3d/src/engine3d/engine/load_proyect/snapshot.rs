@@ -124,6 +124,7 @@ pub fn saved_scene_from_snapshot_payload(
             lightIntensity: p.world.light_intensity,
             shadowDarkness: p.world.shadow_darkness,
             sunCycleEnabled: p.world.sun_cycle_enabled,
+            sunHidden: p.world.sun_hidden,
             sunRiseCardinal: p.world.sun_rise_cardinal.clone(),
             sunCycleDay: p.world.sun_cycle_day,
             sunCycleNight: p.world.sun_cycle_night,
@@ -224,6 +225,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         shadowDarkness: Some(DEFAULT_SHADOW_DARKNESS),
         // Demo: sol en el punto más alto (mediodía), ciclo activo por defecto.
         sunCycleEnabled: Some(true),
+        sunHidden: None,
         sunRiseCardinal: Some("east".to_string()),
         sunCycleDay: Some(1000.0),
         sunCycleNight: Some(1000.0),

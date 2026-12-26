@@ -371,6 +371,8 @@ fn only3d_commands() -> &'static [&'static str] {
         "copy_entities",
         "paste_entities",
         "delete_entities",
+        "set_sun_hidden",
+        "capture_blueprint_geometry",
         "set_animation_root_motion",
         "set_retarget_source",
         "remove_retarget_source",

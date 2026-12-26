@@ -7,7 +7,7 @@ use super::tab_views::*;
 use crate::editor::assets::AssetEntry;
 use crate::editor::entity_properties::{EntityPropertiesState, PropTab};
 use crate::editor::theme;
-use crate::editor::ui::entity_delete::player_delete_button;
+use crate::editor::ui::entity_delete::delete_button;
 use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
 
@@ -847,10 +847,11 @@ fn convert_to_blueprint_button_uses_the_shared_blueprint_icon() {
 #[test]
 fn player_delete_button_is_visible_but_disabled_with_its_tip() {
     assert_eq!(
-        player_delete_button(true),
+        delete_button(true, false),
         (false, "The player cannot be deleted")
     );
-    assert_eq!(player_delete_button(false), (true, "Delete"));
+    assert_eq!(delete_button(false, false), (true, "Delete"));
+    assert!(!delete_button(false, true).0);
 }
 
 #[test]

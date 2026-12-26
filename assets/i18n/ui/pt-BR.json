@@ -8778,21 +8778,21 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "The sun cannot be deleted"
+        "key": "The sun is hidden: it gives no light or shadows."
       },
-      "source": "The sun cannot be deleted",
+      "source": "The sun is hidden: it gives no light or shadows.",
       "template": {
-        "text": "O sol não pode ser excluído"
+        "text": "O sol está oculto: não emite luz nem sombras."
       }
     },
     {
       "id": {
         "namespace": "ui",
-        "key": "Merged entities cannot become blueprints yet: their geometry would be lost."
+        "key": "Restore sun"
       },
-      "source": "Merged entities cannot become blueprints yet: their geometry would be lost.",
+      "source": "Restore sun",
       "template": {
-        "text": "Entidades mescladas ainda não podem virar blueprints: a geometria seria perdida."
+        "text": "Restaurar o sol"
       }
     }
   ]

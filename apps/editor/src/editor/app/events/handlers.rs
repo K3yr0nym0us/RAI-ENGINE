@@ -259,6 +259,9 @@ impl EditorApp {
             "viewport_context_menu" => {
                 crate::editor::ui::viewport_menu::on_context_menu(self, event);
             }
+            "blueprint_geometry" => {
+                crate::editor::blueprint_inheritance::apply_geometry(self, event);
+            }
             "entities_copied" => {
                 crate::editor::ui::viewport_menu::on_entities_copied(self, event);
             }

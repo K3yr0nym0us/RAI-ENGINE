@@ -972,6 +972,7 @@ pub fn apply_loaded_proyect_3d_with_scene(
         view.world.sunCycleNight,
         view.world.sunCyclePhase,
     );
+    state.set_sun_hidden(view.world.sunHidden.unwrap_or(false));
 
     match (saved_player.as_ref(), saved_config_camera.as_ref()) {
         (Some(player_entity), Some(cam)) => {

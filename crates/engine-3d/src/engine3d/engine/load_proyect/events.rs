@@ -89,6 +89,7 @@ pub fn send_project_loaded_3d(
         lightIntensity: view.world.lightIntensity,
         shadowDarkness: view.world.shadowDarkness,
         sunCycleEnabled: view.world.sunCycleEnabled,
+        sunHidden: view.world.sunHidden,
         sunRiseCardinal: view.world.sunRiseCardinal.clone(),
         sunCycleDay: view.world.sunCycleDay,
         sunCycleNight: view.world.sunCycleNight,

@@ -27,6 +27,9 @@ impl WorldSettings {
         if let Some(value) = number(world, "worldCenterZ") {
             self.world_center_z = value as f32;
         }
+        if let Some(value) = boolean(world, "sunHidden") {
+            self.sun_hidden = value;
+        }
         if let Some(value) = boolean(world, "sunCycleEnabled") {
             self.sun_cycle_enabled = value;
         }
@@ -106,6 +109,9 @@ impl WorldSettings {
                 rai_engine_3d::SHADOW_DARKNESS_MIN,
                 rai_engine_3d::SHADOW_DARKNESS_MAX,
             );
+        }
+        if let Some(value) = boolean(world, "sun_hidden") {
+            self.sun_hidden = value;
         }
         if let Some(value) = boolean(world, "sun_cycle_enabled") {
             self.sun_cycle_enabled = value;
@@ -188,6 +194,11 @@ impl WorldSettings {
     pub fn apply_event(&mut self, event: &Value) {
         let name = event.get("event").and_then(Value::as_str).unwrap_or("");
         match name {
+            "sun_visibility" => {
+                if let Some(value) = boolean(event, "hidden") {
+                    self.sun_hidden = value;
+                }
+            }
             "debug_metrics" => {
                 // El motor reporta la fase ~1 Hz: el slider sigue al sol en modo automático.
                 if let Some(value) = number(event, "sun_cycle_phase") {

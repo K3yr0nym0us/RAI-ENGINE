@@ -79,7 +79,7 @@ impl State {
     /// Círculo en mundo que coincide con el halo de la partícula del sol. Lo
     /// comparten el pick y el resaltado de hover para que no se desalineen.
     fn sun_hover_circle(&self) -> Option<(GlamVec3, f32)> {
-        let id = self.sun_entity?;
+        let id = self.sun_entity.filter(|_| !self.sun_hidden)?;
         if self.world.get::<NonSelectable>(id).is_some() {
             return None;
         }

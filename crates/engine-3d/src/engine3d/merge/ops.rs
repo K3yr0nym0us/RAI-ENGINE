@@ -77,7 +77,7 @@ impl State {
         !self.entity_clipboard.is_empty()
     }
 
-    fn push_group_undo(&mut self, actions: Vec<UndoAction>) {
+    pub(crate) fn push_group_undo(&mut self, actions: Vec<UndoAction>) {
         if actions.is_empty() {
             return;
         }
@@ -101,6 +101,9 @@ impl State {
                     self.remove_entity_now(snapshot.id);
                     inverse.push(UndoAction::RestoreEntity { snapshot });
                 }
+                UndoAction::SunHidden { hidden } => {
+                    inverse.extend(self.change_sun_hidden(hidden));
+                }
                 _ => {}
             }
         }
@@ -117,6 +120,10 @@ impl State {
     fn remove_for_group(&mut self, ids: &[EntityId]) -> Vec<UndoAction> {
         let mut actions = Vec::new();
         for &id in ids {
+            if self.sun_entity == Some(id) {
+                actions.extend(self.change_sun_hidden(true));
+                continue;
+            }
             if let Some(protection) = self.delete_protection(id) {
                 error(format!("The {protection} cannot be deleted"));
                 continue;

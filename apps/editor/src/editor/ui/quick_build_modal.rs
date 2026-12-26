@@ -30,6 +30,18 @@ struct BlueprintItem {
     raw: Value,
 }
 
+/// The card list is rebuilt every frame: leave the baked mesh behind.
+fn card_data(blueprint: &Value) -> Value {
+    let Some(object) = blueprint.as_object() else {
+        return blueprint.clone();
+    };
+    object
+        .iter()
+        .filter(|(key, _)| key.as_str() != "merged_mesh")
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
 /// Modelo de la biblioteca al que apunta un blueprint (por `model_id` o ruta).
 fn blueprint_model<'a>(models: &'a [AssetEntry], blueprint: &Value) -> Option<&'a AssetEntry> {
     let reference = ["model", "model_id", "visualModelPath", "path"]
@@ -287,6 +299,12 @@ fn placement_command(app: &EditorApp, blueprint: &Value) -> Value {
             preview_blueprint["root_motion_animations"] = json!(root_motion);
         }
     }
+    // Figures and merged entities carry their own geometry.
+    for key in ["box_shape", "merged_mesh", "colision"] {
+        if let Some(value) = blueprint.get(key) {
+            preview_blueprint[key] = value.clone();
+        }
+    }
     // Preserve retarget transfers of the template; the engine applies them
     // to the newly placed entity when it builds the instance.
     crate::editor::retarget::copy_retarget_keys(blueprint, &mut preview_blueprint);
@@ -326,22 +344,24 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
                 }
             },
             category: category_of(value),
-            is_3d: ["model", "model_id", "visualModelPath"]
-                .iter()
-                .filter_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
-                .any(|path| {
-                    let path = path.to_ascii_lowercase();
-                    path.ends_with(".glb")
+            is_3d: value.get("box_shape").is_some()
+                || value.get("merged_mesh").is_some()
+                || ["model", "model_id", "visualModelPath"]
+                    .iter()
+                    .filter_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
+                    .any(|path| {
+                        let path = path.to_ascii_lowercase();
+                        path.ends_with(".glb")
                         || path.ends_with(".gltf")
                         || path.ends_with(".fbx")
                         // Modelos importados (`model_*`) y variantes (`archivo#v...`)
                         // no terminan en extensión pero siguen siendo mallas 3D.
                         || path.starts_with("model_")
                         || path.contains("#v")
-                }),
+                    }),
             model_id: blueprint_model(&app.assets.models, value)
                 .and_then(|model| model.model_id.clone()),
-            raw: value.clone(),
+            raw: card_data(value),
         })
         .collect();
     // Las tarjetas comparten la caché de miniaturas con la biblioteca de modelos.
@@ -605,7 +625,13 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     if let Some(blueprint) = selected {
         let name = blueprint.name.clone();
         app.quick_build_active = Some(name.clone());
-        app.send_engine(placement_command(app, &blueprint.raw));
+        let full = app
+            .project_state
+            .blueprints
+            .iter()
+            .find(|entry| value_id(entry.get("id")) == value_id(blueprint.raw.get("id")))
+            .unwrap_or(&blueprint.raw);
+        app.send_engine(placement_command(app, full));
         app.placement_hint = Some(
             tr(
                 locale,

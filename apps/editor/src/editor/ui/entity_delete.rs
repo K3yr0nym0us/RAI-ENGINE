@@ -16,10 +16,12 @@ pub(crate) struct DeleteTarget {
     pub blocked: Option<&'static str>,
 }
 
-/// State of a delete button: always visible, disabled for the Player.
-pub(crate) fn player_delete_button(is_player: bool) -> (bool, &'static str) {
+/// State of a delete button: always visible, disabled for Player and camera.
+pub(crate) fn delete_button(is_player: bool, is_camera: bool) -> (bool, &'static str) {
     if is_player {
         (false, "The player cannot be deleted")
+    } else if is_camera {
+        (false, "The camera cannot be deleted")
     } else {
         (true, "Delete")
     }
@@ -29,8 +31,7 @@ pub(crate) fn player_delete_button(is_player: bool) -> (bool, &'static str) {
 pub(crate) fn protection_reason(protection: &str) -> &'static str {
     match protection {
         "camera" => "The camera cannot be deleted",
-        "sun" => "The sun cannot be deleted",
-        _ => player_delete_button(true).1,
+        _ => delete_button(true, false).1,
     }
 }
 
@@ -39,13 +40,21 @@ fn confirm_label(locale: Locale) -> String {
 }
 
 /// Confirmation of the delete button of one entity (no undo).
-pub(crate) fn single_dialog(locale: Locale, id: u64) -> ConfirmDialog {
+/// The sun is only hidden, so its deletion can be undone.
+pub(crate) fn single_dialog(locale: Locale, id: u64, is_sun: bool) -> ConfirmDialog {
     ConfirmDialog {
         title: tr(locale, "Confirm action").to_string(),
         message: format!(
             "{}\n\n{}",
             tr(locale, "Are you sure you want to delete this entity?"),
-            tr(locale, "This action cannot be undone.")
+            tr(
+                locale,
+                if is_sun {
+                    "You can undo this with Ctrl+Z."
+                } else {
+                    "This action cannot be undone."
+                }
+            )
         ),
         confirm_label: confirm_label(locale),
         action: ConfirmAction::RemoveEntity(id),

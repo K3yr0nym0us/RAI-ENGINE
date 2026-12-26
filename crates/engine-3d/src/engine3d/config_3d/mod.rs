@@ -1,3 +1,4 @@
+pub mod blueprint_geometry;
 pub mod bone_physics;
 pub mod bone_physics_pick;
 pub mod camera_3d;
@@ -51,6 +52,7 @@ pub mod socket_debug;
 pub mod ssaa_graphics;
 pub mod ssaa_settings;
 pub mod static_model_cache;
+pub mod sun_visibility;
 pub mod terraform;
 pub mod texture_graphics;
 pub mod transform_gizmo;

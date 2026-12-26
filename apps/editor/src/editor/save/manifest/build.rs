@@ -338,6 +338,7 @@ fn build_world(world: Option<&Value>) -> Value {
         ("lightAmbient", "light_ambient"),
         ("lightIntensity", "light_intensity"),
         ("shadowDarkness", "shadow_darkness"),
+        ("sunHidden", "sun_hidden"),
         ("sunCycleEnabled", "sun_cycle_enabled"),
         ("sunRiseCardinal", "sun_rise_cardinal"),
         ("sunCycleDay", "sun_cycle_day"),

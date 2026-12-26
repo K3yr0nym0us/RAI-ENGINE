@@ -818,7 +818,7 @@ impl State {
         let input = crate::engine3d::vulkan::FrameInput {
             scene: scene_bytes,
             sky: self.sky_uniform_for_frame(),
-            sun_above_horizon: self.sun_above_horizon(),
+            sun_above_horizon: self.sun_above_horizon() && !self.sun_hidden,
             shadows: self.shadow_tier != ShadowTier::Off,
             shadow_map_size: self.active_shadow_map_size(),
             shadow_cascades: cascades.count,

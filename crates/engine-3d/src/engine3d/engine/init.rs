@@ -471,6 +471,7 @@ impl State {
             entity_texture_effective_cap: HashMap::new(),
             texture_lod_last_update: Instant::now(),
             sun_entity: None,
+            sun_hidden: false,
             sun_cycle_enabled: true,
             sun_rise_cardinal: crate::engine3d::config_3d::directional_light::SunRiseCardinal::East,
             sun_cycle_day_secs:

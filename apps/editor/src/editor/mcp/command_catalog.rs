@@ -256,9 +256,26 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "delete_entities",
             scope: "3d",
-            summary: "Delete several entities as one undo step (the player is refused).",
+            summary: "Delete several entities as one undo step (player and camera are refused; the sun is only hidden).",
             fields: &[f("ids", "u32[]", true, "Entity ids.")],
             example: || json!({"cmd":"delete_entities","ids":[1,2]}),
+        },
+        CommandSpec {
+            cmd: "set_sun_hidden",
+            scope: "3d",
+            summary: "Hide or restore the sun (no light, shadows or gizmo while hidden).",
+            fields: &[f("hidden", "bool", true, "true hides, false restores.")],
+            example: || json!({"cmd":"set_sun_hidden","hidden":false}),
+        },
+        CommandSpec {
+            cmd: "capture_blueprint_geometry",
+            scope: "3d",
+            summary: "Emit the geometry of a figure or merged entity for its blueprint.",
+            fields: &[
+                f("id", "u32", true, "Source entity id."),
+                f("blueprint_id", "string", true, "Blueprint that stores it."),
+            ],
+            example: || json!({"cmd":"capture_blueprint_geometry","id":1,"blueprint_id":"bp_1"}),
         },
         CommandSpec {
             cmd: "set_world_bounds",

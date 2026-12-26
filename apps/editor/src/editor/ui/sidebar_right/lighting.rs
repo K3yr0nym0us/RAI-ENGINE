@@ -8,6 +8,23 @@ pub(super) fn lighting_body(
     sun_cycle_night: &mut NumberDraft,
     actions: &mut Vec<WorldAction>,
 ) {
+    if world.sun_hidden {
+        widgets::hint(
+            ui,
+            crate::editor::i18n::tr(locale, "The sun is hidden: it gives no light or shadows."),
+        );
+        if widgets::modal_button(
+            ui,
+            egui_phosphor::regular::SUN,
+            crate::editor::i18n::tr(locale, "Restore sun"),
+            widgets::ModalButtonStyle::Primary,
+            ui.available_width(),
+            true,
+        ) {
+            actions.push(WorldAction::SetSunHidden(false));
+        }
+        ui.add_space(6.0);
+    }
     widgets::hint(
         ui,
         crate::editor::i18n::tr(

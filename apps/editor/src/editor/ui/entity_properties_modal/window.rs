@@ -6,9 +6,7 @@ use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
 use crate::editor::entity_properties::EntityPropertiesState;
 use crate::editor::theme;
-use crate::editor::ui::entity_delete::{
-    DeleteTarget, group_dialog, player_delete_button, single_dialog,
-};
+use crate::editor::ui::entity_delete::{DeleteTarget, delete_button, group_dialog, single_dialog};
 
 use super::common::*;
 use super::model_picker::model_actions;
@@ -373,7 +371,7 @@ pub(super) fn toolbar(
                 .request_repaint_after(std::time::Duration::from_millis(250));
         }
 
-        let (delete_enabled, delete_tip) = player_delete_button(state.is_player);
+        let (delete_enabled, delete_tip) = delete_button(state.is_player, state.is_editor_camera);
         if icon_button(
             ui,
             icons::TRASH,
@@ -381,7 +379,7 @@ pub(super) fn toolbar(
             &t(locale, delete_tip),
             delete_enabled,
         ) {
-            state.confirm = Some(single_dialog(locale, id));
+            state.confirm = Some(single_dialog(locale, id, state.is_sun));
         }
     });
 }

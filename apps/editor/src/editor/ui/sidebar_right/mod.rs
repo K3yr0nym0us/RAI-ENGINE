@@ -77,6 +77,7 @@ enum WorldAction {
     SetTargetFps(u32),
     /// Fondo 2D activo: `Some(path)` carga la imagen, `None` lo quita.
     SetBackground(Option<String>),
+    SetSunHidden(bool),
     SetLight {
         ambient: Option<f32>,
         intensity: Option<f32>,
@@ -607,6 +608,10 @@ fn apply_action(app: &mut EditorApp, action: WorldAction) {
                 }
             }
             app.background_path = path;
+        }
+        WorldAction::SetSunHidden(hidden) => {
+            app.world.sun_hidden = hidden;
+            app.send_engine(json!({ "cmd": "set_sun_hidden", "hidden": hidden }));
         }
         WorldAction::SetLight {
             ambient,

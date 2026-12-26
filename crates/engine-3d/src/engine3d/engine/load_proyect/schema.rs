@@ -123,6 +123,8 @@ pub struct SavedWorldConfig {
     #[serde(default)]
     pub sunCycleEnabled: Option<bool>,
     #[serde(default)]
+    pub sunHidden: Option<bool>,
+    #[serde(default)]
     pub sunRiseCardinal: Option<String>,
     #[serde(default)]
     pub sunCycleDay: Option<f32>,

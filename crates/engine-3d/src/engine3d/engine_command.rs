@@ -57,7 +57,7 @@ pub enum EngineCommand3dOnly {
         pixel_y: Option<f32>,
     },
     RegisterBlueprint {
-        blueprint: BlueprintPlacementMeta,
+        blueprint: Box<BlueprintPlacementMeta>,
     },
     LoadModelAsset {
         path: String,
@@ -335,6 +335,15 @@ pub enum EngineCommand3dOnly {
     PasteEntities {
         #[serde(default)]
         screen: Option<[f32; 2]>,
+    },
+    /// Hides or restores the sun (undoable).
+    SetSunHidden {
+        hidden: bool,
+    },
+    /// Asks for the geometry of a figure or merged entity turned into a blueprint.
+    CaptureBlueprintGeometry {
+        id: u32,
+        blueprint_id: String,
     },
     /// Removes several entities as one undo step.
     DeleteEntities {

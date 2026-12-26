@@ -306,3 +306,9 @@ key_files:
   motor_events: crates/engine-3d/src/engine3d/ipc/events.rs (EntityCreated, EntitySelected)
   motor_load: crates/engine-3d/src/engine3d/engine/load_proyect/mod.rs
   ipc_meta: crates/engine-3d/src/engine3d/ipc/types/editor_events.rs (BlueprintPlacementMeta, enrich_blueprint_placement_meta)
+
+geometry_blueprints: # figures and merged entities; see editor/Entity_Merge_Clipboard.yaml
+  model: '"[Box]" or "[Merged]" (marker, not a library model)'
+  fields: [box_shape, merged_mesh, colision]
+  instances: saved as ordinary figure or merged entities with blueprintId
+  limits: not offered to worldgen distribution (it uses the built-in environment models)
