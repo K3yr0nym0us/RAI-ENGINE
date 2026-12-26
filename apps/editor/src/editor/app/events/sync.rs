@@ -23,6 +23,10 @@ impl EditorApp {
 
     /// Aplica `scene.world` de un `save_snapshot_ready`.
     pub fn apply_world_snapshot(&mut self, scene: &Value) {
+        // A snapshot taken during play describes the game, not the level.
+        if self.preview_playing {
+            return;
+        }
         self.world.apply_snapshot(scene);
         // Partículas (F5): el dropdown del sidebar se sincroniza con el estado real
         // del motor (clima + emisores de escena).

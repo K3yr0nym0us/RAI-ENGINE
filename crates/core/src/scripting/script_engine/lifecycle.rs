@@ -33,6 +33,7 @@ impl ScriptEngine {
             api_ctx,
             profile,
             scripts: HashMap::new(),
+            suspended: HashMap::new(),
             control_script_cache: HashMap::new(),
             scene_ast: None,
             scene_user_source: None,
@@ -100,18 +101,44 @@ impl ScriptEngine {
     }
 
     pub fn detach_entity(&mut self, entity_id: u32) {
+        self.suspended.remove(&entity_id);
         if let Some(scripts) = self.scripts.remove(&entity_id) {
-            for s in scripts {
-                self.run_entity_method(
-                    &s.path,
-                    &s.user_source,
-                    &s.ast,
-                    "on_stop",
-                    "on_stop!(entity);",
-                    entity_id,
-                    None,
-                );
-            }
+            self.run_on_stop(entity_id, &scripts);
+        }
+    }
+
+    /// Stops the entity's scripts but keeps them for [`Self::reset_entity_play_state`].
+    pub fn suspend_entity(&mut self, entity_id: u32) {
+        if let Some(scripts) = self.scripts.remove(&entity_id) {
+            self.run_on_stop(entity_id, &scripts);
+            self.suspended.insert(entity_id, scripts);
+        }
+    }
+
+    /// End of play: brings suspended scripts back and makes every entity script
+    /// run `on_start` again next time.
+    pub fn reset_entity_play_state(&mut self) {
+        self.scripts.extend(self.suspended.drain());
+        for script in self.scripts.values_mut().flatten() {
+            script.started = false;
+        }
+    }
+
+    pub fn discard_suspended_entities(&mut self) {
+        self.suspended.clear();
+    }
+
+    fn run_on_stop(&mut self, entity_id: u32, scripts: &[AttachedScript]) {
+        for s in scripts {
+            self.run_entity_method(
+                &s.path,
+                &s.user_source,
+                &s.ast,
+                "on_stop",
+                "on_stop!(entity);",
+                entity_id,
+                None,
+            );
         }
     }
 

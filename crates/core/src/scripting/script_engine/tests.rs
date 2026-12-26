@@ -102,3 +102,23 @@ pub(super) fn eval_entity_source(engine: &mut ScriptEngine, source: &str) -> rha
         .eval_ast::<rhai::Dynamic>(&ast)
         .expect("entity script should evaluate")
 }
+
+#[test]
+fn play_stop_brings_back_suspended_scripts_ready_to_start_again() {
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    engine
+        .attach_script(1, "a.rhai", "fn on_start(entity) {}")
+        .unwrap();
+    engine.tick(0.016, &Default::default(), None);
+    engine.suspend_entity(1);
+    assert!(engine.entity_ids().is_empty());
+
+    engine.reset_entity_play_state();
+    assert_eq!(engine.entity_ids(), vec![1]);
+    assert!(engine.scripts[&1].iter().all(|script| !script.started));
+
+    engine.suspend_entity(1);
+    engine.detach_entity(1);
+    engine.reset_entity_play_state();
+    assert!(engine.entity_ids().is_empty(), "a real removal is final");
+}

@@ -352,6 +352,7 @@ impl State {
 
             debug_mode: false,
             preview_entity_transform_snapshots: HashMap::new(),
+            play_session: None,
             preview_fp_view_snapshot: None,
             play_controller_velocity: glam::Vec3::ZERO,
             play_controller_on_floor: true,

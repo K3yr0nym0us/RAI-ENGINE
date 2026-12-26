@@ -225,6 +225,12 @@ impl State {
             return;
         }
         let was_active = self.editor_scenes.active_scene_id == scene_id;
+        if was_active && self.preview_playing {
+            send_event(&EngineEvent::Error {
+                message: "Stop play before deleting the active scene".to_string(),
+            });
+            return;
+        }
         self.editor_scenes.records.remove(&scene_id);
         if was_active {
             let next_id = *self
@@ -249,6 +255,13 @@ impl State {
         }
         if !self.editor_scenes.records.contains_key(&target_id) {
             log::warn!("[editor_scenes] switch: escena {target_id} no existe");
+            return;
+        }
+        // The running game would be captured as the scene's content.
+        if self.preview_playing {
+            send_event(&EngineEvent::Error {
+                message: "Stop play before switching scenes".to_string(),
+            });
             return;
         }
 

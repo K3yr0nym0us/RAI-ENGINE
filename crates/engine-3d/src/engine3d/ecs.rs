@@ -313,11 +313,15 @@ impl<T> ComponentStorage<T> {
     }
 
     pub fn remove(&mut self, entity: EntityId) {
+        self.take(entity);
+    }
+
+    fn take(&mut self, entity: EntityId) -> Option<T> {
         if let Some(&idx) = self.entity_map.get(&entity) {
             let last = self.data.len() - 1;
             // Swap-remove para mantener densidad
             self.data.swap(idx, last);
-            self.data.pop();
+            let component = self.data.pop();
             let moved_entity = self.index_map[last];
             self.index_map.swap(idx, last);
             self.index_map.pop();
@@ -325,7 +329,9 @@ impl<T> ComponentStorage<T> {
             if idx != last {
                 self.entity_map.insert(moved_entity, idx);
             }
+            return component;
         }
+        None
     }
 
     /// Itera sobre todos los (EntityId, &T)
@@ -344,6 +350,8 @@ impl<T> ComponentStorage<T> {
 
 trait AnyStorage: Any + Send {
     fn remove_entity(&mut self, entity: EntityId);
+    fn take_entity(&mut self, entity: EntityId) -> Option<Box<dyn Any + Send>>;
+    fn put_entity(&mut self, entity: EntityId, component: Box<dyn Any + Send>);
     fn as_any(&self) -> &dyn Any;
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
@@ -351,6 +359,15 @@ trait AnyStorage: Any + Send {
 impl<T: 'static + Send> AnyStorage for ComponentStorage<T> {
     fn remove_entity(&mut self, entity: EntityId) {
         self.remove(entity);
+    }
+    fn take_entity(&mut self, entity: EntityId) -> Option<Box<dyn Any + Send>> {
+        self.take(entity)
+            .map(|component| Box::new(component) as Box<dyn Any + Send>)
+    }
+    fn put_entity(&mut self, entity: EntityId, component: Box<dyn Any + Send>) {
+        if let Ok(component) = component.downcast::<T>() {
+            self.insert(entity, *component);
+        }
     }
     fn as_any(&self) -> &dyn Any {
         self
@@ -361,6 +378,12 @@ impl<T: 'static + Send> AnyStorage for ComponentStorage<T> {
 }
 
 // â”€â”€ World â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+/// An entity held outside the world by [`World::suspend`].
+pub struct SuspendedEntity {
+    pub id: EntityId,
+    components: Vec<(TypeId, Box<dyn Any + Send>)>,
+}
 
 /// Mundo ECS: contiene todas las entidades y sus componentes.
 pub struct World {
@@ -449,6 +472,37 @@ impl World {
 
     pub fn entities(&self) -> &[EntityId] {
         &self.alive
+    }
+
+    /// Takes the entity and its components out of the world, keeping the id
+    /// reserved so [`World::resume`] can put it back unchanged.
+    pub fn suspend(&mut self, entity: EntityId) -> Option<SuspendedEntity> {
+        if !self.alive_ids.remove(&entity) {
+            return None;
+        }
+        self.alive.retain(|&e| e != entity);
+        let components = self
+            .storages
+            .iter_mut()
+            .filter_map(|(&kind, storage)| Some((kind, storage.take_entity(entity)?)))
+            .collect();
+        Some(SuspendedEntity {
+            id: entity,
+            components,
+        })
+    }
+
+    pub fn resume(&mut self, suspended: SuspendedEntity) {
+        let SuspendedEntity { id, components } = suspended;
+        if !self.alive_ids.insert(id) {
+            return;
+        }
+        self.alive.push(id);
+        for (kind, component) in components {
+            if let Some(storage) = self.storages.get_mut(&kind) {
+                storage.put_entity(id, component);
+            }
+        }
     }
 
     pub fn clear(&mut self) {
@@ -570,5 +624,29 @@ impl World {
                     Some((id, a, b, c))
                 })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suspended_entity_resumes_with_its_components_and_keeps_its_id() {
+        let mut world = World::new();
+        let id = world.spawn(Some("Door"));
+        world.insert(id, NonSelectable);
+        let other = world.spawn(None);
+
+        let held = world.suspend(id).expect("entity is alive");
+        assert!(!world.entities().contains(&id));
+        assert!(world.get::<Transform>(id).is_none());
+        assert_ne!(world.spawn(None), id, "the id stays reserved");
+
+        world.resume(held);
+        assert!(world.entities().contains(&id));
+        assert_eq!(world.name(id), Some("Door"));
+        assert!(world.get::<NonSelectable>(id).is_some());
+        assert!(world.get::<Transform>(other).is_some());
     }
 }

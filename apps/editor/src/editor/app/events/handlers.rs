@@ -760,7 +760,11 @@ impl EditorApp {
                     // el espejo cae para que al volver mande la navegación.
                     self.hud_editor.engine_edit_active = false;
                 }
+                let stopped = self.preview_playing && !playing;
                 self.preview_playing = playing;
+                if stopped {
+                    self.request_world_sync();
+                }
             }
             "player_max_life_changed" => {
                 if let Some(value) = event.get("max_health").and_then(Value::as_f64) {

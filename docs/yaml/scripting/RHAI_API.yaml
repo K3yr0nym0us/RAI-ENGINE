@@ -422,7 +422,10 @@ engine_3d_only:
     - function: engine.set_interactable(id, enabled)
       description: Habilita/deshabilita una entidad interactuable en runtime.
     - function: engine.despawn_entity(id)
-      description: Elimina la entidad del mundo (con limpieza física y de scripts).
+      description: |
+        Elimina la entidad de la partida (con limpieza física y de scripts).
+        3D: al detener Play vuelve, junto con todo lo que el juego haya cambiado
+        (transformaciones, físicas, HUD, partículas y gráficos).
     - function: engine.add_particle_emitter(id, material, x, y, z)
       description: |
         Crea o reemplaza un emisor de partículas con el preset del material.

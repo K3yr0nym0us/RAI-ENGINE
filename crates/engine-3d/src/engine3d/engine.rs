@@ -433,6 +433,7 @@ pub struct State {
     pub debug_mode: bool,
     pub preview_entity_transform_snapshots:
         HashMap<EntityId, crate::engine3d::config_3d::preview_editor::PreviewEntityTransform>,
+    pub play_session: Option<Box<crate::engine3d::config_3d::play_session::PlaySession>>,
     pub preview_fp_view_snapshot:
         Option<crate::engine3d::config_3d::preview_editor::PreviewFpEditorView>,
     /// Velocidad del personaje (m/s), patrón character controller.

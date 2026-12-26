@@ -199,7 +199,7 @@ impl EditorWindow {
                     return Err("path is required for the first save".into());
                 };
                 let request_id = request_id.ok_or_else(|| {
-                    "project cannot be saved now (engine not ready or a save is already running)"
+                    "project cannot be saved now (engine not ready, play mode running or a save already in progress)"
                         .to_string()
                 })?;
                 Ok(UiResult {

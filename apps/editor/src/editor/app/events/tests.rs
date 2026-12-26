@@ -663,3 +663,23 @@ fn scene_script_reapply_clears_when_scene_has_no_script() {
 
 mod retarget;
 mod viewport_menu;
+
+#[test]
+fn play_mode_neither_saves_nor_mirrors_the_running_game() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    app.status = EditorStatus::Ready;
+    app.project_state.scenes = vec![json!({ "id": 1, "entities": [{ "id": 7 }] })];
+    app.project_state.active_scene_id = Some(1);
+    app.project_state
+        .entity_meta
+        .insert("7".to_string(), json!({ "name": "Key" }));
+
+    app.preview_playing = true;
+    assert!(!app.can_save());
+    app.apply_world_snapshot(&json!({ "entities": [], "player": null }));
+    assert!(app.project_state.entity_meta_for(7).is_some());
+    assert_eq!(app.project_state.scenes[0]["entities"][0]["id"], 7);
+
+    app.preview_playing = false;
+    assert!(app.can_save());
+}

@@ -328,6 +328,9 @@ impl State {
                     self.close_ui_menu();
                 }
 
+                if playing {
+                    self.begin_play_session();
+                }
                 self.preview_playing = playing;
                 self.reset_player_life();
                 if !playing {
@@ -398,7 +401,7 @@ impl State {
                     }
                     self.stop_audio_internal();
                     self.stop_npc_ai();
-                    self.commit_play_session_to_editor();
+                    self.end_play_session();
                     self.clear_preview_editor_snapshots();
                     self.reset_play_controller_motion();
                     self.sync_fps_camera_mode();

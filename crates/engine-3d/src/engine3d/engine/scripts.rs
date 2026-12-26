@@ -639,9 +639,7 @@ impl State {
                     self.world.insert(id, cfg);
                 }
                 ScriptCmd::DespawnEntity { id } => {
-                    self.handle_command(EngineCommand::Common(EngineCommandCommon::RemoveEntity {
-                        id,
-                    }));
+                    self.despawn_for_play(id);
                 }
                 ScriptCmd::AddParticleEmitter {
                     id,

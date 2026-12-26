@@ -253,6 +253,34 @@ impl ParticleSystem {
         }
     }
 
+    /// Configuration of every user emitter, to restore them when play stops.
+    pub fn emitter_configs(&self) -> Vec<(u64, EmitterConfig)> {
+        self.emitters
+            .iter()
+            .filter(|e| e.id != WEATHER_ID && e.id != SUN_EMITTER_ID)
+            .map(|e| (e.id, e.config.clone()))
+            .collect()
+    }
+
+    /// Drops emitters created since `configs` was taken and brings back the
+    /// removed or replaced ones.
+    pub fn restore_emitter_configs(&mut self, configs: &[(u64, EmitterConfig)]) {
+        self.emitters.retain(|e| {
+            e.id == WEATHER_ID
+                || e.id == SUN_EMITTER_ID
+                || configs.iter().any(|(id, _)| *id == e.id)
+        });
+        for (id, config) in configs {
+            let unchanged = self
+                .emitters
+                .iter()
+                .any(|e| e.id == *id && format!("{:?}", e.config) == format!("{config:?}"));
+            if !unchanged {
+                self.add_or_with_id(Some(*id), config.clone());
+            }
+        }
+    }
+
     pub fn contains(&self, id: u64) -> bool {
         self.emitters.iter().any(|emitter| emitter.id == id)
     }

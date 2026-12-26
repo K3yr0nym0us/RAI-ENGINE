@@ -36,6 +36,7 @@ pub mod plane_tools;
 pub mod play_character;
 pub mod play_character_swap;
 pub mod play_controller;
+pub mod play_session;
 pub mod player_ui;
 pub mod preview_editor;
 pub mod projectiles;

@@ -38,7 +38,8 @@ fn raisave_target_path(path: PathBuf) -> PathBuf {
 
 impl EditorApp {
     pub fn can_save(&self) -> bool {
-        self.status == EditorStatus::Ready && !self.saving
+        // During play the engine holds the running game, not the level.
+        self.status == EditorStatus::Ready && !self.saving && !self.preview_playing
     }
 
     /// Inicia un guardado (con diálogo o silencioso para autosave).

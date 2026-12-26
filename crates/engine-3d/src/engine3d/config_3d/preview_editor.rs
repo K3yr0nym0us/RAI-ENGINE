@@ -1,6 +1,5 @@
 use glam::{Quat, Vec3};
 
-use crate::engine3d::config_3d::character_anchor::center_from_feet;
 use crate::engine3d::ecs::{EntityId, Transform};
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::PlayCameraFollowMode;
@@ -98,46 +97,9 @@ impl State {
         }
     }
 
-    pub fn commit_play_session_to_editor(&mut self) {
-        if self.has_play_character() {
-            if let Some(id) = self.play_character_entity {
-                let snap = self.preview_entity_transform_snapshots.get(&id).copied();
-                let feet = self.play_character_feet_position();
-                let feet_origin = self.play_character_mesh_origin_at_feet();
-                let mesh_ext = self.play_character_mesh_extents;
-                if let (Some(snap), Some(t)) = (snap, self.world.get_mut::<Transform>(id)) {
-                    t.scale = snap.scale;
-                    t.position = if feet_origin {
-                        feet
-                    } else if let Some(ext) = mesh_ext {
-                        center_from_feet(feet, snap.scale, t.rotation, Some(&ext))
-                    } else {
-                        center_from_feet(feet, snap.scale, t.rotation, None)
-                    };
-                }
-            }
-
-            // Solo se restaura la cámara orbital del editor. La cámara FPS/de juego
-            // conserva su estado y su offset respecto al jugador para el siguiente play.
-            if let Some(fp) = self.preview_fp_view_snapshot {
-                self.editor_orbit_target = fp.editor_orbit_target;
-                self.editor_viewport_yaw = fp.editor_viewport_yaw;
-                self.editor_viewport_pitch = fp.editor_viewport_pitch;
-                self.editor_viewport_distance = fp.editor_viewport_distance;
-            }
-
-            self.capture_play_camera_follow_offset();
-            self.sync_editor_camera_entity_from_viewport();
-            self.ensure_play_character_kinematic_only();
-        }
-
-        let entity_ids: Vec<EntityId> = self.world.entities().to_vec();
-        for id in entity_ids {
-            self.sync_entity_physics_collider(id);
-        }
-    }
-
     pub fn clear_preview_editor_snapshots(&mut self) {
+        self.play_session = None;
+        self.script_engine.discard_suspended_entities();
         self.preview_entity_transform_snapshots.clear();
         self.preview_fp_view_snapshot = None;
         self.play_session_body_yaw_baseline = 0.0;
