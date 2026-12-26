@@ -1,5 +1,5 @@
-//! Context menu: a bordered box of flat text rows (icon + label in one colour,
-//! hover highlight, no filled buttons).
+//! Context menu: a bordered box of flat text rows (icon + label in one colour).
+//! Hover lights up and grows the text itself; rows never get a background.
 
 use egui::{Align2, Color32, CornerRadius, FontId, Response, Sense, Stroke, Ui, vec2};
 
@@ -8,6 +8,8 @@ use crate::theme;
 const ROW_HEIGHT: f32 = 28.0;
 const ROW_PADDING: f32 = 8.0;
 const ICON_COLUMN: f32 = 22.0;
+/// Resting text is slightly dimmed so the hovered one stands out.
+const REST_GAMMA: f32 = 0.72;
 
 /// The box around the rows.
 pub fn menu_frame() -> egui::Frame {
@@ -27,28 +29,34 @@ pub fn menu_row(ui: &mut Ui, icon: &str, label: &str, color: Color32, enabled: b
     };
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
-    let color = if enabled {
+    let lit = enabled && response.hovered();
+    let color = if lit {
         color
+    } else if enabled {
+        color.gamma_multiply(REST_GAMMA)
     } else {
         color.gamma_multiply(0.4)
     };
+    let grow = if lit { 1.0 } else { 0.0 };
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
     let painter = ui.painter();
-    if enabled && response.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(4), theme::ACCORDION_HEADER_HOVER);
-    }
     let left = rect.left_center() + vec2(ROW_PADDING, 0.0);
     painter.text(
         left,
         Align2::LEFT_CENTER,
         icon,
-        FontId::proportional(15.0),
+        FontId::proportional(15.0 + grow),
         color,
     );
     painter.text(
         left + vec2(ICON_COLUMN, 0.0),
         Align2::LEFT_CENTER,
         label,
-        FontId::proportional(13.0),
+        FontId::proportional(13.0 + grow),
         color,
     );
     response
