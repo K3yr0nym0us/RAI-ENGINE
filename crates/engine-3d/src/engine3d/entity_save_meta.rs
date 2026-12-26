@@ -9,6 +9,7 @@ const ENTITY_MARKERS: &[&str] = &[
     "[ParkourCylinder]",
     "[ParkourWall]",
     "[EditorBox]",
+    "[Box]",
     "[Ground]",
     "[Player]",
     "[EditorCamera]",
@@ -28,19 +29,21 @@ const ENTITY_MARKERS: &[&str] = &[
 ];
 
 /// Elementos DEMO/plantilla que elimina «Limpiar escena»: cajas de prueba
-/// (muros/cubos), esfera de física, sondas de reflexión, las pruebas de
+/// (muros/cubos demo), esfera de física demo, las pruebas de
 /// materiales (esferas `[MatVal]`, escena `[MatComparison]` y letreros de
 /// partículas), la fila demo de interacción con sus letreros y los muros demo
 /// de esquina `[DemoInvisibleWall]` / `[DemoTriggerWall]` (construcción de las
 /// herramientas de muro/trigger, marcador propio para que «Limpiar escena» los
 /// borre y el guardado los excluya sin tocar los `[Colisionador]` /
 /// `[ExecutionArea]` del usuario).
+/// No incluye primitivas creadas por comandos del editor/MCP (`[Box]`) ni sondas
+/// de reflexión creadas por el usuario (`[ReflectionProbe]`): esas son contenido
+/// de escena y deben persistir.
 pub const DEMO_ENTITY_MARKERS: &[&str] = &[
     "[ParkourCylinder]",
     "[ParkourWall]",
     "[EditorBox]",
     "[Ball]",
-    "[ReflectionProbe]",
     "[MatVal]",
     "[MatValLabel]",
     "[MatComparison]",
@@ -113,6 +116,9 @@ pub struct EntitySaveMeta {
     pub visual_model_path: Option<String>,
     /// `environment` | `object` | etc. (solo entidades `model` con mesh 3D).
     pub entity_category: Option<String>,
+    /// Procedural box/shape config for `[Box]` entities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
 }
 
 impl EntitySaveMeta {
@@ -195,6 +201,7 @@ impl State {
                         path: "[Player]".to_string(),
                         visual_model_path: Some(visual_path.to_string()),
                         entity_category: None,
+                        box_shape: None,
                     },
                 );
             }
@@ -223,6 +230,7 @@ impl State {
                 path,
                 visual_model_path: Some(visual_path.to_string()),
                 entity_category: None,
+                box_shape: None,
             },
         );
     }
@@ -256,6 +264,7 @@ impl State {
                 path: "[Player]".to_string(),
                 visual_model_path: visual,
                 entity_category: None,
+                box_shape: None,
             });
         }
 
@@ -265,6 +274,7 @@ impl State {
                 path: "[Sun]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             });
         }
 
@@ -274,6 +284,7 @@ impl State {
                 path: "[Colisionador]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             });
         }
 
@@ -283,6 +294,7 @@ impl State {
                 path: "[ExecutionArea]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             });
         }
 
@@ -292,6 +304,7 @@ impl State {
                 path: "[EditorBox]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             });
         }
 
@@ -301,6 +314,7 @@ impl State {
                 path: "[EditorBox]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             });
         }
 
@@ -327,7 +341,6 @@ mod demo_marker_tests {
         for marker in [
             "[EditorBox]",
             "[Ball]",
-            "[ReflectionProbe]",
             "[MatVal]",
             "[MatValLabel]",
             "[MatComparison]",
@@ -343,11 +356,15 @@ mod demo_marker_tests {
         // Infraestructura y contenido del usuario no son DEMO: un muro dibujado
         // con las herramientas (`[Colisionador]` / `[ExecutionArea]`) nunca se
         // borra con «Limpiar escena» ni se excluye del guardado.
+        // `[Box]` y `[ReflectionProbe]` pueden venir de comandos editor/MCP: son
+        // contenido de escena y deben persistir/restaurar.
         assert!(!is_demo_entity_path("[Ground]"));
         assert!(!is_demo_entity_path("[Player]"));
         assert!(!is_demo_entity_path("[Sun]"));
         assert!(!is_demo_entity_path("[Colisionador]"));
         assert!(!is_demo_entity_path("[ExecutionArea]"));
+        assert!(!is_demo_entity_path("[Box]"));
+        assert!(!is_demo_entity_path("[ReflectionProbe]"));
         assert!(!is_demo_entity_path("model_hero"));
     }
 
@@ -361,6 +378,7 @@ mod demo_marker_tests {
                 path: "[Player]".to_string(),
                 visual_model_path: Some("imported/models/model_hero.raiasset".to_string()),
                 entity_category: Some("character".to_string()),
+                box_shape: None,
             },
         );
         registry.script_sources.insert(

@@ -286,7 +286,44 @@ pub struct RetargetClipSource {
     pub source_model_id: String,
 }
 
-/// Entidad 3D — docs/yaml/gameplay/Entities_Model_3D.yaml (`common`).
+/// Procedural shape metadata for editor/user-created primitives (persisted in .save).
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct BoxShapeSnapshot {
+    /// "cube" | "cylinder" | "sphere" | "ramp" | "stairs" | "cone" | "pyramid" | "triangular_prism" | "hexagonal_prism" | "capsule" | "hemisphere" | "torus" | "tube" | "arch"
+    pub shape: String,
+    pub width: f32,
+    pub height: f32,
+    pub depth: f32,
+    /// RGBA 0..1
+    pub color: [f32; 4],
+    /// Optional image texture path (project/absolute) used as skin.
+    pub texture_path: Option<String>,
+    /// UV repeat/tiling (x = width/depth axis, y = height axis).
+    pub texture_repeat: [f32; 2],
+    /// Step count for stairs shape.
+    pub steps: u32,
+    /// Collision enabled for this shape.
+    pub collision: bool,
+}
+
+impl Default for BoxShapeSnapshot {
+    fn default() -> Self {
+        Self {
+            shape: "cube".to_string(),
+            width: 1.0,
+            height: 1.0,
+            depth: 1.0,
+            color: [0.82, 0.82, 0.82, 1.0],
+            texture_path: None,
+            texture_repeat: [1.0, 1.0],
+            steps: 6,
+            collision: true,
+        }
+    }
+}
+
+/// Entidad 3D - docs/yaml/gameplay/Entities_Model_3D.yaml (`common`).
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SaveEntity3DSnapshot {
     pub id: u32,
@@ -379,6 +416,9 @@ pub struct SaveEntity3DSnapshot {
     /// Config de interacción (tooltip/prompt sobre la entidad en play).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
+    /// Procedural box/shape config for `[Box]` entities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_shape: Option<BoxShapeSnapshot>,
     /// Marks this entity as an NPC (gameplay-agnostic role flag).
     #[serde(default)]
     pub is_npc: bool,

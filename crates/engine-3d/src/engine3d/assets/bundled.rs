@@ -26,25 +26,47 @@ pub fn is_bundled_demo_model_id(model_id: &str) -> bool {
 
 /// Carpeta `Models` junto al binario del motor (dev: `Engine/Models`, empaquetado: `resources/engine/Models`).
 pub fn resolve_engine_models_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok();
+    let exe_parent = exe.as_deref().and_then(Path::parent);
+    let cwd = std::env::current_dir().ok();
+    resolve_engine_models_dir_in(
+        rai_engine_core::startup_config::build_dir().as_deref(),
+        exe_parent,
+        cwd.as_deref(),
+    )
+}
+
+fn resolve_engine_models_dir_in(
+    build_dir: Option<&Path>,
+    exe_parent: Option<&Path>,
+    cwd: Option<&Path>,
+) -> Option<PathBuf> {
     // Build Android / build empaquetado: assets extraídos junto al build.
-    if let Some(build_dir) = rai_engine_core::startup_config::build_dir() {
+    if let Some(build_dir) = build_dir {
         let from_build = build_dir.join("assets").join("Models");
         if from_build.is_dir() {
             return Some(from_build);
         }
     }
-    let exe = std::env::current_exe().ok()?;
-    let parent = exe.parent()?;
-    let packaged = parent.join("Models");
-    if packaged.is_dir() {
-        return Some(packaged);
-    }
-    let dev = parent.parent()?.parent()?.join("assets/Models");
-    if dev.is_dir() {
-        return Some(dev);
+    if let Some(parent) = exe_parent {
+        // Build de juego self-contained: <build>/assets/Models junto al ejecutable.
+        let next_to_exe = parent.join("assets").join("Models");
+        if next_to_exe.is_dir() {
+            return Some(next_to_exe);
+        }
+        let packaged = parent.join("Models");
+        if packaged.is_dir() {
+            return Some(packaged);
+        }
+        let dev = parent
+            .parent()
+            .and_then(Path::parent)
+            .map(|p| p.join("assets/Models"));
+        if let Some(dev) = dev.filter(|p| p.is_dir()) {
+            return Some(dev);
+        }
     }
     // Android/internal storage fallback: some launchers set cwd near assets.
-    let cwd = std::env::current_dir().ok();
     if let Some(cwd) = cwd {
         let p = cwd.join("assets").join("Models");
         if p.is_dir() {
@@ -726,5 +748,37 @@ mod bake_load_tests {
             !lines.iter().any(|line| line.contains("[GLTF]")),
             "el jugador se carga desde el .raiasset, sin reimportar: {lines:?}"
         );
+    }
+
+    #[test]
+    fn resolve_engine_models_dir_prefers_exe_assets_layout() {
+        let root = std::env::temp_dir().join(format!("rai_models_resolve_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let exe_parent = root.join("build");
+        let models = exe_parent.join("assets").join("Models");
+        std::fs::create_dir_all(&models).expect("create models dir");
+
+        let resolved = super::resolve_engine_models_dir_in(None, Some(&exe_parent), None);
+        assert_eq!(resolved.as_deref(), Some(models.as_path()));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_engine_models_dir_prefers_build_dir_assets() {
+        let root = std::env::temp_dir().join(format!("rai_models_builddir_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let build_dir = root.join("build-root");
+        let exe_parent = root.join("bin");
+        let build_models = build_dir.join("assets").join("Models");
+        let exe_models = exe_parent.join("assets").join("Models");
+        std::fs::create_dir_all(&build_models).expect("create build models dir");
+        std::fs::create_dir_all(&exe_models).expect("create exe models dir");
+
+        let resolved =
+            super::resolve_engine_models_dir_in(Some(&build_dir), Some(&exe_parent), None);
+        assert_eq!(resolved.as_deref(), Some(build_models.as_path()));
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

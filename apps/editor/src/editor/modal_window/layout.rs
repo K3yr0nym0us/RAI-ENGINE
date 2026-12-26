@@ -50,7 +50,7 @@ pub(super) fn native_window_resizable(kind: NativeModal) -> bool {
 /// progreso de texturas; el selector de modelos solo conserva la X.
 pub(super) fn native_window_buttons(kind: NativeModal) -> WindowButtons {
     match kind {
-        NativeModal::ModelPicker => WindowButtons::CLOSE,
+        NativeModal::ModelPicker | NativeModal::ShapeTool => WindowButtons::CLOSE,
         NativeModal::HudEditor | NativeModal::TextureUpscaleProgress => {
             WindowButtons::CLOSE | WindowButtons::MINIMIZE
         }

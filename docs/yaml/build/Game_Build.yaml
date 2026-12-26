@@ -194,7 +194,7 @@ cook_pipeline:
     -Engine/--engine: "motor del standalone; defecto: detectado del `type` raíz del manifiesto"
     -NoBuild/--no-build: "reutiliza el binario de `target-release/release/` (y no compila texture_cook: si hay modelos y falta, el build aborta)"
     -Binary/--binary: "standalone precompilado; prioridad sobre la compilación"
-    -TextureCookBin/--texture-cook-bin: "CLI de transcodificación; defecto: `target-release/release/texture_cook[.exe]` o se compila en release si hay modelos y no hay -NoBuild"
+    -TextureCookBin/--texture-cook-bin: "CLI de transcodificación; defecto: salvo -TextureCookBin/-NoBuild se recompila siempre incrementalmente en release (`target-release/release/texture_cook[.exe]`) para evitar un cooker obsoleto; con -NoBuild se reutiliza el binario existente si lo hay"
   steps:
     1_parse_container: |
       Cabecera + directorio del contenedor RAIS, nombres validados, LZ4
@@ -262,8 +262,8 @@ texture_compression_seam:
     `editor_contract` de docs/yaml/assets/Raiasset_Format.yaml.
   wiring: |
     `Invoke-TextureCookStep` (ps1) / `invoke_texture_cook_step` (sh) localizan
-    el binario (parámetro, `target-release/release/`, o lo compilan en release
-    si hay modelos y no hay -NoBuild), transcodifican cada `.raiasset` de la
+    el binario (parámetro explícito, o sin -NoBuild lo recompilan siempre de
+    forma incremental en release en `target-release/release/`), transcodifican cada `.raiasset` de la
     copia del payload en `<Out>/game/` vía temporal (`<archivo>.cooking.tmp`)
     y devuelven el perfil. El proyecto de origen nunca se escribe. Fail
     closed: si hay modelos y falta `texture_cook`, el build aborta (nunca

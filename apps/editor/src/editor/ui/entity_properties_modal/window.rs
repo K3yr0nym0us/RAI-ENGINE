@@ -133,6 +133,28 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     }
 
     for command in &commands {
+        if command.get("cmd").and_then(Value::as_str) != Some("set_box_shape") {
+            continue;
+        }
+        let Some(id) = command.get("id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(shape) = command.get("shape").cloned() else {
+            continue;
+        };
+        let key = id.to_string();
+        let meta = app
+            .project_state
+            .entity_meta
+            .entry(key)
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(obj) = meta.as_object_mut() {
+            obj.insert("box_shape".to_string(), shape);
+            obj.insert("path".to_string(), Value::String("[Box]".to_string()));
+            obj.insert("kind".to_string(), Value::String("model".to_string()));
+        }
+    }
+    for command in &commands {
         if command.get("cmd").and_then(Value::as_str) != Some("remove_retarget_source") {
             continue;
         }

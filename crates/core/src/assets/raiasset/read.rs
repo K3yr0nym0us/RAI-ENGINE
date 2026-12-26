@@ -52,6 +52,7 @@ pub fn read_raiasset(bytes: Vec<u8>) -> std::io::Result<RaiassetFile> {
         0 => SourceExt::Glb,
         1 => SourceExt::Gltf,
         2 => SourceExt::Fbx,
+        3 => SourceExt::Unknown,
         other => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,

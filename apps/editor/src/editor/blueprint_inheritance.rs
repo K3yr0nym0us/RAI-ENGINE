@@ -780,6 +780,7 @@ mod tests {
 
     fn selected(id: u64, scale: [f32; 3]) -> crate::editor::app::SelectedEntity {
         crate::editor::app::SelectedEntity {
+            box_shape: None,
             id,
             name: "Entity".to_string(),
             position: [0.0; 3],

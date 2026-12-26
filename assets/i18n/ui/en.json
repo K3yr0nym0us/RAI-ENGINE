@@ -8494,6 +8494,326 @@
       "template": {
         "text": "No extra requirements to check for this platform."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular"
+      },
+      "source": "Triangular",
+      "template": {
+        "text": "Triangular"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal"
+      },
+      "source": "Hexagonal",
+      "template": {
+        "text": "Hexagonal"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Prism"
+      },
+      "source": "Prism",
+      "template": {
+        "text": "Prism"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "Image"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Figures"
+      },
+      "source": "Figures",
+      "template": {
+        "text": "Figures"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create figures"
+      },
+      "source": "Create figures",
+      "template": {
+        "text": "Create figures"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No shape data"
+      },
+      "source": "No shape data",
+      "template": {
+        "text": "No shape data"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size"
+      },
+      "source": "Size",
+      "template": {
+        "text": "Size"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width"
+      },
+      "source": "Width",
+      "template": {
+        "text": "Width"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height"
+      },
+      "source": "Height",
+      "template": {
+        "text": "Height"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Depth"
+      },
+      "source": "Depth",
+      "template": {
+        "text": "Depth"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Color"
+      },
+      "source": "Color",
+      "template": {
+        "text": "Color"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture image (optional)"
+      },
+      "source": "Texture image (optional)",
+      "template": {
+        "text": "Texture image (optional)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose image"
+      },
+      "source": "Choose image",
+      "template": {
+        "text": "Choose image"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tiling"
+      },
+      "source": "Tiling",
+      "template": {
+        "text": "Tiling"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Steps"
+      },
+      "source": "Steps",
+      "template": {
+        "text": "Steps"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collision"
+      },
+      "source": "Collision",
+      "template": {
+        "text": "Collision"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cube"
+      },
+      "source": "Cube",
+      "template": {
+        "text": "Cube"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cylinder"
+      },
+      "source": "Cylinder",
+      "template": {
+        "text": "Cylinder"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sphere"
+      },
+      "source": "Sphere",
+      "template": {
+        "text": "Sphere"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ramp"
+      },
+      "source": "Ramp",
+      "template": {
+        "text": "Ramp"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stairs"
+      },
+      "source": "Stairs",
+      "template": {
+        "text": "Stairs"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cone"
+      },
+      "source": "Cone",
+      "template": {
+        "text": "Cone"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pyramid"
+      },
+      "source": "Pyramid",
+      "template": {
+        "text": "Pyramid"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular prism"
+      },
+      "source": "Triangular prism",
+      "template": {
+        "text": "Triangular prism"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal prism"
+      },
+      "source": "Hexagonal prism",
+      "template": {
+        "text": "Hexagonal prism"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Capsule"
+      },
+      "source": "Capsule",
+      "template": {
+        "text": "Capsule"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hemisphere"
+      },
+      "source": "Hemisphere",
+      "template": {
+        "text": "Hemisphere"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Torus"
+      },
+      "source": "Torus",
+      "template": {
+        "text": "Torus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tube"
+      },
+      "source": "Tube",
+      "template": {
+        "text": "Tube"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arch"
+      },
+      "source": "Arch",
+      "template": {
+        "text": "Arch"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the scene to place. Q/E rotate, Esc exits"
+      },
+      "source": "Click the scene to place. Q/E rotate, Esc exits",
+      "template": {
+        "text": "Click the scene to place. Q/E rotate, Esc exits"
+      }
     }
   ]
 }

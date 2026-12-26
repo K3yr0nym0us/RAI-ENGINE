@@ -607,6 +607,7 @@ impl State {
                 path: marker_path.to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             },
         );
 

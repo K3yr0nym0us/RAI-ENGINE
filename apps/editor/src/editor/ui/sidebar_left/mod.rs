@@ -10,7 +10,7 @@ pub(super) use crate::editor::world::Camera2d;
 pub(super) use egui::{Color32, RichText};
 pub(super) use egui_phosphor::regular as icons;
 
-mod actions;
+pub(crate) mod actions;
 mod helpers;
 mod layout;
 mod state;

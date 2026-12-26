@@ -106,6 +106,32 @@ pub enum EngineCommand3dOnly {
         name: String,
         position: [f32; 3],
         scale: [f32; 3],
+        /// "cube" | "cylinder" | "sphere" | "ramp" | "stairs" | "cone" | "pyramid" | "triangular_prism" | "hexagonal_prism" | "capsule" | "hemisphere" | "torus" | "tube" | "arch"
+        #[serde(default)]
+        shape: Option<String>,
+        /// Quaternion [x,y,z,w]. Defaults to identity.
+        #[serde(default)]
+        rotation: Option<[f32; 4]>,
+        /// RGBA color 0..1.
+        #[serde(default)]
+        color: Option<[f32; 4]>,
+        /// Image texture path used as skin.
+        #[serde(default)]
+        texture_path: Option<String>,
+        /// UV repeat/tiling [u,v].
+        #[serde(default)]
+        texture_repeat: Option<[f32; 2]>,
+        /// Step count for stairs.
+        #[serde(default)]
+        steps: Option<u32>,
+        /// Collision enabled (default true).
+        #[serde(default)]
+        collision: Option<bool>,
+    },
+    /// Updates a procedural shape entity in place (mesh/collider/meta) and supports undo.
+    SetBoxShape {
+        id: u32,
+        shape: crate::engine3d::ipc::BoxShapeSnapshot,
     },
     SpawnSun {
         name: String,

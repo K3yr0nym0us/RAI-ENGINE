@@ -154,6 +154,34 @@ pub enum EngineCommandCommon {
         /// mantiene `model`, como hasta ahora.
         #[serde(default)]
         preview_spawn_kind: Option<String>,
+        /// Box/shape placement tool config.
+        #[serde(default)]
+        box_shape: Option<String>,
+        #[serde(default)]
+        box_width: Option<f32>,
+        #[serde(default)]
+        box_height: Option<f32>,
+        #[serde(default)]
+        box_depth: Option<f32>,
+        #[serde(default)]
+        box_color: Option<[f32; 4]>,
+        #[serde(default)]
+        box_texture_path: Option<String>,
+        #[serde(default)]
+        box_texture_repeat: Option<[f32; 2]>,
+        #[serde(default)]
+        box_steps: Option<u32>,
+        #[serde(default)]
+        box_collision: Option<bool>,
+        #[serde(default)]
+        box_snap: Option<bool>,
+        #[serde(default)]
+        box_yaw_deg: Option<f32>,
+        #[serde(default)]
+        box_rotation_deg: Option<[f32; 3]>,
+        /// 0=X,1=Y,2=Z axis used by Q/E rotation while placing.
+        #[serde(default)]
+        box_rotation_axis: Option<u8>,
     },
     PlayAudio {
         path: String,

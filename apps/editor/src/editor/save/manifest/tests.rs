@@ -761,7 +761,6 @@ fn demo_entities_never_reach_the_manifest() {
         "[MatComparison]",
         "[MatVal]",
         "[MatValLabel]",
-        "[ReflectionProbe]",
         "[ParticleDemoLabel]",
         "[InteractDemo]",
         "[InteractDemoLabel]",
@@ -802,6 +801,59 @@ fn demo_entities_never_reach_the_manifest() {
         "solo la entidad del usuario debe persistirse"
     );
     assert_eq!(saved[0]["model"], json!("model_rock"));
+}
+
+#[test]
+fn user_command_box_persists_but_demo_editor_box_is_excluded() {
+    let mut scene = engine_scene();
+    scene["entities"] = json!([
+        {
+            "id": 10,
+            "name": "Mi caja",
+            "category": "object",
+            "model": "[Box]",
+            "position": [3.0, 1.0, -2.0],
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scale": [2.0, 3.0, 4.0],
+            "physics": { "enabled": true, "type": "static" }
+        },
+        {
+            "id": 11,
+            "name": "Caja demo plantilla",
+            "model": "[EditorBox]",
+            "position": [0.0, 0.0, 0.0],
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scale": [1.0, 1.0, 1.0]
+        },
+        {
+            "id": 12,
+            "name": "Probe usuario",
+            "category": "object",
+            "model": "[ReflectionProbe]",
+            "position": [5.0, 2.0, 1.0],
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scale": [24.0, 24.0, 24.0]
+        }
+    ]);
+
+    let manifest = build_manifest(&ManifestInput {
+        engine_scene: &scene,
+        state: &state(),
+        project_type: "3D",
+        game_style: "first-person",
+    });
+    let saved = manifest["scenes"][0]["entities"].as_array().unwrap();
+    assert_eq!(
+        saved.len(),
+        2,
+        "la caja de usuario y la sonda deben persistir"
+    );
+    assert_eq!(saved[0]["model"], json!("[Box]"));
+    assert_eq!(saved[0]["name"], json!("Mi caja"));
+    assert_eq!(saved[0]["position"], json!([3.0, 1.0, -2.0]));
+    assert_eq!(saved[0]["scale"], json!([2.0, 3.0, 4.0]));
+    assert_eq!(saved[0]["physics"]["type"], json!("static"));
+    assert_eq!(saved[1]["model"], json!("[ReflectionProbe]"));
 }
 
 #[test]

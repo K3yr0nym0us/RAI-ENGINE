@@ -138,12 +138,16 @@ pub(super) fn visible_views(
     is_projectile: bool,
     is_editor_camera: bool,
     is_player: bool,
+    is_shape: bool,
 ) -> Vec<PropTab> {
     if is_particle {
         // Un emisor solo ofrece transform, sus props y programación.
         return vec![PropTab::Transform, PropTab::Particles, PropTab::Scripting];
     }
     let mut list = vec![PropTab::Transform];
+    if is_shape {
+        list.push(PropTab::Shape);
+    }
     if is_3d && !is_editor_camera && !is_player {
         list.push(PropTab::Npc);
     }
@@ -206,6 +210,7 @@ pub(super) fn tabs(
         state.is_projectile,
         is_editor_camera,
         state.is_player,
+        state.is_shape,
     );
     state.active_tab = resolve_active_tab(&tabs, state.active_tab);
 
@@ -213,6 +218,7 @@ pub(super) fn tabs(
         .iter()
         .map(|tab| match tab {
             PropTab::Transform => t(locale, "Transformations"),
+            PropTab::Shape => t(locale, "Shape"),
             PropTab::Particles => t(locale, "Particles"),
             PropTab::Physics => t(locale, "Physics"),
             PropTab::Animations => t(locale, "Animations"),
@@ -269,6 +275,7 @@ pub(super) fn tabs(
 
     match state.active_tab {
         PropTab::Transform => transform_tab(ui, state, locale, commands),
+        PropTab::Shape => shape_tab(ui, state, locale, commands),
         PropTab::Particles => particles_tab(ui, state, locale, commands),
         PropTab::Physics => physics(ui, state, locale, commands),
         PropTab::Animations => animations_tab(ui, state, locale, commands, models, is_3d),
@@ -621,5 +628,237 @@ pub(super) fn npc_tab(
     ) {
         state.is_npc = is_npc;
         commands.push(json!({ "cmd": "set_entity_npc", "id": id, "is_npc": is_npc }));
+    }
+}
+pub(super) fn shape_tab(
+    ui: &mut egui::Ui,
+    state: &mut EntityPropertiesState,
+    locale: Locale,
+    commands: &mut Vec<Value>,
+) {
+    let Some(id) = state.entity.as_ref().map(|e| e.id) else {
+        return;
+    };
+    let Some(mut shape) = state.box_shape.clone() else {
+        ui.label(body(&t(locale, "No shape data"), 12.0));
+        return;
+    };
+
+    let mut changed = false;
+    section_label(ui, &t(locale, "Shape"));
+    ui.add_space(4.0);
+
+    let shapes: [(&str, &str); 14] = [
+        ("cube", "Cube"),
+        ("cylinder", "Cylinder"),
+        ("sphere", "Sphere"),
+        ("ramp", "Ramp"),
+        ("stairs", "Stairs"),
+        ("cone", "Cone"),
+        ("pyramid", "Pyramid"),
+        ("triangular_prism", "Triangular prism"),
+        ("hexagonal_prism", "Hexagonal prism"),
+        ("capsule", "Capsule"),
+        ("hemisphere", "Hemisphere"),
+        ("torus", "Torus"),
+        ("tube", "Tube"),
+        ("arch", "Arch"),
+    ];
+    let labels: Vec<String> = shapes.iter().map(|(_, key)| t(locale, key)).collect();
+    let mut selected = shapes
+        .iter()
+        .position(|(k, _)| *k == shape.shape.as_str())
+        .unwrap_or(0);
+    if widgets::select_index(
+        ui,
+        "entity_shape_kind",
+        ui.available_width(),
+        &labels,
+        &mut selected,
+    ) {
+        shape.shape = shapes[selected].0.to_string();
+        changed = true;
+    }
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Size"));
+    ui.add_space(4.0);
+    let w = ui.available_width();
+    ui.label(body(&t(locale, "Width"), 11.0));
+    let mut width_draft = crate::editor::ui::number_draft::NumberDraft::default();
+    width_draft.force(shape.width);
+    if let Some(v) = widgets::number_input_stepper(
+        ui,
+        w,
+        &mut width_draft,
+        shape.width,
+        0.05,
+        9999.0,
+        0.1,
+        "prop_shape_w",
+    ) {
+        shape.width = v.max(0.05);
+        changed = true;
+    }
+    ui.add_space(4.0);
+    ui.label(body(&t(locale, "Height"), 11.0));
+    let mut height_draft = crate::editor::ui::number_draft::NumberDraft::default();
+    height_draft.force(shape.height);
+    if let Some(v) = widgets::number_input_stepper(
+        ui,
+        w,
+        &mut height_draft,
+        shape.height,
+        0.05,
+        9999.0,
+        0.1,
+        "prop_shape_h",
+    ) {
+        shape.height = v.max(0.05);
+        changed = true;
+    }
+    ui.add_space(4.0);
+    ui.label(body(&t(locale, "Depth"), 11.0));
+    let mut depth_draft = crate::editor::ui::number_draft::NumberDraft::default();
+    depth_draft.force(shape.depth);
+    if let Some(v) = widgets::number_input_stepper(
+        ui,
+        w,
+        &mut depth_draft,
+        shape.depth,
+        0.05,
+        9999.0,
+        0.1,
+        "prop_shape_d",
+    ) {
+        shape.depth = v.max(0.05);
+        changed = true;
+    }
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Color"));
+    ui.add_space(4.0);
+    let mut color = shape.color;
+    if widgets::color_edit_button_rgba(ui, &mut color) {
+        shape.color = color;
+        changed = true;
+    }
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Texture image (optional)"));
+    ui.add_space(4.0);
+    let tex_label = shape
+        .texture_path
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .and_then(|p| p.rsplit(['/', '\\']).next())
+        .unwrap_or(&t(locale, "Choose image"))
+        .to_string();
+    if widgets::wide_button_click_sized(
+        ui,
+        w,
+        icons::IMAGE,
+        &tex_label,
+        &t(locale, "Choose image"),
+        theme::ACCENT,
+    ) && let Some(path) = rfd::FileDialog::new()
+        .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
+        .pick_file()
+    {
+        let chosen = path.to_string_lossy().to_string();
+        shape.texture_path = Some(chosen);
+        changed = true;
+    }
+    if shape
+        .texture_path
+        .as_deref()
+        .is_some_and(|p| !p.trim().is_empty())
+    {
+        ui.add_space(4.0);
+        if widgets::wide_button_click_sized(
+            ui,
+            w,
+            icons::X,
+            &t(locale, "Remove"),
+            &t(locale, "Remove"),
+            theme::DANGER,
+        ) {
+            shape.texture_path = None;
+            changed = true;
+        }
+    }
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Tiling"));
+    ui.add_space(4.0);
+    ui.label(body("U", 11.0));
+    let mut ru_draft = crate::editor::ui::number_draft::NumberDraft::default();
+    ru_draft.force(shape.texture_repeat[0]);
+    if let Some(v) = widgets::number_input_stepper(
+        ui,
+        w,
+        &mut ru_draft,
+        shape.texture_repeat[0],
+        0.01,
+        999.0,
+        0.1,
+        "prop_shape_ru",
+    ) {
+        shape.texture_repeat[0] = v.max(0.01);
+        changed = true;
+    }
+    ui.add_space(4.0);
+    ui.label(body("V", 11.0));
+    let mut rv_draft = crate::editor::ui::number_draft::NumberDraft::default();
+    rv_draft.force(shape.texture_repeat[1]);
+    if let Some(v) = widgets::number_input_stepper(
+        ui,
+        w,
+        &mut rv_draft,
+        shape.texture_repeat[1],
+        0.01,
+        999.0,
+        0.1,
+        "prop_shape_rv",
+    ) {
+        shape.texture_repeat[1] = v.max(0.01);
+        changed = true;
+    }
+
+    if shape.shape == "stairs" {
+        ui.add_space(10.0);
+        section_label(ui, &t(locale, "Steps"));
+        ui.add_space(4.0);
+        let mut steps_draft = crate::editor::ui::number_draft::NumberDraft::default();
+        steps_draft.force(shape.steps as f32);
+        if let Some(v) = widgets::number_input_stepper(
+            ui,
+            w,
+            &mut steps_draft,
+            shape.steps as f32,
+            1.0,
+            64.0,
+            1.0,
+            "prop_shape_steps",
+        ) {
+            shape.steps = (v.round() as u32).clamp(1, 64);
+            changed = true;
+        }
+    }
+
+    ui.add_space(10.0);
+    section_label(ui, &t(locale, "Collision"));
+    ui.add_space(4.0);
+    let mut collision = shape.collision;
+    if widgets::switch_value(ui, &mut collision, &t(locale, "Collision")) {
+        shape.collision = collision;
+        changed = true;
+    }
+
+    if changed {
+        state.box_shape = Some(shape.clone());
+        if let Ok(shape_value) = serde_json::to_value(&shape) {
+            commands.push(json!({ "cmd": "set_box_shape", "id": id, "shape": shape_value }));
+        }
     }
 }

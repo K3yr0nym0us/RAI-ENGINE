@@ -183,6 +183,7 @@ fn entity_removed_drops_meta_and_retarget_state() {
         json!({ "name": "Target", "retarget_clips": [] }),
     );
     app.selected_entity = Some(SelectedEntity {
+        box_shape: None,
         id: 42,
         name: "Target".to_string(),
         position: [0.0; 3],

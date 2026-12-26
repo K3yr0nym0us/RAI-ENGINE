@@ -37,6 +37,7 @@ impl State {
             scale,
             physics_enabled,
             physics_type,
+            box_shape: save_meta.as_ref().and_then(|meta| meta.box_shape.clone()),
             blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
             entity_category: save_meta
                 .as_ref()
@@ -154,6 +155,12 @@ impl State {
         self.quick_build_preview_path = None;
         self.quick_build_preview_kind = None;
         self.quick_build_preview_scale = None;
+        self.pending_box_shape = None;
+        self.pending_box_shape_name.clear();
+        self.pending_box_shape_yaw_deg = 0.0;
+        self.pending_box_shape_rotation_deg = [0.0, 0.0, 0.0];
+        self.pending_box_shape_rotation_axis = 1;
+        self.pending_box_shape_snap = false;
         self.quick_build_place_once = false;
         self.quick_build_spawn_kind = None;
         self.quick_build_blueprint = None;
@@ -288,6 +295,7 @@ impl State {
                 path: "[Ground]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             },
         );
     }
@@ -730,6 +738,12 @@ impl State {
         self.quick_build_preview_path = None;
         self.quick_build_preview_kind = None;
         self.quick_build_preview_scale = None;
+        self.pending_box_shape = None;
+        self.pending_box_shape_name.clear();
+        self.pending_box_shape_yaw_deg = 0.0;
+        self.pending_box_shape_rotation_deg = [0.0, 0.0, 0.0];
+        self.pending_box_shape_rotation_axis = 1;
+        self.pending_box_shape_snap = false;
         self.quick_build_place_once = false;
         self.quick_build_spawn_kind = None;
         self.quick_build_blueprint = None;
@@ -805,17 +819,36 @@ impl State {
     /// Se busca subiendo desde el ejecutable: los tests corren desde
     /// `target/debug/deps`, así que la profundidad exacta no es fija.
     fn resolve_engine_assets_dir() -> Option<std::path::PathBuf> {
-        let exe = std::env::current_exe().ok()?;
-        for dir in exe.ancestors().take(6) {
-            let assets = dir.join("assets");
-            if assets.join("Brick_Wall_BaseColor.jpg").is_file() {
+        fn has_demo_textures(dir: &std::path::Path) -> bool {
+            dir.join("Brick_Wall_BaseColor.jpg").is_file()
+                || dir.join("FootBall_BaseColor.jpg").is_file()
+        }
+
+        // Build de juego / Android: assets extraídos junto al build.
+        if let Some(build_dir) = rai_engine_core::startup_config::build_dir() {
+            let assets = build_dir.join("assets");
+            if has_demo_textures(&assets) {
                 return Some(assets);
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(parent) = exe.parent() {
+                let next_to_exe = parent.join("assets");
+                if has_demo_textures(&next_to_exe) {
+                    return Some(next_to_exe);
+                }
+            }
+            for dir in exe.ancestors().take(6) {
+                let assets = dir.join("assets");
+                if has_demo_textures(&assets) {
+                    return Some(assets);
+                }
             }
         }
         // Los binarios de test pueden vivir fuera del árbol del workspace.
         let manifest_assets =
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
-        if manifest_assets.join("Brick_Wall_BaseColor.jpg").is_file() {
+        if has_demo_textures(&manifest_assets) {
             return Some(manifest_assets);
         }
         None
@@ -924,6 +957,7 @@ impl State {
                 path: "[ParkourCylinder]".to_string(),
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
         self.push_remove_entity_undo(id);
@@ -962,22 +996,82 @@ impl State {
                 path: "[ParkourWall]".to_string(),
                 visual_model_path: None,
                 entity_category: Some("environment".to_string()),
+                box_shape: None,
             },
         );
         self.push_remove_entity_undo(id);
         id
     }
 
-    /// Cubo del editor (muros/cajas de plantilla) sin archivo `.glb`.
+    /// Cubo del editor (muros/cajas de plantilla demo) sin archivo `.glb`.
+    /// Usa marcador demo `[EditorBox]`: se excluye del guardado y «Limpiar escena» lo elimina.
     pub fn spawn_editor_box(
         &mut self,
         name: &str,
         position: [f32; 3],
         scale: [f32; 3],
     ) -> EntityId {
+        self.spawn_box_entity(name, position, scale, "[EditorBox]", None, None)
+    }
+
+    /// Cubo creado por comando/editor/MCP: contenido de escena persistible (no demo).
+    pub fn spawn_user_box(&mut self, name: &str, position: [f32; 3], scale: [f32; 3]) -> EntityId {
+        let shape = crate::engine3d::ipc::BoxShapeSnapshot {
+            width: scale[0].abs().max(0.05),
+            height: scale[1].abs().max(0.05),
+            depth: scale[2].abs().max(0.05),
+            ..Default::default()
+        };
+        self.spawn_user_box_with_shape(name, position, [0.0, 0.0, 0.0, 1.0], shape)
+    }
+
+    /// Crea una primitiva de usuario con forma/skin/rotacion persistibles.
+    pub fn spawn_user_box_with_shape(
+        &mut self,
+        name: &str,
+        position: [f32; 3],
+        rotation: [f32; 4],
+        shape: crate::engine3d::ipc::BoxShapeSnapshot,
+    ) -> EntityId {
+        let scale = [
+            shape.width.abs().max(0.05),
+            shape.height.abs().max(0.05),
+            shape.depth.abs().max(0.05),
+        ];
+        let id = self.spawn_box_entity(name, position, scale, "[Box]", None, Some(shape));
+        if let Some(t) = self.world.get_mut::<Transform>(id) {
+            t.rotation = glam::Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3])
+                .normalize();
+        }
+        id
+    }
+
+    fn spawn_box_entity(
+        &mut self,
+        name: &str,
+        position: [f32; 3],
+        scale: [f32; 3],
+        path_marker: &str,
+        entity_category: Option<String>,
+        box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+    ) -> EntityId {
         let label = self
             .resolve_entity_display_name(name, rai_engine_core::editor_defaults::entity_label::BOX);
-        let (block_mesh_idx, block_tex_idx) = self.ensure_editor_box_gpu_assets();
+        let box_shape = if let Some(mut shape) = box_shape {
+            if let Some(path) = shape.texture_path.clone()
+                && let Some(imported) = self.import_box_shape_texture_if_external(&path)
+            {
+                shape.texture_path = Some(imported);
+            }
+            Some(shape)
+        } else {
+            None
+        };
+        let (block_mesh_idx, block_tex_idx) = if let Some(shape) = box_shape.as_ref() {
+            self.ensure_box_shape_gpu_assets(shape)
+        } else {
+            self.ensure_editor_box_gpu_assets()
+        };
 
         let id = self.world.spawn(Some(&label));
         self.world.insert(
@@ -992,21 +1086,366 @@ impl State {
             t.scale = glam::Vec3::from_array(scale);
         }
         let half = [scale[0] * 0.5, scale[1] * 0.5, scale[2] * 0.5];
-        self.physics
-            .set_entity_physics(id, true, "static", position, half);
-        self.entity_colision.insert(id, true);
-        self.scenario_entities.push(id);
-        self.save_registry.register_meta(
+        let requested_collision = box_shape.as_ref().map(|s| s.collision).unwrap_or(true);
+        let shape_kind = box_shape
+            .as_ref()
+            .map(|s| crate::engine3d::mesh::BoxShapeKind::parse(&s.shape));
+        let collision = requested_collision
+            && shape_kind
+                .map(|k| k.uses_simple_box_collider())
+                .unwrap_or(true);
+        if collision {
+            self.physics
+                .set_entity_physics(id, true, "static", position, half);
+        } else {
+            self.physics.remove_entity_body(id);
+        }
+        // Persist requested collision; hollow shapes remain passable through openings.
+        self.entity_colision.insert(
             id,
-            EntitySaveMeta {
-                kind: "model".to_string(),
-                path: "[EditorBox]".to_string(),
-                visual_model_path: None,
-                entity_category: None,
-            },
+            requested_collision
+                && shape_kind
+                    .map(|k| k.uses_simple_box_collider())
+                    .unwrap_or(true),
         );
+        self.scenario_entities.push(id);
+        let meta = EntitySaveMeta {
+            kind: "model".to_string(),
+            path: path_marker.to_string(),
+            visual_model_path: None,
+            entity_category,
+            box_shape,
+        };
+        self.save_registry.register_meta(id, meta);
         self.push_remove_entity_undo(id);
         id
+    }
+
+    pub(crate) fn ensure_box_shape_gpu_assets(
+        &mut self,
+        shape: &crate::engine3d::ipc::BoxShapeSnapshot,
+    ) -> (usize, usize) {
+        let kind = crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape);
+        let mesh_idx = self.meshes.len();
+        self.meshes.push(crate::engine3d::mesh::create_shape_mesh(
+            &self.vulkan,
+            kind,
+            shape.texture_repeat,
+            shape.steps,
+        ));
+        let tex_idx = self.ensure_box_shape_texture(shape);
+        (mesh_idx, tex_idx)
+    }
+
+    fn ensure_box_shape_texture(
+        &mut self,
+        shape: &crate::engine3d::ipc::BoxShapeSnapshot,
+    ) -> usize {
+        if let Some(path) = shape
+            .texture_path
+            .as_deref()
+            .filter(|p| !p.trim().is_empty())
+            && let Some(tex) = self.load_box_texture_from_path(path)
+        {
+            return tex;
+        }
+        let rgba = [
+            (shape.color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (shape.color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (shape.color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+            (shape.color[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+        ];
+        let tex_idx = self.tex_layers.len();
+        let layer = self
+            .texture_array
+            .pack(&self.vulkan, &rgba, 1, 1)
+            .unwrap_or_else(|_| self.ensure_editor_box_gpu_assets().1 as u32);
+        self.tex_layers.push(layer);
+        tex_idx
+    }
+
+    fn resolve_shape_texture_tier_path(path: &std::path::Path, desired: u32) -> std::path::PathBuf {
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            return path.to_path_buf();
+        };
+        if stem
+            .rsplit_once("_t")
+            .is_some_and(|(_, n)| n.parse::<u32>().is_ok())
+        {
+            return path.to_path_buf();
+        }
+        let Some(dir) = path.parent() else {
+            return path.to_path_buf();
+        };
+        let mut available: Vec<(u32, std::path::PathBuf)> = [512u32, 1024, 2048, 4096]
+            .into_iter()
+            .filter_map(|side| {
+                let candidate = dir.join(format!("{stem}_t{side}.raiasset"));
+                candidate.is_file().then_some((side, candidate))
+            })
+            .collect();
+        available.sort_by_key(|(side, _)| *side);
+        if let Some((_, p)) = available.iter().find(|(side, _)| *side == desired) {
+            return p.clone();
+        }
+        if let Some((_, p)) = available.iter().find(|(side, _)| *side > desired) {
+            return p.clone();
+        }
+        if let Some((_, p)) = available.iter().rev().find(|(side, _)| *side < desired) {
+            return p.clone();
+        }
+        path.to_path_buf()
+    }
+
+    fn resolve_shape_texture_path(&self, path: &str) -> Option<std::path::PathBuf> {
+        let raw = std::path::PathBuf::from(path);
+        if raw.is_absolute() {
+            return raw.is_file().then_some(raw);
+        }
+        let rel = path.replace('\\', "/");
+        let rel_path = std::path::PathBuf::from(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if let Some(extract_dir) = rai_engine_core::startup_config::extract_dir() {
+            let candidate = std::path::PathBuf::from(&extract_dir).join(&rel_path);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        if let Some(save_path) = rai_engine_core::startup_config::save_path()
+            && let Some(parent) = std::path::Path::new(&save_path).parent()
+        {
+            let candidate = parent.join(&rel_path);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    /// Imports an external absolute image into the project as a tiered shape texture.
+    /// Returns the imported project-relative path when import happened.
+    pub fn import_box_shape_texture_if_external(&self, path: &str) -> Option<String> {
+        let raw = std::path::PathBuf::from(path);
+        if !raw.is_absolute() || !raw.is_file() {
+            return None;
+        }
+        let ext = raw
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ext == "raiasset" {
+            return None;
+        }
+        let extract_dir = rai_engine_core::startup_config::extract_dir().or_else(|| {
+            rai_engine_core::startup_config::save_path().and_then(|p| {
+                std::path::Path::new(&p)
+                    .parent()
+                    .map(|d| d.to_string_lossy().into_owned())
+            })
+        })?;
+        let extract = std::path::PathBuf::from(extract_dir);
+        if raw.starts_with(&extract) {
+            return None;
+        }
+        let imported =
+            crate::engine3d::assets::shape_texture::import_shape_texture_raiasset(&raw, &extract)
+                .ok()?;
+        Some(imported.relative_path)
+    }
+
+    fn load_box_texture_from_path(&mut self, path: &str) -> Option<usize> {
+        let p = self.resolve_shape_texture_path(path)?;
+        let cap = self.texture_source_cap();
+        let ext = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let p = if ext == "raiasset" {
+            Self::resolve_shape_texture_tier_path(&p, cap)
+        } else {
+            p
+        };
+        let cache_key = format!(
+            "shape_tex:{}:cap{}",
+            p.to_string_lossy().replace('\\', "/"),
+            cap
+        );
+        let ext = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let layer = if ext == "raiasset" {
+            let bytes = std::fs::read(&p).ok()?;
+            let file = rai_engine_core::assets::read_raiasset(bytes).ok()?;
+            let tex_entry = file
+                .chunks
+                .iter()
+                .find(|e| e.chunk_type == rai_engine_core::assets::ChunkType::Texture)?;
+            let start = tex_entry.offset as usize;
+            let end = start.checked_add(tex_entry.size as usize)?;
+            let body = file.raw_bytes.get(start..end)?;
+            let mut cursor = std::io::Cursor::new(body);
+            let rtex = rai_engine_core::assets::read_rtex(&mut cursor).ok()?;
+            if rtex.texture_format == rai_engine_core::assets::TextureFormat::Rgba8UnormSrgb {
+                let mip0 = rtex.mips.first().cloned().unwrap_or_default();
+                self.pack_texture_layer_kind(
+                    Some(&cache_key),
+                    &mip0,
+                    rtex.width,
+                    rtex.height,
+                    crate::engine3d::texture::MaterialTextureKind::Color,
+                    crate::engine3d::texture::MaterialTextureRole::Albedo,
+                )
+            } else {
+                let chain = crate::engine3d::texture::EncodedMipChain::new(
+                    rtex.width.max(rtex.height),
+                    rtex.texture_format,
+                    rtex.mips,
+                )?;
+                let source = crate::engine3d::texture::TextureChainSource::Encoded(&chain);
+                self.pack_texture_chain_layer_kind(
+                    source,
+                    crate::engine3d::texture::MaterialTextureKind::Color,
+                )
+            }
+        } else {
+            let img = crate::engine3d::assets::image_decode::decode_image_file(&p)?;
+            let img = img.to_rgba8();
+            let (w, h) = img.dimensions();
+            self.pack_texture_layer_kind(
+                Some(&cache_key),
+                img.as_raw(),
+                w,
+                h,
+                crate::engine3d::texture::MaterialTextureKind::Color,
+                crate::engine3d::texture::MaterialTextureRole::Albedo,
+            )
+        };
+
+        let tex_idx = self
+            .tex_layers
+            .iter()
+            .rposition(|&l| l == layer)
+            .unwrap_or_else(|| {
+                self.tex_layers.push(layer);
+                self.tex_layers.len() - 1
+            });
+        Some(tex_idx)
+    }
+
+    pub(crate) fn capture_box_shape_undo_snapshot(
+        &self,
+        id: crate::engine3d::ecs::EntityId,
+    ) -> Option<(crate::engine3d::ipc::BoxShapeSnapshot, [f32; 3])> {
+        let meta = self.save_registry.meta.get(&id)?;
+        let shape = meta.box_shape.clone()?;
+        let scale = self
+            .world
+            .get::<crate::engine3d::ecs::Transform>(id)
+            .map(|t| t.scale.to_array())
+            .unwrap_or([shape.width, shape.height, shape.depth]);
+        Some((shape, scale))
+    }
+
+    pub(crate) fn apply_box_shape_snapshot(
+        &mut self,
+        id: crate::engine3d::ecs::EntityId,
+        mut shape: crate::engine3d::ipc::BoxShapeSnapshot,
+        before_scale: [f32; 3],
+        emit_selected: bool,
+    ) {
+        if self
+            .world
+            .get::<crate::engine3d::ecs::Transform>(id)
+            .is_none()
+        {
+            return;
+        }
+        shape.width = shape.width.abs().max(0.05);
+        shape.height = shape.height.abs().max(0.05);
+        shape.depth = shape.depth.abs().max(0.05);
+        shape.texture_repeat[0] = shape.texture_repeat[0].abs().max(0.01);
+        shape.texture_repeat[1] = shape.texture_repeat[1].abs().max(0.01);
+        shape.steps = shape.steps.clamp(1, 64);
+
+        if let Some(path) = shape.texture_path.clone()
+            && let Some(imported) = self.import_box_shape_texture_if_external(&path)
+        {
+            shape.texture_path = Some(imported);
+        }
+        let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);
+        if let Some(mesh) = self
+            .world
+            .get_mut::<crate::engine3d::ecs::MeshComponent>(id)
+        {
+            mesh.mesh_idx = mesh_idx;
+            mesh.tex_idx = tex_idx;
+        } else {
+            self.world.insert(
+                id,
+                crate::engine3d::ecs::MeshComponent { mesh_idx, tex_idx },
+            );
+        }
+
+        if let Some(t) = self.world.get_mut::<crate::engine3d::ecs::Transform>(id) {
+            // Preserve sign/axis intent? shapes use positive dimensions; keep previous sign as fallback.
+            let sx = if before_scale[0].is_sign_negative() {
+                -1.0
+            } else {
+                1.0
+            };
+            let sy = if before_scale[1].is_sign_negative() {
+                -1.0
+            } else {
+                1.0
+            };
+            let sz = if before_scale[2].is_sign_negative() {
+                -1.0
+            } else {
+                1.0
+            };
+            t.scale = glam::Vec3::new(shape.width * sx, shape.height * sy, shape.depth * sz);
+        }
+
+        let half = glam::Vec3::new(shape.width * 0.5, shape.height * 0.5, shape.depth * 0.5);
+        let shape_kind = crate::engine3d::mesh::BoxShapeKind::parse(&shape.shape);
+        let collision = shape.collision && shape_kind.uses_simple_box_collider();
+        let position = self
+            .world
+            .get::<crate::engine3d::ecs::Transform>(id)
+            .map(|t| t.position.to_array())
+            .unwrap_or([0.0, 0.0, 0.0]);
+        if collision {
+            self.physics
+                .set_entity_physics(id, true, "static", position, half.to_array());
+        } else {
+            self.physics.remove_entity_body(id);
+        }
+        self.entity_colision.insert(id, collision);
+
+        let marker = "[Box]";
+        let marker_path = marker.to_string();
+        let mut meta = self.save_registry.meta.get(&id).cloned().unwrap_or(
+            crate::engine3d::entity_save_meta::EntitySaveMeta {
+                kind: "model".to_string(),
+                path: marker_path.clone(),
+                visual_model_path: None,
+                entity_category: None,
+                box_shape: None,
+            },
+        );
+        meta.kind = "model".to_string();
+        if meta.path.trim().is_empty() {
+            meta.path = marker_path;
+        }
+        meta.box_shape = Some(shape);
+        self.save_registry.register_meta(id, meta);
+
+        if emit_selected && self.selected_entity == Some(id) {
+            self.send_entity_selected_event(id);
+        }
     }
 
     pub fn load_character(&mut self, path: &str) {

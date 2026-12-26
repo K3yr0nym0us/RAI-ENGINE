@@ -302,11 +302,12 @@ if [ -n "$texture_cook_bin" ]; then
     [ -f "$cook_bin" ] || { echo "[build-android-game] texture_cook no encontrado: $cook_bin" >&2; exit 1; }
 else
     candidate="$target/release/texture_cook"
-    if [ -f "$candidate" ]; then cook_bin="$candidate";
-    elif [ "$no_build" -eq 0 ]; then
+    if [ "$no_build" -eq 0 ]; then
         echo "==> compilando texture_cook (release)"
         CARGO_TARGET_DIR="$target" cargo build --manifest-path "$manifest" --release -p rai-engine-core --bin texture_cook
         [ -f "$candidate" ] && cook_bin="$candidate"
+    elif [ -f "$candidate" ]; then
+        cook_bin="$candidate"
     fi
 fi
 

@@ -17,6 +17,14 @@ pub fn is_editor_box_path(p: &str) -> bool {
     entity_path_marker(p) == Some("[EditorBox]")
 }
 
+pub fn is_box_path(p: &str) -> bool {
+    entity_path_marker(p) == Some("[Box]")
+}
+
+pub fn is_reflection_probe_path(p: &str) -> bool {
+    entity_path_marker(p) == Some("[ReflectionProbe]")
+}
+
 pub fn is_ball_path(p: &str) -> bool {
     entity_path_marker(p) == Some("[Ball]")
 }
@@ -421,4 +429,18 @@ pub fn resolve_loaded_paths(project: &mut ProjectSaveData, extracted_dir: &Path)
             ..bp.clone()
         })
         .collect();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn box_markers_roundtrip_as_paths() {
+        assert!(is_editor_box_path("[EditorBox]"));
+        assert!(!is_editor_box_path("[Box]"));
+        assert!(is_box_path("[Box]"));
+        assert!(!is_box_path("[EditorBox]"));
+        assert!(is_reflection_probe_path("[ReflectionProbe]"));
+    }
 }

@@ -12,6 +12,32 @@ impl State {
                     position, yaw, pitch, None, None, None, None, None, None, None, None,
                 );
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SetBoxShape { id, mut shape }) => {
+                if let Some(path) = shape
+                    .texture_path
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|p| !p.is_empty())
+                    .map(str::to_owned)
+                    && let Some(imported) = self.import_box_shape_texture_if_external(&path)
+                {
+                    shape.texture_path = Some(imported);
+                }
+                if let Some((before, before_scale)) = self.capture_box_shape_undo_snapshot(id) {
+                    if !self.is_applying_undo {
+                        self.redo_stack.clear();
+                        self.undo_stack.push(
+                            crate::engine3d::engine::UndoAction::RestoreBoxShape {
+                                id,
+                                before,
+                                before_scale,
+                            },
+                        );
+                        self.sync_editor_scenes_undo_dirty_to_renderer();
+                    }
+                    self.apply_box_shape_snapshot(id, shape, before_scale, true);
+                }
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::SetPlayCharacterView {
                 position,
                 position_axis,
@@ -264,6 +290,7 @@ impl State {
                         scale,
                         physics_enabled,
                         physics_type,
+                        box_shape: save_meta.as_ref().and_then(|meta| meta.box_shape.clone()),
                         blueprint_id: self.entity_blueprint_ids.get(&id).cloned(),
                         entity_category: save_meta
                             .as_ref()

@@ -9,6 +9,7 @@ pub mod load;
 pub mod model_asset_blob;
 pub mod raptor_bake;
 pub mod registry;
+pub mod shape_texture;
 pub mod split;
 #[cfg(test)]
 pub(crate) mod test_log;

@@ -14,6 +14,7 @@ use crate::editor::ui::sidebar_right::particles::EmitterRow;
 pub(crate) enum PropTab {
     #[default]
     Transform,
+    Shape,
     Particles,
     Physics,
     Animations,
@@ -320,6 +321,9 @@ pub(crate) struct EntityPropertiesState {
     pub is_from_blueprint: bool,
     pub is_projectile: bool,
     pub is_npc: bool,
+    pub is_shape: bool,
+    /// Procedural shape config for `[Box]` entities (editable in Shape view).
+    pub box_shape: Option<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>,
     /// Categoría 3D de la entidad (`environment`, `weapon`, `object`, …): la
     /// modal de propiedades filtra el selector de modelos con ella.
     pub entity_category: Option<String>,
@@ -403,6 +407,8 @@ impl Default for EntityPropertiesState {
             is_from_blueprint: Default::default(),
             is_projectile: Default::default(),
             is_npc: Default::default(),
+            is_shape: Default::default(),
+            box_shape: Default::default(),
             entity_category: Default::default(),
             current_model_path: Default::default(),
             reopen_after_model_picker: Default::default(),
@@ -462,7 +468,7 @@ impl EntityPropertiesState {
             .and_then(|e| app.project_state.entity_meta_for(e.id))
             .cloned();
         let signature = format!(
-            "{}|{:?}|{}",
+            "{}|{:?}|{}|{:?}",
             selected.as_ref().map(|e| e.id).unwrap_or(0),
             selected.as_ref().map(|e| (
                 e.name.as_str(),
@@ -473,6 +479,7 @@ impl EntityPropertiesState {
                 e.physics_type.as_str()
             )),
             meta.as_ref().map(|m| m.to_string()).unwrap_or_default(),
+            selected.as_ref().and_then(|e| e.box_shape.as_ref()),
         );
         if signature == self.signature {
             return;
@@ -539,6 +546,16 @@ impl EntityPropertiesState {
             .and_then(Value::as_bool)
             .or_else(|| meta.get("is_npc").and_then(Value::as_bool))
             .unwrap_or(false);
+        // The engine's selection event is authoritative: figures placed in this
+        // session have no project meta yet.
+        self.box_shape = selected
+            .as_ref()
+            .and_then(|e| e.box_shape.clone())
+            .or_else(|| meta.get("box_shape").cloned())
+            .and_then(|v| {
+                serde_json::from_value::<rai_engine_3d::engine3d::ipc::BoxShapeSnapshot>(v).ok()
+            });
+        self.is_shape = self.box_shape.is_some();
         self.entity_category = if category3d.is_empty() {
             (!category.is_empty()).then(|| category.clone())
         } else {

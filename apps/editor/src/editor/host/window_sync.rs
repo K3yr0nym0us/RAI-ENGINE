@@ -118,6 +118,45 @@ impl EditorWindow {
         }
     }
 
+    /// Figure picker window: native auxiliary (coexists). Opens at the top-left
+    /// corner of the editor window.
+    pub(super) fn sync_shapes_window(&mut self, event_loop: &ActiveEventLoop) {
+        let wants = self.app.left_sidebar.shapes_window_open;
+        if wants == self.shapes_window.is_some() {
+            if let Some(window) = self.shapes_window.as_mut()
+                && window.locale() != self.app.cli.locale
+            {
+                let title = tr(self.app.cli.locale, "Figures").to_string();
+                window.set_locale(self.app.cli.locale, title);
+            }
+            return;
+        }
+        if !wants {
+            self.shapes_window = None;
+            return;
+        }
+        let locale = self.app.cli.locale;
+        let title = tr(locale, "Figures").to_string();
+        let position = self.window.outer_position().ok();
+        match ModalWindow::open_at(
+            event_loop,
+            self.gpu.shared_gpu(),
+            self.window.as_ref(),
+            app_window_icon(),
+            NativeModal::ShapeTool,
+            title.clone(),
+            position,
+        ) {
+            Ok(mut window) => {
+                window.set_locale(locale, title);
+                self.shapes_window = Some(window);
+            }
+            Err(error) => {
+                log::error!("[editor] ventana de figuras: {error}");
+                self.app.left_sidebar.shapes_window_open = false;
+            }
+        }
+    }
     /// Mantiene abierta la ventana nativa del selector de forma de
     /// terraformaci├│n (auxiliar y coexistente, como el selector de modelos).
     pub(super) fn sync_terraform_window(&mut self, event_loop: &ActiveEventLoop) {
@@ -324,6 +363,7 @@ impl EditorWindow {
             NativeModal::EntityProperties => tr(locale, "Entity properties").to_string(),
             NativeModal::ModelPicker => tr(locale, "Replace model").to_string(),
             NativeModal::TerraformShape => tr(locale, "Terraforming tool").to_string(),
+            NativeModal::ShapeTool => tr(locale, "Figures").to_string(),
             NativeModal::PluginUi => {
                 if !app.plugin_ui_modal.title.is_empty() {
                     app.plugin_ui_modal.title.clone()
@@ -646,6 +686,9 @@ impl EditorWindow {
                         self.app.entity_properties.open = false;
                         self.app.entity_properties.model_picker = None;
                         self.app.entity_properties.reopen_after_model_picker = false;
+                    }
+                    NativeModal::ShapeTool => {
+                        crate::editor::ui::shape_tool_modal::close_shapes_window(&mut self.app);
                     }
                     NativeModal::ModelPicker => {
                         self.app.entity_properties.model_picker = None;

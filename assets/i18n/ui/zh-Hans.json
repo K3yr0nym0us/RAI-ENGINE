@@ -8244,6 +8244,326 @@
       "template": {
         "text": "此平台没有需要检查的额外要求。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular"
+      },
+      "source": "Triangular",
+      "template": {
+        "text": "三角"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal"
+      },
+      "source": "Hexagonal",
+      "template": {
+        "text": "六角"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Prism"
+      },
+      "source": "Prism",
+      "template": {
+        "text": "棱柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "图片"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Figures"
+      },
+      "source": "Figures",
+      "template": {
+        "text": "图形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create figures"
+      },
+      "source": "Create figures",
+      "template": {
+        "text": "创建图形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No shape data"
+      },
+      "source": "No shape data",
+      "template": {
+        "text": "无形状数据"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size"
+      },
+      "source": "Size",
+      "template": {
+        "text": "大小"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width"
+      },
+      "source": "Width",
+      "template": {
+        "text": "宽度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height"
+      },
+      "source": "Height",
+      "template": {
+        "text": "高度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Depth"
+      },
+      "source": "Depth",
+      "template": {
+        "text": "深度"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Color"
+      },
+      "source": "Color",
+      "template": {
+        "text": "颜色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture image (optional)"
+      },
+      "source": "Texture image (optional)",
+      "template": {
+        "text": "纹理图像（可选）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose image"
+      },
+      "source": "Choose image",
+      "template": {
+        "text": "选择图像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tiling"
+      },
+      "source": "Tiling",
+      "template": {
+        "text": "平铺"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Steps"
+      },
+      "source": "Steps",
+      "template": {
+        "text": "台阶数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collision"
+      },
+      "source": "Collision",
+      "template": {
+        "text": "碰撞"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cube"
+      },
+      "source": "Cube",
+      "template": {
+        "text": "立方体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cylinder"
+      },
+      "source": "Cylinder",
+      "template": {
+        "text": "圆柱体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sphere"
+      },
+      "source": "Sphere",
+      "template": {
+        "text": "球体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ramp"
+      },
+      "source": "Ramp",
+      "template": {
+        "text": "斜坡"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stairs"
+      },
+      "source": "Stairs",
+      "template": {
+        "text": "楼梯"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cone"
+      },
+      "source": "Cone",
+      "template": {
+        "text": "圆锥体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pyramid"
+      },
+      "source": "Pyramid",
+      "template": {
+        "text": "棱锥体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular prism"
+      },
+      "source": "Triangular prism",
+      "template": {
+        "text": "三棱柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal prism"
+      },
+      "source": "Hexagonal prism",
+      "template": {
+        "text": "六棱柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Capsule"
+      },
+      "source": "Capsule",
+      "template": {
+        "text": "胶囊体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hemisphere"
+      },
+      "source": "Hemisphere",
+      "template": {
+        "text": "半球体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Torus"
+      },
+      "source": "Torus",
+      "template": {
+        "text": "圆环体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tube"
+      },
+      "source": "Tube",
+      "template": {
+        "text": "管体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arch"
+      },
+      "source": "Arch",
+      "template": {
+        "text": "拱形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the scene to place. Q/E rotate, Esc exits"
+      },
+      "source": "Click the scene to place. Q/E rotate, Esc exits",
+      "template": {
+        "text": "点击场景放置。Q/E 旋转，Esc 退出"
+      }
     }
   ]
 }

@@ -8244,6 +8244,326 @@
       "template": {
         "text": "このプラットフォームで確認する追加要件はありません。"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular"
+      },
+      "source": "Triangular",
+      "template": {
+        "text": "三角"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal"
+      },
+      "source": "Hexagonal",
+      "template": {
+        "text": "六角"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Prism"
+      },
+      "source": "Prism",
+      "template": {
+        "text": "角柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "画像"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Figures"
+      },
+      "source": "Figures",
+      "template": {
+        "text": "図形"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create figures"
+      },
+      "source": "Create figures",
+      "template": {
+        "text": "図形を作成"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No shape data"
+      },
+      "source": "No shape data",
+      "template": {
+        "text": "形状データなし"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size"
+      },
+      "source": "Size",
+      "template": {
+        "text": "サイズ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width"
+      },
+      "source": "Width",
+      "template": {
+        "text": "幅"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height"
+      },
+      "source": "Height",
+      "template": {
+        "text": "高さ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Depth"
+      },
+      "source": "Depth",
+      "template": {
+        "text": "奥行き"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Color"
+      },
+      "source": "Color",
+      "template": {
+        "text": "色"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture image (optional)"
+      },
+      "source": "Texture image (optional)",
+      "template": {
+        "text": "テクスチャ画像（任意）"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose image"
+      },
+      "source": "Choose image",
+      "template": {
+        "text": "画像を選択"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tiling"
+      },
+      "source": "Tiling",
+      "template": {
+        "text": "タイリング"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Steps"
+      },
+      "source": "Steps",
+      "template": {
+        "text": "段数"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collision"
+      },
+      "source": "Collision",
+      "template": {
+        "text": "衝突"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cube"
+      },
+      "source": "Cube",
+      "template": {
+        "text": "立方体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cylinder"
+      },
+      "source": "Cylinder",
+      "template": {
+        "text": "円柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sphere"
+      },
+      "source": "Sphere",
+      "template": {
+        "text": "球"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ramp"
+      },
+      "source": "Ramp",
+      "template": {
+        "text": "傾斜"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stairs"
+      },
+      "source": "Stairs",
+      "template": {
+        "text": "階段"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cone"
+      },
+      "source": "Cone",
+      "template": {
+        "text": "円錐"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pyramid"
+      },
+      "source": "Pyramid",
+      "template": {
+        "text": "ピラミッド"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular prism"
+      },
+      "source": "Triangular prism",
+      "template": {
+        "text": "三角柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal prism"
+      },
+      "source": "Hexagonal prism",
+      "template": {
+        "text": "六角柱"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Capsule"
+      },
+      "source": "Capsule",
+      "template": {
+        "text": "カプセル"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hemisphere"
+      },
+      "source": "Hemisphere",
+      "template": {
+        "text": "半球"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Torus"
+      },
+      "source": "Torus",
+      "template": {
+        "text": "トーラス"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tube"
+      },
+      "source": "Tube",
+      "template": {
+        "text": "チューブ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arch"
+      },
+      "source": "Arch",
+      "template": {
+        "text": "アーチ"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the scene to place. Q/E rotate, Esc exits"
+      },
+      "source": "Click the scene to place. Q/E rotate, Esc exits",
+      "template": {
+        "text": "シーンをクリックして配置。Q/E で回転、Esc で終了"
+      }
     }
   ]
 }

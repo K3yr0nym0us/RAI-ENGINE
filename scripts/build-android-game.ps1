@@ -241,13 +241,14 @@ if ($TextureCookBin) {
     if (-not (Test-Path $cookBin -PathType Leaf)) { Fail "texture_cook no encontrado: $cookBin" }
 } else {
     $candidate = Join-Path $target "release\texture_cook.exe"
-    if (Test-Path $candidate -PathType Leaf) { $cookBin = $candidate }
-    elseif (-not $NoBuild) {
+    if (-not $NoBuild) {
         Write-Host "==> compilando texture_cook (release)"
         $env:CARGO_TARGET_DIR = $target
         & cargo build --manifest-path $manifest --release -p rai-engine-core --bin texture_cook
         if ($LASTEXITCODE -ne 0) { Fail "No se pudo compilar texture_cook" }
         if (Test-Path $candidate -PathType Leaf) { $cookBin = $candidate }
+    } elseif (Test-Path $candidate -PathType Leaf) {
+        $cookBin = $candidate
     }
 }
 $modelFiles = @(Get-ChildItem $payloadDir -Recurse -File -Filter "*.raiasset" -ErrorAction SilentlyContinue)

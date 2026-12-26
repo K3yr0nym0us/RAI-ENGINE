@@ -302,6 +302,8 @@ pub struct SavedEntity3D {
     pub projectile: Option<crate::engine3d::config_3d::projectiles::ProjectileConfig>,
     #[serde(default)]
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
+    #[serde(default)]
+    pub box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]

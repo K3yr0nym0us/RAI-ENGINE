@@ -124,6 +124,7 @@ impl ModalWindow {
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
+            NativeModal::ShapeTool => (SHAPE_TOOL_WIDTH, SHAPE_TOOL_HEIGHT),
             NativeModal::InteractionTooltip => (TOOLTIP_WIDTH, TOOLTIP_HEIGHT),
             NativeModal::PluginUi => (520.0, 360.0),
             _ => (INNER_WIDTH, 320.0),
@@ -454,6 +455,7 @@ impl ModalWindow {
             NativeModal::TerraformShape => {
                 crate::editor::ui::terraform_modal::show_in_window(ui, app)
             }
+            NativeModal::ShapeTool => crate::editor::ui::shape_tool_modal::show_in_window(ui, app),
             NativeModal::PluginUi => crate::editor::ui::plugin_ui_modal::show_in_window(ui, app),
             NativeModal::SceneScript => {
                 crate::editor::ui::scene_script_modal::show_in_window(ui, app)

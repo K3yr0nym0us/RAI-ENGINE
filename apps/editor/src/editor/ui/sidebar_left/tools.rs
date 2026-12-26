@@ -77,6 +77,15 @@ pub(super) fn tools_body(
             crate::editor::i18n::tr(locale, "Open terraforming tool"),
         ));
         cards.push((
+            Some("place_box_shape"),
+            icons::CUBE,
+            crate::editor::i18n::tr(locale, "Create"),
+            crate::editor::i18n::tr(locale, "Figures"),
+            crate::editor::i18n::tr(locale, "Create figures"),
+            crate::editor::theme::ACCENT,
+            crate::editor::i18n::tr(locale, "Create figures"),
+        ));
+        cards.push((
             Some("socket_config"),
             icons::TREE_STRUCTURE,
             "Socket",
@@ -134,6 +143,15 @@ pub(super) fn tools_body(
                                         ui, icon, top, bottom, label, *color, false, tooltip,
                                     ) {
                                         actions.push(LeftAction::OpenSockets);
+                                    }
+                                }
+                                Some("place_box_shape") => {
+                                    let active = state.shapes_window_open
+                                        || state.active_tool == Some("place_box_shape");
+                                    if widgets::tool_card_click(
+                                        ui, icon, top, bottom, label, *color, active, tooltip,
+                                    ) {
+                                        actions.push(LeftAction::OpenShapesTool);
                                     }
                                 }
                                 Some(tool) if *tool != "quick_build" => {

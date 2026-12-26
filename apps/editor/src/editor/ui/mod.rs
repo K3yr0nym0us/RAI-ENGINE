@@ -59,6 +59,7 @@ pub(crate) mod rename_ui_screen_modal;
 pub(crate) mod scene_script_modal;
 /// Modal de cambio de escena bloqueado por cambios sin guardar.
 mod scene_switch_blocked_modal;
+pub(crate) mod shape_tool_modal;
 pub(crate) mod sidebar_left;
 pub(crate) mod sidebar_right;
 /// Cuerpo de la ventana nativa de configuración de sockets.

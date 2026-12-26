@@ -523,18 +523,18 @@ fi
 # Texture transcode for the target platform (core API via texture_cook CLI).
 # Editor-baked BC7/BC5 model textures pass through untouched; RGBA8 leftovers
 # (legacy projects, <64px) are encoded by role/platform and partial mip chains
-# are completed. Runs only on the staged copy under the output dir, never on
-# project files. Loose payload images stay as saved (compression_type 0).
+# are completed. Runs only on staged copies under the output dir, never on
+# repo/project source files. Loose payload images stay as saved (compression_type 0).
 transcoded_list="$stage/transcoded.txt"
 : > "$transcoded_list"
 texture_profile="none"
 invoke_texture_cook_step() {
-    local payload_dir="$1"
+    local build_root="$1"
     local cook_bin=""
     local models=()
     while IFS= read -r -d '' found; do
         models+=("$found")
-    done < <(find "$payload_dir" -name '*.raiasset' -print0)
+    done < <(find "$build_root" -name '*.raiasset' -print0)
     if [ "${#models[@]}" -eq 0 ]; then
         texture_profile="none"
         return 0
@@ -542,12 +542,12 @@ invoke_texture_cook_step() {
     if [ -n "$texture_cook_bin" ]; then
         [ -f "$texture_cook_bin" ] || { echo "no se encontro el binario de transcodificacion indicado: $texture_cook_bin" >&2; exit 1; }
         cook_bin="$texture_cook_bin"
-    elif [ -f "$target/release/texture_cook" ]; then
-        cook_bin="$target/release/texture_cook"
     elif [ "$no_build" != "1" ]; then
         echo "==> cargo build texture_cook (release, target-release)"
         release_build build --manifest-path "$manifest" --release -p rai-engine-core --bin texture_cook
         [ -f "$target/release/texture_cook" ] && cook_bin="$target/release/texture_cook"
+    elif [ -f "$target/release/texture_cook" ]; then
+        cook_bin="$target/release/texture_cook"
     fi
     if [ -z "$cook_bin" ]; then
         echo "[build-game] hay ${#models[@]} .raiasset pero no hay texture_cook disponible (compilalo sin --no-build o pasa --texture-cook-bin); abortando para no empaquetar texturas RGBA sin perfil (profile:none prohibido)" >&2
@@ -556,7 +556,7 @@ invoke_texture_cook_step() {
     for model_path in "${models[@]}"; do
         "$cook_bin" "$model_path" "$model_path.cooking.tmp" --platform "$platform_final"
         mv "$model_path.cooking.tmp" "$model_path"
-        printf '%s\n' "${model_path#$payload_dir/}" >> "$transcoded_list"
+        printf '%s\n' "${model_path#$build_root/}" >> "$transcoded_list"
     done
     echo "==> texturas transcodificadas para $platform_final (${#models[@]} .raiasset)"
     texture_profile="platform:$platform_final"
@@ -566,7 +566,31 @@ rm -rf "$out_abs"
 mkdir -p "$out_abs"
 cp "$source_exe" "$out_abs/$exe_name"
 cp -R "$stage_payload" "$out_abs/game"
-invoke_texture_cook_step "$out_abs/game"
+
+# Copy runtime engine assets needed by the standalone game. Only bundled
+# precooked assets are shipped (no source .glb/fonts/i18n repo copies).
+# Copies go under <Out>/assets so the runtime finds them next to the executable.
+if [ "$engine_final" = "3D" ]; then
+    mkdir -p "$out_abs/assets/Models"
+    for name in player_demo_model.raiasset pbr_velociraptor_animated.raiasset; do
+        src="$root/assets/Models/$name"
+        if [ -f "$src" ]; then
+            cp "$src" "$out_abs/assets/Models/$name"
+            echo "==> asset runtime incluido: assets/Models/$name"
+        fi
+    done
+    for name in Brick_Wall_BaseColor.jpg FootBall_BaseColor.jpg; do
+        src="$root/assets/$name"
+        if [ -f "$src" ]; then
+            cp "$src" "$out_abs/assets/$name"
+            echo "==> asset runtime incluido: assets/$name"
+        fi
+    done
+fi
+
+# Cook staged copies under the whole build output (payload + bundled runtime
+# assets). Never touches repo/project source files.
+invoke_texture_cook_step "$out_abs"
 
 engine_version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -n1)"
 arch="$(uname -m)"

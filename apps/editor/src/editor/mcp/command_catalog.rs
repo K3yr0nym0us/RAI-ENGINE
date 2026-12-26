@@ -157,13 +157,55 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "spawn_editor_box",
             scope: "3d",
-            summary: "Spawn a primitive box entity.",
+            summary: "Spawn a user primitive shape (cube/cylinder/sphere/ramp/stairs). Backward compatible with cube spawn.",
             fields: &[
                 f("name", "string", true, "Entity name."),
                 f("position", "[f32;3]", true, "Position."),
-                f("scale", "[f32;3]", true, "Scale."),
+                f("scale", "[f32;3]", true, "Scale (width,height,depth)."),
+                f(
+                    "shape",
+                    "string",
+                    false,
+                    "cube|cylinder|sphere|ramp|stairs|cone|pyramid|triangular_prism|hexagonal_prism|capsule|hemisphere|torus|tube|arch (default cube).",
+                ),
+                f("rotation", "[f32;4]", false, "Quaternion [x,y,z,w]."),
+                f("color", "[f32;4]", false, "RGBA 0..1 skin color."),
+                f(
+                    "texture_path",
+                    "string",
+                    false,
+                    "Image texture path for skin.",
+                ),
+                f(
+                    "texture_repeat",
+                    "[f32;2]",
+                    false,
+                    "UV tiling/repeat [u,v].",
+                ),
+                f("steps", "u32", false, "Stairs step count."),
+                f(
+                    "collision",
+                    "bool",
+                    false,
+                    "Collision enabled (default true).",
+                ),
             ],
-            example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}),
+            example: || json!({"cmd":"spawn_editor_box","name":"Box","position":[0.0,0.0,0.0],"scale":[2.0,1.0,2.0],"shape":"cube","collision":true}),
+        },
+        CommandSpec {
+            cmd: "set_box_shape",
+            scope: "3d",
+            summary: "Update a placed shape entity (shape/size/color/texture/tiling/steps/collision). Rebuilds mesh and collider live.",
+            fields: &[
+                f("id", "u32", true, "Entity id."),
+                f(
+                    "shape",
+                    "object",
+                    true,
+                    "BoxShapeSnapshot payload (shape,width,height,depth,color,texture_path,texture_repeat,steps,collision).",
+                ),
+            ],
+            example: || json!({"cmd":"set_box_shape","id":1,"shape":{"shape":"cube","width":1.0,"height":1.0,"depth":1.0,"color":[0.8,0.8,0.8,1.0],"texture_path":null,"texture_repeat":[1.0,1.0],"steps":6,"collision":true}}),
         },
         CommandSpec {
             cmd: "set_world_bounds",

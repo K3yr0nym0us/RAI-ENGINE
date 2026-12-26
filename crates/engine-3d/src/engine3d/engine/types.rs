@@ -61,6 +61,12 @@ pub enum UndoAction {
         before: Option<crate::engine3d::config_3d::bone_physics::BonePhysicsMode>,
         after: Option<crate::engine3d::config_3d::bone_physics::BonePhysicsMode>,
     },
+    /// Undo/redo for procedural shape edits on `[Box]` entities.
+    RestoreBoxShape {
+        id: u32,
+        before: crate::engine3d::ipc::BoxShapeSnapshot,
+        before_scale: [f32; 3],
+    },
     /// Undo of one terraforming stroke: mesh positions before the stroke.
     RestoreTerraform {
         before: Vec<crate::engine3d::config_3d::terraform::TerraformMeshSnapshot>,

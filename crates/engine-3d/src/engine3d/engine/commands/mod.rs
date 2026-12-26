@@ -225,6 +225,20 @@ impl State {
                 });
                 self.apply_undo_bone_physics(entity_id, &bone_name, before);
             }
+            UndoAction::RestoreBoxShape {
+                id,
+                before,
+                before_scale,
+            } => {
+                if let Some(current) = self.capture_box_shape_undo_snapshot(id) {
+                    self.redo_stack.push(UndoAction::RestoreBoxShape {
+                        id,
+                        before: current.0,
+                        before_scale: current.1,
+                    });
+                }
+                self.apply_box_shape_snapshot(id, before, before_scale, true);
+            }
             UndoAction::RestoreTerraform { before, stroke } => {
                 let current = self.terraform_current_snapshots(&before);
                 self.redo_stack.push(UndoAction::RestoreTerraform {
@@ -365,6 +379,20 @@ impl State {
                     after: before,
                 });
                 self.apply_undo_bone_physics(entity_id, &bone_name, after);
+            }
+            UndoAction::RestoreBoxShape {
+                id,
+                before,
+                before_scale,
+            } => {
+                if let Some(current) = self.capture_box_shape_undo_snapshot(id) {
+                    self.undo_stack.push(UndoAction::RestoreBoxShape {
+                        id,
+                        before: current.0,
+                        before_scale: current.1,
+                    });
+                }
+                self.apply_box_shape_snapshot(id, before, before_scale, true);
             }
             UndoAction::RestoreTerraform { before, stroke } => {
                 let current = self.terraform_current_snapshots(&before);

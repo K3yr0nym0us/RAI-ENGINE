@@ -124,7 +124,7 @@ collision_by_entity_type:
       motor: Halfspace global (add_static_ground); sin cuerpo por entidad
     Sun_3d:
       motor: Sin collider
-    EditorBox_3d:
+    EditorBox_3d: # aplica a [EditorBox] demo y [Box] usuario
       motor: Caja estática según escala del transform
     Modelo_glb_gltf_3d:
       motor: AABB de malla si colision=true y set_physics activo

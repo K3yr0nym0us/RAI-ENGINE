@@ -11,7 +11,7 @@ use super::state::{
     GlobalizeModelDraft, RemoveAssetDraft, SceneSwitchDraft, UiScreenScriptDraft,
 };
 
-pub(super) enum LeftAction {
+pub(crate) enum LeftAction {
     OpenCreateScene,
     OpenDeleteScene(u64),
     SwitchScene(u64),
@@ -116,9 +116,11 @@ pub(super) enum LeftAction {
     QuickBuild {
         active: bool,
     },
+    /// Opens the figures picker window (no figure selected until the user clicks one).
+    OpenShapesTool,
 }
 
-pub(super) fn apply_action(app: &mut EditorApp, action: LeftAction) {
+pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
     match action {
         LeftAction::OpenCreateScene => {
             // La ventana nativa pide el nombre; el motor asigna el id al crear.
@@ -598,7 +600,51 @@ pub(super) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             // Cambiar de herramienta despawna el ghost en silencio en el motor
             // (sin `ToolCancelled` en la rama no vacía): el hint no debe sobrevivir.
             app.placement_hint = None;
-            app.send_engine(json!({ "cmd": "set_active_tool", "tool": tool }));
+            if tool != "place_box_shape" {
+                // Another tool takes over: the figure picker has nothing to place.
+                app.left_sidebar.shapes_window_open = false;
+                app.left_sidebar.box_shape_tool.shape = None;
+            }
+            if tool == "place_box_shape" {
+                let Some(shape) = app.left_sidebar.box_shape_tool.shape.clone() else {
+                    app.left_sidebar.active_tool = None;
+                    app.send_engine(json!({ "cmd": "set_active_tool", "tool": "" }));
+                    return;
+                };
+                let cfg = &app.left_sidebar.box_shape_tool;
+                let tex = if cfg.texture_path.trim().is_empty() {
+                    None
+                } else {
+                    Some(cfg.texture_path.clone())
+                };
+                app.send_engine(json!({
+                    "cmd": "set_active_tool",
+                    "tool": tool,
+                    "preview_name": cfg.name,
+                    "box_shape": shape,
+                    "box_width": cfg.width.max(0.05),
+                    "box_height": cfg.height.max(0.05),
+                    "box_depth": cfg.depth.max(0.05),
+                    "box_color": [cfg.color_r.clamp(0.0,1.0), cfg.color_g.clamp(0.0,1.0), cfg.color_b.clamp(0.0,1.0), 1.0],
+                    "box_texture_path": tex,
+                    "box_texture_repeat": [cfg.repeat_u.max(0.01), cfg.repeat_v.max(0.01)],
+                    "box_steps": cfg.steps.clamp(1,64),
+                    "box_collision": cfg.collision,
+                    "box_snap": cfg.snap,
+                    "box_yaw_deg": cfg.rotation_deg[1],
+                    "box_rotation_deg": cfg.rotation_deg
+                }));
+            } else {
+                app.send_engine(json!({ "cmd": "set_active_tool", "tool": tool }));
+            }
+        }
+        LeftAction::OpenShapesTool => {
+            // Open the picker window with NO figure selected and no placement.
+            app.left_sidebar.shapes_window_open = true;
+            app.left_sidebar.box_shape_tool.shape = None;
+            app.left_sidebar.active_tool = None;
+            app.placement_hint = None;
+            app.send_engine(json!({ "cmd": "set_active_tool", "tool": "" }));
         }
         LeftAction::QuickBuild { active } => {
             if active {

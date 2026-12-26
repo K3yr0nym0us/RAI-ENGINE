@@ -139,6 +139,8 @@ fn apply_blueprint_instance_metadata(state: &mut State, id: EntityId, bp: &Quick
                     path: state.model_path_key(&bp.model),
                     visual_model_path: None,
                     entity_category: Some(cat),
+
+                    box_shape: None,
                 },
             );
         }
@@ -373,7 +375,12 @@ impl State {
         let Some(raw) = self.raycast_placement_point(pixel_x, pixel_y) else {
             return;
         };
-        let target = self.quick_build_snap_position_3d(raw);
+        let ground = self.quick_build_snap_position_3d(raw);
+        let target = if self.pending_box_shape.is_some() {
+            self.shape_ground_to_placement_pos(ground)
+        } else {
+            ground
+        };
         let scale = if is_particle {
             None
         } else {
@@ -382,7 +389,7 @@ impl State {
 
         match &mut self.active_tool {
             ActiveTool::QuickBuildPlace { cursor_world }
-            | ActiveTool::PlaceParticleEmitter { cursor_world } => *cursor_world = Some(target),
+            | ActiveTool::PlaceParticleEmitter { cursor_world } => *cursor_world = Some(ground),
             _ => {}
         }
 
@@ -486,10 +493,10 @@ impl State {
         Some((mc.mesh_idx, inst, albedo))
     }
 
-    /// Fantasma de colocación estático. Dibuja **todas** las mallas del modelo
-    /// (mismo transform) para que el preview esté completo. Se ordenan de cerca
-    /// a lejos: el pase blend escribe profundidad y así cada píxel se mezcla una
-    /// sola vez en vez de acumular capas (parches "sólidos" en modelos multiparte).
+    /// Fantasma de colocacion estatico. Dibuja todas las mallas del modelo
+    /// (mismo transform) para que el preview este completo. Se ordenan de cerca
+    /// a lejos: el pase blend escribe profundidad y asi cada pixel se mezcla una
+    /// sola vez en vez de acumular capas (parches "solidos" en modelos multiparte).
     pub fn build_quick_build_ghost_overlay(
         &self,
     ) -> Vec<(
@@ -509,14 +516,24 @@ impl State {
         if t.position.x < GHOST_OFFSCREEN + 1.0 {
             return Vec::new();
         }
+        let model = t.to_matrix();
         let Some(parts) = self
             .quick_build_preview_path
             .as_deref()
             .and_then(|path| self.cached_static_model_parts(path))
         else {
-            return Vec::new();
+            // Shape tool (and any single-mesh ghost without cached model parts):
+            // render the ghost entity's own mesh with the same translucent style.
+            let Some(mc) = self.world.get::<MeshComponent>(ghost_id) else {
+                return Vec::new();
+            };
+            let layer = self.texture_layer_for(mc.tex_idx);
+            let albedo = self.albedo_array_for(mc.tex_idx);
+            let mut inst = crate::engine3d::mesh::InstanceData::new(model, 0.0, layer);
+            inst.flag_pad[1] = GHOST_ALPHA;
+            inst.flag_pad[2] = crate::engine3d::mesh::RENDER_KIND_GHOST;
+            return vec![(mc.mesh_idx, inst, albedo)];
         };
-        let model = t.to_matrix();
         let eye = self.camera_world_position();
         let mut overlay: Vec<(
             f32,
@@ -668,7 +685,8 @@ impl State {
         if !matches!(self.active_tool, ActiveTool::QuickBuildPlace { .. }) {
             return false;
         }
-        let fit_to_grid = self.ctrl_held;
+        let fit_to_grid =
+            self.ctrl_held || (self.pending_box_shape.is_some() && self.pending_box_shape_snap);
         let stored = match &self.active_tool {
             ActiveTool::QuickBuildPlace { cursor_world } => *cursor_world,
             _ => None,
@@ -690,6 +708,30 @@ impl State {
             });
             return false;
         };
+        if let Some(shape) = self.pending_box_shape.clone() {
+            let mut shape = shape;
+            shape.width = shape.width.abs().max(0.05);
+            shape.height = shape.height.abs().max(0.05);
+            shape.depth = shape.depth.abs().max(0.05);
+            let place_pos = self.shape_ground_to_placement_pos(pos);
+            let rot = self.pending_box_shape_rotation_quat();
+            let name = if self.pending_box_shape_name.trim().is_empty() {
+                "Box".to_string()
+            } else {
+                self.pending_box_shape_name.trim().to_string()
+            };
+            let _id = self.spawn_user_box_with_shape(
+                &name,
+                place_pos,
+                [rot.x, rot.y, rot.z, rot.w],
+                shape,
+            );
+            // Keep placing (shape tool stays active) unless explicitly place-once.
+            if self.quick_build_place_once {
+                self.finish_place_once_if_needed();
+            }
+            return true;
+        }
         let scale = self
             .quick_build_effective_scale_3d()
             .unwrap_or([1.0, 1.0, 1.0]);
@@ -704,6 +746,41 @@ impl State {
     /// un solo uso: al colocar, se retira el fantasma y se desactiva la
     /// herramienta. Quick Build (`quick_build_place_once == false`) conserva
     /// el ghost para colocar varias instancias de la blueprint activa.
+    /// Unified shape rotation: stored as [X,Y,Z] degrees, applied as YXZ (Y, X, Z).
+    pub fn pending_box_shape_rotation_quat(&self) -> glam::Quat {
+        glam::Quat::from_euler(
+            glam::EulerRot::YXZ,
+            self.pending_box_shape_rotation_deg[1].to_radians(),
+            self.pending_box_shape_rotation_deg[0].to_radians(),
+            self.pending_box_shape_rotation_deg[2].to_radians(),
+        )
+    }
+
+    /// Shapes are unit-centered meshes; raise placement by half height so they rest on the surface.
+    pub fn shape_ground_to_placement_pos(&self, ground: [f32; 3]) -> [f32; 3] {
+        let half_h = self
+            .pending_box_shape
+            .as_ref()
+            .map(|s| s.height.abs().max(0.05) * 0.5)
+            .unwrap_or(0.0);
+        [ground[0], ground[1] + half_h, ground[2]]
+    }
+    pub fn rotate_pending_box_shape(&mut self, delta_deg: f32) {
+        if self.pending_box_shape.is_none() {
+            return;
+        }
+        let axis = (self.pending_box_shape_rotation_axis as usize).min(2);
+        self.pending_box_shape_rotation_deg[axis] =
+            (self.pending_box_shape_rotation_deg[axis] + delta_deg).rem_euclid(360.0);
+        self.pending_box_shape_yaw_deg = self.pending_box_shape_rotation_deg[1];
+        let quat = self.pending_box_shape_rotation_quat();
+        if let Some(ghost_id) = self.quick_build_ghost_id
+            && let Some(t) = self.world.get_mut::<Transform>(ghost_id)
+        {
+            t.rotation = quat;
+        }
+    }
+
     pub fn finish_place_once_if_needed(&mut self) {
         if !self.quick_build_place_once {
             return;
@@ -719,7 +796,41 @@ impl State {
         self.quick_build_blueprint = None;
         self.active_tool = ActiveTool::None;
         self.tool_overlay_buffer = crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+        self.pending_box_shape = None;
+        self.pending_box_shape_name.clear();
+        self.pending_box_shape_yaw_deg = 0.0;
+        self.pending_box_shape_rotation_deg = [0.0, 0.0, 0.0];
+        self.pending_box_shape_rotation_axis = 1;
+        self.pending_box_shape_snap = false;
         send_event(&EngineEvent::ToolCancelled);
+    }
+
+    pub fn cancel_active_editor_tool(&mut self) {
+        let was_active = !matches!(self.active_tool, ActiveTool::None);
+        if !was_active {
+            return;
+        }
+        if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+            self.world.despawn(ghost_id);
+        }
+        self.deactivate_plane_tool();
+        self.deactivate_terraform();
+        self.quick_build_preview_path = None;
+        self.quick_build_preview_kind = None;
+        self.quick_build_preview_scale = None;
+        self.quick_build_place_once = false;
+        self.quick_build_spawn_kind = None;
+        self.quick_build_blueprint = None;
+        self.pending_box_shape = None;
+        self.pending_box_shape_name.clear();
+        self.pending_box_shape_yaw_deg = 0.0;
+        self.pending_box_shape_rotation_deg = [0.0, 0.0, 0.0];
+        self.pending_box_shape_rotation_axis = 1;
+        self.pending_box_shape_snap = false;
+        self.active_tool = ActiveTool::None;
+        self.tool_overlay_buffer = crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+        send_event(&EngineEvent::ToolCancelled);
+        log::info!("Herramienta cancelada");
     }
 
     pub fn spawn_quick_build_instance_at(

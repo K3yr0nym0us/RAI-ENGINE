@@ -333,13 +333,16 @@ sidebar_native:
         `SceneList::demo_entities > 0` (contador que envía el motor en
         `editor_scenes_updated/created/switched`).
       confirm: |
-        Envía `clear_scene_content`: elimina los elementos DEMO —
-        `[EditorBox]` (muros/cubos), `[Ball]` (esfera de física),
-        `[ReflectionProbe]` (sondas), `[MatVal]`/`[MatValLabel]` y
-        `[MatComparison]` (esferas, alfombras y letreros de prueba de
-        materiales) — y conserva suelo, sol, jugador y cámaras. Cada entidad deja
-        undo (Ctrl+Z). Al terminar el motor reemite `editor_scenes_updated` con
-        `demo_entities = 0` y el botón desaparece.
+        Envía `clear_scene_content`: elimina los elementos DEMO de plantilla -
+        `[EditorBox]`/`[ParkourCylinder]`/`[ParkourWall]` (muros/cubos demo),
+        `[Ball]` (esfera de física demo), `[MatVal]`/`[MatValLabel]`/`[MatComparison]`
+        (prueba de materiales), fila demo de interacción/partículas y muros demo de
+        esquina - y conserva suelo, sol, jugador, cámaras y contenido creado por el
+        usuario. Las cajas creadas por comando/editor/MCP usan `[Box]` (no demo) y
+        las sondas de reflexión creadas por usuario `[ReflectionProbe]` (no demo):
+        ambas se guardan/restauran. Cada entidad borrada deja undo (Ctrl+Z). Al
+        terminar el motor reemite `editor_scenes_updated` con `demo_entities = 0`
+        y el botón desaparece.
   right_sidebar_workspace:
     file: apps/editor/src/editor/ui/sidebar_right/workspace.rs
     layout: |

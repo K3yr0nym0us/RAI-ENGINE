@@ -184,6 +184,7 @@ fn spawn_demo_label(state: &mut State, label: &str, accent: [f32; 3], z: f32) {
             path: INTERACTION_DEMO_LABEL_PATH.to_string(),
             visual_model_path: None,
             entity_category: Some("object".to_string()),
+            box_shape: None,
         },
     );
 }
@@ -249,6 +250,7 @@ pub fn ensure_interaction_demo(state: &mut State) {
                 path: INTERACTION_DEMO_PATH.to_string(),
                 visual_model_path,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
         state.world.insert(

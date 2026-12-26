@@ -795,6 +795,21 @@ impl App {
                         return false;
                     }
 
+                    // Box shape placement: Q/E rotate 15 degrees on selected axis.
+                    if state.pending_box_shape.is_some()
+                        && matches!(
+                            state.active_tool,
+                            crate::engine3d::config_compat::ActiveTool::QuickBuildPlace { .. }
+                        )
+                        && let Some(is_q) = qe_rotate_key(physical_key, text.as_deref())
+                    {
+                        if pressed && !repeat {
+                            let delta = if is_q { -15.0 } else { 15.0 };
+                            state.rotate_pending_box_shape(delta);
+                        }
+                        return false;
+                    }
+
                     // Terraform brush rotation: Q/E are held-state keys
                     // (keydown starts, keyup stops; the tick integrates
                     // the turn). Both edges are consumed here so the
@@ -978,6 +993,16 @@ impl App {
                                 && state.terraform_is_active() =>
                         {
                             state.cancel_terraform_tool();
+                        }
+                        KeyCode::Escape
+                            if pressed
+                                && !repeat
+                                && !state.is_preview_playing()
+                                && crate::engine3d::config_compat::is_editor_placement_tool(
+                                    &state.active_tool,
+                                ) =>
+                        {
+                            state.cancel_active_editor_tool();
                         }
                         _ => {}
                     }

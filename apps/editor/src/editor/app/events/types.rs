@@ -24,11 +24,14 @@ pub struct SelectedEntity {
     pub tooltip_id: Option<String>,
     /// Si la entidad está marcada como interactuable en el motor.
     pub interactable_enabled: bool,
+    /// Definición de la figura (solo entidades de la herramienta Figuras).
+    pub box_shape: Option<Value>,
 }
 
 impl SelectedEntity {
     pub(super) fn from_event(event: &Value) -> Option<Self> {
         Some(Self {
+            box_shape: event.get("box_shape").filter(|v| v.is_object()).cloned(),
             id: event.get("id")?.as_u64()?,
             name: event
                 .get("name")

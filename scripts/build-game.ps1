@@ -285,22 +285,20 @@ $script:TranscodedModels = @()
 
 function Invoke-TextureCookStep {
     param(
-        [string]$PayloadDir,
+        [string]$BuildRoot,
         [string[]]$Textures,
         [string]$Platform
     )
     # Texture transcode for the target platform (core API via texture_cook CLI).
     # Editor-baked BC7/BC5 model textures pass through untouched; RGBA8 leftovers
     # (legacy projects, <64px) are encoded by role/platform and partial mip chains
-    # are completed. Runs only on the staged payload copy under $Out, never on
-    # project files. Loose payload images stay as saved (compression_type 0).
-    $models = @(
-        Get-ChildItem $PayloadDir -Recurse -File -Filter "*.raiasset" | ForEach-Object {
-            $_.FullName.Substring($PayloadDir.Length + 1).Replace("\", "/")
-        }
+    # are completed. Runs only on staged copies under $BuildRoot, never on repo
+    # or project source files. Loose payload images stay as saved (compression_type 0).
+    $modelFiles = @(
+        Get-ChildItem $BuildRoot -Recurse -File -Filter "*.raiasset" | Sort-Object FullName
     )
     $script:TranscodedModels = @()
-    if ($models.Count -eq 0) { return "none" }
+    if ($modelFiles.Count -eq 0) { return "none" }
 
     $cookBin = ""
     if ($TextureCookBin) {
@@ -310,23 +308,24 @@ function Invoke-TextureCookStep {
         }
     } else {
         $candidate = Join-Path $target "release\texture_cook.exe"
-        if (Test-Path $candidate -PathType Leaf) {
-            $cookBin = $candidate
-        } elseif (-not $NoBuild) {
+        if (-not $NoBuild) {
             Write-Host "==> cargo build texture_cook (release, target-release)"
             Invoke-ReleaseBuild @(
                 "build", "--manifest-path", $manifest, "--release", "-p", "rai-engine-core",
                 "--bin", "texture_cook"
             )
             if (Test-Path $candidate -PathType Leaf) { $cookBin = $candidate }
+        } elseif (Test-Path $candidate -PathType Leaf) {
+            $cookBin = $candidate
         }
     }
     if (-not $cookBin) {
-        throw "[build-game] hay $($models.Count) .raiasset pero no hay texture_cook disponible (compilalo sin -NoBuild o pasa -TextureCookBin); abortando para no empaquetar texturas RGBA sin perfil (profile:none prohibido)"
+        throw "[build-game] hay $($modelFiles.Count) .raiasset pero no hay texture_cook disponible (compilalo sin -NoBuild o pasa -TextureCookBin); abortando para no empaquetar texturas RGBA sin perfil (profile:none prohibido)"
     }
 
-    foreach ($relative in $models) {
-        $inputPath = Join-Path $PayloadDir ($relative.Replace("/", [IO.Path]::DirectorySeparatorChar))
+    foreach ($model in $modelFiles) {
+        $inputPath = $model.FullName
+        $relative = $inputPath.Substring($BuildRoot.Length + 1).Replace("\", "/")
         $tempOut = "$inputPath.cooking.tmp"
         $cookOutput = & $cookBin $inputPath $tempOut --platform $Platform
         if ($LASTEXITCODE -ne 0) { throw "texture_cook fallo al transcodificar $relative" }
@@ -575,13 +574,38 @@ foreach ($file in $payloadFiles) {
     [IO.File]::WriteAllBytes($destination, $file.Data)
 }
 
+# Copy runtime engine assets needed by the standalone game. Only bundled
+# precooked assets are shipped (no source .glb/fonts/i18n repo copies).
+# Copies go under <Out>/assets so the runtime finds them next to the executable.
+$runtimeAssetsDir = Join-Path $OutFull "assets"
+if ($engineFinal -eq "3D") {
+    $modelsOut = Join-Path $runtimeAssetsDir "Models"
+    New-Item -ItemType Directory -Path $modelsOut -Force | Out-Null
+    foreach ($name in @("player_demo_model.raiasset", "pbr_velociraptor_animated.raiasset")) {
+        $src = Join-Path $root "assets\Models\$name"
+        if (Test-Path $src -PathType Leaf) {
+            Copy-Item $src (Join-Path $modelsOut $name) -Force
+            Write-Host "==> asset runtime incluido: assets/Models/$name"
+        }
+    }
+    foreach ($name in @("Brick_Wall_BaseColor.jpg", "FootBall_BaseColor.jpg")) {
+        $src = Join-Path $root "assets\$name"
+        if (Test-Path $src -PathType Leaf) {
+            Copy-Item $src (Join-Path $runtimeAssetsDir $name) -Force
+            Write-Host "==> asset runtime incluido: assets/$name"
+        }
+    }
+}
+
 $texturePaths = @(
     $payloadFiles | ForEach-Object {
         $extension = [IO.Path]::GetExtension($_.Name).ToLowerInvariant()
         if ($script:TextureExtensions -contains $extension) { $_.Name }
     }
 )
-$compressionProfile = Invoke-TextureCookStep -PayloadDir $payloadDir -Textures $texturePaths -Platform $platformFinal
+# Cook staged copies under the whole build output (payload + bundled runtime
+# assets). Never touches repo/project source files.
+$compressionProfile = Invoke-TextureCookStep -BuildRoot $OutFull -Textures $texturePaths -Platform $platformFinal
 
 # ---------------------------------------------------------------------------
 # build.json (format: docs/yaml/build/Game_Build.yaml)

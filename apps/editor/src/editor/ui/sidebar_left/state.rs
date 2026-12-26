@@ -58,6 +58,9 @@ pub struct SidebarLeftState {
     pub(super) cam_filter_blur_radius: NumberDraft,
     pub(super) cam_filter_border_thickness: NumberDraft,
     pub(crate) active_tool: Option<&'static str>,
+    pub(crate) box_shape_tool: BoxShapeToolState,
+    /// Native figure-picker window open (auxiliary, coexists with the editor).
+    pub(crate) shapes_window_open: bool,
     pub(crate) active_ui_screen: Option<String>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.
     pub(crate) globalize_model: Option<GlobalizeModelDraft>,
@@ -211,6 +214,49 @@ pub(crate) enum EntityKind {
     Projectile,
     Animal,
     Creature,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct BoxShapeToolState {
+    /// Selected shape kind; `None` means no figure selected yet.
+    pub shape: Option<String>,
+    pub width: f32,
+    pub height: f32,
+    pub depth: f32,
+    pub color_r: f32,
+    pub color_g: f32,
+    pub color_b: f32,
+    pub texture_path: String,
+    pub repeat_u: f32,
+    pub repeat_v: f32,
+    pub steps: i32,
+    pub collision: bool,
+    pub snap: bool,
+    pub name: String,
+    /// Euler rotation in degrees (X, Y, Z). Y is vertical.
+    pub rotation_deg: [f32; 3],
+}
+
+impl Default for BoxShapeToolState {
+    fn default() -> Self {
+        Self {
+            shape: None,
+            width: 1.0,
+            height: 1.0,
+            depth: 1.0,
+            color_r: 0.82,
+            color_g: 0.82,
+            color_b: 0.82,
+            texture_path: String::new(),
+            repeat_u: 1.0,
+            repeat_v: 1.0,
+            steps: 6,
+            collision: true,
+            snap: true,
+            name: "Figure".to_string(),
+            rotation_deg: [0.0, 0.0, 0.0],
+        }
+    }
 }
 
 impl SidebarLeftState {

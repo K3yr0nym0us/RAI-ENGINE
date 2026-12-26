@@ -8244,6 +8244,326 @@
       "template": {
         "text": "Für diese Plattform sind keine zusätzlichen Anforderungen zu prüfen."
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular"
+      },
+      "source": "Triangular",
+      "template": {
+        "text": "Dreieckig"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal"
+      },
+      "source": "Hexagonal",
+      "template": {
+        "text": "Sechseckig"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Prism"
+      },
+      "source": "Prism",
+      "template": {
+        "text": "Prisma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Image"
+      },
+      "source": "Image",
+      "template": {
+        "text": "Bild"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Figures"
+      },
+      "source": "Figures",
+      "template": {
+        "text": "Figuren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Create figures"
+      },
+      "source": "Create figures",
+      "template": {
+        "text": "Figuren erstellen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "No shape data"
+      },
+      "source": "No shape data",
+      "template": {
+        "text": "Keine Formdaten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Size"
+      },
+      "source": "Size",
+      "template": {
+        "text": "Größe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Width"
+      },
+      "source": "Width",
+      "template": {
+        "text": "Breite"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Height"
+      },
+      "source": "Height",
+      "template": {
+        "text": "Höhe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Depth"
+      },
+      "source": "Depth",
+      "template": {
+        "text": "Tiefe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Color"
+      },
+      "source": "Color",
+      "template": {
+        "text": "Farbe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Texture image (optional)"
+      },
+      "source": "Texture image (optional)",
+      "template": {
+        "text": "Texturbild (optional)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Choose image"
+      },
+      "source": "Choose image",
+      "template": {
+        "text": "Bild auswählen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tiling"
+      },
+      "source": "Tiling",
+      "template": {
+        "text": "Kachelung"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Steps"
+      },
+      "source": "Steps",
+      "template": {
+        "text": "Stufen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Collision"
+      },
+      "source": "Collision",
+      "template": {
+        "text": "Kollision"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cube"
+      },
+      "source": "Cube",
+      "template": {
+        "text": "Würfel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cylinder"
+      },
+      "source": "Cylinder",
+      "template": {
+        "text": "Zylinder"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Sphere"
+      },
+      "source": "Sphere",
+      "template": {
+        "text": "Kugel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Ramp"
+      },
+      "source": "Ramp",
+      "template": {
+        "text": "Rampe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Stairs"
+      },
+      "source": "Stairs",
+      "template": {
+        "text": "Treppe"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Cone"
+      },
+      "source": "Cone",
+      "template": {
+        "text": "Kegel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Pyramid"
+      },
+      "source": "Pyramid",
+      "template": {
+        "text": "Pyramide"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Triangular prism"
+      },
+      "source": "Triangular prism",
+      "template": {
+        "text": "Dreiecksprisma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hexagonal prism"
+      },
+      "source": "Hexagonal prism",
+      "template": {
+        "text": "Sechseckprisma"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Capsule"
+      },
+      "source": "Capsule",
+      "template": {
+        "text": "Kapsel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Hemisphere"
+      },
+      "source": "Hemisphere",
+      "template": {
+        "text": "Halbkugel"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Torus"
+      },
+      "source": "Torus",
+      "template": {
+        "text": "Torus"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Tube"
+      },
+      "source": "Tube",
+      "template": {
+        "text": "Röhre"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Arch"
+      },
+      "source": "Arch",
+      "template": {
+        "text": "Bogen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Click the scene to place. Q/E rotate, Esc exits"
+      },
+      "source": "Click the scene to place. Q/E rotate, Esc exits",
+      "template": {
+        "text": "In die Szene klicken zum Platzieren. Q/E drehen, Esc beendet"
+      }
     }
   ]
 }

@@ -56,10 +56,39 @@ impl State {
                 name,
                 position,
                 scale,
+                shape,
+                rotation,
+                color,
+                texture_path,
+                texture_repeat,
+                steps,
+                collision,
             }) => {
-                self.spawn_editor_box(&name, position, scale);
-                // Cambia el contador de elementos DEMO (botón «Limpiar escena»).
-                self.emit_scene_demo_count();
+                let has_shape = shape.is_some()
+                    || rotation.is_some()
+                    || color.is_some()
+                    || texture_path.is_some()
+                    || texture_repeat.is_some()
+                    || steps.is_some()
+                    || collision.is_some();
+                if has_shape {
+                    let shape_name = shape.unwrap_or_else(|| "cube".to_string());
+                    let snap = crate::engine3d::ipc::BoxShapeSnapshot {
+                        shape: shape_name,
+                        width: scale[0].abs().max(0.05),
+                        height: scale[1].abs().max(0.05),
+                        depth: scale[2].abs().max(0.05),
+                        color: color.unwrap_or([0.82, 0.82, 0.82, 1.0]),
+                        texture_path,
+                        texture_repeat: texture_repeat.unwrap_or([1.0, 1.0]),
+                        steps: steps.unwrap_or(6).clamp(1, 64),
+                        collision: collision.unwrap_or(true),
+                    };
+                    let rot = rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]);
+                    self.spawn_user_box_with_shape(&name, position, rot, snap);
+                } else {
+                    self.spawn_user_box(&name, position, scale);
+                }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SpawnSun {
                 name,
@@ -129,6 +158,19 @@ impl State {
                 preview_blueprint,
                 preview_place_once,
                 preview_spawn_kind,
+                box_shape,
+                box_width,
+                box_height,
+                box_depth,
+                box_color,
+                box_texture_path,
+                box_texture_repeat,
+                box_steps,
+                box_collision,
+                box_snap,
+                box_yaw_deg,
+                box_rotation_deg,
+                box_rotation_axis,
             }) => {
                 let preview_blueprint: Option<crate::engine3d::ipc::BlueprintPlacementMeta> =
                     preview_blueprint.and_then(|v| serde_json::from_value(v).ok());
@@ -145,6 +187,12 @@ impl State {
                     self.quick_build_place_once = false;
                     self.quick_build_spawn_kind = None;
                     self.quick_build_blueprint = None;
+                    self.pending_box_shape = None;
+                    self.pending_box_shape_name.clear();
+                    self.pending_box_shape_yaw_deg = 0.0;
+                    self.pending_box_shape_rotation_deg = [0.0, 0.0, 0.0];
+                    self.pending_box_shape_rotation_axis = 1;
+                    self.pending_box_shape_snap = false;
                     self.active_tool = ActiveTool::None;
                     self.tool_overlay_buffer =
                         crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
@@ -196,6 +244,61 @@ impl State {
                                     crate::engine3d::engine::State::terraform_default_size,
                                 );
                             self.activate_terraform(shape, size);
+                        }
+                        "place_box_shape" => {
+                            let mut shape = crate::engine3d::ipc::BoxShapeSnapshot {
+                                shape: box_shape.unwrap_or_else(|| "cube".to_string()),
+                                width: box_width.unwrap_or(1.0).abs().max(0.05),
+                                height: box_height.unwrap_or(1.0).abs().max(0.05),
+                                depth: box_depth.unwrap_or(1.0).abs().max(0.05),
+                                color: box_color.unwrap_or([0.82, 0.82, 0.82, 1.0]),
+                                texture_path: box_texture_path,
+                                texture_repeat: box_texture_repeat.unwrap_or([1.0, 1.0]),
+                                steps: box_steps.unwrap_or(6).clamp(1, 64),
+                                collision: box_collision.unwrap_or(true),
+                            };
+                            if let Some(path) = shape.texture_path.clone()
+                                && let Some(imported) =
+                                    self.import_box_shape_texture_if_external(&path)
+                            {
+                                shape.texture_path = Some(imported);
+                            }
+                            self.pending_box_shape_name = preview_name.unwrap_or_default();
+                            let rot =
+                                box_rotation_deg.unwrap_or([0.0, box_yaw_deg.unwrap_or(0.0), 0.0]);
+                            self.pending_box_shape_rotation_deg = rot;
+                            self.pending_box_shape_yaw_deg = rot[1];
+                            self.pending_box_shape_rotation_axis =
+                                box_rotation_axis.unwrap_or(1).min(2);
+                            self.pending_box_shape_snap = box_snap.unwrap_or(false);
+                            self.pending_box_shape = Some(shape.clone());
+                            self.active_tool = ActiveTool::QuickBuildPlace { cursor_world: None };
+                            self.tool_overlay_buffer =
+                                crate::engine3d::gizmo::build_from_vertices(&self.vulkan, &[]);
+                            if let Some(ghost_id) = self.quick_build_ghost_id.take() {
+                                self.world.despawn(ghost_id);
+                            }
+                            let (mesh_idx, tex_idx) = self.ensure_box_shape_gpu_assets(&shape);
+                            let ghost = self.world.spawn(Some("__box_shape_ghost__"));
+                            self.world.insert(
+                                ghost,
+                                crate::engine3d::ecs::MeshComponent { mesh_idx, tex_idx },
+                            );
+                            self.world.insert(
+                                ghost,
+                                Transform {
+                                    position: glam::Vec3::splat(
+                                        crate::engine3d::config_3d::quick_build::GHOST_OFFSCREEN,
+                                    ),
+                                    scale: glam::Vec3::new(shape.width, shape.height, shape.depth),
+                                    rotation: self.pending_box_shape_rotation_quat(),
+                                },
+                            );
+                            self.world
+                                .insert(ghost, crate::engine3d::ecs::NonSelectable);
+                            self.quick_build_ghost_id = Some(ghost);
+                            self.quick_build_preview_scale =
+                                Some([shape.width, shape.height, shape.depth]);
                         }
                         "quick_build_place" => {
                             self.active_tool = ActiveTool::QuickBuildPlace { cursor_world: None };

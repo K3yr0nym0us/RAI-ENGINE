@@ -1,5 +1,6 @@
 use super::assets::{
-    asset_prefix, is_model_source, unique_name, walk_manifest_strings, walk_strings,
+    asset_prefix, is_model_source, pack_into_staging, unique_name, walk_manifest_strings,
+    walk_strings,
 };
 use super::catalogs::{copy_catalogs, safe_catalog_name};
 use super::missing_required_texture_tiers_for_model;
@@ -551,4 +552,211 @@ fn build_accepts_complete_per_tier_model() {
     let missing = missing_required_texture_tiers_for_model(Some(&root), id, None);
     assert!(missing.is_empty(), "all tiers present: {missing:?}");
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn packs_relative_shape_texture_from_extract_dir() {
+    let tmp = std::env::temp_dir().join(format!("rai_shape_pack_{}", std::process::id()));
+    let extract = tmp.join("extract");
+    let staging = tmp.join("staging");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(extract.join("textures").join("shapes")).unwrap();
+    fs::create_dir_all(&staging).unwrap();
+    let rel = "textures/shapes/skin.raiasset";
+    fs::write(extract.join("textures/shapes/skin.raiasset"), b"dummy").unwrap();
+
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": rel } }
+        ]
+    });
+
+    let report = super::assets::pack_into_staging(&mut manifest, Some(&extract), &staging).unwrap();
+    assert!(staging.join("textures/shapes/skin.raiasset").is_file());
+    assert_eq!(
+        manifest["entities"][0]["box_shape"]["texture_path"].as_str(),
+        Some(rel)
+    );
+    assert!(report.packed_assets >= 1);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+fn write_test_png(path: &Path) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    let path_s = path.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "Add-Type -AssemblyName System.Drawing; $b=New-Object System.Drawing.Bitmap(4,4); $g=[System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(255,200,100,50)); $p='{}'; $b.Save($p,[System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose(); if(!(Test-Path -LiteralPath $p)) {{ throw 'png not created' }}",
+        path_s
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "png generation failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn packs_absolute_box_shape_png_without_extract_dir() {
+    let tmp = std::env::temp_dir().join(format!(
+        "rai_shape_pack_abs_{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let staging = tmp.join("staging");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&staging).unwrap();
+    let png = tmp.join("skin.png");
+    write_test_png(&png);
+    assert!(png.is_file());
+
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": png.to_string_lossy() } }
+        ]
+    });
+
+    let report = pack_into_staging(&mut manifest, None, &staging).unwrap();
+    assert!(report.packed_assets >= 5);
+
+    let new_path = manifest["entities"][0]["box_shape"]["texture_path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        new_path.starts_with("textures/shapes/"),
+        "expected relative textures/shapes path, got: {new_path}"
+    );
+    assert!(
+        new_path.ends_with(".raiasset"),
+        "expected .raiasset: {new_path}"
+    );
+    assert!(
+        !new_path.contains(':') && !new_path.starts_with('/'),
+        "must be relative: {new_path}"
+    );
+
+    let base = staging.join(new_path.replace('/', std::path::MAIN_SEPARATOR_STR));
+    assert!(base.is_file(), "base raiasset missing: {}", base.display());
+    for tier in [512u32, 1024, 2048, 4096] {
+        let tier_path = base.parent().unwrap().join(format!(
+            "{}_t{tier}.raiasset",
+            base.file_stem().unwrap().to_str().unwrap()
+        ));
+        assert!(
+            tier_path.is_file(),
+            "missing tier {tier}: {}",
+            tier_path.display()
+        );
+    }
+
+    // No raw png packed anywhere.
+    let mut pngs = Vec::new();
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.eq_ignore_ascii_case("png"))
+                    .unwrap_or(false)
+                {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    walk(&staging, &mut pngs);
+    assert!(pngs.is_empty(), "raw pngs found in staging: {pngs:?}");
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn resave_box_shape_from_extract_dir_keeps_all_tiers() {
+    let tmp = std::env::temp_dir().join(format!(
+        "rai_shape_pack_resave_{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let staging1 = tmp.join("staging1");
+    let extract = tmp.join("extract");
+    let staging2 = tmp.join("staging2");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&staging1).unwrap();
+    fs::create_dir_all(&staging2).unwrap();
+    let png = tmp.join("skin.png");
+    write_test_png(&png);
+
+    let mut manifest = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": png.to_string_lossy() } }
+        ]
+    });
+
+    pack_into_staging(&mut manifest, None, &staging1).unwrap();
+    let rel = manifest["entities"][0]["box_shape"]["texture_path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(rel.ends_with(".raiasset"));
+
+    // Simulate extracted save: copy staging1 as extract dir.
+    fn copy_dir(src: &Path, dst: &Path) {
+        fs::create_dir_all(dst).unwrap();
+        for e in fs::read_dir(src).unwrap().flatten() {
+            let p = e.path();
+            let d = dst.join(e.file_name());
+            if p.is_dir() {
+                copy_dir(&p, &d);
+            } else {
+                fs::copy(&p, &d).unwrap();
+            }
+        }
+    }
+    copy_dir(&staging1, &extract);
+
+    // Resave from extract dir with relative path.
+    let mut manifest2 = json!({
+        "entities": [
+            { "name": "Box", "box_shape": { "texture_path": rel.clone() } }
+        ]
+    });
+    pack_into_staging(&mut manifest2, Some(&extract), &staging2).unwrap();
+
+    let rel2 = manifest2["entities"][0]["box_shape"]["texture_path"]
+        .as_str()
+        .unwrap();
+    assert_eq!(rel2, rel);
+
+    let base = staging2.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+    assert!(base.is_file(), "base missing after resave");
+    for tier in [512u32, 1024, 2048, 4096] {
+        let tier_path = base.parent().unwrap().join(format!(
+            "{}_t{tier}.raiasset",
+            base.file_stem().unwrap().to_str().unwrap()
+        ));
+        assert!(
+            tier_path.is_file(),
+            "missing tier {tier} after resave: {}",
+            tier_path.display()
+        );
+    }
+
+    let _ = fs::remove_dir_all(&tmp);
 }

@@ -45,6 +45,11 @@ native_windows:
     - editor/ui/scene_script_modal.rs      # script Rhai con egui_code_editor (=0.3.7)
     - editor/ui/visual_script_modal.rs     # editor de nodos (grafo) nativo
     - editor/ui/entity_properties_modal.rs # propiedades de entidad; submodales nativos
+    - editor/ui/shape_tool_modal.rs        # Figures: ventana externa nativa (arriba-izquierda del editor), solo botones de figura
+  figures_tool:
+    window: native external (winit), top-left of the editor
+    content: figure buttons only; no figure preselected
+    options: edited in entity properties via right click on the entity
   submodales_egui: |
     Algunas confirmaciones se pintan como `egui::Modal` dentro del viewport
     (clear_scene_modal, globalize_model_modal, load_from_scene_modal,

@@ -171,6 +171,13 @@ pub struct State {
     pub quick_build_preview_path: Option<String>,
     pub quick_build_preview_kind: Option<String>,
     pub quick_build_preview_scale: Option<[f32; 3]>,
+    /// Pending user box/shape placement (shape builder tool).
+    pub pending_box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+    pub pending_box_shape_name: String,
+    pub pending_box_shape_yaw_deg: f32,
+    pub pending_box_shape_rotation_deg: [f32; 3],
+    pub pending_box_shape_rotation_axis: u8,
+    pub pending_box_shape_snap: bool,
     /// `true` si la herramienta de colocación viene de «Crear entidad»: tras
     /// colocar una entidad se desactiva. Quick Build mantiene el ghost activo.
     pub quick_build_place_once: bool,

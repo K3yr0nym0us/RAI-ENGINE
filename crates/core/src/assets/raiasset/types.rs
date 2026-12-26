@@ -62,6 +62,8 @@ pub enum SourceExt {
     Gltf = 1,
     /// Legado — `.raiasset` antiguos importados desde `.fbx`.
     Fbx = 2,
+    /// Origen desconocido o no procedente de un modelo 3D (p. ej. imagen importada como textura).
+    Unknown = 3,
 }
 
 bitflags::bitflags! {

@@ -32,7 +32,7 @@ manifest_fields_outside_entity_contract:
   - field: i18n
     location: manifest raíz
     note: defaultLanguage, fallbackLanguage y catalogPaths; no hay version ni language legacy en la raíz
-  - field: "Marcadores runtime ([Player], [Ground], [EditorBox], …)"
+  - field: "Marcadores runtime ([Player], [Ground], [EditorBox], [Box], …)"
     location: motor interno
     note: Colisión distinta por tipo; ver collision_by_entity_type
 
@@ -45,8 +45,8 @@ collision_by_entity_type:
       motor: Halfspace global (add_static_ground); sin cuerpo por entidad
     - entity: Sun
       motor: Sin collider físico
-    - entity: "[EditorBox] / cubos FP"
-      motor: Caja estática según escala del transform (no AABB de malla GLB)
+    - entity: "[EditorBox] / [Box] / cubos FP"
+      motor: Caja estática según escala del transform (no AABB de malla GLB); [Box] = caja de usuario/comando (persistible), [EditorBox] = demo plantilla
     - entity: "Modelo .glb / .gltf"
       motor: AABB de la malla cargada (+ physics_type si aplica)
     - entity: "[Colisionador] / [ExecutionArea]"
@@ -138,3 +138,20 @@ editor_flow_3d:
   load_save: docs/yaml/persistence/Project_Load_3D.yaml
   multi_scene: docs/yaml/persistence/Escenes_Model_3D.yaml
   triggers_play: update_execution_areas_3d, trigger_entered/exited, on_trigger_enter
+
+box_shapes_editor:
+  applies_to: Entidades procedurales `[Box]` creadas con la herramienta Shapes (cubo/cilindro/esfera/rampa/escaleras/prismas/etc.)
+  inspector:
+    view: Shape (solo entidades shape, en el selector de vistas del modal de propiedades)
+    editable: shape, width/height/depth, color RGBA, texture image path, tiling U/V, steps, collision
+    apply: live via comando 3D `set_box_shape {id, shape}` (reconstruye mesh + collider y actualiza meta)
+    undo: soporta Ctrl+Z/Ctrl+Y (RestoreBoxShape en engine 3D)
+  persistence:
+    save: SaveEntity3DSnapshot.box_shape + EntitySaveMeta.box_shape
+    load: restaura mesh/collider desde box_shape; entidades [Box] no se tratan como DEMO
+  files:
+    - apps/editor/src/editor/ui/entity_properties_modal/tab_views.rs
+    - apps/editor/src/editor/entity_properties.rs
+    - crates/engine-3d/src/engine3d/engine/commands/entities/edit.rs
+    - crates/engine-3d/src/engine3d/config_base.rs
+    - crates/engine-3d/src/engine3d/engine/commands/mod.rs

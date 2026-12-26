@@ -40,6 +40,9 @@ impl EditorApplication {
             Some(NativeModal::WorldGenBiomeTexturePreview) => {
                 editor.app.worldgen.biome_texture_preview = None;
             }
+            Some(NativeModal::ShapeTool) => {
+                crate::editor::ui::shape_tool_modal::close_shapes_window(&mut editor.app);
+            }
             Some(NativeModal::PluginUi) => {
                 editor.app.plugin_ui_modal.close();
             }
@@ -362,6 +365,76 @@ impl EditorApplication {
 
     /// Eventos de la ventana del selector de forma de terraformación:
     /// la X equivale a Cancelar (no activa la herramienta).
+    /// Figure picker window events: the X closes the window and ends placement.
+    pub(super) fn handle_shapes_window_event(&mut self, event: WindowEvent) {
+        if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(editor) = self.editor.as_mut() {
+                crate::editor::ui::shape_tool_modal::close_shapes_window(&mut editor.app);
+                editor.shapes_window = None;
+            }
+            return;
+        }
+
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        let Some(window) = editor.shapes_window.as_mut() else {
+            return;
+        };
+        let response = window.on_window_event(&event);
+        let is_redraw = matches!(event, WindowEvent::RedrawRequested);
+        let is_input = matches!(
+            event,
+            WindowEvent::MouseInput { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::KeyboardInput { .. }
+        );
+        if (response.repaint || is_input) && !is_redraw {
+            window.request_redraw();
+        }
+        if response.consumed && !is_redraw {
+            return;
+        }
+        match event {
+            WindowEvent::Occluded(occluded) => {
+                window.set_occluded(occluded);
+                if !occluded {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::Resized(size) => {
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana figuras: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let size = window.inner_size();
+                if let Err(error) = window.resize(size) {
+                    log::error!("[editor] ventana figuras: {error}");
+                }
+                window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                let previous = editor.app.left_sidebar.box_shape_tool.shape.clone();
+                let rendered = window.render(&mut editor.app);
+                // Picking a figure hands the keyboard back to the editor so
+                // Q/E reach the viewport without an extra (placing) click.
+                if editor.app.left_sidebar.box_shape_tool.shape != previous
+                    && editor.app.left_sidebar.shapes_window_open
+                {
+                    editor.window.focus_window();
+                    // Repaint so the picked card shows as selected.
+                    window.request_redraw();
+                }
+                if let Err(error) = rendered {
+                    log::error!("[editor] ventana figuras: {error}");
+                }
+            }
+            _ => {}
+        }
+    }
     pub(super) fn handle_terraform_window_event(&mut self, event: WindowEvent) {
         if matches!(event, WindowEvent::CloseRequested) {
             if let Some(editor) = self.editor.as_mut() {

@@ -317,6 +317,7 @@ mod tests {
     fn conversion_uses_the_engine_category_of_new_entities() {
         let mut app = EditorApp::new(Cli::default());
         app.selected_entity = Some(crate::editor::app::SelectedEntity {
+            box_shape: None,
             id: 7,
             name: "Hero".to_string(),
             position: [0.0; 3],
@@ -347,6 +348,7 @@ mod tests {
     fn conversion_uses_the_engine_model_path_of_new_entities() {
         let mut app = EditorApp::new(Cli::default());
         app.selected_entity = Some(crate::editor::app::SelectedEntity {
+            box_shape: None,
             id: 9,
             name: "Environment_01".to_string(),
             position: [0.0; 3],

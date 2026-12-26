@@ -57,7 +57,13 @@ impl State {
         const MAX_ENTITIES: usize = 4096;
         let mut entities = Vec::new();
         for &id in self.world.entities().iter().take(MAX_ENTITIES) {
+            if self.quick_build_ghost_id == Some(id) {
+                continue;
+            }
             let name = self.world.name(id).unwrap_or("Entity").to_string();
+            if name == "__box_shape_ghost__" {
+                continue;
+            }
             let transform = self
                 .world
                 .get::<crate::engine3d::ecs::Transform>(id)

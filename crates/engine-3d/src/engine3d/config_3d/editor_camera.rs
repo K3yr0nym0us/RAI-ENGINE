@@ -34,6 +34,7 @@ impl State {
                 path: "[EditorCamera]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             },
         );
         send_event(&EngineEvent::CharacterLoaded {

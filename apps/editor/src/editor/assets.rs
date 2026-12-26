@@ -983,6 +983,7 @@ mod tests {
     #[test]
     fn selected_entity_counts_as_using_its_model() {
         let selected = crate::editor::app::SelectedEntity {
+            box_shape: None,
             id: 42,
             name: "Placed".to_string(),
             position: [0.0; 3],

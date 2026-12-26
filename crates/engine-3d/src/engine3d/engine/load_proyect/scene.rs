@@ -788,6 +788,36 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     apply_full_entity_restore(state, id, &pending, "[EditorBox]", true, false);
                 }
             }
+            _ if is_box_path(&entity.model) => {
+                if let Some(shape) = entity.box_shape.clone() {
+                    state.spawn_user_box_with_shape(
+                        &entity.name,
+                        entity.position,
+                        entity.rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]),
+                        shape,
+                    );
+                } else {
+                    state.spawn_user_box(&entity.name, entity.position, entity.scale);
+                }
+                if let Some(id) = state.scenario_entities.last().copied() {
+                    let shape = entity.box_shape.clone();
+                    apply_full_entity_restore(state, id, &pending, "[Box]", true, false);
+                    if let Some(shape) = shape {
+                        if let Some(m) = state.save_registry.meta.get_mut(&id) {
+                            m.box_shape = Some(shape.clone());
+                        }
+                        if !shape.collision {
+                            state.physics.remove_entity_body(id);
+                            state.entity_colision.insert(id, false);
+                        }
+                    }
+                }
+            }
+            _ if is_reflection_probe_path(&entity.model) => {
+                let radius = (entity.scale[0].abs() * 0.5).max(0.15);
+                let id = state.spawn_reflection_probe_entity(&entity.name, entity.position, radius);
+                apply_full_entity_restore(state, id, &pending, "[ReflectionProbe]", true, false);
+            }
             "sun" => {
                 state.spawn_sun(&entity.name, entity.position, entity.scale);
                 if let Some(id) = state.sun_entity {

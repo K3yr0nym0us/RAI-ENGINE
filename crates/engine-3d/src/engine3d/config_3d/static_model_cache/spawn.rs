@@ -171,6 +171,7 @@ impl State {
                 path: key.clone(),
                 visual_model_path: None,
                 entity_category: resolved_category.clone(),
+                box_shape: None,
             },
         );
         if physics_enabled && self.play_character_entity != Some(id) {

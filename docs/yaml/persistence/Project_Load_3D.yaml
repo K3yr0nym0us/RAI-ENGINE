@@ -76,7 +76,7 @@ preload_strategy:
 gpu_optimizations:
   editor_box_shared:
     file: ensure_editor_box_gpu_assets
-    effect: una mesh/textura GPU compartida para todos los [EditorBox]
+    effect: una mesh/textura GPU compartida para todos los [EditorBox]/[Box]
   static_model_cache:
     key: model_id o path fuente
     source: .raiasset cuando AssetState::Ready

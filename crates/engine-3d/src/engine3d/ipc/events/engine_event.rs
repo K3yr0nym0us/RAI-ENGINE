@@ -51,6 +51,10 @@ pub enum EngineEvent {
         scale: [f32; 3],
         physics_enabled: bool,
         physics_type: String,
+        /// Figure definition when the entity is a shape placed with the
+        /// figures tool; drives the "Shape" properties view.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
         #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
         /// Categoría real de la entidad en el motor (`character`, `environment`,

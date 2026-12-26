@@ -433,6 +433,7 @@ impl State {
                 path: "[Sun]".to_string(),
                 visual_model_path: None,
                 entity_category: None,
+                box_shape: None,
             },
         );
     }
@@ -512,6 +513,7 @@ impl State {
                 path: "[Ball]".to_string(),
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
         id
@@ -544,6 +546,7 @@ impl State {
                 path: "[ReflectionProbe]".to_string(),
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
         self.allocate_probe_slot(id);

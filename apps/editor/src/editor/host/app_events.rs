@@ -284,6 +284,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             self.handle_terraform_window_event(event);
             return;
         }
+        let is_shapes = self.editor.as_ref().is_some_and(|editor| {
+            editor
+                .shapes_window
+                .as_ref()
+                .is_some_and(|window| window.window_id() == window_id)
+        });
+        if is_shapes {
+            self.handle_shapes_window_event(event);
+            return;
+        }
         let is_element_config = self.editor.as_ref().is_some_and(|editor| {
             editor
                 .element_config_window
@@ -379,6 +389,18 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
             editor
                 .app
                 .push_log("[Partículas] Colocación cancelada", false);
+        }
+        // Escape closes the figures picker and ends shape placement.
+        if matches!(
+            &event,
+            WindowEvent::KeyboardInput { event: key, .. }
+                if key.state == winit::event::ElementState::Pressed
+                    && !key.repeat
+                    && key.physical_key == winit::keyboard::KeyCode::Escape
+        ) && (editor.app.left_sidebar.shapes_window_open
+            || editor.app.left_sidebar.active_tool == Some("place_box_shape"))
+        {
+            crate::editor::ui::shape_tool_modal::close_shapes_window(&mut editor.app);
         }
 
         // ESC es la ÚNICA salida del modo edición HUD (con precedencias):

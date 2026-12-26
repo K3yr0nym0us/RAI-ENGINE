@@ -249,6 +249,7 @@ fn spawn_particle_demo_label(state: &mut State, text: &str, accent: [f32; 3], or
             path: PARTICLE_DEMO_LABEL_PATH.to_string(),
             visual_model_path: None,
             entity_category: Some("object".to_string()),
+            box_shape: None,
         },
     );
 }
@@ -355,6 +356,7 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
                 path: MATERIAL_COMPARISON_PATH.to_string(),
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
         state.scenario_entities.push(id);
@@ -392,6 +394,7 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
                 path: MATERIAL_COMPARISON_PATH.to_string(),
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
 
@@ -423,6 +426,7 @@ pub fn spawn_material_comparison_scene(state: &mut State) {
                 path: MATERIAL_COMPARISON_PATH.to_string(),
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
+                box_shape: None,
             },
         );
 
