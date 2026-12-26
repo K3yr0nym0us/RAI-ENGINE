@@ -8664,6 +8664,36 @@
       "template": {
         "text": "Gestão de Blueprints"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Maximum life"
+      },
+      "source": "Maximum life",
+      "template": {
+        "text": "Vida máxima"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlock to edit the maximum life"
+      },
+      "source": "Unlock to edit the maximum life",
+      "template": {
+        "text": "Desbloquear para editar a vida máxima"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock the maximum life"
+      },
+      "source": "Lock the maximum life",
+      "template": {
+        "text": "Bloquear a vida máxima"
+      }
     }
   ]
 }

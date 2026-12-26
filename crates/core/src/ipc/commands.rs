@@ -354,6 +354,10 @@ pub enum EngineCommandCommon {
         id: Option<u32>,
     },
     AddPlayerUiLifeBar,
+    /// Authored maximum of the global player life (ignored during play).
+    SetPlayerMaxLife {
+        max_health: f32,
+    },
     RemovePlayerUiLifeBar {
         #[serde(default)]
         id: Option<u32>,
@@ -463,18 +467,9 @@ pub enum EngineCommandCommon {
         /// Solo life bar: color del relleno RGBA (el alfa vive en `color[3]`).
         #[serde(default)]
         fill_color: Option<[f32; 4]>,
-        /// Solo life bar: vida máxima (se sanea a `> 0` al aplicar).
-        #[serde(default)]
-        life_max_health: Option<f32>,
-        /// Solo life bar: vida actual inicial (clamp `0..=max` al aplicar).
-        #[serde(default)]
-        life_current_health: Option<f32>,
         /// Solo life bar: mostrar el texto `actual/max`.
         #[serde(default)]
         life_show_text: Option<bool>,
-        /// Solo life bar: marcar como activa de la pantalla (radio).
-        #[serde(default)]
-        life_active: Option<bool>,
         /// Animación de entrada (antes único campo: todos los elementos HUD,
         /// clave `snake_case`).
         #[serde(default)]

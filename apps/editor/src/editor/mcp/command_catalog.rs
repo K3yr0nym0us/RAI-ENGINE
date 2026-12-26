@@ -195,7 +195,7 @@ fn specs() -> &'static [CommandSpec] {
         CommandSpec {
             cmd: "set_npc_ai",
             scope: "3d",
-            summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact (needs a HUD life bar). Marks the entity as NPC.",
+            summary: "Set how an NPC behaves in play mode: stand still, patrol or chase the player and hurt them on contact. Marks the entity as NPC.",
             fields: &[
                 f("id", "u32", true, "Entity id."),
                 f(
@@ -234,6 +234,18 @@ fn specs() -> &'static [CommandSpec] {
                 f("height", "f32", false, "Optional world height."),
             ],
             example: || json!({"cmd":"set_world_bounds","north":10.0,"south":-10.0,"east":10.0,"west":-10.0}),
+        },
+        CommandSpec {
+            cmd: "set_player_max_life",
+            scope: "common",
+            summary: "Set the global maximum life of the player (play starts full). Works without any HUD life bar; ignored during play.",
+            fields: &[f(
+                "max_health",
+                "f32",
+                true,
+                "Maximum life, greater than 0.",
+            )],
+            example: || json!({"cmd":"set_player_max_life","max_health":100.0}),
         },
         CommandSpec {
             cmd: "get_models_list",

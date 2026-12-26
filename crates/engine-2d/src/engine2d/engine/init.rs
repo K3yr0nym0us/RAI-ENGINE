@@ -179,6 +179,7 @@ impl State {
             player_ui_selects: HashMap::new(),
             player_ui_radios: HashMap::new(),
             player_ui_life_bars: HashMap::new(),
+            player_life: Default::default(),
             player_ui_life_callback_active: false,
             player_ui_object_draw: None,
             player_ui_object_draw_overlay,

@@ -98,7 +98,7 @@ commands:
       play:
         - patrol walks to both sides along the facing direction and turns at walls
         - chase follows the player once seen (range + line of sight), goes to the last seen point, then resumes
-        - damage is applied once per second on contact to the HUD life bar (no life bar = no effect)
+        - damage is applied once per second on contact to the global player life (works without a life bar)
         - same capsule collision as the player; no pathfinding and no animation switching yet
         - stopping play restores the editor position
     rules:

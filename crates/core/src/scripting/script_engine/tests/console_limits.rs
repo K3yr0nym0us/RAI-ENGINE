@@ -11,7 +11,7 @@ fn console_snippet_drains_damage_and_returns_life_value() {
     for profile in [ScriptEngineProfile::Engine3d, ScriptEngineProfile::Engine2d] {
         let mut se = ScriptEngine::new(profile).unwrap();
         se.sync_life_readback(&std::collections::HashMap::from([(
-            crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
+            crate::player_ui::config::PLAYER_LIFE_READBACK_KEY.to_string(),
             100.0,
         )]));
         let (value, cmds) = se
@@ -26,7 +26,7 @@ fn console_snippet_drains_damage_and_returns_life_value() {
         // El host aplica el daño y re-sincroniza el readback (centinela de
         // la activa): la consola devuelve el valor ya aplicado.
         se.sync_life_readback(&std::collections::HashMap::from([(
-            crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
+            crate::player_ui::config::PLAYER_LIFE_READBACK_KEY.to_string(),
             75.0,
         )]));
         let (value, cmds) = se

@@ -174,6 +174,8 @@ pub struct State {
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiRadioGroup>>,
     pub player_ui_life_bars:
         HashMap<String, Vec<crate::engine2d::config_2d::player_ui::PlayerUiLifeBar>>,
+    /// Global player life; the HUD life bars only display it.
+    pub player_life: rai_engine_core::player_ui::PlayerLife,
     /// Guardia anti-recursión del callback `on_life_change`; transitorio.
     pub player_ui_life_callback_active: bool,
     pub player_ui_object_draw:

@@ -295,9 +295,6 @@ fn hud_ipc_lists_and_text_updates_serialize_text_values() {
             key: "life_3".into(),
             visible: true,
             script_rhai: String::new(),
-            active: true,
-            max_health: 100.0,
-            current_health: 75.0,
             show_text: true,
             background_color: [0.09, 0.1, 0.14, 1.0],
             transparency_background: 1.0,
@@ -332,7 +329,6 @@ fn hud_ipc_lists_and_text_updates_serialize_text_values() {
     );
     assert_eq!(value["boxes"][0]["font_size"], 24.0);
     assert_eq!(value["life_bars"][0]["key"], "life_3");
-    assert_eq!(value["life_bars"][0]["current_health"], 75.0);
     assert_eq!(value["buttons"][0]["shape_type"], "rect");
     assert_eq!(value["buttons"][0]["round"], 4.0);
     assert_eq!(

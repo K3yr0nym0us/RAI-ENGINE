@@ -1028,3 +1028,17 @@ fn demo_interaction_tooltips_never_reach_the_manifest() {
     );
     assert_eq!(saved[0]["id"], json!("my_tooltip"));
 }
+
+#[test]
+fn global_player_life_is_saved_at_the_project_root() {
+    let engine_scene = json!({ "player_life": { "max_health": 250.0 } });
+    let state = ProjectState::default();
+    let manifest = build_manifest(&ManifestInput {
+        engine_scene: &engine_scene,
+        state: &state,
+        project_type: "3D",
+        game_style: "fp",
+    });
+    assert_eq!(manifest["playerLife"]["max_health"], json!(250.0));
+    assert!(manifest["scenes"][0].get("playerLife").is_none());
+}

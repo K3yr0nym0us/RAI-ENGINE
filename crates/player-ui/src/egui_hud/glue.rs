@@ -112,6 +112,9 @@ macro_rules! impl_hud_snapshot_source {
             ) -> Vec<rai_engine_core::player_ui::config::PlayerUiRadioGroup> {
                 self.player_ui_radios.get(key).cloned().unwrap_or_default()
             }
+            fn hud_player_life(&self) -> rai_engine_core::player_ui::PlayerLife {
+                self.player_life
+            }
             fn hud_life_bars(
                 &self,
                 key: &str,

@@ -68,6 +68,8 @@ pub(crate) enum LeftAction {
     /// Crea una barra de vida por defecto en la pantalla Player UI activa;
     /// si no hay ninguna, crea antes una «HUD» activa (como el cinturón).
     CreateLifeBar,
+    /// Sets the global maximum life (no life bar needed).
+    SetPlayerMaxLife(f32),
     /// Borra una barra de vida de la pantalla en edición.
     RemoveLifeBar(u32),
     /// Abre la mini-modal de configuración de una barra de vida (acordeón
@@ -335,6 +337,10 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                 format!("[Interfaz de usuario] Inventario añadido a la pantalla «{name}»"),
                 false,
             );
+        }
+        LeftAction::SetPlayerMaxLife(max_health) => {
+            app.player_max_life = max_health;
+            app.send_engine(json!({ "cmd": "set_player_max_life", "max_health": max_health }));
         }
         LeftAction::CreateLifeBar => {
             // Como el cinturón: la barra va a la pantalla Player UI activa

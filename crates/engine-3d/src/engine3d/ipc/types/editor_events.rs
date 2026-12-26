@@ -135,9 +135,6 @@ pub struct PlayerUiLifeBarListItem {
     pub visible: bool,
     #[serde(default)]
     pub script_rhai: String,
-    pub active: bool,
-    pub max_health: f32,
-    pub current_health: f32,
     pub show_text: bool,
     pub background_color: [f32; 4],
     pub transparency_background: f32,

@@ -4,6 +4,7 @@ mod button;
 mod controls;
 mod image_object;
 mod life_bar;
+mod player_life;
 mod rect;
 mod text;
 mod text_input;
@@ -18,10 +19,13 @@ pub use controls::{
 pub use image_object::{PlayerUiImage, PlayerUiObject, source_aspect_from_vertices};
 pub use life_bar::{
     DEFAULT_LIFE_BACKGROUND_COLOR, DEFAULT_LIFE_BAR_KEY, DEFAULT_LIFE_BORDER_COLOR,
-    DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, LIFE_BAR_ACTIVE_READBACK_KEY,
-    PlayerUiLifeBar, clamped_life_current_health, ensure_active_life_bar, format_life_value,
-    life_bar_key_for_new, migrate_default_life_bar_key, resolved_active_life_bar,
-    sanitized_life_max_health, set_active_life_bar,
+    DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH, PlayerUiLifeBar, clamped_life_current_health,
+    format_life_value, life_bar_key_for_new, migrate_default_life_bar_key,
+    sanitized_life_max_health,
+};
+pub use player_life::{
+    LegacyLifeBar, LifeChangeScript, PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot,
+    life_change_scripts,
 };
 pub use rect::{
     BOX_STACK_GAP, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, HasUiHudRect,

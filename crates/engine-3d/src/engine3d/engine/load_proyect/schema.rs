@@ -63,6 +63,8 @@ pub struct ProjectSaveData {
     pub player_ui_radios: Vec<crate::engine3d::ipc::SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "playerUiLifeBars")]
     pub player_ui_life_bars: Vec<crate::engine3d::ipc::SavePlayerUiLifeBarSnapshot>,
+    #[serde(default, rename = "playerLife")]
+    pub player_life: Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,
     #[serde(default, rename = "hudImages")]
     pub hud_images: Vec<NamedPath>,
     #[serde(default)]

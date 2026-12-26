@@ -8,7 +8,9 @@
 use egui::epaint::{Shape, StrokeKind};
 use egui::{Color32, CornerRadius, FontId, Rect, Stroke, Vec2};
 use rai_engine_core::player_ui::HUD_REFERENCE_HEIGHT_PX;
-use rai_engine_core::player_ui::config::{HasUiHudRect, PlayerUiLifeBar, effective_hud_rect};
+use rai_engine_core::player_ui::config::{
+    HasUiHudRect, PlayerLife, PlayerUiLifeBar, effective_hud_rect,
+};
 
 use super::layout::ndc_rect_to_points;
 use super::snapshot_build::HudSnapshotSource;
@@ -49,6 +51,7 @@ fn effective(color: [f32; 4], transparency: f32) -> Color32 {
 pub fn build_life_bar_draw(
     source: &mut impl HudSnapshotSource,
     bar: &PlayerUiLifeBar,
+    life: &PlayerLife,
     screen_key: &str,
     transform: rai_engine_core::player_ui::HudAnimationTransform,
     viewport_pts: Vec2,
@@ -83,9 +86,9 @@ pub fn build_life_bar_draw(
             alpha,
         ),
         fill_color: scaled_alpha(effective(bar.fill_color, bar.transparency_fill), alpha),
-        fraction: bar.fraction(),
+        fraction: life.fraction(),
         text: if bar.show_text {
-            bar.display_text()
+            life.display_text()
         } else {
             String::new()
         },

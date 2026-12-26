@@ -85,15 +85,8 @@ pub struct HudElementStyleProps {
     pub selected_index: Option<usize>,
     /// Solo life bar: color del relleno RGBA (fracción de vida).
     pub fill_color: Option<[f32; 4]>,
-    /// Solo life bar: vida máxima (se sanea a `> 0` al aplicar).
-    pub life_max_health: Option<f32>,
-    /// Solo life bar: vida actual inicial (clamp `0..=max` al aplicar).
-    pub life_current_health: Option<f32>,
     /// Solo life bar: mostrar el texto `actual/max` centrado.
     pub life_show_text: Option<bool>,
-    /// Solo life bar: marcar como barra activa de la pantalla (radio: al
-    /// aplicar `true` se desmarcan las demás de la misma pantalla).
-    pub life_active: Option<bool>,
     /// Animación de entrada (al mostrarse; antes único campo `animation`).
     pub animation: Option<HudElementAnimation>,
     /// Duración de la animación de entrada en segundos.
@@ -141,10 +134,7 @@ impl HudElementStyleProps {
             && self.options.is_none()
             && self.selected_index.is_none()
             && self.fill_color.is_none()
-            && self.life_max_health.is_none()
-            && self.life_current_health.is_none()
             && self.life_show_text.is_none()
-            && self.life_active.is_none()
             && self.animation.is_none()
             && self.animation_duration.is_none()
             && self.animation_delay.is_none()
@@ -183,11 +173,7 @@ impl HudElementStyleProps {
     /// `true` si trae algún campo exclusivo de la barra de vida
     /// (relleno, vida máxima/actual, texto numérico visible).
     pub fn has_life_bar_only_fields(&self) -> bool {
-        self.fill_color.is_some()
-            || self.life_max_health.is_some()
-            || self.life_current_health.is_some()
-            || self.life_show_text.is_some()
-            || self.life_active.is_some()
+        self.fill_color.is_some() || self.life_show_text.is_some()
     }
 
     /// `true` si trae algún campo de animación (entrada o salida; válido en

@@ -1,5 +1,8 @@
 use super::*;
 
+/// Upper bound of the maximum life input.
+const MAX_LIFE_LIMIT: f32 = 1_000_000_000.0;
+
 pub(super) fn ui_body(
     ui: &mut egui::Ui,
     state: &mut SidebarLeftState,
@@ -8,6 +11,7 @@ pub(super) fn ui_body(
     actions: &mut Vec<LeftAction>,
     hud_elements: &crate::editor::hud_editor::HudElements,
     hud_elements_by_screen: &crate::editor::hud_editor::HudElementsByScreen,
+    (player_max_life, preview_playing): (f32, bool),
 ) {
     sub(
         ui,
@@ -177,10 +181,12 @@ pub(super) fn ui_body(
         },
     );
 
-    // Barras de vida de la pantalla Player UI activa: alta por defecto y
-    // una fila por barra (nombre + editar + eliminar). La configuración
-    // vive solo en la mini-modal de la barra (clic derecho en el viewport
-    // o el lápiz de su fila).
+    // Vida: el máximo es global (existe aunque no haya barras). Las barras de
+    // la pantalla Player UI activa son solo aspecto: alta por defecto y una
+    // fila por barra (nombre + editar + eliminar), con su mini-modal (clic
+    // derecho en el viewport o el lápiz de su fila).
+    let mut max_unlocked = state.life_max_unlocked;
+    let mut max_draft = std::mem::take(&mut state.life_max_draft);
     sub(
         ui,
         state,
@@ -188,6 +194,39 @@ pub(super) fn ui_body(
         icons::HEART,
         crate::editor::i18n::tr(locale, "Life"),
         |ui| {
+            widgets::caption(ui, crate::editor::i18n::tr(locale, "Maximum life"));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let input_width = (ui.available_width()
+                    - widgets::SMALL_ICON_BUTTON_SIZE
+                    - ui.spacing().item_spacing.x)
+                    .max(0.0);
+                ui.add_enabled_ui(max_unlocked && !preview_playing, |ui| {
+                    if let Some(value) = widgets::number_input_stepper(
+                        ui,
+                        input_width,
+                        &mut max_draft,
+                        player_max_life,
+                        1.0,
+                        MAX_LIFE_LIMIT,
+                        1.0,
+                        "player_max_life",
+                    ) {
+                        actions.push(LeftAction::SetPlayerMaxLife(value));
+                    }
+                });
+                let (icon, hint) = if max_unlocked {
+                    (icons::LOCK_OPEN, "Lock the maximum life")
+                } else {
+                    (icons::LOCK, "Unlock to edit the maximum life")
+                };
+                if widgets::small_icon_button_click(ui, icon, crate::editor::i18n::tr(locale, hint))
+                {
+                    max_unlocked = !max_unlocked;
+                }
+            });
+            ui.add_space(8.0);
+
             let width = ui.available_width();
             if widgets::wide_button_click_sized(
                 ui,
@@ -226,6 +265,8 @@ pub(super) fn ui_body(
             }
         },
     );
+    state.life_max_unlocked = max_unlocked;
+    state.life_max_draft = max_draft;
 }
 
 fn life_bar_row(

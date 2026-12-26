@@ -706,6 +706,7 @@ impl EditorApp {
                     .map(str::to_string);
             }
             "project_loaded_3d" => {
+                self.left_sidebar.life_max_unlocked = false;
                 if let Some(world) = event.get("world") {
                     self.world.apply_loaded_world(world);
                 }
@@ -720,6 +721,7 @@ impl EditorApp {
                 self.sync_active_scene_script_from_event(event);
             }
             "editor_scene_switched" | "project_loaded_2d" => {
+                self.left_sidebar.life_max_unlocked = false;
                 // Cambio de escena/carga: fuera de la edición HUD del motor.
                 self.hud_editor.engine_edit_active = false;
                 self.selected_entity = None;
@@ -754,6 +756,11 @@ impl EditorApp {
                     self.hud_editor.engine_edit_active = false;
                 }
                 self.preview_playing = playing;
+            }
+            "player_max_life_changed" => {
+                if let Some(value) = event.get("max_health").and_then(Value::as_f64) {
+                    self.player_max_life = value as f32;
+                }
             }
             "snap_hint_changed" => {
                 self.snap_hint_visible = event

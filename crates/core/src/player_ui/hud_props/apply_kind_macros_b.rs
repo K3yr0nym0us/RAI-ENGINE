@@ -218,23 +218,6 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_b {
                 if let Some(visible) = visible {
                     b.visible = visible;
                 }
-                // Vida: primero el máximo saneado (> 0), después la
-                // actual clampeada a `0..=max`; el saneado final
-                // re-clampea si solo cambió el máximo.
-                if let Some(max) = style.life_max_health
-                    && max.is_finite()
-                {
-                    b.max_health = rai_engine_core::player_ui::sanitized_life_max_health(max);
-                }
-                if let Some(current) = style.life_current_health
-                    && current.is_finite()
-                {
-                    b.current_health = rai_engine_core::player_ui::clamped_life_current_health(
-                        current,
-                        b.max_health,
-                    );
-                }
-                b.sanitize_health();
                 if let Some(show_text) = style.life_show_text {
                     b.show_text = show_text;
                 }
@@ -305,18 +288,6 @@ macro_rules! __rai_player_ui_hud_props_apply_kinds_b {
                     &mut b.exit_animation_delay,
                     &mut b.exit_animation_loop,
                 );
-                // Activa (radio atómico): marcar esta desmarca las
-                // demás barras de la misma pantalla en esta misma
-                // aplicación (el undo ya se apiló arriba). Desmarcar
-                // solo la deja a ella inactiva (el ensure la
-                // re-marca en la próxima pasada de carga).
-                if let Some(active) = style.life_active {
-                    if active {
-                        rai_engine_core::player_ui::set_active_life_bar(list, id);
-                    } else if let Some(bar) = list.iter_mut().find(|bar| bar.id == id) {
-                        bar.active = false;
-                    }
-                }
                 Ok(())
             }
 

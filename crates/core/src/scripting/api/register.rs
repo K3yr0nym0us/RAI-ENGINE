@@ -766,7 +766,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
         register_projectile_fn!(engine, ctx, "__engine_fire_projectile");
     }
 
-    // Barras de vida: API disponible en ambos motores (2D y 3D), por eso el
+    // Vida global del jugador: API disponible en ambos motores (2D y 3D), por eso el
     // registro va fuera del bloque Engine3d de arriba. Son natives GLOBALES
     // (`damage_life(engine_map, …)`): Rhai despacha `engine.damage_life(…)`
     // contra la función global cuando el mapa del preámbulo no trae la clave
@@ -814,6 +814,7 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     register_life_fn!("damage_life", DamageLife, amount);
     register_life_fn!("heal_life", HealLife, amount);
     register_life_fn!("set_life", SetLife, value);
+    register_life_fn!("set_max_life", SetMaxLife, value);
     let c = ctx.clone();
     engine.register_fn("__engine_set_belt_active", move |active: bool| {
         c.push(ScriptCmd::SetBeltActive { active });
@@ -822,32 +823,25 @@ pub fn register_native_api(engine: &mut Engine, ctx: &ScriptApiContext) {
     engine.register_fn("__engine_set_inventory_active", move |active: bool| {
         c.push(ScriptCmd::SetInventoryActive { active });
     });
-    // `life()` sin argumentos: current de la barra ACTIVA (centinela que
-    // sincroniza el motor). Shim `life(key)`: misma lectura, clave ignorada
-    // (sin centinela cae a la entrada por clave real de syncs antiguos).
+    // `life()`: vida global actual. Shim `life(key)`: misma lectura, clave ignorada.
     let life_ctx = ctx.life_values.clone();
     engine.register_fn("life", move |_engine: rhai::Map| -> f64 {
-        life_ctx
-            .lock()
-            .ok()
-            .and_then(|g| {
-                g.get(crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY)
-                    .copied()
-            })
-            .map(|v| v as f64)
-            .unwrap_or(0.0)
+        read_life(&life_ctx)
     });
     let life_ctx = ctx.life_values.clone();
-    engine.register_fn("life", move |_engine: rhai::Map, key: String| -> f64 {
-        life_ctx
-            .lock()
-            .ok()
-            .and_then(|g| {
-                g.get(crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY)
-                    .copied()
-                    .or_else(|| g.get(&key).copied())
-            })
-            .map(|v| v as f64)
-            .unwrap_or(0.0)
+    engine.register_fn("life", move |_engine: rhai::Map, _key: String| -> f64 {
+        read_life(&life_ctx)
     });
+}
+
+fn read_life(values: &std::sync::Mutex<std::collections::HashMap<String, f32>>) -> f64 {
+    values
+        .lock()
+        .ok()
+        .and_then(|values| {
+            values
+                .get(crate::player_ui::config::PLAYER_LIFE_READBACK_KEY)
+                .copied()
+        })
+        .map_or(0.0, f64::from)
 }

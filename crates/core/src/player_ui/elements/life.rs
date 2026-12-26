@@ -2,16 +2,15 @@
 #[macro_export]
 macro_rules! impl_player_ui_life {
     ($state:path, $ipc:path) => {
-        use std::collections::HashMap;
-
         use $ipc::{PlayerUiLifeBarListItem, SavePlayerUiLifeBarSnapshot};
 
         use super::config::{
             BOX_STACK_GAP, DEFAULT_BUTTON_FONT_SIZE, DEFAULT_LIFE_BACKGROUND_COLOR,
             DEFAULT_LIFE_BORDER_COLOR, DEFAULT_LIFE_FILL_COLOR, DEFAULT_LIFE_MAX_HEALTH,
-            DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX,
-            LIFE_BAR_ACTIVE_READBACK_KEY, PlayerUiLifeBar, default_button_size_ndc,
-            life_bar_key_for_new, resolved_active_life_bar, source_aspect_from_ndc_rect,
+            DEFAULT_TEXT_COLOR, HUD_REFERENCE_HEIGHT_PX, HUD_REFERENCE_WIDTH_PX, LegacyLifeBar,
+            PLAYER_LIFE_READBACK_KEY, PlayerLife, PlayerLifeSnapshot, PlayerUiLifeBar,
+            default_button_size_ndc, life_bar_key_for_new, life_change_scripts,
+            source_aspect_from_ndc_rect,
         };
         use super::hud_layers::next_z_index_for_screen;
 
@@ -74,67 +73,59 @@ macro_rules! impl_player_ui_life {
                 self.player_ui_text_drag = None;
             }
 
-            /// Pantallas mostradas en orden de resoluci�n de la barra activa: la de
-            /// men� abierto primero; despu�s la de jugador activa. En edici�n, la de
-            /// edici�n. Primera pantalla mostrada **con** barra activa gana.
-            fn shown_life_screen_keys(&self) -> Vec<String> {
-                let mut keys = Vec::new();
-                if self.player_ui_edit_active {
-                    if let Some(key) = self.player_ui_screen_key() {
-                        keys.push(key);
-                    }
-                    return keys;
-                }
-                if self.preview_playing
-                    && let Some(menu_id) = self.player_ui_active_menu_screen_id.as_ref()
-                {
-                    keys.push(format!("menu:{menu_id}"));
-                }
-                if let Some(player_id) = self.player_ui_active_player_screen_id.as_ref() {
-                    let key = format!("player:{player_id}");
-                    if !keys.contains(&key) {
-                        keys.push(key);
-                    }
-                }
-                keys
+            /// Publishes the global life for `engine.life()`.
+            pub fn sync_player_life_readback(&self) {
+                self.script_engine
+                    .sync_life_readback(&std::collections::HashMap::from([(
+                        PLAYER_LIFE_READBACK_KEY.to_string(),
+                        self.player_life.current(),
+                    )]));
             }
 
-            /// Barra activa resuelta: primera pantalla mostrada con barra activa
-            /// (varias marcadas  menor id, ver core). Devuelve `(screen_key, bar_id)`.
-            fn resolve_active_life_bar(&self) -> Option<(String, u32)> {
-                for screen_key in self.shown_life_screen_keys() {
-                    if let Some(list) = self.player_ui_life_bars.get(&screen_key)
-                        && let Some(bar) = resolved_active_life_bar(list)
-                    {
-                        return Some((screen_key, bar.id));
-                    }
-                }
-                None
+            /// Loads the project life (project load only, never on scene switch).
+            pub fn load_player_life(
+                &mut self,
+                saved: Option<PlayerLifeSnapshot>,
+                initial_screen: Option<&str>,
+                bars: &[SavePlayerUiLifeBarSnapshot],
+            ) {
+                self.player_life = PlayerLife::from_project(
+                    saved,
+                    initial_screen,
+                    bars.iter().map(|bar| LegacyLifeBar {
+                        scope: &bar.scope,
+                        screen_id: &bar.screen_id,
+                        id: bar.id,
+                        key: &bar.key,
+                        active: bar.active,
+                        max_health: bar.max_health,
+                    }),
+                );
+                self.sync_player_life_readback();
+                self.emit_player_max_life();
             }
 
-            /// Sincroniza el readback `engine.life(...)` con la vida de la barra
-            /// activa resuelta (centinela): el getter la devuelve sea cual sea la
-            /// clave que pase el script. Las entradas por clave real se conservan
-            /// para callbacks internos.
-            pub fn sync_life_bar_readback(&self) {
-                let mut values: HashMap<String, f32> = HashMap::new();
-                for list in self.player_ui_life_bars.values() {
-                    for bar in list {
-                        values.insert(bar.key.clone(), bar.current_health);
-                    }
+            fn emit_player_max_life(&self) {
+                use $ipc::{EngineEvent, send_event};
+                send_event(&EngineEvent::PlayerMaxLifeChanged {
+                    max_health: self.player_life.snapshot().max_health,
+                });
+            }
+
+            /// Editor authoring of the global maximum; ignored during play.
+            pub fn set_authored_max_life(&mut self, max_health: f32) {
+                if !self.preview_playing {
+                    self.player_life.set_authored_max(max_health);
+                    self.sync_player_life_readback();
+                    self.rebuild_player_ui_overlay();
                 }
-                if let Some((screen_key, bar_id)) = self.resolve_active_life_bar()
-                    && let Some(bar) = self
-                        .player_ui_life_bars
-                        .get(&screen_key)
-                        .and_then(|list| list.iter().find(|b| b.id == bar_id))
-                {
-                    values.insert(
-                        LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
-                        bar.current_health,
-                    );
-                }
-                self.script_engine.sync_life_readback(&values);
+                self.emit_player_max_life();
+            }
+
+            /// Back to the authored life (play start and stop); runs no scripts.
+            pub fn reset_player_life(&mut self) {
+                self.player_life.reset();
+                self.sync_player_life_readback();
             }
 
             pub fn add_player_ui_life_bar(&mut self) -> Result<u32, String> {
@@ -158,19 +149,11 @@ macro_rules! impl_player_ui_life {
                         .get(&key)
                         .map_or(&[][..], |v| v.as_slice()),
                 );
-                // Activa al nacer solo si ninguna otra de esta pantalla lo est�.
-                let active = self
-                    .player_ui_life_bars
-                    .get(&key)
-                    .is_none_or(|bars| resolved_active_life_bar(bars).is_none());
                 let entry = PlayerUiLifeBar {
                     id,
                     key: bar_key,
                     visible: true,
                     script_rhai: String::new(),
-                    active,
-                    max_health: DEFAULT_LIFE_MAX_HEALTH,
-                    current_health: DEFAULT_LIFE_MAX_HEALTH,
                     show_text: true,
                     background_color: DEFAULT_LIFE_BACKGROUND_COLOR,
                     transparency_background: 1.0,
@@ -208,9 +191,8 @@ macro_rules! impl_player_ui_life {
                 self.player_ui_life_bars.entry(key).or_default().push(entry);
                 self.clear_life_selection();
                 self.player_ui_selected_life_bar_id = Some(id);
-                self.player_ui_marked_elements = vec![
-                    $crate::player_ui::text_input::types::PlayerUiHitTarget::LifeBar(id),
-                ];
+                self.player_ui_marked_elements =
+                    vec![$crate::player_ui::text_input::types::PlayerUiHitTarget::LifeBar(id)];
                 self.rebuild_player_ui_overlay();
                 self.emit_player_ui_text_boxes_list();
                 Ok(id)
@@ -238,7 +220,6 @@ macro_rules! impl_player_ui_life {
                 self.player_ui_text_drag = None;
                 self.rebuild_player_ui_overlay();
                 self.emit_player_ui_text_boxes_list();
-                self.sync_life_bar_readback();
                 true
             }
 
@@ -249,14 +230,11 @@ macro_rules! impl_player_ui_life {
                 self.player_ui_life_bars.clear();
                 for snap in items {
                     let key = format!("{}:{}", snap.scope, snap.screen_id);
-                    let mut bar = PlayerUiLifeBar {
+                    let bar = PlayerUiLifeBar {
                         id: snap.id,
                         key: snap.key.clone(),
                         visible: snap.visible,
                         script_rhai: snap.script_rhai.clone(),
-                        active: snap.active,
-                        max_health: snap.max_health,
-                        current_health: snap.current_health,
                         show_text: snap.show_text,
                         background_color: snap.background_color,
                         transparency_background: snap.transparency_background,
@@ -277,17 +255,16 @@ macro_rules! impl_player_ui_life {
                         center_y: snap.center_y,
                         width: snap.width,
                         height: snap.height,
-                        source_aspect: snap
-                            .source_aspect
-                            .filter(|a| *a > 0.0)
-                            .unwrap_or_else(|| {
+                        source_aspect: snap.source_aspect.filter(|a| *a > 0.0).unwrap_or_else(
+                            || {
                                 source_aspect_from_ndc_rect(
                                     snap.width,
                                     snap.height,
                                     HUD_REFERENCE_WIDTH_PX,
                                     HUD_REFERENCE_HEIGHT_PX,
                                 )
-                            }),
+                            },
+                        ),
                         z_index: snap.z_index,
                         locked: snap.locked,
                         animation: snap.animations.animation,
@@ -299,13 +276,11 @@ macro_rules! impl_player_ui_life {
                         exit_animation_delay: snap.animations.exit_animation_delay,
                         exit_animation_loop: snap.animations.exit_animation_loop,
                     };
-                    bar.sanitize_health();
                     self.player_ui_life_bars.entry(key).or_default().push(bar);
                     self.player_ui_text_next_id =
                         self.player_ui_text_next_id.max(snap.id.saturating_add(1));
                 }
                 // Heights stay authored; the render-time Y transform adapts them.
-                self.sync_life_bar_readback();
                 if self.player_ui_edit_active {
                     self.rebuild_player_ui_overlay();
                 }
@@ -325,9 +300,10 @@ macro_rules! impl_player_ui_life {
                             key: b.key.clone(),
                             visible: b.visible,
                             script_rhai: b.script_rhai.clone(),
-                            active: b.active,
-                            max_health: b.max_health,
-                            current_health: b.current_health,
+                            // Mirror of the global life, for older builds.
+                            active: false,
+                            max_health: self.player_life.snapshot().max_health,
+                            current_health: self.player_life.snapshot().max_health,
                             show_text: b.show_text,
                             background_color: b.background_color,
                             transparency_background: b.transparency_background,
@@ -362,73 +338,52 @@ macro_rules! impl_player_ui_life {
                 out
             }
 
-            /// Vida actual de la barra activa resuelta.
-            pub fn player_ui_life(&self) -> Option<f32> {
-                let (screen_key, bar_id) = self.resolve_active_life_bar()?;
-                self.player_ui_life_bars
-                    .get(&screen_key)
-                    .and_then(|list| list.iter().find(|b| b.id == bar_id))
-                    .map(|b| b.current_health)
-            }
-
-            /// Aplica un cambio de vida sobre la barra activa resuelta (clamp
-            /// `0..=max` v�a core), repinta, sincroniza el readback y ejecuta
-            /// `on_life_change` con la clave real de la activa si tiene script y el
-            /// valor cambi� de verdad.
-            fn apply_life_change(
-                &mut self,
-                apply: impl FnOnce(&mut PlayerUiLifeBar) -> f32,
-            ) -> Option<f32> {
-                let Some((screen_key, bar_id)) = self.resolve_active_life_bar() else {
-                    log::warn!(
-                        "[vida] no hay barra de vida activa en la pantalla mostrada; el cambio se ignora"
-                    );
-                    return None;
-                };
-                let (value, max, script_rhai, real_key, changed) = {
-                    let list = self.player_ui_life_bars.get_mut(&screen_key)?;
-                    let bar = list.iter_mut().find(|b| b.id == bar_id)?;
-                    let before = bar.current_health;
-                    let value = apply(bar);
-                    (
-                        value,
-                        bar.max_health,
-                        bar.script_rhai.clone(),
-                        bar.key.clone(),
-                        value != before,
-                    )
-                };
+            /// Changes the global life, with or without bars, and runs
+            /// `on_life_change` once per distinct script if the value changed.
+            fn apply_life_change(&mut self, apply: impl FnOnce(&mut PlayerLife) -> bool) {
+                let before_max = self.player_life.max();
+                let changed = apply(&mut self.player_life);
+                if !changed && before_max == self.player_life.max() {
+                    return;
+                }
                 self.rebuild_player_ui_overlay();
-                self.sync_life_bar_readback();
-                if changed && !script_rhai.trim().is_empty() && !self.player_ui_life_callback_active
-                {
-                    self.player_ui_life_callback_active = true;
+                self.sync_player_life_readback();
+                if !changed || self.player_ui_life_callback_active {
+                    return;
+                }
+                self.player_ui_life_callback_active = true;
+                let (value, max) = (self.player_life.current(), self.player_life.max());
+                for script in life_change_scripts(&self.player_ui_life_bars) {
                     let commands = self.script_engine.run_ui_life_change_script(
-                        &format!("{real_key}#{bar_id}"),
-                        &script_rhai,
-                        &real_key,
+                        &script.path,
+                        &script.source,
+                        &script.key,
                         value,
                         max,
                     );
                     self.apply_script_commands(commands);
-                    self.player_ui_life_callback_active = false;
                 }
-                Some(value)
+                self.player_ui_life_callback_active = false;
             }
 
-            /// `engine.damage_life(amount)`: da�a la activa con clamp `0..=max`.
-            pub fn damage_life_by_key(&mut self, amount: f32) -> Option<f32> {
-                self.apply_life_change(|bar| bar.damage(amount))
+            /// `engine.damage_life(amount)`.
+            pub fn damage_life(&mut self, amount: f32) {
+                self.apply_life_change(|life| life.damage(amount));
             }
 
-            /// `engine.heal_life(amount)`: cura la activa con clamp `0..=max`.
-            pub fn heal_life_by_key(&mut self, amount: f32) -> Option<f32> {
-                self.apply_life_change(|bar| bar.heal(amount))
+            /// `engine.heal_life(amount)`.
+            pub fn heal_life(&mut self, amount: f32) {
+                self.apply_life_change(|life| life.heal(amount));
             }
 
-            /// `engine.set_life(value)`: fija la activa con clamp `0..=max`.
-            pub fn set_life_by_key(&mut self, value: f32) -> Option<f32> {
-                self.apply_life_change(|bar| bar.set_current_health(value))
+            /// `engine.set_life(value)`.
+            pub fn set_life(&mut self, value: f32) {
+                self.apply_life_change(|life| life.set(value));
+            }
+
+            /// `engine.set_max_life(value)`.
+            pub fn set_max_life(&mut self, value: f32) {
+                self.apply_life_change(|life| life.set_max(value));
             }
         }
 
@@ -443,9 +398,6 @@ macro_rules! impl_player_ui_life {
                             key: b.key.clone(),
                             visible: b.visible,
                             script_rhai: b.script_rhai.clone(),
-                            active: b.active,
-                            max_health: b.max_health,
-                            current_health: b.current_health,
                             show_text: b.show_text,
                             background_color: b.background_color,
                             transparency_background: b.transparency_background,

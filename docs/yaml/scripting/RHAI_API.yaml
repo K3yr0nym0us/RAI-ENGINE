@@ -355,26 +355,29 @@ engine_3d_only:
       description: Elimina el botón del menú abierto cuya `key` coincide.
     - function: engine.damage_life(amount)
       description: |
-        Daña la barra de vida ACTIVA de la pantalla mostrada restándole `amount`
-        (la `key` pasada se ignora para elegir objetivo; la firma se conserva).
-        La vida queda siempre entre 0 y el máximo; cantidades ≤ 0 no hacen nada.
-        Si la barra activa tiene script Rhai, se ejecuta su
-        `on_life_change(key, value, max)` con su clave real. Sin sistema de
-        muerte: a 0 la barra queda vacía. Ejemplo:
+        Resta `amount` a la vida GLOBAL del jugador (un valor por proyecto, con o
+        sin barras en pantalla; contrato en Player_UI_Model.yaml, `player_life`).
+        La vida queda entre 0 y el máximo; cantidades ≤ 0 no hacen nada. Sin
+        sistema de muerte: llegar a 0 no dispara nada por sí mismo. Ejemplo:
         `engine.damage_life(25.0);` (la forma vieja con clave,
         `damage_life("life", 25.0)`, sigue aceptándose e ignorando la clave)
     - function: engine.heal_life(amount)
       description: |
-        Cura la barra de vida ACTIVA sumándole `amount` (clamp al máximo;
-        cantidades ≤ 0 no hacen nada). Ejemplo: `engine.heal_life(10.0);`
+        Suma `amount` a la vida global (clamp al máximo; cantidades ≤ 0 no hacen
+        nada). Ejemplo: `engine.heal_life(10.0);`
     - function: engine.set_life(value)
       description: |
-        Fija la vida actual de la barra ACTIVA (clamp 0..=máximo).
+        Fija la vida global actual (clamp 0..=máximo).
         Ejemplo: `engine.set_life(50.0);`
+    - function: engine.set_max_life(value)
+      description: |
+        Cambia el máximo de la vida global durante la sesión (> 0; si no, se
+        ignora). Recorta la vida actual si supera el nuevo máximo, pero no cura.
+        Al iniciar o parar Play vuelve el máximo del proyecto.
+        Ejemplo: `engine.set_max_life(200.0);`
     - function: engine.life()
       description: |
-        Vida actual de la barra ACTIVA resuelta (la clave pasada se ignora
-        para elegir objetivo). Ejemplo: `engine.life();`
+        Vida global actual (una clave pasada se ignora). Ejemplo: `engine.life();`
     - function: engine.set_belt_active(active)
       description: |
         Activa o desactiva el grupo Belt (casillas `belt_*` y sus textos-número)

@@ -97,10 +97,7 @@ fn texture_picker_preserves_the_elements_current_texture() {
         options: Vec::new(),
         selected_index: 0,
         texture_path: Some("textures/current.png".to_owned()),
-        life_max_health: 0.0,
-        life_current_health: 0.0,
         life_show_text: false,
-        life_active: false,
         visible: true,
         transparency_fill: 1.0,
     };
@@ -186,10 +183,7 @@ fn big_modal_does_not_list_created_elements() {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
-            life_max_health: 0.0,
-            life_current_health: 0.0,
             life_show_text: false,
-            life_active: false,
             visible: true,
             transparency_fill: 1.0,
         })
@@ -333,10 +327,7 @@ fn font_picker_preserves_the_elements_current_font() {
         options: Vec::new(),
         selected_index: 0,
         texture_path: None,
-        life_max_health: 0.0,
-        life_current_health: 0.0,
         life_show_text: false,
-        life_active: false,
         visible: true,
         transparency_fill: 1.0,
     };
@@ -408,10 +399,7 @@ fn hud_element_for_pending(kind: HudElementKind, id: u32) -> HudElement {
         options: Vec::new(),
         selected_index: 0,
         texture_path: None,
-        life_max_health: 0.0,
-        life_current_health: 0.0,
         life_show_text: false,
-        life_active: false,
         visible: true,
         transparency_fill: 1.0,
     }

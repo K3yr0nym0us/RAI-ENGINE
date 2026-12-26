@@ -79,6 +79,9 @@ pub(in crate::engine2d::engine) struct ProjectSaveData {
     pub(in crate::engine2d::engine) player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     #[serde(default, rename = "playerUiLifeBars")]
     pub(in crate::engine2d::engine) player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
+    #[serde(default, rename = "playerLife")]
+    pub(in crate::engine2d::engine) player_life:
+        Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,
     #[serde(default, rename = "hudImages")]
     pub(in crate::engine2d::engine) hud_images: Vec<NamedPath>,
 }

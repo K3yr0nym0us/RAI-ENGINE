@@ -24,6 +24,10 @@ pub enum EngineEvent {
     },
     /// Resultado de evaluar un snippet Rhai desde la consola del editor
     /// (valor de retorno formateado o error de compilación/runtime).
+    /// Authored maximum of the global player life.
+    PlayerMaxLifeChanged {
+        max_health: f32,
+    },
     RhaiSnippetResult {
         source: String,
         #[serde(skip_serializing_if = "Option::is_none")]

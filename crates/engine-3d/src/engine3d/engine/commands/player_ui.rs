@@ -99,6 +99,9 @@ impl State {
                     self.remove_player_ui_radio_group(id);
                 }
             }
+            EngineCommand::Common(EngineCommandCommon::SetPlayerMaxLife { max_health }) => {
+                self.set_authored_max_life(max_health);
+            }
             EngineCommand::Common(EngineCommandCommon::AddPlayerUiLifeBar) => {
                 if let Err(message) = self.add_player_ui_life_bar() {
                     send_event(&EngineEvent::Error { message });
@@ -174,10 +177,7 @@ impl State {
                 options,
                 selected_index,
                 fill_color,
-                life_max_health,
-                life_current_health,
                 life_show_text,
-                life_active,
                 animation,
                 animation_duration,
                 animation_delay,
@@ -214,10 +214,7 @@ impl State {
                     options,
                     selected_index,
                     fill_color,
-                    life_max_health,
-                    life_current_health,
                     life_show_text,
-                    life_active,
                     animation,
                     animation_duration,
                     animation_delay,
@@ -332,6 +329,7 @@ impl State {
                 }
 
                 self.preview_playing = playing;
+                self.reset_player_life();
                 if !playing {
                     // Un menú abierto nunca sobrevive al fin de play.
                     self.player_ui_active_menu_screen_id = None;

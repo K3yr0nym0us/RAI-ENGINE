@@ -23,7 +23,7 @@ macro_rules! impl_scene_scripts {
                 use $ipc::{EngineEvent, send_event};
 
                 // Readback fresco para `engine.life(key)` en esta misma l√≠nea.
-                self.sync_life_bar_readback();
+                self.sync_player_life_readback();
                 let (value, error) = match self.script_engine.eval_console_snippet(source) {
                     Ok((value, cmds)) => {
                         if !cmds.is_empty() {

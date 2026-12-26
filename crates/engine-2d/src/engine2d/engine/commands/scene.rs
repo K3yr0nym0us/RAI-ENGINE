@@ -118,6 +118,7 @@ impl State {
                 }
 
                 self.preview_playing = playing;
+                self.reset_player_life();
                 if !playing {
                     // Un menú abierto nunca sobrevive al fin de play.
                     self.player_ui_active_menu_screen_id = None;

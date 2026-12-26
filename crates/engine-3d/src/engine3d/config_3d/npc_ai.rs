@@ -182,7 +182,7 @@ impl State {
         }
         self.npc_runtime = runtimes;
         if damage > 0.0 {
-            self.damage_life_by_key(damage);
+            self.damage_life(damage);
         }
     }
 

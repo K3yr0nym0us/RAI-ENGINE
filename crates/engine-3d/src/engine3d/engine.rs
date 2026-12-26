@@ -329,6 +329,8 @@ pub struct State {
         String,
         Vec<crate::engine3d::config_3d::player_ui::PlayerUiLifeBar>,
     >,
+    /// Global player life; the HUD life bars only display it.
+    pub player_life: rai_engine_core::player_ui::PlayerLife,
     /// Guardia anti-recursión del callback `on_life_change`; transitorio.
     pub player_ui_life_callback_active: bool,
     /// TextEdit egui enfocado en play (menú 3D); transitorio, lo sincroniza

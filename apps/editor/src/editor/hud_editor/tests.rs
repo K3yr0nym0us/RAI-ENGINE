@@ -151,10 +151,7 @@ fn resolve_creation_opens_the_mini_only_with_a_new_id() {
         options: Vec::new(),
         selected_index: 0,
         texture_path: None,
-        life_max_health: 0.0,
-        life_current_health: 0.0,
         life_show_text: false,
-        life_active: false,
         visible: true,
         transparency_fill: 1.0,
     }];
@@ -483,10 +480,7 @@ fn hud_props_preserve_localized_text_and_wrap_plain_text_for_literals() {
         options: Vec::new(),
         selected_index: 0,
         texture_path: None,
-        life_max_health: 0.0,
-        life_current_health: 0.0,
         life_show_text: false,
-        life_active: false,
         visible: true,
         transparency_fill: 1.0,
     };

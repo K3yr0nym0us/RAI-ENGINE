@@ -1,33 +1,20 @@
 use super::rect::impl_hud_rect;
 use crate::player_ui::animation::HudElementAnimation;
 
-/// Barra de vida HUD: fondo completo + relleno según `current_health / max_health`.
-///
-/// `current_health` es el valor persistido al crear/editar (inicial en play);
-/// en play los scripts lo mutan vía `engine.damage_life`/`heal_life`/`set_life`
-/// (clamp `0..=max_health` siempre, ver métodos). Sin sistema de muerte:
-/// llegar a 0 solo clampea. El diseño (colores/borde/radio/fuente) sigue el
-/// patrón del botón: RGBA con el alfa en `color[3]` multiplicado por la
-/// transparencia correspondiente (`transparency_background`/`transparency_fill`/
-/// `transparency_text`), que se fija a `1.0` al aplicar un color nuevo desde
-/// el editor (macro `hud_props`).
+/// Barra de vida HUD: fondo completo + relleno. Solo dibuja la vida global
+/// del jugador ([`super::PlayerLife`]); no guarda valores propios. El diseño
+/// (colores/borde/radio/fuente) sigue el patrón del botón: RGBA con el alfa en
+/// `color[3]` multiplicado por la transparencia correspondiente, que se fija a
+/// `1.0` al aplicar un color nuevo desde el editor (macro `hud_props`).
 #[derive(Clone, Debug)]
 pub struct PlayerUiLifeBar {
     pub id: u32,
-    /// Clave estable de la barra (informativa; el daño va a la activa).
+    /// Clave estable de la barra (informativa; la recibe `on_life_change`).
     pub key: String,
     pub visible: bool,
     /// Script Rhai opcional (`fn on_life_change(key, value, max) { ... }`),
     /// ejecutado al cambiar la vida en play (mismo contexto UI que el botón).
     pub script_rhai: String,
-    /// Barra activa de su pantalla (una por pantalla): es la que resuelven
-    /// `engine.damage_life`/`heal_life`/`set_life`/`life`, ignorando la clave
-    /// que pase el script. Se marca desde la mini-modal (radio).
-    pub active: bool,
-    /// Vida máxima; saneada al importar/aplicar (`> 0`, si no: 100).
-    pub max_health: f32,
-    /// Vida actual (inicial persistida); clamp `0..=max_health` siempre.
-    pub current_health: f32,
     /// Mostrar el texto `actual/max` centrado sobre la barra.
     pub show_text: bool,
     pub background_color: [f32; 4],
@@ -108,59 +95,6 @@ pub fn migrate_default_life_bar_key(bars: &mut [PlayerUiLifeBar]) -> bool {
     true
 }
 
-/// Clave centinela del readback de scripts para la vida de la barra activa
-/// resuelta (`engine.life(...)` la devuelve sea cual sea la clave pasada).
-pub const LIFE_BAR_ACTIVE_READBACK_KEY: &str = "\u{0}active_life_bar";
-
-/// Barra activa resuelta de una pantalla: la marcada `active`; si un save
-/// editado a mano marca varias, manda la de menor id. `None` si ninguna.
-pub fn resolved_active_life_bar(bars: &[PlayerUiLifeBar]) -> Option<&PlayerUiLifeBar> {
-    bars.iter()
-        .filter(|bar| bar.active)
-        .min_by_key(|bar| bar.id)
-}
-
-/// Marca una barra como activa (radio): desmarca todas las demás de la
-/// pantalla en la misma operación. Devuelve `false` si el id no existe.
-pub fn set_active_life_bar(bars: &mut [PlayerUiLifeBar], id: u32) -> bool {
-    if !bars.iter().any(|bar| bar.id == id) {
-        return false;
-    }
-    for bar in bars.iter_mut() {
-        bar.active = bar.id == id;
-    }
-    true
-}
-
-/// Garantiza exactamente una barra activa en la pantalla: si ninguna lo está,
-/// marca la de clave canónica `"life"` si existe, o la de menor id; si hay
-/// varias marcadas (save a mano), deja solo la de menor id activa. Devuelve
-/// `true` si cambió algo. Idempotente.
-pub fn ensure_active_life_bar(bars: &mut [PlayerUiLifeBar]) -> bool {
-    if bars.is_empty() {
-        return false;
-    }
-    let marked: Vec<u32> = bars
-        .iter()
-        .filter(|bar| bar.active)
-        .map(|bar| bar.id)
-        .collect();
-    if marked.len() == 1 {
-        return false;
-    }
-    if marked.len() > 1 {
-        let keep = *marked.iter().min().expect("hay marcadas");
-        return set_active_life_bar(bars, keep);
-    }
-    let target_id = bars
-        .iter()
-        .find(|bar| bar.key == DEFAULT_LIFE_BAR_KEY)
-        .map(|bar| bar.id)
-        .or_else(|| bars.iter().map(|bar| bar.id).min())
-        .expect("lista no vacía");
-    set_active_life_bar(bars, target_id)
-}
-
 /// Sanea un máximo de salud: finito y `> 0` se conserva; cualquier otro
 /// valor (≤ 0 o no finito) cae al máximo por defecto.
 pub fn sanitized_life_max_health(max_health: f32) -> f32 {
@@ -200,55 +134,6 @@ impl PlayerUiLifeBar {
             viewport_w,
             viewport_h,
         );
-    }
-
-    /// Sanea `max_health` (> 0) y clampea `current_health` a `0..=max`.
-    /// Se aplica al importar desde save y al editar/aplicar props.
-    pub fn sanitize_health(&mut self) {
-        self.max_health = sanitized_life_max_health(self.max_health);
-        self.current_health = clamped_life_current_health(self.current_health, self.max_health);
-    }
-
-    /// Fracción de barra `current/max` en `0.0..=1.0` (0 si el máximo no es válido).
-    pub fn fraction(&self) -> f32 {
-        let max = sanitized_life_max_health(self.max_health);
-        clamped_life_current_health(self.current_health, max) / max
-    }
-
-    /// Aplica daño (monto ≤ 0 o no finito = sin efecto) y devuelve la vida actual.
-    pub fn damage(&mut self, amount: f32) -> f32 {
-        let amount = if amount.is_finite() {
-            amount.max(0.0)
-        } else {
-            0.0
-        };
-        self.set_current_health(self.current_health - amount)
-    }
-
-    /// Aplica curación (monto ≤ 0 o no finito = sin efecto) y devuelve la vida actual.
-    pub fn heal(&mut self, amount: f32) -> f32 {
-        let amount = if amount.is_finite() {
-            amount.max(0.0)
-        } else {
-            0.0
-        };
-        self.set_current_health(self.current_health + amount)
-    }
-
-    /// Fija la vida actual con clamp `0..=max` y devuelve el valor aplicado.
-    pub fn set_current_health(&mut self, value: f32) -> f32 {
-        self.max_health = sanitized_life_max_health(self.max_health);
-        self.current_health = clamped_life_current_health(value, self.max_health);
-        self.current_health
-    }
-
-    /// Texto numérico centrado `actual/max` (enteros sin decimales cuando aplica).
-    pub fn display_text(&self) -> String {
-        format!(
-            "{}/{}",
-            format_life_value(self.current_health),
-            format_life_value(sanitized_life_max_health(self.max_health))
-        )
     }
 }
 

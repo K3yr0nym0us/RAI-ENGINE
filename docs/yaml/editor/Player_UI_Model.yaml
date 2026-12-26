@@ -189,3 +189,39 @@ do_not:
   - Editar HUD desde la modal sin sincronizar sync_player_ui_screens al guardar
   - Reemplazar un TextValue localizado por una cadena plana al editar propiedades
   - Prometer renderer runtime de pantallas menu o exportación de juego final
+
+player_life:
+  scope: 2D y 3D (rai_engine_core::player_ui, PlayerLife)
+  value: >
+    Una vida por proyecto (actual + máximo), independiente de escenas, pantallas
+    y barras; existe aunque no haya ninguna barra. Los cambios de escena no la
+    reinician.
+  persistence:
+    manifest_key: playerLife
+    fields: { max_health: "f32 > 0, por defecto 100" }
+    play: empieza llena (actual = máximo) al iniciar Play; parar Play la restaura.
+    migration: >
+      Manifiestos sin playerLife toman el max_health de la barra activa (campo
+      antiguo `active`) de la pantalla de jugador activa; si esa pantalla no
+      tiene barras, de otra barra; si no hay ninguna, 100. El current_health
+      antiguo se descarta (play empieza lleno).
+  editor:
+    location: acordeón «User interface» → «Life», campo «Maximum life»
+    lock: >
+      Bloqueado por defecto; el botón de candado lo habilita. El candado es solo
+      estado de UI (no se guarda). Deshabilitado durante Play.
+    command: '{"cmd":"set_player_max_life","max_health":100}' # ignorado en Play
+    event: player_max_life_changed { max_health }
+  life_bars:
+    role: solo aspecto (posición, colores, borde, fuente, texto, animación, script)
+    legacy_fields: >
+      `active`, `max_health` y `current_health` del manifiesto se leen solo para
+      migrar; al guardar se escriben como espejo (active false).
+  on_life_change:
+    signature: on_life_change(key, value, max)
+    rule: >
+      Cuando la vida actual cambia de verdad se ejecuta una vez cada script
+      DISTINTO de todas las barras del proyecto (visibles o no), en orden
+      (pantalla, id); barras con el mismo código cuentan como una. Cambios hechos
+      desde el propio callback no vuelven a dispararlo. Los reinicios de Play no
+      lo ejecutan.

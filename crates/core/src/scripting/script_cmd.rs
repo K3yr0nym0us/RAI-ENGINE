@@ -176,6 +176,9 @@ pub enum ScriptCmd {
     SetLife {
         value: f32,
     },
+    SetMaxLife {
+        value: f32,
+    },
     /// Activa/desactiva el grupo Belt de la pantalla de jugador activa.
     SetBeltActive {
         active: bool,

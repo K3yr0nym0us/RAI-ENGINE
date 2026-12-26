@@ -253,6 +253,7 @@ pub(in crate::engine2d::engine) fn build_minimal_project_from_store(
         player_ui_selects: Vec::new(),
         player_ui_radios: Vec::new(),
         player_ui_life_bars: Vec::new(),
+        player_life: None,
         hud_images: Vec::new(),
     }
 }

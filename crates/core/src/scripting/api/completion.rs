@@ -54,7 +54,13 @@ pub fn console_completion_candidates(
     // Vida: natives globales por aridad (sin clave en el mapa, ver el
     // registro en `register_native_api`); se listan explícitamente para que
     // el catálogo siga mostrando los mismos nombres en ambos perfiles.
-    for member in ["damage_life", "heal_life", "set_life", "life"] {
+    for member in [
+        "damage_life",
+        "heal_life",
+        "set_life",
+        "set_max_life",
+        "life",
+    ] {
         let label = format!("engine.{member}");
         if seen.insert(label.clone()) {
             out.push(ConsoleCompletionCandidate {
@@ -205,8 +211,8 @@ mod completion_catalog_tests {
     #[test]
     fn catalog_matches_preamble_members_without_invented_names() {
         for (profile, expected_members) in [
-            (ScriptEngineProfile::Engine2d, 42usize),
-            (ScriptEngineProfile::Engine3d, 72usize),
+            (ScriptEngineProfile::Engine2d, 43usize),
+            (ScriptEngineProfile::Engine3d, 73usize),
         ] {
             let catalog = console_completion_candidates(profile);
             // Namespace `engine` primero y sin paréntesis.
@@ -234,6 +240,7 @@ mod completion_catalog_tests {
                 "engine.damage_life",
                 "engine.heal_life",
                 "engine.life",
+                "engine.set_max_life",
                 "engine.set_belt_active",
                 "engine.set_inventory_active",
             ] {

@@ -169,10 +169,7 @@ fn parse_text_inputs(entries: &[Value]) -> Vec<HudElement> {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
@@ -234,10 +231,7 @@ fn parse_ranges(entries: &[Value]) -> Vec<HudElement> {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
-            life_max_health: 0.0,
-            life_current_health: 0.0,
             life_show_text: false,
-            life_active: false,
             visible: visible_value(entry),
             transparency_fill: 1.0,
         })
@@ -303,10 +297,7 @@ fn parse_selects(entries: &[Value]) -> Vec<HudElement> {
                 options: options.clone(),
                 selected_index: number(entry.get("selected")) as usize,
                 texture_path: None,
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
@@ -373,10 +364,7 @@ fn parse_radios(entries: &[Value]) -> Vec<HudElement> {
                 options: options.clone(),
                 selected_index: number(entry.get("selected")) as usize,
                 texture_path: None,
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: visible_value(entry),
                 transparency_fill: 1.0,
             }
@@ -438,10 +426,7 @@ fn parse_life_bars(entries: &[Value]) -> Vec<HudElement> {
             options: Vec::new(),
             selected_index: 0,
             texture_path: None,
-            life_max_health: float_required(entry.get("max_health")),
-            life_current_health: float_required(entry.get("current_health")),
             life_show_text: bool_value(entry.get("show_text")),
-            life_active: bool_value(entry.get("active")),
             transparency_fill: float_required(entry.get("transparency_fill")),
             visible: visible_value(entry),
         })
@@ -516,10 +501,7 @@ impl HudElements {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: visible_value(&entry),
                 transparency_fill: 1.0,
             });
@@ -584,10 +566,7 @@ impl HudElements {
                     .and_then(Value::as_str)
                     .filter(|path| !path.is_empty())
                     .map(str::to_string),
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: true,
                 transparency_fill: 1.0,
             });
@@ -644,10 +623,7 @@ impl HudElements {
                 options: Vec::new(),
                 selected_index: 0,
                 texture_path: None,
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: true,
                 transparency_fill: 1.0,
             });
@@ -717,10 +693,7 @@ impl HudElements {
                     .and_then(Value::as_str)
                     .filter(|path| !path.is_empty())
                     .map(str::to_string),
-                life_max_health: 0.0,
-                life_current_health: 0.0,
                 life_show_text: false,
-                life_active: false,
                 visible: visible_value(&entry),
                 transparency_fill: 1.0,
             });

@@ -527,6 +527,8 @@ pub struct SaveSceneSnapshotPayload {
     pub player_ui_selects: Vec<SavePlayerUiSelectSnapshot>,
     pub player_ui_radios: Vec<SavePlayerUiRadioGroupSnapshot>,
     pub player_ui_life_bars: Vec<SavePlayerUiLifeBarSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_life: Option<rai_engine_core::player_ui::PlayerLifeSnapshot>,
     /// Sección del plugin worldgen (config, reglas de scatter y colocaciones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world_gen_3d: Option<serde_json::Value>,

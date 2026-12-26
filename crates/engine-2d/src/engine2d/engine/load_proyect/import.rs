@@ -385,6 +385,17 @@ pub(in crate::engine2d::engine) fn import_player_ui_from_project(
     state.import_player_ui_selects_from_save(&project.player_ui_selects);
     state.import_player_ui_radios_from_save(&project.player_ui_radios);
     state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
+    let initial_screen = project
+        .playerUiScreens
+        .iter()
+        .find(|screen| screen.active)
+        .or_else(|| project.playerUiScreens.first())
+        .map(|screen| screen.id.as_str());
+    state.load_player_life(
+        project.player_life,
+        initial_screen,
+        &project.player_ui_life_bars,
+    );
     state.import_ui_menus_from_save(&project.menuUiScreens);
     state.ensure_default_player_ui();
     let player_screens: Vec<PlayerUiScreenInfo> = if project.playerUiScreens.is_empty() {

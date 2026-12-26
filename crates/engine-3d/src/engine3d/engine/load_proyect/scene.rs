@@ -1013,6 +1013,20 @@ pub fn apply_loaded_proyect_3d_with_scene(
     state.import_player_ui_selects_from_save(&project.player_ui_selects);
     state.import_player_ui_radios_from_save(&project.player_ui_radios);
     state.import_player_ui_life_bars_from_save(&project.player_ui_life_bars);
+    // Scene switches keep the current life.
+    if forced_scene.is_none() {
+        let initial_screen = project
+            .playerUiScreens
+            .iter()
+            .find(|screen| screen.active)
+            .or_else(|| project.playerUiScreens.first())
+            .map(|screen| screen.id.as_str());
+        state.load_player_life(
+            project.player_life,
+            initial_screen,
+            &project.player_ui_life_bars,
+        );
+    }
     state.ensure_default_3d_player_ui();
     let player_screens: Vec<crate::engine3d::ipc::PlayerUiScreenInfo> = project
         .playerUiScreens

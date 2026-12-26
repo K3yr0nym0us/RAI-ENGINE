@@ -27,6 +27,10 @@ pub enum EngineEvent {
     },
     /// Resultado de evaluar un snippet Rhai desde la consola del editor
     /// (valor de retorno formateado o error de compilación/runtime).
+    /// Authored maximum of the global player life.
+    PlayerMaxLifeChanged {
+        max_health: f32,
+    },
     RhaiSnippetResult {
         source: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -597,9 +601,6 @@ pub struct PlayerUiLifeBarListItem {
     pub visible: bool,
     #[serde(default)]
     pub script_rhai: String,
-    pub active: bool,
-    pub max_health: f32,
-    pub current_health: f32,
     pub show_text: bool,
     pub background_color: [f32; 4],
     pub transparency_background: f32,

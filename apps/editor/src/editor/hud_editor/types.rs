@@ -107,14 +107,7 @@ pub struct HudElement {
     pub exit_animation_duration: f32,
     pub exit_animation_delay: f32,
     pub exit_animation_loop: bool,
-    /// Solo life bar: vida m�xima/actual persistidas y texto num�rico visible.
-    /// El relleno usa `fill_color` (compartido con Object) y su opacidad va en
-    /// `transparency_fill`; fondo/texto/borde reusan los campos de bot�n.
-    pub life_max_health: f32,
-    pub life_current_health: f32,
     pub life_show_text: bool,
-    /// Solo life bar: barra activa de su pantalla (la que recibe el da�o).
-    pub life_active: bool,
     pub transparency_fill: f32,
     /// Visibilidad en play del elemento (botones y comunes la persisten; los
     /// tipos sin flag en el motor parsean como `true`). En edici�n todo se

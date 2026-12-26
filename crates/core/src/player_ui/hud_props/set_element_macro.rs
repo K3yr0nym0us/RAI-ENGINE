@@ -314,7 +314,7 @@ macro_rules! player_ui_hud_props_impl {
                 }
 
                 self.rebuild_player_ui_overlay();
-                self.sync_life_bar_readback();
+                self.sync_player_life_readback();
                 self.emit_player_ui_text_boxes_list();
                 Ok(())
             }

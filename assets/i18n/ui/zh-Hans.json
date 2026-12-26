@@ -8664,6 +8664,36 @@
       "template": {
         "text": "蓝图管理"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Maximum life"
+      },
+      "source": "Maximum life",
+      "template": {
+        "text": "最大生命值"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Unlock to edit the maximum life"
+      },
+      "source": "Unlock to edit the maximum life",
+      "template": {
+        "text": "解锁以编辑最大生命值"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Lock the maximum life"
+      },
+      "source": "Lock the maximum life",
+      "template": {
+        "text": "锁定最大生命值"
+      }
     }
   ]
 }

@@ -215,6 +215,13 @@ pub fn build_manifest(input: &ManifestInput<'_>) -> Value {
         "playerUiLifeBars",
     );
 
+    if let Some(life) = engine_scene
+        .get("player_life")
+        .filter(|value| value.is_object())
+    {
+        root.insert("playerLife".into(), life.clone());
+    }
+
     Value::Object(root)
 }
 

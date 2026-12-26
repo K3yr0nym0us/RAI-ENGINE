@@ -597,13 +597,16 @@ impl State {
                     self.ui_menu_remove_element(&key);
                 }
                 ScriptCmd::DamageLife { amount } => {
-                    self.damage_life_by_key(amount);
+                    self.damage_life(amount);
                 }
                 ScriptCmd::HealLife { amount } => {
-                    self.heal_life_by_key(amount);
+                    self.heal_life(amount);
                 }
                 ScriptCmd::SetLife { value } => {
-                    self.set_life_by_key(value);
+                    self.set_life(value);
+                }
+                ScriptCmd::SetMaxLife { value } => {
+                    self.set_max_life(value);
                 }
                 ScriptCmd::SetBeltActive { active } => {
                     self.set_belt_active(active);

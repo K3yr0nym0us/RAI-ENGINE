@@ -1,7 +1,7 @@
 use egui::{Color32, FontId, Vec2};
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::player_ui::config::{
-    HasUiHudRect, PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject,
+    HasUiHudRect, PlayerLife, PlayerUiButton, PlayerUiImage, PlayerUiLifeBar, PlayerUiObject,
     PlayerUiRadioGroup, PlayerUiRange, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
     UiHudRect, hud_layout_scale, vertices_bbox,
 };
@@ -50,6 +50,7 @@ pub trait HudSnapshotSource {
     fn hud_selects(&self, key: &str) -> Vec<PlayerUiSelect>;
     fn hud_radios(&self, key: &str) -> Vec<PlayerUiRadioGroup>;
     fn hud_life_bars(&self, key: &str) -> Vec<PlayerUiLifeBar>;
+    fn hud_player_life(&self) -> PlayerLife;
     fn hud_resolve_text(&mut self, value: &TextValue, what: &str) -> String;
     fn hud_font_family(
         &mut self,
@@ -491,6 +492,7 @@ fn push_egui_hud_screen_items(
     // items seg�n la capa, ignorando su z frente a los dem�s tipos).
     // Sin gate de men�: visibles en edici�n o seg�n `visible` en play.
     let life_bars = source.hud_life_bars(key);
+    let life = source.hud_player_life();
     let show_life_handles = effective_marked.len() == 1;
     for bar in &life_bars {
         let Some((tr, _anim_interact)) = source.hud_element_animation(
@@ -507,6 +509,7 @@ fn push_egui_hud_screen_items(
         let draw = build_life_bar_draw(
             source,
             bar,
+            &life,
             key,
             tr,
             viewport_pts,

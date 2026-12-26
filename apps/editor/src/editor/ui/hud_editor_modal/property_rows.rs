@@ -432,8 +432,7 @@ pub(super) fn range_rows(
     }
 }
 
-/// Sección de la barra de vida en la mini-modal: montos (máxima/actual) con
-/// steppers numéricos, switch de texto, colores de fondo/relleno/texto/borde,
+/// Sección de la barra de vida en la mini-modal: solo aspecto: switch de texto, colores de fondo/relleno/texto/borde,
 /// grosor de borde, radio de esquina y tamaño de fuente + zIndex. Reusa los
 /// borradores `metric_drafts` y los mismos `set_props` que el botón; el
 /// relleno viaja como `fill_color` (nuevo campo del estilo HUD).
@@ -446,56 +445,10 @@ pub(super) fn life_bar_rows(
     ui.add_space(MINI_SECTION_GAP);
     ui.horizontal_wrapped(|ui| {
         ui.vertical(|ui| {
-            mini_label(ui, tr(locale, "Max health"));
-            if let Some(value) = metric_number_input(
-                ui,
-                app,
-                element,
-                "life_max_health",
-                element.life_max_health.max(1.0),
-                1.0,
-                1_000_000_000.0,
-                1.0,
-            ) {
-                hud_editor::set_props(app, element, json!({ "life_max_health": value }));
-            }
-        });
-        ui.vertical(|ui| {
-            mini_label(ui, tr(locale, "Current health"));
-            if let Some(value) = metric_number_input(
-                ui,
-                app,
-                element,
-                "life_current_health",
-                element
-                    .life_current_health
-                    .clamp(0.0, element.life_max_health.max(1.0)),
-                0.0,
-                element.life_max_health.max(1.0),
-                1.0,
-            ) {
-                hud_editor::set_props(app, element, json!({ "life_current_health": value }));
-            }
-        });
-        ui.vertical(|ui| {
             mini_label(ui, tr(locale, "Show text"));
             let mut show_text = element.life_show_text;
             if ui_kit::switch_value(ui, &mut show_text, "") && show_text != element.life_show_text {
                 hud_editor::set_props(app, element, json!({ "life_show_text": show_text }));
-            }
-        });
-        ui.vertical(|ui| {
-            let mut active = element.life_active;
-            if ui_kit::check_value(
-                ui,
-                &mut active,
-                tr(locale, "Active life bar"),
-                tr(locale, "Activate this element"),
-            )
-            .changed()
-                && active != element.life_active
-            {
-                hud_editor::set_props(app, element, json!({ "life_active": active }));
             }
         });
     });

@@ -328,7 +328,7 @@ fn life_change_script_runs_with_key_value_max_and_readback() {
     // El readback alimenta `engine.life(key)` dentro del callback.
     let mut se = ScriptEngine::new(ScriptEngineProfile::Engine2d).unwrap();
     se.sync_life_readback(&std::collections::HashMap::from([(
-        crate::player_ui::config::LIFE_BAR_ACTIVE_READBACK_KEY.to_string(),
+        crate::player_ui::config::PLAYER_LIFE_READBACK_KEY.to_string(),
         75.0,
     )]));
     let source = r#"fn on_life_change(key, value, max) {

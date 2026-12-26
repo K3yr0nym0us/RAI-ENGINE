@@ -41,6 +41,9 @@ impl Section {
 
 #[derive(Default)]
 pub struct SidebarLeftState {
+    /// «Life»: maximum life input unlocked (never saved, locked by default).
+    pub(crate) life_max_unlocked: bool,
+    pub(crate) life_max_draft: crate::editor::ui::components::NumberDraft,
     pub(super) open_section: Option<Section>,
     pub(super) open_sub: Option<&'static str>,
     pub(super) cam_x: NumberDraft,

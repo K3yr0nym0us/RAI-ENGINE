@@ -256,6 +256,7 @@ fn common_commands() -> &'static [&'static str] {
         "remove_player_ui_radio_group",
         "add_player_ui_life_bar",
         "remove_player_ui_life_bar",
+        "set_player_max_life",
         "add_player_ui_image",
         "remove_player_ui_image",
         "set_player_ui_object_draw",

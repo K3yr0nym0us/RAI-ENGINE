@@ -33,6 +33,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     let hud_elements_by_screen = app.hud_elements_by_screen.clone();
     let quick_build_active = app.quick_build_active.clone();
     let controls = app.player_controls.clone();
+    let player_max_life = app.player_max_life;
+    let preview_playing = app.preview_playing;
     let mut actions = Vec::new();
 
     let mut next_locale = None;
@@ -146,6 +148,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
                                 &mut actions,
                                 &hud_elements,
                                 &hud_elements_by_screen,
+                                (player_max_life, preview_playing),
                             )
                         },
                     );

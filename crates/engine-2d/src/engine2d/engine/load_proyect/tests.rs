@@ -357,6 +357,7 @@ fn scene_snapshot_roundtrip_preserves_player() {
         player_ui_selects: vec![],
         player_ui_radios: vec![],
         player_ui_life_bars: vec![],
+        player_life: None,
     };
 
     let scene = super::scene_store::saved_scene_from_snapshot_payload(&snapshot, 1, "Escena 1");
