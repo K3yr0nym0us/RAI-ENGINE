@@ -707,3 +707,17 @@ fn stopping_the_engine_closes_the_properties_modal() {
 
     assert!(!app.entity_properties.open);
 }
+
+#[test]
+fn a_rejected_request_does_not_block_saving() {
+    let mut app = EditorApp::new(crate::editor::cli::Cli::default());
+    let error = json!({ "event": "error", "message": "kind must be wall or trigger" });
+
+    app.status = EditorStatus::Starting;
+    app.handle_engine_event(&error);
+    assert_eq!(app.status, EditorStatus::Error);
+
+    app.status = EditorStatus::Ready;
+    app.handle_engine_event(&error);
+    assert!(app.can_save());
+}

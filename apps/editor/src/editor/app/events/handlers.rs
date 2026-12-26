@@ -150,7 +150,9 @@ impl EditorApp {
                 self.snap_hint_visible = false;
                 self.sync_ui_menus();
             }
-            "error" => {
+            // Once ready, engine errors are rejected requests (already logged);
+            // demoting the editor would block saving until it is restarted.
+            "error" if self.status != EditorStatus::Ready => {
                 self.status = EditorStatus::Error;
             }
             "model_split_analysis" => {
