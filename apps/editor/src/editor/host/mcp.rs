@@ -30,7 +30,7 @@ impl EditorWindow {
             "editor_action" => self.execute_editor_action(args),
             "describe_command" => self.execute_describe_command(args),
             "list_entities" => self.execute_list_entities(),
-            "screenshot" => self.execute_screenshot(),
+            "screenshot" => self.execute_screenshot(args),
             _ => Err(format!("unknown MCP tool: {tool}")),
         }
     }
@@ -134,7 +134,7 @@ impl EditorWindow {
         })
     }
 
-    fn execute_screenshot(&mut self) -> Result<UiResult, String> {
+    fn execute_screenshot(&mut self, args: &Value) -> Result<UiResult, String> {
         if !self.app.cli.context.is_3d() {
             return Err("screenshot is only available for 3D projects".into());
         }
@@ -151,7 +151,11 @@ impl EditorWindow {
             nanos
         ));
         let path_str = path.to_string_lossy().to_string();
-        let command = json!({"cmd":"capture_viewport","path": path_str});
+        let include_ui = args
+            .get("include_ui")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let command = json!({"cmd":"capture_viewport","path": path_str,"include_ui": include_ui});
         // capture_viewport is intentionally rejected for raw engine_command; the
         // screenshot tool is the controlled path (editor-picked temp file).
         let baseline_seq = events::current_seq();

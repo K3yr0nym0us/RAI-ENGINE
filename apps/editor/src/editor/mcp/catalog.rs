@@ -29,7 +29,8 @@ pub(crate) fn tools() -> Vec<Value> {
                     "commands": {"type": "array", "items": {"type": "object"}},
                     "wait_for": {"type": "string"},
                     "match": {"type": "object"},
-                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
+                    "include_ui": {"type": "boolean", "default": true}
                 },
                 "additionalProperties": false
             }
@@ -78,18 +79,20 @@ pub(crate) fn tools() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
+                    "include_ui": {"type": "boolean", "default": true}
                 },
                 "additionalProperties": false
             }
         }),
         json!({
             "name": "screenshot",
-            "description": "Capture the editor viewport as a PNG image (3D only). The editor chooses the temp path; returns MCP image content.",
+            "description": "Capture the editor viewport as a PNG image (3D only), by default with the game HUD and menus as the player sees them. The editor chooses the temp path; returns MCP image content.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000}
+                    "timeout_ms": {"type": "integer", "minimum": 0, "maximum": 120000, "default": 5000},
+                    "include_ui": {"type": "boolean", "default": true}
                 },
                 "additionalProperties": false
             }

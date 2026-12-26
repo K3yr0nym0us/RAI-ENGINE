@@ -627,6 +627,9 @@ pub enum EngineCommand3dOnly {
     /// Captura el último viewport 3D renderizado a PNG (respuesta: `viewport_captured`).
     CaptureViewport {
         path: String,
+        /// Include the game HUD and menus.
+        #[serde(default)]
+        include_ui: bool,
     },
 }
 
@@ -807,7 +810,8 @@ mod tests {
         let json = r#"{"cmd":"capture_viewport","path":"C:\\tmp\\shot.png"}"#;
         let cmd: EngineCommand = serde_json::from_str(json).expect("capture_viewport IPC");
         match cmd {
-            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path }) => {
+            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path, include_ui }) => {
+                assert!(!include_ui);
                 assert_eq!(path, "C:\\tmp\\shot.png");
             }
             other => panic!("expected Only3d CaptureViewport, got {other:?}"),

@@ -91,33 +91,37 @@ impl State {
                 self.resend_all_model_clips_ready();
             }
             EngineCommand::Common(EngineCommandCommon::Shutdown) => {}
-            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path }) => {
-                self.capture_viewport_to_png(&path);
+            EngineCommand::Only3d(EngineCommand3dOnly::CaptureViewport { path, include_ui }) => {
+                if include_ui {
+                    if let Err(error) = validate_capture_png_path(&path)
+                        .and_then(|()| self.request_ui_capture(&path))
+                    {
+                        self.report_capture(&path, Err(error));
+                    }
+                } else {
+                    let result = self.capture_viewport_to_png_result(&path);
+                    self.report_capture(&path, result);
+                }
             }
             other => return Some(other),
         }
         None
     }
 
-    fn capture_viewport_to_png(&self, path: &str) {
-        let result = self.capture_viewport_to_png_result(path);
-        match result {
-            Ok((width, height)) => send_event(&EngineEvent::ViewportCaptured {
-                path: path.to_string(),
-                width,
-                height,
-                error: None,
-            }),
+    pub(crate) fn report_capture(&self, path: &str, result: Result<(u32, u32), String>) {
+        let (width, height, error) = match result {
+            Ok((width, height)) => (width, height, None),
             Err(error) => {
                 log::error!("[viewport] no se pudo capturar '{}': {}", path, error);
-                send_event(&EngineEvent::ViewportCaptured {
-                    path: path.to_string(),
-                    width: 0,
-                    height: 0,
-                    error: Some(error),
-                });
+                (0, 0, Some(error))
             }
-        }
+        };
+        send_event(&EngineEvent::ViewportCaptured {
+            path: path.to_string(),
+            width,
+            height,
+            error,
+        });
     }
 
     fn capture_viewport_to_png_result(&self, path: &str) -> Result<(u32, u32), String> {
@@ -128,24 +132,34 @@ impl State {
         let (width, height, rgba) = renderer
             .capture_presented_rgba8()
             .map_err(|error| error.to_string())?;
-        let (out_w, out_h, out_rgba) = downscale_rgba8_max_side(&rgba, width, height, 1280);
-        let image = image::RgbaImage::from_raw(out_w, out_h, out_rgba)
-            .ok_or_else(|| "No se pudo construir la imagen RGBA para el PNG".to_string())?;
-        if let Some(parent) = std::path::Path::new(path).parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                format!(
-                    "No se pudo crear el directorio de captura '{}': {e}",
-                    parent.display()
-                )
-            })?;
-        }
-        image
-            .save_with_format(path, image::ImageFormat::Png)
-            .map_err(|e| format!("No se pudo escribir el PNG '{}': {e}", path))?;
-        Ok((out_w, out_h))
+        write_capture_png(path, width, height, &rgba)
     }
+}
+
+/// Downscales to at most 1280 px per side and writes the PNG.
+pub(crate) fn write_capture_png(
+    path: &str,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> Result<(u32, u32), String> {
+    let (out_w, out_h, out_rgba) = downscale_rgba8_max_side(rgba, width, height, 1280);
+    let image = image::RgbaImage::from_raw(out_w, out_h, out_rgba)
+        .ok_or_else(|| "No se pudo construir la imagen RGBA para el PNG".to_string())?;
+    if let Some(parent) = std::path::Path::new(path).parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| {
+            format!(
+                "No se pudo crear el directorio de captura '{}': {e}",
+                parent.display()
+            )
+        })?;
+    }
+    image
+        .save_with_format(path, image::ImageFormat::Png)
+        .map_err(|e| format!("No se pudo escribir el PNG '{}': {e}", path))?;
+    Ok((out_w, out_h))
 }
 
 fn validate_capture_png_path(path: &str) -> Result<(), String> {

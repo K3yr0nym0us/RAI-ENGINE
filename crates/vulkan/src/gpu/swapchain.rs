@@ -34,6 +34,8 @@ pub(super) struct SwapchainState {
     /// señalarlo mientras la imagen anterior seguía en uso por el swapchain.
     pub(super) render_finished: Vec<vk::Semaphore>,
     pub(super) vsync: bool,
+    /// The images can be copied from (screenshots).
+    pub(super) readback: bool,
 }
 
 pub(super) fn create_swapchain(
@@ -79,6 +81,12 @@ pub(super) fn create_swapchain(
             .contains(vk::ImageUsageFlags::TRANSFER_DST)
         {
             usage = vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        }
+        let readback = caps
+            .supported_usage_flags
+            .contains(vk::ImageUsageFlags::TRANSFER_SRC);
+        if readback {
+            usage |= vk::ImageUsageFlags::TRANSFER_SRC;
         }
         let alpha = if caps
             .supported_composite_alpha
@@ -146,6 +154,7 @@ pub(super) fn create_swapchain(
             images,
             render_finished,
             vsync,
+            readback,
         })
     }
 }
@@ -157,6 +166,11 @@ impl SharedGpu {
 
     pub fn swapchain_format(&self) -> vk::Format {
         self.inner.driver.swapchain_format()
+    }
+
+    /// Whether swapchain images were created with `TRANSFER_SRC`.
+    pub fn swapchain_readback_supported(&self) -> bool {
+        self.inner.driver.readback_supported()
     }
 
     pub fn resize(&self, width: u32, height: u32) -> Result<(), VulkanError> {

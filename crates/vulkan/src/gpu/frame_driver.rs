@@ -49,6 +49,13 @@ impl FrameDriver {
             .format
     }
 
+    pub(super) fn readback_supported(&self) -> bool {
+        self.swapchain
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .readback
+    }
+
     pub(super) fn extent(&self) -> vk::Extent2D {
         self.swapchain
             .lock()

@@ -8,6 +8,7 @@ impl State {
     pub fn render_into(&mut self, frame: &FrameTarget) -> Result<(), SurfacePresentError> {
         #[cfg(feature = "profiling")]
         puffin::profile_scope!("engine3d/render");
+        self.finish_ui_capture();
         // Presupuesto de miniaturas: como mucho un poll o un render por frame.
         self.tick_model_thumbnail();
         self.update_animations();
@@ -909,6 +910,7 @@ impl State {
         // en ambos contextos: solo cambian el rect del `frame` y los
         // eventos ya traducidos que entrega el host.
         self.render_egui_hud(frame);
+        self.record_ui_capture(frame);
         Ok(())
     }
 }

@@ -25,6 +25,8 @@ use crate::i18n::I18nRuntime;
 mod texture_arrays;
 #[path = "engine/inner/texture_packing.rs"]
 mod texture_packing;
+#[path = "engine/ui_capture.rs"]
+mod ui_capture;
 
 /// Qué puede hacer el empaquetado de una cadena de textura ya cacheada.
 ///
@@ -292,6 +294,8 @@ pub struct State {
     pub egui_hud: Option<crate::engine3d::config_3d::player_ui::egui_hud::EguiHud>,
     /// `true` si crear el HUD egui falló: no reintentar (sin capa HUD egui).
     pub egui_hud_unavailable: bool,
+    /// Capture with HUD waiting to be recorded or read back.
+    pub(crate) ui_capture: Option<ui_capture::UiCapture>,
     /// Cola de input del HUD egui (existe antes que el contexto).
     pub egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput,
     pub player_ui_text_boxes: std::collections::HashMap<

@@ -285,6 +285,7 @@ impl State {
             player_ui_menu_pressed_key: None,
             egui_hud: None,
             egui_hud_unavailable: false,
+            ui_capture: None,
             egui_hud_input: crate::engine3d::config_3d::player_ui::egui_hud::EguiHudInput::default(
             ),
             player_ui_text_boxes: HashMap::new(),
