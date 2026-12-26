@@ -437,8 +437,9 @@ impl State {
             }
             _ => return None,
         };
+        // Free by default; Shift lines any ghost up with the grid.
         let snap =
-            self.ctrl_held || (self.pending_box_shape.is_some() && self.pending_box_shape_snap);
+            self.shift_held || (self.pending_box_shape.is_some() && self.pending_box_shape_snap);
         let rotation = self.quick_build_ghost_rotation();
         self.solve_ghost_spot(
             pixel_x,

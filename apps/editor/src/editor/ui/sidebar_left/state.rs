@@ -260,7 +260,7 @@ impl Default for BoxShapeToolState {
             repeat_v: 1.0,
             steps: 6,
             collision: true,
-            snap: true,
+            snap: false,
             name: "Figure".to_string(),
             rotation_deg: [0.0, 0.0, 0.0],
         }

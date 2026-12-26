@@ -365,6 +365,8 @@ impl App {
                                     if let Some(cur) = self.last_cursor {
                                         let ctrl_active = self.ctrl_held || query_ctrl_held_os();
                                         state.ctrl_held = ctrl_active;
+                                        // Placement must see the same Shift as the ghost.
+                                        state.shift_held = self.shift_held || query_shift_held_os();
                                         match &state.active_tool {
                                             crate::engine3d::config_compat::ActiveTool::QuickBuildPlace {
                                                 ..
@@ -898,6 +900,8 @@ impl App {
                         KeyCode::ShiftLeft | KeyCode::ShiftRight => {
                             self.shift_held = pressed;
                             state.shift_held = pressed;
+                            // Grid snap toggles at once, without a mouse move.
+                            state.refresh_tool_ghost();
                             if !pressed && state.player_ui_edit_active {
                                 state.player_ui_on_shift_released();
                             }

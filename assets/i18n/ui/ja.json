@@ -8638,11 +8638,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "[Click] place · Hold [Q] [E] rotate · [Esc] back"
+        "key": "[Click] place · Hold [Q] [E] rotate · Hold [Shift] grid · [Esc] back"
       },
-      "source": "[Click] place · Hold [Q] [E] rotate · [Esc] back",
+      "source": "[Click] place · Hold [Q] [E] rotate · Hold [Shift] grid · [Esc] back",
       "template": {
-        "text": "[クリック] 配置 · [Q] [E] 長押しで回転 · [Esc] 戻る"
+        "text": "[クリック] 配置 · [Q] [E] 長押しで回転 · [Shift] 長押しでグリッド · [Esc] 戻る"
       }
     },
     {

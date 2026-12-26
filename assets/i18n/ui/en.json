@@ -8888,11 +8888,11 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "[Click] place · Hold [Q] [E] rotate · [Esc] back"
+        "key": "[Click] place · Hold [Q] [E] rotate · Hold [Shift] grid · [Esc] back"
       },
-      "source": "[Click] place · Hold [Q] [E] rotate · [Esc] back",
+      "source": "[Click] place · Hold [Q] [E] rotate · Hold [Shift] grid · [Esc] back",
       "template": {
-        "text": "[Click] place · Hold [Q] [E] rotate · [Esc] back"
+        "text": "[Click] place · Hold [Q] [E] rotate · Hold [Shift] grid · [Esc] back"
       }
     },
     {

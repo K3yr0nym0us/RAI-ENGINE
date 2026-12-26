@@ -179,7 +179,7 @@ quick_build:
       - Extensiones reales del fantasma (mesh, rotación, escala, pivote descentrado)
       - Nunca solapa una entidad sólida; se desliza por la superficie y, si no hay hueco, se aleja o sube
       - No baja del suelo por defecto
-      - La rejilla (Ctrl o snap de la figura) solo ajusta tangencialmente
+      - La rejilla (Shift mantenido; libre por defecto) solo ajusta tangencialmente
       - El clic coloca exactamente donde se muestra el fantasma
       - La edición manual de posición en propiedades no está restringida
     obstacles: >-

@@ -114,7 +114,8 @@ const SHAPE_CARDS: [ShapeCard; 14] = [
     },
 ];
 
-const PLACEMENT_CONTROLS: &str = "[Click] place · Hold [Q] [E] rotate · [Esc] back";
+const PLACEMENT_CONTROLS: &str =
+    "[Click] place · Hold [Q] [E] rotate · Hold [Shift] grid · [Esc] back";
 
 /// Fixed footprint of `tool_card`.
 const CARD_SIZE: f32 = 64.0;
