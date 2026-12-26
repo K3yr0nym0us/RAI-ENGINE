@@ -34,7 +34,8 @@ pub struct ScriptEngine {
     scripts: HashMap<u32, Vec<AttachedScript>>,
     /// Scripts of entities despawned during play, kept for the stop.
     suspended: HashMap<u32, Vec<AttachedScript>>,
-    control_script_cache: HashMap<String, AST>,
+    /// Compiled invocations by cache key, with the source each one came from.
+    control_script_cache: HashMap<String, (String, AST)>,
     scene_ast: Option<AST>,
     scene_user_source: Option<String>,
     scene_id: u32,

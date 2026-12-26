@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use rhai::{AST, Dynamic, INT, Map, Scope};
+use rhai::{AST, Dynamic, EvalAltResult, INT, Map, Scope};
 
 use super::super::api::{ScriptEngineProfile, wrap_user_source};
 use super::super::control::ControlScriptDispatch;
@@ -27,7 +27,7 @@ impl ScriptEngine {
                 .collect();
             for (path, user_source, ast) in scripts {
                 if Self::source_defines_fn(&user_source, "on_interact") {
-                    let cache_key = format!("{path}::on_interact::invoke");
+                    let cache_key = format!("{target_id}::{path}::on_interact::invoke");
                     let profile = self.profile;
                     match self.invoke_script_ast(
                         &cache_key,
@@ -52,7 +52,8 @@ impl ScriptEngine {
                         &ast,
                         "on_interact",
                         (target.clone(), actor.clone()),
-                    ) {
+                    ) && !is_missing_callback(&e, "on_interact")
+                    {
                         log::warn!("[scripting] on_interact '{path}': {e}");
                     }
                 }
@@ -113,7 +114,9 @@ impl ScriptEngine {
     where
         F: Fn(&str) -> String,
     {
-        if let Some(ast) = self.control_script_cache.get(cache_key) {
+        if let Some((cached_source, ast)) = self.control_script_cache.get(cache_key)
+            && cached_source == user_source
+        {
             return Ok(ast.clone());
         }
         let exec_source = if invoke_suffix.is_empty() {
@@ -126,8 +129,10 @@ impl ScriptEngine {
             .engine
             .compile(&wrapped)
             .map_err(|e| format!("Error compilando script '{cache_key}': {e}"))?;
-        self.control_script_cache
-            .insert(cache_key.to_string(), ast.clone());
+        self.control_script_cache.insert(
+            cache_key.to_string(),
+            (user_source.to_string(), ast.clone()),
+        );
         Ok(ast)
     }
 
@@ -168,7 +173,8 @@ impl ScriptEngine {
             ControlScriptDispatch::JustPressed => "on_press",
         };
         let has_callback = Self::source_defines_fn(source, method);
-        let ast = self.control_ast(path, source, method, has_callback)?;
+        let cache_path = format!("{entity_id}::{path}");
+        let ast = self.control_ast(&cache_path, source, method, has_callback)?;
         let entity = entity_to_dynamic(entity_id, snapshot);
         let mut scope = Scope::new();
         scope.push("entity", entity);
@@ -256,7 +262,7 @@ impl ScriptEngine {
                 .collect();
             for (path, user_source, ast) in scripts {
                 if Self::source_defines_fn(&user_source, "on_trigger_enter") {
-                    let cache_key = format!("{path}::on_trigger_enter::invoke");
+                    let cache_key = format!("{trigger_id}::{path}::on_trigger_enter::invoke");
                     let profile = self.profile;
                     match self.invoke_script_ast(
                         &cache_key,
@@ -283,7 +289,8 @@ impl ScriptEngine {
                         &ast,
                         "on_trigger_enter",
                         (trigger.clone(), actor.clone()),
-                    ) {
+                    ) && !is_missing_callback(&e, "on_trigger_enter")
+                    {
                         log::warn!("[scripting] on_trigger_enter '{path}': {e}");
                     }
                 }
@@ -361,7 +368,7 @@ impl ScriptEngine {
 
             for (path, user_source, ast) in scripts {
                 if Self::source_defines_fn(&user_source, "update") {
-                    let cache_key = format!("{path}::update::invoke");
+                    let cache_key = format!("{entity_id}::{path}::update::invoke");
                     let profile = self.profile;
                     match self.invoke_script_ast(
                         &cache_key,
@@ -386,7 +393,8 @@ impl ScriptEngine {
                         &ast,
                         "update",
                         (entity.clone(), dt as f64),
-                    ) {
+                    ) && !is_missing_callback(&e, "update")
+                    {
                         log::warn!("[scripting] update '{path}': {e}");
                     }
                 }
@@ -408,7 +416,7 @@ impl ScriptEngine {
     ) {
         let entity = entity_to_dynamic(entity_id, snapshot);
         if Self::source_defines_fn(user_source, method) {
-            let cache_key = format!("{path}::{method}::invoke");
+            let cache_key = format!("{entity_id}::{path}::{method}::invoke");
             let profile = self.profile;
             match self.invoke_script_ast(&cache_key, user_source, invoke_suffix, move |s| {
                 wrap_user_source(profile, s)
@@ -427,11 +435,21 @@ impl ScriptEngine {
             if let Err(e) = self
                 .engine
                 .call_fn::<()>(&mut scope, base_ast, method, (entity,))
+                && !is_missing_callback(&e, method)
             {
                 log::warn!("[scripting] {method}: {e}");
             }
         }
     }
+}
+
+/// Whether `error` only says the script does not define the callback `method`.
+pub(super) fn is_missing_callback(error: &EvalAltResult, method: &str) -> bool {
+    matches!(
+        error,
+        EvalAltResult::ErrorFunctionNotFound(signature, _)
+            if signature == method || signature.starts_with(&format!("{method} ("))
+    )
 }
 
 pub(super) fn entity_to_dynamic(entity_id: u32, snap: Option<&EntitySnapshot>) -> Dynamic {

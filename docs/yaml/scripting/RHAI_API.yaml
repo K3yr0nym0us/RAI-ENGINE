@@ -40,6 +40,10 @@ entity_callbacks:
   - callback: on_stop(entity)
     when: Al detener play
 
+reload: |
+  Cargar un script con el mismo nombre en una entidad reemplaza al anterior y vuelve a
+  ejecutar on_start. Todos los callbacks son opcionales.
+
 other_callbacks:
   - callback: on_press(entity, control_key)
     when: |
@@ -132,7 +136,10 @@ common_api:
 
   utility:
     - function: engine.log(message)
-      description: Mensaje en la consola del editor.
+      description: |
+        Mensaje en la consola del editor y en los logs del MCP (2D y 3D), como
+        `[script/log] …`. En scripts de control se ignora dentro de on_keep (se
+        ejecuta cada frame).
 
   i18n:
     description: |

@@ -2,6 +2,7 @@ use rhai::Scope;
 
 use super::super::api::{wrap_scene_source, wrap_ui_source};
 use super::super::script_cmd::ScriptCmd;
+use super::control::is_missing_callback;
 use super::{ScriptEngine, ScriptResult};
 
 impl ScriptEngine {
@@ -224,7 +225,9 @@ impl ScriptEngine {
             } else {
                 self.engine.call_fn::<()>(&mut scope, base_ast, method, ())
             };
-            if let Err(e) = result {
+            if let Err(e) = result
+                && !is_missing_callback(&e, method)
+            {
                 log::warn!("[scripting] {method}: {e}");
             }
         }

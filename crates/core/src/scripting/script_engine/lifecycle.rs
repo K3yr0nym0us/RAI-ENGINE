@@ -87,16 +87,21 @@ impl ScriptEngine {
             .engine
             .compile(&wrapped)
             .map_err(|e| format!("Error compilando script '{path}': {e}"))?;
-        self.scripts
-            .entry(entity_id)
-            .or_default()
-            .push(AttachedScript {
-                path: path.to_string(),
-                user_source: source.to_string(),
-                ast,
-                started: false,
-            });
-
+        let script = AttachedScript {
+            path: path.to_string(),
+            user_source: source.to_string(),
+            ast,
+            started: false,
+        };
+        let list = self.scripts.entry(entity_id).or_default();
+        let Some(index) = list.iter().position(|s| s.path == path) else {
+            list.push(script);
+            return Ok(());
+        };
+        let previous = std::mem::replace(&mut list[index], script);
+        if previous.started {
+            self.run_on_stop(entity_id, std::slice::from_ref(&previous));
+        }
         Ok(())
     }
 

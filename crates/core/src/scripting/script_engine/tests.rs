@@ -122,3 +122,50 @@ fn play_stop_brings_back_suspended_scripts_ready_to_start_again() {
     engine.reset_entity_play_state();
     assert!(engine.entity_ids().is_empty(), "a real removal is final");
 }
+
+#[test]
+fn reloading_a_script_runs_the_new_code_per_entity() {
+    use crate::scripting::script_cmd::ScriptCmd;
+
+    fn logs(engine: &mut ScriptEngine) -> Vec<String> {
+        let mut messages: Vec<String> = engine
+            .tick(0.016, &Default::default(), None)
+            .into_iter()
+            .filter_map(|cmd| match cmd {
+                ScriptCmd::Log { message } => Some(message),
+                _ => None,
+            })
+            .collect();
+        messages.sort();
+        messages
+    }
+
+    let source = |text: &str| format!(r#"fn update(entity, dt) {{ engine.log("{text}"); }}"#);
+    let mut engine = ScriptEngine::new(ScriptEngineProfile::Engine3d).unwrap();
+    engine.attach_script(1, "a.rhai", &source("old")).unwrap();
+    engine.attach_script(2, "a.rhai", &source("other")).unwrap();
+    assert_eq!(logs(&mut engine), ["old", "other"]);
+
+    engine.attach_script(1, "a.rhai", &source("new")).unwrap();
+    assert_eq!(logs(&mut engine), ["new", "other"]);
+    assert_eq!(engine.scripts[&1].len(), 1);
+}
+
+#[test]
+fn only_an_undefined_callback_counts_as_missing() {
+    let engine = rhai::Engine::new();
+    let ast = engine.compile("fn update() { nope(); }").unwrap();
+    let call = |name: &str| {
+        engine
+            .call_fn::<()>(&mut rhai::Scope::new(), &ast, name, ())
+            .unwrap_err()
+    };
+    assert!(super::control::is_missing_callback(
+        &call("on_start"),
+        "on_start"
+    ));
+    assert!(!super::control::is_missing_callback(
+        &call("update"),
+        "update"
+    ));
+}
