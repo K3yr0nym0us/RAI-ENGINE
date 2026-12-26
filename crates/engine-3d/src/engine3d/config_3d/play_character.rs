@@ -598,6 +598,7 @@ impl State {
                 visual_model_path: visual_model_path.map(str::to_string),
                 entity_category: Some("player".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         id
@@ -906,6 +907,7 @@ impl State {
                     .and_then(|m| m.visual_model_path.clone()),
                 entity_category: Some("player".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         send_event(&EngineEvent::CharacterLoaded {

@@ -114,8 +114,19 @@ fn walk_box_shape_texture_paths(
             {
                 visit(text)?;
             }
+            if let Some(submeshes) = map
+                .get_mut("merged_mesh")
+                .and_then(|mesh| mesh.get_mut("submeshes"))
+                .and_then(Value::as_array_mut)
+            {
+                for submesh in submeshes.iter_mut().filter_map(Value::as_object_mut) {
+                    if let Some(Value::String(text)) = submesh.get_mut("texture_path") {
+                        visit(text)?;
+                    }
+                }
+            }
             for (key, item) in map.iter_mut() {
-                if key == "i18n" || key == "box_shape" {
+                if key == "i18n" || key == "box_shape" || key == "merged_mesh" {
                     continue;
                 }
                 walk_box_shape_texture_paths(item, visit)?;

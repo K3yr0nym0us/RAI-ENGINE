@@ -256,6 +256,15 @@ impl EditorApp {
                 }
                 self.request_world_sync();
             }
+            "viewport_context_menu" => {
+                crate::editor::ui::viewport_menu::on_context_menu(self, event);
+            }
+            "entities_copied" => {
+                crate::editor::ui::viewport_menu::on_entities_copied(self, event);
+            }
+            "entities_pasted" => {
+                crate::editor::ui::viewport_menu::on_entities_pasted(self, event);
+            }
             "entity_properties_open" => {
                 let id = event.get("id").and_then(Value::as_u64);
                 match (id, self.selected_entity.as_ref()) {

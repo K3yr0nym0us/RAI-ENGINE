@@ -4,8 +4,11 @@ use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
 use crate::editor::cli::Locale;
-use crate::editor::entity_properties::{ConfirmAction, EntityPropertiesState};
+use crate::editor::entity_properties::EntityPropertiesState;
 use crate::editor::theme;
+use crate::editor::ui::entity_delete::{
+    DeleteTarget, group_dialog, player_delete_button, single_dialog,
+};
 
 use super::common::*;
 use super::model_picker::model_actions;
@@ -269,26 +272,16 @@ pub(super) fn multi_selection(
         true,
         Some(ui.available_width()),
     ) {
-        state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-            title: t(locale, "Confirm action"),
-            message: format!(
-                "{} {count} \n\n{}",
-                t(locale, "Are you sure you want to delete"),
-                t(locale, "This action cannot be undone.")
-            ),
-            confirm_label: format!("{} {}", t(locale, "Yes,"), t(locale, "delete")),
-            action: ConfirmAction::RemoveMultiple(state.multi_ids.clone()),
-        });
-    }
-}
-
-/// Botón de borrado de la toolbar: siempre visible; en el Player va
-/// deshabilitado con su tooltip (la selección múltiple no usa esta decisión).
-pub(super) fn player_delete_button(is_player: bool) -> (bool, &'static str) {
-    if is_player {
-        (false, "The player cannot be deleted")
-    } else {
-        (true, "Delete")
+        let targets: Vec<DeleteTarget> = state
+            .multi_ids
+            .iter()
+            .map(|&id| DeleteTarget {
+                id,
+                name: format!("#{id}"),
+                is_player: false,
+            })
+            .collect();
+        state.confirm = Some(group_dialog(locale, &targets));
     }
 }
 
@@ -388,16 +381,7 @@ pub(super) fn toolbar(
             &t(locale, delete_tip),
             delete_enabled,
         ) {
-            state.confirm = Some(crate::editor::entity_properties::ConfirmDialog {
-                title: t(locale, "Confirm action"),
-                message: format!(
-                    "{}\n\n{}",
-                    t(locale, "Are you sure you want to delete this entity?"),
-                    t(locale, "This action cannot be undone.")
-                ),
-                confirm_label: format!("{} {}", t(locale, "Yes,"), t(locale, "delete")),
-                action: ConfirmAction::RemoveEntity(id),
-            });
+            state.confirm = Some(single_dialog(locale, id));
         }
     });
 }

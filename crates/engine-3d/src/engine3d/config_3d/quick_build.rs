@@ -143,6 +143,7 @@ fn apply_blueprint_instance_metadata(state: &mut State, id: EntityId, bp: &Quick
                     entity_category: Some(cat),
 
                     box_shape: None,
+                    merged_mesh: None,
                 },
             );
         }

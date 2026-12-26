@@ -157,6 +157,10 @@ impl State {
                 self.redo_stack.push(UndoAction::RestoreEntity { snapshot });
             }
             UndoAction::RestoreEntity { .. } => {}
+            UndoAction::Group(actions) => {
+                let inverse = self.revert_group(actions);
+                self.redo_stack.push(UndoAction::Group(inverse));
+            }
             UndoAction::RestorePlayerUiHud { snapshot } => {
                 if let Some(current) =
                     self.capture_player_ui_hud_undo_snapshot_with_key(&snapshot.key)
@@ -316,6 +320,10 @@ impl State {
                         rotation_euler_degrees: None,
                     }));
                 }
+            }
+            UndoAction::Group(actions) => {
+                let inverse = self.revert_group(actions);
+                self.undo_stack.push(UndoAction::Group(inverse));
             }
             UndoAction::RestoreEntity { snapshot } => {
                 self.restore_entity_from_undo_snapshot(&snapshot);

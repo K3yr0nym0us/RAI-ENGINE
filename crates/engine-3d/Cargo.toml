@@ -26,9 +26,10 @@ profiling = ["dep:puffin"]
 winit.workspace = true
 pollster.workspace = true
 glam.workspace = true
+manifold-rust.workspace = true
 bytemuck.workspace = true
 half.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 log.workspace = true
 gltf.workspace = true

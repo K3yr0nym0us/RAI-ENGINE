@@ -323,6 +323,23 @@ pub enum EngineCommand3dOnly {
     MergeEntities {
         ids: Vec<u32>,
     },
+    /// Boolean union of figures into one entity (one undo step).
+    FuseEntities {
+        ids: Vec<u32>,
+    },
+    CopyEntities {
+        ids: Vec<u32>,
+    },
+    /// `screen` is the target pixel of the viewport; without it the copies
+    /// are offset from the originals.
+    PasteEntities {
+        #[serde(default)]
+        screen: Option<[f32; 2]>,
+    },
+    /// Removes several entities as one undo step.
+    DeleteEntities {
+        ids: Vec<u32>,
+    },
     /// Activa/desactiva el root motion de un clip embebido (checkbox del inspector).
     SetAnimationRootMotion {
         id: u32,

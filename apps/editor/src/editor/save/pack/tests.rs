@@ -603,6 +603,40 @@ fn write_test_png(path: &Path) {
 }
 
 #[test]
+fn packs_the_textures_of_a_merged_mesh() {
+    let tmp = tempfile_dir("merged_pack");
+    let staging = tmp.join("staging");
+    fs::create_dir_all(&staging).unwrap();
+    let png = tmp.join("skin.png");
+    write_test_png(&png);
+    let mut manifest = json!({
+        "entities": [{
+            "name": "Merged",
+            "merged_mesh": { "submeshes": [{ "texture_path": png.to_string_lossy() }] }
+        }]
+    });
+
+    pack_into_staging(&mut manifest, None, &staging).unwrap();
+
+    let path = manifest["entities"][0]["merged_mesh"]["submeshes"][0]["texture_path"]
+        .as_str()
+        .unwrap();
+    assert!(path.starts_with("textures/shapes/") && path.ends_with(".raiasset"));
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+fn tempfile_dir(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+        "rai_{tag}_{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ))
+}
+
+#[test]
 fn packs_absolute_box_shape_png_without_extract_dir() {
     let tmp = std::env::temp_dir().join(format!(
         "rai_shape_pack_abs_{}-{}",

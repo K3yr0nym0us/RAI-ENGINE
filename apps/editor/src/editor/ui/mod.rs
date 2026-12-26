@@ -25,6 +25,8 @@ pub(crate) mod create_ui_screen_modal;
 pub(crate) mod delete_scene_modal;
 /// Cuerpo de la ventana nativa de confirmación de borrado de pantalla UI.
 pub(crate) mod delete_ui_screen_modal;
+/// Entity deletion rules shared by the properties window and the viewport menu.
+pub(crate) mod entity_delete;
 /// Cuerpo de la ventana nativa de propiedades de entidad.
 pub(crate) mod entity_properties_modal;
 /// Cuerpo de la ventana nativa de confirmación de salida del editor.
@@ -70,6 +72,8 @@ pub(crate) mod texture_upscale_modal;
 pub(crate) mod tooltip_script_editor_modal;
 mod top_bar;
 pub(crate) mod ui_screen_script_modal;
+/// Right-click menu of the 3D viewport.
+pub(crate) mod viewport_menu;
 /// Cuerpo de la ventana nativa del editor visual de lógica (nodos).
 pub(crate) mod visual_script_modal;
 mod vulkan_restart_modal;
@@ -104,4 +108,5 @@ pub fn show(ui: &mut egui::Ui, app: &mut EditorApp) {
     clear_scene_modal::show(&ctx, app);
     vulkan_restart_modal::show(&ctx, app);
     particles_config_modal::show(&ctx, app);
+    viewport_menu::show(&ctx, app);
 }

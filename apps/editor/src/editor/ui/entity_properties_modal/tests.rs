@@ -4,10 +4,10 @@ use super::common::*;
 use super::model_picker::*;
 use super::scripting_tooltips::*;
 use super::tab_views::*;
-use super::window::player_delete_button;
 use crate::editor::assets::AssetEntry;
 use crate::editor::entity_properties::{EntityPropertiesState, PropTab};
 use crate::editor::theme;
+use crate::editor::ui::entity_delete::player_delete_button;
 use egui_phosphor::regular as icons;
 use serde_json::{Value, json};
 

@@ -35,6 +35,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         send_event(&EngineEvent::CharacterLoaded {

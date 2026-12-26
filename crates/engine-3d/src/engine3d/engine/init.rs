@@ -183,6 +183,8 @@ impl State {
             physics: PhysicsWorld::new(),
             selected_entity: None,
             selected_entities: Vec::new(),
+            marked_with_ctrl: false,
+            entity_clipboard: Vec::new(),
             hovered_entity: None,
             hovered_emitter: None,
             hovered_gizmo_axis: None,

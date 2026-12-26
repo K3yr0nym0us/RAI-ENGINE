@@ -93,6 +93,7 @@ El alcance actual es el editor y el preview de juego; guardar `.raisave` no equi
 | [Blueprints_Model_2D.yaml](./yaml/gameplay/Blueprints_Model_2D.yaml) | Blueprints 2D, quick build, snap, propagación, `.raisave` |
 | [Entities_Model_3D.yaml](./yaml/gameplay/Entities_Model_3D.yaml) | Tipos 3D, entidades, modelos GLB/GLTF |
 | [Blueprints_Model_3D.yaml](./yaml/gameplay/Blueprints_Model_3D.yaml) | Blueprints 3D, model_id, quick build, propagación, `.raisave` |
+| [Entity_Merge_Clipboard.yaml](./yaml/editor/Entity_Merge_Clipboard.yaml) | Menú de clic derecho 3D: fusionar, copiar, pegar y eliminar entidades |
 | [Entities_Model_3D_extras.yaml](./yaml/gameplay/Entities_Model_3D_extras.yaml) | Cámara play character, colisión por tipo, orientación GLB jugador |
 | [Projectiles_3D.yaml](./yaml/gameplay/Projectiles_3D.yaml) | Proyectiles 3D: config, gravedad opcional, muzzle, hits/rebote, IPC/Rhai |
 | [Projectiles_2D.yaml](./yaml/gameplay/Projectiles_2D.yaml) | Proyectiles 2D: config, gravedad, pierce/rebote por dureza, IPC/Rhai |

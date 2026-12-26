@@ -399,7 +399,24 @@ impl State {
                 }
             }
             EngineCommand::Only3d(EngineCommand3dOnly::MergeEntities { ids }) => {
-                self.merge_entities(&ids);
+                // Figures become one mesh; anything else keeps the attachment.
+                if ids.iter().all(|&id| self.fuse_blocker(id).is_none()) {
+                    self.fuse_entities(&ids);
+                } else {
+                    self.merge_entities(&ids);
+                }
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::FuseEntities { ids }) => {
+                self.fuse_entities(&ids);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::CopyEntities { ids }) => {
+                self.copy_entities(&ids);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::PasteEntities { screen }) => {
+                self.paste_entities(screen);
+            }
+            EngineCommand::Only3d(EngineCommand3dOnly::DeleteEntities { ids }) => {
+                self.delete_entities(&ids);
             }
             EngineCommand::Only3d(EngineCommand3dOnly::SetEntityHardness { id, hardness }) => {
                 self.set_entity_hardness(id, hardness);

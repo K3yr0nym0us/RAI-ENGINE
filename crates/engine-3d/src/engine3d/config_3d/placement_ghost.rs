@@ -33,6 +33,24 @@ pub(crate) fn shape_local_bounds(kind: BoxShapeKind) -> Bounds {
 }
 
 impl State {
+    /// Boxes of a placed entity: one per part of a merged one, so its openings
+    /// stay free.
+    pub(crate) fn placement_obstacles(&self, id: EntityId, out: &mut Vec<Obb>) {
+        let merged = self
+            .save_registry
+            .meta
+            .get(&id)
+            .and_then(|meta| meta.merged_mesh.as_ref());
+        match (merged, self.world.get::<Transform>(id)) {
+            (Some(mesh), Some(t)) => out.extend(
+                mesh.parts
+                    .iter()
+                    .map(|part| part.world_obb(t.position, t.rotation, t.scale)),
+            ),
+            _ => out.extend(self.placement_obstacle(id)),
+        }
+    }
+
     /// Box of a placed entity, or `None` when it does not block placement
     /// (ghosts, ground, terrain, water, triggers, camera, lights, probes).
     fn placement_obstacle(&self, id: EntityId) -> Option<Obb> {
@@ -104,8 +122,9 @@ impl State {
             if ground_entity == Some(id) {
                 continue;
             }
-            if let Some(obstacle) = self.placement_obstacle(id) {
-                obstacles.push(obstacle);
+            let before = obstacles.len();
+            self.placement_obstacles(id, &mut obstacles);
+            if obstacles.len() > before {
                 entity_colliders.extend(self.physics.collider_handle_for_entity(id));
             }
         }

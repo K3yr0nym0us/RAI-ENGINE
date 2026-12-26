@@ -11,6 +11,7 @@ pub mod entity_save_meta;
 pub mod gizmo;
 pub mod hud_image_asset;
 pub mod ipc;
+pub mod merge;
 pub mod mesh;
 pub mod particles;
 pub mod platform;

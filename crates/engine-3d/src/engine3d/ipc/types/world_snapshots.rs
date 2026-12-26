@@ -419,6 +419,8 @@ pub struct SaveEntity3DSnapshot {
     /// Procedural box/shape config for `[Box]` entities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub box_shape: Option<BoxShapeSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
     /// Marks this entity as an NPC (gameplay-agnostic role flag).
     #[serde(default)]
     pub is_npc: bool,
@@ -532,4 +534,14 @@ pub struct SaveSceneSnapshotPayload {
     /// Sección del plugin worldgen (config, reglas de scatter y colocaciones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world_gen_3d: Option<serde_json::Value>,
+}
+
+/// Entity under the viewport context menu.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContextMenuTarget {
+    pub id: u32,
+    pub name: String,
+    pub is_player: bool,
+    /// Figures and merged entities can be fused.
+    pub can_fuse: bool,
 }

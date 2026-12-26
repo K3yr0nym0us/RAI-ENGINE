@@ -52,6 +52,7 @@ impl State {
             in_character_list: self.character_entities.contains(&id),
             in_scenario_list: self.scenario_entities.contains(&id),
             retarget,
+            config: self.capture_entity_config(id),
         })
     }
 
@@ -124,6 +125,13 @@ impl State {
                 snapshot.transform_position,
                 snapshot.physics_half,
             );
+        }
+
+        self.apply_entity_config(snapshot.id, &snapshot.config);
+        if snapshot.physics_enabled
+            && (snapshot.save_meta.box_shape.is_some() || snapshot.save_meta.merged_mesh.is_some())
+        {
+            self.sync_entity_physics_collider(snapshot.id);
         }
 
         self.emit_entity_restored_event(snapshot);

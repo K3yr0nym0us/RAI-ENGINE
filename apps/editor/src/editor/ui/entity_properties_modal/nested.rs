@@ -402,14 +402,11 @@ pub(super) fn confirm_dialog(
             });
         });
     if confirmed {
-        match dialog.action {
-            ConfirmAction::RemoveEntity(id) => {
-                commands.push(json!({ "cmd": "remove_entity", "id": id }));
-            }
-            ConfirmAction::RemoveMultiple(ids) => {
-                for id in ids {
-                    commands.push(json!({ "cmd": "remove_entity", "id": id }));
-                }
+        match dialog.action.clone() {
+            ConfirmAction::RemoveEntity(_) | ConfirmAction::RemoveMultiple(_) => {
+                commands.extend(crate::editor::ui::entity_delete::delete_command(
+                    &dialog.action,
+                ));
             }
             ConfirmAction::DeleteAnimation(index) => {
                 if let Some(anim) = app

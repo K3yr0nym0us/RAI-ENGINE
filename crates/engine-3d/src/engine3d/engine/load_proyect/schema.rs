@@ -308,6 +308,8 @@ pub struct SavedEntity3D {
     pub interactable: Option<crate::engine3d::ecs::Interactable>,
     #[serde(default)]
     pub box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+    #[serde(default)]
+    pub merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
 }
 
 #[derive(Debug, Deserialize, Clone, Serialize)]

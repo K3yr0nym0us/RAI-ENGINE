@@ -816,6 +816,33 @@ pub fn apply_loaded_proyect_3d_with_scene(
                     }
                 }
             }
+            crate::engine3d::merge::MERGED_MARKER => {
+                let Some(mesh) = entity.merged_mesh.clone() else {
+                    log::error!("entidad fusionada '{}' sin malla", entity.name);
+                    continue;
+                };
+                let spawn = crate::engine3d::merge::spawn::MergedSpawn {
+                    id: Some(pending.saved_entity_id),
+                    name: entity.name.clone(),
+                    position: entity.position,
+                    rotation: entity.rotation.unwrap_or([0.0, 0.0, 0.0, 1.0]),
+                    scale: entity.scale,
+                    mesh,
+                    colision: entity.colision,
+                    category: Some(entity.category.clone()),
+                };
+                match state.spawn_merged_entity(spawn) {
+                    Ok(id) => apply_full_entity_restore(
+                        state,
+                        id,
+                        &pending,
+                        crate::engine3d::merge::MERGED_MARKER,
+                        true,
+                        false,
+                    ),
+                    Err(message) => log::error!("entidad '{}': {message}", entity.name),
+                }
+            }
             _ if is_reflection_probe_path(&entity.model) => {
                 let radius = (entity.scale[0].abs() * 0.5).max(0.15);
                 let id = state.spawn_reflection_probe_entity(&entity.name, entity.position, radius);

@@ -8944,6 +8944,66 @@
       "template": {
         "text": "Lock the maximum life"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy"
+      },
+      "source": "Copy",
+      "template": {
+        "text": "Copy"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste"
+      },
+      "source": "Paste",
+      "template": {
+        "text": "Paste"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities"
+      },
+      "source": "entities",
+      "template": {
+        "text": "entities"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only figures and merged entities can be merged"
+      },
+      "source": "Only figures and merged entities can be merged",
+      "template": {
+        "text": "Only figures and merged entities can be merged"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You can undo this with Ctrl+Z."
+      },
+      "source": "You can undo this with Ctrl+Z.",
+      "template": {
+        "text": "You can undo this with Ctrl+Z."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These cannot be deleted:"
+      },
+      "source": "These cannot be deleted:",
+      "template": {
+        "text": "These cannot be deleted:"
+      }
     }
   ]
 }

@@ -88,6 +88,22 @@ pub enum EngineEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         blueprint_id: Option<String>,
     },
+    /// Right click that opens the viewport context menu.
+    ViewportContextMenu {
+        x: f32,
+        y: f32,
+        targets: Vec<ContextMenuTarget>,
+        can_paste: bool,
+    },
+    /// The user copied these entities: the editor keeps their metadata.
+    EntitiesCopied {
+        ids: Vec<u32>,
+    },
+    /// New entities made from existing ones, as `[source, new]` pairs.
+    EntitiesPasted {
+        pairs: Vec<[u32; 2]>,
+        from_clipboard: bool,
+    },
     /// Doble click izquierdo sobre una entidad: abrir propiedades en el editor.
     EntityPropertiesOpen {
         id: u32,

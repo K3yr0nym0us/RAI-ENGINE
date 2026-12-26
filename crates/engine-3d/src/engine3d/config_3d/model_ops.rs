@@ -92,6 +92,9 @@ impl State {
     }
 
     pub fn set_entity_physics_from_mesh_aabb(&mut self, id: EntityId, body_type: &str) {
+        if self.sync_merged_collider(id, body_type) {
+            return;
+        }
         let Some(t) = self.world.get::<Transform>(id).cloned() else {
             return;
         };
@@ -183,6 +186,10 @@ impl State {
             if self.play_character_entity != Some(id) {
                 self.physics.remove_entity_body(id);
             }
+            return;
+        }
+
+        if self.sync_merged_collider(id, "static") {
             return;
         }
 
@@ -320,6 +327,17 @@ impl State {
         if self.world.get::<Transform>(id).is_none() {
             send_event(&EngineEvent::Error {
                 message: format!("Entidad {id} no encontrada para reemplazar modelo"),
+            });
+            return;
+        }
+        if self
+            .save_registry
+            .meta
+            .get(&id)
+            .is_some_and(|meta| meta.merged_mesh.is_some())
+        {
+            send_event(&EngineEvent::Error {
+                message: "The model of a merged entity cannot be replaced".to_string(),
             });
             return;
         }

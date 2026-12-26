@@ -184,6 +184,7 @@ impl State {
             let _ = self.try_pick_bone_physics_click(pixel_x, pixel_y);
             return;
         }
+        self.marked_with_ctrl = self.ctrl_held;
         match self.ray_cast(pixel_x, pixel_y) {
             Some(entity) => {
                 if self.ctrl_held {

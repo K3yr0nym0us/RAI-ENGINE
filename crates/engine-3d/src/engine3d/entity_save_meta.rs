@@ -10,6 +10,7 @@ const ENTITY_MARKERS: &[&str] = &[
     "[ParkourWall]",
     "[EditorBox]",
     "[Box]",
+    "[Merged]",
     "[Ground]",
     "[Player]",
     "[EditorCamera]",
@@ -119,6 +120,9 @@ pub struct EntitySaveMeta {
     /// Procedural box/shape config for `[Box]` entities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub box_shape: Option<crate::engine3d::ipc::BoxShapeSnapshot>,
+    /// Baked geometry of [Merged] entities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_mesh: Option<crate::engine3d::merge::SharedMergedMesh>,
 }
 
 impl EntitySaveMeta {
@@ -202,6 +206,7 @@ impl State {
                         visual_model_path: Some(visual_path.to_string()),
                         entity_category: None,
                         box_shape: None,
+                        merged_mesh: None,
                     },
                 );
             }
@@ -231,6 +236,7 @@ impl State {
                 visual_model_path: Some(visual_path.to_string()),
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             },
         );
     }
@@ -265,6 +271,7 @@ impl State {
                 visual_model_path: visual,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             });
         }
 
@@ -275,6 +282,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             });
         }
 
@@ -285,6 +293,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             });
         }
 
@@ -295,6 +304,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             });
         }
 
@@ -305,6 +315,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             });
         }
 
@@ -315,6 +326,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             });
         }
 
@@ -379,6 +391,7 @@ mod demo_marker_tests {
                 visual_model_path: Some("imported/models/model_hero.raiasset".to_string()),
                 entity_category: Some("character".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         registry.script_sources.insert(

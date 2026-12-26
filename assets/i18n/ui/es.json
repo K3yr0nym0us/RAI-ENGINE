@@ -8944,6 +8944,66 @@
       "template": {
         "text": "Bloquear la vida máxima"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy"
+      },
+      "source": "Copy",
+      "template": {
+        "text": "Copiar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste"
+      },
+      "source": "Paste",
+      "template": {
+        "text": "Pegar"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities"
+      },
+      "source": "entities",
+      "template": {
+        "text": "entidades"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only figures and merged entities can be merged"
+      },
+      "source": "Only figures and merged entities can be merged",
+      "template": {
+        "text": "Solo se pueden fusionar figuras y entidades fusionadas"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You can undo this with Ctrl+Z."
+      },
+      "source": "You can undo this with Ctrl+Z.",
+      "template": {
+        "text": "Puedes deshacerlo con Ctrl+Z."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These cannot be deleted:"
+      },
+      "source": "These cannot be deleted:",
+      "template": {
+        "text": "Estas no se pueden eliminar:"
+      }
     }
   ]
 }

@@ -14,6 +14,8 @@ use super::DecodedAudio;
 pub type EntityTransformSnapshot = (u32, [f32; 3], [f32; 4], [f32; 3]);
 
 pub enum UndoAction {
+    /// Several entity insertions/removals undone as one step.
+    Group(Vec<UndoAction>),
     RestoreTransform {
         id: u32,
         position: [f32; 3],
@@ -94,6 +96,7 @@ pub struct EntityUndoSnapshot {
     pub in_scenario_list: bool,
     /// Retarget humanoid state at removal time, restored with the entity.
     pub retarget: crate::engine3d::config_3d::model_animation::EntityRetarget,
+    pub config: crate::engine3d::merge::config::EntityConfig,
 }
 
 #[derive(Clone)]

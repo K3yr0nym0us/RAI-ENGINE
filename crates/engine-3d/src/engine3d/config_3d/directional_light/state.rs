@@ -434,6 +434,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             },
         );
     }
@@ -514,6 +515,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         id
@@ -547,6 +549,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         self.allocate_probe_slot(id);

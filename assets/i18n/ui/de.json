@@ -8694,6 +8694,66 @@
       "template": {
         "text": "Maximales Leben sperren"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy"
+      },
+      "source": "Copy",
+      "template": {
+        "text": "Kopieren"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste"
+      },
+      "source": "Paste",
+      "template": {
+        "text": "Einfügen"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities"
+      },
+      "source": "entities",
+      "template": {
+        "text": "Entitäten"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only figures and merged entities can be merged"
+      },
+      "source": "Only figures and merged entities can be merged",
+      "template": {
+        "text": "Nur Figuren und zusammengeführte Entitäten können zusammengeführt werden"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You can undo this with Ctrl+Z."
+      },
+      "source": "You can undo this with Ctrl+Z.",
+      "template": {
+        "text": "Mit Strg+Z kann dies rückgängig gemacht werden."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These cannot be deleted:"
+      },
+      "source": "These cannot be deleted:",
+      "template": {
+        "text": "Diese können nicht gelöscht werden:"
+      }
     }
   ]
 }

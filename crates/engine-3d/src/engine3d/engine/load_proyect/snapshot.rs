@@ -102,6 +102,7 @@ pub fn saved_scene_from_snapshot_payload(
             is_npc: e.is_npc,
             npc_ai: e.npc_ai,
             box_shape: e.box_shape.clone(),
+            merged_mesh: e.merged_mesh.clone(),
         }
     }
 
@@ -308,6 +309,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             projectile: None,
             interactable: None,
             box_shape: None,
+            merged_mesh: None,
         },
         SavedEntity3D {
             id: 0,
@@ -343,6 +345,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
             projectile: None,
             interactable: None,
             box_shape: None,
+            merged_mesh: None,
         },
     ];
 
@@ -382,6 +385,7 @@ pub fn build_fp_placeholder_saved_scene(id: u32, name: &str) -> SavedScene {
         projectile: None,
         interactable: None,
         box_shape: None,
+        merged_mesh: None,
     };
 
     SavedScene {

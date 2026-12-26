@@ -79,6 +79,8 @@ pub struct EditorApp {
     /// `entity_meta` archived on `entity_removed`, restored if the engine emits
     /// `entity_restored` (undo/redo of an entity deletion).
     pub removed_entity_meta: std::collections::HashMap<u64, Value>,
+    /// Right-click menu of the viewport and its clipboard metadata.
+    pub viewport_menu: crate::editor::ui::viewport_menu::ViewportMenuState,
     /// Estado de la ventana nativa de configuración de controles.
     pub control_bindings: crate::editor::control_bindings::ControlBindingsState,
     /// Estado de la ventana nativa del generador de mundo.
@@ -314,6 +316,7 @@ impl EditorApp {
             entity_properties: crate::editor::entity_properties::EntityPropertiesState::default(),
             pending_retarget_removals: Vec::new(),
             removed_entity_meta: std::collections::HashMap::new(),
+            viewport_menu: Default::default(),
             control_bindings: crate::editor::control_bindings::ControlBindingsState::default(),
             worldgen: crate::editor::worldgen::WorldGenState::default(),
             plugins_modal: crate::editor::plugins::PluginsModalState::default(),

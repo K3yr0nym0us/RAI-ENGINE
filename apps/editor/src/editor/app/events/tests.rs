@@ -662,3 +662,4 @@ fn scene_script_reapply_clears_when_scene_has_no_script() {
 }
 
 mod retarget;
+mod viewport_menu;

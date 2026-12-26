@@ -548,7 +548,10 @@ impl App {
                                         {
                                             // Entidad: seleccionar y abrir propiedades;
                                             // emisor de partículas: abrir sus propiedades.
-                                            if let Some(id) = state.entity_at_pixel(cur.0, cur.1) {
+                                            if state.open_viewport_context_menu(cur.0, cur.1) {
+                                            } else if let Some(id) =
+                                                state.entity_at_pixel(cur.0, cur.1)
+                                            {
                                                 state.pick_entity(cur.0, cur.1);
                                                 crate::engine3d::ipc::send_event(
                                                     &EngineEvent::EntityPropertiesOpen { id },
@@ -930,6 +933,25 @@ impl App {
                                     EngineCommandCommon::Redo,
                                 ));
                             }
+                        }
+                        KeyCode::KeyC
+                            if pressed
+                                && !repeat
+                                && !state.is_preview_playing()
+                                && (self.ctrl_held || query_ctrl_held_os()) =>
+                        {
+                            let ids = state.selected_entities.clone();
+                            if !ids.is_empty() {
+                                state.copy_entities(&ids);
+                            }
+                        }
+                        KeyCode::KeyV
+                            if pressed
+                                && !repeat
+                                && !state.is_preview_playing()
+                                && (self.ctrl_held || query_ctrl_held_os()) =>
+                        {
+                            state.paste_entities(self.last_cursor.map(|(x, y)| [x, y]));
                         }
                         KeyCode::NumpadDecimal | KeyCode::Period
                             if pressed && !repeat && !state.is_preview_playing() =>

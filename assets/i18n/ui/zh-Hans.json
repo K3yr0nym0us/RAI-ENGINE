@@ -8694,6 +8694,66 @@
       "template": {
         "text": "锁定最大生命值"
       }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Copy"
+      },
+      "source": "Copy",
+      "template": {
+        "text": "复制"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Paste"
+      },
+      "source": "Paste",
+      "template": {
+        "text": "粘贴"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "entities"
+      },
+      "source": "entities",
+      "template": {
+        "text": "个实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Only figures and merged entities can be merged"
+      },
+      "source": "Only figures and merged entities can be merged",
+      "template": {
+        "text": "只能合并图形和已合并的实体"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "You can undo this with Ctrl+Z."
+      },
+      "source": "You can undo this with Ctrl+Z.",
+      "template": {
+        "text": "可以按 Ctrl+Z 撤销。"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "These cannot be deleted:"
+      },
+      "source": "These cannot be deleted:",
+      "template": {
+        "text": "以下对象无法删除："
+      }
     }
   ]
 }

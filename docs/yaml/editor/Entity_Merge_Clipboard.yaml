@@ -1,0 +1,47 @@
+feature: entity_merge_clipboard
+scope: 3D editor only
+
+context_menu:
+  trigger: right click without camera drag
+  on_marked_selection: # Ctrl-marked entities, or any selection of two or more
+    - merge_entities: only with two or more; disabled unless all are figures or merged
+    - copy
+    - paste: only with a non-empty clipboard
+    - delete: last, separated; own confirmation modal
+  on_empty_space_or_ground: paste only, with a non-empty clipboard
+  otherwise: entity or emitter properties, as before
+  keyboard: Ctrl+C copies the selection, Ctrl+V pastes at the cursor
+
+merge:
+  result: one entity, one boolean union (manifold-rust), one mesh per material
+  mergeable: [figures, merged entities]
+  excluded: [imported models, characters, NPC, player, cameras, lights, triggers, colliders, terrain]
+  inherits_from_first_marked: [name, scripts, controls, NPC flag, hardness, interactable, category]
+  collision: static trimesh of the surface when any part asked for collision
+  placement_obstacle: one box per source part, so openings stay free
+  failure: error message; the originals are left untouched
+  legacy: merge_entities command fuses figures and keeps the attachment for other entities
+
+clipboard:
+  copyable: [figures, merged entities, imported models]
+  paste: keeps the relative layout; new ids and names; repeatable
+
+undo: merge, paste and grouped delete are one Ctrl+Z / Ctrl+Y step each
+
+delete:
+  protected: player
+  command: delete_entities (undoable); the single button of the properties window still uses remove_entity
+
+manifest:
+  marker: "[Merged]"
+  field: merged_mesh
+  content: "submeshes[color, texture_path, positions, normals, uvs, indices], parts[center, rotation, half]"
+  limits: { vertices: 200000, indices: 600000, submeshes: 64, parts: 512 }
+  validation: untrusted on load (finite values, matching lengths, index range)
+
+engine_commands: [fuse_entities, copy_entities, paste_entities, delete_entities]
+engine_events: [viewport_context_menu, entities_copied, entities_pasted]
+sources:
+  - crates/engine-3d/src/engine3d/merge/
+  - apps/editor/src/editor/ui/viewport_menu.rs
+  - apps/editor/src/editor/ui/entity_delete.rs

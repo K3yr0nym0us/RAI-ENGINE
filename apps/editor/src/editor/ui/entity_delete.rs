@@ -1,0 +1,135 @@
+//! Entity deletion shared by the properties window and the viewport menu:
+//! protection rules, confirmation content and the resulting commands.
+
+use serde_json::{Value, json};
+
+use crate::editor::cli::Locale;
+use crate::editor::entity_properties::{ConfirmAction, ConfirmDialog};
+use crate::editor::i18n::tr;
+
+/// An entity the user asked to delete.
+#[derive(Debug, Clone)]
+pub(crate) struct DeleteTarget {
+    pub id: u64,
+    pub name: String,
+    pub is_player: bool,
+}
+
+/// State of a delete button: always visible, disabled for the Player.
+pub(crate) fn player_delete_button(is_player: bool) -> (bool, &'static str) {
+    if is_player {
+        (false, "The player cannot be deleted")
+    } else {
+        (true, "Delete")
+    }
+}
+
+/// Why `target` cannot be deleted, or `None` when it can.
+pub(crate) fn delete_block_reason(target: &DeleteTarget) -> Option<&'static str> {
+    let (enabled, reason) = player_delete_button(target.is_player);
+    (!enabled).then_some(reason)
+}
+
+fn confirm_label(locale: Locale) -> String {
+    format!("{} {}", tr(locale, "Yes,"), tr(locale, "delete"))
+}
+
+/// Confirmation of the delete button of one entity (no undo).
+pub(crate) fn single_dialog(locale: Locale, id: u64) -> ConfirmDialog {
+    ConfirmDialog {
+        title: tr(locale, "Confirm action").to_string(),
+        message: format!(
+            "{}\n\n{}",
+            tr(locale, "Are you sure you want to delete this entity?"),
+            tr(locale, "This action cannot be undone.")
+        ),
+        confirm_label: confirm_label(locale),
+        action: ConfirmAction::RemoveEntity(id),
+    }
+}
+
+/// Confirmation for a set of entities, removed as one undoable step. Protected
+/// ones are listed with their reason and left out; an empty `confirm_label`
+/// means nothing can be deleted.
+pub(crate) fn group_dialog(locale: Locale, targets: &[DeleteTarget]) -> ConfirmDialog {
+    let mut allowed = Vec::new();
+    let mut blocked = String::new();
+    for target in targets {
+        match delete_block_reason(target) {
+            Some(reason) => {
+                blocked.push_str(&format!("\n• {}: {}", target.name, tr(locale, reason)));
+            }
+            None => allowed.push(target.id),
+        }
+    }
+    let mut message = String::new();
+    if !allowed.is_empty() {
+        message = if targets.len() == 1 {
+            tr(locale, "Are you sure you want to delete this entity?").to_string()
+        } else {
+            format!(
+                "{} {} {}?",
+                tr(locale, "Are you sure you want to delete"),
+                allowed.len(),
+                tr(locale, "entities")
+            )
+        };
+        message.push_str("\n\n");
+        message.push_str(tr(locale, "You can undo this with Ctrl+Z."));
+    }
+    if !blocked.is_empty() {
+        if !message.is_empty() {
+            message.push_str("\n\n");
+        }
+        message.push_str(tr(locale, "These cannot be deleted:"));
+        message.push_str(&blocked);
+    }
+    ConfirmDialog {
+        title: tr(locale, "Confirm action").to_string(),
+        message,
+        confirm_label: if allowed.is_empty() {
+            String::new()
+        } else {
+            confirm_label(locale)
+        },
+        action: ConfirmAction::RemoveMultiple(allowed),
+    }
+}
+
+/// Engine command of a confirmed deletion.
+pub(crate) fn delete_command(action: &ConfirmAction) -> Option<Value> {
+    match action {
+        ConfirmAction::RemoveEntity(id) => Some(json!({ "cmd": "remove_entity", "id": id })),
+        ConfirmAction::RemoveMultiple(ids) => Some(json!({ "cmd": "delete_entities", "ids": ids })),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn target(id: u64, is_player: bool) -> DeleteTarget {
+        DeleteTarget {
+            id,
+            name: format!("e{id}"),
+            is_player,
+        }
+    }
+
+    #[test]
+    fn protected_entities_are_listed_and_left_out() {
+        let dialog = group_dialog(Locale::parse("en"), &[target(1, false), target(2, true)]);
+        assert!(dialog.message.contains("e2"));
+        assert_eq!(
+            delete_command(&dialog.action),
+            Some(json!({ "cmd": "delete_entities", "ids": [1] }))
+        );
+    }
+
+    #[test]
+    fn only_protected_entities_offer_no_confirmation() {
+        let dialog = group_dialog(Locale::parse("en"), &[target(2, true)]);
+        assert!(dialog.confirm_label.is_empty());
+    }
+}

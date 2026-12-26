@@ -300,6 +300,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             },
         );
     }
@@ -964,6 +965,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: Some("object".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         self.push_remove_entity_undo(id);
@@ -1003,6 +1005,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: Some("environment".to_string()),
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         self.push_remove_entity_undo(id);
@@ -1121,6 +1124,7 @@ impl State {
             visual_model_path: None,
             entity_category,
             box_shape,
+            merged_mesh: None,
         };
         self.save_registry.register_meta(id, meta);
         self.push_remove_entity_undo(id);
@@ -1143,7 +1147,7 @@ impl State {
         (mesh_idx, tex_idx)
     }
 
-    fn ensure_box_shape_texture(
+    pub(crate) fn ensure_box_shape_texture(
         &mut self,
         shape: &crate::engine3d::ipc::BoxShapeSnapshot,
     ) -> usize {
@@ -1440,6 +1444,7 @@ impl State {
                 visual_model_path: None,
                 entity_category: None,
                 box_shape: None,
+                merged_mesh: None,
             },
         );
         meta.kind = "model".to_string();
@@ -1478,21 +1483,4 @@ impl State {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn demo_textures_are_available_and_decodable() {
-        let dir = State::resolve_engine_assets_dir()
-            .unwrap_or_else(|| panic!("no se encontró la carpeta assets del motor"));
-        for name in ["Brick_Wall_BaseColor.jpg", "FootBall_BaseColor.jpg"] {
-            let path = dir.join(name);
-            let img = image::open(&path)
-                .unwrap_or_else(|error| panic!("textura ilegible {}: {error}", path.display()))
-                .to_rgba8();
-            let (w, h) = img.dimensions();
-            assert!(w > 0 && h > 0, "{name} vacía");
-            assert_eq!(img.as_raw().len(), (w * h * 4) as usize, "{name} RGBA");
-        }
-    }
-}
+mod tests;
