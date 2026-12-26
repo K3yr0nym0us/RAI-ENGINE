@@ -8,6 +8,10 @@ pub use rai_engine_ui::i18n::Locale;
 
 /// Persists the locale for the launcher and the next editor session.
 pub fn save_locale(locale: Locale) {
+    // Tests drive the same handlers and must not touch the user's preferences.
+    if cfg!(test) {
+        return;
+    }
     if let Err(error) = rai_engine_core::preferences::save_locale(locale.as_str()) {
         log::warn!("[editor] no se pudo guardar el idioma: {error}");
     }
