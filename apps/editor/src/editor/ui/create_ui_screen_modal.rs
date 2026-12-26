@@ -8,7 +8,6 @@ use egui_phosphor::regular as icons;
 
 use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
-use crate::editor::ui_screens::UiScreenEntry;
 
 use super::components::{self as ui_kit, ModalButtonStyle};
 
@@ -20,7 +19,6 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     let locale = app.cli.locale;
     let scope = draft.scope.clone();
     let default_name = draft.default_name.clone();
-    let is_player = scope == "player";
     let mut confirm = false;
 
     ui_kit::modal_panel(ui, |ui| {
@@ -60,32 +58,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
     };
 
     if let Some(name) = submitted {
-        let id = app.ui_screens.next_id();
-        let list = if is_player {
-            &mut app.ui_screens.player
-        } else {
-            &mut app.ui_screens.menu
-        };
-        list.push(UiScreenEntry {
-            id: id.clone(),
-            name: name.clone(),
-            active: false,
-            enabled: true,
-            script_rhai: String::new(),
-            open_key: String::new(),
-        });
-
-        if is_player {
-            app.sync_player_ui_screens();
-        } else {
-            app.sync_ui_menus();
-        }
+        let id = crate::editor::hud_editor::create_screen(app, &scope, &name);
         // Abre directamente el editor nativo para la pantalla nueva (HUD o menú).
         crate::editor::hud_editor::begin_edit(app, &scope, &id);
-        app.push_log(
-            format!("[Interfaz de usuario] Pantalla «{name}» creada"),
-            false,
-        );
     }
     if confirm {
         app.left_sidebar.pending_create_ui_screen = None;

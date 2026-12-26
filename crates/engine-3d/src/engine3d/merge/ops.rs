@@ -148,7 +148,7 @@ impl State {
         send_event(&EngineEvent::MultiSelectChanged { ids: Vec::new() });
     }
 
-    fn select_only(&mut self, ids: &[EntityId]) {
+    pub(crate) fn select_only(&mut self, ids: &[EntityId]) {
         self.selected_entities = ids.to_vec();
         self.selected_entity = ids.first().copied();
         if let Some(id) = self.selected_entity {

@@ -231,6 +231,59 @@ fn screen_elements_for_resolve(app: &EditorApp) -> Option<Vec<HudElement>> {
     }
 }
 
+/// Registers a new HUD (`player`) or UI Menu (`menu`) screen and syncs the engine.
+pub fn create_screen(app: &mut EditorApp, scope: &str, name: &str) -> String {
+    let id = app.ui_screens.next_id();
+    let list = if scope == "player" {
+        &mut app.ui_screens.player
+    } else {
+        &mut app.ui_screens.menu
+    };
+    list.push(crate::editor::ui_screens::UiScreenEntry {
+        id: id.clone(),
+        name: name.to_string(),
+        active: false,
+        enabled: true,
+        script_rhai: String::new(),
+        open_key: String::new(),
+    });
+    if scope == "player" {
+        app.sync_player_ui_screens();
+    } else {
+        app.sync_ui_menus();
+    }
+    app.push_log(
+        format!("[Interfaz de usuario] Pantalla «{name}» creada"),
+        false,
+    );
+    id
+}
+
+/// Removes a screen from the catalog, its cached elements and the engine.
+pub fn delete_screen(app: &mut EditorApp, scope: &str, id: &str) {
+    let list = if scope == "menu" {
+        &mut app.ui_screens.menu
+    } else {
+        &mut app.ui_screens.player
+    };
+    list.retain(|screen| screen.id != id);
+    // Su slot en la caché por pantalla muere con ella (la resolución
+    // de «Belt»/«Life» tampoco la volvería a encontrar ya activa).
+    app.hud_elements_by_screen
+        .remove(&(scope.to_string(), id.to_string()));
+    if scope == "player" {
+        app.sync_player_ui_screens();
+        if !app.ui_screens.player.iter().any(|screen| screen.active) {
+            app.send_engine(json!({
+                "cmd": "set_active_player_ui_screen",
+                "screen_id": Value::Null,
+            }));
+        }
+    } else {
+        app.sync_ui_menus();
+    }
+}
+
 pub fn rename(app: &mut EditorApp, name: &str) {
     let trimmed = name.trim();
     if trimmed.is_empty() {

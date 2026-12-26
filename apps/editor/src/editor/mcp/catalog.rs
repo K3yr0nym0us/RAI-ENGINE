@@ -121,11 +121,11 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "editor_action",
-            "description": "Run an editor action. Supported actions: open_panel (args.key: scenes/resources/entities/ui/herramientas/controles/camera/mundo), save_project (args.path optional; required if project was never saved; waits for editor_save_finished when requested).",
+            "description": "Run an editor action. open_panel (args.key: scenes/resources/entities/ui/herramientas/controles/camera/mundo). save_project (args.path optional; required if never saved; waits for editor_save_finished when requested). UI screens: list_screens, create_screen {scope: player|menu, name}, update_screen {id, name?, active? (player), script?, open_key?, enabled? (menu)}, delete_screen {id}, edit_screen {id} (needed before adding or positioning HUD elements), end_edit_screen. Blueprints: list_blueprints, create_blueprint {entity_id} (send select_entity first), update_blueprint {id, name?, category?, scale?, rotation?, physics_enabled?, physics_type?, scripts?: [{name, source}]}, delete_blueprint {id}. Interaction tooltips: list_tooltips, create_tooltip {name, key?, trigger?: press|hold, action?: script|animation, script?, script_name?, animation_id?, max_distance?, tooltip_distance?, once?, highlight?, highlight_color?: [r,g,b], entity_id?}, update_tooltip {id, ...same}, delete_tooltip {id}; assign one with set_interactable tooltip_id.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["open_panel", "save_project"]},
+                    "action": {"type": "string", "enum": ["open_panel", "save_project", "list_screens", "create_screen", "update_screen", "delete_screen", "edit_screen", "end_edit_screen", "list_blueprints", "create_blueprint", "update_blueprint", "delete_blueprint", "list_tooltips", "create_tooltip", "update_tooltip", "delete_tooltip"]},
                     "args": {"type": "object"},
                     "wait_for": {"type": "string"},
                     "match": {"type": "object"},
@@ -369,6 +369,7 @@ fn only3d_commands() -> &'static [&'static str] {
         "copy_entities",
         "paste_entities",
         "delete_entities",
+        "select_entity",
         "set_sun_hidden",
         "capture_blueprint_geometry",
         "set_animation_root_motion",

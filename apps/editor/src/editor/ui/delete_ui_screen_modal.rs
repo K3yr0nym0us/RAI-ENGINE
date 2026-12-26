@@ -5,7 +5,6 @@
 
 use egui::RichText;
 use egui_phosphor::regular as icons;
-use serde_json::{Value, json};
 
 use crate::editor::app::EditorApp;
 use crate::editor::i18n::tr;
@@ -57,31 +56,8 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
         });
 
     if confirm {
-        // El editor nativo es la fuente de verdad: borra la pantalla y
-        // sincroniza el catálogo con el motor directamente.
-        {
-            let list = if scope == "menu" {
-                &mut app.ui_screens.menu
-            } else {
-                &mut app.ui_screens.player
-            };
-            list.retain(|screen| screen.id != id);
-        }
-        // Su slot en la caché por pantalla muere con ella (la resolución
-        // de «Belt»/«Life» tampoco la volvería a encontrar ya activa).
-        app.hud_elements_by_screen
-            .remove(&(scope.clone(), id.clone()));
-        if scope == "player" {
-            app.sync_player_ui_screens();
-            if !app.ui_screens.player.iter().any(|screen| screen.active) {
-                app.send_engine(json!({
-                    "cmd": "set_active_player_ui_screen",
-                    "screen_id": Value::Null,
-                }));
-            }
-        } else {
-            app.sync_ui_menus();
-        }
+        // El editor nativo es la fuente de verdad del catálogo.
+        crate::editor::hud_editor::delete_screen(app, &scope, &id);
         app.left_sidebar.pending_delete_ui_screen = None;
     }
 }

@@ -207,7 +207,14 @@ impl EditorWindow {
                     baseline_seq,
                 })
             }
-            _ => Err(format!("unknown editor action: {action}")),
+            _ => {
+                let value =
+                    crate::editor::mcp::authoring::run(&mut self.app, action, &action_args)?;
+                Ok(UiResult {
+                    value,
+                    baseline_seq,
+                })
+            }
         }
     }
 }

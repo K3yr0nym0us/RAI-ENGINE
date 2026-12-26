@@ -1,0 +1,526 @@
+//! `editor_action` handlers for the project catalogs the editor owns: UI screens,
+//! blueprints and interaction tooltips. They reuse the code paths of the UI.
+
+use serde_json::{Map, Value, json};
+
+use crate::editor::app::EditorApp;
+use crate::editor::entity_properties::ConvertBlueprintDraft;
+use crate::editor::ui::convert_blueprint_modal::{blueprint_category, convert_to_blueprint};
+use crate::editor::ui::sidebar_left::{TooltipDraft, sync_command};
+use crate::editor::ui_screens::UiScreenEntry;
+
+pub(crate) fn run(app: &mut EditorApp, action: &str, args: &Value) -> Result<Value, String> {
+    let args = args
+        .as_object()
+        .ok_or_else(|| "editor_action args must be an object".to_string())?;
+    let allowed: &[&str] = match action {
+        "list_screens" | "end_edit_screen" | "list_blueprints" | "list_tooltips" => &[],
+        "create_screen" => &["scope", "name"],
+        "update_screen" => &["id", "name", "active", "script", "open_key", "enabled"],
+        "delete_screen" | "edit_screen" | "delete_blueprint" | "delete_tooltip" => &["id"],
+        "create_blueprint" => &["entity_id"],
+        "update_blueprint" => &[
+            "id",
+            "name",
+            "category",
+            "scale",
+            "rotation",
+            "physics_enabled",
+            "physics_type",
+            "scripts",
+        ],
+        "create_tooltip" => TOOLTIP_FIELDS,
+        "update_tooltip" => &[TOOLTIP_FIELDS, &["id"]].concat(),
+        _ => return Err(format!("unknown editor action: {action}")),
+    };
+    if let Some(key) = args.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(format!(
+            "unknown argument '{key}' for {action}; expected: {}",
+            allowed.join(", ")
+        ));
+    }
+    match action {
+        "list_screens" => Ok(list_screens(app)),
+        "create_screen" => create_screen(app, args),
+        "update_screen" => update_screen(app, args),
+        "delete_screen" => {
+            let (scope, id) = find_screen(app, args)?;
+            if app.hud_editor.open && app.hud_editor.screen_id == id {
+                crate::editor::hud_editor::end_edit(app);
+            }
+            crate::editor::hud_editor::delete_screen(app, scope, &id);
+            Ok(json!({ "ok": true, "id": id }))
+        }
+        "edit_screen" => {
+            let (scope, id) = find_screen(app, args)?;
+            crate::editor::hud_editor::begin_edit(app, scope, &id);
+            Ok(json!({ "ok": true, "id": id, "scope": scope }))
+        }
+        "end_edit_screen" => {
+            crate::editor::hud_editor::end_edit(app);
+            Ok(json!({ "ok": true }))
+        }
+        "list_blueprints" => {
+            let mut blueprints = app.project_state.blueprints.clone();
+            for blueprint in blueprints.iter_mut().filter_map(Value::as_object_mut) {
+                blueprint.remove("merged_mesh");
+            }
+            Ok(json!({ "blueprints": blueprints }))
+        }
+        "create_blueprint" => create_blueprint(app, args),
+        "update_blueprint" => update_blueprint(app, args),
+        "delete_blueprint" => delete_blueprint(app, args),
+        "list_tooltips" => Ok(json!({ "tooltips": app.project_state.interaction_tooltips })),
+        "create_tooltip" => upsert_tooltip(app, args, None),
+        "update_tooltip" => {
+            let id = required_str(args, "id")?.to_string();
+            upsert_tooltip(app, args, Some(id))
+        }
+        "delete_tooltip" => {
+            let id = required_str(args, "id")?;
+            let list = &mut app.project_state.interaction_tooltips;
+            let before = list.len();
+            list.retain(|item| item.get("id").and_then(Value::as_str) != Some(id));
+            if list.len() == before {
+                return Err(format!("unknown tooltip id: {id}"));
+            }
+            app.send_engine(sync_command(app));
+            Ok(json!({ "ok": true, "id": id }))
+        }
+        _ => Err(format!("unknown editor action: {action}")),
+    }
+}
+
+fn required_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, String> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("args.{key} (non-empty string) is required"))
+}
+
+fn optional_str<'a>(args: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>, String> {
+    match args.get(key) {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value)),
+        Some(_) => Err(format!("args.{key} must be a string")),
+    }
+}
+
+fn optional_bool(args: &Map<String, Value>, key: &str) -> Result<Option<bool>, String> {
+    match args.get(key) {
+        None => Ok(None),
+        Some(Value::Bool(value)) => Ok(Some(*value)),
+        Some(_) => Err(format!("args.{key} must be a boolean")),
+    }
+}
+
+fn numbers<const N: usize>(
+    args: &Map<String, Value>,
+    key: &str,
+) -> Result<Option<[f64; N]>, String> {
+    let Some(value) = args.get(key) else {
+        return Ok(None);
+    };
+    let list: Option<Vec<f64>> = value
+        .as_array()
+        .and_then(|items| items.iter().map(Value::as_f64).collect());
+    list.and_then(|list| <[f64; N]>::try_from(list).ok())
+        .map(Some)
+        .ok_or_else(|| format!("args.{key} must be an array of {N} numbers"))
+}
+
+// ---- UI screens ----
+
+fn list_screens(app: &EditorApp) -> Value {
+    let list = |screens: &[UiScreenEntry]| -> Vec<Value> {
+        screens
+            .iter()
+            .map(|s| {
+                json!({
+                    "id": s.id, "name": s.name, "active": s.active, "enabled": s.enabled,
+                    "script": s.script_rhai, "open_key": s.open_key,
+                })
+            })
+            .collect()
+    };
+    json!({ "player": list(&app.ui_screens.player), "menu": list(&app.ui_screens.menu) })
+}
+
+fn find_screen(
+    app: &EditorApp,
+    args: &Map<String, Value>,
+) -> Result<(&'static str, String), String> {
+    let id = required_str(args, "id")?;
+    if app.ui_screens.player.iter().any(|s| s.id == id) {
+        Ok(("player", id.to_string()))
+    } else if app.ui_screens.menu.iter().any(|s| s.id == id) {
+        Ok(("menu", id.to_string()))
+    } else {
+        Err(format!("unknown screen id: {id}"))
+    }
+}
+
+fn create_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let scope = required_str(args, "scope")?;
+    if !matches!(scope, "player" | "menu") {
+        return Err("args.scope must be player or menu".into());
+    }
+    let name = required_str(args, "name")?;
+    let id = crate::editor::hud_editor::create_screen(app, scope, name);
+    Ok(json!({ "ok": true, "id": id, "scope": scope }))
+}
+
+fn update_screen(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let (scope, id) = find_screen(app, args)?;
+    let name = optional_str(args, "name")?.map(str::trim);
+    let script = optional_str(args, "script")?;
+    let open_key = optional_str(args, "open_key")?;
+    let enabled = optional_bool(args, "enabled")?;
+    let active = optional_bool(args, "active")?;
+    if name == Some("") {
+        return Err("args.name must not be empty".into());
+    }
+    if scope == "player" && (script.is_some() || open_key.is_some() || enabled.is_some()) {
+        return Err("script, open_key and enabled only apply to menu screens".into());
+    }
+    if scope == "menu" && active.is_some() {
+        return Err("active only applies to player screens".into());
+    }
+    let screens = if scope == "menu" {
+        &mut app.ui_screens.menu
+    } else {
+        &mut app.ui_screens.player
+    };
+    for screen in screens.iter_mut() {
+        if screen.id != id {
+            // Only one player screen is active at a time.
+            if active == Some(true) {
+                screen.active = false;
+            }
+            continue;
+        }
+        if let Some(name) = name {
+            screen.name = name.to_string();
+        }
+        if let Some(script) = script {
+            screen.script_rhai = script.to_string();
+        }
+        if let Some(open_key) = open_key {
+            screen.open_key = open_key.trim().to_uppercase();
+        }
+        screen.enabled = enabled.unwrap_or(screen.enabled);
+        screen.active = active.unwrap_or(screen.active);
+    }
+    if scope == "menu" {
+        app.sync_ui_menus();
+    } else {
+        app.sync_player_ui_screens();
+        if let Some(active) = active {
+            app.send_engine(json!({
+                "cmd": "set_active_player_ui_screen",
+                "screen_id": if active { json!(id) } else { Value::Null },
+            }));
+        }
+    }
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+// ---- Blueprints ----
+
+fn blueprint_index(app: &EditorApp, args: &Map<String, Value>) -> Result<usize, String> {
+    let id = required_str(args, "id")?;
+    app.project_state
+        .blueprints
+        .iter()
+        .position(|b| b.get("id").and_then(Value::as_str) == Some(id))
+        .ok_or_else(|| format!("unknown blueprint id: {id}"))
+}
+
+fn create_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let entity_id = args
+        .get("entity_id")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "args.entity_id is required".to_string())?;
+    let entity = app
+        .selected_entity
+        .as_ref()
+        .filter(|entity| entity.id == entity_id)
+        .ok_or_else(|| {
+            "the entity is not selected: send engine_command select_entity with wait_for entity_selected first"
+                .to_string()
+        })?;
+    let draft = ConvertBlueprintDraft {
+        entity_id,
+        entity_name: entity.name.clone(),
+    };
+    let id = convert_to_blueprint(app, &draft);
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+fn update_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let index = blueprint_index(app, args)?;
+    let mut patch = Map::new();
+    if let Some(name) = optional_str(args, "name")? {
+        patch.insert("name".into(), json!(name));
+    }
+    if let Some(category) = optional_str(args, "category")? {
+        let (entity_category, category) = blueprint_category(category);
+        patch.insert("entity_category".into(), json!(entity_category));
+        patch.insert("category".into(), json!(category));
+    }
+    if let Some(scale) = numbers::<3>(args, "scale")? {
+        patch.insert("scale".into(), json!(scale));
+    }
+    if let Some(rotation) = numbers::<4>(args, "rotation")? {
+        patch.insert("rotation".into(), json!(rotation));
+    }
+    if let Some(enabled) = optional_bool(args, "physics_enabled")? {
+        patch.insert("physics_enabled".into(), json!(enabled));
+    }
+    if let Some(body) = optional_str(args, "physics_type")? {
+        patch.insert("physics_type".into(), json!(body));
+    }
+    if let Some(scripts) = args.get("scripts") {
+        let valid = scripts.as_array().is_some_and(|list| {
+            list.iter().all(|script| {
+                script.get("name").is_some_and(Value::is_string)
+                    && script.get("source").is_some_and(Value::is_string)
+            })
+        });
+        if !valid {
+            return Err("args.scripts must be an array of {name, source}".into());
+        }
+        patch.insert("scripts".into(), scripts.clone());
+    }
+    let blueprint = app.project_state.blueprints[index]
+        .as_object_mut()
+        .ok_or_else(|| "corrupt blueprint entry".to_string())?;
+    blueprint.extend(patch);
+    Ok(json!({ "ok": true, "id": blueprint.get("id") }))
+}
+
+fn delete_blueprint(app: &mut EditorApp, args: &Map<String, Value>) -> Result<Value, String> {
+    let index = blueprint_index(app, args)?;
+    let blueprint = app.project_state.blueprints.remove(index);
+    let id = blueprint.get("id").cloned().unwrap_or(Value::Null);
+    // Unlink the entities that pointed at it.
+    for meta in app
+        .project_state
+        .entity_meta
+        .values_mut()
+        .filter_map(Value::as_object_mut)
+    {
+        if meta.get("blueprintId") == Some(&id) {
+            meta.remove("blueprintId");
+            meta.remove("blueprintSource");
+        }
+    }
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+// ---- Interaction tooltips ----
+
+const TOOLTIP_FIELDS: &[&str] = &[
+    "name",
+    "key",
+    "trigger",
+    "action",
+    "script",
+    "script_name",
+    "animation_id",
+    "max_distance",
+    "tooltip_distance",
+    "once",
+    "highlight",
+    "highlight_color",
+    "entity_id",
+];
+
+fn upsert_tooltip(
+    app: &mut EditorApp,
+    args: &Map<String, Value>,
+    id: Option<String>,
+) -> Result<Value, String> {
+    let list = &app.project_state.interaction_tooltips;
+    let mut draft = match &id {
+        Some(id) => TooltipDraft::from_value(
+            list.iter()
+                .find(|item| item.get("id").and_then(Value::as_str) == Some(id))
+                .ok_or_else(|| format!("unknown tooltip id: {id}"))?,
+        ),
+        None => TooltipDraft {
+            id: next_tooltip_id(list),
+            name: required_str(args, "name")?.to_string(),
+            ..TooltipDraft::default()
+        },
+    };
+    if let Some(name) = optional_str(args, "name")? {
+        draft.name = name.to_string();
+    }
+    if let Some(key) = optional_str(args, "key")? {
+        draft.key = key.trim().to_uppercase();
+    }
+    if let Some(trigger) = optional_str(args, "trigger")? {
+        if !matches!(trigger, "press" | "hold") {
+            return Err("args.trigger must be press or hold".into());
+        }
+        draft.trigger = trigger.to_string();
+    }
+    if let Some(action) = optional_str(args, "action")? {
+        if !matches!(action, "script" | "animation") {
+            return Err("args.action must be script or animation".into());
+        }
+        draft.action = action.to_string();
+    }
+    if let Some(script) = optional_str(args, "script")? {
+        draft.action_ref_source = script.to_string();
+        if draft.action_ref_name.is_empty() {
+            draft.action_ref_name = format!("{}_script", draft.id);
+        }
+    }
+    if let Some(name) = optional_str(args, "script_name")? {
+        draft.action_ref_name = name.to_string();
+    }
+    if let Some(animation) = optional_str(args, "animation_id")? {
+        draft.animation_id = animation.to_string();
+    }
+    for (key, target) in [
+        ("max_distance", &mut draft.max_distance),
+        ("tooltip_distance", &mut draft.tooltip_distance),
+    ] {
+        if let Some(value) = args.get(key) {
+            let value = value
+                .as_f64()
+                .filter(|v| *v > 0.0)
+                .ok_or_else(|| format!("args.{key} must be a positive number"))?;
+            *target = value.to_string();
+        }
+    }
+    draft.once = optional_bool(args, "once")?.unwrap_or(draft.once);
+    draft.highlight = optional_bool(args, "highlight")?.unwrap_or(draft.highlight);
+    if let Some(color) = numbers::<3>(args, "highlight_color")? {
+        draft.highlight_color = color.map(|channel| channel.clamp(0.0, 255.0) as u8);
+    }
+    if let Some(owner) = args.get("entity_id") {
+        draft.owner_entity_id = Some(
+            owner
+                .as_u64()
+                .ok_or_else(|| "args.entity_id must be an entity id".to_string())?,
+        );
+    }
+    let value = draft.to_value();
+    let list = &mut app.project_state.interaction_tooltips;
+    match list
+        .iter_mut()
+        .find(|item| item.get("id").and_then(Value::as_str) == Some(draft.id.as_str()))
+    {
+        Some(existing) => *existing = value,
+        None => list.push(value),
+    }
+    app.send_engine(sync_command(app));
+    Ok(json!({ "ok": true, "id": draft.id }))
+}
+
+fn next_tooltip_id(list: &[Value]) -> String {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+    // Two calls within the same millisecond must not share an id.
+    (0..)
+        .map(|offset| format!("tt_{}", millis + offset))
+        .find(|id| {
+            list.iter()
+                .all(|item| item.get("id").and_then(Value::as_str) != Some(id))
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::cli::Cli;
+
+    fn app() -> EditorApp {
+        EditorApp::new(Cli::default())
+    }
+
+    #[test]
+    fn menu_screen_keeps_script_and_open_key() {
+        let mut app = app();
+        let created = run(
+            &mut app,
+            "create_screen",
+            &json!({"scope":"menu","name":"Victory"}),
+        )
+        .unwrap();
+        let id = created["id"].clone();
+        run(
+            &mut app,
+            "update_screen",
+            &json!({"id": id, "script":"fn on_ui_start() {}", "open_key":"f5"}),
+        )
+        .unwrap();
+        let screen = app.ui_screens.menu.iter().find(|s| s.name == "Victory");
+        let screen = screen.expect("screen");
+        assert_eq!(screen.open_key, "F5");
+        assert_eq!(screen.script_rhai, "fn on_ui_start() {}");
+        run(&mut app, "delete_screen", &json!({"id": id})).unwrap();
+        assert!(app.ui_screens.menu.iter().all(|s| s.name != "Victory"));
+    }
+
+    #[test]
+    fn tooltip_crud_reaches_project_state() {
+        let mut app = app();
+        let first = run(&mut app, "create_tooltip", &json!({"name":"Door"})).unwrap();
+        let second = run(&mut app, "create_tooltip", &json!({"name":"Key"})).unwrap();
+        assert_ne!(first["id"], second["id"]);
+        run(
+            &mut app,
+            "update_tooltip",
+            &json!({"id": first["id"], "key":"e", "max_distance": 2.5}),
+        )
+        .unwrap();
+        let door = app
+            .project_state
+            .interaction_tooltips
+            .iter()
+            .find(|t| t["id"] == first["id"])
+            .expect("tooltip");
+        assert_eq!(door["name"], "Door");
+        assert_eq!(door["key"], "E");
+        assert_eq!(door["max_distance"], "2.5");
+        run(&mut app, "delete_tooltip", &json!({"id": first["id"]})).unwrap();
+        assert!(run(&mut app, "delete_tooltip", &json!({"id": first["id"]})).is_err());
+    }
+
+    #[test]
+    fn blueprint_update_and_delete_unlink_entities() {
+        let mut app = app();
+        app.project_state.blueprints = vec![json!({"id":"bp_1","name":"a"})];
+        app.project_state
+            .entity_meta
+            .insert("4".into(), json!({"blueprintId":"bp_1"}));
+        run(
+            &mut app,
+            "update_blueprint",
+            &json!({"id":"bp_1","name":"b"}),
+        )
+        .unwrap();
+        assert_eq!(app.project_state.blueprints[0]["name"], "b");
+        run(&mut app, "delete_blueprint", &json!({"id":"bp_1"})).unwrap();
+        assert!(app.project_state.blueprints.is_empty());
+        assert!(
+            app.project_state.entity_meta["4"]
+                .get("blueprintId")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn unknown_arguments_are_rejected() {
+        let error = run(&mut app(), "create_screen", &json!({"scop":"menu"})).unwrap_err();
+        assert!(error.contains("scop"));
+    }
+}

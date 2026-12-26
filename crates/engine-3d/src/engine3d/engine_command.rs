@@ -600,6 +600,10 @@ pub enum EngineCommand3dOnly {
         #[serde(default)]
         rotation: f32,
     },
+    /// Selects one entity as a viewport click would (answers `entity_selected`).
+    SelectEntity {
+        id: u32,
+    },
     /// Lista entidades de la escena activa (respuesta: `entity_list`).
     ListEntities,
     /// Captura el último viewport 3D renderizado a PNG (respuesta: `viewport_captured`).

@@ -70,7 +70,7 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut EditorApp) {
 }
 
 /// Crea el blueprint a partir del meta guardado de la entidad y la enlaza.
-fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprintDraft) {
+pub(crate) fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprintDraft) -> String {
     let id = draft.entity_id;
     let meta = app
         .project_state
@@ -180,6 +180,7 @@ fn convert_to_blueprint(app: &mut EditorApp, draft: &ConvertBlueprintDraft) {
         ),
         false,
     );
+    blueprint_id
 }
 
 /// Categoría original de la entidad. Primero el motor (vale también para
@@ -222,7 +223,7 @@ fn original_entity_category(app: &EditorApp, id: u64, meta: &Value) -> String {
 
 /// Agrupa la categoría para la pestaña de construcción rápida y conserva la
 /// categoría real (`entity_category`) para colocarla con su física correcta.
-fn blueprint_category(original: &str) -> (String, &'static str) {
+pub(crate) fn blueprint_category(original: &str) -> (String, &'static str) {
     let normalized = original.trim().to_ascii_lowercase();
     match normalized.as_str() {
         "character" => ("character".to_string(), "character"),

@@ -45,6 +45,15 @@ impl State {
             EngineCommand::Only3d(EngineCommand3dOnly::ClearEditorUndoRedo) => {
                 self.clear_editor_undo_redo();
             }
+            EngineCommand::Only3d(EngineCommand3dOnly::SelectEntity { id }) => {
+                if self.world.entities().contains(&id) {
+                    self.select_only(&[id]);
+                } else {
+                    send_event(&EngineEvent::Error {
+                        message: format!("select_entity: unknown entity {id}"),
+                    });
+                }
+            }
             EngineCommand::Only3d(EngineCommand3dOnly::ListEntities) => {
                 self.send_entity_list();
             }
