@@ -153,9 +153,6 @@ pub(super) const TEXTURE_UPSCALE_REVIEW_HEIGHT: f64 = 560.0;
 /// Terraforming shape picker: intro line + three stacked full-width buttons.
 pub(super) const TERRAFORM_PICKER_WIDTH: f64 = 340.0;
 pub(super) const TERRAFORM_PICKER_HEIGHT: f64 = 300.0;
-/// Figure picker: only the shape grid.
-pub(super) const SHAPE_TOOL_WIDTH: f64 = 380.0;
-pub(super) const SHAPE_TOOL_HEIGHT: f64 = 248.0;
 /// Selector de personaje destino para enviar una animación: rejilla de
 /// tarjetas con miniatura, mismo ancho que la biblioteca de modelos.
 pub(super) const ANIMATION_SEND_WIDTH: f64 = 640.0;

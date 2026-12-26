@@ -13,6 +13,8 @@ updated: 2026-12-16
 
 principle: |
   La modal es una ventana winit nativa independiente (NativeModal::EntityProperties).
+  Se abre en la esquina superior izquierda del editor (modal_window/layout.rs::
+  opens_at_editor_corner, compartido con Figures); si el usuario la mueve, no se recoloca.
   No hay EngineProvider, sesiones IPC ni hosts React: el editor posee el estado y
   envía comandos al motor en proceso. Cero delegación a Electron/React.
 

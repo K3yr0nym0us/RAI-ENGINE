@@ -141,6 +141,49 @@ pub(super) fn entity_props_target_height(content_height: f64, editor_height: f64
     }
 }
 
+/// Windows that open at the editor's top-left corner instead of centred.
+pub(super) fn opens_at_editor_corner(kind: NativeModal) -> bool {
+    matches!(kind, NativeModal::ShapeTool | NativeModal::EntityProperties)
+}
+
+/// Outer position (physical px) of a corner window: the editor's corner, kept
+/// on the monitor. `border` is the invisible side frame a maximized window
+/// hangs off the screen with; the title bar is never cut.
+pub(super) fn editor_corner_position(
+    editor: (i32, i32),
+    window_width: i32,
+    monitor: Option<((i32, i32), i32)>,
+    border: i32,
+) -> (i32, i32) {
+    let Some(((left, top), width)) = monitor else {
+        return editor;
+    };
+    let x = editor
+        .0
+        .min(left + width - window_width + border)
+        .max(left - border);
+    (x, editor.1.max(top))
+}
+
+/// Initial inner height (logical px) of a window anchored at the editor's top
+/// edge: the content height, capped so the outer window stays inside both the
+/// editor and the monitor. The window scrolls when capped.
+pub(super) fn anchored_height(
+    content_height: f64,
+    editor_top: f64,
+    editor_height: f64,
+    monitor: Option<(f64, f64)>,
+    decoration_height: f64,
+) -> f64 {
+    let mut bottom = editor_top + editor_height;
+    let mut top = editor_top;
+    if let Some((monitor_top, monitor_height)) = monitor {
+        top = top.max(monitor_top);
+        bottom = bottom.min(monitor_top + monitor_height);
+    }
+    content_height.min((bottom - top - decoration_height).max(MIN_INNER_HEIGHT))
+}
+
 /// Qué ventana ocupa el slot coexistente del tooltip (nunca la principal):
 /// la cadena del editor de definición con sus sub-editores. Orden espejo de
 /// la antigua cadena principal (quitar script > editor de script), con el

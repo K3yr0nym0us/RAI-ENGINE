@@ -50,6 +50,7 @@ native_windows:
     window: native external (winit), top-left of the editor
     content: figure buttons only; no figure preselected
     options: edited in entity properties via right click on the entity
+    size: narrow (3 cards per row); height fits all rows, scrolls if the editor or screen is shorter
   submodales_egui: |
     Algunas confirmaciones se pintan como `egui::Modal` dentro del viewport
     (clear_scene_modal, globalize_model_modal, load_from_scene_modal,

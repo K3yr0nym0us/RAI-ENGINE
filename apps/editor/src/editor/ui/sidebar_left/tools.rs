@@ -57,16 +57,25 @@ pub(super) fn tools_body(
         ),
         (
             Some("quick_build"),
-            icons::WRENCH,
-            crate::editor::i18n::tr(locale, "Construction"),
-            crate::editor::i18n::tr(locale, "Quick"),
-            crate::editor::i18n::tr(locale, "Quick build"),
+            icons::BLUEPRINT,
+            "Blueprints",
+            crate::editor::i18n::tr(locale, "Management"),
+            crate::editor::i18n::tr(locale, "Blueprints management"),
             crate::editor::theme::WARNING,
             crate::editor::i18n::tr(locale, "Quick build from blueprint"),
         ),
     ];
 
     if is_3d {
+        cards.push((
+            Some("place_box_shape"),
+            icons::CUBE,
+            crate::editor::i18n::tr(locale, "Create"),
+            crate::editor::i18n::tr(locale, "Figures"),
+            crate::editor::i18n::tr(locale, "Create figures"),
+            crate::editor::theme::INFO,
+            crate::editor::i18n::tr(locale, "Create figures"),
+        ));
         cards.push((
             Some("terraform"),
             icons::MOUNTAINS,
@@ -75,15 +84,6 @@ pub(super) fn tools_body(
             crate::editor::i18n::tr(locale, "Terraforming tool"),
             crate::editor::theme::WARNING,
             crate::editor::i18n::tr(locale, "Open terraforming tool"),
-        ));
-        cards.push((
-            Some("place_box_shape"),
-            icons::CUBE,
-            crate::editor::i18n::tr(locale, "Create"),
-            crate::editor::i18n::tr(locale, "Figures"),
-            crate::editor::i18n::tr(locale, "Create figures"),
-            crate::editor::theme::ACCENT,
-            crate::editor::i18n::tr(locale, "Create figures"),
         ));
         cards.push((
             Some("socket_config"),

@@ -4925,16 +4925,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "RAI-ENGINE — Editor (egui)"
-      },
-      "source": "RAI-ENGINE — Editor (egui)",
-      "template": {
-        "text": "RAI-ENGINE — Editor (egui)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Resolution tier"
       },
       "source": "Resolution tier",
@@ -8893,6 +8883,36 @@
       "source": "Damage per hit",
       "template": {
         "text": "Damage per hit"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "[Click] place · Hold [Q] [E] rotate · [Esc] back"
+      },
+      "source": "[Click] place · Hold [Q] [E] rotate · [Esc] back",
+      "template": {
+        "text": "[Click] place · Hold [Q] [E] rotate · [Esc] back"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Management"
+      },
+      "source": "Management",
+      "template": {
+        "text": "Management"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprints management"
+      },
+      "source": "Blueprints management",
+      "template": {
+        "text": "Blueprints management"
       }
     }
   ]

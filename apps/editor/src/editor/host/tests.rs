@@ -17,6 +17,22 @@ mod window_size_tests {
 }
 
 #[cfg(test)]
+mod window_title_tests {
+    use std::path::Path;
+
+    use super::main_window_title;
+
+    #[test]
+    fn title_names_the_engine_and_the_saved_project() {
+        assert_eq!(main_window_title(true, None), "RAI Engine 3D");
+        assert_eq!(
+            main_window_title(false, Some(Path::new("projects/My Game.raisave"))),
+            "RAI Engine 2D — My Game"
+        );
+    }
+}
+
+#[cfg(test)]
 mod minimized_gate_tests {
     use winit::dpi::PhysicalSize;
 
@@ -227,4 +243,12 @@ mod forward_gate_tests {
             );
         }
     }
+}
+
+#[test]
+fn viewport_centre_matches_the_scene_coordinates_of_forwarded_events() {
+    let viewport = egui::Rect::from_min_max(egui::pos2(200.0, 40.0), egui::pos2(1000.0, 640.0));
+    let (window, scene) = viewport_centre(viewport, 1.25);
+    assert_eq!((window.x, window.y), (750.0, 425.0));
+    assert_eq!((scene.x, scene.y), (500.0, 375.0));
 }

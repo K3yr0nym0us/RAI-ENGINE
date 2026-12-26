@@ -765,6 +765,9 @@ impl EditorApp {
                 self.metrics = Some(DebugMetrics::from_event(event));
             }
             "tool_cancelled" | "collider_created" | "execution_area_created" => {
+                if self.left_sidebar.figure_placing {
+                    crate::editor::ui::shape_tool_modal::finish_placement(self);
+                }
                 self.left_sidebar.active_tool = None;
                 self.placement_hint = None;
             }
@@ -809,7 +812,8 @@ impl EditorApp {
                 self.hud_editor.object_draw_active = false;
                 self.placement_hint = None;
             }
-            "quick_build_ghost_ready" => {
+            // The figures tool already shows its own controls pill.
+            "quick_build_ghost_ready" if !self.left_sidebar.figure_placing => {
                 self.placement_hint = Some(placement_hint_text(self.cli.locale).to_string());
             }
             "particle_emitter_placed" => {

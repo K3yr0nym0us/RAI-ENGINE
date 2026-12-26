@@ -133,6 +133,9 @@ fn set_preview_playing(app: &mut EditorApp, playing: bool) {
         // Al entrar en play el motor resetea `active_tool` sin `ToolCancelled`:
         // el hint de colocación no debe sobrevivir ni dibujarse sobre el juego.
         app.placement_hint = None;
+        if app.left_sidebar.figure_placing {
+            crate::editor::ui::shape_tool_modal::close_shapes_window(app);
+        }
         app.send_engine(json!({ "cmd": "set_preview_playing", "playing": true }));
         app.preview_playing = true;
     } else {

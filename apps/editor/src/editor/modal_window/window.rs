@@ -81,6 +81,11 @@ impl ModalWindow {
         // así que el ancho inicial es el definitivo: se limita al 90 % del
         // editor para que la modal nunca se corte en el costado de la pantalla.
         let scale = beside.scale_factor();
+        let corner = if opens_at_editor_corner(kind) {
+            beside.outer_position().ok()
+        } else {
+            None
+        };
         let max_initial_width = (f64::from(beside.outer_size().width) / scale) * 0.9;
         let (width, height) = match kind {
             NativeModal::EntityProperties => (ENTITY_PROPS_WIDTH, ENTITY_PROPS_HEIGHT),
@@ -124,14 +129,35 @@ impl ModalWindow {
             NativeModal::TooltipScriptEditor => (TOOLTIP_SCRIPT_WIDTH, TOOLTIP_SCRIPT_HEIGHT),
             NativeModal::Profiler => (PROFILER_WIDTH, PROFILER_HEIGHT),
             NativeModal::TerraformShape => (TERRAFORM_PICKER_WIDTH, TERRAFORM_PICKER_HEIGHT),
-            NativeModal::ShapeTool => (SHAPE_TOOL_WIDTH, SHAPE_TOOL_HEIGHT),
+            NativeModal::ShapeTool => {
+                use crate::editor::ui::shape_tool_modal::{WINDOW_HEIGHT, WINDOW_WIDTH};
+                // The editor's own title bar stands in for this window's.
+                let decoration = beside
+                    .outer_size()
+                    .height
+                    .saturating_sub(beside.inner_size().height);
+                let height = anchored_height(
+                    WINDOW_HEIGHT,
+                    corner.map_or(0.0, |position| f64::from(position.y) / scale),
+                    f64::from(beside.outer_size().height) / scale,
+                    beside.current_monitor().map(|monitor| {
+                        (
+                            f64::from(monitor.position().y) / scale,
+                            f64::from(monitor.size().height) / scale,
+                        )
+                    }),
+                    f64::from(decoration) / scale,
+                );
+                (WINDOW_WIDTH, height)
+            }
             NativeModal::InteractionTooltip => (TOOLTIP_WIDTH, TOOLTIP_HEIGHT),
             NativeModal::PluginUi => (520.0, 360.0),
             _ => (INNER_WIDTH, 320.0),
         };
         // Plugins (flex) puede auto-ajustarse a menos de 320 px (1 card +
         // márgenes); el suelo de 320 del resto de modales le dejaría hueco.
-        let width = if kind == NativeModal::Plugins {
+        // The figure picker is deliberately narrower than that floor.
+        let width = if matches!(kind, NativeModal::Plugins | NativeModal::ShapeTool) {
             width.min(max_initial_width)
         } else {
             width.min(max_initial_width).max(320.0)
@@ -160,6 +186,7 @@ impl ModalWindow {
                 f64::from(crate::editor::ui::plugins_modal::MIN_WINDOW_WIDTH_PX),
                 MIN_INNER_HEIGHT,
             ),
+            NativeModal::ShapeTool => (width, MIN_INNER_HEIGHT),
             _ => (320.0, MIN_INNER_HEIGHT),
         };
         let mut attributes = Window::default_attributes()
@@ -196,8 +223,26 @@ impl ModalWindow {
         );
         let parent_pos = beside.outer_position().ok();
         let parent_outer = beside.outer_size();
-        if let Some(position) = outer_position {
-            window.set_outer_position(position);
+        if let Some(position) = corner.or(outer_position) {
+            if opens_at_editor_corner(kind) {
+                let border = beside
+                    .outer_size()
+                    .width
+                    .saturating_sub(beside.inner_size().width)
+                    / 2;
+                let (x, y) = editor_corner_position(
+                    (position.x, position.y),
+                    window.outer_size().width as i32,
+                    beside.current_monitor().map(|monitor| {
+                        let origin = monitor.position();
+                        ((origin.x, origin.y), monitor.size().width as i32)
+                    }),
+                    border as i32,
+                );
+                window.set_outer_position(PhysicalPosition::new(x, y));
+            } else {
+                window.set_outer_position(position);
+            }
         } else if let Some(parent_pos) = parent_pos {
             set_centered_over_parent(&window, parent_pos, parent_outer, window.inner_size());
         }
@@ -681,9 +726,10 @@ impl ModalWindow {
         // después (dropdowns, grupos, campos), la ventana conserva su posición:
         // recentrarla en cada cambio la hacía saltar al centro constantemente.
         // La config de elemento HUD nació ya posicionada (esquina del
-        // viewport): nunca se recentra.
+        // viewport) y las de esquina del editor también: nunca se recentran.
         if first_fit
             && self.kind != NativeModal::ElementConfig
+            && !opens_at_editor_corner(self.kind)
             && let Some(parent_pos) = self.parent_pos
         {
             set_centered_over_parent(&self.window, parent_pos, self.parent_outer, inner);

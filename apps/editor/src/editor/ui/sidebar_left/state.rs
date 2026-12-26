@@ -61,6 +61,10 @@ pub struct SidebarLeftState {
     pub(crate) box_shape_tool: BoxShapeToolState,
     /// Native figure-picker window open (auxiliary, coexists with the editor).
     pub(crate) shapes_window_open: bool,
+    /// A figure is being aimed in the viewport; the picker hides meanwhile.
+    pub(crate) figure_placing: bool,
+    /// A figure was just picked: the host moves the cursor to the viewport once.
+    pub(crate) viewport_cursor_warp: bool,
     pub(crate) active_ui_screen: Option<String>,
     /// Globalización pendiente: la modal nativa confirma antes de enviar el comando.
     pub(crate) globalize_model: Option<GlobalizeModelDraft>,

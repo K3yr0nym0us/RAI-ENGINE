@@ -114,57 +114,79 @@ const SHAPE_CARDS: [ShapeCard; 14] = [
     },
 ];
 
+const PLACEMENT_CONTROLS: &str = "[Click] place · Hold [Q] [E] rotate · [Esc] back";
+
+/// Fixed footprint of `tool_card`.
+const CARD_SIZE: f32 = 64.0;
+/// Gutter around and between the cards, both axes.
+const GUTTER: f32 = 8.0;
+const MAX_COLUMNS: usize = 3;
+const ROWS: usize = SHAPE_CARDS.len().div_ceil(MAX_COLUMNS);
+
+/// Narrow vertical window: `MAX_COLUMNS` cards plus their gutters.
+pub(crate) const WINDOW_WIDTH: f64 =
+    (MAX_COLUMNS as f32 * CARD_SIZE + (MAX_COLUMNS + 1) as f32 * GUTTER) as f64;
+/// Height that shows every row without scrolling.
+pub(crate) const WINDOW_HEIGHT: f64 = (ROWS as f32 * CARD_SIZE + (ROWS + 1) as f32 * GUTTER) as f64;
+
 /// Native figure-picker window: grid of figure cards only.
 pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut crate::editor::app::EditorApp) {
     if !app.left_sidebar.shapes_window_open {
         return;
     }
     let locale = app.cli.locale;
-    let hint = tr(locale, "Click the scene to place. Q/E rotate, Esc exits");
+    let hint = tr(locale, PLACEMENT_CONTROLS);
 
     let mut selected: Option<(&ShapeCard, &str)> = None;
-    ui_kit::modal_panel(ui, |ui| {
-        let (cols, gap_x) = create_entity_modal::grid_gutters(ui.available_width(), 64.0, 4.0);
-        let margin_x = gap_x as i8;
-        egui::Frame::new()
-            .inner_margin(egui::Margin {
-                left: margin_x,
-                right: margin_x,
-                top: 0,
-                bottom: 0,
-            })
-            .show(ui, |ui| {
-                for row in SHAPE_CARDS.chunks(cols.max(1)) {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = gap_x;
-                        for card in row {
-                            let active =
-                                app.left_sidebar.box_shape_tool.shape.as_deref() == Some(card.kind);
-                            let top = if card.top.is_empty() {
-                                ""
-                            } else {
-                                tr(locale, card.top)
-                            };
-                            let bottom = tr(locale, card.bottom);
-                            let label = tr(locale, card.label);
-                            if ui_kit::tool_card_click(
-                                ui,
-                                card.icon,
-                                top,
-                                bottom,
-                                label,
-                                crate::editor::theme::ACCENT,
-                                active,
-                                hint,
-                            ) {
-                                selected = Some((card, label));
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(crate::editor::theme::PANEL_BG))
+        .show(ui, |ui| {
+            // Only scrolls when the editor or the screen is too short.
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let (cols, gap_x) =
+                        create_entity_modal::grid_gutters(ui.available_width(), CARD_SIZE, GUTTER);
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin {
+                            left: gap_x as i8,
+                            right: gap_x as i8,
+                            top: GUTTER as i8,
+                            bottom: GUTTER as i8,
+                        })
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing = egui::vec2(gap_x, GUTTER);
+                            for row in SHAPE_CARDS.chunks(cols.min(MAX_COLUMNS)) {
+                                ui.horizontal(|ui| {
+                                    for card in row {
+                                        let active =
+                                            app.left_sidebar.box_shape_tool.shape.as_deref()
+                                                == Some(card.kind);
+                                        let top = if card.top.is_empty() {
+                                            ""
+                                        } else {
+                                            tr(locale, card.top)
+                                        };
+                                        let bottom = tr(locale, card.bottom);
+                                        let label = tr(locale, card.label);
+                                        if ui_kit::tool_card_click_highlight(
+                                            ui,
+                                            card.icon,
+                                            top,
+                                            bottom,
+                                            label,
+                                            crate::editor::theme::ACCENT,
+                                            active,
+                                            hint,
+                                        ) {
+                                            selected = Some((card, label));
+                                        }
+                                    }
+                                });
                             }
-                        }
-                    });
-                    ui.add_space(4.0);
-                }
-            });
-    });
+                        });
+                });
+        });
 
     if let Some((card, label)) = selected {
         app.left_sidebar.box_shape_tool.shape = Some(card.kind.to_string());
@@ -174,6 +196,9 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut crate::editor::app::Ed
             app,
             crate::editor::ui::sidebar_left::actions::LeftAction::SetActiveTool("place_box_shape"),
         );
+        app.left_sidebar.figure_placing = true;
+        app.left_sidebar.viewport_cursor_warp = true;
+        app.placement_hint = Some(tr(locale, PLACEMENT_CONTROLS).to_string());
     }
 
     let escape = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
@@ -182,9 +207,18 @@ pub(crate) fn show_in_window(ui: &mut egui::Ui, app: &mut crate::editor::app::Ed
     }
 }
 
+/// The figure was placed or dropped: show the picker again.
+pub(crate) fn finish_placement(app: &mut crate::editor::app::EditorApp) {
+    app.left_sidebar.figure_placing = false;
+    app.left_sidebar.box_shape_tool.shape = None;
+    app.left_sidebar.active_tool = None;
+    app.placement_hint = None;
+}
+
 /// Closes the figures window and ends placement.
 pub(crate) fn close_shapes_window(app: &mut crate::editor::app::EditorApp) {
     app.left_sidebar.shapes_window_open = false;
+    app.left_sidebar.figure_placing = false;
     app.left_sidebar.box_shape_tool.shape = None;
     app.left_sidebar.active_tool = None;
     app.placement_hint = None;

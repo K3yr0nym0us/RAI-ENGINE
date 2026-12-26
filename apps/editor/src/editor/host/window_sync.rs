@@ -121,7 +121,8 @@ impl EditorWindow {
     /// Figure picker window: native auxiliary (coexists). Opens at the top-left
     /// corner of the editor window.
     pub(super) fn sync_shapes_window(&mut self, event_loop: &ActiveEventLoop) {
-        let wants = self.app.left_sidebar.shapes_window_open;
+        let wants =
+            self.app.left_sidebar.shapes_window_open && !self.app.left_sidebar.figure_placing;
         if wants == self.shapes_window.is_some() {
             if let Some(window) = self.shapes_window.as_mut()
                 && window.locale() != self.app.cli.locale
@@ -137,15 +138,13 @@ impl EditorWindow {
         }
         let locale = self.app.cli.locale;
         let title = tr(locale, "Figures").to_string();
-        let position = self.window.outer_position().ok();
-        match ModalWindow::open_at(
+        match ModalWindow::open(
             event_loop,
             self.gpu.shared_gpu(),
             self.window.as_ref(),
             app_window_icon(),
             NativeModal::ShapeTool,
             title.clone(),
-            position,
         ) {
             Ok(mut window) => {
                 window.set_locale(locale, title);

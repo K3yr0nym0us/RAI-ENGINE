@@ -7,7 +7,10 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
         }
 
         let attributes = Window::default_attributes()
-            .with_title(crate::editor::i18n::text(self.cli.locale).window_title)
+            .with_title(main_window_title(
+                self.cli.context.is_3d(),
+                self.cli.save_path.as_deref().map(std::path::Path::new),
+            ))
             .with_maximized(true)
             .with_window_icon(app_window_icon())
             .with_inner_size(initial_window_size(event_loop))
@@ -145,7 +148,14 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 }));
                 let success = ok;
                 if let Some(editor) = self.editor.as_mut() {
+                    let previous_path = editor.app.save_path.clone();
                     editor.app.complete_save(result);
+                    if editor.app.save_path != previous_path {
+                        editor.window.set_title(&main_window_title(
+                            editor.app.cli.context.is_3d(),
+                            editor.app.save_path.as_deref(),
+                        ));
+                    }
                     editor.window.request_redraw();
                 }
                 if self.exit_after_save {
@@ -390,15 +400,16 @@ impl ApplicationHandler<UserEvent> for EditorApplication {
                 .app
                 .push_log("[Partículas] Colocación cancelada", false);
         }
-        // Escape closes the figures picker and ends shape placement.
+        // Escape closes the figures picker; while aiming, the engine takes it
+        // and the picker comes back.
         if matches!(
             &event,
             WindowEvent::KeyboardInput { event: key, .. }
                 if key.state == winit::event::ElementState::Pressed
                     && !key.repeat
                     && key.physical_key == winit::keyboard::KeyCode::Escape
-        ) && (editor.app.left_sidebar.shapes_window_open
-            || editor.app.left_sidebar.active_tool == Some("place_box_shape"))
+        ) && editor.app.left_sidebar.shapes_window_open
+            && !editor.app.left_sidebar.figure_placing
         {
             crate::editor::ui::shape_tool_modal::close_shapes_window(&mut editor.app);
         }

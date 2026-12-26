@@ -195,3 +195,32 @@ fn plugins_manual_width_is_respected_until_content_changes() {
     // Sin ancho pedido previo no hay evidencia de resize manual.
     assert!(!plugins_manual_width_decision(None, 640.0, false, false));
 }
+
+#[test]
+fn anchored_height_is_capped_by_the_editor_and_the_monitor() {
+    // Fits: content height untouched.
+    assert_eq!(anchored_height(368.0, 0.0, 900.0, None, 32.0), 368.0);
+    // Short editor: capped below its bottom edge.
+    assert_eq!(anchored_height(368.0, 100.0, 300.0, None, 32.0), 268.0);
+    // Editor hanging off the screen: the monitor bottom wins.
+    let monitor = Some((0.0, 720.0));
+    assert_eq!(anchored_height(368.0, 500.0, 600.0, monitor, 32.0), 188.0);
+    // Maximized editor (top above the screen).
+    assert_eq!(anchored_height(900.0, -8.0, 736.0, monitor, 32.0), 688.0);
+}
+
+#[test]
+fn corner_windows_open_at_the_editor_corner_and_stay_on_the_monitor() {
+    assert!(opens_at_editor_corner(NativeModal::ShapeTool));
+    assert!(opens_at_editor_corner(NativeModal::EntityProperties));
+    assert!(!opens_at_editor_corner(NativeModal::CreateScene));
+
+    let monitor = Some(((0, 0), 1920));
+    let at = |editor| editor_corner_position(editor, 400, monitor, 8);
+    assert_eq!(at((100, 50)), (100, 50));
+    // Maximized editor: invisible border kept, title bar brought on screen.
+    assert_eq!(at((-8, -8)), (-8, 0));
+    // Editor hanging off either side.
+    assert_eq!(at((-500, 10)), (-8, 10));
+    assert_eq!(at((1800, 10)), (1528, 10));
+}

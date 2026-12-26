@@ -425,8 +425,7 @@ impl EditorApplication {
                     && editor.app.left_sidebar.shapes_window_open
                 {
                     editor.window.focus_window();
-                    // Repaint so the picked card shows as selected.
-                    window.request_redraw();
+                    editor.clear_editor_keyboard_focus();
                 }
                 if let Err(error) = rendered {
                     log::error!("[editor] ventana figuras: {error}");

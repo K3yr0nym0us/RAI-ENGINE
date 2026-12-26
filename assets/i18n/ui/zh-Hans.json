@@ -4925,16 +4925,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "RAI-ENGINE — Editor (egui)"
-      },
-      "source": "RAI-ENGINE — Editor (egui)",
-      "template": {
-        "text": "RAI-ENGINE — Editor (egui)"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Resolution tier"
       },
       "source": "Resolution tier",
@@ -8643,6 +8633,36 @@
       "source": "Damage per hit",
       "template": {
         "text": "每次伤害"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "[Click] place · Hold [Q] [E] rotate · [Esc] back"
+      },
+      "source": "[Click] place · Hold [Q] [E] rotate · [Esc] back",
+      "template": {
+        "text": "[单击] 放置 · 按住 [Q] [E] 旋转 · [Esc] 返回"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Management"
+      },
+      "source": "Management",
+      "template": {
+        "text": "管理"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Blueprints management"
+      },
+      "source": "Blueprints management",
+      "template": {
+        "text": "蓝图管理"
       }
     }
   ]

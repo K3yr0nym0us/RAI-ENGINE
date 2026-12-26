@@ -562,6 +562,16 @@ impl EditorWindow {
                 engine.handle_command(&command);
             }
 
+            // Once per picked figure, after its ghost exists. The cursor stays
+            // free; Wayland cannot warp it, hence the ignored error.
+            if std::mem::take(&mut app.left_sidebar.viewport_cursor_warp)
+                && let Some(viewport) = app.viewport_rect
+            {
+                let (cursor, scene) = super::viewport_centre(viewport, egui_ctx.pixels_per_point());
+                let _ = window.set_cursor_position(cursor);
+                engine.point_cursor_at(scene);
+            }
+
             {
                 crate::editor_profile_scope!("editor/tick");
                 engine.tick();

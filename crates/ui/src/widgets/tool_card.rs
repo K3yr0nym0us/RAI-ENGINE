@@ -13,6 +13,36 @@ pub fn tool_card_click(
     active: bool,
     hint: &str,
 ) -> bool {
+    tool_card(ui, icon, top, bottom, label, color, active, hint, false)
+}
+
+/// Same card with a marked hover, for grids where picking one acts at once.
+#[allow(clippy::too_many_arguments)]
+pub fn tool_card_click_highlight(
+    ui: &mut egui::Ui,
+    icon: &str,
+    top: &str,
+    bottom: &str,
+    label: &str,
+    color: Color32,
+    active: bool,
+    hint: &str,
+) -> bool {
+    tool_card(ui, icon, top, bottom, label, color, active, hint, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tool_card(
+    ui: &mut egui::Ui,
+    icon: &str,
+    top: &str,
+    bottom: &str,
+    label: &str,
+    color: Color32,
+    active: bool,
+    hint: &str,
+    emphasize: bool,
+) -> bool {
     let enabled = ui.is_enabled();
     let sense = if enabled {
         Sense::click()
@@ -27,7 +57,10 @@ pub fn tool_card_click(
     };
 
     let alpha = if enabled { 1.0 } else { 0.5 };
-    let fill = if active {
+    let lit = emphasize && enabled && response.hovered();
+    let fill = if lit {
+        color.linear_multiply(0.35)
+    } else if active {
         color.linear_multiply(0.22)
     } else if response.hovered() && enabled {
         color.linear_multiply(0.10)
@@ -40,31 +73,37 @@ pub fn tool_card_click(
         rect,
         egui::CornerRadius::same(5),
         fill,
-        Stroke::new(1.0, color.linear_multiply(alpha)),
+        if lit {
+            Stroke::new(2.0, Color32::WHITE)
+        } else {
+            Stroke::new(1.0, color.linear_multiply(alpha))
+        },
         StrokeKind::Inside,
     );
 
     let center = rect.center();
+    // The lit card turns its content white and grows the icon.
+    let ink = if lit { Color32::WHITE } else { color };
     painter.text(
         center - egui::vec2(0.0, 18.0),
         Align2::CENTER_CENTER,
         top,
         FontId::proportional(9.0),
-        color.linear_multiply(alpha),
+        ink.linear_multiply(alpha),
     );
     painter.text(
         center,
         Align2::CENTER_CENTER,
         icon,
-        FontId::proportional(20.0),
-        color.linear_multiply(alpha),
+        FontId::proportional(if lit { 25.0 } else { 20.0 }),
+        ink.linear_multiply(alpha),
     );
     painter.text(
         center + egui::vec2(0.0, 18.0),
         Align2::CENTER_CENTER,
         bottom,
         FontId::proportional(9.0),
-        color.linear_multiply(alpha),
+        ink.linear_multiply(alpha),
     );
 
     let clicked = enabled && response.clicked();

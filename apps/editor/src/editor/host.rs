@@ -74,6 +74,12 @@ impl InProcessEngine {
         }
     }
 
+    pub(crate) fn point_cursor_at(&mut self, position: PhysicalPosition<f64>) {
+        if let Self::Three(app) = self {
+            app.point_cursor_at(position.x as f32, position.y as f32);
+        }
+    }
+
     pub(crate) fn handle_command(&mut self, command: &Value) {
         match self {
             Self::Three(app) => {
@@ -223,6 +229,15 @@ pub(super) fn app_window_icon() -> Option<winit::window::Icon> {
     rai_engine_core::platform::app_window_icon()
 }
 
+/// Main window title: the open engine plus the project name (its save file).
+pub(super) fn main_window_title(is_3d: bool, save_path: Option<&std::path::Path>) -> String {
+    let engine = if is_3d { "3D" } else { "2D" };
+    match save_path.and_then(std::path::Path::file_stem) {
+        Some(name) => format!("RAI Engine {engine} — {}", name.to_string_lossy()),
+        None => format!("RAI Engine {engine}"),
+    }
+}
+
 pub(super) struct EditorWindow {
     /// Motor in-process (solo proyectos 3D o 2D). Se declara antes que `gpu` para que sus
     /// recursos Vulkan se liberen antes del device compartido.
@@ -359,6 +374,24 @@ pub(super) struct PlayMenuKeyContext {
     text_edit_focused: bool,
     /// Ctrl/Cmd+S o Ctrl/Cmd+C: atajos del editor (guardar / copia global).
     editor_shortcut: bool,
+}
+
+/// Centre of the engine viewport as `(window, scene)` physical positions: the
+/// first is where the OS cursor goes, the second what the engine receives.
+pub(super) fn viewport_centre(
+    viewport: egui::Rect,
+    pixels_per_point: f32,
+) -> (PhysicalPosition<f64>, PhysicalPosition<f64>) {
+    let centre = viewport.center();
+    let window = PhysicalPosition::new(
+        f64::from((centre.x * pixels_per_point).round()),
+        f64::from((centre.y * pixels_per_point).round()),
+    );
+    let scene = PhysicalPosition::new(
+        window.x - f64::from((viewport.min.x * pixels_per_point).round()),
+        window.y - f64::from((viewport.min.y * pixels_per_point).round()),
+    );
+    (window, scene)
 }
 
 /// Ruta de una tecla del sistema de menú del motor en play embebido.

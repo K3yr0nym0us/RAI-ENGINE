@@ -603,6 +603,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
             if tool != "place_box_shape" {
                 // Another tool takes over: the figure picker has nothing to place.
                 app.left_sidebar.shapes_window_open = false;
+                app.left_sidebar.figure_placing = false;
                 app.left_sidebar.box_shape_tool.shape = None;
             }
             if tool == "place_box_shape" {
@@ -631,6 +632,8 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
                     "box_steps": cfg.steps.clamp(1,64),
                     "box_collision": cfg.collision,
                     "box_snap": cfg.snap,
+                    // One figure per pick: the picker comes back afterwards.
+                    "preview_place_once": true,
                     "box_yaw_deg": cfg.rotation_deg[1],
                     "box_rotation_deg": cfg.rotation_deg
                 }));
@@ -641,6 +644,7 @@ pub(crate) fn apply_action(app: &mut EditorApp, action: LeftAction) {
         LeftAction::OpenShapesTool => {
             // Open the picker window with NO figure selected and no placement.
             app.left_sidebar.shapes_window_open = true;
+            app.left_sidebar.figure_placing = false;
             app.left_sidebar.box_shape_tool.shape = None;
             app.left_sidebar.active_tool = None;
             app.placement_hint = None;
