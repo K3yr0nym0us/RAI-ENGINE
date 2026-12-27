@@ -3,6 +3,8 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::engine3d::config_3d::mesh_impostor::IMPOSTOR_ALPHA_CUTOFF;
+use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
 
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
@@ -77,6 +79,8 @@ pub struct SceneInstanceBatch {
     pub mesh_idx: usize,
     pub texture_layer: u32,
     pub probe_layer: i32,
+    /// Distance LOD level of every instance.
+    pub lod: u8,
     /// Array del que se lee el albedo: estándar, principal del tier o intermedio.
     pub albedo: crate::engine3d::texture::AlbedoArray,
     pub instances: Vec<crate::engine3d::mesh::InstanceData>,
@@ -152,7 +156,8 @@ pub fn partition_scene_batches(
                 }
                 continue;
             }
-            if skip_shadow(entity_id) {
+            // Billboards cast no shadow: the shadow pass ignores alpha.
+            if usize::from(batch.lod) == BILLBOARD_LEVEL || skip_shadow(entity_id) {
                 if in_forward {
                     forward_skip.push(inst);
                     forward_skip_ids.push(entity_id);
@@ -175,6 +180,7 @@ pub fn partition_scene_batches(
                 mesh_idx: batch.mesh_idx,
                 texture_layer: batch.texture_layer,
                 probe_layer: batch.probe_layer,
+                lod: batch.lod,
                 albedo: batch.albedo,
                 instances: forward_cast,
                 entity_ids: forward_cast_ids,
@@ -187,6 +193,7 @@ pub fn partition_scene_batches(
                 mesh_idx: batch.mesh_idx,
                 texture_layer: batch.texture_layer,
                 probe_layer: batch.probe_layer,
+                lod: batch.lod,
                 albedo: batch.albedo,
                 instances: forward_skip,
                 entity_ids: forward_skip_ids,
@@ -199,6 +206,7 @@ pub fn partition_scene_batches(
                 mesh_idx: batch.mesh_idx,
                 texture_layer: batch.texture_layer,
                 probe_layer: batch.probe_layer,
+                lod: batch.lod,
                 albedo: batch.albedo,
                 instances: transparent_inst,
                 entity_ids: transparent_ids,
@@ -220,7 +228,7 @@ pub fn build_scene_instance_batches(
     probe_fields: &[crate::engine3d::probe_registry::ProbeField],
 ) -> Vec<SceneInstanceBatch> {
     let mut batches: Vec<SceneInstanceBatch> = Vec::new();
-    for (entity_id, mesh_idx, tex_idx, model_matrix, _layer) in entities {
+    for (entity_id, mesh_idx, tex_idx, model_matrix, level) in entities {
         if state.quick_build_ghost_id == Some(*entity_id)
             || state.plane_tool_ghost_id == Some(*entity_id)
         {
@@ -244,7 +252,10 @@ pub fn build_scene_instance_batches(
             .world
             .get::<crate::engine3d::ecs::NameComponent>(*entity_id)
             .is_some_and(|name| name.name == "TerrainChunk");
-        if let Some(parts) = state
+        let billboard = *level == BILLBOARD_LEVEL as i32;
+        if billboard {
+            crate::engine3d::mesh::apply_alpha_params(&mut inst, 1, IMPOSTOR_ALPHA_CUTOFF);
+        } else if let Some(parts) = state
             .world
             .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
             && let Some(part0) = parts.parts.first()
@@ -263,9 +274,10 @@ pub fn build_scene_instance_batches(
                 part0.alpha_cutoff,
             );
         }
-        if let Some(pbr) = state
-            .world
-            .get::<crate::engine3d::ecs::SurfacePbr>(*entity_id)
+        if !billboard
+            && let Some(pbr) = state
+                .world
+                .get::<crate::engine3d::ecs::SurfacePbr>(*entity_id)
         {
             // `tex_layer_pad.w` es IOR en modelos y la capa Grass en terreno. El IOR
             // del terreno es 0 y coincidiría con el checker (capa 0).
@@ -308,6 +320,7 @@ pub fn build_scene_instance_batches(
             b.mesh_idx == *mesh_idx
                 && b.texture_layer == layer
                 && b.probe_layer == probe_layer
+                && i32::from(b.lod) == *level
                 && b.albedo == albedo
         });
         if can_extend {
@@ -318,6 +331,7 @@ pub fn build_scene_instance_batches(
                 mesh_idx: *mesh_idx,
                 texture_layer: layer,
                 probe_layer,
+                lod: *level as u8,
                 albedo,
                 instances: vec![inst],
                 entity_ids: vec![*entity_id],
@@ -343,10 +357,13 @@ pub fn append_static_model_part_batches(
     // Agrupa por malla/capa/sonda: el scatter de worldgen crea miles de
     // entidades con el mismo modelo y no debe multiplicar los draw calls.
     let mut grouped: std::collections::HashMap<
-        (usize, u32, i32, crate::engine3d::texture::AlbedoArray),
+        (usize, u32, i32, i32, crate::engine3d::texture::AlbedoArray),
         SceneInstanceBatch,
     > = std::collections::HashMap::new();
-    for (entity_id, _, _, model_matrix, _) in entities {
+    for (entity_id, _, _, model_matrix, level) in entities {
+        if *level == BILLBOARD_LEVEL as i32 {
+            continue;
+        }
         let Some(model_parts) = state
             .world
             .get::<crate::engine3d::ecs::StaticModelParts>(*entity_id)
@@ -391,11 +408,15 @@ pub fn append_static_model_part_batches(
             );
             apply_figure_maps(state, &mut inst, part.tex_idx);
             inst.tex_layer_pad[2] = probe_layer as f32;
-            let key = (part.mesh_idx, layer, probe_layer, albedo);
+            let mesh_idx = state
+                .lod_mesh_idx_for(part.mesh_idx, *level as usize)
+                .unwrap_or(part.mesh_idx);
+            let key = (mesh_idx, layer, probe_layer, *level, albedo);
             let batch = grouped.entry(key).or_insert_with(|| SceneInstanceBatch {
-                mesh_idx: part.mesh_idx,
+                mesh_idx,
                 texture_layer: layer,
                 probe_layer,
+                lod: *level as u8,
                 albedo,
                 instances: Vec::new(),
                 entity_ids: Vec::new(),
@@ -438,6 +459,7 @@ mod tests {
             mesh_idx: 0,
             texture_layer: 0,
             probe_layer: -1,
+            lod: 0,
             albedo: crate::engine3d::texture::AlbedoArray::Standard,
             instances: ids.iter().map(|_| inst).collect(),
             entity_ids: ids.to_vec(),
@@ -452,6 +474,7 @@ mod tests {
             mesh_idx: 0,
             texture_layer: 0,
             probe_layer: -1,
+            lod: 0,
             albedo: crate::engine3d::texture::AlbedoArray::Standard,
             instances: ids.iter().map(|_| inst).collect(),
             entity_ids: ids.to_vec(),
@@ -503,6 +526,7 @@ mod tests {
                 mesh_idx: 0,
                 texture_layer: 0,
                 probe_layer: -1,
+                lod: 0,
                 albedo: crate::engine3d::texture::AlbedoArray::Standard,
                 instances: vec![inst],
                 entity_ids: vec![9],

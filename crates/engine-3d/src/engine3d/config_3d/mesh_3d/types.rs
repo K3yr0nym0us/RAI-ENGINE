@@ -29,6 +29,8 @@ pub struct CpuModelMeshPart {
     pub indices: Vec<u32>,
     /// Variantes LOD1/LOD2 horneadas; `None` si el asset no las incluye.
     pub lods: [Option<CpuModelLod>; 2],
+    /// Billboard of the whole model, carried by its first part.
+    pub impostor: Option<Arc<crate::engine3d::config_3d::mesh_impostor::Impostor>>,
     pub material_index: u32,
     /// Textura compartida por material (`Arc`); mips precalculados en import GLB.
     pub texture: Arc<MaterialTextureCpu>,

@@ -116,6 +116,7 @@ pub(super) struct SkinnedPiece {
     pub(super) part: usize,
     pub(super) verts: u64,
     pub(super) indices: u32,
+    pub(super) level: u8,
 }
 
 pub(super) struct BatchMeta {
@@ -125,6 +126,7 @@ pub(super) struct BatchMeta {
     pub(super) count: u32,
     pub(super) albedo: crate::engine3d::texture::AlbedoArray,
     pub(super) pal_slot: usize,
+    pub(super) level: u8,
 }
 
 /// Índices de entrada agrupados por clave, en orden de primera aparición y

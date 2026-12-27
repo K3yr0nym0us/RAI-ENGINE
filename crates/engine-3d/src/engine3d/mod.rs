@@ -29,6 +29,7 @@ pub use config_3d::character_anchor::PLAY_CHARACTER_CAMERA_CLIP_RADIUS;
 pub use config_3d::directional_light::{SHADOW_DARKNESS_MAX, SHADOW_DARKNESS_MIN};
 pub use config_3d::model_lod::{
     DEFAULT_MODEL_LOD_ENABLED, DEFAULT_MODEL_LOD1_DISTANCE_M, DEFAULT_MODEL_LOD2_DISTANCE_M,
+    billboard_distance,
 };
 pub use config_3d::world_bounds::{
     MAX_WORLD_FACE_3D, MAX_WORLD_RADIUS_3D, MIN_WORLD_FACE_3D, MIN_WORLD_RADIUS_3D,

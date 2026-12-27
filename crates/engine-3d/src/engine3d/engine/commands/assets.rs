@@ -416,7 +416,7 @@ impl State {
             send_event(&EngineEvent::Error { message });
             return;
         }
-        self.enqueue_gpu_from_raiasset(
+        self.enqueue_gpu_from_raiasset_in_background(
             &entry.model_id,
             &entry.raiasset_path,
             &entry.name,

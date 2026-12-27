@@ -438,7 +438,7 @@ pub(super) fn encoded_sample_level(chain: &EncodedMipChain, cap: u32) -> Option<
 /// Decodifica un nivel comprimido a RGBA8 cuadrado. Solo lo usan los caminos de
 /// fallback: array RGBA o cadena de otro formato/tamaño que el del array. BC5
 /// reconstruye la `z` lineal igual que el shader (`normal_z_byte`).
-pub(super) fn decode_block_level(format: TextureFormat, blocks: &[u8], side: u32) -> Vec<u8> {
+pub(crate) fn decode_block_level(format: TextureFormat, blocks: &[u8], side: u32) -> Vec<u8> {
     if format == TextureFormat::Bc5Unorm {
         return crate::engine3d::assets::bcn::decode_bc5(blocks, side, side);
     }

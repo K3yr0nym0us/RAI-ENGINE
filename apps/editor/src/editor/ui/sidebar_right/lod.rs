@@ -10,7 +10,7 @@ pub(super) fn lod_body(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Swaps GLB meshes for simplified versions as they get far from the camera.",
+            "Simplifies models, meshes, characters and terrain as they get far from the camera.",
         ),
     );
 
@@ -18,7 +18,7 @@ pub(super) fn lod_body(
     if widgets::switch_value(
         ui,
         &mut enabled,
-        crate::editor::i18n::tr(locale, "Model LOD"),
+        crate::editor::i18n::tr(locale, "Distance LOD"),
     ) {
         actions.push(WorldAction::SetModelLod {
             enabled: Some(enabled),
@@ -69,11 +69,19 @@ pub(super) fn lod_body(
         });
     }
 
+    widgets::label_value(
+        ui,
+        crate::editor::i18n::tr(locale, "Billboard distance"),
+        &format!(
+            "{:.0} m",
+            rai_engine_3d::billboard_distance(world.model_lod2_distance)
+        ),
+    );
     widgets::tiny(
         ui,
         crate::editor::i18n::tr(
             locale,
-            "Meshes with fewer than 2048 vertices do not generate LOD variants.",
+            "Beyond it, trees and plants are drawn as flat images without shadow.",
         ),
     );
 }

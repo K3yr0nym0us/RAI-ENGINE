@@ -159,7 +159,7 @@ impl crate::engine3d::engine::State {
                 cell,
                 cell_camera,
                 origin,
-                config.resolution.lod_enabled,
+                config.resolution.lod_enabled && self.model_lod_enabled,
             );
             self.worldgen.total_chunks = collected.len() as u32;
             self.worldgen.pending = collected;
@@ -188,7 +188,7 @@ impl crate::engine3d::engine::State {
             max_y,
             cell,
             camera: cell_camera.to_array(),
-            lod_enabled: config.resolution.lod_enabled,
+            lod_enabled: config.resolution.lod_enabled && self.model_lod_enabled,
             collected,
             columns: Some(columns),
             column_index: 0,

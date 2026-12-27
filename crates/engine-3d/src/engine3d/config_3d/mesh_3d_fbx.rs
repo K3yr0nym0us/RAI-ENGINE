@@ -337,6 +337,7 @@ pub fn load_fbx_cpu(
         vertices,
         indices,
         lods: [None, None],
+        impostor: None,
         material_index: 0,
         texture: Arc::new(MaterialTextureCpu {
             rgba: Arc::from(rgba.into_boxed_slice()),

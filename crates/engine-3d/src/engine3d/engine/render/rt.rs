@@ -51,10 +51,11 @@ fn rt_instance_tex_idx(state: &State, rec: &RtInstanceRecord) -> usize {
     if let Some(parts) = state
         .world
         .get::<crate::engine3d::ecs::StaticModelParts>(rec.entity_id)
-        && let Some(part) = parts
-            .parts
-            .iter()
-            .find(|part| part.mesh_idx == rec.mesh_idx)
+        && let Some(part) = parts.parts.iter().find(|part| {
+            part.mesh_idx == rec.mesh_idx
+                || (1..=2)
+                    .any(|level| state.lod_mesh_idx_for(part.mesh_idx, level) == Some(rec.mesh_idx))
+        })
     {
         return part.tex_idx;
     }

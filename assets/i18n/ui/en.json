@@ -385,6 +385,36 @@
     {
       "id": {
         "namespace": "ui",
+        "key": "Beyond it, trees and plants are drawn as flat images without shadow."
+      },
+      "source": "Beyond it, trees and plants are drawn as flat images without shadow.",
+      "template": {
+        "text": "Beyond it, trees and plants are drawn as flat images without shadow."
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Billboard distance"
+      },
+      "source": "Billboard distance",
+      "template": {
+        "text": "Billboard distance"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Distance LOD"
+      },
+      "source": "Distance LOD",
+      "template": {
+        "text": "Distance LOD"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
         "key": "Enter animation"
       },
       "source": "Enter animation",
@@ -620,6 +650,16 @@
       "source": "Preview on a phone (portrait)",
       "template": {
         "text": "Preview on a phone (portrait)"
+      }
+    },
+    {
+      "id": {
+        "namespace": "ui",
+        "key": "Simplifies models, meshes, characters and terrain as they get far from the camera."
+      },
+      "source": "Simplifies models, meshes, characters and terrain as they get far from the camera.",
+      "template": {
+        "text": "Simplifies models, meshes, characters and terrain as they get far from the camera."
       }
     },
     {
@@ -3785,16 +3825,6 @@
     {
       "id": {
         "namespace": "ui",
-        "key": "Meshes with fewer than 2048 vertices do not generate LOD variants."
-      },
-      "source": "Meshes with fewer than 2048 vertices do not generate LOD variants.",
-      "template": {
-        "text": "Meshes with fewer than 2048 vertices do not generate LOD variants."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
         "key": "Min altitude (m)"
       },
       "source": "Min altitude (m)",
@@ -3820,16 +3850,6 @@
       "source": "Min scale %",
       "template": {
         "text": "Min scale %"
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Model LOD"
-      },
-      "source": "Model LOD",
-      "template": {
-        "text": "Model LOD"
       }
     },
     {
@@ -5840,16 +5860,6 @@
       "source": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance.",
       "template": {
         "text": "Supersamples the scene and downsamples when presenting: smoother edges at the cost of performance."
-      }
-    },
-    {
-      "id": {
-        "namespace": "ui",
-        "key": "Swaps GLB meshes for simplified versions as they get far from the camera."
-      },
-      "source": "Swaps GLB meshes for simplified versions as they get far from the camera.",
-      "template": {
-        "text": "Swaps GLB meshes for simplified versions as they get far from the camera."
       }
     },
     {

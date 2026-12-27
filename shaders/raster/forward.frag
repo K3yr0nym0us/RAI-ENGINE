@@ -591,7 +591,9 @@ void main() {
             if (pc.pass_kind >= 0.5) {
                 discard;
             }
-            if (alpha < v_alpha_params.x) {
+            // Mips average alpha away; compensate so distant foliage keeps its leaves.
+            float mip = v_tex.x >= 0.0 ? textureQueryLod(albedo_tex, v_uv).x : 0.0;
+            if (alpha * (1.0 + mip * 0.25) < v_alpha_params.x) {
                 discard;
             }
         } else {

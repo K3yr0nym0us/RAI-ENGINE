@@ -16,4 +16,4 @@ pub use prepare::{
 };
 
 #[cfg(test)]
-use mesh::{LOD_MIN_VERTICES, bake_static_lods, optimize_part_gpu_order};
+use mesh::{bake_static_lods, optimize_part_gpu_order};

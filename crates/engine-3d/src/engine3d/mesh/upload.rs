@@ -93,6 +93,19 @@ pub struct SkinnedMesh {
     pub vertex_buffer: GpuBuffer,
     pub index_buffer: GpuBuffer,
     pub index_count: u32,
+    /// Distance LODs over the same vertices.
+    pub lods: [Option<(GpuBuffer, u32)>; 2],
+}
+
+impl SkinnedMesh {
+    /// Index buffer and count of a distance level.
+    pub fn lod_indices(&self, level: u8) -> (&GpuBuffer, u32) {
+        let wanted = usize::from(level.min(2));
+        match self.lods[..wanted].iter().rev().flatten().next() {
+            Some((buffer, count)) => (buffer, *count),
+            None => (&self.index_buffer, self.index_count),
+        }
+    }
 }
 
 pub fn upload_skinned(
@@ -129,10 +142,24 @@ pub fn upload_skinned(
         .into_iter();
     let vertex_buffer = buffers.next().expect("falta el buffer de vértices skinned");
     let index_buffer = buffers.next().expect("falta el buffer de índices skinned");
+    let positions: Vec<[f32; 3]> = vertices.iter().map(|v| v.position).collect();
+    let lods = crate::engine3d::config_3d::mesh_lod::index_lods(&positions, indices).map(|lod| {
+        let lod = lod?;
+        let buffer = gpu
+            .create_buffers_with_data_device_local(&[(
+                bytemuck::cast_slice(&lod),
+                INDEX_USAGE_RAW,
+                ibo_name.as_str(),
+            )])
+            .ok()?
+            .pop()?;
+        Some((buffer, lod.len() as u32))
+    });
     SkinnedMesh {
         vertex_buffer,
         index_buffer,
         index_count: indices.len() as u32,
+        lods,
     }
 }
 

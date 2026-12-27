@@ -62,14 +62,6 @@ pub(super) fn optimize_part_gpu_order<T: bytemuck::Pod>(
     vertices.truncate(unique);
 }
 
-/// Vértices mínimos de una parte para hornear variantes LOD (mismo umbral que
-/// el LOD de runtime, `model_lod::MODEL_LOD_MIN_VERTICES`).
-pub(super) const LOD_MIN_VERTICES: usize = 2048;
-/// Triángulos objetivo de LOD1 y LOD2, como fracción de LOD0.
-pub(super) const LOD_TARGET_RATIOS: [f32; 2] = [0.5, 0.25];
-/// Error relativo máximo aceptado al simplificar (respecto a la extensión).
-pub(super) const LOD_MAX_ERROR: f32 = 0.02;
-
 pub(super) fn part_to_bake(part: &CpuModelMeshPart, part_index: u16) -> BakeMeshPart {
     let mut vertices: Vec<rai_engine_core::assets::StaticMeshVertex> = part
         .vertices
@@ -83,7 +75,7 @@ pub(super) fn part_to_bake(part: &CpuModelMeshPart, part_index: u16) -> BakeMesh
         .collect();
     let mut indices = part.indices.clone();
     optimize_part_gpu_order(&mut vertices, &mut indices);
-    let lods = bake_static_lods(&vertices, &indices);
+    let lods = bake_static_lods(&vertices, &indices, part.alpha_mode != 0);
     BakeMeshPart {
         part_index,
         material_index: part.material_index,
@@ -95,54 +87,18 @@ pub(super) fn part_to_bake(part: &CpuModelMeshPart, part_index: u16) -> BakeMesh
     }
 }
 
-/// Hornea LOD1/LOD2 con `meshopt::simplify` (error acotado, bordes bloqueados)
-/// y compacta los vértices a los que usa cada variante. Los índices
-/// simplificados referencian el buffer original, así que sin la compactación
-/// cada LOD arrastraría el VBO completo a GPU.
+/// Precooks LOD1/LOD2 with the runtime simplifier (`mesh_lod`).
 pub(super) fn bake_static_lods(
     vertices: &[rai_engine_core::assets::StaticMeshVertex],
     indices: &[u32],
+    cutout: bool,
 ) -> [Option<rai_engine_core::assets::BakeLod>; 2] {
-    if vertices.len() < LOD_MIN_VERTICES || indices.len() < 6 {
-        return [None, None];
-    }
-    let Ok(adapter) = meshopt::VertexDataAdapter::new(
-        bytemuck::cast_slice(vertices),
-        std::mem::size_of::<rai_engine_core::assets::StaticMeshVertex>(),
-        0,
-    ) else {
-        return [None, None];
-    };
-
-    LOD_TARGET_RATIOS.map(|ratio| {
-        let target = ((indices.len() as f32 * ratio) as usize / 3) * 3;
-        if target < 3 {
-            return None;
-        }
-        let lod_indices = meshopt::simplify(
+    // `StaticMeshVertex` and `Vertex` share their Pod layout.
+    let vertices: &[Vertex] = bytemuck::cast_slice(vertices);
+    crate::engine3d::config_3d::mesh_lod::static_lods(vertices, indices, cutout).map(|lod| {
+        lod.map(|(vertices, indices)| rai_engine_core::assets::BakeLod {
+            vertices: bytemuck::cast_vec(vertices),
             indices,
-            &adapter,
-            target,
-            LOD_MAX_ERROR,
-            meshopt::SimplifyOptions::LockBorder,
-            None,
-        );
-        if lod_indices.len() < 3 || lod_indices.len() >= indices.len() {
-            return None;
-        }
-        let (unique, remap) = meshopt::generate_vertex_remap(vertices, Some(&lod_indices));
-        let remapped_indices =
-            meshopt::remap_index_buffer(Some(&lod_indices), vertices.len(), &remap);
-        let mut lod_vertices = vec![vertices[0]; unique];
-        for (index, vertex) in vertices.iter().enumerate() {
-            let slot = remap[index] as usize;
-            if slot < unique {
-                lod_vertices[slot] = *vertex;
-            }
-        }
-        Some(rai_engine_core::assets::BakeLod {
-            vertices: lod_vertices,
-            indices: remapped_indices,
         })
     })
 }
@@ -175,7 +131,3 @@ pub(super) fn skinned_part_to_bake(
         indices,
     }
 }
-
-// Silence unused import warning for Vertex used in type inference paths
-#[allow(dead_code)]
-fn _vertex_layout_check(_: &Vertex) {}

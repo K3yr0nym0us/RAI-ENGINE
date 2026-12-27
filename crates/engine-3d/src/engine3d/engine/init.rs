@@ -474,6 +474,8 @@ impl State {
             model_lod2_distance_m:
                 crate::engine3d::config_3d::model_lod::DEFAULT_MODEL_LOD2_DISTANCE_M,
             mesh_lod_variants: HashMap::new(),
+            billboard_tex: HashMap::new(),
+            runtime_lods: HashMap::new(),
             glb_texture_catalog_cache: HashMap::new(),
             entity_texture_effective_cap: HashMap::new(),
             texture_lod_last_update: Instant::now(),

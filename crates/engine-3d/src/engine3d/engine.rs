@@ -630,7 +630,11 @@ pub struct State {
     /// Distancia (m) desde la que una entidad usa su variante LOD2.
     pub model_lod2_distance_m: f32,
     /// `mesh_idx` LOD0 → variantes simplificadas `[LOD1, LOD2]` en `self.meshes`.
-    pub mesh_lod_variants: HashMap<usize, [Option<usize>; 2]>,
+    pub mesh_lod_variants: HashMap<usize, [Option<usize>; 3]>,
+    /// Albedo of each model billboard, keyed by its LOD0 mesh.
+    pub billboard_tex: HashMap<usize, usize>,
+    /// Lazy index LODs of every other mesh (terrain, primitives, merged...).
+    pub runtime_lods: HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
     pub glb_texture_catalog_cache:
         HashMap<String, Vec<crate::engine3d::config_3d::entity_textures::MaterialTexturesCatalog>>,
     pub entity_texture_effective_cap: HashMap<EntityId, u32>,

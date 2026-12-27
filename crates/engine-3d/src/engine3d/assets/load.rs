@@ -241,6 +241,7 @@ fn load_static_parts(
             vertices,
             indices,
             lods,
+            impostor: None,
             material_index,
             texture,
             metallic_roughness_texture,

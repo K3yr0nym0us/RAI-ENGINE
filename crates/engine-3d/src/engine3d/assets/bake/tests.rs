@@ -141,9 +141,8 @@ fn grid(side: usize) -> (Vec<StaticMeshVertex>, Vec<u32>) {
 #[test]
 fn baked_lods_shrink_and_stay_valid() {
     let (vertices, indices) = grid(48); // 2401 vértices, 4608 triángulos
-    assert!(vertices.len() > LOD_MIN_VERTICES);
 
-    let lods = bake_static_lods(&vertices, &indices);
+    let lods = bake_static_lods(&vertices, &indices, false);
 
     let lod1 = lods[0].as_ref().expect("LOD1 horneado");
     let lod2 = lods[1].as_ref().expect("LOD2 horneado");
@@ -168,7 +167,7 @@ fn baked_lods_shrink_and_stay_valid() {
 fn small_parts_get_no_lods() {
     let (vertices, indices) = grid(8); // 81 vértices: por debajo del umbral
     assert!(
-        bake_static_lods(&vertices, &indices)
+        bake_static_lods(&vertices, &indices, false)
             .iter()
             .all(Option::is_none)
     );
@@ -216,6 +215,7 @@ fn textured_part(material_index: u32) -> CpuModelMeshPart {
         vertices: Vec::new(),
         indices: Vec::new(),
         lods: [None, None],
+        impostor: None,
         material_index,
         texture: Arc::new(material_texture(64, 64, &pattern_rgba(material_index, 64))),
         metallic_roughness_texture: Some(Arc::new(material_texture(

@@ -64,6 +64,8 @@ impl State {
         self.world.clear();
         self.meshes.clear();
         self.mesh_lod_variants.clear();
+        self.billboard_tex.clear();
+        self.runtime_lods.clear();
         self.tex_layers.clear();
         self.tex_layer_albedo.clear();
         self.editor_box_mesh_idx = None;

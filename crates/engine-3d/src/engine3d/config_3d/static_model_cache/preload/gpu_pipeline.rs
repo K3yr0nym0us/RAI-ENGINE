@@ -1,5 +1,7 @@
 use super::super::*;
 use crate::engine3d::assets::texture_work::WorkKey;
+use crate::engine3d::config_3d::mesh_impostor::IMPOSTOR_SIDE;
+use crate::engine3d::config_3d::model_asset::MaterialTextureCpu;
 use crate::engine3d::engine::scene_stream::FRAME_BUDGET;
 use crate::engine3d::texture::MaterialTextureKind;
 
@@ -71,48 +73,59 @@ impl State {
         self.install_static_model_mesh(mesh)
     }
 
-    /// Sube la malla LOD0 y sus variantes LOD1/LOD2 (si la parte las merece),
-    /// registrándolas en `mesh_lod_variants` para la selección por distancia.
+    /// Uploads a part with its simplified meshes and, for the first part of
+    /// vegetation, the billboard. All of them were prepared by the loader.
     pub fn upload_mesh_for_cpu_part_with_lod(
         &mut self,
         part: &CpuModelMeshPart,
         part_index: usize,
         label: &str,
+        texture_key: &str,
     ) -> usize {
         let mesh_idx = self.upload_mesh_for_cpu_part(part, part_index, label);
-        let mut variants: [Option<usize>; 2] = [None, None];
-        for level in 1..=2 {
-            // Preferencia: LOD horneado con meshopt. Respaldo: decimado en carga
-            // para assets horneados antes de que existieran estos chunks.
-            let baked = part.lods[level - 1]
-                .as_ref()
-                .map(|lod| (lod.vertices.as_slice(), lod.indices.as_slice()));
-            let decimated;
-            let (vertices, indices) = match baked {
-                Some(pair) => pair,
-                None => {
-                    let Some(pair) = crate::engine3d::config_3d::model_lod::decimate_part_for_level(
-                        &part.vertices,
-                        &part.indices,
-                        level,
-                    ) else {
-                        continue;
-                    };
-                    decimated = pair;
-                    (decimated.0.as_slice(), decimated.1.as_slice())
-                }
+        let mut variants: [Option<usize>; 3] = [None; 3];
+        for (level, lod) in part.lods.iter().enumerate() {
+            let Some(lod) = lod else {
+                continue;
             };
-            let lod_mesh = crate::engine3d::mesh::upload(
+            let mesh = crate::engine3d::mesh::upload(
                 &self.vulkan,
-                vertices,
-                indices,
-                &format!("{label}-{part_index}-lod{level}"),
+                &lod.vertices,
+                &lod.indices,
+                &format!("{label}-{part_index}-lod{}", level + 1),
                 None,
             );
-            let lod_mesh_idx = self.install_static_model_mesh(lod_mesh);
-            variants[level - 1] = Some(lod_mesh_idx);
+            variants[level] = Some(self.install_static_model_mesh(mesh));
         }
-        self.register_mesh_lod_variants(mesh_idx, variants[0], variants[1]);
+        if let Some(impostor) = &part.impostor {
+            let side = IMPOSTOR_SIDE as u32;
+            let texture = MaterialTextureCpu {
+                rgba: impostor.rgba.clone(),
+                width: side,
+                height: side,
+                layer_mips: None,
+                encoded_chain: None,
+            };
+            let tex_idx = self.upload_optional_material_texture_slot(
+                &format!("{texture_key}::billboard"),
+                Some(&texture),
+                MaterialTextureKind::Color,
+            );
+            if tex_idx != usize::MAX {
+                let mut mesh = crate::engine3d::mesh::upload(
+                    &self.vulkan,
+                    &impostor.vertices,
+                    &impostor.indices,
+                    &format!("{label}-billboard"),
+                    None,
+                );
+                // Ray tracing ignores alpha: the cards would be solid squares.
+                mesh.rt_indices = Vec::new();
+                variants[2] = Some(self.install_static_model_mesh(mesh));
+                self.billboard_tex.insert(mesh_idx, tex_idx);
+            }
+        }
+        self.register_mesh_lod_variants(mesh_idx, variants);
         mesh_idx
     }
 
@@ -387,7 +400,8 @@ impl State {
             }
 
             let part = &pending.parts[part_index];
-            let mesh_idx = self.upload_mesh_for_cpu_part_with_lod(part, part_index, "preload");
+            let mesh_idx =
+                self.upload_mesh_for_cpu_part_with_lod(part, part_index, "preload", &tex_key);
             pending.pending_part_mesh_idx = Some(mesh_idx);
             budget -= 1;
             self.model_preload_gpu_queue.insert(0, pending);

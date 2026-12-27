@@ -206,6 +206,7 @@ impl State {
         let (static_batches, shadow_static_batches, static_transparent_batches) =
             super::frame_batches::build_static_mesh_batches(
                 &self.meshes,
+                &self.runtime_lods,
                 &partitioned,
                 &ghost_instances,
             );
@@ -253,6 +254,11 @@ impl State {
                 continue;
             }
             let casts_shadow = caster && !entity_skips_shadow_cast(self, id);
+            let level = if is_ground {
+                0
+            } else {
+                self.lod_level_for(mesh_center, mesh_half, eye).min(2) as u8
+            };
             let is_selected =
                 self.selected_entity == Some(id) || self.selected_entities.contains(&id);
             let is_hovered = self.hovered_entity == Some(id);
@@ -327,7 +333,8 @@ impl State {
                         part,
                         verts: mesh.vertex_buffer.size
                             / std::mem::size_of::<crate::engine3d::mesh::GpuSkinnedVertex>() as u64,
-                        indices: mesh.index_count,
+                        indices: mesh.lod_indices(level).1,
+                        level,
                     });
                 }
             }
@@ -372,6 +379,7 @@ impl State {
             palettes_store.push(pals);
             fwd_metas.push(BatchMeta {
                 rep: first.gpu_idx,
+                level: first.level,
                 offset,
                 len: skinned_arena.len() - offset,
                 count: group.len() as u32,
@@ -387,6 +395,7 @@ impl State {
             palettes_store.push(vec![self.skinned_gpu_meshes[piece.gpu_idx].palette_slice()]);
             trans_metas.push(BatchMeta {
                 rep: piece.gpu_idx,
+                level: piece.level,
                 offset,
                 len: skinned_arena.len() - offset,
                 count: 1,
@@ -423,6 +432,7 @@ impl State {
             palettes_store.push(pals);
             shadow_metas.push(BatchMeta {
                 rep: first.gpu_idx,
+                level: first.level,
                 offset,
                 len: shadow_arena.len() - offset,
                 count: group.len() as u32,
@@ -439,10 +449,11 @@ impl State {
             let Some(mesh) = entry.mesh.as_ref() else {
                 continue;
             };
+            let (index, index_count) = mesh.lod_indices(meta.level);
             skinned_batches.push(SkinnedBatch {
                 vertex: &mesh.vertex_buffer,
-                index: &mesh.index_buffer,
-                index_count: mesh.index_count,
+                index,
+                index_count,
                 instances: &skinned_arena[meta.offset..meta.offset + meta.len],
                 instance_count: meta.count,
                 palettes: &palettes_store[meta.pal_slot],
@@ -457,10 +468,11 @@ impl State {
             let Some(mesh) = entry.mesh.as_ref() else {
                 continue;
             };
+            let (index, index_count) = mesh.lod_indices(meta.level);
             skinned_transparent_batches.push(SkinnedBatch {
                 vertex: &mesh.vertex_buffer,
-                index: &mesh.index_buffer,
-                index_count: mesh.index_count,
+                index,
+                index_count,
                 instances: &skinned_arena[meta.offset..meta.offset + meta.len],
                 instance_count: meta.count,
                 palettes: &palettes_store[meta.pal_slot],
@@ -475,10 +487,11 @@ impl State {
             let Some(mesh) = entry.mesh.as_ref() else {
                 continue;
             };
+            let (index, index_count) = mesh.lod_indices(meta.level);
             shadow_skinned_batches.push(SkinnedBatch {
                 vertex: &mesh.vertex_buffer,
-                index: &mesh.index_buffer,
-                index_count: mesh.index_count,
+                index,
+                index_count,
                 instances: &shadow_arena[meta.offset..meta.offset + meta.len],
                 instance_count: meta.count,
                 palettes: &palettes_store[meta.pal_slot],

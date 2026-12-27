@@ -1,147 +1,68 @@
-# LOD de modelos 3D (mallas GLB estáticas por distancia)
+# 3D distance LOD (accordion "Texture quality", block "Distance LOD")
 #
-# Cada parte de modelo estático tiene hasta dos variantes simplificadas (LOD1/LOD2)
-# horneadas en el `.raiasset` con `meshopt::simplify` (`assets/bake/mesh.rs::bake_static_lods`,
-# ratios 0.5 y 0.25 con `LockBorder`). El decimado en la subida a GPU (vertex clustering)
-# queda como respaldo para assets sin LOD horneado. El pase forward selecciona el nivel por
-# distancia cámara→entidad y reparte los lotes de instancing por `mesh_idx`, así que no hay
-# coste por entidad: solo cambia la clave de lote.
-#
-# Relacionado con:
-#   - docs/yaml/rendering/MSAA_3D.yaml (mismo patrón de configuración de mundo)
-#   - docs/yaml/rendering/Reflections_3D.yaml (RT usa colección de geometría aparte)
-#   - docs/yaml/editor/Entity_Textures.yaml (tier global de texturas; ambos viven en el
-#     mismo acordeón «Texture quality» del sidebar derecho, pero son sistemas independientes)
-#   - docs/yaml/assets/Raiasset_Format.yaml (formato de modelos importados)
-#   - docs/yaml/engine/IPC_Protocol.yaml
+# Related: Raiasset_Format.yaml, Project_Load_3D.yaml, editor/Entity_Textures.yaml
 
-version: 1
-updated: 2026-12-09
+version: 2
+updated: 2026-12-27
 
-principle:
-  owner: motor_3d
-  pipeline: |
-    1. Horneado (al importar, fuente preferida): `assets/bake/mesh.rs::bake_static_lods` reduce
-       cada parte con `meshopt::simplify` a ratios fijos (`LOD_TARGET_RATIOS = [0.5, 0.25]`,
-       con `SimplifyOptions::LockBorder` para no abrir la silueta; partes con menos de
-       2048 vértices no hornean variantes) y los guarda como chunks propios del `.raiasset`
-       (`MeshEditorLod1/2`, `MeshPlayLod1/2`). Vienen de disco: no cuestan CPU al cargar.
-    2. Carga: `upload_mesh_for_cpu_part_with_lod` (static_model_cache/preload/gpu_pipeline.rs) prefiere
-       el LOD horneado: sube la malla LOD0 y, por nivel, usa el chunk horneado si existe;
-       solo si falta decima en carga como respaldo (paso 3). Registra las variantes en
-       `State.mesh_lod_variants` (LOD0 idx → [LOD1, LOD2]).
-    3. Respaldo: si el asset no trae LOD horneado, esa misma subida decima con
-       `config_3d/model_lod.rs::decimate_part_for_level` (vertex clustering: se cuantiza la
-       posición de cada vértice a una rejilla `extent * cell_factor` y los vértices de la
-       misma celda, con UV y normales cuantizadas a la clave, se colapsan a uno solo
-       promediando posición/UV/normal; los triángulos con índices repetidos se descartan y
-       si la reducción es < 10 % no se crea variante). Factores de celda del respaldo:
-       LOD1 = 0.02 × extensión, LOD2 = 0.05 × extensión.
-    4. Selección (`render/mod.rs`, colección de entidades): `select_lod_level(distancia,
-       lod1_m, lod2_m)` → 0 si dist < LOD1, 1 si dist < LOD2, 2 en otro caso. Solo cambia
-       `mesh_idx` si existe variante registrada para ese nivel; el culling (AABB y frustum)
-       usa siempre la geometría LOD0.
-    5. Batching: `build_scene_instance_batches` ya agrupa por `mesh_idx`, así que entidades
-       con LOD distinto caen en lotes distintos sin cambios adicionales.
-  note: |
-    Ámbito: solo mallas estáticas de entidades GLB/FBX importadas, y en modelos multiparte
-    SOLO la pieza 0 (`MeshComponent`) recibe el swap: las piezas extra (`StaticModelParts`)
-    se dibujan siempre con LOD0 (sus variantes se generan y suben, pero
-    `append_static_model_part_batches` no aplica `select_lod_level`).
-    Lo que le falta al sistema (piezas extra, skinned, override por entidad, RT/BVH y
-    probes) está en `extended_scope`, que es la tabla de pendientes de este documento.
-    Terreno del worldgen y agua no pasan por `mesh_lod_variants` (su LOD es propio o
-    está pendiente: ver `lod_terrain_worldgen` y `lod_water` en `extended_scope`).
-    Las partículas tampoco usan variantes de malla; su presupuesto global sí está
-    especificado en `particles_global_budget`.
-    El LOD NO toca texturas: solo cambia `mesh_idx`; la capa de textura (`tex_idx`) y su
-    resolución dependen exclusivamente del tier global de texturas
-    (ver docs/yaml/editor/Entity_Textures.yaml).
-    La variante LOD es para el dibujo; picking, física y picking AABB siguen usando la
-    geometría completa.
-    Coste de decimación: nulo al cargar para assets horneados, porque los LOD vienen del
-    `.raiasset`. El respaldo por vertex clustering es O(V) por nivel, se ejecuta en el event
-    loop y va presupuestado en pasos como las demás subidas; solo aparece con assets antiguos
-    o importados en caliente sin LOD horneado.
+levels:
+  0: full mesh (distance < lod1)
+  1: distance >= lod1
+  2: distance >= lod2
+  3: billboard, distance >= 1.5 * lod2 (vegetation models only, others stay at 2)
+  distance: camera to the surface of the element bounds (`State::lod_level_for`)
 
-graphics_levels:
-  - id: 0
-    note: Malla original (LOD0, la que siempre se ha dibujado)
-  - id: 1
-    cell_factor: 0.02
-    note: ~mitad de triángulos (ratio 0.5 en el LOD horneado; `cell_factor` es del respaldo)
-  - id: 2
-    cell_factor: 0.05
-    note: silueta aproximada (ratio 0.25 en el horneado; `cell_factor` es del respaldo)
+coverage:
+  static_models: |
+    Every part (imported, blueprints, worldgen placements). Separate meshes in
+    `mesh_lod_variants`, precooked in the .raiasset (`assets/bake/mesh.rs`), completed
+    by the loading threads when missing or weak (`runtime_lod::prepare_model_lods`).
+    Targets: LOD1 40 % (max 80k triangles), LOD2 12 % (max 20k), from 500 triangles.
+  foliage: |
+    MASK/BLEND parts made of many cards (<= 64 triangles each) are thinned, keeping
+    UVs and growing the kept cards to preserve area (`config_3d/mesh_lod.rs`).
+  billboard: |
+    Models with foliage and >= 5000 triangles: two crossed quads with a 512x512
+    front/side atlas rasterized on the CPU (`config_3d/mesh_impostor.rs`). Casts no
+    shadow and is skipped by ray tracing (both ignore alpha). Not cached on disk.
+  other_meshes: |
+    Terrain chunks, primitives, figures, merged and sculpted meshes: index-only LODs
+    (locked borders) generated on demand, 3 ms per frame (`config_3d/runtime_lod.rs`).
+  skinned: index-only LODs built when the mesh is bound (`SkinnedMesh::lods`).
+  not_applicable: |
+    Particles (already one quad each) and water (own distance LOD). The player HUD
+    and editor gizmos are not world geometry.
+  textures: |
+    Per pixel LOD comes from mipmaps on every texture array; `forward.frag` compensates
+    the alpha lost by MASK materials on small mips. Resolution in memory is set by the
+    global texture tier and does not change with distance.
 
 commands:
   set_model_lod:
-    params:
-      enabled: bool
-      lod1_distance_m: f32 (opcional)
-      lod2_distance_m: f32 (opcional)
+    params: { enabled: bool, lod1_distance_m: f32?, lod2_distance_m: f32? }
     effect: |
-      Recorta `lod1_distance_m` a [5, 1000] y `lod2_distance_m` a [lod1, 1000]. Si un
-      parámetro no viene, se conserva el valor actual. No emite el evento (el llamador
-      lo hace, mismo contrato que `set_taa`).
+      Clamps lod1 to [5, 1000] and lod2 to [lod1, 1000]. `enabled` covers every row of
+      `coverage`, including terrain generation LOD from the next generation.
 
 events:
   model_lod_changed:
     payload: { enabled: bool, lod1_distance_m: f32, lod2_distance_m: f32 }
 
 persistence:
-  save_fields: |
-    `lodEnabled`, `lod1Distance`, `lod2Distance` en `world` del `.save`
-    (camelCase, mapeados desde `model_lod_enabled`/`model_lod1_distance_m`/
-    `model_lod2_distance_m` del snapshot del motor por `build_world`).
+  save_fields: "`world.lodEnabled`, `world.lod1Distance`, `world.lod2Distance`"
   default: lodEnabled=true, lod1Distance=40, lod2Distance=100
 
 ui:
-  accordion: World → Texture quality (Calidad de texturas) → bloque «Model LOD» (solo proyectos 3D)
-  note: |
-    Desde 2026-12-07 el LOD de mallas está anidado dentro del acordeón «Texture quality»
-    (ya no hay un acordeón «LOD» independiente): el tier de texturas y el LOD son dials
-    del mismo sistema de calidad visual del mundo, aunque actúan sobre datos distintos
-    (resolución de textura vs geometría de malla).
   controls:
-    - switch "LOD de modelos" (on/off)
-    - distancia LOD 1 (slider 5–200 m)
-    - distancia LOD 2 (slider 10–400 m)
-    - nota: mallas con menos de 2048 vértices no generan variantes LOD
+    - switch "Distance LOD"
+    - LOD 1 distance (5-200 m)
+    - LOD 2 distance (10-400 m)
+    - read-only billboard distance
 
-# Puntos abiertos para QA / siguientes iteraciones.
 extended_scope:
-  quality_tuning:
-    status: abierto
-    detail: |
-      Los factores de celda (0.02/0.05) son el punto de partida. Si en QA las variantes
-      pierden demasiada silueta, bajar LOD1 a 0.01–0.015 o subir el umbral de vértices.
-  per_entity_override:
-    status: no_implementado
-    detail: |
-      No hay override por entidad (marcar "no simplificar"); si hace falta, sería un campo
-      del `.save` por entidad consultado en la colección de render.
-  lod_on_rt_and_probes:
-    status: no_implementado
-    detail: |
-      RT/BVH y captura de probes siguen usando LOD0. Coordinar el mismo nivel de LOD
-      exigiría propagar la distancia de cámara de la vista principal a esas colecciones.
-  lod_extra_parts:
-    status: no_implementado
-    detail: |
-      En modelos multiparte las piezas extra (`StaticModelParts`) se dibujan siempre con
-      LOD0: sus variantes LOD1/LOD2 se generan y suben a GPU en la precarga, pero
-      `append_static_model_part_batches` (engine/render/batches.rs) usa `part.mesh_idx` sin
-      `select_lod_level`. Para alinearlo basta aplicar la misma selección por distancia a
-      `part.mesh_idx` usando la distancia de la entidad a cámara y agrupar el lote por el
-      `mesh_idx` elegido (el agrupado ya lo hace por `(mesh_idx, capa, sonda, hi_res)`).
-  lod_skinned:
-    status: no_implementado
-    detail: |
-      Los personajes/modelos skinned no tienen LOD de malla: van por el camino de joints
-      (`model_animation_bindings` → pases skinned) y sus mallas no registran variantes.
-      Añadirlo requiere decimación consciente de skinning (promediar joints/pesos) y
-      variantes por pieza en `part_gpu_indices`.
+  shadow_alpha:
+    status: not_implemented
+    detail: The shadow pass has no alpha test, so foliage cards cast solid shadows.
   lod_terrain_worldgen:
     status: implementado
     detail: |
@@ -175,11 +96,6 @@ extended_scope:
         bordes del rectángulo del mundo (el test es geométrico, sin GPU).
       - Coste de la skirt también entre iguales: se genera en todo el perímetro
         de cada chunk con LOD > 0 aunque el vecino tenga el mismo nivel.
-  lod_water:
-    status: no_aplica
-    detail: |
-      La superficie de agua fusiona las columnas interiores en rectángulos
-      (ver `Water_3D.yaml`); no necesita LOD por distancia.
   particles_global_budget:
     status: implementado
     detail: |

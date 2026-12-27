@@ -1,7 +1,10 @@
 use super::*;
+use crate::engine3d::config_3d::model_lod::BILLBOARD_LEVEL;
+use crate::engine3d::config_3d::runtime_lod::lod_indices;
 
 pub(super) fn build_static_mesh_batches<'a>(
     meshes: &'a [crate::engine3d::mesh::Mesh],
+    lods: &'a std::collections::HashMap<usize, crate::engine3d::config_3d::runtime_lod::RuntimeLod>,
     partitioned: &'a PartitionedBatches,
     ghost_instances: &'a [(
         usize,
@@ -15,12 +18,13 @@ pub(super) fn build_static_mesh_batches<'a>(
         let Some(mesh) = meshes.get(b.mesh_idx) else {
             continue;
         };
+        let (index, index_count) = lod_indices(lods, b.mesh_idx, mesh, b.lod);
         if b.forward_count > 0 {
             let instances = &b.instances[..b.forward_count];
             static_batches.push(MeshBatch {
                 vertex: &mesh.vertex_buffer,
-                index: &mesh.index_buffer,
-                index_count: mesh.index_count,
+                index,
+                index_count,
                 instances: bytemuck::cast_slice(instances),
                 instance_count: instances.len() as u32,
                 albedo: b.albedo,
@@ -28,8 +32,8 @@ pub(super) fn build_static_mesh_batches<'a>(
         }
         shadow_static_batches.push(MeshBatch {
             vertex: &mesh.vertex_buffer,
-            index: &mesh.index_buffer,
-            index_count: mesh.index_count,
+            index,
+            index_count,
             instances: bytemuck::cast_slice(&b.instances),
             instance_count: b.instances.len() as u32,
             albedo: b.albedo,
@@ -39,10 +43,11 @@ pub(super) fn build_static_mesh_batches<'a>(
         let Some(mesh) = meshes.get(b.mesh_idx) else {
             continue;
         };
+        let (index, index_count) = lod_indices(lods, b.mesh_idx, mesh, b.lod);
         static_batches.push(MeshBatch {
             vertex: &mesh.vertex_buffer,
-            index: &mesh.index_buffer,
-            index_count: mesh.index_count,
+            index,
+            index_count,
             instances: bytemuck::cast_slice(&b.instances),
             instance_count: b.instances.len() as u32,
             albedo: b.albedo,
@@ -53,11 +58,12 @@ pub(super) fn build_static_mesh_batches<'a>(
         let Some(mesh) = meshes.get(b.mesh_idx) else {
             continue;
         };
+        let (index, index_count) = lod_indices(lods, b.mesh_idx, mesh, b.lod);
         let instances_bytes = bytemuck::cast_slice(&b.instances);
         static_transparent_batches.push(MeshBatch {
             vertex: &mesh.vertex_buffer,
-            index: &mesh.index_buffer,
-            index_count: mesh.index_count,
+            index,
+            index_count,
             instances: instances_bytes,
             instance_count: b.instances.len() as u32,
             albedo: b.albedo,
@@ -161,22 +167,28 @@ impl State {
                 if !strict && !caster {
                     return None;
                 }
-                // LOD por distancia: solo entidades con variantes registradas
-                // (`mesh_lod_variants`); el culling usa el AABB LOD0 sin cambios.
-                let mut mesh_idx = mc.mesh_idx;
-                if self.model_lod_enabled {
-                    let level = crate::engine3d::config_3d::model_lod::select_lod_level(
-                        mesh_center.distance(eye),
-                        self.model_lod1_distance_m,
-                        self.model_lod2_distance_m,
-                    );
-                    if level > 0
-                        && let Some(lod_idx) = self.lod_mesh_idx_for(mc.mesh_idx, level)
+                let mut level = if is_ground {
+                    0
+                } else {
+                    self.lod_level_for(mesh_center, mesh_half, eye)
+                };
+                let (mut mesh_idx, mut tex_idx) = (mc.mesh_idx, mc.tex_idx);
+                if level == BILLBOARD_LEVEL {
+                    // Only vegetation models have one; the rest stay at LOD 2.
+                    match self
+                        .lod_mesh_idx_for(mc.mesh_idx, level)
+                        .zip(self.billboard_tex.get(&mc.mesh_idx))
                     {
-                        mesh_idx = lod_idx;
+                        Some((billboard, &tex)) => (mesh_idx, tex_idx) = (billboard, tex),
+                        None => level = 2,
                     }
                 }
-                Some(((id, mesh_idx, mc.tex_idx, t.to_matrix(), 0), strict))
+                if level > 0 && level < BILLBOARD_LEVEL {
+                    mesh_idx = self
+                        .lod_mesh_idx_for(mc.mesh_idx, level)
+                        .unwrap_or(mc.mesh_idx);
+                }
+                Some(((id, mesh_idx, tex_idx, t.to_matrix(), level as i32), strict))
             })
             .collect();
 
@@ -189,7 +201,14 @@ impl State {
             }
             entities.push(entry);
         }
-        entities.sort_by_key(|a| a.4);
+        // Equal meshes together: instancing extends consecutive entries only.
+        entities.sort_by_key(|a| (a.4, a.1, a.2));
+        let far: Vec<usize> = entities
+            .iter()
+            .filter(|a| a.4 > 0 && a.4 < BILLBOARD_LEVEL as i32)
+            .map(|a| a.1)
+            .collect();
+        self.ensure_runtime_lods(&far);
 
         // Los lotes se construyen una sola vez con el conjunto ampliado. La
         // partición deja el forward como prefijo del vec de casters.

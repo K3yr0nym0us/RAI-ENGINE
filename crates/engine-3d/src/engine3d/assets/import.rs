@@ -1,5 +1,6 @@
 //! Hilo de importación: GLB/FBX → bake `.raiasset` → precarga GPU.
 
+use crate::engine3d::config_3d::runtime_lod::prepare_model_lods;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -275,7 +276,7 @@ impl State {
                 // publicarlo como fallo de carga con su mensaje.
                 let heavy_import = || -> Result<(ModelPreloadCpuResult, PreparedBake), String> {
                     let stage = std::time::Instant::now();
-                    let (parts, anim_asset, play_parts) =
+                    let (mut parts, anim_asset, play_parts) =
                         preload_model_cpu_bundle(&path_buf, options)?;
                     log::debug!(
                         "[Import] {label}: malla y texturas en {} ms (partes={} variantes={})",
@@ -312,6 +313,7 @@ impl State {
                         started.elapsed().as_millis()
                     );
 
+                    prepare_model_lods(&mut parts);
                     Ok((
                         ModelPreloadCpuResult {
                             path: model_id_thread.clone(),
@@ -450,7 +452,7 @@ impl State {
             return;
         }
 
-        let loaded = match super::load::load_raiasset_cpu(raiasset_path) {
+        let loaded = match load_with_lods(raiasset_path) {
             Ok(cpu) => cpu,
             Err(e) => {
                 self.fail_raiasset_load(model_id, e);
@@ -490,7 +492,7 @@ impl State {
         let spawned = std::thread::Builder::new()
             .name("raiasset-load".to_string())
             .spawn(move || {
-                let loaded = std::panic::catch_unwind(|| super::load::load_raiasset_cpu(&path))
+                let loaded = std::panic::catch_unwind(|| load_with_lods(&path))
                     .unwrap_or_else(|payload| Err(panic_payload_message(payload.as_ref())));
                 let _ = tx.send((id, is_character, loaded));
             });
@@ -748,7 +750,7 @@ impl State {
                     for (model_id, category, part_indices, raiasset_path, invalidate_tiers) in
                         thread_jobs
                     {
-                        let parts: Vec<_> = part_indices
+                        let mut parts: Vec<_> = part_indices
                             .iter()
                             .filter_map(|&index| full_parts.get(index as usize).cloned())
                             .collect();
@@ -786,6 +788,7 @@ impl State {
                                 tiers: upper_tiers.clone(),
                             });
                         }
+                        prepare_model_lods(&mut parts);
                         let _ = tx.send(Ok(ModelPreloadCpuResult {
                             path: model_id.clone(),
                             parts,
@@ -931,6 +934,13 @@ fn panic_payload_message(payload: &(dyn std::any::Any + Send)) -> String {
     } else {
         "motivo desconocido".to_string()
     }
+}
+
+/// Loading thread read of a `.raiasset`, with its LODs completed.
+fn load_with_lods(path: &std::path::Path) -> Result<super::load::LoadedRaiassetCpu, String> {
+    let mut loaded = super::load::load_raiasset_cpu(path)?;
+    prepare_model_lods(&mut loaded.editor_parts);
+    Ok(loaded)
 }
 
 #[cfg(test)]

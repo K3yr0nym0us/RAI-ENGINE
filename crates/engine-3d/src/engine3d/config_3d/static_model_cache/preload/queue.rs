@@ -150,7 +150,12 @@ impl State {
                     raiasset_path.display()
                 ));
             }
-            self.enqueue_gpu_from_raiasset(&model_id, &raiasset_path, &entry_name, is_character);
+            self.enqueue_gpu_from_raiasset_in_background(
+                &model_id,
+                &raiasset_path,
+                &entry_name,
+                is_character,
+            );
             let readiness = model_cache_readiness(
                 self.static_model_cache.contains_key(&model_id),
                 self.model_preload_inflight.contains(&model_id),

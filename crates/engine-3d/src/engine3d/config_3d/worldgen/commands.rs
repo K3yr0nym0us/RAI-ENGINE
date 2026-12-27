@@ -221,7 +221,7 @@ impl crate::engine3d::engine::State {
             max_y,
             cell,
             camera: camera_pos.to_array(),
-            lod_enabled: config.resolution.lod_enabled,
+            lod_enabled: config.resolution.lod_enabled && self.model_lod_enabled,
             collected: Vec::new(),
             columns: None,
             column_index: 0,

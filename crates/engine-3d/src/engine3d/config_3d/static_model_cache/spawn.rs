@@ -378,6 +378,7 @@ impl State {
         );
         for root in plan.lod_entries_to_forget {
             self.mesh_lod_variants.remove(&root);
+            self.billboard_tex.remove(&root);
         }
         for mesh_idx in plan.mesh_indices_to_retire {
             self.retire_static_model_mesh(mesh_idx);
@@ -524,7 +525,7 @@ struct ModelMeshReleasePlan {
 /// variants referenced by a live LOD base outside the released set.
 fn plan_model_mesh_release(
     roots: impl IntoIterator<Item = usize>,
-    lod_variants: &HashMap<usize, [Option<usize>; 2]>,
+    lod_variants: &HashMap<usize, [Option<usize>; 3]>,
     mesh_count: usize,
     mut has_live_owner: impl FnMut(usize) -> bool,
 ) -> ModelMeshReleasePlan {
@@ -569,13 +570,13 @@ mod static_model_mesh_release_tests {
     use super::{ModelMeshReleasePlan, plan_model_mesh_release};
     use std::collections::{HashMap, HashSet};
 
-    fn variants(entries: &[(usize, [Option<usize>; 2])]) -> HashMap<usize, [Option<usize>; 2]> {
+    fn variants(entries: &[(usize, [Option<usize>; 3])]) -> HashMap<usize, [Option<usize>; 3]> {
         entries.iter().copied().collect()
     }
 
     #[test]
     fn unreferenced_model_mesh_releases_root_and_lod_variants() {
-        let lod = variants(&[(10, [Some(11), Some(12)])]);
+        let lod = variants(&[(10, [Some(11), Some(12), None])]);
         let live: HashSet<usize> = HashSet::new();
         let plan = plan_model_mesh_release([10], &lod, 20, |idx| live.contains(&idx));
         assert_eq!(
@@ -589,7 +590,7 @@ mod static_model_mesh_release_tests {
 
     #[test]
     fn live_entity_keeps_model_mesh_and_its_lod_variants() {
-        let lod = variants(&[(10, [Some(11), Some(12)])]);
+        let lod = variants(&[(10, [Some(11), Some(12), None])]);
         let live: HashSet<usize> = [10].into_iter().collect();
         let plan = plan_model_mesh_release([10], &lod, 20, |idx| live.contains(&idx));
         assert_eq!(plan, ModelMeshReleasePlan::default());
@@ -597,7 +598,10 @@ mod static_model_mesh_release_tests {
 
     #[test]
     fn lod_owned_by_another_live_base_is_kept_while_root_is_freed() {
-        let lod = variants(&[(10, [Some(11), Some(12)]), (5, [Some(11), None])]);
+        let lod = variants(&[
+            (10, [Some(11), Some(12), None]),
+            (5, [Some(11), None, None]),
+        ]);
         let live: HashSet<usize> = HashSet::new();
         let plan = plan_model_mesh_release([10], &lod, 20, |idx| live.contains(&idx));
         assert_eq!(
@@ -611,7 +615,7 @@ mod static_model_mesh_release_tests {
 
     #[test]
     fn duplicate_roots_are_released_once() {
-        let lod = variants(&[(10, [Some(11), None])]);
+        let lod = variants(&[(10, [Some(11), None, None])]);
         let live: HashSet<usize> = HashSet::new();
         let plan = plan_model_mesh_release([10, 10, 10], &lod, 20, |idx| live.contains(&idx));
         assert_eq!(plan.mesh_indices_to_retire, vec![10, 11]);
