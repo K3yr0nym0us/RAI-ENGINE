@@ -140,9 +140,11 @@ impl App {
                     return Err("there is no player camera to turn right now".into());
                 }
                 let unit = crate::engine3d::config_3d::character_anchor::PLAY_CHARACTER_MOUSE_SPEED;
+                // The angles are exact: undo the player's sensitivity.
+                let (scale_x, scale_y) = state.look_scale();
                 state.apply_fps_mouse_look(
-                    yaw_degrees.to_radians() / unit,
-                    pitch_degrees.to_radians() / unit,
+                    yaw_degrees.to_radians() / unit / scale_x,
+                    pitch_degrees.to_radians() / unit / scale_y,
                 );
             }
             InjectedInput::ClickMenu(key) => state.click_ui_menu_button(&key)?,

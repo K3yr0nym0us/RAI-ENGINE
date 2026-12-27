@@ -4,6 +4,7 @@ pub mod animation;
 pub mod config;
 pub mod defaults;
 pub mod elements;
+pub mod game_menu;
 pub mod geometry;
 pub mod grid;
 pub mod hud_image_asset;

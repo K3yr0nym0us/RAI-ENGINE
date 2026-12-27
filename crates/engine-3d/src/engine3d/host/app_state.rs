@@ -58,6 +58,7 @@ pub struct App {
     // Frame rate cap: tiempo objetivo del próximo frame (evita busy loop)
     pub(super) next_frame_at: std::time::Instant,
     pub(super) target_fps: u64,
+    pub(super) quit_requested: bool,
     pub(super) cursor_captured: bool,
     /// El cursor se liberó al abrir un menú UI; recapturar al cerrar.
     pub(super) menu_cursor_released: bool,
@@ -98,6 +99,7 @@ impl App {
             gamepad_pressed: HashSet::new(),
             next_frame_at: std::time::Instant::now(),
             target_fps: 0,
+            quit_requested: false,
             cursor_captured: false,
             menu_cursor_released: false,
             editor_fly_capture: false,

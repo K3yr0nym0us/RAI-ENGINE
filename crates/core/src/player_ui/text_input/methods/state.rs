@@ -448,11 +448,15 @@ macro_rules! __rai_player_ui_text_core {
                 .get(&key)
                 .map(|v| v.as_slice())
                 .unwrap_or(&[]);
-            let buttons = self
+            let buttons: Vec<_> = self
                 .player_ui_buttons
                 .get(&key)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]);
+                .into_iter()
+                .flatten()
+                .filter(|button| !self.player_ui_edit_hidden_button(&button.key))
+                .cloned()
+                .collect();
+            let buttons = buttons.as_slice();
             let images = self
                 .player_ui_images
                 .get(&key)

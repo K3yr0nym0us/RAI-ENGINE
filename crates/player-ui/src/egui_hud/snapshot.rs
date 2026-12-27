@@ -81,6 +81,12 @@ pub(super) struct ButtonDraw {
     pub(super) font_id: FontId,
     /// Foco de navegación por teclado/mando (`menu.rs`), sin hit-test.
     pub(super) keyboard_focused: bool,
+    /// Value of a game menu setting row, shown beside the label.
+    pub(super) value: Option<String>,
+    /// The tab of the rows on screen.
+    pub(super) selected_tab: bool,
+    /// Element of a game menu: animated hover, focus and press feedback.
+    pub(super) game_menu: bool,
     /// Flash de activación por teclado del frame anterior.
     pub(super) keyboard_pressed: bool,
     /// Ruta de textura propia (el pase la resuelve a `TextureId`).

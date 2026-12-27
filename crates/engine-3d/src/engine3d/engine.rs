@@ -289,6 +289,7 @@ pub struct State {
     /// Clave del botón activado en el último click/Enter (ver `menu.rs`:
     /// el host dispara el click al soltar, sin hook de pulsación mantenida).
     pub player_ui_menu_pressed_key: Option<String>,
+    pub game_menu: crate::engine3d::config_3d::player_ui::game_menu::GameMenu,
     /// HUD egui del juego: contexto + renderer propios del motor, creados
     /// en el primer frame con HUD visible. Único camino de dibujo e
     /// interacción de los tipos del HUD (salvo Object, en su pase NDC).

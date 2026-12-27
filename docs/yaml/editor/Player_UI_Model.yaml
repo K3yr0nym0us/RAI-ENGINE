@@ -253,3 +253,21 @@ player_life:
       (pantalla, id); barras con el mismo código cuentan como una. Cambios hechos
       desde el propio callback no vuelven a dispararlo. Los reinicios de Play no
       lo ejecutan.
+
+game_menu:
+  summary: >
+    The "Settings" menu seeded in new 3D projects. Ordinary UI Menu buttons whose
+    keys have a built-in meaning (crates/core/src/player_ui/game_menu); restyle,
+    move, retext or delete them in the UI editor (deleted rows stay deleted).
+  keys:
+    tabs: menu_tab_{graphics|audio|controls|game}
+    rows: opt_{setting} (quality, textures, shadows, reflections, antialiasing, fps_limit, vsync, fullscreen, master_volume, ui_volume, sensitivity, invert_y, bind_{forward|back|left|right|sprint|jump}, language, hud, fov, ui_motion)
+    actions: menu_resume, menu_restart, menu_quit
+    decoration: menu_backdrop (always covers the viewport; its alpha is the dim strength), menu_panel, menu_title, menu_hint
+  editor: the rows shown while editing follow the tab of the last selected tab or row.
+  effects: >
+    Open/close transitions are each element's entry/exit animation; hover, focus
+    and press use the element's hover/pressed/border colours.
+  visibility: fullscreen and fps_limit only in built desktop games; rt only with hardware ray tracing; key bindings and quit hidden on Android.
+  persistence: built games store only changed values in <user data>/games/<build folder>/player_settings.json; the editor preview forgets them on Stop.
+  input: arrows/Enter/Esc/Tab, gamepad D-pad/A/B/Start/LB/RB, pointer and touch.

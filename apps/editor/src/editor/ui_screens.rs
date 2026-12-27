@@ -40,116 +40,19 @@ impl From<PlayerUiScreenInfo> for UiScreenEntry {
     }
 }
 
-/// Script de ejemplo del menú Settings de la plantilla 3D.
+/// Example controller of the 3D game menu. Tabs, setting rows and the resume,
+/// restart and quit buttons work by their keys, without any script.
 pub const DEMO_SETTINGS_MENU_SCRIPT: &str = "\
-// Settings menu controller (User Interface > UI Menu > Settings).\n\
-// The engine exposes generic UI primitives; all menu logic lives here.\n\
-// Element keys are edited in the UI editor (vsync, shadows, ...).\n\
-// For large menus prefer flat `if key == ... { ... return; }` blocks:\n\
-// Rhai limits deeply nested expressions.\n\
+// Game menu controller (User Interface > UI Menu > Settings).\n\
+// Built-in keys need no code: menu_tab_*, opt_*, menu_resume,\n\
+// menu_restart and menu_quit. Add your own buttons and handle them here.\n\
 \n\
-fn on_ui_start() {\n\
-    if engine.get_vsync() {\n\
-        engine.ui_set_text(\"vsync\", \"Vsync: On\");\n\
-    } else {\n\
-        engine.ui_set_text(\"vsync\", \"Vsync: Off\");\n\
-    }\n\
-    engine.ui_set_text(\"shadows\", \"Shadows: \" + engine.get_shadow_tier());\n\
-    engine.ui_set_text(\"reflections\", \"Reflections: \" + engine.get_reflection_mode());\n\
-    engine.ui_set_text(\"textures\", \"Textures: \" + engine.get_graphics_texture_tier());\n\
-    if engine.get_taa() {\n\
-        engine.ui_set_text(\"taa\", \"TAA: On\");\n\
-    } else {\n\
-        engine.ui_set_text(\"taa\", \"TAA: Off\");\n\
-    }\n\
-}\n\
+fn on_ui_start() {}\n\
 \n\
-fn on_ui_click(key) {\n\
-    if key == \"vsync\" {\n\
-        let next = !engine.get_vsync();\n\
-        engine.set_vsync(next);\n\
-        if next {\n\
-            engine.ui_set_text(\"vsync\", \"Vsync: On\");\n\
-        } else {\n\
-            engine.ui_set_text(\"vsync\", \"Vsync: Off\");\n\
-        }\n\
-    } else if key == \"shadows\" {\n\
-        let current = engine.get_shadow_tier();\n\
-        let next = \"low\";\n\
-        if current == \"low\" { next = \"medium\"; }\n\
-        if current == \"medium\" { next = \"high\"; }\n\
-        if current == \"high\" { next = \"ultra\"; }\n\
-        engine.set_shadow_tier(next);\n\
-        engine.ui_set_text(\"shadows\", \"Shadows: \" + next);\n\
-    } else if key == \"reflections\" {\n\
-        let current = engine.get_reflection_mode();\n\
-        let next = \"ssr\";\n\
-        if current == \"ssr\" { next = \"rt\"; }\n\
-        if current == \"rt\" { next = \"off\"; }\n\
-        engine.set_reflection_mode(next);\n\
-        if next != \"off\" {\n\
-            engine.set_reflection_tier(\"medium\");\n\
-        }\n\
-        engine.ui_set_text(\"reflections\", \"Reflections: \" + next);\n\
-    } else if key == \"textures\" {\n\
-        let current = engine.get_graphics_texture_tier();\n\
-        let next = \"low\";\n\
-        if current == \"low\" { next = \"medium\"; }\n\
-        if current == \"medium\" { next = \"high\"; }\n\
-        if current == \"high\" { next = \"ultra\"; }\n\
-        engine.set_graphics_texture_tier(next);\n\
-        engine.ui_set_text(\"textures\", \"Textures: \" + next);\n\
-    } else if key == \"taa\" {\n\
-        let next = !engine.get_taa();\n\
-        engine.set_taa(next);\n\
-        if next {\n\
-            engine.ui_set_text(\"taa\", \"TAA: On\");\n\
-        } else {\n\
-            engine.ui_set_text(\"taa\", \"TAA: Off\");\n\
-        }\n\
-    } else if key == \"preset\" {\n\
-        let current = engine.get_shadow_tier();\n\
-        let next = \"balanced\";\n\
-        if current == \"low\" { next = \"balanced\"; }\n\
-        if current == \"medium\" { next = \"high\"; }\n\
-        if current == \"high\" { next = \"low\"; }\n\
-        if next == \"low\" {\n\
-            engine.set_shadow_tier(\"low\");\n\
-            engine.set_reflection_mode(\"off\");\n\
-            engine.set_graphics_texture_tier(\"low\");\n\
-            engine.set_taa(false);\n\
-        } else if next == \"balanced\" {\n\
-            engine.set_shadow_tier(\"medium\");\n\
-            engine.set_reflection_mode(\"ssr\");\n\
-            engine.set_reflection_tier(\"medium\");\n\
-            engine.set_graphics_texture_tier(\"medium\");\n\
-            engine.set_taa(true);\n\
-        } else {\n\
-            engine.set_shadow_tier(\"high\");\n\
-            engine.set_reflection_mode(\"ssr\");\n\
-            engine.set_reflection_tier(\"high\");\n\
-            engine.set_graphics_texture_tier(\"high\");\n\
-            engine.set_taa(true);\n\
-        }\n\
-        engine.ui_set_text(\"preset\", \"Preset applied: \" + next);\n\
-        engine.ui_set_text(\"shadows\", \"Shadows: \" + engine.get_shadow_tier());\n\
-        engine.ui_set_text(\"reflections\", \"Reflections: \" + engine.get_reflection_mode());\n\
-        engine.ui_set_text(\"textures\", \"Textures: \" + engine.get_graphics_texture_tier());\n\
-        if engine.get_taa() {\n\
-            engine.ui_set_text(\"taa\", \"TAA: On\");\n\
-        } else {\n\
-            engine.ui_set_text(\"taa\", \"TAA: Off\");\n\
-        }\n\
-    } else if key == \"hint\" {\n\
-        engine.ui_hide_menu();\n\
-    }\n\
-}\n\
+fn on_ui_click(key) {}\n\
 \n\
-fn on_ui_close() {\n\
-    engine.log(\"Settings menu closed\");\n\
-}\n\
+fn on_ui_close() {}\n\
 ";
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UiScreenLists {
     pub player: Vec<UiScreenEntry>,

@@ -7,6 +7,7 @@ use crate::engine3d::config_3d::editor_viewport_controls;
 use crate::engine3d::config_3d::plane_tool_rotate_dbg;
 use crate::engine3d::ipc::{EngineCommand, EngineCommandCommon, EngineEvent};
 use rai_engine_core::platform::{query_ctrl_held_os, query_shift_held_os};
+use rai_engine_core::player_ui::game_menu::MenuSetting;
 
 use super::app_state::App;
 use super::drag::{
@@ -93,6 +94,16 @@ impl App {
             crate::engine3d::config_3d::static_model_cache::MODEL_GPU_PARTS_PER_FRAME,
         );
         state.update();
+        if !state.embedded
+            && state
+                .game_menu
+                .settings
+                .get(MenuSetting::FpsLimit)
+                .is_some()
+        {
+            self.target_fps = state.target_fps;
+        }
+        let quit = std::mem::take(&mut state.game_menu.quit_requested);
         if state.ui_menu_open() {
             // El menú es modal: no aplica movimiento ni vuelo del jugador.
             self.keyboard_mouse_pressed.clear();
@@ -106,6 +117,20 @@ impl App {
         }
         self.release_injected_taps();
         self.run_scene_commands();
+        if quit {
+            self.quit_game();
+        }
+    }
+
+    /// "Quit game": a built game closes, the editor preview just stops playing.
+    fn quit_game(&mut self) {
+        if self.state.as_ref().is_some_and(|state| state.embedded) {
+            self.handle_command(EngineCommand::Common(
+                EngineCommandCommon::SetPreviewPlaying { playing: false },
+            ));
+        } else {
+            self.quit_requested = true;
+        }
     }
 
     /// Input de mando y limpieza de teclas al salir de play. Una vez por frame.
@@ -133,11 +158,27 @@ impl App {
                                     GamepadButton::South => {
                                         state.handle_ui_menu_key("ENTER");
                                     }
-                                    GamepadButton::East => {
+                                    GamepadButton::East | GamepadButton::Start => {
                                         state.handle_ui_menu_key("ESC");
+                                    }
+                                    GamepadButton::DPadLeft => {
+                                        state.handle_ui_menu_key("LEFT");
+                                    }
+                                    GamepadButton::DPadRight => {
+                                        state.handle_ui_menu_key("RIGHT");
+                                    }
+                                    GamepadButton::LeftTrigger => {
+                                        state.handle_ui_menu_key("PAGE_PREVIOUS");
+                                    }
+                                    GamepadButton::RightTrigger => {
+                                        state.handle_ui_menu_key("PAGE_NEXT");
                                     }
                                     _ => {}
                                 }
+                            } else if button == GamepadButton::Start
+                                && state.ui_menu_open_key("ESC").is_some()
+                            {
+                                state.handle_ui_menu_key("ESC");
                             } else if let Some(control_key) = map_gamepad_control_key(button) {
                                 state.dispatch_on_press("gamepad", control_key);
                                 state.dispatch_on_keep_key_down(control_key);
@@ -168,7 +209,7 @@ impl App {
         // su propio command buffer y el host standalone lo hace en `render_standalone`.
         if matches!(event, WindowEvent::RedrawRequested) {
             self.frame_update();
-            return false;
+            return self.quit_requested;
         }
         let mut release_cursor_on_focus_loss = false;
         let mut recapture_cursor_on_focus_gain = false;
@@ -225,7 +266,9 @@ impl App {
                     let was_pause = self.touch_controls.pause_requested;
                     touch_controls::apply_touch_event(&mut self.touch_controls, layout, ev);
                     if self.touch_controls.pause_requested && !was_pause {
-                        state.toggle_runtime_touch_pause_menu();
+                        if let Some(menu) = state.ui_menu_open_key("ESC") {
+                            state.toggle_ui_menu(&menu);
+                        }
                         self.touch_controls.pause_requested = false;
                         // clear movement on pause toggle
                         self.keyboard_mouse_pressed.remove("A");
@@ -884,7 +927,9 @@ impl App {
                         return false;
                     }
                     if state.is_preview_playing() {
-                        if let Some(control_key) = map_keyboard_control_key(code) {
+                        if let Some(control_key) = map_keyboard_control_key(code)
+                            .and_then(|key| state.remap_play_key(&key))
+                        {
                             play_game_key(
                                 state,
                                 &mut self.keyboard_mouse_pressed,

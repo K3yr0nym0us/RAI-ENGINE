@@ -76,6 +76,7 @@ mod glue;
 mod input;
 mod layout;
 mod life;
+mod menu_button;
 mod outcome;
 mod snapshot;
 mod snapshot_build;

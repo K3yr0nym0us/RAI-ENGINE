@@ -332,6 +332,25 @@ impl State {
         }
     }
 
+    /// The game menu is 3D only: 2D menus have no setting rows.
+    pub(crate) fn run_ui_menu_step(&mut self, key: &str, _direction: i32) {
+        self.run_ui_menu_click(key);
+    }
+
+    pub(crate) fn player_ui_menu_item(
+        &mut self,
+        _screen_key: &str,
+        _key: &str,
+    ) -> Option<rai_engine_core::player_ui::game_menu::MenuItemView> {
+        None
+    }
+
+    pub(crate) fn on_ui_menu_hover(&mut self) {}
+
+    pub(crate) fn player_ui_edit_hidden_button(&self, _key: &str) -> bool {
+        false
+    }
+
     pub(crate) fn run_ui_menu_click(&mut self, key: &str) {
         let commands = self.script_engine.run_ui_click(key);
         self.apply_script_commands(commands);

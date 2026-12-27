@@ -284,6 +284,7 @@ impl State {
             player_ui_active_menu_screen_id: None,
             player_ui_menu_focused_key: None,
             player_ui_menu_pressed_key: None,
+            game_menu: Default::default(),
             egui_hud: None,
             egui_hud_unavailable: false,
             ui_capture: None,

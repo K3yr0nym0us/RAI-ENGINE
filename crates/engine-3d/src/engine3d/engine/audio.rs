@@ -1,8 +1,9 @@
+use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 
 use glam::{Quat, Vec3};
 use kira::{
-    AudioManager, AudioManagerSettings, DefaultBackend, Frame, Tween,
+    AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame, Tween,
     backend::{Backend, cpal::CpalBackendSettings},
     listener::ListenerHandle,
     sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings},
@@ -59,13 +60,15 @@ pub enum AudioCmd {
         listener_orientation: [f32; 4],
     },
     Stop,
+    /// Linear gain of everything the game plays.
+    MasterVolume(f32),
 }
 
-pub type AudioSlot = Arc<(Mutex<Option<AudioCmd>>, Condvar)>;
+pub type AudioSlot = Arc<(Mutex<VecDeque<AudioCmd>>, Condvar)>;
 
 pub fn send_audio(slot: &AudioSlot, cmd: AudioCmd) {
     let (lock, cvar) = &**slot;
-    *lock.lock().unwrap() = Some(cmd);
+    lock.lock().unwrap().push_back(cmd);
     cvar.notify_one();
 }
 
@@ -140,6 +143,16 @@ fn handle_audio_cmd<B: Backend>(
 ) {
     match cmd {
         AudioCmd::Stop => stop_loop(loop_sound),
+        AudioCmd::MasterVolume(gain) => {
+            let decibels = if gain > 0.0 {
+                (20.0 * gain.min(1.0).log10()).max(Decibels::SILENCE.0)
+            } else {
+                Decibels::SILENCE.0
+            };
+            manager
+                .main_track()
+                .set_volume(Decibels(decibels), Tween::default());
+        }
         AudioCmd::Play { audio, loop_ } => match manager.play(sound_data(&audio, loop_)) {
             Ok(handle) => {
                 if loop_ {
@@ -213,7 +226,7 @@ fn run_audio_thread(slot: AudioSlot) {
         let cmd = {
             let mut guard = lock.lock().unwrap();
             loop {
-                if let Some(cmd) = guard.take() {
+                if let Some(cmd) = guard.pop_front() {
                     break cmd;
                 }
                 guard = cvar.wait(guard).unwrap();
@@ -228,7 +241,7 @@ fn run_audio_thread(slot: AudioSlot) {
 
 /// Lanza el thread dedicado de audio.
 pub fn start_audio_thread() -> Option<AudioSlot> {
-    let slot: AudioSlot = Arc::new((Mutex::new(None), Condvar::new()));
+    let slot: AudioSlot = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
     let slot_thread = Arc::clone(&slot);
     std::thread::Builder::new()
         .name("audio".into())
@@ -265,6 +278,12 @@ impl State {
                 listener_orientation: listener_orientation.to_array(),
             },
         );
+    }
+
+    pub fn set_master_volume(&mut self, gain: f32) {
+        if let Some(slot) = &self.audio_slot {
+            send_audio(slot, AudioCmd::MasterVolume(gain));
+        }
     }
 
     pub fn stop_audio_internal(&mut self) {

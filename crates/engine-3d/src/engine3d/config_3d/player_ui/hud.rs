@@ -73,10 +73,13 @@ impl State {
             return Vec::new();
         }
         let mut layers = Vec::with_capacity(4);
-        if let Some(screen_id) = self.player_ui_play_screen_id() {
-            layers.push((format!("player:{screen_id}"), false));
+        // The player can hide the HUD, belt and life bar from the game menu.
+        if !self.hud_hidden_by_player() {
+            if let Some(screen_id) = self.player_ui_play_screen_id() {
+                layers.push((format!("player:{screen_id}"), false));
+            }
+            layers.extend(overlays());
         }
-        layers.extend(overlays());
         if let Some(id) = self.player_ui_active_menu_screen_id.as_ref() {
             layers.push((format!("menu:{id}"), true));
         }
@@ -573,6 +576,12 @@ impl State {
             ));
         }
         let state = self.player_ui_anim_state(screen_key, kind, id)?;
+        if self.menu_motion_reduced() && screen_key.starts_with("menu:") {
+            return state.is_interactive().then_some((
+                rai_engine_core::player_ui::HudAnimationTransform::IDENTITY,
+                true,
+            ));
+        }
         state
             .is_drawn()
             .then(|| (state.transform(enter, exit), state.is_interactive()))

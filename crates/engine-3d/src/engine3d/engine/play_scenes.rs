@@ -28,6 +28,10 @@ pub struct PlayScenes {
 }
 
 impl PlayScenes {
+    pub(crate) fn replaying(&self) -> bool {
+        self.replaying
+    }
+
     pub fn has_left_edited_scene(&self) -> bool {
         self.origin.is_some()
     }

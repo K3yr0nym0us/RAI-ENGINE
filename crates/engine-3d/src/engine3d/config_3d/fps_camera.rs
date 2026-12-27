@@ -565,9 +565,10 @@ impl State {
             return;
         }
 
-        let yaw_delta = dx * PLAY_CHARACTER_MOUSE_SPEED;
+        let (scale_x, scale_y) = self.look_scale();
+        let yaw_delta = dx * PLAY_CHARACTER_MOUSE_SPEED * scale_x;
         self.camera.yaw += yaw_delta;
-        self.camera.pitch = (self.camera.pitch + dy * PLAY_CHARACTER_MOUSE_SPEED).clamp(
+        self.camera.pitch = (self.camera.pitch + dy * PLAY_CHARACTER_MOUSE_SPEED * scale_y).clamp(
             -std::f32::consts::FRAC_PI_2 + 0.05,
             std::f32::consts::FRAC_PI_2 - 0.05,
         );

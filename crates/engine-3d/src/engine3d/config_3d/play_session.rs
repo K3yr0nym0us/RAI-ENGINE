@@ -227,6 +227,7 @@ impl State {
         if self.sun_hidden != session.sun_hidden {
             self.set_sun_hidden(session.sun_hidden);
         }
+        self.reset_preview_player_settings();
         self.set_active_language(session.language);
         self.set_formatting_locale(session.locale);
         self.restore_play_graphics(session.graphics);

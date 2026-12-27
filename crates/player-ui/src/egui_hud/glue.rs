@@ -38,6 +38,13 @@ macro_rules! impl_hud_snapshot_source {
             fn hud_group_bbox_rect(&self) -> Option<rai_engine_core::player_ui::config::UiHudRect> {
                 self.player_ui_group_bbox_rect()
             }
+            fn hud_menu_item(
+                &mut self,
+                screen_key: &str,
+                key: &str,
+            ) -> Option<rai_engine_core::player_ui::game_menu::MenuItemView> {
+                self.player_ui_menu_item(screen_key, key)
+            }
             fn hud_menu_focused_key(&self) -> Option<String> {
                 self.player_ui_menu_focused_key.clone()
             }
@@ -214,6 +221,9 @@ macro_rules! impl_egui_hud_glue {
                         self.egui_hud_input.hovered_button_key = outcome.hovered_button_key.clone();
                         self.player_ui_menu_focused_key = outcome.hovered_button_key.clone();
                         self.player_ui_menu_pressed_key = None;
+                        if outcome.hovered_button_key.is_some() {
+                            self.on_ui_menu_hover();
+                        }
                     }
                 } else {
                     self.egui_hud_input.hovered_button_key = None;
@@ -238,6 +248,10 @@ macro_rules! impl_egui_hud_glue {
                         $crate::egui_hud::HudAction::UiClick(target) => {
                             self.player_ui_menu_pressed_key = None;
                             self.run_ui_menu_click(&target);
+                        }
+                        $crate::egui_hud::HudAction::UiStep { key, direction } => {
+                            self.player_ui_menu_pressed_key = None;
+                            self.run_ui_menu_step(&key, direction);
                         }
                         $crate::egui_hud::HudAction::TextChanged { screen_key, id, value } => {
                             if let Some(list) = self.player_ui_text_inputs.get_mut(&screen_key)

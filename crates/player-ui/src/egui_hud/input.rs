@@ -139,6 +139,12 @@ impl EguiHudInput {
                     modifiers: self.modifiers,
                 });
             }
+            // A finger acts as the primary pointer (Android, touch screens).
+            WindowEvent::Touch(touch) => {
+                let pos = self.points((touch.location.x as f32, touch.location.y as f32));
+                self.events
+                    .extend(touch_pointer_events(touch.phase, pos, self.modifiers));
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let (unit, delta) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => {
@@ -202,6 +208,27 @@ impl EguiHudInput {
             }
             _ => {}
         }
+    }
+}
+
+fn touch_pointer_events(
+    phase: winit::event::TouchPhase,
+    pos: egui::Pos2,
+    modifiers: Modifiers,
+) -> Vec<Event> {
+    use winit::event::TouchPhase as Phase;
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    match phase {
+        Phase::Started => vec![Event::PointerMoved(pos), button(true)],
+        Phase::Moved => vec![Event::PointerMoved(pos)],
+        // Leaving afterwards drops the hover a finger cannot keep.
+        Phase::Ended => vec![button(false), Event::PointerGone],
+        Phase::Cancelled => vec![Event::PointerGone],
     }
 }
 
@@ -363,6 +390,24 @@ mod tests {
         assert_eq!(map_key_code(KeyCode::F5), Some(egui::Key::F5));
         assert_eq!(map_key_code(KeyCode::Space), Some(egui::Key::Space));
         assert_eq!(map_key_code(KeyCode::AltLeft), None);
+    }
+
+    #[test]
+    fn a_tap_presses_releases_and_leaves() {
+        use winit::event::TouchPhase;
+        let events =
+            |phase| touch_pointer_events(phase, egui::pos2(1.0, 2.0), Modifiers::default());
+        assert!(matches!(
+            events(TouchPhase::Started)[..],
+            [_, Event::PointerButton { pressed: true, .. }]
+        ));
+        assert!(matches!(
+            events(TouchPhase::Ended)[..],
+            [
+                Event::PointerButton { pressed: false, .. },
+                Event::PointerGone
+            ]
+        ));
     }
 
     #[test]

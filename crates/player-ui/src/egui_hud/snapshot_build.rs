@@ -5,6 +5,7 @@ use rai_engine_core::player_ui::config::{
     PlayerUiRadioGroup, PlayerUiRange, PlayerUiSelect, PlayerUiTextBox, PlayerUiTextInput,
     UiHudRect, hud_layout_scale, vertices_bbox,
 };
+use rai_engine_core::player_ui::game_menu::{BACKDROP_KEY, MenuItemView, MenuRole, menu_role};
 use rai_engine_core::player_ui::text_input::types::PlayerUiHitTarget;
 use rai_engine_core::player_ui::{
     HUD_REFERENCE_HEIGHT_PX, HudAnimationConfig, HudAnimationTransform, HudLayerKind,
@@ -30,6 +31,8 @@ pub trait HudSnapshotSource {
     fn hud_effective_marked(&self) -> Vec<PlayerUiHitTarget>;
     fn hud_group_bbox_rect(&self) -> Option<UiHudRect>;
     fn hud_menu_focused_key(&self) -> Option<String>;
+    /// Game menu state of a keyed element of a menu screen.
+    fn hud_menu_item(&mut self, screen_key: &str, key: &str) -> Option<MenuItemView>;
     fn hud_menu_pressed_key(&self) -> Option<String>;
     fn hud_text_editing_id(&self) -> Option<u32>;
     fn hud_element_animation(
@@ -206,6 +209,10 @@ fn push_egui_hud_screen_items(
         ) else {
             continue;
         };
+        let view = source.hud_menu_item(key, &btn.key);
+        if view.as_ref().is_some_and(|view| view.hidden) {
+            continue;
+        }
         let what = format!("bot�n {}", btn.id);
         let text = source.hud_resolve_text(&btn.text, &what);
         let family =
@@ -215,7 +222,18 @@ fn push_egui_hud_screen_items(
         fill_base[3] *= btn.transparency_background.clamp(0.0, 1.0);
         let mut text_base = btn.text_color;
         text_base[3] *= btn.transparency_text.clamp(0.0, 1.0);
-        let (rect, alpha) = transformed_effective_rect_points(btn.ui_hud_rect(), tr, viewport_pts);
+        let mut authored = btn.ui_hud_rect();
+        let appear = view.as_ref().map_or(1.0, |view| view.appear);
+        if let Some(center_y) = view.as_ref().and_then(|view| view.center_y) {
+            authored.center_y = center_y;
+        }
+        let (mut rect, mut alpha) = transformed_effective_rect_points(authored, tr, viewport_pts);
+        alpha *= appear;
+        rect = rect.translate(egui::vec2((1.0 - appear) * rect.height() * 0.6, 0.0));
+        // The dimming covers any aspect ratio.
+        if view.is_some() && btn.key == BACKDROP_KEY && !edit_active {
+            rect = egui::Rect::from_min_size(egui::Pos2::ZERO, viewport_pts);
+        }
         let corner_radius = (btn.round.clamp(0.0, 64.0) * round_scale)
             .min(rect.width() * 0.5)
             .min(rect.height() * 0.5)
@@ -234,6 +252,9 @@ fn push_egui_hud_screen_items(
         let item_interact = layer_interact && anim_interact;
         let (item_interact, passive_container) =
             button_interaction(&btn.key, item_interact, edit_active);
+        // Panel, title and backdrop of the game menu only get drawn.
+        let item_interact =
+            item_interact && !(view.is_some() && menu_role(&btn.key) == Some(MenuRole::Decoration));
         let keyboard_focused = item_interact
             && !btn.key.is_empty()
             && focused_key.as_deref() == Some(btn.key.as_str());
@@ -260,6 +281,9 @@ fn push_egui_hud_screen_items(
             text_hover: scaled_alpha_opt(btn.hover_text_color.map(color32), alpha),
             text_pressed: scaled_alpha_opt(btn.pressed_text_color.map(color32), alpha),
             font_id: FontId::new(font_size_pts, family),
+            game_menu: view.is_some(),
+            selected_tab: view.as_ref().is_some_and(|view| view.selected_tab),
+            value: view.and_then(|view| view.value),
             keyboard_focused,
             keyboard_pressed,
             texture_path,

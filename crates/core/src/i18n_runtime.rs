@@ -91,7 +91,19 @@ fn built_in_catalogs() -> Vec<Catalog> {
     .map(|(name, _)| Catalog::new(LocaleId::parse(name).expect("built-in locale"), "game"))
     .collect::<Vec<_>>();
 
-    for &(key, source, translations) in BUILT_IN_GAME_MESSAGES {
+    let menu =
+        crate::player_ui::game_menu::GAME_MENU_MESSAGES
+            .iter()
+            .map(|(key, source, texts)| {
+                let languages = ["es", "de", "pt-BR", "zh-Hans", "ja"];
+                let translations: Vec<(&str, &str)> = languages.into_iter().zip(*texts).collect();
+                (*key, *source, translations)
+            });
+    let interaction = BUILT_IN_GAME_MESSAGES
+        .iter()
+        .map(|(key, source, texts)| (*key, *source, texts.to_vec()));
+
+    for (key, source, translations) in interaction.chain(menu) {
         for catalog in &mut catalogs {
             let locale = catalog.locale.to_string();
             let language = catalog.locale.language();

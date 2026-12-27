@@ -172,6 +172,7 @@ fn build_app() -> App {
         gamepad_pressed: HashSet::new(),
         next_frame_at: std::time::Instant::now(),
         target_fps: 0,
+        quit_requested: false,
         cursor_captured: false,
         menu_cursor_released: false,
         editor_fly_capture: false,

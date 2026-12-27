@@ -5,8 +5,10 @@
 
 use rai_engine_core::i18n::TextValue;
 use rai_engine_core::ipc::PlayerUiScreenInfo;
+use rai_engine_core::player_ui::game_menu::MenuRole;
 
 use crate::engine3d::config_3d::player_ui::PlayerUiButton;
+use crate::engine3d::config_3d::player_ui::menu_sounds::MenuSound;
 use crate::engine3d::engine::State;
 use crate::engine3d::ipc::{EngineEvent, SaveUiScreenSnapshot, send_event};
 
@@ -168,6 +170,7 @@ impl State {
         self.player_ui_active_menu_screen_id = Some(screen_id.to_string());
         self.player_ui_menu_focused_key = None;
         self.player_ui_menu_pressed_key = None;
+        self.game_menu.capturing = None;
         self.clear_ui_common_play_state();
         self.reload_active_ui_menu_script(screen_id);
         self.script_engine.sync_ui_menu_readback(true);
@@ -179,6 +182,9 @@ impl State {
         }
         self.focus_first_ui_menu_button();
         self.rebuild_player_ui_overlay();
+        if self.game_menu_open() {
+            self.play_menu_sound(MenuSound::Open);
+        }
         send_event(&EngineEvent::UiMenuChanged {
             open: true,
             screen_id: Some(screen_id.to_string()),
@@ -246,9 +252,15 @@ impl State {
     /// Devuelve `true` si el menú consumió la tecla.
     pub fn handle_ui_menu_key(&mut self, key: &str) -> bool {
         if self.ui_menu_open() {
+            if self.game_menu.capturing.is_some() && self.game_menu_key(key) {
+                return true;
+            }
             if key == "ESC" || self.active_ui_menu_open_key_matches(key) {
+                if self.game_menu_open() {
+                    self.play_menu_sound(MenuSound::Back);
+                }
                 self.close_ui_menu();
-            } else {
+            } else if !self.game_menu_key(key) {
                 match key {
                     "UP" => self.focus_ui_menu_button(-1),
                     "DOWN" => self.focus_ui_menu_button(1),
@@ -273,137 +285,21 @@ impl State {
         }
     }
 
-    pub const RUNTIME_PAUSE_MENU_ID: &'static str = "__runtime_pause__";
-
-    pub fn ensure_runtime_touch_pause_menu(&mut self) {
-        let id = Self::RUNTIME_PAUSE_MENU_ID.to_string();
-        self.player_ui_menu_screen_names
-            .entry(id.clone())
-            .or_insert_with(|| "Pause".to_string());
-        self.player_ui_menu_screen_scripts
-            .entry(id.clone())
-            .or_default();
-        self.player_ui_menu_screen_open_keys
-            .entry(id.clone())
-            .or_insert_with(|| "ESC".to_string());
-        self.player_ui_menu_screen_enabled
-            .entry(id.clone())
-            .or_insert(true);
-
-        let menu_key = format!("menu:{id}");
-        let mk = |k: &str, label: &str, y_ndc: f32| PlayerUiButton {
-            id: 0,
-            key: k.to_string(),
-            visible: true,
-            script_rhai: String::new(),
-            shape_type: "rect".to_string(),
-            round: 0.0,
-            background_color: [0.12, 0.12, 0.16, 0.92],
-            texture_path: None,
-            transparency_background: 1.0,
-            text: TextValue::Literal {
-                value: label.to_string(),
-            },
-            text_color: [1.0, 1.0, 1.0, 1.0],
-            transparency_text: 1.0,
-            hover_background_color: Some([0.22, 0.22, 0.30, 0.96]),
-            pressed_background_color: Some([0.08, 0.08, 0.10, 0.96]),
-            hover_text_color: None,
-            pressed_text_color: None,
-            font_path: String::new(),
-            font_name: String::new(),
-            font_size: 28.0,
-            padding_x: 12.0,
-            padding_y: 12.0,
-            border_color: [0.7, 0.7, 0.8, 1.0],
-            border_weight: 2.0,
-            center_x: 0.0,
-            center_y: y_ndc,
-            width: 0.55,
-            height: 0.10,
-            source_aspect: 1920.0 / 1080.0,
-            z_index: 100,
-            locked: false,
-            animation: Default::default(),
-            animation_duration: 0.0,
-            animation_delay: 0.0,
-            animation_loop: false,
-            exit_animation: Default::default(),
-            exit_animation_duration: 0.0,
-            exit_animation_delay: 0.0,
-            exit_animation_loop: false,
-        };
-        let buttons = vec![
-            mk("__pause_resume", "Resume", 0.34),
-            mk("__pause_tex_low", "Texture: Low", 0.46),
-            mk("__pause_tex_medium", "Texture: Medium", 0.56),
-            mk("__pause_tex_high", "Texture: High", 0.66),
-            mk("__pause_tex_ultra", "Texture: Ultra", 0.76),
-        ];
-        self.player_ui_buttons.insert(menu_key, buttons);
-        // Make sure the menu screen entry exists for HUD systems that read screens.
-        // (screen list is editor-side; runtime menu uses button maps by menu:{id}).
-        let _ = id;
-    }
-
-    pub fn toggle_runtime_touch_pause_menu(&mut self) {
-        self.ensure_runtime_touch_pause_menu();
-        let id = Self::RUNTIME_PAUSE_MENU_ID;
-        if self.player_ui_active_menu_screen_id.as_deref() == Some(id) {
-            self.close_ui_menu();
-        } else {
-            // close any other menu first for clarity
-            if self.ui_menu_open() {
-                self.close_ui_menu();
-            }
-            self.open_ui_menu(id);
-        }
-    }
-
-    fn handle_runtime_pause_menu_click(&mut self, key: &str) -> bool {
-        if self.player_ui_active_menu_screen_id.as_deref() != Some(Self::RUNTIME_PAUSE_MENU_ID) {
-            return false;
-        }
-        match key {
-            "__pause_resume" => {
-                self.close_ui_menu();
-                true
-            }
-            "__pause_tex_low" => {
-                self.apply_texture_quality_from_pause("low");
-                true
-            }
-            "__pause_tex_medium" => {
-                self.apply_texture_quality_from_pause("medium");
-                true
-            }
-            "__pause_tex_high" => {
-                self.apply_texture_quality_from_pause("high");
-                true
-            }
-            "__pause_tex_ultra" => {
-                self.apply_texture_quality_from_pause("ultra");
-                true
-            }
-            _ => false,
-        }
-    }
-
-    fn apply_texture_quality_from_pause(&mut self, tier: &str) {
-        // Reuse the normal command path so repack/announce behavior stays consistent.
-        self.handle_command(crate::engine3d::engine_command::EngineCommand::Only3d(
-            crate::engine3d::engine_command::EngineCommand3dOnly::SetGraphicsTextureTier {
-                tier: tier.to_string(),
-            },
-        ));
-        log::info!("[pause-menu] calidad de texturas: {tier}");
-    }
-
     /// Dispara el click de script de un elemento del menú abierto (clave del
     /// botón o id de Text/Image/Object), una sola vez. Llamado desde el
     /// pase egui al soltar sobre el widget (`clicked()`).
     pub(crate) fn run_ui_menu_click(&mut self, key: &str) {
-        if self.handle_runtime_pause_menu_click(key) {
+        self.run_ui_menu_step(key, 1);
+    }
+
+    /// A click with the side of the row that was pressed (-1 or 1).
+    pub(crate) fn run_ui_menu_step(&mut self, key: &str, direction: i32) {
+        // Closing actions end here; settings and tabs still reach the scripts.
+        let closes = matches!(
+            rai_engine_core::player_ui::game_menu::menu_role(key),
+            Some(MenuRole::Resume | MenuRole::Restart | MenuRole::Quit)
+        );
+        if self.game_menu_click(key, direction) && closes {
             return;
         }
         let commands = self.script_engine.run_ui_click(key);
@@ -449,7 +345,7 @@ impl State {
         self.player_ui_menu_pressed_key = None;
     }
 
-    fn focus_ui_menu_button(&mut self, delta: i32) {
+    pub(crate) fn focus_ui_menu_button(&mut self, delta: i32) {
         // Mover el foco consume el flash `pressed` de teclado (ver
         // `activate_focused_ui_menu_button`).
         self.player_ui_menu_pressed_key = None;
@@ -465,6 +361,9 @@ impl State {
             .unwrap_or(0) as i32;
         let next = (current + delta).rem_euclid(keys.len() as i32) as usize;
         self.player_ui_menu_focused_key = Some(keys[next].clone());
+        if self.game_menu_open() {
+            self.play_menu_sound(MenuSound::Hover);
+        }
         self.rebuild_player_ui_overlay();
     }
 
@@ -489,6 +388,7 @@ impl State {
                 buttons
                     .iter()
                     .filter(|button| button.visible && !button.key.trim().is_empty())
+                    .filter(|button| self.game_menu_focusable(&button.key))
                     .map(|button| button.key.clone())
                     .collect()
             })

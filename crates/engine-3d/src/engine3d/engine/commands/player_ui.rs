@@ -400,6 +400,7 @@ impl State {
                     self.rescue_from_terrain();
                     self.run_scene_script_on_play_start();
                     self.start_npc_ai();
+                    self.apply_player_settings();
                 } else {
                     self.clear_active_projectiles();
                     self.script_engine.reset_scene_play_state();

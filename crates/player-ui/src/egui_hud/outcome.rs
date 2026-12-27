@@ -8,6 +8,8 @@ pub enum HudAction {
     /// Click de rat�n al soltar sobre el elemento (bot�n por clave, o
     /// Text/Image/Object por id, como el viejo `menu_click_at`).
     UiClick(String),
+    /// Click on a side of a game menu setting row.
+    UiStep { key: String, direction: i32 },
     TextChanged {
         screen_key: String,
         id: u32,
